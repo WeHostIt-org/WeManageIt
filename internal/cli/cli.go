@@ -90,7 +90,7 @@ Connection:
 
 Resources:
   stacks list
-  stacks deploy|start|stop|down|validate <stack> [--services a,b] [--detach]
+  stacks deploy|start|stop|restart|down|validate <stack> [--services a,b] [--detach]
   actions list
   actions run <action> [--arg key=value]... [--args JSON|@file] [--detach]
   actions metadata <file> [--runtime R] [--workspace W] [--server S]

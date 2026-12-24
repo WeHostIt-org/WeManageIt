@@ -10,7 +10,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 
 | Class | Examples |
 | --- | --- |
-| Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps and infrastructure-as-code apply; container create and replace |
+| Deploys | Stack deploy, start, stop, restart, down and Pull Images; Swarm and Git deploys; GitOps and infrastructure-as-code apply; container create and replace |
 | Updates | Package updates, Proxmox updates, image pulls and prunes, plugin installs, CrowdSec hub upgrades |
 | Remediation | Vulnerability and compliance remediation |
 | Restores | Backup restores and recoveries, Proxmox and Kubernetes restores, CrowdSec restores |

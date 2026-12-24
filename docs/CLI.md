@@ -36,7 +36,7 @@ Keys keep their limits: a key's role cannot exceed its owner's current role, the
 
 ```sh
 wmi stacks list
-wmi stacks deploy web                       # also start, stop, down, validate
+wmi stacks deploy web                       # also start, stop, restart, down, validate
 wmi stacks deploy web --services api,worker
 wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'

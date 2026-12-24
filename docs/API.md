@@ -75,7 +75,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /stacks/{id}/relocate/preview | Admin | What moving the Stack into its Server's projects directory would do; changes nothing |
 | POST /stacks/{id}/relocate | Admin | Queue the move (`version`, `checksums`, `keepStopped`); 202 Job + Location |
 | DELETE /stacks/{id}/relocate/old-directory | Admin with write access to the Server | Queue deleting the directory a moved Stack left (`path`, exactly as recorded); 202 Job + Location |
-| POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
+| POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, restart, pull, down; 202 Job + Location |
 | GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
 | GET /jobs/groups | Admin | Executions of the last 7 days (or since `from`) by job and target, current failures first; limit and offset |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |

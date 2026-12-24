@@ -77,6 +77,12 @@ type ExecutionOptions struct {
 	RelocatedFrom string `json:"relocatedFrom,omitempty"`
 }
 
+var (
+	errUnsupported = errors.New("Unsupported stack operation")
+	// errRestartAgent is an agent from before Restart, which refuses it.
+	errRestartAgent = errors.New("This Server's agent is too old to restart Stacks. Update the agent, then try again")
+)
+
 func composeArgs(action string) ([]string, error) {
 	switch action {
 	case "validate":
@@ -87,7 +93,7 @@ func composeArgs(action string) ([]string, error) {
 		// Containers, networks and volumes without starting anything, so data
 		// can be copied in first (moves).
 		return []string{"up", "--no-start"}, nil
-	case "start", "stop":
+	case "start", "stop", "restart":
 		return []string{action}, nil
 	case "pull":
 		// Images not on the engine yet, for the vulnerability gate.
@@ -97,7 +103,7 @@ func composeArgs(action string) ([]string, error) {
 	case "down":
 		return []string{"down"}, nil
 	}
-	return nil, errors.New("Unsupported stack operation")
+	return nil, errUnsupported
 }
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -257,7 +263,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		return errCommandRestricted
 	}
 	// Core fetches a Git Stack's commit; the agent receives its files.
-	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" {
+	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" && in.Action != "restart" {
 		checkout, skip, err := m.fetchGit(ctx, in, output)
 		if err != nil || skip {
 			return err
@@ -372,7 +378,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
 				return errors.New("Upgraded agent Compose transport unavailable")
 			}
-			return m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+			err := m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+			if in.Action == "restart" && err != nil && strings.Contains(err.Error(), errUnsupported.Error()) {
+				return errRestartAgent
+			}
+			return err
 		}
 		if m.Environments == nil || m.Environments.AgentCompose == nil {
 			return errors.New("Agent transport unavailable")
@@ -437,7 +447,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
-	if in.Options != nil {
+	if in.Action == "restart" {
+		// By project name alone: no file is read (restart.go).
+		base = []string{"compose", "--ansi", "never", "--project-name", in.Name}
+		if in.Options != nil {
+			args = append(args, in.Options.Services...)
+		}
+	} else if in.Options != nil {
 		c := in.Options.Configuration
 		if c.Source == "git" {
 			// Prepared in the project directory above.
@@ -631,8 +647,8 @@ func validateServices(action string, services []string) error {
 	if len(services) > 64 {
 		return errors.New("Select at most 64 services")
 	}
-	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" && action != "pull" && action != "images" {
-		return errors.New("Service selection is supported only for deploy, start and stop")
+	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" && action != "restart" && action != "pull" && action != "images" {
+		return errors.New("Service selection is supported only for deploy, start, stop and restart")
 	}
 	seen := map[string]bool{}
 	for _, s := range services {

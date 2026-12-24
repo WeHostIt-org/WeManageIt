@@ -80,7 +80,7 @@ type Stack struct {
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
-	for _, action := range []string{"validate", "create", "start", "stop", "down"} {
+	for _, action := range []string{"validate", "create", "start", "stop", "restart", "down"} {
 		m.Jobs.Handle("compose."+action, m.execute)
 	}
 	m.Jobs.Handle("compose.deploy", m.deploy)
