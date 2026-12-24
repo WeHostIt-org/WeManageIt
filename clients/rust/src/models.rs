@@ -97040,6 +97040,8 @@ pub struct WorkBoardConfig {
     pub filter: ::std::string::String,
     #[serde(rename = "lanes", skip_serializing_if = "::std::option::Option::is_none")]
     pub lanes: ::std::option::Option<::std::vec::Vec<WorkBoardConfigLanesItem>>,
+    #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "quickFilters", skip_serializing_if = "::std::option::Option::is_none")]
     pub quick_filters: ::std::option::Option<::std::vec::Vec<WorkBoardConfigQuickFiltersItem>>,
     #[serde(rename = "swimlane")]
@@ -97114,6 +97116,8 @@ pub struct WorkBoardInputConfig {
     pub filter: ::std::option::Option<::std::string::String>,
     #[serde(rename = "lanes", skip_serializing_if = "::std::option::Option::is_none")]
     pub lanes: ::std::option::Option<::std::vec::Vec<WorkBoardInputConfigLanesItem>>,
+    #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "quickFilters", skip_serializing_if = "::std::option::Option::is_none")]
     pub quick_filters: ::std::option::Option<::std::vec::Vec<WorkBoardInputConfigQuickFiltersItem>>,
     #[serde(rename = "swimlane", skip_serializing_if = "::std::option::Option::is_none")]
@@ -97217,6 +97221,8 @@ pub struct WorkBoardViewBoardConfig {
     pub filter: ::std::string::String,
     #[serde(rename = "lanes", skip_serializing_if = "::std::option::Option::is_none")]
     pub lanes: ::std::option::Option<::std::vec::Vec<WorkBoardViewBoardConfigLanesItem>>,
+    #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "quickFilters", skip_serializing_if = "::std::option::Option::is_none")]
     pub quick_filters: ::std::option::Option<::std::vec::Vec<WorkBoardViewBoardConfigQuickFiltersItem>>,
     #[serde(rename = "swimlane")]
@@ -100532,6 +100538,26 @@ pub struct WorkOrgMembersItem {
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
     pub user_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkParticipant` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkParticipant {
+    #[serde(rename = "addedAt")]
+    pub added_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `WorkParticipantInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkParticipantInput {
+    #[serde(rename = "person")]
+    pub person: ::std::string::String,
 }
 
 /// `WorkPending` in the OpenAPI contract.

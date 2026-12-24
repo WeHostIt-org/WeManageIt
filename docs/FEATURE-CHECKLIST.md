@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 306 | 90 |
+| Platform | 309 | 90 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1813** | **333** |
+| **Total** | **1816** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2317,6 +2317,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3946 — Change a work log's time, date and note
 - [x] WMI-3947 — Time Logged report: timesheets by person and day, by project and by issue against its estimate, with CSV export
 - [x] WMI-3948 — Set the hours of a working day and the days of a working week for estimates
+- [x] WMI-3949 — Boards across projects: a kanban board shows up to 20 other projects, each card with the person's rights in its own project
+- [x] WMI-3950 — Request participants, added on the portal or by staff, see a request, reply and hear of replies
+- [x] WMI-3951 — Single-key shortcuts in Work with a list of them and a switch to turn them off
 
 #### Performance
 

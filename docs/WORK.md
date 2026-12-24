@@ -64,6 +64,21 @@ On a narrow window the tabs scroll sideways, with a button at each end, and the 
 3. Under **Project Settings**, **People and Access**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
 4. Choose **Create Issue** in the sidebar.
 
+### Keyboard Shortcuts
+
+Press **?** anywhere in Work for the list, which also turns single keys off for you. Keys do nothing while you type or while a dialog is open.
+
+| Key | Does |
+|---|---|
+| C | Create an issue |
+| / | Go to the page's search box |
+| J, K | Go to the next or the previous issue; Enter opens it |
+| A | Assign the open issue |
+| M | Write a comment |
+| E | Edit the open issue |
+| . | Open the issue's actions |
+| ? | Show the shortcuts |
+
 ## Rights
 
 Projects are private by default. The project's lead and WeManageIt administrators hold every right in it. Everyone else gets rights from the project's rules:
@@ -200,6 +215,7 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
 - **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
 - **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
+- **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** under its first column, stay with its own project.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
 - **Card Fields**: what each card shows besides its key and summary.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
@@ -405,7 +421,8 @@ Customer email addresses are masked for agents who do not administer the project
 Customers sign in at `/support/` with their account or single sign-on. They:
 
 - pick a desk and a request type, and fill in its form. While they type the summary, matching knowledge base articles are suggested;
-- follow **My Requests**: their own, and those shared with their organisations;
+- follow **My Requests**: their own, those they take part in and those shared with their organisations;
+- add **Participants** to a request they raised, by whole username or email address: people who may use the same desk. A participant sees the request, replies and hears of replies, and may leave. The answer is the same for an unknown name and for someone without the desk;
 - read and add public comments, attach files and download the files agents show on the portal;
 - rate a resolved request from 1 to 5, when the desk asks for ratings;
 - read help articles as plain text and say whether each helped.
@@ -414,11 +431,11 @@ The portal is limited per person: 10 new requests, 30 comments, 10 files and 120
 
 The portal takes signed-in browser sessions only. API keys and access tokens are refused there, whoever holds them; staff work requests through the issue routes.
 
-The person who raised a request hears of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address.
+The person who raised a request, and its participants, hear of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, of a participant, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address.
 
 ### Working Requests
 
-A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
+A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests, its **Participants** (people with **Edit Issues** add and remove them) and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
 
 Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
 

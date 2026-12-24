@@ -105,6 +105,8 @@ type Request = Brief & {
   rating: number | null;
   comments: Comment[];
   files: FileRow[];
+  participants: { id: string; name: string }[];
+  me: string;
 };
 type Article = {
   id: string;
@@ -769,23 +771,22 @@ function MyRequests({ orgs }: { orgs: Org[] }) {
   return (
     <>
       <h1>My Requests</h1>
-      {orgs.length > 0 && (
-        <div className="sd-scope" role="group" aria-label="Show">
-          {[
-            ["all", "All"],
-            ["mine", "Raised By Me"],
-            ["org", "Shared With My Organisation"],
-          ].map(([v, l]) => (
-            <button
-              key={v}
-              aria-pressed={scope === v}
-              onClick={() => setScope(v)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="sd-scope" role="group" aria-label="Show">
+        {[
+          ["all", "All"],
+          ["mine", "Raised By Me"],
+          ["participant", "I Take Part In"],
+          ...(orgs.length > 0 ? [["org", "Shared With My Organisation"]] : []),
+        ].map(([v, l]) => (
+          <button
+            key={v}
+            aria-pressed={scope === v}
+            onClick={() => setScope(v)}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
       <ErrorBox error={error} />
       {!list ? (
         !error && <LoadingPlaceholder label="Loading your requests" inset />
@@ -811,6 +812,7 @@ function RequestPage({
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(0);
   const [note, setNote] = useState("");
+  const [person, setPerson] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const base = "/requests/" + encodeURIComponent(requestKey);
   const load = useCallback(() => {
@@ -838,6 +840,20 @@ function RequestPage({
     } catch (e) {
       setError(message(e));
     } finally {
+      setBusy(false);
+    }
+  }
+  async function leave(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api<void>(
+        base + "/participants/" + encodeURIComponent(id),
+        "DELETE",
+      );
+      go("requests");
+    } catch (e) {
+      setError(message(e));
       setBusy(false);
     }
   }
@@ -900,6 +916,67 @@ function RequestPage({
         </Field>
       )}
       {!r.mine && orgName && <p className="muted">Shared with {orgName}.</p>}
+      {(r.mine || r.participants.length > 0) && (
+        <section aria-labelledby="sd-participants">
+          <h2 id="sd-participants">Participants</h2>
+          {r.participants.length > 0 && (
+            <ul className="sd-files">
+              {r.participants.map((p) => (
+                <li key={p.id} className="sd-meta">
+                  <span>{p.name}</span>
+                  {(r.mine || p.id === r.me) && (
+                    <button
+                      disabled={busy}
+                      aria-label={r.mine ? "Remove " + p.name : undefined}
+                      onClick={() =>
+                        r.mine
+                          ? void act(() =>
+                              api<void>(
+                                base +
+                                  "/participants/" +
+                                  encodeURIComponent(p.id),
+                                "DELETE",
+                              ),
+                            )
+                          : void leave(p.id)
+                      }
+                    >
+                      {r.mine ? "Remove" : "Leave"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {r.mine && (
+            <form
+              className="sd-reply"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void act(async () => {
+                  await api<Request>(base + "/participants", "POST", {
+                    person,
+                  });
+                  setPerson("");
+                });
+              }}
+            >
+              <Field
+                label="Add Someone"
+                hint="Username or email address. They see the request and may reply."
+              >
+                <input
+                  value={person}
+                  maxLength={254}
+                  autoComplete="off"
+                  onChange={(e) => setPerson(e.target.value)}
+                />
+              </Field>
+              <button disabled={busy || !person.trim()}>Add Participant</button>
+            </form>
+          )}
+        </section>
+      )}
       <section aria-labelledby="sd-conversation">
         <h2 id="sd-conversation">Conversation</h2>
         {r.comments.length === 0 && (

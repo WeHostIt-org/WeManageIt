@@ -307,6 +307,63 @@ export function MoveIssue({
   );
 }
 
+export function AssignIssue({
+  issue,
+  onClose,
+  onDone,
+}: {
+  issue: Issue;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const people = usePeople(issue.projectKey);
+  const [who, setWho] = useState(issue.assigneeId);
+  const [error, setError] = useState("");
+  return (
+    <Modal title={`Assign ${issue.key}`} onClose={onClose}>
+      <div className="work-form">
+        <Field label="Assignee">
+          <select value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">Unassigned</option>
+            {issue.assigneeId &&
+              !people.some((p) => p.id === issue.assigneeId) && (
+                <option value={issue.assigneeId}>{issue.assigneeName}</option>
+              )}
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button
+          className="primary"
+          onClick={async () => {
+            setError("");
+            try {
+              await api(pathOf(issue), "PUT", {
+                revision: issue.revision,
+                assigneeId: who,
+              });
+              onDone();
+            } catch (e) {
+              setError(message(e));
+            }
+          }}
+        >
+          Assign
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 export function FlagIssue({
   issue,
   onClose,

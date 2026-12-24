@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -1100,6 +1100,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV26 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=26)`).Scan(&appliedV26); err != nil {
+		return nil, err
+	}
+	if !appliedV26 {
+		if _, err = tx.Exec(ctx, schemaV26); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1373,6 +1382,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/issues/{issue}/links", m.listLinks)
 	mux.HandleFunc("POST /api/work/issues/{issue}/links", m.addLink)
 	mux.HandleFunc("DELETE /api/work/links/{id}", m.removeLink)
+	mux.HandleFunc("GET /api/work/issues/{issue}/participants", m.issueParticipants)
+	mux.HandleFunc("POST /api/work/issues/{issue}/participants", m.issueParticipants)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/participants/{user}", m.issueParticipants)
 	mux.HandleFunc("GET /api/work/issues/{issue}/watchers", m.listWatchers)
 	mux.HandleFunc("POST /api/work/issues/{issue}/watchers", m.watch)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/watchers", m.unwatch)

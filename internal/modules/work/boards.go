@@ -47,6 +47,9 @@ type BoardConfig struct {
 	// Lanes are the swimlanes when swimlane is query: each card goes in
 	// the first lane whose WQL it matches, the rest in Everything Else.
 	Lanes []QueryLane `json:"lanes"`
+	// ProjectIDs are more projects whose issues a kanban board shows, beside
+	// its own. Each person sees those of the projects they may browse.
+	ProjectIDs []string `json:"projectIds"`
 }
 
 // QueryLane is a swimlane holding the cards a WQL query matches.
@@ -151,6 +154,9 @@ type MoveInput struct {
 // maxCards is the most cards a board shows.
 const maxCards = 5000
 
+// maxBoardProjects is the most projects a board shows beside its own.
+const maxBoardProjects = 20
+
 var (
 	boardKinds    = []string{"kanban", "scrum"}
 	swimlanes     = []string{"none", "assignee", "epic", "priority", "query"}
@@ -202,7 +208,54 @@ func filled(c BoardConfig, kind string) BoardConfig {
 	if c.DoneDays == 0 {
 		c.DoneDays = 14
 	}
+	if c.ProjectIDs == nil {
+		c.ProjectIDs = []string{}
+	}
 	return c
+}
+
+// boardProjects are the projects whose issues the caller sees on a board:
+// its own, and the others it names that they may browse.
+func (m *Module) boardProjects(ctx context.Context, v Viewer, b Board) ([]string, error) {
+	ids := []string{b.ProjectID}
+	if b.Kind != "kanban" || len(b.Config.ProjectIDs) == 0 {
+		return ids, nil
+	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range b.Config.ProjectIDs {
+		if cans[id]["browse"] && id != b.ProjectID {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// checkProjects checks the other projects of a board. The person adds only
+// projects they may browse; ones the board has (was) stay, seen or not.
+func (m *Module) checkProjects(ctx context.Context, v Viewer, c *BoardConfig, kind, own string, was []string) error {
+	c.ProjectIDs = slices.DeleteFunc(unique(c.ProjectIDs), func(id string) bool { return id == own })
+	if len(c.ProjectIDs) == 0 {
+		return nil
+	}
+	if kind != "kanban" {
+		return refuse(400, "Only kanban boards show more than one project")
+	}
+	if len(c.ProjectIDs) > maxBoardProjects {
+		return refuse(400, "A board shows at most 20 other projects")
+	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		return err
+	}
+	for _, id := range c.ProjectIDs {
+		if !cans[id]["browse"] && !slices.Contains(was, id) {
+			return refuse(400, "projectIds names a project that was not found")
+		}
+	}
+	return nil
 }
 
 // board finds a board in a project the caller may browse.
@@ -446,7 +499,10 @@ func (m *Module) createBoard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if cfg, err = m.checkConfig(ctx, cfg, in.Kind); err != nil {
+	if cfg, err = m.checkConfig(ctx, cfg, in.Kind); err == nil {
+		err = m.checkProjects(ctx, v, &cfg, in.Kind, p.ID, nil)
+	}
+	if err != nil {
 		fail(w, err, "Board")
 		return
 	}
@@ -505,7 +561,10 @@ func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := b.Config
 	if in.Config != nil {
-		if cfg, err = m.checkConfig(ctx, *in.Config, b.Kind); err != nil {
+		if cfg, err = m.checkConfig(ctx, *in.Config, b.Kind); err == nil {
+			err = m.checkProjects(ctx, v, &cfg, b.Kind, p.ID, b.Config.ProjectIDs)
+		}
+		if err != nil {
 			fail(w, err, "Board")
 			return
 		}
@@ -547,7 +606,12 @@ func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
 func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	b, p, bcan, err := m.board(ctx, v, r.PathValue("id"))
+	b, _, bcan, err := m.board(ctx, v, r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	projects, err := m.boardProjects(ctx, v, b)
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -558,8 +622,8 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	for _, c := range b.Config.Columns {
 		statusIDs = append(statusIDs, c.StatusIDs...)
 	}
-	args := []any{t, p.ID, statusIDs}
-	cond := `i.tenant_id=$1 AND i.project_id=$2::uuid AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1 AND ` + v.sees("i")
+	args := []any{t, projects, statusIDs}
+	cond := `i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1 AND ` + v.sees("i")
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		cond += ` AND i.type_id=ANY($4::uuid[])`
@@ -720,7 +784,12 @@ func columnViews(cols []BoardColumn, cards []Card) []ColumnView {
 func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	b, p, can, err := m.board(ctx, v, r.PathValue("id"))
+	b, _, _, err := m.board(ctx, v, r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	projects, err := m.boardProjects(ctx, v, b)
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -737,8 +806,9 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "column is a column's position on the board")
 		return
 	}
-	x, xp, xcan, err := m.issue(ctx, v, in.Issue)
-	if err != nil || xp.ID != p.ID {
+	// p and can are the card's project, which decides what the person may do.
+	x, p, can, err := m.issue(ctx, v, in.Issue)
+	if err != nil || !slices.Contains(projects, p.ID) {
 		fail(w, errNotFound, "Issue")
 		return
 	}
@@ -749,7 +819,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 	col := b.Config.Columns[in.Column]
 	moved := false
 	if !slices.Contains(col.StatusIDs, x.statusID) {
-		if !xcan["transition"] {
+		if !can["transition"] {
 			platform.Error(w, 403, "You may not change the status of issues in this project")
 			return
 		}
@@ -763,7 +833,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 			fail(w, err, "Issue")
 			return
 		}
-		usableNow := usable(def, x.statusID, s, v, xcan, p.LeadID)
+		usableNow := usable(def, x.statusID, s, v, can, p.LeadID)
 		var tr *Transition
 		for _, status := range col.StatusIDs {
 			if i := slices.IndexFunc(usableNow, func(t Transition) bool { return t.To == status }); i >= 0 {
@@ -779,7 +849,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, tr.Name+" needs more than a move: open "+x.key+" to use it")
 			return
 		}
-		after, err := m.apply(ctx, r, v, xcan, x, p, *tr, TransitionInput{Transition: tr.ID, Revision: in.Revision}, nil, "", m.chainOf(ctx))
+		after, err := m.apply(ctx, r, v, can, x, p, *tr, TransitionInput{Transition: tr.ID, Revision: in.Revision}, nil, "", m.chainOf(ctx))
 		if err != nil {
 			fail(w, err, "Issue")
 			return

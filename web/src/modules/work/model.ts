@@ -906,6 +906,8 @@ export type BoardConfig = {
   filter?: string;
   /** Query swimlanes: a card goes in the first whose WQL it matches. */
   lanes?: QueryLane[];
+  /** More projects whose issues a kanban board shows, by ID. */
+  projectIds?: string[];
 };
 
 export type QueryLane = { name: string; wql: string };

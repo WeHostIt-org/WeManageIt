@@ -124,6 +124,10 @@ type PortalRequest struct {
 	Rating      *int               `json:"rating"`
 	Comments    []PortalComment    `json:"comments"`
 	Files       []PortalAttachment `json:"files"`
+	// Participants also see the request and hear of replies.
+	Participants []Participant `json:"participants"`
+	// Me is the caller's ID, so they can leave.
+	Me string `json:"me"`
 }
 
 // PortalComment is a public comment.
@@ -166,6 +170,8 @@ func (m *Module) RegisterPortal(mux *http.ServeMux) {
 	mux.HandleFunc("GET /portal-api/requests/{key}/attachments/{id}", m.portalDownload)
 	mux.HandleFunc("POST /portal-api/requests/{key}/rating", m.portalRate)
 	mux.HandleFunc("PUT /portal-api/requests/{key}/share", m.portalShare)
+	mux.HandleFunc("POST /portal-api/requests/{key}/participants", m.portalParticipants)
+	mux.HandleFunc("DELETE /portal-api/requests/{key}/participants/{id}", m.portalParticipants)
 }
 
 var errNoDesk = refuse(404, "Not found")
@@ -232,14 +238,15 @@ type portalIssue struct {
 	desk                                  Desk
 }
 
-// portalRequest finds a request the caller may see: they raised it, it is
-// shared with one of their organisations, or they may browse its project;
-// and they may still use its desk.
+// portalRequest finds a request the caller may see: they raised it, they
+// take part in it, it is shared with one of their organisations, or they
+// may browse its project; and they may still use its desk.
 func (m *Module) portalRequest(ctx context.Context, v Viewer, key string) (portalIssue, error) {
 	var x portalIssue
 	var org *string
-	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.reporter_id,i.org_id::text FROM work_issues i
- WHERE i.tenant_id=$1 AND i.key=upper($2) AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), key).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org) != nil {
+	var takes bool
+	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.reporter_id,i.org_id::text,`+takesPart("$3")+` FROM work_issues i
+ WHERE i.tenant_id=$1 AND i.key=upper($2) AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), key, v.UserID).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org, &takes) != nil {
 		return x, errNoDesk
 	}
 	if org != nil {
@@ -250,7 +257,7 @@ func (m *Module) portalRequest(ctx context.Context, v Viewer, key string) (porta
 		return x, errNoDesk
 	}
 	x.p, x.desk = p, d
-	if x.reporterID == v.UserID {
+	if x.reporterID == v.UserID || takes {
 		return x, nil
 	}
 	if x.orgID != "" && slices.ContainsFunc(m.orgsOf(ctx, v.UserID), func(o PortalOrg) bool { return o.ID == x.orgID }) {
@@ -526,7 +533,7 @@ func labelOf(x RequestField, f Field) string {
 }
 
 // portalBriefs lists the requests the caller may see: scope mine (raised by
-// them), org (shared with their organisations) or all.
+// them), org (shared with their organisations), participant or all.
 func (m *Module) portalBriefs(ctx context.Context, v Viewer, scope string, limit int) ([]PortalBrief, error) {
 	orgs := []string{}
 	for _, o := range m.orgsOf(ctx, v.UserID) {
@@ -535,7 +542,7 @@ func (m *Module) portalBriefs(ctx context.Context, v Viewer, scope string, limit
 	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,s.name,s.category,i.project_id::text,i.reporter_id=$2,i.created_at,i.updated_at FROM work_issues i
  JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i")+` AND (
-  ($3<>'org' AND i.reporter_id=$2) OR ($3<>'mine' AND i.org_id::text=ANY($4)))
+  ($3 IN ('all','mine') AND i.reporter_id=$2) OR ($3 IN ('all','org') AND i.org_id::text=ANY($4)) OR ($3 IN ('all','participant') AND `+takesPart("$2")+`))
  ORDER BY i.updated_at DESC LIMIT 500`, tenantOf(ctx), v.UserID, scope, orgs)
 	if err != nil {
 		return nil, err
@@ -579,7 +586,7 @@ func (m *Module) portalList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := r.URL.Query().Get("scope")
-	if scope != "mine" && scope != "org" {
+	if scope != "mine" && scope != "org" && scope != "participant" {
 		scope = "all"
 	}
 	list, err := m.portalBriefs(r.Context(), v, scope, 200)
@@ -635,6 +642,10 @@ func (m *Module) portalLoad(ctx context.Context, v Viewer, key string) (PortalRe
 	if err != nil {
 		return out, err
 	}
+	if out.Participants, err = m.participantsOf(ctx, x.id, true, x.desk.HideAgentNames); err != nil {
+		return out, err
+	}
+	out.Me = v.UserID
 	if out.Comments == nil {
 		out.Comments = []PortalComment{}
 	}

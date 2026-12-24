@@ -30,13 +30,13 @@ import {
   type QuickFilter,
   type Status,
 } from "./model";
-import { laneOf, passes } from "./board";
+import { laneOf, neighbours, passes } from "./board";
 import { workHash } from "../../lib/workroute";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
-import { useVisit } from "./store";
+import { useVisit, useWorkProjects } from "./store";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -141,6 +141,7 @@ export default function WorkBoards({ project }: { project: Project }) {
   // Plugin badges, asked for again only when the cards shown change.
   const [badges, setBadges] = useState<Record<string, CardBadge[]>>({});
   const badgeKeys = (view?.cards ?? [])
+    .filter((c) => c.key.startsWith(view?.board.projectKey + "-"))
     .slice(0, 200)
     .map((c) => c.key)
     .join(" ");
@@ -608,8 +609,7 @@ function BoardGrid({
 
   function drop(column: number, target: Card[], index: number, c: Card) {
     const rest = target.filter((x) => x.id !== c.id);
-    const before = rest[index]?.key ?? "";
-    const after = before ? "" : (rest[rest.length - 1]?.key ?? "");
+    const { before, after } = neighbours(c.key, rest, index);
     onMove(c, column, before, after);
   }
 
@@ -1083,6 +1083,10 @@ function BoardSettings({
     }
   }
   const live = statuses.filter((s) => !s.archived);
+  const others = (useWorkProjects() ?? []).filter(
+    (p) => p.id !== board.projectId && !p.archivedAt,
+  );
+  const chosen = config.projectIds ?? [];
   return (
     <Modal title="Board Settings" onClose={onClose} wide>
       <div className="work-form">
@@ -1271,6 +1275,34 @@ function BoardSettings({
             onChange={(e) => set({ filter: e.target.value })}
           />
         </Field>
+        {board.kind === "kanban" && others.length > 0 && (
+          <Field
+            label="Other Projects"
+            hint="Their issues show too, to people who may browse them."
+          >
+            <select
+              multiple
+              value={chosen}
+              onChange={(e) => {
+                const picked = Array.from(
+                  e.target.selectedOptions,
+                  (o) => o.value,
+                );
+                // Projects this person cannot see stay as they are.
+                const unseen = chosen.filter(
+                  (id) => !others.some((p) => p.id === id),
+                );
+                set({ projectIds: [...unseen, ...picked] });
+              }}
+            >
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.key} · {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Estimation">
           <select
             value={config.estimation}

@@ -203,6 +203,22 @@
 .work-summary {
   overflow-wrap: anywhere;
 }
+.work-keys {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+.work-keys > div {
+  display: flex;
+  gap: var(--space-16);
+  align-items: baseline;
+}
+.work-keys dt {
+  min-width: 2.5rem;
+}
+.work-keys dd {
+  margin: 0;
+}
 .work-flagged {
   margin: 0;
   overflow-wrap: anywhere;

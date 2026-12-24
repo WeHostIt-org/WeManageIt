@@ -7,6 +7,7 @@ import { workHash } from "../../lib/workroute";
 import type { Mark, MyWork } from "./model";
 import { ItemStar } from "./ProjectBadge";
 import { ProjectCards } from "./Projects";
+import { showShortcuts } from "./shortcuts";
 import { useMarks, useWorkProjects } from "./store";
 import { IssueTable, TabHead } from "./ui";
 import "./work.css";
@@ -46,6 +47,11 @@ export default function YourWork() {
         eyebrow="WORK"
         title="Your Work"
         description="The projects and issues you work on."
+        action={
+          <button type="button" onClick={showShortcuts}>
+            Keyboard Shortcuts
+          </button>
+        }
       />
       <ErrorBox error={error} />
       {!work ? (

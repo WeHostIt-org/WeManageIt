@@ -425,7 +425,8 @@ func (m *Module) mayReply(ctx context.Context, p projectRow, key, addr string) b
 // customerEmailReply adds mail from a request's customer as their public
 // reply: the sender's address (which passed the desk's sender and DKIM or
 // DMARC checks) belongs to one active customer account, and that customer
-// raised the request or is in the organisation it is shared with. The
+// raised the request, takes part in it or is in the organisation it is
+// shared with. The
 // comment is authored as the customer and shows no address. It answers
 // false, and adds nothing, when the mail is not from such a customer.
 func (m *Module) customerEmailReply(ctx context.Context, r *http.Request, p projectRow, key, addr, text string) (bool, error) {
@@ -434,7 +435,7 @@ func (m *Module) customerEmailReply(ctx context.Context, r *http.Request, p proj
 	err := m.DB.QueryRow(ctx, `SELECT i.id::text,i.reporter_id,u.id::text,COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username) FROM work_issues i
  JOIN users u ON lower(to_jsonb(u)->>'email')=$4 AND to_jsonb(u)->>'kind'='customer' AND u.status='active'
  WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=$3 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL
-  AND (u.id::text=i.reporter_id OR EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=i.tenant_id AND x.org_id=i.org_id AND x.user_id=u.id::text))
+  AND (u.id::text=i.reporter_id OR `+takesPart("u.id::text")+` OR EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=i.tenant_id AND x.org_id=i.org_id AND x.user_id=u.id::text))
   AND (SELECT count(*) FROM users c WHERE lower(to_jsonb(c)->>'email')=$4) = 1`, t, p.ID, key, addr).Scan(&issueID, &reporterID, &userID, &name)
 	if err != nil {
 		return false, nil

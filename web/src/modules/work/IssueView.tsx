@@ -64,7 +64,8 @@ import {
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
-import { CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
+import { AssignIssue, CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
+import { useShortcuts } from "./shortcuts";
 import { SecurityField } from "./Security";
 import { usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
@@ -125,8 +126,33 @@ export default function IssueView({
   const [project, setProject] = useState<Project | null>(null);
   const [editing, setEditing] = useState(false);
   const [child, setChild] = useState(false);
-  const [dialog, setDialog] = useState<"" | "clone" | "move" | "flag">("");
+  const [dialog, setDialog] = useState<
+    "" | "assign" | "clone" | "move" | "flag"
+  >("");
   const [tab, setTab] = useState("comments");
+  const live = !!issue && !issue.archived && !issue.deletedAt;
+  useShortcuts({
+    a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
+    e: live && can(issue, "edit") ? () => setEditing(true) : undefined,
+    m:
+      live && can(issue, "comment")
+        ? () => {
+            setTab("comments");
+            // The box is there once the tab is.
+            setTimeout(() =>
+              document
+                .querySelector<HTMLElement>(".work-new-comment textarea")
+                ?.focus(),
+            );
+          }
+        : undefined,
+    ".": () =>
+      document
+        .querySelector<HTMLElement>(
+          '.work-issue-actions [aria-haspopup="menu"]',
+        )
+        ?.click(),
+  });
   // draft is an AI reply draft for the comment box, with a counter so the
   // same text can be placed twice.
   const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
@@ -237,7 +263,7 @@ export default function IssueView({
         keepDescription
         description={`Reported by ${issue.reporterName || "someone"}, updated ${formatDateTime(issue.updatedAt)}`}
         action={
-          <div className="work-actions">
+          <div className="work-actions work-issue-actions">
             {writable && can(issue, "transition") && (
               <Transition
                 issue={issue}
@@ -296,6 +322,9 @@ export default function IssueView({
                           ),
                       },
                     ]
+                  : []),
+                ...(writable && can(issue, "assign")
+                  ? [{ label: "Assign", onSelect: () => setDialog("assign") }]
                   : []),
                 ...(writable && can(issue, "edit")
                   ? [
@@ -512,6 +541,16 @@ export default function IssueView({
             setEditing(false);
             if (i.hidden) setNotFound(true);
             else setIssue(i);
+          }}
+        />
+      )}
+      {dialog === "assign" && (
+        <AssignIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={() => {
+            setDialog("");
+            void load();
           }}
         />
       )}
@@ -1143,7 +1182,7 @@ function Comments({
         ))
       )}
       {writable && can(issue, "comment") && (
-        <div className="work-form">
+        <div className="work-form work-new-comment">
           <Field
             label="Add a Comment"
             hint="Markdown. Mention someone with @username."

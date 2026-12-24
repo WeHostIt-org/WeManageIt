@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { inWorkSidebar, projectOf, workHash } from "../../lib/workroute";
 import { navTitle, type Page } from "../../lib/workspaces";
 import { ProjectBadge } from "./ProjectBadge";
+import { WorkShortcuts } from "./ShortcutList";
 import { useWorkHash, useWorkProjects } from "./store";
 import "./projectbadge.css";
 
@@ -54,9 +55,13 @@ export function WorkNav({
         ))}
       </nav>
     );
+  const mayCreate = projects.some((p) => p.can.includes("create"));
   return (
     <>
-      {projects.some((p) => p.can.includes("create")) && (
+      <WorkShortcuts
+        onCreate={mayCreate ? () => onCreate(project) : undefined}
+      />
+      {mayCreate && (
         <button
           type="button"
           className="primary work-create"

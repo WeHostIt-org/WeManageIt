@@ -40,6 +40,7 @@ import {
   type SLAState,
   type Status,
 } from "./model";
+import { Participants } from "./Participants";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -1427,6 +1428,7 @@ export function RequestPanel({ issue }: { issue: Issue }) {
         </div>
       )}
       <SLAChips states={sla} />
+      <Participants issue={issue} />
       {c && c.requests.length > 0 && (
         <>
           <h3 className="work-small-title">Other Requests</h3>

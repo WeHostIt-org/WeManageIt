@@ -17664,6 +17664,35 @@ impl Client {
         self.call("DELETE", &crate::path("/api/work/links/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List a request's participants.
+    ///
+    /// Browse permission. The people beside the reporter who see the request on the portal, reply to it and hear of replies.
+    ///
+    /// `GET /api/work/issues/{issue}/participants` · requires any role.
+    pub async fn list_request_s_participants(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/participants", &[("issue", issue)]), query, None).await
+    }
+
+    /// Add a request participant.
+    ///
+    /// Edit permission, customer requests only. person is a whole username or email address of someone who may use the project's desk; anyone else answers the same 400. At most 50. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/participants` · requires any role.
+    ///
+    /// Body schema: `WorkParticipantInput` in the OpenAPI contract.
+    pub async fn add_request_participant<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/participants", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a request participant.
+    ///
+    /// Edit permission. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}/participants/{user}` · requires any role.
+    pub async fn remove_request_participant(&self, issue: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/participants/{user}", &[("issue", issue), ("user", user)]), &[], None).await
+    }
+
     /// List an issue's watchers.
     ///
     /// Browse permission.
@@ -18118,7 +18147,7 @@ impl Client {
 
     /// Move a card.
     ///
-    /// Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+    /// Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
     ///
     /// `POST /api/work/boards/{id}/move` · requires any role.
     ///

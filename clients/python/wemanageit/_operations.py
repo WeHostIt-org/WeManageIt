@@ -16919,6 +16919,34 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/work/links/{id}", {"id": id}), None, None)
 
+    def list_request_s_participants(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a request's participants.
+
+        Browse permission. The people beside the reporter who see the request on the portal, reply to it and hear of replies.
+
+        ``GET /api/work/issues/{issue}/participants`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/participants", {"issue": issue}), query, None)
+
+    def add_request_participant(self, issue: str, body: Any) -> Any:
+        """Add a request participant.
+
+        Edit permission, customer requests only. person is a whole username or email address of someone who may use the project's desk; anyone else answers the same 400. At most 50. Audited.
+
+        ``POST /api/work/issues/{issue}/participants`` · requires any role.
+        Body schema: ``WorkParticipantInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/participants", {"issue": issue}), None, body)
+
+    def remove_request_participant(self, issue: str, user: str) -> Any:
+        """Remove a request participant.
+
+        Edit permission. Audited.
+
+        ``DELETE /api/work/issues/{issue}/participants/{user}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}/participants/{user}", {"issue": issue, "user": user}), None, None)
+
     def list_issue_s_watchers(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List an issue's watchers.
 
@@ -17355,7 +17383,7 @@ class Operations:
     def move_card(self, id: str, body: Any) -> Any:
         """Move a card.
 
-        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
 
         ``POST /api/work/boards/{id}/move`` · requires any role.
         Body schema: ``WorkMoveInput`` in the OpenAPI contract.

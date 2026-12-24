@@ -414,14 +414,32 @@ func (m *Module) issueArticle(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 201, map[string]any{"id": id, "draft": true})
 }
 
-// tellCustomer lets a request's reporter know of a public reply or a status
-// change, if they may still see it on the portal. The text names the
-// request, never what agents wrote internally.
+// tellCustomer lets a request's reporter and participants know of a public
+// reply or a status change, if they may still see it on the portal.
 func (m *Module) tellCustomer(ctx context.Context, issueID, what, actorID string) {
-	var key, summary, reporter, projectID string
-	var rt *string
-	if m.DB.QueryRow(ctx, `SELECT key,summary,reporter_id,project_id::text,request_type_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
-		tenantOf(ctx), issueID).Scan(&key, &summary, &reporter, &projectID, &rt) != nil || rt == nil || reporter == "" || reporter == actorID {
+	var reporter string
+	if m.DB.QueryRow(ctx, `SELECT reporter_id FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL AND request_type_id IS NOT NULL`,
+		tenantOf(ctx), issueID).Scan(&reporter) != nil {
+		return
+	}
+	m.tellPortal(ctx, issueID, reporter, what, actorID)
+	rows, err := m.DB.Query(ctx, `SELECT user_id FROM work_participants WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id<>$3`, tenantOf(ctx), issueID, reporter)
+	if err != nil {
+		return
+	}
+	people, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, id := range people {
+		m.tellPortal(ctx, issueID, id, what, actorID)
+	}
+}
+
+// tellPortal tells one person about a request, other than whoever did it,
+// if they may see it on the portal. The text names the request, never what
+// agents wrote internally.
+func (m *Module) tellPortal(ctx context.Context, issueID, reporter, what, actorID string) {
+	var key, summary string
+	if reporter == "" || reporter == actorID || m.DB.QueryRow(ctx, `SELECT key,summary FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
+		tenantOf(ctx), issueID).Scan(&key, &summary) != nil {
 		return
 	}
 	u, ok := m.principal(ctx, reporter)
