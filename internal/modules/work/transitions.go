@@ -331,9 +331,11 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.Resolution != "" && !slices.Contains(Resolutions, in.Resolution) {
-		platform.Error(w, 400, "resolution must be one of "+strings.Join(Resolutions, ", "))
-		return
+	if in.Resolution != "" {
+		if err := m.checkResolution(ctx, in.Resolution); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
 	}
 	if in.Comment, err = clean(in.Comment, 65536, "Comment"); err != nil {
 		fail(w, err, "Issue")

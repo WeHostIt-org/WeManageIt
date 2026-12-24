@@ -11,9 +11,11 @@ import {
   parseDuration,
   priorities,
   priorityLabels,
+  usualPriority,
   type Field as WorkField,
   type Issue,
   type IssuePage,
+  type IssueTemplate,
   type IssueType,
   type Project,
   type Screen,
@@ -24,6 +26,8 @@ import { CustomInput, TabHead, useCatalog, usePeople } from "./ui";
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
 import { SecurityField } from "./Security";
+import { templatesPath } from "./Templates";
+import { RichText } from "./RichText";
 import "./work.css";
 
 const pageSize = 50;
@@ -352,7 +356,7 @@ export function CreateIssue({
     typeId: "",
     summary: "",
     description: "",
-    priority: "medium",
+    priority: usualPriority(),
     assigneeId: "",
     labels: "",
     dueDate: "",
@@ -384,6 +388,30 @@ export function CreateIssue({
       .then(setScreen)
       .catch(() => setScreen(null));
   }, [p?.id, typeId]);
+  const [templates, setTemplates] = useState<IssueTemplate[]>([]);
+  const [template, setTemplate] = useState("");
+  useEffect(() => {
+    setTemplate("");
+    if (!p) return;
+    api<IssueTemplate[]>(templatesPath(p.id))
+      .then((l) => setTemplates(l.filter((t) => !t.archived)))
+      .catch(() => setTemplates([]));
+  }, [p?.id]);
+  const offered = templates.filter((t) => !t.typeId || t.typeId === typeId);
+  /** fill puts a template's parts in the form; parts it leaves empty stay. */
+  function fill(id: string) {
+    setTemplate(id);
+    const c = templates.find((t) => t.id === id)?.content;
+    if (!c) return;
+    setForm((f) => ({
+      ...f,
+      summary: c.summary || f.summary,
+      description: c.description || f.description,
+      priority: c.priority || f.priority,
+      labels: c.labels.length ? c.labels.join(" ") : f.labels,
+    }));
+    setValues((v) => ({ ...v, ...c.fields }));
+  }
   const shown = (f: string) => !screen || screen.fields.includes(f);
   const custom = fields.filter(
     (f) =>
@@ -463,6 +491,18 @@ export function CreateIssue({
             ))}
           </select>
         </Field>
+        {offered.length > 0 && (
+          <Field label="Template">
+            <select value={template} onChange={(e) => fill(e.target.value)}>
+              <option value="">None</option>
+              {offered.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {shown("priority") && (
           <Field label="Priority">
             <select
@@ -565,16 +605,12 @@ export function CreateIssue({
         ))}
       </div>
       {shown("description") && (
-        <Field
+        <RichText
           label="Description"
-          hint="Markdown. Mention someone with @username; they are told if they may see the issue."
-        >
-          <textarea
-            value={form.description}
-            maxLength={65536}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-        </Field>
+          hint="Mention someone with @username."
+          value={form.description}
+          onChange={(description) => setForm((f) => ({ ...f, description }))}
+        />
       )}
       <ErrorBox error={error} />
       <div className="form-actions">

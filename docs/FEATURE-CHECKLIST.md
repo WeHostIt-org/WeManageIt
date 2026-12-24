@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 309 | 90 |
+| Platform | 317 | 90 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1816** | **333** |
+| **Total** | **1824** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2320,6 +2320,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3949 — Boards across projects: a kanban board shows up to 20 other projects, each card with the person's rights in its own project
 - [x] WMI-3950 — Request participants, added on the portal or by staff, see a request, reply and hear of replies
 - [x] WMI-3951 — Single-key shortcuts in Work with a list of them and a switch to turn them off
+- [x] WMI-3952 — Limit an issue comment to a group, to people who may edit issues or to project administrators, with notices kept to those who may read it
+- [x] WMI-3953 — Issue templates per project: starting text, priority, labels, components and assignee picked when creating an issue
+- [x] WMI-3954 — Visual editor for issue descriptions and comments beside the Markdown source, with pasted images attached
+- [x] WMI-3955 — Image previews of issue attachments, with a full-size view
+- [x] WMI-3956 — Priorities and resolutions of your own: rename, order, archive and add
+- [x] WMI-3957 — WQL history clauses: WAS, WAS NOT, WAS IN and CHANGED, narrowed by person and time
+- [x] WMI-3958 — WQL functions for members of a team or group, linked, watched and voted issues, approvals, versions and future sprints
+- [x] WMI-3959 — Search issues in your own words: AI writes the WQL query to check and run
 
 #### Performance
 

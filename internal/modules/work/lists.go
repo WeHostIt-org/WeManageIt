@@ -237,14 +237,14 @@ func (m *Module) addColumns(ctx context.Context, v Viewer, items []IssueRow, col
 
 // orderSQL sorts issues i, with their type t and status s, by a field of
 // orderFields. The caller adds what breaks ties.
-func orderSQL(field string, desc bool) []string {
+func (m *Module) orderSQL(ctx context.Context, field string, desc bool) []string {
 	dir := " ASC"
 	if desc {
 		dir = " DESC"
 	}
 	switch field {
 	case "priority":
-		return []string{"array_position(ARRAY['highest','high','medium','low','lowest'],i.priority)" + dir}
+		return []string{m.byPriority(ctx) + dir}
 	case "key":
 		return []string{"i.project_id" + dir, "i.number" + dir}
 	case "type":
@@ -265,9 +265,9 @@ func orderSQL(field string, desc bool) []string {
 
 // sortOf reads sort and dir from a request: the ORDER BY it names, or
 // nothing for a request without dir (each list keeps its own default).
-func sortOf(sort, dir string) (string, string) {
+func (m *Module) sortOf(ctx context.Context, sort, dir string) (string, string) {
 	if dir != "asc" && dir != "desc" || !slices.Contains(orderFields, sort) {
 		return "", ""
 	}
-	return strings.Join(append(orderSQL(sort, dir == "desc"), "i.updated_at DESC", "i.id"), ","), sort
+	return strings.Join(append(m.orderSQL(ctx, sort, dir == "desc"), "i.updated_at DESC", "i.id"), ","), sort
 }

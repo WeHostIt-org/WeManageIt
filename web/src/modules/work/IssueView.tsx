@@ -38,9 +38,11 @@ import {
   branchName,
   openIssue,
   parseDuration,
+  offered,
   priorities,
   priorityLabels,
   resolutionLabels,
+  resolutions,
   sizeLabels,
   systemFieldLabels,
   workApi,
@@ -50,6 +52,7 @@ import {
   type Attachment,
   type Change,
   type Comment,
+  type CommentLimit,
   type Field as WorkField,
   type Infrastructure,
   type Issue,
@@ -66,6 +69,8 @@ import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import { AssignIssue, CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
 import { useShortcuts } from "./shortcuts";
+import { RichText } from "./RichText";
+import { attachedImage, issueView } from "./markdownEdit";
 import { SecurityField } from "./Security";
 import { usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
@@ -80,6 +85,16 @@ import {
 import "./work.css";
 
 const enc = encodeURIComponent;
+
+/** attachImage attaches an image to an issue, for its text to show. */
+async function attachImage(issue: Issue, file: File) {
+  const a = await api<Attachment>(
+    `/work/issues/${enc(issue.key)}/attachments?name=${enc(file.name || "image.png")}`,
+    "POST",
+    file,
+  );
+  return attachedImage(a.id, a.name);
+}
 
 /** PaneTitle is an issue's heading beside a list. */
 function PaneTitle({
@@ -398,10 +413,7 @@ export default function IssueView({
         <div className="work-issue-main">
           <Panel title="Description">
             {issue.description ? (
-              <DocsMarkdown
-                source={issue.description}
-                view={{ space: "", path: "" }}
-              />
+              <DocsMarkdown source={issue.description} view={issueView} />
             ) : (
               <p className="muted">No description.</p>
             )}
@@ -738,9 +750,9 @@ function Transition({
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value)}
                   >
-                    {Object.entries(resolutionLabels).map(([id, l]) => (
+                    {resolutions.map((id) => (
                       <option key={id} value={id}>
-                        {l}
+                        {resolutionLabels[id]}
                       </option>
                     ))}
                   </select>
@@ -894,7 +906,7 @@ function EditIssue({
             value={form.priority}
             onChange={(e) => setForm({ ...form, priority: e.target.value })}
           >
-            {priorities.map((x) => (
+            {offered(priorities, issue.priority).map((x) => (
               <option key={x} value={x}>
                 {priorityLabels[x]}
               </option>
@@ -1017,13 +1029,12 @@ function EditIssue({
           </Field>
         ))}
       </div>
-      <Field label="Description" hint="Markdown.">
-        <textarea
-          value={form.description}
-          maxLength={65536}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-      </Field>
+      <RichText
+        label="Description"
+        value={form.description}
+        onChange={(description) => setForm((f) => ({ ...f, description }))}
+        onImage={(f) => attachImage(issue, f)}
+      />
       <ErrorBox error={error} />
       <div className="form-actions">
         <button type="button" onClick={onClose}>
@@ -1062,7 +1073,21 @@ function Comments({
       onDraftUsed?.();
     }
   }, [draft]);
+  // visibility is internal, public or a limit ("kind:id") on an internal one.
   const [visibility, setVisibility] = useState("internal");
+  const [limits, setLimits] = useState<CommentLimit[]>([]);
+  useEffect(() => {
+    if (!can(issue, "comment")) return;
+    api<CommentLimit[]>(
+      `/work/projects/${enc(issue.projectKey)}/comment-limits`,
+    )
+      .then(setLimits)
+      .catch(() => setLimits([]));
+  }, [issue.projectKey]);
+  const [kind, limitId = ""] = visibility.split(":");
+  const posted = visibility.includes(":")
+    ? { body, visibility: "internal", limit: { kind, id: limitId } }
+    : { body, visibility };
   const [editing, setEditing] = useState<Comment | null>(null);
   // confirming asks before a public comment reaches a request's customer.
   const [confirming, setConfirming] = useState(false);
@@ -1102,15 +1127,18 @@ function Comments({
               <Ago at={c.createdAt} />
               {c.editedAt && <span className="work-muted">(edited)</span>}
               {c.visibility === "public" && <Badge>Public</Badge>}
+              {c.limit.kind && <Badge>Only {c.limit.name}</Badge>}
             </div>
             {editing?.id === c.id ? (
               <>
-                <textarea
-                  aria-label="Comment"
+                <RichText
+                  label="Comment"
                   value={editing.body}
-                  maxLength={65536}
-                  onChange={(e) =>
-                    setEditing({ ...editing, body: e.target.value })
+                  onChange={(body) => setEditing((x) => x && { ...x, body })}
+                  onImage={
+                    can(issue, "edit")
+                      ? (f) => attachImage(issue, f)
+                      : undefined
                   }
                 />
                 <div className="work-actions">
@@ -1136,7 +1164,7 @@ function Comments({
                 </div>
               </>
             ) : (
-              <DocsMarkdown source={c.body} view={{ space: "", path: "" }} />
+              <DocsMarkdown source={c.body} view={issueView} />
             )}
             <div className="work-reactions">
               {Object.keys(emojis).map((e) => {
@@ -1183,17 +1211,17 @@ function Comments({
       )}
       {writable && can(issue, "comment") && (
         <div className="work-form work-new-comment">
-          <Field
-            label="Add a Comment"
-            hint="Markdown. Mention someone with @username."
-          >
-            <textarea
-              className="work-wide"
+          <div className="work-wide">
+            <RichText
+              label="Add a Comment"
+              hint="Mention someone with @username."
               value={body}
-              maxLength={65536}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={setBody}
+              onImage={
+                can(issue, "edit") ? (f) => attachImage(issue, f) : undefined
+              }
             />
-          </Field>
+          </div>
           {request && (
             <CannedPicker
               project={issue.projectKey}
@@ -1213,6 +1241,15 @@ function Comments({
               onChange={(e) => setVisibility(e.target.value)}
             >
               <option value="internal">Your Team (Internal)</option>
+              {limits.length > 0 && (
+                <optgroup label="Only Some of Your Team">
+                  {limits.map((l) => (
+                    <option key={l.kind + l.id} value={l.kind + ":" + l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <option value="public">
                 {request
                   ? "The Customer Too (Public)"
@@ -1232,8 +1269,7 @@ function Comments({
                   setConfirming(true);
                   return;
                 }
-                if (await run(() => api(path, "POST", { body, visibility })))
-                  setBody("");
+                if (await run(() => api(path, "POST", posted))) setBody("");
               }}
             >
               {request && visibility === "public"
@@ -1260,8 +1296,7 @@ function Comments({
               className="primary"
               onClick={async () => {
                 setConfirming(false);
-                if (await run(() => api(path, "POST", { body, visibility })))
-                  setBody("");
+                if (await run(() => api(path, "POST", posted))) setBody("");
               }}
             >
               Send Reply
@@ -1668,6 +1703,11 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<Attachment | null>(null);
+  const inline = (a: Attachment) => `/api/work/attachments/${a.id}?inline=true`;
+  const pictures = (list ?? []).filter((a) =>
+    a.contentType.startsWith("image/"),
+  );
   const path = `/work/issues/${enc(issue.key)}/attachments`;
   const load = () =>
     api<Attachment[]>(path)
@@ -1703,6 +1743,43 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
   }
   return (
     <Panel title="Files" meta={list ? String(list.length) : undefined}>
+      {pictures.length > 0 && (
+        <ul className="work-thumbs">
+          {pictures.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                aria-label={"Show " + a.name}
+                title={a.name}
+                onClick={() => setViewing(a)}
+              >
+                <img src={inline(a)} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {viewing && (
+        <Modal title={viewing.name} onClose={() => setViewing(null)} wide>
+          <img
+            className="work-picture"
+            src={inline(viewing)}
+            alt={viewing.name}
+          />
+          <div className="form-actions">
+            <a
+              className="button"
+              href={`/api/work/attachments/${viewing.id}`}
+              download={viewing.name}
+            >
+              Download
+            </a>
+            <button type="button" onClick={() => setViewing(null)}>
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
       {list && list.length > 0 ? (
         <ul className="work-list">
           {list.map((a) => (

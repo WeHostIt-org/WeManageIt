@@ -52,7 +52,10 @@ func (m *Module) scopeOf(ctx context.Context, r *http.Request, v Viewer) (wqlSco
 	if err != nil {
 		return wqlScope{}, err
 	}
-	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now()}
+	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now(), groups: []string{}, all: v.Admin}
+	for g := range v.Groups {
+		s.groups = append(s.groups, g)
+	}
 	for id, c := range cans {
 		if c["browse"] {
 			s.projects = append(s.projects, id)
@@ -179,7 +182,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		failWQL(w, err)
 		return
 	}
-	if chosen, _ := sortOf(in.Sort, in.Dir); chosen != "" {
+	if chosen, _ := m.sortOf(ctx, in.Sort, in.Dir); chosen != "" {
 		c.order = chosen
 	}
 	page, err := m.searchPage(ctx, c, in.Offset, in.Limit)
@@ -330,8 +333,13 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 		}
 		add("NOT", "Not")
 	case "operator":
-		for _, o := range []string{"=", "!=", "~", "!~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY", ">", ">=", "<", "<="} {
+		for _, o := range []string{"=", "!=", "~", "!~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY", ">", ">=", "<", "<=", "WAS", "WAS NOT", "WAS IN", "CHANGED"} {
 			add(o, o)
+		}
+	case "past":
+		out.Kind = "keyword"
+		for _, k := range []string{"FROM", "TO", "BY", "AFTER", "BEFORE", "DURING", "AND", "OR", "ORDER BY"} {
+			add(k, k)
 		}
 	case "keyword":
 		for _, k := range []string{"AND", "OR", "ORDER BY", "EMPTY", "NOT EMPTY"} {
@@ -384,13 +392,22 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 			add(strconv.Quote(c), c)
 		}
 	case "priority":
-		for _, p := range []string{"highest", "high", "medium", "low", "lowest"} {
-			add(p, titleish(p))
+		c, err := m.choices(ctx)
+		if err != nil {
+			return err
+		}
+		for _, p := range c.Priorities {
+			add(p.ID, p.Name)
 		}
 	case "resolution":
-		for _, p := range []string{"done", "wont_do", "duplicate", "cannot_reproduce", "EMPTY"} {
-			add(p, titleish(strings.ReplaceAll(p, "_", " ")))
+		c, err := m.choices(ctx)
+		if err != nil {
+			return err
 		}
+		for _, p := range c.Resolutions {
+			add(p.ID, p.Name)
+		}
+		add("EMPTY", "None")
 	case "flagged", "archived":
 		add("true", "Yes")
 		add("false", "No")
@@ -400,19 +417,29 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		}
 	case "assignee", "reporter", "watcher":
 		add("currentUser()", "You")
+		add(`membersOf("")`, "Members of a Team or Group")
 		if field != "watcher" {
 			add("EMPTY", "Nobody")
 		}
 		return fromRows(`SELECT u.username,u.username FROM users u WHERE u.status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(u.username) LIMIT 200`, t)
 	case "sprint":
 		add("openSprints()", "Open Sprints")
+		add("futureSprints()", "Sprints Not Started")
 		add("closedSprints()", "Closed Sprints")
 		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
 	case "labels":
 		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(i.labels) l FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+`) x ORDER BY l LIMIT 200`, t, s.projects)
 	case "component":
 		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+	case "key":
+		add("watchedIssues()", "Issues You Watch")
+		add("votedIssues()", "Issues You Voted For")
+		add("myApprovals()", "Waiting for Your Approval")
+		add("pendingApprovals()", "Waiting for an Approval")
+		add(`linkedIssues("")`, "Issues Linked to an Issue")
 	case "fixVersion":
+		add("unreleasedVersions()", "Versions Not Released")
+		add("releasedVersions()", "Released Versions")
 		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
 	case "created", "updated", "resolved", "due":
 		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "now()"} {

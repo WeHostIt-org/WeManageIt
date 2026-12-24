@@ -285,6 +285,7 @@ import {
 } from "./lib/sections";
 import { isProjectPage, routeEvent } from "./lib/workroute";
 import { WorkNav } from "./modules/work/WorkNav";
+import { withChoices } from "./modules/work/choices";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -424,16 +425,22 @@ const TenantSwitcher = lazy(() =>
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 // Work workspace (docs/WORK.md).
-const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
-const WorkProjects = lazy(() => import("./modules/work/Projects"));
-const WorkFilters = lazy(() => import("./modules/work/Filters"));
-const WorkDashboards = lazy(() => import("./modules/work/Dashboards"));
-const WorkPlans = lazy(() => import("./modules/work/Plans"));
-const WorkProject = lazy(() => import("./modules/work/ProjectShell"));
-const WorkTeams = lazy(() => import("./modules/work/TeamsPage"));
-const WorkCreate = lazy(() => import("./modules/work/Create"));
-const WorkGoals = lazy(() => import("./modules/work/Goals"));
-const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
+const WorkYourWork = lazy(() => withChoices(import("./modules/work/YourWork")));
+const WorkProjects = lazy(() => withChoices(import("./modules/work/Projects")));
+const WorkFilters = lazy(() => withChoices(import("./modules/work/Filters")));
+const WorkDashboards = lazy(() =>
+  withChoices(import("./modules/work/Dashboards")),
+);
+const WorkPlans = lazy(() => withChoices(import("./modules/work/Plans")));
+const WorkProject = lazy(() =>
+  withChoices(import("./modules/work/ProjectShell")),
+);
+const WorkTeams = lazy(() => withChoices(import("./modules/work/TeamsPage")));
+const WorkCreate = lazy(() => withChoices(import("./modules/work/Create")));
+const WorkGoals = lazy(() => withChoices(import("./modules/work/Goals")));
+const WorkSettingsPage = lazy(() =>
+  withChoices(import("./modules/work/WorkSettings")),
+);
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
 const DocsSearchPage = lazy(() => import("./modules/docs/Search"));

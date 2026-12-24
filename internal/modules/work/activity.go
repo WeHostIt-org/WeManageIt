@@ -40,6 +40,9 @@ type Comment struct {
 	CanEdit    bool       `json:"canEdit"`
 	// Customer marks a comment a customer wrote (portal or email).
 	Customer bool `json:"customer"`
+	// Limit is who alone reads an internal comment, beside its author, the
+	// project's lead and administrators.
+	Limit CommentLimit `json:"limit"`
 }
 
 // Reaction counts one emoji on a comment.
@@ -53,6 +56,9 @@ type Reaction struct {
 type CommentInput struct {
 	Body       string `json:"body"`
 	Visibility string `json:"visibility"`
+	// Limit narrows an internal comment to a group or a right. An edit
+	// without it keeps the comment's limit; an empty kind removes it.
+	Limit *CommentLimit `json:"limit,omitempty"`
 }
 
 // ReactionInput toggles the caller's reaction.
@@ -296,15 +302,16 @@ func (m *Module) notify(ctx context.Context, n Notice) error {
 
 func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Comment, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at,
- EXISTS(SELECT 1 FROM users u WHERE u.id::text=work_comments.author_id AND to_jsonb(u)->>'kind'='customer') FROM work_comments
- WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND ($3='' OR id::text=$3) ORDER BY created_at,id LIMIT 2000`, t, issueID, only)
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.issue_id::text,c.body,c.visibility,c.author_id,c.author_name,c.created_at,c.edited_at,
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=c.author_id AND to_jsonb(u)->>'kind'='customer'),c.limit_kind,c.limit_id,c.limit_name FROM work_comments c
+ WHERE c.tenant_id=$1 AND c.issue_id::text=$2 AND c.deleted_at IS NULL AND ($3='' OR c.id::text=$3) AND `+hears+` ORDER BY c.created_at,c.id LIMIT 2000`,
+		append([]any{t, issueID, only}, hearsArgs(v, can)...)...)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Comment, error) {
 		var c Comment
-		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer)
+		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer, &c.Limit.Kind, &c.Limit.ID, &c.Limit.Name)
 		c.Reactions = []Reaction{}
 		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
 		return c, err
@@ -391,11 +398,16 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
+	limit, err := m.checkLimit(ctx, v, can, in.Visibility, in.Limit)
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
 	id := platform.ID()
 	var summary string
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			tenantOf(ctx), id, x.id, in.Body, in.Visibility, v.UserID, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name,limit_kind,limit_id,limit_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			tenantOf(ctx), id, x.id, in.Body, in.Visibility, v.UserID, v.Name, limit.Kind, limit.ID, limit.Name); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
@@ -412,8 +424,15 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
-	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
-	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	told := noticesOf(m.mentions(ctx, in.Body, v, x.key, summary))
+	if limit.Kind != "" {
+		// Only the people named who may read it hear of a limited comment:
+		// no watchers, rules, chat rooms or webhooks.
+		m.send(ctx, p, m.hearing(ctx, x.id, id, told))
+	} else {
+		m.send(ctx, p, told)
+		m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	}
 	if in.Visibility == "public" && staffReply(x.reporterID, v) {
 		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
 	}
@@ -434,7 +453,19 @@ func (m *Module) comment(r *http.Request) (Comment, issueRef, projectRow, Can, e
 		tenantOf(ctx), id).Scan(&c.ID, &c.IssueID, &c.AuthorID, &c.Body) != nil {
 		return c, issueRef{}, projectRow{}, nil, errNotFound
 	}
-	x, p, can, err := m.issue(ctx, m.viewer(r), c.IssueID)
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, c.IssueID)
+	if err != nil {
+		return c, x, p, can, err
+	}
+	// A comment limited to others is not found.
+	list, err := m.comments(ctx, v, can, x.id, c.ID)
+	if err == nil && len(list) == 0 {
+		err = errNotFound
+	}
+	if err == nil {
+		c = list[0]
+	}
 	return c, x, p, can, err
 }
 
@@ -462,6 +493,17 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
+	limit := c.Limit
+	if in.Limit != nil && (in.Limit.Kind != c.Limit.Kind || in.Limit.ID != c.Limit.ID) {
+		if limit, err = m.checkLimit(ctx, v, can, in.Visibility, in.Limit); err != nil {
+			fail(w, err, "Comment")
+			return
+		}
+	}
+	if limit.Kind != "" && in.Visibility != "internal" {
+		platform.Error(w, 400, "Only an internal comment can be limited to a group or role")
+		return
+	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// What customers have not seen never becomes visible to them by an
 		// edit: a public answer on a request is a new reply, which stamps
@@ -475,7 +517,7 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		if request && was != "public" && in.Visibility == "public" {
 			return refuse(409, "An internal note stays internal; post a new public reply to the customer instead")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,limit_kind=$5,limit_id=$6,limit_name=$7,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility, limit.Kind, limit.ID, limit.Name); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", nil, map[string]string{"comment": c.ID, "visibility": in.Visibility})

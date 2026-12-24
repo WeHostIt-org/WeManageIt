@@ -955,8 +955,14 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 		if err := field(s.Field, setFields); err != nil {
 			return err
 		}
-		if s.Field == "priority" && !slices.Contains(Priorities, s.Value) {
-			return fmt.Errorf("priority must be one of %s", strings.Join(Priorities, ", "))
+		if s.Field == "priority" {
+			c, err := m.choices(ctx)
+			if err != nil {
+				return err
+			}
+			if ids := idsOf(c.Priorities, true); !slices.Contains(ids, s.Value) {
+				return fmt.Errorf("priority must be one of %s", strings.Join(ids, ", "))
+			}
 		}
 	case "assign":
 		if !slices.Contains([]string{"reporter", "lead", "actor", "none"}, s.To) && !uuidPattern.MatchString(s.To) {

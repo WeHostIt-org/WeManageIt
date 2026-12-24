@@ -11,6 +11,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { AskSearch } from "./AIHelpers";
 import { BulkChange, bulkText } from "./Bulk";
 import {
   priorityLabels,
@@ -231,12 +232,15 @@ export default function WorkFilters() {
           {mode === "basic" ? (
             <BasicBuilder value={basic} onChange={setBasic} onRun={search} />
           ) : (
-            <WQLEditor
-              value={wql}
-              onChange={setWql}
-              onRun={search}
-              problem={problem}
-            />
+            <>
+              <AskSearch onQuery={setWql} />
+              <WQLEditor
+                value={wql}
+                onChange={setWql}
+                onRun={search}
+                problem={problem}
+              />
+            </>
           )}
           <div className="form-actions work-actions">
             <Button className="primary" onClick={search}>

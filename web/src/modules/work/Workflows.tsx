@@ -7,6 +7,7 @@ import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
 import {
   categoryLabels,
+  offered,
   priorities,
   priorityLabels,
   systemFieldLabels,
@@ -1180,7 +1181,7 @@ function StepEditor({
             onChange={(e) => set({ value: e.target.value })}
           >
             <option value="">Choose a priority</option>
-            {priorities.map((p) => (
+            {offered(priorities, s.value).map((p) => (
               <option key={p} value={p}>
                 {priorityLabels[p]}
               </option>

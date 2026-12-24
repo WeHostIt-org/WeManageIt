@@ -23945,7 +23945,7 @@
     "Method": "POST",
     "Path": "/api/work/issues/{issue}/comments",
     "Title": "Comment on an issue",
-    "Note": "Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.",
+    "Note": "Comment permission. visibility internal (the default) or public. limit narrows an internal comment to a group the caller is in or a right they hold (GET /api/work/projects/{project}/comment-limits); to everyone else it does not exist. @mentions tell the people named who may read the comment. Audited.",
     "Access": "user",
     "Input": "WorkCommentInput",
     "Output": "WorkComment",
@@ -23955,11 +23955,67 @@
     "Status": 201
   },
   {
+    "Name": "listCommentLimits",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/comment-limits",
+    "Title": "List comment limits",
+    "Note": "Browse. The groups and rights the caller may limit a comment to.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCommentLimit[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueTemplates",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/templates",
+    "Title": "List issue templates",
+    "Note": "Browse. What a new issue of the project may start with.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssueTemplate[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addIssueTemplate",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/templates",
+    "Title": "Add an issue template",
+    "Note": "Project administrators; at most 100. typeId empty offers it for every type. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTemplateInput",
+    "Output": "WorkIssueTemplate",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeIssueTemplate",
+    "Method": "PUT",
+    "Path": "/api/work/templates/{id}",
+    "Title": "Change an issue template",
+    "Note": "Project administrators. version guards against crossed edits (409). archived hides it from new issues. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTemplateInput",
+    "Output": "WorkIssueTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "editComment2",
     "Method": "PUT",
     "Path": "/api/work/comments/{id}",
     "Title": "Edit a comment",
-    "Note": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.",
+    "Note": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Without limit the comment keeps the one it has. Audited.",
     "Access": "user",
     "Input": "WorkCommentInput",
     "Output": "WorkComment",
@@ -24977,6 +25033,54 @@
       "issue"
     ],
     "Status": 204
+  },
+  {
+    "Name": "readPrioritiesAndResolutions",
+    "Method": "GET",
+    "Path": "/api/work/choices",
+    "Title": "Read the priorities and resolutions",
+    "Note": "Everyone signed in who uses Work. Priorities are highest first. Issues, queries and rules hold the id, which never changes; archived ones stay where they are used and are no longer offered.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changePrioritiesAndResolutions",
+    "Method": "PUT",
+    "Path": "/api/work/choices",
+    "Title": "Change the priorities and resolutions",
+    "Note": "Administrators. The whole lists in order, at most 20 each, with the version read; leave the id of a new one empty. None can be removed (409): archive it instead. At least one of each stays offered. Audited as work.choices.update.",
+    "Access": "user",
+    "Input": "WorkChoices",
+    "Output": "WorkChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhetherSearchingInYourOwnWordsIsOffered",
+    "Method": "GET",
+    "Path": "/api/work/ai/search",
+    "Title": "Say whether searching in your own words is offered",
+    "Note": "helpers holds ask when the AI permission engine allows the caller to explain Work issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAIHelpers",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "turnSentenceIntoWQLQuery",
+    "Method": "POST",
+    "Path": "/api/work/ai/search",
+    "Title": "Turn a sentence into a WQL query",
+    "Note": "Sends the sentence (at most 500 characters) with the names of the projects the caller may browse, statuses, types, priorities and resolutions to the AI assistant's provider under its permissions, redaction and budgets; no issue is sent. Answers the query without running it; problem says why it does not parse. Limited per person. Audited as work.ai.ask.",
+    "Access": "user",
+    "Input": "WorkAskSearchInput",
+    "Output": "WorkAskSearchResult",
+    "Params": [],
+    "Status": 200
   },
   {
     "Name": "searchIssuesWithWQL",

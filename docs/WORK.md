@@ -21,7 +21,7 @@ Work has two levels. The sidebar holds what spans projects; everything about one
 | Plans | Projects and teams planned together, with scenarios, capacity and risks (see [Planning](#planning)) |
 | Goals | Outcomes with a target date and the progress of the issues that deliver them |
 | Teams | The people who plan together, their hours a week, and absences |
-| Work Settings | What every project shares: issue types, statuses, link types, custom fields, screens, workflows, automation rules, SLA calendars, customers, canned responses, imports and the area's limits |
+| Work Settings | What every project shares: issue types, statuses, link types, priorities, resolutions, custom fields, screens, workflows, automation rules, SLA calendars, customers, canned responses, imports and the area's limits |
 
 ### A Project
 
@@ -37,7 +37,7 @@ A project opens with its name and key over these tabs. Star it with the star bes
 | Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
 | Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Queues | Service projects only: the desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
-| Project Settings | Details, People and Access, Security Levels, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
+| Project Settings | Details, People and Access, Security Levels, Issue Templates, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
 
 On a narrow window the tabs scroll sideways, with a button at each end, and the sections of a settings page become a list to choose from.
 
@@ -120,6 +120,12 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it on the project's **List** tab, or under **Filters**, **All Issues**, with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
 
+**Templates.** **Project Settings**, **Issue Templates** holds what new issues start with: a summary, description, priority, labels and custom field values, for one type or every type. **Create Issue** offers them under **Template**; what you had typed in those fields is replaced, and everything stays yours to change.
+
+**Writing.** Descriptions and comments are Markdown. **Visual** edits the formatted text instead, with the same buttons; **Write** goes back to the Markdown. Paste or drop an image on an existing issue to attach it and show it in the text.
+
+**Files.** Images attached to an issue show as thumbnails; choose one to see it full size. Other files download.
+
 **Cloning.** **More**, **Clone** on an issue copies its fields into a new issue of the project, linked to the original; choose whether its files, links and child issues (at most 100) come too. Comments, votes, work logs and history stay with the original. You need Create Issues.
 
 **Moving to another project.** **More**, **Move to Project** needs Delete Issues in the issue's project and Create Issues in the other. Before anything changes it shows the types to choose from, the fields the other project requires and what stays behind: components and versions follow only when the other project has them by name, and the sprint, the parent and fields the project does not use are left. The issue gets the project's next key and its sub-tasks move with it; its old key keeps opening it. It keeps its status when the new workflow has it, and otherwise starts in the first one. An issue with a security level asks for a level of the new project, or none. Portal requests stay on their desk, and an issue with child issues or a waiting approval cannot move.
@@ -132,7 +138,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 ## Comments, Watchers and Votes
 
-Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
+Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). **Visible To** can also limit an internal comment to a group you are in, to people who may edit issues, or to project administrators. Its author, the project lead and administrators always read it; for everyone else it does not exist, and it tells nobody but the people it mentions who may read it. Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
@@ -161,6 +167,8 @@ The **Infrastructure** panel shows what the issue is about, live and as you are 
 Assets, alerts and Runbooks are checked as you when you add them: you can only link what you can see.
 
 ## Custom Fields
+
+On **Work Settings**, **Priorities and Resolutions**, administrators rename, reorder and add priorities and resolutions, at most 20 of each. The order of the priorities, highest first, is how lists sort. Nothing is removed: an archived one is no longer offered, and the issues that have it keep it. The built-in ones keep their meaning under a new name, and alerts, imports and automation may still set them when they are archived.
 
 Administrators add fields under **Work Settings**, **Custom Fields**. A field has a type, which never changes once saved:
 
@@ -281,10 +289,26 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 |---|---|
 | Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, `flagged`, `archived` (`true` or `false`; without it, archived issues are left out), and custom fields by their name in quotes |
 | Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
+| History | `WAS`, `WAS NOT`, `WAS IN (…)`, `WAS NOT IN (…)` and `CHANGED`, for `status`, `assignee`, `reporter`, `priority`, `resolution`, `type` and `sprint` |
 | Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
+| People | `membersOf("name")`, the members of a team or group, for `assignee`, `reporter` and `watcher`. Groups match only for their members and administrators. |
+| Issues | For `key IN`: `linkedIssues("OPS-1")` or `linkedIssues("OPS-1", "blocks")`, `watchedIssues()`, `votedIssues()`, `pendingApprovals()`, and `myApprovals()` for the changes you may approve |
+| Versions and sprints | `releasedVersions()`, `unreleasedVersions()` and `futureSprints()` |
 | Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h`, `-30m`, at most about ten years either way. Dates are in UTC; days and weeks are whole calendar days. |
 
+History clauses find issues by what they were. `WAS` takes `BY`, `AFTER`, `BEFORE` and `DURING (from, to)`; `CHANGED` also takes `FROM` and `TO`:
+
+```text
+status WAS "In Progress" BEFORE -7d AND status CHANGED TO Done BY currentUser() AFTER startOfWeek()
+```
+
+A status, type or sprint is matched by the name it had at the time.
+
 Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses, 100 values in a list, 500 values in all and three `assetsOf()` lookups. Each query runs read-only and stops after 5 seconds; a slower one asks you to narrow it down. Each person may search 120 times and ask for 600 suggestions a minute. Custom fields only administrators may read are offered, matched and hinted at only for people who administer a project.
+
+### Search in Your Own Words
+
+When an administrator allows AI for Work issues, **Ask** turns a sentence such as "my overdue bugs in OPS" into a WQL query and puts it in the editor for you to check and run. The sentence and the names of your projects, statuses, types, priorities and resolutions go to the AI provider; no issue does. The query finds only what you may browse.
 
 ### Columns, Sorting and Editing in Lists
 

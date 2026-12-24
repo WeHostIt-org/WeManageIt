@@ -492,6 +492,31 @@ export type Comment = {
   editedAt: string | null;
   reactions: Reaction[];
   canEdit: boolean;
+  limit: CommentLimit;
+};
+
+/** Who alone reads an internal comment; an empty kind is no limit. */
+export type CommentLimit = {
+  kind: "" | "group" | "permission";
+  id: string;
+  name: string;
+};
+
+export type IssueTemplate = {
+  id: string;
+  projectId: string;
+  name: string;
+  /** Empty offers the template for every type. */
+  typeId: string;
+  content: {
+    summary: string;
+    description: string;
+    priority: string;
+    labels: string[];
+    fields: Record<string, unknown>;
+  };
+  archived: boolean;
+  version: number;
 };
 
 export const emojis: Record<string, string> = {
@@ -580,28 +605,16 @@ export type Infrastructure = {
   development: Ref[];
 };
 
-export type Priority = "highest" | "high" | "medium" | "low" | "lowest";
-export const priorities: Priority[] = [
-  "highest",
-  "high",
-  "medium",
-  "low",
-  "lowest",
-];
-export const priorityLabels: Record<Priority, string> = {
-  highest: "Highest",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-  lowest: "Lowest",
-};
-
-export const resolutionLabels: Record<string, string> = {
-  done: "Done",
-  wont_do: "Won't Do",
-  duplicate: "Duplicate",
-  cannot_reproduce: "Cannot Reproduce",
-};
+import type { Priority } from "./choices";
+export {
+  offered,
+  priorities,
+  priorityLabels,
+  resolutionLabels,
+  resolutions,
+  usualPriority,
+  type Priority,
+} from "./choices";
 
 export const categoryLabels: Record<Status["category"], string> = {
   todo: "To Do",
@@ -2115,6 +2128,13 @@ export const aiApi = {
     ),
   duplicates: (issue: string) =>
     api<Duplicate[]>(`/work/issues/${encodeURIComponent(issue)}/duplicates`),
+  askAllowed: () => api<{ helpers: string[] }>("/work/ai/search"),
+  ask: (text: string) =>
+    api<AIHelperResult & { wql: string; problem: string }>(
+      "/work/ai/search",
+      "POST",
+      { text },
+    ),
   threadAllowed: (project: string) =>
     api<{ helpers: string[] }>("/work/ai/thread" + query({ project })),
   thread: (project: string, text: string) =>

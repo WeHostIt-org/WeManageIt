@@ -16,7 +16,8 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Priorities and Resolutions are the fixed lists issues use.
+// Priorities and Resolutions are the built-in lists; choices.go holds what
+// a tenant makes of them.
 var (
 	Priorities  = []string{"highest", "high", "medium", "low", "lowest"}
 	Resolutions = []string{"done", "wont_do", "duplicate", "cannot_reproduce"}
@@ -390,11 +391,11 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	case "key":
 		order = "i.project_id,i.number"
 	case "priority":
-		order = "array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC,i.id"
+		order = m.byPriority(ctx) + ",i.updated_at DESC,i.id"
 	case "due":
 		order = "i.due_date NULLS LAST,i.id"
 	}
-	chosen, sorted := sortOf(q.Get("sort"), q.Get("dir"))
+	chosen, sorted := m.sortOf(ctx, q.Get("sort"), q.Get("dir"))
 	if chosen != "" {
 		order = chosen
 	}
@@ -900,10 +901,10 @@ func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in Issu
 	}
 	c.priority = in.Priority
 	if c.priority == "" {
-		c.priority = "medium"
+		c.priority = m.usualPriority(ctx)
 	}
-	if !slices.Contains(Priorities, c.priority) {
-		return c, refuse(400, "priority must be one of "+strings.Join(Priorities, ", "))
+	if err := m.checkPriority(ctx, c.priority); err != nil {
+		return c, err
 	}
 	if in.AssigneeID != "" {
 		if !can["assign"] {
@@ -1076,8 +1077,8 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.Priority != nil && *in.Priority != cur.Priority {
-		if !slices.Contains(Priorities, *in.Priority) {
-			platform.Error(w, 400, "priority must be one of "+strings.Join(Priorities, ", "))
+		if err := m.checkPriority(ctx, *in.Priority); err != nil {
+			fail(w, err, "Issue")
 			return
 		}
 		set("priority", *in.Priority)
@@ -1573,7 +1574,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 	t := tenantOf(ctx)
 	var out MyWork
 	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND ` + v.sees("i")
-	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
+	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY `+m.byPriority(ctx)+`,i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
 	}

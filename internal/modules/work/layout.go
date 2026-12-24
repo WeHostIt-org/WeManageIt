@@ -171,7 +171,7 @@ func (m *Module) summaryOf(ctx context.Context, v Viewer, projectID string) (Pro
 		sql  string
 	}{
 		{&s.Statuses, `SELECT s.id::text,s.name,s.category,'',count(*)` + from + ` GROUP BY s.id,s.name,s.category,s.position ORDER BY array_position(ARRAY['todo','in_progress','done'],s.category),s.position,s.name LIMIT 30`},
-		{&s.Priorities, `SELECT i.priority,i.priority,'','',count(*)` + open + ` GROUP BY i.priority ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority)`},
+		{&s.Priorities, `SELECT i.priority,i.priority,'','',count(*)` + open + ` GROUP BY i.priority ORDER BY ` + m.byPriority(ctx)},
 		{&s.Types, `SELECT t.id::text,t.name,'',t.icon,count(*)` + open + ` GROUP BY t.id,t.name,t.icon ORDER BY count(*) DESC,t.name LIMIT 20`},
 		{&s.People, `SELECT i.assignee_id,max(i.assignee_name),'','',count(*)` + open + ` GROUP BY i.assignee_id ORDER BY count(*) DESC,2 LIMIT 10`},
 	} {

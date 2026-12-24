@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -1109,6 +1109,24 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV27 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=27)`).Scan(&appliedV27); err != nil {
+		return nil, err
+	}
+	if !appliedV27 {
+		if _, err = tx.Exec(ctx, schemaV27); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV28 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=28)`).Scan(&appliedV28); err != nil {
+		return nil, err
+	}
+	if !appliedV28 {
+		if _, err = tx.Exec(ctx, schemaV28); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1220,6 +1238,10 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
+	mux.HandleFunc("GET /api/work/choices", m.getChoices)
+	mux.HandleFunc("PUT /api/work/choices", m.putChoices)
+	mux.HandleFunc("GET /api/work/ai/search", m.askAllowed)
+	mux.HandleFunc("POST /api/work/ai/search", m.askSearch)
 	mux.HandleFunc("GET /api/work/principals", m.principals)
 	mux.HandleFunc("GET /api/work/my-work", m.myWork)
 	mux.HandleFunc("GET /api/work/projects", m.listProjects)
@@ -1240,6 +1262,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects/{project}/security-levels", m.listSecurityLevels)
 	mux.HandleFunc("POST /api/work/projects/{project}/security-levels", m.createSecurityLevel)
 	mux.HandleFunc("PUT /api/work/security-levels/{id}", m.updateSecurityLevel)
+	mux.HandleFunc("GET /api/work/projects/{project}/comment-limits", m.listCommentLimits)
+	mux.HandleFunc("GET /api/work/projects/{project}/templates", m.listTemplates)
+	mux.HandleFunc("POST /api/work/projects/{project}/templates", m.createTemplate)
+	mux.HandleFunc("PUT /api/work/templates/{id}", m.updateTemplate)
 	mux.HandleFunc("GET /api/work/projects/{project}/versions", m.listVersions)
 	mux.HandleFunc("POST /api/work/projects/{project}/versions", m.createVersion)
 	mux.HandleFunc("PUT /api/work/versions/{id}", m.updateVersion)

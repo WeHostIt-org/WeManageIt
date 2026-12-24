@@ -175,6 +175,72 @@ export function AIHelpers({
   );
 }
 
+/** AskSearch turns a sentence into a WQL query, when AI may be used here.
+ * The query goes to the editor; the person checks and runs it. */
+export function AskSearch({ onQuery }: { onQuery: (wql: string) => void }) {
+  const [allowed, setAllowed] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let live = true;
+    aiApi
+      .askAllowed()
+      .then((r) => live && setAllowed((r.helpers ?? []).includes("ask")))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!allowed) return null;
+  return (
+    <form
+      className="work-ask"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!text.trim() || busy) return;
+        setError("");
+        setSaid("");
+        setBusy(true);
+        try {
+          const a = await aiApi.ask(text);
+          onQuery(a.wql);
+          setSaid(
+            a.problem
+              ? `The query below needs a correction: ${a.problem}`
+              : "The query is below. Check it, then choose Search; AI answers can be wrong.",
+          );
+        } catch (x) {
+          setError(message(x));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="work-toolbar">
+        <Field
+          label="Search in Your Own Words"
+          hint="Your sentence and the names of your projects and statuses go to the AI provider your administrator set up. No issue does."
+        >
+          <input
+            value={text}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+        <Button type="submit" disabled={!text.trim() || busy}>
+          {busy ? "Asking…" : "Ask"}
+        </Button>
+      </div>
+      <ErrorBox error={error} />
+      <p className="work-note" role="status">
+        {said}
+      </p>
+    </form>
+  );
+}
+
 /** ThreadDraft turns a pasted conversation (an email thread or chat) into
  * a summary and description for a new issue, when AI may propose here.
  * Nothing is created until the person creates the issue. */

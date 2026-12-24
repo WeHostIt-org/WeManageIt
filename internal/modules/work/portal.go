@@ -429,7 +429,7 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Request")
 		return
 	}
-	c.typeID, c.typeName, c.level, c.priority = ty.ID, ty.Name, ty.Level, "medium"
+	c.typeID, c.typeName, c.level, c.priority = ty.ID, ty.Name, ty.Level, m.usualPriority(ctx)
 	c.labels, c.components, c.fixVersions, c.affectedVersions = []string{}, []string{}, []string{}, []string{}
 	fields, err := m.fields(ctx)
 	if err != nil {

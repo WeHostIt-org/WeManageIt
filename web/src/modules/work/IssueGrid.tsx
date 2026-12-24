@@ -23,6 +23,7 @@ import {
   can,
   duration,
   issueHash,
+  offered,
   priorities,
   priorityLabels,
   resolutionLabels,
@@ -554,7 +555,7 @@ function EditCell({
     case "priority":
       return (
         <select {...control}>
-          {priorities.map((x) => (
+          {offered(priorities, r.priority).map((x) => (
             <option key={x} value={x}>
               {priorityLabels[x]}
             </option>

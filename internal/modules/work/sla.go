@@ -387,8 +387,13 @@ func (m *Module) saveSLA(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	known, err := m.choices(ctx)
+	if err != nil {
+		fail(w, err, "SLA")
+		return
+	}
 	for _, pr := range in.Match.Priorities {
-		if !slices.Contains(Priorities, pr) {
+		if !slices.Contains(idsOf(known.Priorities, true), pr) {
 			platform.Error(w, 400, "A priority is not known")
 			return
 		}

@@ -6,8 +6,10 @@ import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
   can,
+  priorities,
   priorityLabels,
   resolutionLabels,
+  resolutions,
   searchApi,
   type BulkResult,
   type Component,
@@ -192,15 +194,19 @@ export function BulkChange({
               value={form.resolution}
               onChange={(e) => set({ resolution: e.target.value })}
             >
-              {Object.entries(resolutionLabels).map(([k, l]) => (
+              {resolutions.map((k) => (
                 <option key={k} value={k}>
-                  {l}
+                  {resolutionLabels[k]}
                 </option>
               ))}
             </select>
           </Field>
         )}
-        {pick("Priority", "priority", Object.entries(priorityLabels))}
+        {pick(
+          "Priority",
+          "priority",
+          priorities.map((p): [string, string] => [p, priorityLabels[p]]),
+        )}
         {pick("Assignee", "assignee", [
           ["none", "Nobody"],
           ...people.map((p): [string, string] => [p.id, p.name]),

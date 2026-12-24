@@ -17528,7 +17528,7 @@ impl Client {
 
     /// Comment on an issue.
     ///
-    /// Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.
+    /// Comment permission. visibility internal (the default) or public. limit narrows an internal comment to a group the caller is in or a right they hold (GET /api/work/projects/{project}/comment-limits); to everyone else it does not exist. @mentions tell the people named who may read the comment. Audited.
     ///
     /// `POST /api/work/issues/{issue}/comments` · requires any role.
     ///
@@ -17537,9 +17537,49 @@ impl Client {
         self.call("POST", &crate::path("/api/work/issues/{issue}/comments", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List comment limits.
+    ///
+    /// Browse. The groups and rights the caller may limit a comment to.
+    ///
+    /// `GET /api/work/projects/{project}/comment-limits` · requires any role.
+    pub async fn list_comment_limits(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/comment-limits", &[("project", project)]), query, None).await
+    }
+
+    /// List issue templates.
+    ///
+    /// Browse. What a new issue of the project may start with.
+    ///
+    /// `GET /api/work/projects/{project}/templates` · requires any role.
+    pub async fn list_issue_templates(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/templates", &[("project", project)]), query, None).await
+    }
+
+    /// Add an issue template.
+    ///
+    /// Project administrators; at most 100. typeId empty offers it for every type. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/templates` · requires any role.
+    ///
+    /// Body schema: `WorkIssueTemplateInput` in the OpenAPI contract.
+    pub async fn add_issue_template<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/templates", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an issue template.
+    ///
+    /// Project administrators. version guards against crossed edits (409). archived hides it from new issues. Audited.
+    ///
+    /// `PUT /api/work/templates/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkIssueTemplateInput` in the OpenAPI contract.
+    pub async fn change_issue_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/templates/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Edit a comment.
     ///
-    /// The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.
+    /// The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Without limit the comment keeps the one it has. Audited.
     ///
     /// `PUT /api/work/comments/{id}` · requires any role.
     ///
@@ -18267,6 +18307,46 @@ impl Client {
     /// Body schema: `WorkRankInput` in the OpenAPI contract.
     pub async fn rank_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/issues/{issue}/rank", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the priorities and resolutions.
+    ///
+    /// Everyone signed in who uses Work. Priorities are highest first. Issues, queries and rules hold the id, which never changes; archived ones stay where they are used and are no longer offered.
+    ///
+    /// `GET /api/work/choices` · requires any role.
+    pub async fn read_priorities_and_resolutions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/choices", query, None).await
+    }
+
+    /// Change the priorities and resolutions.
+    ///
+    /// Administrators. The whole lists in order, at most 20 each, with the version read; leave the id of a new one empty. None can be removed (409): archive it instead. At least one of each stays offered. Audited as work.choices.update.
+    ///
+    /// `PUT /api/work/choices` · requires any role.
+    ///
+    /// Body schema: `WorkChoices` in the OpenAPI contract.
+    pub async fn change_priorities_and_resolutions<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/work/choices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Say whether searching in your own words is offered.
+    ///
+    /// helpers holds ask when the AI permission engine allows the caller to explain Work issues.
+    ///
+    /// `GET /api/work/ai/search` · requires any role.
+    pub async fn say_whether_searching_in_your_own_words_is_offered(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/ai/search", query, None).await
+    }
+
+    /// Turn a sentence into a WQL query.
+    ///
+    /// Sends the sentence (at most 500 characters) with the names of the projects the caller may browse, statuses, types, priorities and resolutions to the AI assistant's provider under its permissions, redaction and budgets; no issue is sent. Answers the query without running it; problem says why it does not parse. Limited per person. Audited as work.ai.ask.
+    ///
+    /// `POST /api/work/ai/search` · requires any role.
+    ///
+    /// Body schema: `WorkAskSearchInput` in the OpenAPI contract.
+    pub async fn turn_sentence_into_w_q_l_query<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/ai/search", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Search issues with WQL.

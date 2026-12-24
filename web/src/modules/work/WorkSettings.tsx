@@ -32,6 +32,7 @@ import {
 } from "./model";
 import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
 import { WorkRules } from "./Automation";
+import { ChoiceSettings } from "./ChoiceSettings";
 import { useWorkHash } from "./store";
 import { SettingsNav } from "./ui";
 import { ImportsPanel } from "./Imports";
@@ -42,6 +43,7 @@ const sections = [
   { id: "general", label: "General" },
   { id: "types", label: "Issue Types" },
   { id: "statuses", label: "Statuses" },
+  { id: "choices", label: "Priorities and Resolutions" },
   { id: "links", label: "Link Types" },
   { id: "fields", label: "Custom Fields" },
   { id: "screens", label: "Screens" },
@@ -99,6 +101,7 @@ export default function WorkSettings({ section }: { section?: string }) {
           )}
           {tab === "types" && <Types admin={admin} max={settings.maxLevel} />}
           {tab === "statuses" && <Statuses admin={admin} />}
+          {tab === "choices" && <ChoiceSettings admin={admin} />}
           {tab === "links" && <LinkTypes admin={admin} />}
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
