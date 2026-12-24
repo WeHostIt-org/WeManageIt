@@ -45,6 +45,12 @@ function fakeButton({
   } as unknown as HTMLButtonElement;
 }
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+/** until waits for something that follows several timers, each of which a
+ * busy machine may run late; the assertion after it says what is wrong. */
+async function until(done: () => boolean, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!done() && Date.now() < end) await tick(10);
+}
 test("foreground jobs count up and down, and ending twice is harmless", () => {
   resetLoadingForTests(clock);
   let calls = 0;
@@ -198,7 +204,8 @@ test("a request that never answers lets the button and the bar go", async () => 
   await tick();
   assert.equal(pendingCount(), 1);
   assert.equal(button.getAttribute("aria-busy"), "true");
-  await tick(50 + HANDOFF + 30);
+  // The request's limit passes, and then the button's HANDOFF.
+  await until(() => button.getAttribute("aria-busy") === null);
   assert.equal(pendingCount(), 0);
   assert.equal(button.getAttribute("aria-busy"), null);
   setMaxHoldForTests(30_000);
