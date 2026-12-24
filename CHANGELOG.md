@@ -2,6 +2,65 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.45.0 — 2026-12-24
+
+### Features
+
+- Add wmi ci-token, changes announce and repositories test-restore ([`b9d91bfc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b9d91bfc60c9b6d7f32b339818790f6c8fcfff17))
+- Add HTTP and browser journeys as uptime monitor types ([`a70ba8d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a70ba8d6e3ebd3e222b6aaac9ed4577f191aae99))
+- Add journeys to the monitor editor and a Runs tab ([`abd9862b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/abd9862b8d7121a6033a10e773e2e5a3df38a4eb))
+- Add wmi journeys: list, runs, show and test ([`51e9dcff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/51e9dcffc69780859c90f4b91b64137b3cdfb754))
+- Add the Deploy Policies page ([`629606f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/629606f1c6ae0c1e97e4dac3789a46ec7a5c444e))
+- Add wmi policy: check Compose files in a pipeline ([`5fd1abf6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5fd1abf6cbc7fdb2b7c14e5416f042e4d5734102))
+- Add deploy policies checked before a deployment runs ([`3fa70dd6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3fa70dd6adea0fdfbe0152e7f85115f2de0667ac))
+- error budget pages, SLO reports and status page service levels ([`b71e0147`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b71e0147e532f097731c26749af29e119a39bce9))
+- API contract, CLI, MCP tools, Flow node and dashboard widget ([`df22347f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df22347f9c6627333833f4bebcfd559ff777e3c1))
+- SLO error budgets from monitors, runs, backups and metrics ([`12bd3771`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/12bd37712227ab72e5c1b126b7b9fc6075a5dc23))
+- Recent Changes page, What Changed panel and change markers ([`a9c165c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a9c165c5c053d2fd4a1fe288a02391e0743d698d))
+- the timeline in the API contract, CLI, MCP and sections ([`b02fcdf5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b02fcdf5d16437e2d5afaabb8df05de7f2a350ad))
+- one timeline of what changed, and what changed before a problem ([`f273caac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f273caac5e0fe7d3219ddc2c594ad6f47070ef06))
+- events that are changes (plugin API 18) ([`6a772eb8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6a772eb8bf09aa7a0ce90ab707c473d36015158b))
+- Add push, the policy editor and on-call self-service to the web app ([`5b8773cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5b8773cfb5081ae3a05c5c18d512594cf6a1a5ff))
+- Add push devices, delivery tracking and on-call self-service to Core ([`85b862ab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/85b862abb2e4593b22d8a70e88bb630ae609c99f))
+- Add Web Push encryption and VAPID signing with the standard library ([`6582dd2b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6582dd2bdcf5d4743b90a78d697b58f25064f5ef))
+
+### Fixes and improvements
+
+- leave the PostgreSQL driver out of its build ([`b7760460`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b77604607880087ad262cbc954d0ffe4cedec13c))
+- leave out what only WeManageIt does with a browser ([`e5aec4fb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e5aec4fbe801ee2da33cb74dc7bdd9449e8acfca))
+- count a Flow's numbered runs whatever the database's collation ([`1911cc43`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1911cc43d511678efec685193636c454cedb7522))
+- show plugins whose manifest has no connection or folders ([`7adf6c9b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7adf6c9b4547e48092528e5ea2f875f29d930a93))
+- no incident about an unrouted incident, and no swap floods ([`f991f9cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f991f9cf1c85d09fdcbcddfb3999654dd3ec4a8f))
+- GitLab components: files by comma, and -- before positionals ([`67756d4d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67756d4d0de74e2ef441652bdc2e7d150fbf07d8))
+- another proxy needs the secrets again ([`b759c3fd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b759c3fdbb4810fd146b0ec19f2d8ab9be5aa5c9))
+- Readiness rules hold create, start, moves and GitOps containers too ([`97b0c72d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97b0c72dfbf494ad83345539a8869445a2faa158))
+- Browser journeys: decide what a page may reach outside the browser ([`3396a515`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3396a5152f6d6feb38bf50877784944b4e71c697))
+- Say what a tenant's own limits look like ([`afc1c1c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/afc1c1c074e2327c514663a796cd1a211ee310a3))
+- Describe durations and page options as the API answers them ([`44e648bc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/44e648bc2bb5ddd37fb2670893c37eaf5060f457))
+- Manage WeManageIt's objects from Terraform, OpenTofu and Ansible ([`bc5e4193`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc5e41930b38e9a67834372b3756de53b3a452a2))
+- overview, scorecards and settings pages ([`9711c28b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9711c28b22aeefab33f67449c5e4d3ef25fd1d92))
+- API contract, clients and command line ([`6416c54e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6416c54eb00119964f597e0cbdcb72e6b25875fb))
+- score services against production-readiness checks ([`91dac581`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/91dac581dd227e2d14b4d1ae627daaecf048acff))
+- refuse private push hosts, single-use acknowledge links, page limits ([`cb497917`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cb497917c5647a275ffea510b0aab6ac65c2045b))
+- Show each page's time to usable data in the Performance settings ([`608ea2c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/608ea2c50f9a4ea6aaeca205af5ff18cb57c90d7))
+
+### Documentation, tests and tooling
+
+- label Readiness and Deploy Policies in the catalog ([`520ce8ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/520ce8ef3d80f278e22712a5cc4b720f422f8655))
+- Expect the usual refusal for a journey's runs ([`727e9f3a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/727e9f3a755078f1cab5e947550a5f5303e5b8b9))
+- Add GitLab CI components for deploys, policies, runs and restore tests ([`efbc71d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efbc71d6969d37a28afd4684e3d67422ea68dfb1))
+- list Readiness among the wide pages ([`fc90daa2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc90daa2853f68ef3e3e8839677c4c5012aa9340))
+- user documentation and feature checklist ([`9aede70f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9aede70ff76d49cfbaace5853a62d352834fa6cf))
+- give TestTenancyUpgrade time for its four Core starts ([`9941cffd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9941cffd1078793fde31a571984c09576e565ebe))
+- longer work fixture deadline and the new status page slot ([`a86dacf6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a86dacf6da24e312d7a8167c208270d3985d3afe))
+- SLOs, status page service levels, CLI and the checklist ([`8d86bed5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d86bed58e66549333309f1e1ea2dc2e8b410fa5))
+- make two timing tests deterministic ([`1b4f5a32`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1b4f5a321e7bbc0d5547d41b4b2049c64a66d36a))
+- Recent Changes, plugin changes and the checklist ([`bf4b8518`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bf4b8518db1f94850ebdd7a62efb4f691543c90d))
+- wait on the skeleton count in the Website Assets list state check ([`3df9e3ce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3df9e3cefdc4817847fe326f8064d884343e4f0e))
+- Renumber the operations intelligence items from WMI-3200 ([`39eb9770`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/39eb9770867d717a7721e8a18f71af6e2994b025))
+- Test push messages, team pages, device limits and approval notices ([`e19c53e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e19c53e31104eb758948e26131595ade562f98f3))
+- Document push and paging, and list the operations intelligence plan ([`93224bc6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93224bc66d31a91891dc19b38053a2cd6281c9a8))
+
 ## 1.44.1 — 2026-12-23
 
 ### Fixes and improvements
