@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace with Deno installed for the server
 // (DENO_BIN). Optional executable mode starts the server itself.
@@ -69,11 +69,7 @@ const navigation = (p = page) =>
 async function openAutomation(name, p = page) {
   const button = navigation(p).getByRole("button", { name, exact: true });
   if (!(await button.isVisible())) {
-    await p.getByRole("button", { name: /Workspace area:/ }).click();
-    await p
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: /^Automation/ })
-      .click();
+    await openArea(p, "Automation");
   }
   await button.click();
 }
@@ -110,10 +106,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-actions-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   assert.equal(
     (
       await request("/environments", "POST", {

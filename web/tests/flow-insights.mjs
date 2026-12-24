@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Flow insights against the real server: the time saved setting, the
 // Flows list's summary strip and card lines updating live as runs end,
@@ -118,10 +118,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-insights-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const restart = await call("/api/flows", {
     name: "Restart Unhealthy Stacks",
     kind: "graph",

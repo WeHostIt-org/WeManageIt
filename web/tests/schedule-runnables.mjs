@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Schedules of Actions against the real server: the frequency builder
 // writing cron, an Action target with arguments from its inputs, the
@@ -78,10 +78,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-schedules-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await call("/api/actions", {
     name: "report",
     script:
@@ -91,11 +88,7 @@ try {
     name: "notify",
     script: "export function main(error: string) {\n  return error;\n}\n",
   });
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Schedules");
 
   // The builder writes cron; an Action's inputs become the arguments.

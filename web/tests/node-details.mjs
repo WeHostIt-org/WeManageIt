@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Node details against the real server: Settings first, Run to Here,
 // the Input and Output items in Schema, Table and JSON views, the
@@ -132,21 +132,14 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-details-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await call("/api/flows", {
     name: "details",
     kind: "graph",
     graph,
   });
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^details/ }).click();
 

@@ -106,6 +106,60 @@ export function fieldLabel(name) {
   return new RegExp("^" + escape(name) + "( Required)?$");
 }
 
+// control matches a form control whose label holds name, in any case, but not
+// the "?" beside it, whose own label is "Help: <name>".
+export function control(name) {
+  return new RegExp("^(?!Help: ).*" + escape(name), "is");
+}
+
+// createWorkspace finishes the first-run form, already filled in, and leaves
+// the welcome page it opens for Operations Overview.
+export async function createWorkspace(page) {
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  await skipWelcome(page);
+}
+
+// skipWelcome leaves the welcome page, which opens at a person's first sign-in,
+// for Operations Overview.
+export async function skipWelcome(page) {
+  await page.getByRole("button", { name: "Skip For Now", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .waitFor();
+}
+
+// openArea opens a workspace by its title ("Infrastructure"), from the new
+// header or the classic one.
+export async function openArea(page, title) {
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button")
+    // Its whole title: Infrastructure is also how another one begins.
+    .filter({
+      has: page.locator("strong", {
+        hasText: new RegExp(
+          "^\\s*" + escape(title) + "(\\s+You Are Here)?\\s*$",
+          "i",
+        ),
+      }),
+    })
+    // A pinned workspace is listed twice.
+    .first()
+    .click();
+}
+
+// accountMenu opens the account menu, of either header.
+export async function accountMenu(page) {
+  await page.getByLabel(/^Account:/).click();
+}
+
+// signOut signs out from the account menu.
+export async function signOut(page) {
+  await accountMenu(page);
+  await page.getByRole("button", { name: "Sign Out", exact: true }).click();
+}
+
 // openPage opens a page from the sidebar by its name there ("API",
 // "Git Webhooks"), first switching to the page's workspace area when the
 // sidebar is showing another one. The area comes from the app's own map
@@ -134,22 +188,7 @@ export async function openPage(page, name) {
       exact: true,
     });
     if (await close.isVisible()) await close.click();
-    await page.getByRole("button", { name: /Workspace area:/ }).click();
-    await page
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button")
-      // Its whole title: Infrastructure is also how another one begins.
-      .filter({
-        has: page.locator("strong", {
-          hasText: new RegExp(
-            "^\\s*" +
-              escape(areaTitle(pageAreas[key])) +
-              "(\\s+You Are Here)?\\s*$",
-            "i",
-          ),
-        }),
-      })
-      .click();
+    await openArea(page, areaTitle(pageAreas[key]));
     const open = page.getByRole("button", {
       name: "Open navigation",
       exact: true,

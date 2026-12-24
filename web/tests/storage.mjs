@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import http from "node:http";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Workspace storage against the real server and a stand-in S3 bucket:
 // choosing the storage, uploading into a folder, browsing folders,
@@ -118,10 +118,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-st-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const workspace = "00000000-0000-4000-8000-000000000001";
   const created = await page.request.post(base + "/api/connection-resources", {
     headers,

@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Dependencies against the real server with Deno (set DENO_BIN for the
 // server): a workspace default set, a private registry setting, the lock
@@ -104,21 +104,14 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-dependencies-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await post(
     "/api/stack-values/PYPI_TOKEN",
     { value: "token-value", secret: true },
     "PUT",
   );
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Dependencies");
   await page.getByRole("heading", { name: "Dependencies" }).waitFor();
   const sets = page.getByRole("region", { name: "Dependency sets" });

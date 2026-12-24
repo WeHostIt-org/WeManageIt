@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // AI clients against the real server (docs/MCP.md): an AI key made on
 // Connect a Client, shown once and tested; the tools it gets on AI Tools
@@ -76,10 +76,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai2-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const call = async (method, path, data) => {
     const res = await page.request.fetch(base + path, {
       method,

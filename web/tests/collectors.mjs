@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http2 from "node:http2";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Observe › Ingestion › Collectors: the Alloy Gateway Core add-on (its
 // settings, the configuration and token WeManageIt provides, the
@@ -108,10 +108,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-collector-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const created = await call("POST", "/api/environments", {
     name: "core-host",
     endpoint: "unix:///var/run/docker.sock",

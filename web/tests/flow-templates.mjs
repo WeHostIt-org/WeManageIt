@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Flow templates and imports against the real server: the built-in
 // gallery and its preview, copying a built-in to the workspace library,
@@ -96,15 +96,8 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-templates-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await createWorkspace(page);
+  await openArea(page, "Automation");
   await nav("Flows");
 
   // The gallery lists the eight built-ins; search narrows them.

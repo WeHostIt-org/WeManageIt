@@ -6,7 +6,7 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Needs git and sh on PATH,
 // WMI_AGENT_EXECUTABLE (cmd/agent) and WMI_FIXTURE_CERT/KEY (127.0.0.1).
@@ -179,8 +179,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-checkouts-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
 
   // Enroll a real agent with checkouts enabled.
   const enrollment = JSON.parse(

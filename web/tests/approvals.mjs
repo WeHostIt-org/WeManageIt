@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Approvals against the real server with Deno (set DENO_BIN for the
 // server): a workspace group, a durable workflow that waits for the group's
@@ -71,11 +71,7 @@ const nav = (p, name) =>
     .getByRole("button", { name, exact: true })
     .click();
 async function automation(p) {
-  await p.getByRole("button", { name: /Workspace area:/ }).click();
-  await p
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(p, "Automation");
 }
 const runView = () => page.locator("dialog", { hasText: "Workflow run:" });
 try {
@@ -85,10 +81,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-approvals-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const workspace = (await call(page, "/api/workspaces", null, "GET"))[0].id;
 
   // A second person joins the workspace.

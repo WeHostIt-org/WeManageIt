@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, openArea, createWorkspace } from "./support.mjs";
 
 // The Vulnerabilities page. The real server shows a missing scanner; the
 // findings, SBOMs and advisory data after that are fixtures, since scans are
@@ -70,11 +70,7 @@ const navigation = () =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
 // Vulnerabilities is in the Security & access workspace area.
 const openVulnerabilities = async () => {
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Security & Access/ })
-    .click();
+  await openArea(page, "Security & Access");
   await openPage(page, "Vulnerabilities");
 };
 try {
@@ -84,10 +80,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-vuln-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   // Without Trivy, the page says so instead of showing zero findings.
   await openVulnerabilities();

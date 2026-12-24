@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Recovery cutover and failback (docs/RECOVERY.md#cutover, #failback):
 // choosing the records of a cutover step from a provider, Start Run with
@@ -441,10 +441,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-cutover-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await page.route(/\/api\/recovery\//, recoveryAPI);
 
   // --- The cutover step: provider and records ---

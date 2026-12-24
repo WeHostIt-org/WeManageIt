@@ -2,7 +2,13 @@ import { chromium, expect } from "@playwright/test";
 import { generateKeyPairSync, sign, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import {
+  fieldLabel,
+  openArea,
+  signOut,
+  createWorkspace,
+  skipWelcome,
+} from "./support.mjs";
 
 // Run only against a fresh, dedicated test workspace. This creates test accounts.
 const base = process.env.WMI_BASE_URL;
@@ -41,11 +47,6 @@ const areaOf = {
   "Identity & Access": "Security & Access",
   "Git Repositories": "Integrations",
 };
-// Sign out lives in the account menu.
-async function signOut(p) {
-  await p.getByLabel(/^Account:/).click();
-  await p.getByRole("button", { name: "Sign Out", exact: true }).click();
-}
 async function go(p, name) {
   const button = p
     .getByRole("navigation", { name: "Main navigation", exact: true })
@@ -56,11 +57,7 @@ async function go(p, name) {
       ),
     });
   if (!(await button.isVisible())) {
-    await p.getByRole("button", { name: /Workspace area:/ }).click();
-    await p
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: new RegExp("^" + areaOf[name]) })
-      .click();
+    await openArea(p, areaOf[name]);
   }
   await button.click();
 }
@@ -69,9 +66,8 @@ try {
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("browser-admin");
   await page.getByLabel(fieldLabel("Password")).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
-  assert.equal(await page.getByText("Every Fleet Starts with One").count(), 1);
+  await createWorkspace(page);
+  await page.getByText("Every Fleet Starts with One").waitFor();
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "overview.png"),
@@ -247,7 +243,7 @@ try {
   await signup.getByLabel(fieldLabel("Username")).fill("pending-member");
   await signup.getByLabel(fieldLabel("Password")).fill(password);
   await signup.getByRole("button", { name: "Sign In", exact: true }).click();
-  await signup.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await skipWelcome(signup);
 
   // Your own sessions, and why someone has access.
   await expect(
@@ -676,6 +672,27 @@ try {
       .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
+  // The review asks the engine, which this workspace may not reach; what
+  // Core answers is covered by Go tests.
+  await page.route("**/api/environments/*/containers/review", (route) =>
+    route.fulfill({
+      json: {
+        action: "Create Container",
+        target: [{ label: "Server", value: "Renamed engine" }],
+        changes: [
+          { name: "browser-container", kind: "Container", effect: "add" },
+        ],
+        total: 1,
+        hidden: 0,
+        prerequisites: [],
+        access: [],
+        notifies: [],
+        effects: [],
+        runs: "",
+        blocked: false,
+      },
+    }),
+  );
   await go(page, "Containers");
   await page
     .getByRole("button", { name: "Create Container", exact: true })
@@ -935,7 +952,8 @@ try {
       fullPage: true,
     });
   await go(page, "Compose Stacks");
-  await page.getByRole("button", { name: /browser-stack/ }).click();
+  // By its name on its server: the execution notice names the Stack too.
+  await page.getByRole("button", { name: /^browser-stack/ }).click();
   await page.getByRole("button", { name: "Forget Stack" }).click();
   await page.getByRole("button", { name: "Confirm forget" }).click();
   await page
@@ -958,7 +976,8 @@ try {
   await page.getByRole("button", { name: "Add user" }).first().click();
   await page.getByText("User created.").waitFor();
   await go(page, "Activity");
-  await page.getByRole("cell", { name: "user.create", exact: true }).waitFor();
+  // The cell also shows the event's category and time.
+  await page.getByRole("cell", { name: /^user\.create\b/ }).waitFor();
   await go(page, "Environments");
   await page.getByRole("button", { name: "Forget Renamed engine" }).click();
   await page
@@ -993,11 +1012,11 @@ try {
   await page.getByLabel(fieldLabel("Username")).fill("browser-viewer");
   await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await skipWelcome(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.equal(
     await page
-      .getByRole("button", { name: "Connect Environment", exact: true })
+      .getByRole("button", { name: /^(Add|Connect) Environment$/ })
       .count(),
     0,
   );

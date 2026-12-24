@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Flow permissions against the real server: a Viewer, an Operator and a
 // Developer of one workspace open Flows from the sidebar and see the
@@ -87,10 +87,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-perm-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const ws = await request(admin.context, "POST", "/api/workspaces", {
     name: "Ops",
   });
@@ -151,11 +148,7 @@ try {
   for (const [role, want] of Object.entries(expectations)) {
     const p = people[role].page;
     await p.goto(base);
-    await p.getByRole("button", { name: /Workspace area:/ }).click();
-    await p
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: /^Automation/ })
-      .click();
+    await openArea(p, "Automation");
     await p.getByLabel("Automation workspace").selectOption({ label: "Ops" });
     await nav(p, "Flows").click();
     const card = p
@@ -199,11 +192,7 @@ try {
     );
   }
   // An administrator still sees Flows in navigation and edits.
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav(page, "Flows").click();
   await expect(
     page.getByRole("button", { name: "New Flow", exact: true }).first(),
