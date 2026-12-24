@@ -31,11 +31,11 @@ export function SwitcherPreference() {
         Workspace Switcher
       </h3>
       <HelpTip doc="settings.switcher" className="muted">
-        New fills the screen with your workspaces, search and what needs you.
-        Classic is the menu in the header, with search in a small window.
+        New has the new header, and a switcher with your workspaces, search and
+        what needs you. Classic brings back the header and menu from before.
       </HelpTip>
       <ErrorBox error={error} />
-      <Field label="Switcher">
+      <Field label="Header And Switcher">
         <select
           value={view.switcher || "default"}
           onChange={(e) => void choose(e.target.value)}

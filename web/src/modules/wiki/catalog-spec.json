@@ -27,6 +27,11 @@
           "pages": ["Settings"]
         },
         {
+          "file": "WORKSPACE-SWITCHER.md",
+          "label": "Header and workspace switcher",
+          "pages": ["Settings"]
+        },
+        {
           "file": "SECTIONS.md",
           "label": "Sidebar and sections",
           "pages": ["Settings", "Identity & access"]

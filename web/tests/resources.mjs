@@ -112,7 +112,7 @@ const navigation = (p = page) =>
   p.getByRole("navigation", { name: "Main navigation", exact: true });
 // The header box opens the command palette, whose combobox searches.
 const searchTrigger = (p = page) =>
-  p.locator(".topbar").getByRole("button", { name: "Search…" });
+  p.getByRole("banner").getByRole("button", { name: /^Search( Or Jump To|…)/ });
 const searchBox = (p = page) =>
   p.getByRole("combobox", { name: "Search the workspace" });
 async function search(text, p = page) {

@@ -51,3 +51,7 @@ ul.need-list .status-text {
   display: inline-flex;
   font-size: inherit;
 }
+/* With the largest text on the smallest phone the inbox's rows wrap. */
+.app-header .inbox-popover :is(.inbox-heading, .inbox-tabs) {
+  flex-wrap: wrap;
+}

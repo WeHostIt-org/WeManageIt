@@ -659,7 +659,7 @@ await check("The classic header comes back, and is kept", async () => {
   await shot(p, "classic");
   // And back, in Settings.
   await p.goto("http://wmi.test/#settings/account?card=switcher");
-  await p.getByLabel("Switcher", { exact: true }).selectOption("new");
+  await p.getByLabel("Header And Switcher").selectOption("new");
   await p.locator(".app-header").waitFor();
   await shot(p, "setting");
   assert.equal(c.puts.at(-1).switcher, "new");

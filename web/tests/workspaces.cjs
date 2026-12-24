@@ -179,8 +179,8 @@ const server = http.createServer((q, r) => {
     );
     // The header box opens the command palette.
     await page
-      .locator(".topbar")
-      .getByRole("button", { name: "Search…" })
+      .getByRole("banner")
+      .getByRole("button", { name: /^Search( Or Jump To|…)/ })
       .click();
     await page
       .getByRole("combobox", { name: "Search the workspace" })

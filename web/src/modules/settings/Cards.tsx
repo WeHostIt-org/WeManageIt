@@ -202,15 +202,15 @@ export function Workspace(props: GeneralProps) {
           />
         </Field>
         <Field
-          label="Workspace Switcher"
+          label="Header And Switcher"
           hint="For people who did not choose their own under Your Account."
         >
           <select
             value={g.form.switcher || "new"}
             onChange={(e) => g.setForm({ ...g.form, switcher: e.target.value })}
           >
-            <option value="new">New: Full Screen With Search</option>
-            <option value="classic">Classic: Menu In The Header</option>
+            <option value="new">New</option>
+            <option value="classic">Classic</option>
           </select>
         </Field>
         <Field

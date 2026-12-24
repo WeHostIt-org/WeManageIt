@@ -180,6 +180,7 @@
 /* styles.css makes every nav a flex column that takes the spare height. */
 .area-main nav {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-24);
   padding: 0;
   overflow: visible;
@@ -474,6 +475,9 @@
     gap: var(--space-8);
     padding-block: var(--space-8);
   }
+  .area-dialog .area-foot .area-me {
+    flex: 1 0 100%;
+  }
   /* The footer's names stay for assistive technology and as tips. */
   .area-foot > button:not(.area-me) > span {
     position: absolute;
@@ -482,6 +486,13 @@
     height: 1px;
     overflow: hidden;
     white-space: nowrap;
+  }
+}
+/* The largest text on the smallest phone: the icon goes above the words. */
+@container area (max-width: 16rem) {
+  .area-dialog .area-tile {
+    flex-direction: column;
+    padding-right: var(--space-12);
   }
 }
 /* Very large text or a short window: the whole window scrolls instead of
