@@ -157,6 +157,9 @@ type Module struct {
 	// Answered is told about every approval someone answers, whatever its
 	// kind, for WeManageIt Event triggers.
 	Answered func(ctx context.Context, a Approval)
+	// Opened is told about every new approval and the people who may
+	// answer it, so they hear that it waits for them.
+	Opened func(ctx context.Context, a Approval, people []string)
 	// Separated reports whether someone may use a right separated from
 	// administration (always, while duties are not separated); nil does
 	// not check.
@@ -409,17 +412,53 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 		return Approval{}, err
 	}
 	a, err := m.Get(ctx, q.Kind, q.RunID, q.Key)
-	if err != nil || tag.RowsAffected() == 0 || !q.SoleAdmin || !q.DisallowSelf || q.StartedBy.ID == "" {
+	if err != nil || tag.RowsAffected() == 0 {
 		return a, err
 	}
-	if n, err := others(ctx, m.DB, a, a.startedID); err != nil || n > 0 {
+	if q.SoleAdmin && q.DisallowSelf && q.StartedBy.ID != "" {
 		// When it cannot be told, someone else must answer.
-		return a, nil
+		if n, err := others(ctx, m.DB, a, a.startedID); err == nil && n == 0 {
+			if _, err = m.DB.Exec(ctx, `UPDATE approvals SET sole_admin=true WHERE id=$1`, a.ID); err == nil {
+				a.soleOpened = true
+			}
+		}
 	}
-	if _, err = m.DB.Exec(ctx, `UPDATE approvals SET sole_admin=true WHERE id=$1`, a.ID); err == nil {
-		a.soleOpened = true
+	if m.Opened != nil {
+		// Whoever opened it does not wait for the messages, and who may
+		// answer is each person's own right, not the opener's.
+		go m.tellApprovers(a)
 	}
 	return a, nil
+}
+
+// tellApprovers tells the people who may answer an approval that it waits: its
+// groups' members, else the people with its roles, else administrators.
+func (m *Module) tellApprovers(a Approval) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	rows, err := m.DB.Query(ctx, `SELECT u.id::text,u.username,u.role FROM users u WHERE u.kind='person' AND u.status='active' AND CASE WHEN $4='ai' THEN u.id::text=$5
+ WHEN cardinality($1::text[])>0 THEN u.id::text=ANY($2) WHEN cardinality($3::text[])>0 THEN u.role=ANY($3) ELSE u.role='admin' END ORDER BY lower(u.username) LIMIT 50`,
+		a.Groups, a.approvers, a.Roles, a.Kind, a.startedID)
+	if err != nil {
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (platform.User, error) {
+		var u platform.User
+		err := row.Scan(&u.ID, &u.Username, &u.Role)
+		return u, err
+	})
+	if err != nil {
+		return
+	}
+	people := []string{}
+	for _, u := range list {
+		if ok, _ := m.permit(ctx, a, u); ok && !m.hidden(ctx, a, u) {
+			people = append(people, u.ID)
+		}
+	}
+	if len(people) > 0 {
+		m.Opened(ctx, a, people)
+	}
 }
 
 // Get reads an approval by its run and key.

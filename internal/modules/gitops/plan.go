@@ -7,12 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fleets"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/plugins"
+	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/params"
 )
 
@@ -30,6 +33,9 @@ type Step struct {
 	Diff        string   `json:"diff,omitempty"`
 	Current     string   `json:"current,omitempty"`
 	Desired     string   `json:"desired,omitempty"`
+	// Policy is what the deployment breaks of the deploy policies. It is
+	// not part of the digest: applying checks the policies again.
+	Policy []PolicyNote `json:"policy,omitempty"`
 
 	key     string
 	envID   string
@@ -47,6 +53,74 @@ type Step struct {
 	decl   map[string]any
 	sync   *plugins.SyncKind
 }
+
+// PolicyNote is one deploy policy rule a step breaks: mode is warn,
+// approve or block.
+type PolicyNote struct {
+	Mode    string `json:"mode"`
+	Message string `json:"message"`
+}
+
+// DeployRules shows and checks the deploy policies for a plan's steps.
+type DeployRules interface {
+	StackNotes(ctx context.Context, environmentID string, d stacks.Deployment) []PolicyNote
+	ContainerNotes(ctx context.Context, environmentID, name string, config map[string]any) []PolicyNote
+	CheckStack(ctx context.Context, e environments.Environment, d stacks.Deployment, out io.Writer) error
+	CheckContainer(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error
+}
+
+func (s Step) deployment() stacks.Deployment {
+	return stacks.Deployment{Project: s.project, Files: []string{s.compose}, Variables: map[string]string{}}
+}
+
+// deploys reports whether applying a step starts something new.
+func (s Step) deploys() bool {
+	return (s.Kind == "stack" && s.Deploy || s.Kind == "deployment") && (s.Action == "create" || s.Action == "update")
+}
+
+func (m *Module) notePolicies(ctx context.Context, plan *Plan) {
+	for i := range plan.Steps {
+		s := &plan.Steps[i]
+		if m.Rules == nil || !s.deploys() {
+			continue
+		}
+		if s.Kind == "stack" {
+			s.Policy = m.Rules.StackNotes(ctx, s.envID, s.deployment())
+		} else if config, err := containers.BuildConfig(s.input); err == nil {
+			s.Policy = m.Rules.ContainerNotes(ctx, s.envID, s.input.Name, config)
+		}
+	}
+}
+
+// checkPolicies runs the deploy policies for every step before the first
+// one is applied, so a sync is not stopped halfway by the last of them.
+// Each deployment is checked again when it runs.
+func (m *Module) checkPolicies(ctx context.Context, plan *Plan, out io.Writer) error {
+	refused := 0
+	for _, s := range plan.Steps {
+		if m.Rules == nil || !s.deploys() {
+			continue
+		}
+		e, _, err := m.Environments.Get(ctx, s.envID)
+		if err != nil {
+			continue // Applying the step reports it.
+		}
+		if s.Kind == "stack" {
+			err = m.Rules.CheckStack(ctx, e, s.deployment(), out)
+		} else if config, buildErr := containers.BuildConfig(s.input); buildErr == nil {
+			err = m.Rules.CheckContainer(ctx, e, s.input.Name, config, out)
+		}
+		if err != nil {
+			refused++
+			fmt.Fprintf(out, "%s %s on %s: %s\n", s.Kind, s.Name, s.Environment, err)
+		}
+	}
+	if refused > 0 {
+		return fmt.Errorf("The deploy policies hold %d of the changes. Nothing was applied", refused)
+	}
+	return nil
+}
+
 type SourceCommit struct {
 	Repository string `json:"repository"`
 	Commit     string `json:"commit"`
@@ -216,6 +290,7 @@ func (m *Module) build(ctx context.Context, s Sync, pins map[string]string) (pla
 		Steps   []Step
 	}{plan.Commit, plan.Files, plan.Sources, plan.Steps})
 	plan.Digest = digest(string(b))
+	m.notePolicies(ctx, plan)
 	return plan, ws, nil
 }
 func (m *Module) load(ctx context.Context, st *state) error {

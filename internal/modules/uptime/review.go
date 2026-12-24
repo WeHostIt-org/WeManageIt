@@ -39,6 +39,10 @@ func (m *Module) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if err := m.ownJourney(ctx, platform.CurrentUser(r).ID, &in, nil); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	id := platform.ID()
 	spec, secrets, err := m.validate(ctx, tx, id, &in, map[string]any{})
 	if err != nil {
@@ -46,10 +50,27 @@ func (m *Module) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := in.Active == nil || *in.Active
-	names := secretNames(secrets)
+	names := []string{}
+	for _, name := range secretNames(secrets) {
+		if name != journeySecrets { // its secrets are named one by one
+			names = append(names, name)
+		}
+	}
+	if isJourney(in.Type) {
+		for _, c := range journeyOf(spec).Credentials {
+			names = append(names, journeySecrets+"."+c.Name)
+		}
+	}
 
 	out := platform.Review{Action: "Create Monitor"}
 	target, server := m.reviewTarget(ctx, tx, spec, in.Resource)
+	if isJourney(in.Type) {
+		j := journeyOf(spec)
+		target = fmt.Sprintf("%d steps on %s", len(j.Steps), strings.Join(j.AllowedHosts(), ", "))
+		if len(j.Steps) == 1 {
+			target = "1 step on " + strings.Join(j.AllowedHosts(), ", ")
+		}
+	}
 	if target == "" {
 		switch in.Type {
 		case TypePush, TypeManual:
@@ -242,6 +263,9 @@ func credentialName(path string) string {
 		return "Connection string"
 	case "remoteBrowser":
 		return "Remote browser address"
+	}
+	if name, ok := strings.CutPrefix(path, journeySecrets+"."); ok {
+		return "Secret " + name
 	}
 	if strings.HasSuffix(path, "@") {
 		return "Account in the address"

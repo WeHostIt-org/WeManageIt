@@ -90,7 +90,7 @@ func (c *CLI) repositories(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	const help = "usage: wmi repositories list | snapshots <repository> [--limit N] | verify <repository> --server S [--mode metadata|sampled|full] | restore <repository> --server S --target DIR [--snapshot ID] [--path DIR] | keys <repository> --server S"
+	const help = "usage: wmi repositories list | snapshots <repository> [--limit N] | verify <repository> --server S [--mode metadata|sampled|full] | restore <repository> --server S --target DIR [--snapshot ID] [--path DIR] | keys <repository> --server S | test-restore <repository> [--snapshot ID] [--server S] [--path P]"
 	if len(rest) == 0 {
 		return usageError(help)
 	}
@@ -185,6 +185,8 @@ func (c *CLI) repositories(ctx context.Context, args []string) error {
 			return err
 		}
 		return c.queued(ctx, j, *detach)
+	case "test-restore":
+		return c.testRestore(ctx, repo.ID, *snapshot, *server, *path, *detach)
 	case "restore":
 		env, err := serverID()
 		if err != nil {

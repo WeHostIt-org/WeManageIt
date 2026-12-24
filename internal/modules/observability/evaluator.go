@@ -612,6 +612,9 @@ func (m *Module) evalRule(ctx context.Context, rule *storedRule, sils []silenceM
 			if m.Raise != nil {
 				ev := alertEvent(rule, fp, u.next.Labels, u.next.Value)
 				ev.Route = route
+				if rule.SLOID != "" {
+					m.sloEvent(ctx, rule.SLOID, &ev)
+				}
 				if err := m.Raise(ctx, ev); err == nil {
 					u.next.Raised = true
 				}

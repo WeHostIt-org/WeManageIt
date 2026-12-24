@@ -91,6 +91,11 @@ type Module struct {
 	// InstanceName names the instance on reports.
 	InstanceName func(ctx context.Context) string
 
+	// HasRight and StepUp serve deploy policies (deploy_http.go): who may
+	// write them, and the recent sign-in an override needs.
+	HasRight func(ctx context.Context, userID, right string) bool
+	StepUp   func(w http.ResponseWriter, r *http.Request) bool
+
 	Now func() time.Time
 
 	mu    sync.Mutex
@@ -108,7 +113,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.compliance.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6} {
+	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7} {
 		version := i + 1
 		var applied bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='compliance' AND version=$1)`, version).Scan(&applied); err != nil {
@@ -155,6 +160,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("compliance.drift", m.executeDrift)
 	m.Jobs.Handle("compliance.remediate", m.executeRemediation)
 	m.Jobs.Handle("compliance.dryrun", m.executeDryRun)
+	m.Jobs.Handle("compliance.deploy", m.executeDeploy)
+	m.registerDeploy(mux)
 
 	mux.HandleFunc("GET /api/compliance/overview", m.overview)
 	mux.HandleFunc("GET /api/compliance/scores", m.scores)

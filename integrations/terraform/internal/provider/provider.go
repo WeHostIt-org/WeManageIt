@@ -38,7 +38,7 @@ func (p *wmiProvider) Metadata(_ context.Context, _ provider.MetadataRequest, re
 
 func (p *wmiProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages WeManageIt environments and Compose stacks through the WeManageIt API.",
+		Description: "Manages WeManageIt through its API: servers' keys, stacks, Flows, alerting, uptime monitors, tenants and settings.",
 		Attributes: map[string]schema.Attribute{
 			"url":     schema.StringAttribute{Optional: true, Description: "Core's address, such as https://manage.example.org. Defaults to WMI_URL."},
 			"api_key": schema.StringAttribute{Optional: true, Sensitive: true, Description: "An administrator's API key. Defaults to WMI_API_KEY."},
@@ -85,9 +85,9 @@ func (p *wmiProvider) Configure(ctx context.Context, req provider.ConfigureReque
 }
 
 func (p *wmiProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{newEnvironmentResource, newStackResource}
+	return append([]func() resource.Resource{newEnvironmentResource, newStackResource}, genericResources()...)
 }
 
 func (p *wmiProvider) DataSources(context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{newEnvironmentsDataSource}
+	return []func() datasource.DataSource{newEnvironmentsDataSource, newGroupsDataSource, newRolesDataSource}
 }

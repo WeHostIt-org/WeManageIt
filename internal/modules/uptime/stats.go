@@ -262,6 +262,12 @@ func (m *Module) clearBeats(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not clear the history")
 		return
 	}
+	if what != "events" {
+		if _, err := tx.Exec(r.Context(), `DELETE FROM uptime_journey_runs WHERE monitor_id=$1`, id); err != nil {
+			platform.Error(w, 500, "Could not clear the history")
+			return
+		}
+	}
 	if what == "stats" {
 		if _, err := tx.Exec(r.Context(), `DELETE FROM uptime_stats WHERE monitor_id=$1`, id); err != nil {
 			platform.Error(w, 500, "Could not clear the history")
@@ -400,8 +406,8 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 // prune deletes beats past the retention and statistics past theirs, in
 // batches so no transaction grows large.
 func (m *Module) prune(ctx context.Context, now time.Time) error {
-	var days int
-	if err := m.DB.QueryRow(ctx, `SELECT retention_days FROM uptime_settings WHERE id=1`).Scan(&days); err != nil {
+	var days, passed, failed int
+	if err := m.DB.QueryRow(ctx, `SELECT retention_days,journey_passed_days,journey_failed_days FROM uptime_settings WHERE id=1`).Scan(&days, &passed, &failed); err != nil {
 		return err
 	}
 	steps := []struct {
@@ -409,6 +415,9 @@ func (m *Module) prune(ctx context.Context, now time.Time) error {
 		before time.Time
 	}{
 		{`DELETE FROM uptime_beats WHERE ctid IN (SELECT ctid FROM uptime_beats WHERE at<$1 LIMIT 10000)`, now.AddDate(0, 0, -days)},
+		{`DELETE FROM uptime_journey_runs WHERE ctid IN (SELECT ctid FROM uptime_journey_runs WHERE up AND at<$1 LIMIT 10000)`, now.AddDate(0, 0, -passed)},
+		{`DELETE FROM uptime_journey_runs WHERE ctid IN (SELECT ctid FROM uptime_journey_runs WHERE NOT up AND at<$1 LIMIT 10000)`, now.AddDate(0, 0, -failed)},
+		{`UPDATE uptime_journey_runs SET screenshot='' WHERE ctid IN (SELECT ctid FROM uptime_journey_runs WHERE screenshot<>'' AND screenshot_until<$1 LIMIT 10000)`, now},
 		{`DELETE FROM uptime_stats WHERE ctid IN (SELECT ctid FROM uptime_stats WHERE period='m' AND bucket<$1 LIMIT 10000)`, now.Add(-26 * time.Hour)},
 		{`DELETE FROM uptime_stats WHERE ctid IN (SELECT ctid FROM uptime_stats WHERE period='h' AND bucket<$1 LIMIT 10000)`, now.AddDate(0, 0, -92)},
 		{`DELETE FROM uptime_stats WHERE ctid IN (SELECT ctid FROM uptime_stats WHERE period='d' AND bucket<$1 LIMIT 10000)`, now.AddDate(-5, 0, 0)},

@@ -32,6 +32,17 @@ type Breach struct {
 	// Error is set when the policy could not be evaluated; enforce
 	// policies then fail closed.
 	Error string `json:"error,omitempty"`
+	// Rule, Item and Fix are set for a deploy policy's rule: which one,
+	// the service or container that breaks it, and what to change.
+	Rule string `json:"rule,omitempty"`
+	Item string `json:"item,omitempty"`
+	Fix  string `json:"fix,omitempty"`
+}
+
+// covers names what a waiver may list to let a breach through: its policy,
+// or one rule of a deploy policy.
+func (b Breach) coveredBy(policies []string) bool {
+	return slices.Contains(policies, b.Policy) || b.Rule != "" && slices.Contains(policies, b.Policy+"/"+b.Rule)
 }
 
 // Admission is a recorded admission decision.
@@ -49,6 +60,8 @@ type Admission struct {
 	Waivers       []string   `json:"waivers"`
 	Approval      string     `json:"approvalId,omitempty"`
 	ApprovedUntil *time.Time `json:"approvedUntil,omitempty"`
+	// Reason is why an administrator overrode the decision.
+	Reason string `json:"reason,omitempty"`
 }
 
 // approvalValidity is how long an approved change may be applied, on its
@@ -95,6 +108,17 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 		}
 		breaches = append(breaches, b)
 	}
+	return m.settle(ctx, hook, envID, label, contentDigest, breaches, env, out)
+}
+
+// settle decides about a change from what it breaks: waivers, approvals,
+// warnings and refusals, each recorded.
+func (m *Module) settle(ctx context.Context, hook, envID, label, contentDigest string, breaches []Breach, env map[string]any, out io.Writer) error {
+	user := platform.ContextUser(ctx)
+	kind := "compliance policy"
+	if hook == "deploy" {
+		kind = "deploy policy"
+	}
 	s, _ := m.Settings(ctx)
 	if len(breaches) == 0 {
 		if s.Admission.LogPasses {
@@ -108,8 +132,10 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 	used := []string{}
 	blocking, approving, warnings := []Breach{}, []Breach{}, []Breach{}
 	for _, b := range breaches {
-		if w := admissionWaiver(waivers, b.Policy, envID, label, contentDigest); w != "" && b.Error == "" {
-			used = append(used, w)
+		if w := admissionWaiver(waivers, b, envID, label, contentDigest); w != "" && b.Error == "" {
+			if !slices.Contains(used, w) {
+				used = append(used, w)
+			}
 			continue
 		}
 		switch {
@@ -126,13 +152,23 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 		}
 	}
 	for _, b := range warnings {
-		fmt.Fprintf(out, "Compliance policy %q: %s\n", b.Name, b.Message)
+		fmt.Fprintf(out, "%s %q: %s\n", strings.ToUpper(kind[:1])+kind[1:], b.Name, b.Message)
+	}
+	if hook == "deploy" && len(blocking)+len(approving) > 0 {
+		// An administrator let exactly this through (overrideDecision).
+		var until time.Time
+		if m.DB.QueryRow(ctx, `SELECT approved_until FROM compliance_admissions WHERE hook='deploy' AND subject_digest=$1 AND environment_id::text=$2 AND outcome='overridden' AND approved_until>now()
+ ORDER BY at DESC LIMIT 1`, contentDigest, envID).Scan(&until) == nil {
+			fmt.Fprintf(out, "An administrator overrode the deploy policies for this change until %s.\n", until.Format(time.RFC3339))
+			m.recordAdmission(ctx, hook, envID, label, contentDigest, "overridden", breaches, used, "", nil)
+			return nil
+		}
 	}
 	if len(blocking) > 0 {
 		m.recordAdmission(ctx, hook, envID, label, contentDigest, "blocked", breaches, used, "", nil)
 		msg := describeBreaches(blocking)
 		m.alertBlocked(ctx, envID, label, msg)
-		return errors.New("Blocked by compliance policy: " + msg)
+		return &refusal{"Blocked by " + kind + ": " + msg, blocking, false}
 	}
 	if len(approving) > 0 {
 		// Approved already (this content, this environment, still valid)?
@@ -149,11 +185,11 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 		var approvalID string
 		if m.DB.QueryRow(ctx, `SELECT COALESCE(approval_id::text,'') FROM compliance_admissions WHERE subject_digest=$1 AND environment_id::text=$2 AND outcome='approval' AND at>now()-interval '24 hours'
  ORDER BY at DESC LIMIT 1`, contentDigest, envID).Scan(&approvalID) == nil && approvalID != "" {
-			return fmt.Errorf("Waiting for approval of this change (compliance: %s); deploy again once it is approved", describeBreaches(approving))
+			return &refusal{fmt.Sprintf("Waiting for approval of this change (compliance: %s); deploy again once it is approved", describeBreaches(approving)), approving, true}
 		}
 		if m.OpenApproval == nil {
 			m.recordAdmission(ctx, hook, envID, label, contentDigest, "blocked", breaches, used, "", nil)
-			return errors.New("Blocked: this change needs an approval, and Approvals are unavailable (" + describeBreaches(approving) + ")")
+			return &refusal{"Blocked: this change needs an approval, and Approvals are unavailable (" + describeBreaches(approving) + ")", approving, false}
 		}
 		id = platform.ID()
 		m.recordAdmission(ctx, hook, envID, label, contentDigest, "approval", breaches, used, id, nil)
@@ -166,14 +202,14 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 		workspace := firstNonEmpty(p.Approval.Workspace, p.Workspace, s.Admission.ApprovalWorkspace, workspaces.DefaultID)
 		envName, _ := env["name"].(string)
 		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspace, Kind: "compliance", RunID: id, Key: "admission", SourceID: envID, SourceName: envName,
-			Title: "Approve a change held by compliance policy: " + truncate(label, 120), Description: admissionText(label, envName, approving, contentDigest),
+			Title: "Approve a change held by " + kind + ": " + truncate(label, 120), Description: admissionText(label, envName, approving, contentDigest),
 			RequireAuth: true, DisallowSelf: disallowSelf, Groups: p.Approval.Groups, Roles: roles, Timeout: approvalValidity, StartedBy: user})
 		if err != nil {
 			_, _ = m.DB.Exec(ctx, `UPDATE compliance_admissions SET outcome='blocked' WHERE id=$1`, id)
 			return fmt.Errorf("Blocked: this change needs an approval, which could not be opened: %v", err)
 		}
 		_, _ = m.DB.Exec(ctx, `UPDATE compliance_admissions SET approval_id=$2 WHERE id=$1`, id, a.ID)
-		return fmt.Errorf("Waiting for approval (compliance: %s). An approval was requested; deploy again once it is approved", describeBreaches(approving))
+		return &refusal{fmt.Sprintf("Waiting for approval (compliance: %s). An approval was requested; deploy again once it is approved", describeBreaches(approving)), approving, true}
 	}
 	outcome := "warned"
 	if len(warnings) == 0 {
@@ -184,6 +220,15 @@ func (m *Module) admit(ctx context.Context, hook, subject, envID, label, content
 	}
 	return nil
 }
+
+// refusal is a change held back, with what holds it.
+type refusal struct {
+	text     string
+	breaches []Breach
+	waiting  bool
+}
+
+func (r *refusal) Error() string { return r.text }
 
 func first(list []string) string {
 	if len(list) == 0 {
@@ -214,18 +259,21 @@ func describeBreaches(list []Breach) string {
 func admissionText(label, env string, list []Breach, digest string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Change: %s on %s.\nContent digest: %s. Approving lets exactly this content through on this server for 24 hours.\n\n", label, env, digest[:16])
-	for _, br := range list {
+	for _, br := range shown(list) {
 		fmt.Fprintf(&b, "- %s (%s): %s\n", br.Name, br.Severity, br.Message)
+	}
+	if n := len(list) - maxBreaches; n > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", n)
 	}
 	return b.String()
 }
 
-// admissionWaiver finds an active admission waiver for a policy, server
+// admissionWaiver finds an active admission waiver for a breach, server
 // and subject.
-func admissionWaiver(ws waiverSet, policy, envID, subject, digest string) string {
+func admissionWaiver(ws waiverSet, b Breach, envID, subject, digest string) string {
 	for _, w := range ws {
 		a := w.Scope.Admission
-		if w.Kind != "admission" || a == nil || !slices.Contains(a.Policies, policy) {
+		if w.Kind != "admission" || a == nil || !b.coveredBy(a.Policies) {
 			continue
 		}
 		if len(a.Environments) > 0 && !slices.Contains(a.Environments, envID) {
@@ -252,7 +300,7 @@ func (m *Module) recordAdmission(ctx context.Context, hook, envID, subject, dige
 	user := platform.ContextUser(ctx)
 	actor := firstNonEmpty(user.Username, "system")
 	if _, err := m.DB.Exec(ctx, `INSERT INTO compliance_admissions(id,hook,environment_id,subject,subject_digest,job_id,actor,outcome,breaches,waivers,approved_until)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::uuid[],$11)`, id, hook, nullable(envID), truncate(subject, 300), digest, nullable(jobsCurrent(ctx)), actor, outcome, jsonb(breaches), waivers, until); err != nil {
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::uuid[],$11)`, id, hook, nullable(envID), truncate(subject, 300), digest, nullable(jobsCurrent(ctx)), actor, outcome, jsonb(shown(breaches)), waivers, until); err != nil {
 		return
 	}
 	if outcome != "passed" {
@@ -408,12 +456,12 @@ func (m *Module) PromotionAdmission(ctx context.Context, promotion map[string]an
 	return nil
 }
 
-const admissionColumns = `id::text,at,hook,COALESCE(environment_id::text,''),subject,subject_digest,COALESCE(job_id::text,''),actor,outcome,breaches,waivers::text[],COALESCE(approval_id::text,''),approved_until`
+const admissionColumns = `id::text,at,hook,COALESCE(environment_id::text,''),subject,subject_digest,COALESCE(job_id::text,''),actor,outcome,breaches,waivers::text[],COALESCE(approval_id::text,''),approved_until,reason`
 
 func scanAdmission(row pgx.Row) (Admission, error) {
 	var a Admission
 	var breaches []byte
-	err := row.Scan(&a.ID, &a.At, &a.Hook, &a.Environment, &a.Subject, &a.Digest, &a.Job, &a.Actor, &a.Outcome, &breaches, &a.Waivers, &a.Approval, &a.ApprovedUntil)
+	err := row.Scan(&a.ID, &a.At, &a.Hook, &a.Environment, &a.Subject, &a.Digest, &a.Job, &a.Actor, &a.Outcome, &breaches, &a.Waivers, &a.Approval, &a.ApprovedUntil, &a.Reason)
 	if err == nil {
 		a.Breaches = []Breach{}
 		_ = jsonUnmarshal(breaches, &a.Breaches)

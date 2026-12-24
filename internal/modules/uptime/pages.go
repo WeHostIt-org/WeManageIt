@@ -93,6 +93,9 @@ type PageOptions struct {
 	// status 503"), since probe messages can name internal addresses,
 	// users and agents.
 	ShowDetails bool `json:"showDetails"`
+	// SLOs are the SLOs the page shows, by ID, in order. Each must be
+	// marked as public; one that no longer is disappears from the page.
+	SLOs []string `json:"slos,omitempty"`
 }
 
 // Analytics names a privacy-respecting snippet Core generates; pasted code
@@ -172,6 +175,14 @@ func (o *PageOptions) clean() error {
 	}
 	if o.IncidentDays < 1 || o.IncidentDays > 365 {
 		return errors.New("Keep resolved incidents 1 to 365 days")
+	}
+	if len(o.SLOs) > 20 {
+		return errors.New("Show up to 20 SLOs")
+	}
+	for i, id := range o.SLOs {
+		if !uuidPattern.MatchString(id) || slices.Contains(o.SLOs[:i], id) {
+			return errors.New("Each SLO appears once, named by its ID")
+		}
 	}
 	if a := o.Analytics; a != nil {
 		if a.Provider == "" {
@@ -420,6 +431,18 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := r.PathValue("id")
+	if len(in.Options.SLOs) > 0 {
+		shown := map[string]PublicSLO{}
+		if m.SLOs != nil {
+			shown = m.SLOs(ctx, in.Options.SLOs)
+		}
+		for _, slo := range in.Options.SLOs {
+			if _, ok := shown[slo]; !ok && !m.pageShowsSLO(ctx, id, slo) {
+				platform.Error(w, 400, "A page shows only SLOs that are marked as public in Observe")
+				return
+			}
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the page")

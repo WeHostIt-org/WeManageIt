@@ -247,7 +247,7 @@ func changesThings(n *Node) bool {
 		return false
 	}
 	switch {
-	case n.Type == "wmi.inventory", n.Type == "wmi.observe.query", n.Type == "wmi.change.check":
+	case n.Type == "wmi.inventory", n.Type == "wmi.observe.query", n.Type == "wmi.change.check", n.Type == "wmi.slo", n.Type == "wmi.readiness":
 		return false
 	case n.Type == "wmi.stack":
 		return optionOr(n, "operation", "status") != "status"

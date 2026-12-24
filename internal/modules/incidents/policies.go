@@ -39,9 +39,21 @@ type Step struct {
 	Position     int      `json:"position"`
 	DelayMinutes int      `json:"delayMinutes"`
 	Targets      []Target `json:"targets"`
+	// Methods are the channels to page people through at this step (push,
+	// sms, email, chat); empty follows each person's own rules, as does
+	// someone who has none of them.
+	Methods []string `json:"methods"`
+	// AlerterIDs are Alerters to post to at this step, such as a voice
+	// call service; administrators choose them.
+	AlerterIDs []string `json:"alerterIds"`
 }
 
+// targetKinds are what a step pages: a person, whoever a schedule has on
+// call, who comes after them, a group, or a group's managers.
+var targetKinds = map[string]string{"user": "users", "schedule": "oncall_schedules", "next": "oncall_schedules", "group": "iam_groups", "managers": "iam_groups"}
+
 func (m *Module) registerPolicies(private *http.ServeMux) {
+	private.HandleFunc("POST /api/escalation-policies/{id}/test", m.testPolicy)
 	private.HandleFunc("GET /api/escalation-policies", m.listPolicies)
 	private.HandleFunc("POST /api/escalation-policies", m.savePolicy)
 	private.HandleFunc("GET /api/escalation-policies/{id}", m.getPolicy)
@@ -60,7 +72,7 @@ func (m *Module) loadPolicy(ctx context.Context, q rowsQuerier, id string) (Poli
 	if err != nil {
 		return p, err
 	}
-	rows, err := q.Query(ctx, `SELECT position,delay_minutes,targets FROM escalation_steps WHERE policy_id::text=$1 ORDER BY position`, id)
+	rows, err := q.Query(ctx, `SELECT position,delay_minutes,targets,methods,alerter_ids::text[] FROM escalation_steps WHERE policy_id::text=$1 ORDER BY position`, id)
 	if err != nil {
 		return p, err
 	}
@@ -69,16 +81,30 @@ func (m *Module) loadPolicy(ctx context.Context, q rowsQuerier, id string) (Poli
 	for rows.Next() {
 		var s Step
 		var raw []byte
-		if err = rows.Scan(&s.Position, &s.DelayMinutes, &raw); err != nil {
+		if err = rows.Scan(&s.Position, &s.DelayMinutes, &raw, &s.Methods, &s.AlerterIDs); err != nil {
 			return p, err
 		}
 		_ = json.Unmarshal(raw, &s.Targets)
+		s.tidy()
 		p.Steps = append(p.Steps, s)
 	}
 	if p.AlerterIDs == nil {
 		p.AlerterIDs = []string{}
 	}
 	return p, rows.Err()
+}
+
+// tidy makes empty lists of missing ones.
+func (s *Step) tidy() {
+	if s.Targets == nil {
+		s.Targets = []Target{}
+	}
+	if s.Methods == nil {
+		s.Methods = []string{}
+	}
+	if s.AlerterIDs == nil {
+		s.AlerterIDs = []string{}
+	}
 }
 
 func (p *Policy) validate() error {
@@ -110,14 +136,21 @@ func (p *Policy) validate() error {
 		if s.DelayMinutes < 1 || s.DelayMinutes > 1440 {
 			return errors.New("each step waits 1–1440 minutes")
 		}
-		if len(s.Targets) == 0 || len(s.Targets) > 10 {
-			return errors.New("each step pages 1–10 targets")
+		s.tidy()
+		if len(s.Targets)+len(s.AlerterIDs) == 0 || len(s.Targets) > 10 || len(s.AlerterIDs) > 5 {
+			return errors.New("each step pages 1–10 targets or up to 5 Alerters")
 		}
 		for _, t := range s.Targets {
-			if !slices.Contains([]string{"user", "schedule", "group"}, t.Kind) || t.ID == "" {
-				return errors.New("targets are users, schedules or groups")
+			if targetKinds[t.Kind] == "" || t.ID == "" {
+				return errors.New("targets are users, schedules, who is next on a schedule, groups or a group's managers")
 			}
 		}
+		for _, x := range s.Methods {
+			if !slices.Contains(StepMethods, x) {
+				return errors.New("methods are " + strings.Join(StepMethods, ", "))
+			}
+		}
+		s.Methods = uniq(s.Methods)
 	}
 	return nil
 }
@@ -127,11 +160,21 @@ func (m *Module) resolveTargets(ctx context.Context, q rowsQuerier, targets []Ta
 	people := []Person{}
 	problems := []string{}
 	seen := map[string]bool{}
+	now := m.now()
+	// People who said they are unavailable are passed over; schedules
+	// already leave them out.
 	add := func(p Person) {
-		if !seen[p.ID] {
-			seen[p.ID] = true
-			people = append(people, p)
+		if seen[p.ID] {
+			return
 		}
+		seen[p.ID] = true
+		var away bool
+		_ = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM oncall_unavailable WHERE user_id::text=$1 AND starts<=$2 AND ends>$2)`, p.ID, now).Scan(&away)
+		if away {
+			problems = append(problems, p.Name+" is unavailable")
+			return
+		}
+		people = append(people, p)
 	}
 	for _, t := range targets {
 		switch t.Kind {
@@ -142,23 +185,29 @@ func (m *Module) resolveTargets(ctx context.Context, q rowsQuerier, targets []Ta
 			} else {
 				problems = append(problems, "A person on this step is no longer active")
 			}
-		case "schedule":
+		case "schedule", "next":
 			s, ro, err := m.loadSchedule(ctx, q, t.ID)
 			if err != nil {
 				problems = append(problems, "A schedule on this step no longer exists")
 				continue
 			}
-			now := m.now()
 			user, _ := ro.at(now)
+			if t.Kind == "next" {
+				user = ro.after(now, user)
+			}
 			if user == "" {
-				problems = append(problems, s.Name+" has no one on call")
+				problems = append(problems, s.Name+map[string]string{"schedule": " has no one on call", "next": " has nobody else coming on call"}[t.Kind])
 				continue
 			}
 			p := Person{ID: user, Schedule: s.Name}
 			_ = q.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, user).Scan(&p.Name)
 			add(p)
-		case "group":
-			rows, err := q.Query(ctx, `SELECT u.id::text,u.username FROM iam_group_members g JOIN users u ON u.id=g.user_id WHERE g.group_id::text=$1 AND u.status='active' ORDER BY lower(u.username) LIMIT 20`, t.ID)
+		case "group", "managers":
+			sql := `SELECT u.id::text,u.username FROM iam_group_members g JOIN users u ON u.id=g.user_id WHERE g.group_id::text=$1 AND u.status='active' ORDER BY lower(u.username) LIMIT 20`
+			if t.Kind == "managers" {
+				sql = `SELECT u.id::text,u.username FROM iam_groups g JOIN users u ON u.id=ANY(g.managers) WHERE g.id::text=$1 AND u.status='active' ORDER BY lower(u.username) LIMIT 20`
+			}
+			rows, err := q.Query(ctx, sql, t.ID)
 			if err != nil {
 				continue
 			}
@@ -171,7 +220,7 @@ func (m *Module) resolveTargets(ctx context.Context, q rowsQuerier, targets []Ta
 			}
 			rows.Close()
 			if len(found) == 0 {
-				problems = append(problems, "A group on this step has no active members")
+				problems = append(problems, "A group on this step has no active "+map[string]string{"group": "members", "managers": "managers"}[t.Kind])
 			}
 			for _, p := range found {
 				add(p)
@@ -195,7 +244,7 @@ func (m *Module) whoNow(ctx context.Context, policy string) ([]OnCallStep, error
 				problems = append(problems, person.Name+" has no verified contact method")
 			}
 		}
-		out = append(out, OnCallStep{Position: s.Position, DelayMinutes: s.DelayMinutes, People: people, Problems: problems})
+		out = append(out, OnCallStep{Position: s.Position, DelayMinutes: s.DelayMinutes, People: people, Problems: problems, Alerters: len(s.AlerterIDs)})
 	}
 	return out, nil
 }
@@ -232,7 +281,7 @@ func (m *Module) getPolicy(w http.ResponseWriter, r *http.Request) {
 	p.Now, _ = m.whoNow(r.Context(), p.ID)
 	p.Warnings = []string{}
 	for _, s := range p.Now {
-		if len(s.People) == 0 {
+		if len(s.People) == 0 && s.Alerters == 0 {
 			p.Warnings = append(p.Warnings, "Nobody would be paged at step "+itoa(int64(s.Position)))
 		}
 		p.Warnings = append(p.Warnings, s.Problems...)
@@ -246,6 +295,15 @@ func (m *Module) policyErr(w http.ResponseWriter, err error) {
 		return
 	}
 	m.writeErr(w, err)
+}
+
+// alerters are every Alerter a policy posts to, at the start or a step.
+func (p Policy) alerters() []string {
+	out := slices.Clone(p.AlerterIDs)
+	for _, s := range p.Steps {
+		out = append(out, s.AlerterIDs...)
+	}
+	return out
 }
 
 func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
@@ -282,9 +340,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	if !v.admin() {
 		var keep []string
 		if before != nil {
-			keep = before.AlerterIDs
+			keep = before.alerters()
 		}
-		for _, a := range in.AlerterIDs {
+		for _, a := range in.alerters() {
 			if !slices.Contains(keep, a) {
 				platform.Error(w, 403, "Only administrators choose channel Alerters")
 				return
@@ -294,11 +352,14 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		for _, s := range in.Steps {
 			for _, t := range s.Targets {
-				table := map[string]string{"user": "users", "schedule": "oncall_schedules", "group": "iam_groups"}[t.Kind]
 				var ok bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id::text=$1)`, t.ID).Scan(&ok); err != nil || !ok {
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+targetKinds[t.Kind]+` WHERE id::text=$1)`, t.ID).Scan(&ok); err != nil || !ok {
 					return httpError{400, "Unknown " + t.Kind + " " + t.ID}
 				}
+			}
+			var known int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM alerters WHERE id::text=ANY($1)`, s.AlerterIDs).Scan(&known); err != nil || known != len(uniq(s.AlerterIDs)) {
+				return httpError{400, "Unknown Alerter on step " + itoa(int64(s.Position))}
 			}
 		}
 		var err error
@@ -329,7 +390,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, s := range in.Steps {
 			raw, _ := json.Marshal(s.Targets)
-			if _, err = tx.Exec(ctx, `INSERT INTO escalation_steps(policy_id,position,delay_minutes,targets) VALUES($1,$2,$3,$4)`, id, s.Position, s.DelayMinutes, raw); err != nil {
+			if _, err = tx.Exec(ctx, `INSERT INTO escalation_steps(policy_id,position,delay_minutes,targets,methods,alerter_ids) VALUES($1,$2,$3,$4,$5,$6::uuid[])`, id, s.Position, s.DelayMinutes, raw, s.Methods, uniq(s.AlerterIDs)); err != nil {
 				return err
 			}
 		}

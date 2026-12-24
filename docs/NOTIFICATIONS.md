@@ -358,7 +358,7 @@ Each subscriber has a **default** and rows for event types or globs (such as `gi
 | Setting | Means |
 |---|---|
 | **Minimum level** | `info`, `warning` or `critical`: quieter events are suppressed |
-| **Formats** | Which contact methods are used: `email`, `sms`, `chat` (Slack, Discord, Teams, Telegram, Matrix, Apprise, webhooks), `push` (ntfy, Gotify, Pushover) and `inbox` |
+| **Formats** | Which contact methods are used: `email`, `sms`, `chat` (Slack, Discord, Teams, Telegram, Matrix, Apprise, webhooks), `push` (browsers and phones with [push notifications](#push-notifications) on, ntfy, Gotify, Pushover) and `inbox` |
 | **Digest** | `off`, `15m`, `1h` or `daily` (at 08:00 in the subscriber's time zone): events are collected and sent as one message listing them |
 
 In the preferences table, each row's **Minimum Level** and **Digest** share one column, the level above the digest, so the table fits beside Contact Methods without scrolling sideways.
@@ -376,6 +376,30 @@ Everyone's inbox under the bell holds alerts and the events routes send them, ne
 Which alerts reach an inbox is decided by the person's preferences, as event type `alert.<type>` (such as `alert.backup_run`). The bell's old settings are kept in them: the minimum level is the default's, and choosing alert types moves the inbox from the default to one row per type. Upgrading carries existing settings over this way.
 
 **My Notifications** (from the bell) is everyone's own page: their contact methods (the same ones as My On-call), their preferences, quiet hours, and **Mute**, which suppresses everything but Required routes until a time up to 31 days ahead and applies at once. Muted notifications are not sent later. While a mute is in force the bell is drawn crossed out. The inbox's footer opens My Notifications and the events page, or Alerts for viewers. My Notifications is also in the Notifications sidebar for everyone.
+
+Buttons above the table's help set a category apart in one click, each as a row of its own: **Alerts** (`alert.*`), **Approvals Waiting** (`approval.waiting`), **Assigned Work** (`work.*`), **On-Call** (`oncall.*`) and **Change Events** (`alert.change_freeze`). A category's Minimum Level sets which alerts reach you by severity. Pages about incidents follow your rules on My On-Call instead, not these preferences; quiet hours hold only low-urgency pages, and only when Incident Settings says so.
+
+### Push notifications
+
+A browser or a phone can show notifications while WeManageIt is closed. Nothing has to be installed or signed up for: Core makes its own keys on its first start and sends straight to the push service of the browser's vendor. Each message is encrypted for that one browser, so the service cannot read it. Core needs to reach that service over HTTPS.
+
+Open **My Notifications** (or **My On-Call**) on the device and choose **Turn On in This Browser**, allow notifications when the browser asks, then press **Test**. You can turn on up to 10 devices. Each one is a verified contact method, so preferences, quiet hours, digests and paging rules apply to it.
+
+| Where | What it needs |
+|---|---|
+| Android | Chrome, Edge, Firefox or another current browser |
+| iPhone and iPad | iOS or iPadOS 16.4 or newer. Open the app in Safari, choose **Share**, then **Add to Home Screen**, and turn push on in the app opened from there |
+| Windows, macOS and Linux | Chrome, Edge, Firefox or Safari 16 or newer. Most browsers must be running, in the background at least |
+
+Every browser needs WeManageIt over HTTPS with a certificate it trusts. A phone's battery saver or Do Not Disturb can delay notifications: let the browser through on a phone that is on call.
+
+- **What the lock screen shows.** At first only what kind of notification waits, such as "Critical Alert" or "On-Call Page", and an incident's number. **Show Details** on a device adds titles and text, which can name hosts.
+- **On-call pages** have an **Acknowledge** button. It works once and only acknowledges. Where a browser shows no buttons (iPhone and iPad), open the notification and acknowledge there. The device confirms that it showed the page, and without that confirmation the page [falls back](INCIDENTS.md#delivery-and-fallback) to your next method.
+- **Approvals** open the approval, where you decide.
+- **When a device ends.** **Turn Off** removes it, and so does signing out in that browser, being signed out everywhere, or losing the account. Core also removes a device whose browser no longer accepts messages, or that was unused for 180 days, and says so in your inbox. The last way to page someone who is on a schedule cannot be turned off.
+- **Inside a tenant**, a device turned on there gets what lands in your inbox in that tenant, and nothing from elsewhere.
+
+Administrators turn push on or off for everyone in [Settings](#settings), set a contact address for push services, and can **Replace Keys**, which ends every device. The private key is stored sealed and is never shown. A browser whose push service is on a private address is refused, unless an administrator allows the host in Incident Settings under **Private hosts people may page through**.
 
 ### Unsubscribing
 
@@ -416,6 +440,8 @@ Operators and those with the Read notifications right see both tabs read-only.
 | **Public Sender Name** | WeManageIt | Shown to external subscribers: the email From name and the Unsubscribe page's title. Up to 80 characters, without line breaks, `<`, `>`, `"` or `@`. |
 
 Email and SMS to subscribers go out through the instance's mail server and the SMS provider in Incident Settings.
+
+Below them, administrators have the **Push Notifications** settings, saved on their own: whether people may turn on [push](#push-notifications), the contact address given to push services, and **Replace Keys**.
 
 ## Who can see it
 

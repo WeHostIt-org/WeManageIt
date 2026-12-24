@@ -3,6 +3,7 @@ package stacks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -86,6 +87,11 @@ func TestGitStackDeploy(t *testing.T) {
 		policed = f
 		return nil
 	}
+	var ruled Deployment
+	m.Rules = func(_ context.Context, _ environments.Environment, d Deployment, _ io.Writer) error {
+		ruled = d
+		return nil
+	}
 	c := gitConfiguration()
 	c.EnvFile = "TAG=2\n"
 	c.AdditionalEnvFiles = []EnvFileRef{{Path: "common.env", Track: true}}
@@ -125,6 +131,20 @@ func TestGitStackDeploy(t *testing.T) {
 	}
 	if len(fetched) != 1 || fetched[0].RunDirectory != "deploy" || len(policed) != 2 || policed[1] != files["deploy/compose.prod.yaml"] {
 		t.Fatalf("fetched %+v policed %d", fetched, len(policed))
+	}
+	if len(ruled.Files) != 2 || ruled.Variables["TAG"] != "2" || !ruled.Partial || ruled.Project != "blog" {
+		t.Fatalf("the deploy policies saw %+v", ruled)
+	}
+	// A refusal stops the run before Compose, also for create.
+	for _, action := range []string{"deploy", "create"} {
+		refused := &Module{ProjectsDir: t.TempDir(), command: m.command, GitFetch: m.GitFetch, Rules: func(context.Context, environments.Environment, Deployment, io.Writer) error {
+			return errors.New("Blocked by deploy policy")
+		}}
+		raw, _ := json.Marshal(execution{Action: action, Name: "blog", Environment: env, Options: &ExecutionOptions{Configuration: c}})
+		var out jobs.Output
+		if err := refused.execute(context.Background(), raw, &out); err == nil || strings.Contains(out.String(), "Running Compose") {
+			t.Fatalf("%s: %v\n%s", action, err, out.String())
+		}
 	}
 	// A service deploy does not take the whole project down.
 	if got = run(c, []string{"web"}); strings.Contains(got, "Running Compose down") || !strings.Contains(got, "|up|-d|--no-deps|--force-recreate|web") {

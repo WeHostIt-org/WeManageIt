@@ -443,6 +443,9 @@ func (m *Module) offboardOne(ctx context.Context, tx pgx.Tx, id string, in Offbo
 		if _, err := tx.Exec(ctx, `DELETE FROM auth_grants WHERE user_id::text=$1 AND provider_id::text=$2`, id, in.ProviderID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET auth_epoch=auth_epoch+1 WHERE id::text=$1`, id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id::text=$1`, id)
 		return err
 	}

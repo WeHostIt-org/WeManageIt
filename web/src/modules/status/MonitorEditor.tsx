@@ -20,6 +20,14 @@ import {
   type VantagePoints,
 } from "./model";
 import VantageFields, { defaultVantage } from "./VantageFields";
+import JourneyFields from "./JourneyFields";
+import {
+  forType,
+  isJourney,
+  journeyOf,
+  leastInterval,
+  storedSecrets,
+} from "./journey";
 import { NotIncluded } from "../../components/Edition";
 import {
   currentEdition,
@@ -117,6 +125,20 @@ export default function MonitorEditor({
   const review = useReview<Record<string, unknown>>();
   const stored = new Set(monitor?.secrets ?? []);
   const web = webTypes.includes(type);
+  const journey = isJourney(type);
+  const browser = type === "browser-journey";
+  const proxied = web || type === "journey";
+  const least = leastInterval(type);
+  const pickType = (next: string) => {
+    setType(next);
+    setResource(null);
+    const to = next === "browser-journey";
+    set("journey", isJourney(next) ? forType(journeyOf(spec, to), to) : "");
+    if (isJourney(next)) {
+      setInterval_((x) => Math.max(x, leastInterval(next)));
+      setRetryInterval((x) => Math.max(x, 60));
+    }
+  };
   // A standalone app leaves out the types that check what it does not
   // manage; a monitor saved as one keeps its type.
   const edition = useEdition();
@@ -156,6 +178,7 @@ export default function MonitorEditor({
   );
   const sections: [string, string][] = [
     ["mon-what", "What to Check"],
+    ...(journey ? ([["mon-steps", "Steps"]] as [string, string][]) : []),
     ...((typeFields[type]?.length ?? 0) > 0
       ? ([["mon-settings", "Settings"]] as [string, string][])
       : []),
@@ -175,7 +198,7 @@ export default function MonitorEditor({
       const body = {
         name,
         type,
-        spec,
+        spec: journey ? { ...spec, journey: journeyOf(spec, browser) } : spec,
         resource: resourceTypes.includes(type) ? resource : null,
         intervalSeconds: interval,
         retryIntervalSeconds: retryInterval,
@@ -184,7 +207,7 @@ export default function MonitorEditor({
         parentId: parent || null,
         description,
         tags: picked,
-        proxyId: web && proxyId ? proxyId : null,
+        proxyId: proxied && proxyId ? proxyId : null,
         alerters: alerters ?? monitor?.alerters ?? [],
         certExpiry,
         domainExpiry,
@@ -295,10 +318,7 @@ export default function MonitorEditor({
                   >
                     <select
                       value={type}
-                      onChange={(e) => {
-                        setType(e.target.value);
-                        setResource(null);
-                      }}
+                      onChange={(e) => pickType(e.target.value)}
                     >
                       {typeGroups.map((g) => (
                         <optgroup
@@ -376,6 +396,40 @@ export default function MonitorEditor({
                   </p>
                 )}
               </Section>
+              {journey && (
+                <Section id="mon-steps" title="Steps">
+                  <JourneyFields
+                    key={type}
+                    type={type}
+                    spec={spec}
+                    stored={
+                      monitor?.type === type
+                        ? storedSecrets(monitor.secrets)
+                        : []
+                    }
+                    monitorId={monitor?.id}
+                    proxyId={proxied ? proxyId : ""}
+                    clearSecrets={clear}
+                    readOnly={readOnly}
+                    onChange={set}
+                  />
+                  {proxied && proxies.length > 0 && (
+                    <Field label="Proxy">
+                      <select
+                        value={proxyId}
+                        onChange={(e) => setProxyId(e.target.value)}
+                      >
+                        <option value="">None, Connect Directly</option>
+                        {proxies.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                </Section>
+              )}
               {(typeFields[type]?.length ?? 0) > 0 && (
                 <Section
                   id="mon-settings"
@@ -408,12 +462,14 @@ export default function MonitorEditor({
                     hint={
                       type === "push"
                         ? "How often the service must report in; up to 30 days."
-                        : "20 seconds to 24 hours."
+                        : journey
+                          ? `${least / 60 === 1 ? "1 minute" : least / 60 + " minutes"} to 24 hours.`
+                          : "20 seconds to 24 hours."
                     }
                   >
                     <input
                       type="number"
-                      min={20}
+                      min={least}
                       max={type === "push" ? 2592000 : 86400}
                       value={interval}
                       onChange={(e) => setInterval_(Number(e.target.value))}
@@ -435,7 +491,7 @@ export default function MonitorEditor({
                   <Field label="Retry every (seconds)" hint="While pending.">
                     <input
                       type="number"
-                      min={20}
+                      min={journey ? 60 : 20}
                       max={86400}
                       value={retryInterval}
                       onChange={(e) => setRetryInterval(Number(e.target.value))}
