@@ -60,6 +60,40 @@ type Prefs struct {
 	// Panes is the size, in percent, they dragged each pane of a
 	// full-width page to. A pane they never resized is left out.
 	Panes map[string]float64 `json:"panes,omitempty"`
+	// Switcher is how they change workspaces: new (the full-screen
+	// switcher), classic (the menu in the header) or default, the
+	// instance's choice. Empty is default.
+	Switcher string `json:"switcher,omitempty"`
+	// PinnedAreas are the workspaces they keep at the top of the switcher,
+	// by id, in their order.
+	PinnedAreas []string `json:"pinnedAreas,omitempty"`
+}
+
+// Switchers are the values Switcher may have.
+var Switchers = []string{"new", "classic", "default"}
+
+// maxPinnedAreas is more than there are workspaces.
+const maxPinnedAreas = 50
+
+// pinnedAreas checks and copies a list of workspace ids, without repeats.
+// nil stays nil: the list was left out.
+func pinnedAreas(list []string) ([]string, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := []string{}
+	for _, k := range list {
+		if !ValidKey(k) || strings.Contains(k, "/") {
+			return nil, errors.New("pinnedAreas names workspaces by id, such as observe")
+		}
+		if !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	if len(out) > maxPinnedAreas {
+		return nil, errors.New("Pin at most 50 workspaces")
+	}
+	return out, nil
 }
 
 // GroupedLists are the lists Grouped may name.
@@ -79,7 +113,14 @@ func validPane(name string, size float64) bool {
 
 // Normalize sorts and checks the hidden sections, dropping duplicates.
 func (p Prefs) Normalize() (Prefs, error) {
-	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped, Panes: p.Panes}
+	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped, Panes: p.Panes, Switcher: p.Switcher}
+	if p.Switcher != "" && !slices.Contains(Switchers, p.Switcher) {
+		return Prefs{Hidden: []string{}}, errors.New("switcher must be new, classic or default")
+	}
+	var err error
+	if out.PinnedAreas, err = pinnedAreas(p.PinnedAreas); err != nil {
+		return Prefs{Hidden: []string{}}, err
+	}
 	for k := range p.Grouped {
 		if !slices.Contains(GroupedLists, k) {
 			return Prefs{Hidden: []string{}}, errors.New("grouped may name alerts, events and executions")
@@ -125,6 +166,10 @@ type Lock struct {
 type Effective struct {
 	Prefs
 	Locks map[string]Lock `json:"locks"`
+	// SwitcherDefault is the instance's workspace switcher, new or classic,
+	// for people who did not choose their own.
+	// Only the person's own view carries it (InstanceSwitcher).
+	SwitcherDefault string `json:"switcherDefault,omitempty"`
 }
 
 // Policy is one administrator setting.
@@ -287,6 +332,10 @@ func LoadPrefs(ctx context.Context, q Querier, userID string) Prefs {
 				out.Panes[k] = size
 			}
 		}
+		if slices.Contains(Switchers, p.Switcher) {
+			out.Switcher = p.Switcher
+		}
+		out.PinnedAreas, _ = pinnedAreas(p.PinnedAreas)
 	}
 	return out
 }
@@ -299,6 +348,17 @@ func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 		var p Policy
 		return p, row.Scan(&p.Scope, &p.ScopeID, &p.ScopeName, &p.Section, &p.Mode)
 	})
+}
+
+// InstanceSwitcher reads the instance's workspace switcher. It is apart from
+// ForUser, which also runs inside tenants' confined work, where the general
+// settings cannot be read.
+func InstanceSwitcher(ctx context.Context, q Querier) string {
+	var s string
+	if q.QueryRow(ctx, `SELECT COALESCE(value->>'switcher','') FROM settings WHERE key='general'`).Scan(&s) == nil && s == "classic" {
+		return s
+	}
+	return "new"
 }
 
 // ForUser reads what decides a person's view: their own choices and the
