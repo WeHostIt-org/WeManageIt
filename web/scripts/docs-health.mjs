@@ -5,7 +5,8 @@
 // and rights. It reads files only, needs no build, browser or server, and
 // takes a few seconds.
 //
-//   npm run docs:health                     prints what is wrong
+//   npm run docs:health                     prints what is wrong, and how
+//                                           much of the checklist is built
 //   npm run docs:health -- --report <file>  also writes a Code Quality
 //                                           report for the merge request
 //
@@ -367,8 +368,10 @@ export async function check(options = {}) {
 }
 
 // checklist: ids once each and never a retired one, a document for every
-// built group, and a true Summary. Remaining keeps some built items beside
-// what is left of them, so the box may differ from the section.
+// built group, and no counts written by hand: every branch that adds an item
+// would change the same lines. It returns the counts instead, as area →
+// [implemented, remaining]. Remaining keeps some built items beside what is
+// left of them, so the box may differ from the section.
 export function checklist(markdown, add) {
   const file = "docs/FEATURE-CHECKLIST.md";
   const retired = new Set(
@@ -380,7 +383,6 @@ export function checklist(markdown, add) {
   );
   const seen = new Map();
   const counts = new Map();
-  const summary = new Map();
   let part = "",
     area = "",
     group = null;
@@ -400,12 +402,16 @@ export function checklist(markdown, add) {
         group = { title: h[2].trim(), line, rows: 0, doc: false };
       return;
     }
-    if (part === "Summary") {
-      const row = text.match(
-        /^\| \**([^|*]+)\** \| \**(\d+)\** \| \**(\d+)\** \|$/,
+    if (
+      /^\|[^|]*\|(?:[\s*]*\d[\d,]*[\s*]*\|)+\s*$/.test(text) ||
+      (part === "Summary" && /\d/.test(text))
+    )
+      add(
+        "Checklist",
+        file,
+        line,
+        "Counts are not written here: npm run docs:health prints them",
       );
-      if (row) summary.set(row[1].trim(), [line, +row[2], +row[3]]);
-    }
     if (group && /\]\([^)]+\)/.test(text)) group.doc = true;
     const row = text.match(/^\s*- \[(.)\] (.*)$/);
     if (!row || (part !== "Implemented" && part !== "Remaining")) return;
@@ -430,28 +436,23 @@ export function checklist(markdown, add) {
     counts.set(area, n);
   });
   closeGroup();
+  return counts;
+}
+
+// countLines writes the counts for reading, with their total.
+export function countLines(counts) {
   const total = [0, 0];
-  for (const [name, n] of counts) {
-    total[0] += n[0];
-    total[1] += n[1];
-    const row = summary.get(name);
-    if (!row) add("Checklist", file, 1, `The Summary has no row for ${name}`);
-    else if (row[1] !== n[0] || row[2] !== n[1])
-      add(
-        "Checklist",
-        file,
-        row[0],
-        `${name} is ${n[0]} implemented and ${n[1]} remaining`,
-      );
-  }
-  const row = summary.get("Total");
-  if (row && (row[1] !== total[0] || row[2] !== total[1]))
-    add(
-      "Checklist",
-      file,
-      row[0],
-      `The total is ${total[0]} implemented and ${total[1]} remaining`,
-    );
+  for (const n of counts.values()) n.forEach((v, i) => (total[i] += v));
+  const rows = [
+    ["Feature checklist", "Implemented", "Remaining"],
+    ...[...counts].map(([area, n]) => [area, ...n]),
+    ["Total", ...total],
+  ];
+  const wide = Math.max(...rows.map((r) => r[0].length));
+  return rows.map(
+    ([area, done, left]) =>
+      `${area.padEnd(wide)}  ${String(done).padStart(11)}  ${String(left).padStart(9)}`,
+  );
 }
 
 // registries: every page opens something and has a section of its own;
@@ -582,8 +583,13 @@ if (
     last = p.check;
     console.log(`  ${p.file}:${p.line}  ${p.message}`);
   }
+  const counts = checklist(
+    fs.readFileSync(path.join(repo, "docs", "FEATURE-CHECKLIST.md"), "utf8"),
+    () => {},
+  );
+  console.log((problems.length ? "\n" : "") + countLines(counts).join("\n"));
   console.log(
-    `${problems.length ? "\n" : ""}Docs health: ${problems.length || "no"} problem${problems.length === 1 ? "" : "s"} (${Date.now() - started} ms).`,
+    `\nDocs health: ${problems.length || "no"} problem${problems.length === 1 ? "" : "s"} (${Date.now() - started} ms).`,
   );
   process.exitCode = problems.length ? 1 : 0;
 }
