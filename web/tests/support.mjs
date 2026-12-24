@@ -137,8 +137,17 @@ export async function openPage(page, name) {
     await page.getByRole("button", { name: /Workspace area:/ }).click();
     await page
       .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", {
-        name: new RegExp("^" + escape(areaTitle(pageAreas[key])), "i"),
+      .getByRole("button")
+      // Its whole title: Infrastructure is also how another one begins.
+      .filter({
+        has: page.locator("strong", {
+          hasText: new RegExp(
+            "^\\s*" +
+              escape(areaTitle(pageAreas[key])) +
+              "(\\s+You Are Here)?\\s*$",
+            "i",
+          ),
+        }),
       })
       .click();
     const open = page.getByRole("button", {

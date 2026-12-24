@@ -9,24 +9,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 ## Summary
 
-| Area | Implemented | Remaining |
-| --- | ---: | ---: |
-| Infrastructure | 464 | 34 |
-| Automation | 295 | 70 |
-| Git, GitOps and integrations | 238 | 37 |
-| Backup & recovery | 142 | 2 |
-| Security & access | 252 | 29 |
-| Websites | 22 | 0 |
-| Web views | 6 | 0 |
-| Status | 29 | 0 |
-| Dashboard | 3 | 0 |
-| Incidents | 20 | 3 |
-| Observe | 18 | 72 |
-| Platform | 315 | 90 |
-| Artificial intelligence | 84 | 1 |
-| **Total** | **1888** | **338** |
+The number of items in each area is counted, not written here: every branch that adds an item would change the same lines. To see the counts, run `npm run docs:health` in `web/`, or open the log of a pipeline's `web-checks` job.
 
-Also: 13 items [not planned](#not-planned).
+Some items are [not planned](#not-planned).
 
 ## Implemented
 
@@ -2161,7 +2146,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Docs health](RELEASES.md#docs-health)
 
 - [x] WMI-3444 — A pipeline check of the documentation: links, headings and pictures that exist, a title and a place in the Wiki for every document, and API routes, pages and Settings named in the text that exist in the app.
-- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and a Summary that no longer matches.
+- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and counts written by hand. It prints the items implemented and remaining in each area.
 - [x] WMI-3446 — A pipeline check that every page opens something and has a section of its own, and every section Core names is a page or a workspace.
 - [x] WMI-3447 — A pipeline check that every right is described, documented and names routes in the API contract, and that every add-on in the catalog is documented.
 - [x] WMI-3448 — The findings of the documentation checks shown on the merge request, each at its file and line.

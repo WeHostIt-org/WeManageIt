@@ -254,7 +254,7 @@ try {
   await fab.click();
   await expect(panel).toContainText("Hello from the fake model.");
   await page.keyboard.press("Escape");
-  await page.locator("summary[aria-label^='Account:']").click();
+  await page.getByLabel(/^Account:/).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await page.getByLabel(fieldLabel("Password")).waitFor();
   await page.getByLabel(fieldLabel("Username")).fill("ai3-admin");

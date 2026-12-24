@@ -184,7 +184,8 @@ const viewports = [
               pairs,
               empty: [...el.children].filter(
                 (c) =>
-                  !c.matches("dialog") &&
+                  // An empty status line takes no gap: it waits to announce.
+                  !c.matches("dialog, [role=status]") &&
                   c.getBoundingClientRect().height === 0 &&
                   getComputedStyle(c).display !== "none",
               ).length,

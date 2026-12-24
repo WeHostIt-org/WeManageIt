@@ -25,6 +25,7 @@
     "test:stack-services": "node tests/stack-services.mjs",
     "test:page-width": "node tests/page-width.mjs",
     "test:onboarding": "node tests/onboarding.mjs",
+    "test:switcher": "node tests/workspace-switcher.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",

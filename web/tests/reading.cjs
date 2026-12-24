@@ -47,6 +47,20 @@ const server = http.createServer((q, r) => {
     ];
     await page.route("**/api/**", (route) => {
       const p = new URL(route.request().url()).pathname.slice(4);
+      if (
+        ![
+          "/auth/status",
+          "/me",
+          "/settings",
+          "/environments",
+          "/summary",
+        ].includes(p) &&
+        !p.endsWith("/health")
+      )
+        return route.fulfill({
+          status: 503,
+          json: { error: "Fixture unavailable" },
+        });
       const data =
         p === "/auth/status"
           ? { setupRequired: false }
@@ -91,7 +105,7 @@ const server = http.createServer((q, r) => {
     const open = async () => {
       await page.getByLabel("Account: admin", { exact: true }).click();
       await page
-        .getByRole("button", { name: "Appearance & reading", exact: true })
+        .getByRole("button", { name: "Accessibility", exact: true })
         .click();
     };
     await open();
@@ -126,14 +140,17 @@ const server = http.createServer((q, r) => {
     await page.setViewportSize({ width: 1600, height: 1050 });
     await open();
     await page
-      .getByRole("button", { name: "Reset appearance & reading" })
+      .getByRole("button", { name: "Reset Appearance & Reading" })
       .click();
     await expect(page.locator("html")).toHaveCSS("font-size", "16px");
     await page.screenshot({
       path: ".cache/reading-desktop.png",
       fullPage: true,
     });
-    await page.getByLabel("Reduce motion", { exact: true }).check();
+    await page
+      .getByRole("group", { name: /^Motion/ })
+      .getByLabel("Minimal", { exact: true })
+      .check();
     await expect(page.locator("html")).toHaveAttribute(
       "data-reduce-motion",
       "true",

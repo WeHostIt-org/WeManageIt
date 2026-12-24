@@ -43,7 +43,7 @@ const areaOf = {
 };
 // Sign out lives in the account menu.
 async function signOut(p) {
-  await p.locator('summary[aria-label^="Account:"]').click();
+  await p.getByLabel(/^Account:/).click();
   await p.getByRole("button", { name: "Sign Out", exact: true }).click();
 }
 async function go(p, name) {
