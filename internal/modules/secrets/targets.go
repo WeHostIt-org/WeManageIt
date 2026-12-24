@@ -247,7 +247,7 @@ func (m *Module) targetsOf(ctx context.Context, kind, id string) (what, resource
 			return "", "", nil, false, nil, or2(err, pgx.ErrNoRows)
 		}
 		a := list[0]
-		x, err := scanSecret(m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.id::text=$1`, a.SecretID), s, m.now())
+		x, err := scanSecret(ctx, m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.id::text=$1`, a.SecretID), s, m.now())
 		for _, t := range a.Pending {
 			waiting = append(waiting, t.Target)
 		}

@@ -123,7 +123,9 @@ them as of the last search. After you remove a name from a file, search again.
 | Broader Than Needed | More may use it than does, see [above](#broader-than-needed) |
 
 The limits are under **Settings**. Core finds reused values by comparing keyed fingerprints, which no page, API answer
-or log contains. Weak and reused are judged for Shared Configuration and Credentials.
+or log contains. Weak and reused are judged for Shared Configuration and Credentials. That two values are equal says
+something about both, so the other secret's name is shown only to an administrator who could reveal both without a second
+one. Everybody else sees how many there are.
 
 Three [alerts](ALERTS.md) follow from them, sent by your routing rules: **Secret expired or expiring** (one per
 secret), **Secrets not rotated** and **Secrets unused** (one for all). They name secrets, never values.
@@ -159,7 +161,8 @@ is saved. You can save it anyway.
 An administrator can also allow [others to ask](#reveals-somebody-else-asks-for).
 
 The reveal is recorded in the [audit trail](AUDIT.md) with the reason, before the value is read. The value disappears
-from the page after 30 seconds. An administrator can reveal at most ten secrets a minute.
+from the page after 30 seconds. If you copied it with **Copy Value**, the clipboard is cleared then too, as soon as you are
+back on the page and unless you copied something else since. An administrator can reveal at most ten secrets a minute.
 
 ### Require a second administrator
 
@@ -176,8 +179,9 @@ approval names the host, account or Credential the rotation uses: check it befor
 
 The same goes for every place that would show the value to whoever may open it: binding such a secret to a Stack or a
 container, moving a Stack with its secrets to another Server, and naming it in [config files](CONFIG-FILES.md) or
-assigning those. The save is refused and another administrator is asked. The approval covers these secrets at this place:
-save again within 15 minutes. Saving something that has the secret already needs no new approval.
+assigning those. The save is refused and another administrator is asked. The approval covers these secrets at
+this place, for exactly what you wanted to save, and one save: save the same again within 15 minutes. Saving something
+that has the secret already needs no new approval.
 
 What runs code or sends a value on could give it to whoever wrote the code. So another administrator also agrees to each
 consumer before it gets such a secret. The run fails and says so, and the administrator is asked in the name of the
@@ -191,7 +195,7 @@ again.
 
 | Consumer | When it is checked | Asked again when this changes |
 | --- | --- | --- |
-| Stack, container, move to another Server | On saving | The secrets it names, or the place |
+| Stack, container, move to another Server | On saving, when it names a secret it did not name before | The secrets it names, or the place |
 | Config files and their assignment | On saving | The secrets they name, or the place |
 | [Workspace](WORKSPACES.md) value list | On saving, for each value you add | The list, when a value is added |
 | Action or script: variables, secret inputs, connection resources, also those its code reads while it runs | At each run, also of a draft | Code, settings, shared modules, dependencies; for an Action with secret inputs also its arguments |
@@ -205,11 +209,17 @@ again.
 | [Journey](JOURNEYS.md) monitor that uses a Credential | At each run, separately for Core and for each agent that runs it | Its steps, hosts, proxy or browser runner |
 | Backup repository | At each backup, restore and test | Its address and settings |
 | CrowdSec notification | On planning and on applying it | The notification, or the Server |
-| Private package registry | When dependencies are installed | The registry's address |
-| [App](APPS.md) table | Not asked: Core connects to the database itself and hands only rows on | |
+| Private package registry, dependency cache in a bucket | When dependencies are installed | The registry's address, or the bucket's settings |
+| [App](APPS.md) table | When the app uses the table. It is asked for in the name of whoever deployed the app | The table, its database kind or the name of its connection |
 | [Rotation](#rotate-a-secret), export, move to a backend | Before each one starts | Every time |
 
+Anything else in WeManageIt that asks for such a secret without saying what for is refused.
+
 A secret that Core reads from another backend by its path cannot be told from a production secret, so it counts as one.
+
+**Who the second administrator protects against.** Only a super administrator can make somebody an administrator, change
+another administrator or disable one. So a second administrator stops an administrator, and not a super administrator, who
+could make an account and approve with it. Give that right to few people. New accounts and role changes are in the [audit trail](AUDIT.md).
 
 When you turn the setting on, what runs by itself stops at such a secret until somebody has run it once and another
 administrator has agreed.
@@ -562,6 +572,19 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
 
 The page covers the platform's own secrets. A tenant's data is not in it: tenants keep their own secrets on their own [Secrets](TENANTS.md#secrets) tab.
+
+## Known limits
+
+- **Values are not bound to their row everywhere.** Values that older modules sealed with the master key do not say where they
+  belong. Somebody who can write in the database, and cannot read the master key, could copy one to another row, where it
+  opens as if it belonged there. Newer values are bound to their row. The next pass that seals everything again, such as a
+  [replacement of the master key](MASTER-KEY.md), is planned to bind the others too, to their row and their tenant.
+- **Keys stay in Core's memory** while it runs, and are not overwritten when they are no longer needed. Somebody who can
+  read the memory of the process, or a dump of it, can read them. Turn core dumps off on Core's server.
+- **The first data key stays.** Replacing the master key seals values again under a new key, and wraps the first data key
+  again without replacing it. When that key itself may have been read, [rotate](#rotate-a-secret) the secrets as well.
+- **An Operator of a tenant** who may deploy a Stack can read the secrets of that tenant that the Stack names, because the
+  Stack decides what is done with them. See [Tenants](TENANTS.md#secrets).
 
 ## In the API
 

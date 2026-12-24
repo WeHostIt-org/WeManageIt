@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/sharedvalues"
 )
 
 // FileAssignment gives the files of a tree to Servers.
@@ -271,7 +272,7 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 	if in.TargetKind == "host_group" {
 		where += " (" + or(targetNames(m.targetNamed(tenant.AsPlatform(ctx), now)), "no Server yet") + ")"
 	}
-	if !m.mayDisclose(w, r, secrets, "the folder "+in.Folder+" on "+strings.ReplaceAll(in.TargetKind, "_", " ")+" "+where+", with the config files "+all[in.TreeID].Path, reason) {
+	if !m.mayDisclose(w, r, secrets, "the folder "+in.Folder+" on "+strings.ReplaceAll(in.TargetKind, "_", " ")+" "+where+", with the config files "+all[in.TreeID].Path, sharedvalues.Print(files.files, files.values, in.UID, in.GID, in.Production, in.EndsAt), reason) {
 		return
 	}
 	id := platform.ID()
@@ -432,7 +433,7 @@ func (m *Module) release(w http.ResponseWriter, r *http.Request) {
 			fresh = append(fresh, n)
 		}
 	}
-	if !m.mayDisclose(w, r, fresh, "the folder "+a.Folder+" on "+a.TargetName, reason) {
+	if !m.mayDisclose(w, r, fresh, "the folder "+a.Folder+" on "+a.TargetName, sharedvalues.Print(x.files, x.values), reason) {
 		return
 	}
 	target := releaseTarget{id, in.Versions, x.secretsIn()}

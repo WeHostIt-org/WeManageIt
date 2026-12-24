@@ -566,7 +566,8 @@ func (m *Module) render(ctx context.Context, x merged) (out []agentprotocol.Secr
 	for i, n := range names {
 		bindings[fmt.Sprintf("S%d", i)] = n
 	}
-	resolved, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
+	// Whoever named them, or assigned the files, was asked then (disclosed).
+	resolved, err := sharedvalues.Resolve(sharedvalues.Settled(ctx), m.DB, m.Vault, bindings)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -786,7 +787,7 @@ func (m *Module) createTree(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the config files")
 		return
 	}
-	if !m.mayDisclose(w, r, secrets, "the config files "+path, in.Note) {
+	if !m.mayDisclose(w, r, secrets, "the config files "+path, sharedvalues.Print(in.Files, in.Values), in.Note) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -865,7 +866,7 @@ func (m *Module) change(w http.ResponseWriter, r *http.Request, action string, v
 				place += " on " + to
 			}
 		}
-		if err = m.disclosed(ctx, u, secrets, place, in.Note); err != nil {
+		if err = m.disclosed(ctx, u, secrets, place, sharedvalues.Print(in.Files, in.Values), in.Note); err != nil {
 			waits = err
 			return err
 		}

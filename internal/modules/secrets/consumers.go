@@ -53,7 +53,7 @@ type handoverAsk struct {
 var consumerKinds = map[string]string{
 	"action": "the Action ", "script": "the script ", "flow": "the Flow ", "infrastructure": "the infrastructure environment ",
 	"gitops": "the GitOps deployment ", "plugin": "the plugin connection ", "run": "the execution ", "connection": "the connection ",
-	"app": "the app ", "registry": "the package registry for ", "trigger": "the trigger ", "backup": "the backup repository ", "notification": "the notification ", "monitor": "the monitor ",
+	"app": "the app ", "cache": "the dependency cache in ", "registry": "the package registry for ", "trigger": "the trigger ", "backup": "the backup repository ", "notification": "the notification ", "monitor": "the monitor ",
 }
 
 func consumerTitle(c sharedvalues.Consumer) string { return consumerKinds[c.Kind] + c.Name }
@@ -86,6 +86,9 @@ func (m *Module) handover(ctx context.Context, c sharedvalues.Consumer, names []
 	}
 	if len(need) == 0 {
 		return nil
+	}
+	if c.Kind == "" {
+		return Unapproved{"A second administrator has to agree to " + strings.Join(m.labelled(ctx, need), ", ") + ", and what reads it here does not say what for"}
 	}
 	own, consumer := tenant.AsPlatform(ctx), c.Kind+":"+c.ID
 	var agreed []string

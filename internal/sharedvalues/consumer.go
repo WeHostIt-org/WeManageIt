@@ -55,6 +55,20 @@ func Checking(ctx context.Context) context.Context {
 	return WithConsumer(ctx, Consumer{Kind: checking})
 }
 
+// settled is the kind of a place whose secrets were agreed to when it was
+// saved (Disclosed).
+const settled = "settled"
+
+// Settled says that what is read with ctx goes to a place that was checked
+// with Disclosed when it was saved, such as a Stack. A consumer that is
+// known already stays, and is asked about as always.
+func Settled(ctx context.Context) context.Context {
+	if _, ok := ConsumerOf(ctx); ok {
+		return ctx
+	}
+	return WithConsumer(ctx, Consumer{Kind: settled})
+}
+
 // Waiting says whether err means that another administrator has to agree
 // first.
 func Waiting(err error) bool {
@@ -111,10 +125,13 @@ func SetHandover(f handover) { handovers.Store(&f) }
 
 // Handover checks that the consumer of ctx may be given these secrets:
 // Shared Configuration names, bao:// references and Credentials
-// (CredentialName). Without a consumer nothing is handed over.
+// (CredentialName). Without a consumer nobody could agree, so what needs a
+// second administrator is refused: every caller says what it reads for
+// (WithConsumer), that it was agreed to before (Settled), or that it only
+// looks (Checking).
 func Handover(ctx context.Context, names ...string) error {
-	c, ok := ConsumerOf(ctx)
-	if f := handovers.Load(); ok && c.Kind != checking && f != nil && *f != nil && len(names) > 0 {
+	c, _ := ConsumerOf(ctx)
+	if f := handovers.Load(); c.Kind != checking && c.Kind != settled && f != nil && *f != nil && len(names) > 0 {
 		return (*f)(ctx, c, names)
 	}
 	return nil

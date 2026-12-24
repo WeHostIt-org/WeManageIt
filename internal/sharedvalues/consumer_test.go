@@ -20,8 +20,16 @@ func TestHandover(t *testing.T) {
 	})
 	t.Cleanup(func() { SetHandover(nil) })
 	ctx := context.Background()
-	if err := Handover(ctx, "A"); err != nil || asked != nil {
-		t.Fatal("asked without a consumer", err)
+	// Who forgets to say what for is asked about too, and not let through.
+	if err := Handover(ctx, "A"); err == nil || asked == nil || got.Kind != "" {
+		t.Fatal("not asked without a consumer", err, got)
+	}
+	asked = nil
+	if err := errors.Join(Handover(Settled(ctx), "A"), Handover(Checking(ctx), "A")); err != nil || asked != nil {
+		t.Fatal("asked for what was agreed when it was saved, or a look", err)
+	}
+	if c, _ := ConsumerOf(Settled(WithConsumer(ctx, Consumer{Kind: "gitops", ID: "1"}))); c.Kind != "gitops" {
+		t.Fatal("a consumer that is known is forgotten", c)
 	}
 	in := WithConsumer(ctx, Consumer{Kind: "action", ID: "1", Print: Print("code"), Editors: []string{"ann"}})
 	// Before anything is read: there is no database here.
@@ -42,8 +50,8 @@ func TestHandover(t *testing.T) {
 	if c, _ := ConsumerOf(in); len(c.Editors) != 1 {
 		t.Fatal("the outer consumer changed")
 	}
-	if asked = nil; Handover(Own(in), "A") != nil || asked != nil {
-		t.Fatal("asked for what is no longer the caller's")
+	if err := Handover(Own(in), "A"); err == nil || got.Kind != "" {
+		t.Fatal("what is no longer the caller's is asked in their name", got)
 	}
 	if Print("a", "bc") == Print("ab", "c") || Print(func() {}) == Print(func() {}) {
 		t.Fatal("prints that say nothing")

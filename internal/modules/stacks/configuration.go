@@ -262,6 +262,8 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 // binding and the env file keeps the reference, never the value. A
 // binding of the same name wins.
 func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]string, error) {
+	// Whoever named them was asked then (workspaces.NewBindings).
+	ctx = sharedvalues.Settled(ctx)
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
 	if err != nil {
 		return nil, err

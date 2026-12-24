@@ -161,8 +161,10 @@ func (e Unapproved) Waiting() bool { return true }
 
 // disclosed answers sharedvalues.Disclosed: whether a person may put these
 // secrets at a place now. Without the approval it needs it asks for it, and
-// answers an error that says so.
-func (m *Module) disclosed(ctx context.Context, u platform.User, names []string, place, reason string) error {
+// answers an error that says so. An approval is for these secrets at this
+// place and for content, a print of what gets them there, and is used up by
+// the first save.
+func (m *Module) disclosed(ctx context.Context, u platform.User, names []string, place, content, reason string) error {
 	s, err := m.settings(ctx, m.DB)
 	if err != nil {
 		return errors.New("Could not read the secrets settings")
@@ -178,13 +180,11 @@ func (m *Module) disclosed(ctx context.Context, u platform.User, names []string,
 		return Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + ", so a person has to save this"}
 	}
 	target := place + ": " + strings.Join(need, ", ")
-	var approver string
-	err = m.DB.QueryRow(ctx, `SELECT approver FROM secret_admin_requests WHERE kind=$1 AND target=$2 AND user_id=$3 AND state='approved' AND open_until>$4 ORDER BY created_at DESC LIMIT 1`, discloseKind, target, u.ID, m.now()).Scan(&approver)
-	if err == nil {
-		return platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, Action: "secret.disclose", Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "approver": approver}})
+	if content != "" {
+		target += " #" + content
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("Could not check the approvals")
+	if approver, ok := m.agreed(ctx, u.ID, discloseKind, target); ok {
+		return platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, Action: "secret.disclose", Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "approver": approver}})
 	}
 	excluded, err := grantors(ctx, m.DB, u.ID, need)
 	if err != nil {
@@ -193,11 +193,11 @@ func (m *Module) disclosed(ctx context.Context, u platform.User, names []string,
 	if reason == "" {
 		reason = "Saving " + place
 	}
-	_, err = m.askAs(ctx, u, excluded, discloseKind, reason, target, "Use secrets in "+place, "The values of "+strings.Join(need, ", ")+" are then put there. Whoever may open that place can read them.", "secret.disclose",
+	_, err = m.askAs(ctx, u, excluded, discloseKind, reason, target, "Use secrets in "+place, "The values of "+strings.Join(need, ", ")+" are then put there. Whoever may open that place can read them. The approval is for what they want to save now, and for one save.", "secret.disclose",
 		func(tx pgx.Tx, action, resource string) error {
 			return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, Action: action, Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "reason": reason}})
 		})
-	again := fmt.Sprintf("Save again within %d minutes after the approval.", s.RevealMinutes)
+	again := fmt.Sprintf("Save the same again within %d minutes after the approval.", s.RevealMinutes)
 	switch {
 	case errors.Is(err, errPending):
 		return Unapproved{"Another administrator was asked to agree to " + strings.Join(need, ", ") + " here and has not answered. " + again}
@@ -225,12 +225,12 @@ func (m *Module) placeName(ctx context.Context, at sharedvalues.Place) string {
 }
 
 func (m *Module) disclosedAt(ctx context.Context, u platform.User, names []string, at sharedvalues.Place) error {
-	return m.disclosed(ctx, u, names, m.placeName(ctx, at), "")
+	return m.disclosed(ctx, u, names, m.placeName(ctx, at), at.Content, "")
 }
 
 // mayDisclose is disclosed for a request, which it answers when not.
-func (m *Module) mayDisclose(w http.ResponseWriter, r *http.Request, names []string, place, reason string) bool {
-	err := m.disclosed(r.Context(), platform.CurrentUser(r), names, place, reason)
+func (m *Module) mayDisclose(w http.ResponseWriter, r *http.Request, names []string, place, content, reason string) bool {
+	err := m.disclosed(r.Context(), platform.CurrentUser(r), names, place, content, reason)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 	}

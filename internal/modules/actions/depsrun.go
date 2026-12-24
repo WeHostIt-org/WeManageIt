@@ -108,6 +108,8 @@ func (m *Module) s3Client(ctx context.Context) (*s3.Client, string, error) {
 	if c == nil || c.Bucket == "" {
 		return nil, "", nil
 	}
+	// They go to the bucket and not to the Action.
+	ctx = sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "cache", ID: "s3", Name: c.Bucket, Print: sharedvalues.Print(c)})
 	access, err := m.secret(ctx, c.AccessKey)
 	if err != nil {
 		return nil, "", err

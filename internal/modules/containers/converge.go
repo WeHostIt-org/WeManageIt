@@ -24,6 +24,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 	if err != nil {
 		return err
 	}
+	pinBindings(in, config)
 	redactor := sharedvalues.NewRedactor(out, boundValues(in, in.Env))
 	out = redactor
 	defer redactor.Finish(&result)
@@ -75,6 +76,7 @@ func converge(ctx context.Context, e *Engine, run containerExecution, out io.Wri
 		if run.Config, err = replacementConfig(old, in); err != nil {
 			return err
 		}
+		pinBindings(in, run.Config)
 		run.Original = old
 		run.Revision = revision(old)
 	}

@@ -64,7 +64,10 @@ func TestSecretsDisclosure(t *testing.T) {
 
 	// An assignment, although it does not say production.
 	with["version"], with["files"] = 2, []any{text("a", "${value:T}")}
-	f.refused(f.admin, "PUT", path, with, 200, "")
+	// Now a file has the value too: the approval was for the content before.
+	f.refused(f.admin, "PUT", path, with, 409, "agree to LIVE_TOKEN")
+	f.approve(f.other, "approve", 200)
+	f.call(f.admin, "PUT", path, with, 200)
 	assign := map[string]any{"treeId": tree.ID, "folder": "app", "targetKind": "server", "targetRef": f.env, "production": false, "reason": "The shop needs it"}
 	f.refused(f.admin, "POST", "/api/config-assignments", assign, 409, "agree to LIVE_TOKEN")
 	f.sync()

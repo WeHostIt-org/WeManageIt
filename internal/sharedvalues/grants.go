@@ -19,6 +19,9 @@ type Place struct {
 	Container string
 	// List is the workspace whose list of values changes, by name.
 	List string
+	// Content is a print of what gets the values there (Print). An
+	// approval is for one content.
+	Content string
 }
 
 // DB is what reading grants needs: a pool or a transaction.

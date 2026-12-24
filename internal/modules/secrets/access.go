@@ -563,7 +563,7 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	x, err := scanSecret(m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.source IN ('shared','reference') AND s.ref=$1 AND s.gone_at IS NULL`, strings.TrimSpace(in.Name)), s, m.now())
+	x, err := scanSecret(ctx, m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.source IN ('shared','reference') AND s.ref=$1 AND s.gone_at IS NULL`, strings.TrimSpace(in.Name)), s, m.now())
 	if err != nil {
 		platform.Error(w, 404, "There is no secret of this name")
 		return

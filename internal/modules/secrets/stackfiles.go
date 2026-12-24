@@ -12,7 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
@@ -25,6 +28,12 @@ CREATE TABLE secret_stack_files(
  stack_id text NOT NULL, server_id text NOT NULL, path text NOT NULL DEFAULT '', versions text NOT NULL DEFAULT '', delivered_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(stack_id,server_id));
 INSERT INTO module_migrations VALUES('secrets',16);`
+
+// stackConsumerSchema is migration 18: what the values of a Stack's files
+// were given to, when that was not the saved Stack itself.
+const stackConsumerSchema = `
+ALTER TABLE secret_stack_files ADD COLUMN consumer jsonb;
+INSERT INTO module_migrations VALUES('secrets',18);`
 
 // StackFiles is what a Stack's bindings say about files.
 type StackFiles struct {
@@ -61,7 +70,8 @@ func everyPath(files []agentprotocol.SecretFile) []string {
 
 // files are the memory bindings' values as files only their owner reads.
 func (m *Module) stackFiles(ctx context.Context, x StackFiles) ([]agentprotocol.SecretFile, error) {
-	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, x.memory())
+	// Whoever saved the Stack was asked then (disclosed).
+	values, err := sharedvalues.Resolve(sharedvalues.Settled(ctx), m.DB, m.Vault, x.memory())
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +166,18 @@ func (m *Module) deliverStack(ctx context.Context, x StackFiles) (string, error)
 	m.delivering.Lock()
 	defer m.delivering.Unlock()
 	folder := stackFolder(x.StackID)
+	// Later rounds ask again for what the values were given to, so an
+	// agreement somebody revoked ends there too. Nobody is asked for a new
+	// one then: no person is there.
+	var owner []byte
+	if c, ok := sharedvalues.ConsumerOf(ctx); ok {
+		c.User, c.Job = platform.User{}, ""
+		if owner, err = json.Marshal(c); err != nil {
+			return "", errors.New("The delivery could not be recorded")
+		}
+	}
 	// Noted first: what is there is found and removed again.
-	if _, err = m.DB.Exec(ctx, `INSERT INTO secret_stack_files(stack_id,server_id) VALUES($1,$2) ON CONFLICT(stack_id,server_id) DO UPDATE SET delivered_at=now()`, x.StackID, x.Server); err != nil {
+	if _, err = m.DB.Exec(ctx, `INSERT INTO secret_stack_files(stack_id,server_id,consumer) VALUES($1,$2,$3) ON CONFLICT(stack_id,server_id) DO UPDATE SET delivered_at=now(),consumer=EXCLUDED.consumer`, x.StackID, x.Server, owner); err != nil {
 		return "", errors.New("The delivery could not be recorded")
 	}
 	drop := map[string][]string{}
@@ -178,15 +198,18 @@ func (m *Module) deliverStack(ctx context.Context, x StackFiles) (string, error)
 // what Servers should have, with the values they have now. It answers the
 // Servers that may still have one.
 func (m *Module) wantStacks(ctx context.Context, add func(server, folder string, x *wanted)) ([]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT f.server_id,f.stack_id,COALESCE(s.configuration,'') FROM secret_stack_files f LEFT JOIN stacks s ON s.id::text=f.stack_id AND s.environment_id::text=f.server_id WHERE f.path<>''`)
+	rows, err := m.DB.Query(ctx, `SELECT f.server_id,f.stack_id,COALESCE(s.configuration,''),f.consumer FROM secret_stack_files f LEFT JOIN stacks s ON s.id::text=f.stack_id AND s.environment_id::text=f.server_id WHERE f.path<>''`)
 	if err != nil {
 		return nil, err
 	}
-	type row struct{ server, stack, configuration string }
+	type row struct {
+		server, stack, configuration string
+		consumer                     *sharedvalues.Consumer
+	}
 	list := []row{}
 	for rows.Next() {
 		var r row
-		if err = rows.Scan(&r.server, &r.stack, &r.configuration); err != nil {
+		if err = rows.Scan(&r.server, &r.stack, &r.configuration, &r.consumer); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -218,7 +241,12 @@ func (m *Module) wantStacks(ctx context.Context, add func(server, folder string,
 		if len(files.memory()) == 0 {
 			continue
 		}
-		if x.files, err = m.stackFiles(ctx, files); err != nil {
+		given := ctx
+		if r.consumer != nil {
+			// Whoever had the files checked now did not deploy the Stack.
+			given = sharedvalues.WithConsumer(platform.WithUser(ctx, platform.User{}), *r.consumer)
+		}
+		if x.files, err = m.stackFiles(given, files); err != nil {
 			x.files, x.problem = nil, clipped(err.Error(), 300)
 		} else {
 			x.digest, x.sensitive = agentprotocol.Digest(x.files), everyPath(x.files)
@@ -226,4 +254,15 @@ func (m *Module) wantStacks(ctx context.Context, add func(server, folder string,
 		add(r.server, folder, x)
 	}
 	return servers, nil
+}
+
+// Folders are where a Server's agent keeps files with secrets, as it last
+// said.
+func (m *Module) Folders(ctx context.Context, server string) ([]string, error) {
+	rows, err := m.DB.Query(tenant.AsPlatform(ctx), `SELECT path FROM config_deliveries WHERE server_id=$1 AND path<>'' UNION SELECT path FROM secret_stack_files WHERE server_id=$1 AND path<>''`, server)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return list, err
 }

@@ -64,7 +64,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.

@@ -330,7 +330,7 @@ func (m *Module) resolveCommandEnv(ctx context.Context, sc StackCommand) (map[st
 	if len(refs) == 0 {
 		return out, nil
 	}
-	if err := sharedvalues.Handover(ctx, refs...); err != nil {
+	if err := sharedvalues.Handover(sharedvalues.Settled(ctx), refs...); err != nil {
 		return nil, err
 	}
 	resolved, err := secretref.Resolve(ctx, m.DB, m.Vault, refs)

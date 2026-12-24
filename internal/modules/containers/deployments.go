@@ -244,7 +244,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 	}
 	// Someone who may deploy here names only secrets they were granted, or
 	// that the container they replace had already.
-	place := sharedvalues.Place{Server: r.PathValue("id"), Container: request.Name}
+	place := sharedvalues.Place{Server: r.PathValue("id"), Container: request.Name, Content: sharedvalues.Print(request.CreateInput)}
 	if !replace {
 		if err := workspaces.NewBindings(r.Context(), m.DB, nil, request.Bindings, place); err != nil {
 			platform.Error(w, 403, err.Error())
@@ -264,7 +264,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	pinBindings(r.Context(), request.CreateInput, config)
+	pinBindings(request.CreateInput, config)
 	env, tls, err := m.Environments.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Environment unavailable")
@@ -318,7 +318,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			platform.Error(w, 400, err.Error())
 			return
 		}
-		pinBindings(r.Context(), request.CreateInput, config)
+		pinBindings(request.CreateInput, config)
 		payload.Original = old
 		payload.Revision = request.Revision
 		payload.Config = config
@@ -730,6 +730,7 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 	if err != nil {
 		return "", err
 	}
+	pinBindings(in, config)
 	redactor := sharedvalues.NewRedactor(out, boundValues(in, stringsValue(config["Env"])))
 	out = redactor
 	defer redactor.Finish(&result)

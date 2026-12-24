@@ -118,12 +118,12 @@ const secretColumns = `s.id::text,s.source,s.ref,s.name,s.workspace_id,s.backend
  s.created_at,s.changed_at,s.last_used_at,s.first_seen,s.seen_at,s.gone_at IS NOT NULL,s.version,
  (SELECT count(*) FROM secret_usages u WHERE u.secret_id=s.id),(SELECT count(DISTINCT u.server_id) FROM secret_usages u WHERE u.secret_id=s.id AND u.server_id<>''),
  COALESCE((SELECT min(f.weak) FROM secret_fingerprints f WHERE f.secret_id=s.id AND f.weak<>''),''),
- COALESCE((SELECT array_agg(DISTINCT o.name ORDER BY o.name) FROM secret_fingerprints f JOIN secret_fingerprints g ON g.fingerprint=f.fingerprint AND g.secret_id<>f.secret_id
+ COALESCE((SELECT array_agg(DISTINCT CASE WHEN o.source<>'shared' OR o.reference THEN '-' WHEN o.production THEN 'p' ELSE 's' END||o.name) FROM secret_fingerprints f JOIN secret_fingerprints g ON g.fingerprint=f.fingerprint AND g.secret_id<>f.secret_id
   JOIN secret_inventory o ON o.id=g.secret_id AND o.gone_at IS NULL WHERE f.secret_id=s.id),'{}'),
  s.owner_kind,s.owner_ref,s.production,s.broad||ARRAY(SELECT g.principal_name||' may '||CASE WHEN 'bind'=ANY(g.rights) THEN 'bind' ELSE 'use' END||' it anywhere, with no end' FROM secret_access_grants g
   WHERE g.secret_id=s.id AND g.state='active' AND g.principal_kind='group' AND g.applies_kind='any' AND g.expires_at IS NULL AND g.rights&&ARRAY['use','bind'] ORDER BY 1)`
 
-func scanSecret(row pgx.Row, s Settings, now time.Time) (Secret, error) {
+func scanSecret(ctx context.Context, row pgx.Row, s Settings, now time.Time) (Secret, error) {
 	var x Secret
 	var own *time.Time
 	if err := row.Scan(&x.ID, &x.Source, &x.Ref, &x.Name, &x.WorkspaceID, &x.Backend, &x.Detail, &x.Reference, &x.Owner, &x.Purpose, &x.Sensitivity, &x.ExpiresOn, &own,
@@ -139,8 +139,41 @@ func scanSecret(row pgx.Row, s Settings, now time.Time) (Secret, error) {
 	plain := x.Source == SourceShared && !x.Reference && !x.Gone
 	x.CanReveal, x.CanDelete = plain, x.Source == SourceShared && !x.Gone
 	x.CanRotate = canRotate(x)
+	x.reused = reusedNames(ctx, x, s)
 	x.Findings = findings(x, s, now)
 	return x, nil
+}
+
+// reusedNames words the secrets with the same value as x, each marked p or
+// s for a production or other secret Core could reveal, and - for the rest.
+// That two values are equal says something about both, so a name is told
+// only to an administrator who could reveal both alone. Others hear how
+// many there are.
+func reusedNames(ctx context.Context, x Secret, s Settings) []string {
+	alone := func(production bool) bool { return !s.SecondApprover && !(production && s.ProductionApprover) }
+	may := x.CanReveal && alone(x.Production) && platform.ContextUser(ctx).Role == "admin" && notOwn(ctx) == ""
+	names, hidden := []string{}, 0
+	for _, n := range x.reused {
+		if may && n[0] != '-' && alone(n[0] == 'p') {
+			names = append(names, n[1:])
+		} else {
+			hidden++
+		}
+	}
+	slices.Sort(names)
+	if len(names) > 3 {
+		names, hidden = names[:3], hidden+len(names)-3
+	}
+	switch {
+	case hidden == 0:
+	case len(names) > 0:
+		names = []string{strings.Join(names, ", ") + fmt.Sprintf(" and %d more", hidden)}
+	case hidden == 1:
+		names = append(names, "another secret")
+	default:
+		names = append(names, fmt.Sprintf("%d other secrets", hidden))
+	}
+	return names
 }
 
 func latest(ts ...*time.Time) *time.Time {
@@ -174,12 +207,7 @@ func findings(x Secret, s Settings, now time.Time) []Finding {
 		add("weak", "warning", x.weak)
 	}
 	if len(x.reused) > 0 {
-		names := x.reused
-		more := ""
-		if len(names) > 3 {
-			names, more = names[:3], fmt.Sprintf(" and %d more", len(x.reused)-3)
-		}
-		add("reused", "warning", "Same value as "+strings.Join(names, ", ")+more)
+		add("reused", "warning", "Same value as "+strings.Join(x.reused, ", "))
 	}
 	if len(x.broad) > 0 {
 		more := ""
@@ -227,7 +255,7 @@ func (m *Module) Inventory(ctx context.Context, gone bool) (Inventory, error) {
 	defer rows.Close()
 	now := m.now()
 	for rows.Next() {
-		x, err := scanSecret(rows, s, now)
+		x, err := scanSecret(ctx, rows, s, now)
 		if err != nil {
 			return out, err
 		}
@@ -258,7 +286,7 @@ func (m *Module) one(ctx context.Context, id string) (Secret, error) {
 	if err != nil {
 		return Secret{}, err
 	}
-	return scanSecret(m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.id::text=$1`, id), s, m.now())
+	return scanSecret(ctx, m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.id::text=$1`, id), s, m.now())
 }
 
 // load reads the secret a request names, or answers it.

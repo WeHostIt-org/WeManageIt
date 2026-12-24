@@ -6,8 +6,6 @@ import (
 	"errors"
 	"sort"
 	"strings"
-	"wemanageit/internal/modules/workspaces"
-	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/tenancy/workload"
 )
@@ -22,7 +20,8 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	if m.Jobs == nil {
 		return in, errors.New("Shared value storage unavailable")
 	}
-	values, err := sharedvalues.Resolve(ctx, m.DB, m.Jobs.Vault, in.Bindings)
+	// Whoever named them was asked then (workspaces.NewBindings).
+	values, err := sharedvalues.Resolve(sharedvalues.Settled(ctx), m.DB, m.Jobs.Vault, in.Bindings)
 	if err != nil {
 		return in, err
 	}
@@ -45,12 +44,11 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	return in, nil
 }
 
-// pinBindings writes an empty bindings label on a container somebody other
-// than an administrator makes, where it binds nothing. An image can carry
-// the label too, and a later update would otherwise bind what the image
-// asks for.
-func pinBindings(ctx context.Context, in CreateInput, config map[string]any) {
-	if len(in.Bindings) > 0 || workspaces.Caller(ctx).Role == "admin" && !platform.RaisedWithoutGrant(ctx) {
+// pinBindings writes an empty bindings label on a container that binds
+// nothing. An image can carry the label too, and a later update would
+// otherwise bind what the image asks for.
+func pinBindings(in CreateInput, config map[string]any) {
+	if len(in.Bindings) > 0 {
 		return
 	}
 	switch labels := config["Labels"].(type) {
@@ -124,6 +122,7 @@ func readBindings(in *inspection, out *CreateInput) error {
 	}
 	raw := stringValue(object(in.Config["Labels"])[bindingsLabel])
 	if raw == "" {
+		delete(out.Labels, bindingsLabel)
 		return nil
 	}
 	if len(raw) > 32768 || json.Unmarshal([]byte(raw), &out.Bindings) != nil || sharedvalues.Validate(out.Bindings) != nil {

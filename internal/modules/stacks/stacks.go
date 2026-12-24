@@ -296,13 +296,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var oldConfig Configuration
 	if id != "" {
 		if old, err := m.load(r.Context(), id); err == nil {
+			if old.Version != in.Version {
+				platform.Error(w, 409, "Could not save stack. Reload stale edits and check the environment and unique project name.")
+				return
+			}
 			oldConfig = old.Configuration
 		}
-	}
-	place := sharedvalues.Place{Server: in.EnvironmentID, Stack: in.Name, StackID: id}
-	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.References(), c.References(), place); err != nil {
-		platform.Error(w, 403, err.Error())
-		return
 	}
 	oldCommands := oldConfig.Commands
 	commandsChanged := !sameCommands(oldCommands, c.Commands) || ((oldConfig.HasScripts() || c.HasScripts()) && !samePlace(oldConfig, c))
@@ -312,7 +311,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Last of the checks: it uses up an approval.
+	place := sharedvalues.Place{Server: in.EnvironmentID, Stack: in.Name, StackID: id, Content: sharedvalues.Print(in.Definition, c)}
+	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.References(), c.References(), place); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	raw, _ := json.Marshal(c)
+
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Stack storage unavailable")

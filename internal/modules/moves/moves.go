@@ -282,16 +282,20 @@ type source struct {
 	// run programs on the Server they are on.
 	scripted bool
 	bindings map[string]string
+	// print stands for what runs with them, for an approval.
+	print string
 }
 
 func (m *Module) source(ctx context.Context, in Request) (source, error) {
 	s := source{kind: in.Kind, id: in.ID}
 	switch in.Kind {
 	case "stack":
-		var sealed string
-		if err := m.DB.QueryRow(ctx, `SELECT name,environment_id::text,configuration FROM stacks WHERE id::text=$1`, in.ID).Scan(&s.name, &s.env, &sealed); err != nil {
+		var sealed, definition string
+		if err := m.DB.QueryRow(ctx, `SELECT name,environment_id::text,configuration,definition FROM stacks WHERE id::text=$1`, in.ID).Scan(&s.name, &s.env, &sealed, &definition); err != nil {
 			return s, errors.New("Stack not found")
 		}
+		// Sealed as they are, they change when the Stack is saved.
+		s.print = sharedvalues.Print(definition, sealed)
 		s.project = s.name
 		if sealed != "" {
 			if raw, err := m.Vault.Open(sealed); err == nil {
@@ -324,6 +328,7 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 			if s.bindings, err = m.Bound(ctx, s.env, s.name); err != nil {
 				return s, errors.New("Could not read which secrets the container uses")
 			}
+			s.print = sharedvalues.Print(s.bindings)
 		}
 	default:
 		return s, errors.New("Move a stack, a Git deployment or a container")
@@ -645,7 +650,7 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its secrets go to another Server with it, so whoever moves it needs
 	// the same rights as to bind them there.
-	place := sharedvalues.Place{Server: in.Destination}
+	place := sharedvalues.Place{Server: in.Destination, Content: s.print}
 	if s.kind == "stack" {
 		place.Stack, place.StackID = s.name, s.id
 	} else {
