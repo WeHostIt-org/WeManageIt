@@ -5,12 +5,13 @@ package probe
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -43,7 +44,10 @@ func init() {
 // checkBrowser loads the URL in Chromium over the DevTools protocol: a
 // remote browser (browserless and the like) or a local headless one. The
 // main document's status is judged like an HTTP check, the keyword is
-// looked for in the rendered DOM, and a screenshot is taken on request.
+// looked for in the rendered DOM, and a screenshot is taken on request. The
+// page reaches the network only through pageNet (journeynet.go), so its own
+// address, its redirects and everything it loads pass the same guard as an
+// HTTP check's connections.
 func checkBrowser(ctx context.Context, s *Spec, env *Env) Result {
 	select {
 	case browserSlots <- struct{}{}:
@@ -52,12 +56,23 @@ func checkBrowser(ctx context.Context, s *Spec, env *Env) Result {
 		return fail("timed out waiting for a free browser")
 	}
 
-	c, err := browserConnect(ctx, s, env)
+	at, err := url.Parse(s.URL)
+	if err != nil {
+		return fail("the address is not a URL")
+	}
+	way, err := newPageNet(ctx, s, env, nil, journeyLocal(s))
+	if err != nil {
+		return fail("%s", err)
+	}
+	defer way.close()
+	way.any = true
+	way.open(at.Hostname())
+	c, err := browserConnect(ctx, s, env, journeyBrowserFlags(way.proxy)...)
 	if err != nil {
 		return fail("%s", err)
 	}
 	defer c.close(ctx)
-	return browserVisit(ctx, c, s, env)
+	return browserVisit(ctx, c, s, way, at)
 }
 
 // localBrowser starts this server's Chromium.
@@ -187,11 +202,17 @@ func browserRemoveProfile(dir string) {
 }
 
 // browserVisit opens a page on the browser, loads the URL and judges it.
-func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
+func browserVisit(ctx context.Context, c *cdpConn, s *Spec, way *pageNet, at *url.URL) Result {
+	var window struct {
+		BrowserContextID string `json:"browserContextId"`
+	}
+	if err := c.call(ctx, "", "Target.createBrowserContext", map[string]any{"disposeOnDetach": true, "proxyServer": way.proxy, "proxyBypassList": "<-loopback>"}, &window); err != nil {
+		return fail("browser: open a private window: %s", err)
+	}
 	var target struct {
 		TargetID string `json:"targetId"`
 	}
-	if err := c.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
+	if err := c.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank", "browserContextId": window.BrowserContextID}, &target); err != nil {
 		return fail("browser: open page: %s", err)
 	}
 	defer func() {
@@ -203,7 +224,8 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 		}
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		c.call(cctx, "", "Target.closeTarget", map[string]any{"targetId": target.TargetID}, nil)
+		// The window goes with its page, cookies and storage.
+		c.call(cctx, "", "Target.disposeBrowserContext", map[string]any{"browserContextId": window.BrowserContextID}, nil)
 	}()
 
 	var att struct {
@@ -214,13 +236,13 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 	}
 	sess := att.SessionID
 	page := &browserPage{frame: target.TargetID, loaded: make(chan struct{})}
-	guard := &browserGuard{c: c, sess: sess, env: env, g: &dialGuard{allowMetadata: s.AllowMetadata}, seen: map[string][]netip.Addr{}}
-	c.watch(sess, func(method string, params json.RawMessage) {
-		page.event(method, params)
-		if method == "Fetch.requestPaused" {
-			go guard.paused(ctx, params)
+	c.watch(sess, page.event)
+	if !way.local {
+		b := &browserWindow{c: c, net: way, page: page, url: at}
+		if err := b.prepare(ctx, sess, page.event); err != nil {
+			return fail("browser: %s", err)
 		}
-	})
+	}
 
 	if s.IgnoreTLS {
 		if err := c.call(ctx, sess, "Security.setIgnoreCertificateErrors", map[string]any{"ignore": true}, nil); err != nil {
@@ -232,11 +254,6 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 			return fail("browser: %s: %s", m, err)
 		}
 	}
-	// Every request the page makes, redirects included, is held until
-	// the guard has checked where it goes.
-	if err := c.call(ctx, sess, "Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}}, nil); err != nil {
-		return fail("browser: Fetch.enable: %s", err)
-	}
 	var nav struct {
 		ErrorText string `json:"errorText"`
 	}
@@ -244,6 +261,13 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 		return fail("browser: navigate: %s", err)
 	}
 	if nav.ErrorText != "" {
+		if page.madeHTTPS() {
+			return fail("the remote browser changes http:// addresses to https://: start it with --disable-features=HttpsUpgrades,HttpsFirstModeIncognito,HttpsFirstBalancedMode")
+		}
+		// The browser sees its proxy fail, or no more than "failed".
+		if why := way.reason(page.host()); why != "" {
+			return fail("%s", why)
+		}
 		return fail("%s", nav.ErrorText)
 	}
 
@@ -324,73 +348,96 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 	return r
 }
 
-// browserGuard checks the page's requests as httpClient checks an HTTP
-// check's connections: no cloud metadata address unless the monitor allows
-// it, and nothing private once a page loaded from a public address. Names
-// are resolved here, which the browser may do differently; the guard keeps
-// a page from reaching those addresses by ordinary links, redirects and
-// subresources.
-type browserGuard struct {
+// browserWindow answers for what a remote browser's page asks: Core makes
+// its requests (pageNet). A local browser needs none of this, as it goes
+// through the proxy.
+type browserWindow struct {
 	c    *cdpConn
-	sess string
-	env  *Env
-	g    *dialGuard
-
-	mu   sync.Mutex
-	seen map[string][]netip.Addr
+	net  *pageNet
+	page *browserPage
+	// url is the address the monitor watches.
+	url *url.URL
 }
 
-// paused answers a Fetch.requestPaused event: the request goes on, or
-// fails as blocked by the client.
-func (b *browserGuard) paused(ctx context.Context, params json.RawMessage) {
+// prepare holds the requests of one session: the page's own, or a frame's in
+// a process of its own.
+func (b *browserWindow) prepare(ctx context.Context, sess string, more func(string, json.RawMessage)) error {
+	b.c.watch(sess, func(method string, params json.RawMessage) {
+		switch method {
+		case "Fetch.requestPaused":
+			go b.paused(ctx, sess, params)
+		case "Target.attachedToTarget":
+			go b.attached(ctx, params)
+		default:
+			more(method, params)
+		}
+	})
+	for _, x := range []struct {
+		method string
+		params map[string]any
+	}{
+		{"Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}}},
+		{"Target.setAutoAttach", map[string]any{"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true}},
+		{"Network.enable", map[string]any{}},
+		{"Network.setBypassServiceWorker", map[string]any{"bypass": true}},
+	} {
+		if err := b.c.call(ctx, sess, x.method, x.params, nil); err != nil {
+			return fmt.Errorf("%s: %w", x.method, err)
+		}
+	}
+	return nil
+}
+
+// attached has a frame's requests held before it runs. A worker's cannot be:
+// it runs, and the window's proxy leads its requests nowhere.
+func (b *browserWindow) attached(ctx context.Context, params json.RawMessage) {
 	var ev struct {
-		RequestID string `json:"requestId"`
-		Request   struct {
-			URL string `json:"url"`
-		} `json:"request"`
+		SessionID  string `json:"sessionId"`
+		TargetInfo struct {
+			Type string `json:"type"`
+		} `json:"targetInfo"`
 	}
-	if json.Unmarshal(params, &ev) != nil || ev.RequestID == "" {
+	if json.Unmarshal(params, &ev) != nil || ev.SessionID == "" {
 		return
 	}
-	if b.allowed(ctx, ev.Request.URL) {
-		_ = b.c.call(ctx, b.sess, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID}, nil)
+	if ev.TargetInfo.Type == "iframe" && b.prepare(ctx, ev.SessionID, func(string, json.RawMessage) {}) != nil {
 		return
 	}
-	_ = b.c.call(ctx, b.sess, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": "BlockedByClient"}, nil)
+	_ = b.c.call(ctx, ev.SessionID, "Runtime.runIfWaitingForDebugger", map[string]any{}, nil)
 }
 
-// allowed says whether a request to raw may go on. The first one checked
-// is the page itself, which sets whether the check started at a public
-// address.
-func (b *browserGuard) allowed(ctx context.Context, raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
+func (b *browserWindow) paused(ctx context.Context, sess string, params json.RawMessage) {
+	var ev pausedRequest
+	var of struct {
+		FrameID string `json:"frameId"`
+		Type    string `json:"resourceType"`
 	}
-	if u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ws" && u.Scheme != "wss" {
-		return true
+	if json.Unmarshal(params, &ev) != nil || ev.RequestID == "" || json.Unmarshal(params, &of) != nil {
+		return
 	}
-	host := strings.Trim(u.Hostname(), "[]")
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ips, ok := b.seen[host]
-	if !ok {
-		if ip, err := netip.ParseAddr(host); err == nil {
-			ips = []netip.Addr{ip}
-		} else {
-			ips, _ = b.env.resolver().LookupNetIP(ctx, "ip", host)
+	u, err := url.Parse(ev.Request.URL)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" {
+		// data: and blob: need no network, and the rest has none.
+		_ = b.c.call(ctx, sess, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID}, nil)
+		return
+	}
+	if b.url.User != nil && u.Scheme == b.url.Scheme && strings.EqualFold(u.Host, b.url.Host) && ev.Request.Headers["Authorization"] == "" {
+		// The browser keeps an address's credentials to itself.
+		pass, _ := b.url.User.Password()
+		if ev.Request.Headers == nil {
+			ev.Request.Headers = map[string]string{}
 		}
-		b.seen[host] = ips
+		ev.Request.Headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(b.url.User.Username()+":"+pass))
 	}
-	for _, ip := range ips {
-		if b.g.check(ip) != nil {
-			return false
+	main := of.Type == "Document" && of.FrameID == b.page.frame
+	if main {
+		b.page.opens(b.url.Scheme == "http" && u.Scheme == "https")
+	}
+	b.net.fulfil(ctx, b.c, sess, &ev, func(cs *tls.ConnectionState) {
+		if main {
+			b.page.met(certOf(cs, b.net.transport.TLSClientConfig, u.Hostname()))
 		}
-	}
-	if len(ips) > 0 {
-		b.g.redirect()
-	}
-	return true
+	})
 }
 
 // browserPage collects a page's events: the main document's response and
@@ -402,12 +449,35 @@ type browserPage struct {
 	status   int
 	text     string
 	security *cdpSecurity
-	once     sync.Once
-	loaded   chan struct{}
+	// cert is the certificate Core met, making the page's request.
+	cert *Cert
+	// asked is the host the main document was last asked from.
+	asked string
+	// opened is set by the first request for the main document; upgraded
+	// says the browser made it https:// by itself.
+	opened, upgraded bool
+	once             sync.Once
+	loaded           chan struct{}
 }
 
 func (p *browserPage) event(method string, params json.RawMessage) {
 	switch method {
+	case "Network.requestWillBeSent":
+		var v struct {
+			Type    string `json:"type"`
+			FrameID string `json:"frameId"`
+			Request struct {
+				URL string `json:"url"`
+			} `json:"request"`
+		}
+		if json.Unmarshal(params, &v) != nil || v.Type != "Document" || v.FrameID != p.frame {
+			return
+		}
+		if u, err := url.Parse(v.Request.URL); err == nil {
+			p.mu.Lock()
+			p.asked = u.Hostname()
+			p.mu.Unlock()
+		}
 	case "Network.responseReceived":
 		var v struct {
 			Type     string `json:"type"`
@@ -429,13 +499,41 @@ func (p *browserPage) event(method string, params json.RawMessage) {
 	}
 }
 
+// met keeps the certificate of the main document's host.
+func (p *browserPage) met(c *Cert) {
+	p.mu.Lock()
+	p.cert = c
+	p.mu.Unlock()
+}
+
+// opens hears of each request for the main document.
+func (p *browserPage) opens(upgraded bool) {
+	p.mu.Lock()
+	if !p.opened {
+		p.opened, p.upgraded = true, upgraded
+	}
+	p.mu.Unlock()
+}
+
+func (p *browserPage) madeHTTPS() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.upgraded
+}
+
+func (p *browserPage) host() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.asked
+}
+
 // result is the main document's status and the certificate it was served
 // with, when it came over TLS.
 func (p *browserPage) result(s *Spec) (int, string, *Cert) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var cert *Cert
-	if sd := p.security; sd != nil {
+	cert := p.cert
+	if sd := p.security; sd != nil && cert == nil {
 		to := time.Unix(int64(sd.ValidTo), 0).UTC()
 		cert = &Cert{Subject: sd.SubjectName, Issuer: sd.Issuer, Names: sd.SanList,
 			NotBefore: time.Unix(int64(sd.ValidFrom), 0).UTC(), NotAfter: to, ChainNotAfter: to,

@@ -8,9 +8,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,6 +34,11 @@ type fakeCDP struct {
 	// hang stops answering after Page.navigate until unblock is closed.
 	hang    bool
 	unblock chan struct{}
+	// asks are the addresses the page asks for, its own first, each held as
+	// Fetch.enable has it; answers are what became of them.
+	asks    []string
+	answers []string
+	proxy   string
 
 	mu       sync.Mutex
 	methods  []string
@@ -74,6 +80,25 @@ func (f *fakeCDP) serve(read func() ([]byte, error), write func([]byte)) {
 		b, _ := json.Marshal(v)
 		write(b)
 	}
+	var finish func(failed string)
+	next := func() {
+		i := len(f.answers)
+		send(map[string]any{"sessionId": "S1", "method": "Fetch.requestPaused", "params": map[string]any{"requestId": fmt.Sprint("R", i), "frameId": "T1",
+			"resourceType": "Document", "request": map[string]any{"url": f.asks[i], "method": "GET", "headers": map[string]string{}}}})
+	}
+	answered := func(what string) {
+		f.mu.Lock()
+		f.answers = append(f.answers, what)
+		n := len(f.answers)
+		f.mu.Unlock()
+		if n == 1 && what != "200" {
+			finish("net::ERR_FAILED")
+		} else if n == len(f.asks) {
+			finish("")
+		} else {
+			next()
+		}
+	}
 	for {
 		b, err := read()
 		if err != nil {
@@ -96,7 +121,25 @@ func (f *fakeCDP) serve(read func() ([]byte, error), write func([]byte)) {
 			send(map[string]any{"sessionId": "S1", "method": method, "params": params})
 		}
 		switch m.Method {
+		case "Target.createBrowserContext":
+			f.mu.Lock()
+			f.proxy, _ = m.Params["proxyServer"].(string)
+			f.mu.Unlock()
+			reply(map[string]any{"browserContextId": "C1"})
+		case "Fetch.continueRequest":
+			reply(map[string]any{})
+			answered("on")
+		case "Fetch.fulfillRequest":
+			reply(map[string]any{})
+			answered(fmt.Sprint(m.Params["responseCode"]))
+		case "Fetch.failRequest":
+			reply(map[string]any{})
+			answered(m.Params["errorReason"].(string))
 		case "Target.createTarget":
+			if m.Params["browserContextId"] != "C1" {
+				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32000, "message": "not in a private window"}})
+				continue
+			}
 			reply(map[string]any{"targetId": "T1"})
 		case "Target.attachToTarget":
 			if m.Params["flatten"] != true {
@@ -115,6 +158,20 @@ func (f *fakeCDP) serve(read func() ([]byte, error), write func([]byte)) {
 			}
 			if f.navError != "" {
 				reply(map[string]any{"frameId": "T1", "errorText": f.navError})
+				continue
+			}
+			if len(f.asks) > 0 {
+				event("Network.requestWillBeSent", map[string]any{"type": "Document", "frameId": "T1", "request": map[string]any{"url": f.asks[0]}})
+				finish = func(failed string) {
+					if failed != "" {
+						reply(map[string]any{"frameId": "T1", "errorText": failed})
+						return
+					}
+					reply(map[string]any{"frameId": "T1", "loaderId": "L1"})
+					event("Network.responseReceived", map[string]any{"type": "Document", "frameId": "T1", "response": map[string]any{"status": f.status}})
+					event("Page.loadEventFired", map[string]any{"timestamp": 1})
+				}
+				next()
 				continue
 			}
 			// A subresource and a child frame's document must not count.
@@ -205,7 +262,7 @@ func TestBrowser(t *testing.T) {
 			}
 			// The page is closed once the connection is gone.
 			srv.Close()
-			if m := tt.fake.called(); !slices.Contains(m, "Target.closeTarget") {
+			if m := tt.fake.called(); !slices.Contains(m, "Target.disposeBrowserContext") {
 				t.Fatalf("page not closed; calls %v", m)
 			}
 		})
@@ -253,7 +310,7 @@ func TestBrowserDeadline(t *testing.T) {
 	if took := time.Since(start); took > 1500*time.Millisecond {
 		t.Fatalf("took %v past a 500 ms timeout", took)
 	}
-	if m := fake.called(); slices.Contains(m, "Target.closeTarget") {
+	if m := fake.called(); slices.Contains(m, "Target.disposeBrowserContext") {
 		t.Fatalf("closed the page after the deadline; calls %v", m)
 	}
 }
@@ -296,32 +353,76 @@ func TestChromiumAllowed(t *testing.T) {
 	}
 }
 
-// TestBrowserGuard blocks page requests to metadata addresses, and to
-// private ones once the page came from a public address.
-func TestBrowserGuard(t *testing.T) {
-	newGuard := func(allow bool) *browserGuard {
-		return &browserGuard{env: &Env{}, g: &dialGuard{allowMetadata: allow}, seen: map[string][]netip.Addr{}}
+// TestBrowserNetwork has a remote browser's page ask for its document and
+// what it loads: Core makes each request, and none reaches a private or
+// metadata address from a public page, by address, name or redirect.
+func TestBrowserNetwork(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Every request connects, and so is checked, anew.
+		w.Header().Set("Connection", "close")
+		if r.URL.Path == "/auth" {
+			if u, p, _ := r.BasicAuth(); u != "ada" || p != "pw" {
+				w.WriteHeader(401)
+			}
+		}
+	}))
+	defer site.Close()
+	hosts := func() map[string][]string {
+		return map[string][]string{"www.example.com": {"203.0.113.9"}, "cdn.example.com": {"203.0.113.10"}, "in.example.com": {"10.0.0.5"},
+			"meta.example.com": {"169.254.169.254"}, "turn.example.com": {"203.0.113.9", "127.0.0.1"}}
 	}
-	ctx := context.Background()
-	if newGuard(false).allowed(ctx, "http://169.254.169.254/latest/meta-data/") {
-		t.Fatal("metadata allowed")
-	}
-	if !newGuard(true).allowed(ctx, "http://169.254.169.254/latest/meta-data/") {
-		t.Fatal("metadata refused when the monitor allows it")
-	}
-	g := newGuard(false)
-	if !g.allowed(ctx, "https://8.8.8.8/") || g.allowed(ctx, "http://10.0.0.5/admin") || g.allowed(ctx, "http://[::1]:8080/") {
-		t.Fatal("a public page reached a private address")
-	}
-	if !g.allowed(ctx, "data:text/plain,hi") || !g.allowed(ctx, "https://1.1.1.1/x.js") {
-		t.Fatal("a public subresource was refused")
-	}
-	g = newGuard(false)
-	if !g.allowed(ctx, "http://192.168.1.10/") || !g.allowed(ctx, "http://192.168.1.11/next") {
-		t.Fatal("a private page could not reach its own network")
-	}
-	if g.allowed(ctx, "http://[fd00:ec2::254]/") || g.allowed(ctx, "http://100.100.100.200/") {
-		t.Fatal("metadata allowed from a private page")
+	for _, tt := range []struct {
+		name string
+		asks []string
+		want []string
+		spec Spec
+		up   bool
+		msg  string
+	}{
+		{name: "public page", up: true, msg: "200 OK",
+			asks: []string{"http://www.example.com/", "http://cdn.example.com/x.js", "http://in.example.com/admin", "http://10.0.0.5/admin", "http://127.0.0.1/", "http://meta.example.com/latest", "http://169.254.169.254/latest", "data:text/plain,hi", "ws://in.example.com/"},
+			want: []string{"200", "200", "BlockedByClient", "BlockedByClient", "BlockedByClient", "BlockedByClient", "BlockedByClient", "on", "on"}},
+		{name: "private page", up: true, msg: "200 OK",
+			asks: []string{"http://in.example.com/", "http://192.168.1.11/next", "http://169.254.169.254/latest"}, want: []string{"200", "200", "BlockedByClient"}},
+		{name: "metadata page", asks: []string{"http://meta.example.com/"}, want: []string{"BlockedByClient"}, msg: "the host leads to an address this check may not reach"},
+		{name: "metadata allowed", spec: Spec{AllowMetadata: true}, asks: []string{"http://meta.example.com/"}, want: []string{"200"}, up: true, msg: "200 OK"},
+		{name: "a name that turns inward", up: true, msg: "200 OK",
+			asks: []string{"http://turn.example.com/", "http://turn.example.com/again"}, want: []string{"200", "BlockedByClient"}},
+		{name: "no such host", asks: []string{"http://none.example.com/"}, want: []string{"NameNotResolved"}, msg: "none.example.com"},
+		{name: "a browser that insists on https", spec: Spec{URL: "http://none.example.com/"}, asks: []string{"https://none.example.com/"}, want: []string{"NameNotResolved"},
+			msg: "changes http:// addresses to https://"},
+		{name: "credentials in the address", spec: Spec{URL: "http://ada:pw@www.example.com/auth"}, asks: []string{"http://www.example.com/auth", "http://cdn.example.com/auth"},
+			want: []string{"200", "401"}, up: true, msg: "200 OK"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &fakeCDP{status: 200, asks: tt.asks}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			n := &names{srv: site.Listener.Addr().String(), hosts: hosts()}
+			env := &Env{Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				if addr == srv.Listener.Addr().String() {
+					return (&net.Dialer{}).DialContext(ctx, network, addr)
+				}
+				return n.dial(ctx, network, addr)
+			}}
+			s := tt.spec
+			s.Type, s.TimeoutMs, s.RemoteBrowser = "real-browser", 10000, "ws"+strings.TrimPrefix(srv.URL, "http")+"/devtools/browser/abc"
+			if s.URL == "" {
+				s.URL = tt.asks[0]
+			}
+			r := Run(context.Background(), &s, env)
+			if r.Up != tt.up || !strings.Contains(r.Message, tt.msg) {
+				t.Errorf("up=%v %q", r.Up, r.Message)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if !slices.Equal(fake.answers, tt.want) {
+				t.Errorf("%q, want %q", fake.answers, tt.want)
+			}
+			if fake.proxy != journeyNowhere {
+				t.Errorf("window proxy %q", fake.proxy)
+			}
+		})
 	}
 }
 
@@ -396,7 +497,8 @@ func TestBrowserLaunch(t *testing.T) {
 		}
 	}
 	if !strings.Contains(string(b), "--headless=new") || !strings.Contains(string(b), "--remote-debugging-pipe") ||
-		strings.Contains(string(b), "--remote-debugging-port") || strings.Contains(string(b), "--no-sandbox") || profile == "" {
+		strings.Contains(string(b), "--remote-debugging-port") || strings.Contains(string(b), "--no-sandbox") || profile == "" ||
+		!strings.Contains(string(b), "--proxy-server=http://127.0.0.1:") || !strings.Contains(string(b), "--proxy-bypass-list=<-loopback>") {
 		t.Fatalf("arguments %q", b)
 	}
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {

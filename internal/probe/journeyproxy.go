@@ -34,8 +34,8 @@ func (n *pageNet) serve(w http.ResponseWriter, r *http.Request) {
 		n.tunnel(w, r)
 		return
 	}
-	if r.URL.Scheme != "http" || !addressAllowed(n.hosts, r.URL) {
-		http.Error(w, "This journey may not reach that host", http.StatusForbidden)
+	if r.URL.Scheme != "http" || !n.any && !addressAllowed(n.hosts, r.URL) {
+		http.Error(w, "This check may not reach that host", http.StatusForbidden)
 		return
 	}
 	(&httputil.ReverseProxy{
@@ -49,8 +49,8 @@ func (n *pageNet) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (n *pageNet) tunnel(w http.ResponseWriter, r *http.Request) {
-	if !hostAllowed(n.hosts, r.Host) {
-		http.Error(w, "This journey may not reach that host", http.StatusForbidden)
+	if !n.any && !hostAllowed(n.hosts, r.Host) {
+		http.Error(w, "This check may not reach that host", http.StatusForbidden)
 		return
 	}
 	up, err := n.dial(n.ctx, r.Host)

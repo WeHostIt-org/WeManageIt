@@ -18,13 +18,13 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 252 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
-| Status | 29 | 0 |
+| Status | 30 | 0 |
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
 | Platform | 280 | 87 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1845** | **335** |
+| **Total** | **1846** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1978,6 +1978,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1239 — Status is the ninth workspace area (Uptime monitors, maintenance and status), separate from host Monitoring: Status overview (verdict, counts, uptime over 24 hours, attention list, maintenance, skipped checks), Monitors (search, state, type and tag filters, groups as a tree, bulk pause, resume and delete), linkable monitor pages (`#monitor/<id>/<tab>`: state, uptime over 24 hours, 30 days and a year, response-time chart from 1 hour to 1 year, events, settings), Maintenance and Status settings. Beat bars draw each check by shape, not colour alone.
 - [x] WMI-1240 — Monitor types in a shared checker package (`internal/probe`) for Core and agents: HTTP(s), keyword, JSON query (JSONata), real browser (Chromium over a pipe, or a remote browser; screenshots), WebSocket upgrade, TCP port, ping, DNS, SMTP, SIP OPTIONS, SNMP v1/v2c/v3, RADIUS, NTP, SFTP, Globalping, PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, MongoDB, Redis, Kafka producer, MQTT, RabbitMQ, gRPC, GameDig (sandboxed in Deno), Steam, Docker container, push, group and manual.
+- [x] WMI-4161 — Real-browser checks reach the network only through the guarded proxy of browser journeys: the page, its redirects and all it loads are checked against the address really connected to, so a name that changes its address cannot lead a public page to a private or metadata address. See [STATUS.md](STATUS.md).
 - [x] WMI-1241 — HTTP monitor settings: method, headers and body (JSON, form, XML, raw), accepted status codes and ranges, redirect limit, IPv4/IPv6 only, cache busting, ignoring TLS errors, an expected TLS alert, saving response bodies, retrying only on status failures, upside-down mode, and authentication by basic, bearer, NTLM, OAuth 2 client credentials and client certificates; certificates recorded with the earliest expiry in the chain.
 - [x] WMI-1242 — Proxies for HTTP monitors (HTTP, HTTPS, SOCKS4, SOCKS5, SOCKS5h, with credentials), a default for new monitors and apply-to-all; tags with colours and per-monitor values.
 - [x] WMI-1243 — Monitors of WeManageIt resources picked from lists the person may read: containers on any Docker server (agents included), Compose stacks, servers (agent liveness, engine or cluster answering), Kubernetes workloads (ready replicas) and Swarm services (running tasks), stored by ID.
