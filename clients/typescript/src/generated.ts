@@ -1273,10 +1273,10 @@ export type OnCallSchedule = { description?: string; ics?: boolean; id?: string;
 export type OnboardingChange = { checklistDismissed?: boolean | null; goals?: string[] | null | null; hints?: boolean | null; newsSeen?: boolean | null; welcomeSeen?: boolean | null; };
 export type OnboardingHealth = { checks: ({ detail: string; key: string; state: string; })[] | null; };
 export type OnboardingItemInput = { state: string; };
-export type OnboardingNews = { entries: ({ area: string; date: string; kind: string; new: boolean; number: number; page: string; role: string; text: string; title: string; })[] | null; updated: string; version: string; };
+export type OnboardingNews = { entries: ({ area: string; date: string; kind: string; new: boolean; number: number; page: string; role: string; text: string; title: string; })[] | null; updated: string | null; version: string; };
 export type OnboardingResetInput = { scope: string; userId?: string; };
 export type OnboardingResetResult = { people: number; };
-export type OnboardingSettings = { enabled?: boolean; hiddenCards?: string[] | null; hiddenItems?: string[] | null; links?: ({ label?: string; url?: string; })[] | null; message?: string; pageTours?: boolean; requireTour?: boolean; whatsNew?: boolean; };
+export type OnboardingSettings = { enabled?: boolean; hiddenCards?: string[] | null; hiddenItems?: string[] | null; links?: ({ label?: string; url?: string; })[] | null; message?: string; pageTours?: boolean; requireTour?: boolean; version: number; whatsNew?: boolean; };
 export type OnboardingState = { checklist: { dismissed: boolean; finished: number; items: ({ detected: boolean; key: string; state: string; })[] | null; total: number; }; enabled: boolean; goals: string[] | null; hiddenCards: string[] | null; hints: boolean; links: ({ label: string; url: string; })[] | null; message: string; news: boolean; requireTour: boolean; setup: boolean; showNews: boolean; showWelcome: boolean; tours: Record<string, { at: string; outcome: string; version: number; }> | null; };
 export type OnboardingTourInput = { outcome: string; version: number; };
 export type OpenAPI = Record<string, unknown>;
@@ -2409,7 +2409,7 @@ export interface Operations {
   readYourQuickAccess(query?: Query): Promise<QuickAccess>;
   /**
    * Read your onboarding.
-   * How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (each item open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
+   * How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (only items whose section you see, each open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
    * `GET /api/me/onboarding` · requires any role.
    */
   readYourOnboarding(query?: Query): Promise<OnboardingState>;
@@ -2439,7 +2439,7 @@ export interface Operations {
   recordTour(id: string, body: OnboardingTourInput): Promise<OnboardingState>;
   /**
    * Read What's New.
-   * The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version.
+   * The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version, for administrators only.
    * `GET /api/me/onboarding/whats-new` · requires any role.
    */
   readWhatSNew(query?: Query): Promise<OnboardingNews>;
@@ -2457,7 +2457,7 @@ export interface Operations {
   readOnboardingSettings(query?: Query): Promise<OnboardingSettings>;
   /**
    * Change the onboarding settings.
-   * message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default. Audited as settings.onboarding.
+   * message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default, but version, the one read, is required: 409 when someone saved since. Audited as settings.onboarding.
    * `PUT /api/onboarding/settings` · requires administrator.
    */
   changeOnboardingSettings(body: OnboardingSettings): Promise<OnboardingSettings>;

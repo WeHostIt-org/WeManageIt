@@ -110,8 +110,12 @@ export function placeCard(
 
 /** words renders a step's text: **bold**, `code` and links to places in
  * this app (#…). Anything else, HTML included, is plain text, so a tour
- * from a plugin cannot put markup or an outside link on the page. */
-export function words(text: string): ReactNode[] {
+ * from a plugin cannot put markup or an outside link on the page. A link
+ * that allow refuses is its words alone. */
+export function words(
+  text: string,
+  allow: (hash: string) => boolean = () => true,
+): ReactNode[] {
   const out: ReactNode[] = [];
   const pattern = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((#[^)\s]*)\)/g;
   let from = 0;
@@ -128,6 +132,7 @@ export function words(text: string): ReactNode[] {
             <kbd key={`${m.index}-${i}`}>{k}</kbd>,
           ]),
       );
+    else if (!allow(m[4])) out.push(m[3]);
     else
       out.push(
         <a key={m.index} href={m[4]}>
@@ -181,7 +186,8 @@ export default function TourPlayer({
   const card = useRef<HTMLDivElement>(null),
     next = useRef<HTMLButtonElement>(null);
   const titleId = useId(),
-    textId = useId();
+    textId = useId(),
+    fromId = useId();
   const wanted = steps[index];
   const waiting = view?.step !== wanted;
   const step = view?.step ?? wanted;
@@ -341,7 +347,9 @@ export default function TourPlayer({
         <div className="tour-dim" />
       )}
       <p className="sr-only" role="status" aria-live="polite">
-        {ready ? `${count}. ${step.title}. ${plain(step.text)}` : ""}
+        {ready
+          ? `${count}. ${tour.from ? tour.from + ". " : ""}${step.title}. ${plain(step.text)}`
+          : ""}
       </p>
       {ready && (
         <div
@@ -350,7 +358,7 @@ export default function TourPlayer({
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          aria-describedby={textId}
+          aria-describedby={tour.from ? `${fromId} ${textId}` : textId}
           style={at ?? { top: 0, left: 0, visibility: "hidden" }}
         >
           <header>
@@ -365,6 +373,11 @@ export default function TourPlayer({
               <X size={20} aria-hidden="true" />
             </button>
           </header>
+          {tour.from && (
+            <p id={fromId} className="tour-from">
+              {tour.from}
+            </p>
+          )}
           <h2 id={titleId}>{step.title}</h2>
           {/* A link leaves the tour for the page it names. */}
           <p
@@ -373,7 +386,7 @@ export default function TourPlayer({
               if ((e.target as Element).closest("a")) onEnd("skipped");
             }}
           >
-            {words(step.text).map((w, i) =>
+            {words(step.text, tour.links).map((w, i) =>
               typeof w === "string" ? <span key={"t" + i}>{w}</span> : w,
             )}
           </p>

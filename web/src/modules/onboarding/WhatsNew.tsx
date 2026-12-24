@@ -72,7 +72,7 @@ export default function WhatsNew({
           </h2>
           {news && (
             <p>
-              Updated on {formatDate(news.updated)}.{" "}
+              {news.updated && `Updated on ${formatDate(news.updated)}. `}
               {fresh === 0
                 ? "You have seen these changes."
                 : fresh === 1

@@ -40,9 +40,9 @@ Items are read from what the server has, so they tick themselves whoever did the
 | Turn On Backups                  | A backup policy is on                                                               | Administrators               |
 | Invite Teammates                 | Someone else has an account or an invitation                                        | Administrators               |
 | Connect Git                      | There is a Git account or repository                                                | Administrators               |
-| Choose The Sections You Use      | You hid a section, an administrator set a rule for everyone, or you opened the item | Everyone                     |
+| Choose The Sections You Use      | You hid a section, or you opened the item. For administrators, also a rule for everyone | Everyone                     |
 
-Items of modules this edition does not have are left out, and so are items whose page you cannot open.
+Items of modules this edition does not have are left out, and so are items whose section is hidden from you. The server leaves those out itself: it does not tell you whether such an item is done.
 
 From an item's menu, choose **Mark As Done** or **Skip This**. Your marks are yours alone. **Dismiss Checklist** puts the list away; **Help → Setup Checklist** brings it back.
 
@@ -69,7 +69,7 @@ Focus moves into the step's card and stays there. The right and left arrow keys 
 
 ## What's New
 
-What's New opens once after an upgrade that brought something you can use. It leaves out changes to pages you cannot open. **Help → What's New** shows it again. The entries are part of the release; nothing is fetched.
+What's New opens once after an upgrade that brought something you can use. It leaves out changes to pages you cannot open. **Help → What's New** shows it again. The entries are part of the release; nothing is fetched. Administrators also see when this server was updated.
 
 ## Settings
 
@@ -81,7 +81,7 @@ Administrators set these under **Settings → General → Onboarding**:
 - which parts of the welcome page and which checklist items apply here
 - **Start Again** for one person or for everyone
 
-Changes and resets are recorded in [Activity](AUDIT.md).
+When someone else saved the settings after you opened them, your save is refused: reload to see their changes, then make yours. Changes and resets are recorded in [Activity](AUDIT.md).
 
 Each person has their own card under **Settings → Your Account → Onboarding**.
 
@@ -106,7 +106,7 @@ A [tenant](TENANTS.md) has its own welcome message, links and tour, apart from t
 
 ## Privacy
 
-Your progress is stored on this server, for your account and tenant only: when you saw the welcome page, your goals, the items you marked and the tours you took. It is deleted with the account. It is never sent anywhere, and there are no usage statistics.
+Your progress is stored on this server, for your account and tenant only: when you saw the welcome page, your goals, the items you marked and the tours you took. It is deleted with the account, and what belongs to a tenant is deleted when you are removed from that tenant. It is never sent anywhere, and there are no usage statistics.
 
 ## How To Write A Tour
 
@@ -146,7 +146,9 @@ A tour may carry `translations`, by language and then by step `id`. The browser'
 
 ### Tours From Plugins
 
-A [plugin](PLUGINS.md) with a page can ship a tour in its manifest, under `page.tour` (plugin API 21), with a `version` and up to 12 `steps`. Each step has a `title` and `text`, and may name a `target`: `page-title` or `page-tabs`. It follows the same rules, and its text cannot carry markup or outside links.
+A [plugin](PLUGINS.md) with a page can ship a tour in its manifest, under `page.tour` (plugin API 21), with a `version` and up to 12 `steps`. Each step has a `title` and `text`, and may name a `target`: `page-title` or `page-tabs`. It follows the same rules, and its text cannot carry markup.
+
+Every card of such a tour says **From Plugin** and the plugin's name. Its links lead only to the plugin's own page and to pages of the app. It starts from the plugin's page, never from a `/tour/` link, and ends when that page is left.
 
 ## How To Add To What's New
 

@@ -229,7 +229,7 @@ class Operations:
     def read_your_onboarding(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your onboarding.
 
-        How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (each item open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
+        How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (only items whose section you see, each open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
 
         ``GET /api/me/onboarding`` · requires any role.
         """
@@ -277,7 +277,7 @@ class Operations:
     def read_what_s_new(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read What's New.
 
-        The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version.
+        The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version, for administrators only.
 
         ``GET /api/me/onboarding/whats-new`` · requires any role.
         """
@@ -304,7 +304,7 @@ class Operations:
     def change_onboarding_settings(self, body: Any) -> Any:
         """Change the onboarding settings.
 
-        message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default. Audited as settings.onboarding.
+        message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default, but version, the one read, is required: 409 when someone saved since. Audited as settings.onboarding.
 
         ``PUT /api/onboarding/settings`` · requires administrator.
         Body schema: ``OnboardingSettings`` in the OpenAPI contract.

@@ -2464,13 +2464,15 @@ export default function App() {
     shown: offers,
     serves: (m: string) => serves(edition, m),
   };
+  const openedPlugin = plugins.find((p) => p.id === pluginRoute?.id);
   const pageTour =
     detail || wiki || missing
       ? undefined
       : page === "Plugin" && pluginRoute
         ? pluginTour(
             pluginRoute.id,
-            plugins.find((p) => p.id === pluginRoute.id)?.manifest.page,
+            openedPlugin?.manifest.name ?? "",
+            openedPlugin?.manifest.page,
           )
         : pageTours.find((t) => t.page === page && offers(page));
   const collapsed = sectionView.sidebarCollapsed && !narrow;

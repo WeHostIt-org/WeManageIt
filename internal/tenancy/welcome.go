@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -144,6 +145,10 @@ func (m *Module) changeOnboarding(w http.ResponseWriter, r *http.Request, a Acce
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
+	if errors.Is(err, onboarding.ErrChanged) {
+		platform.Error(w, 409, err.Error())
+		return false
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the change")
 		return false
@@ -160,6 +165,7 @@ func (m *Module) PutOnboardingSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	in := onboarding.Defaults()
+	in.Version = 0 // the one read, which the save must name
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -169,8 +175,9 @@ func (m *Module) PutOnboardingSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.changeOnboarding(w, r, a, "tenancy.onboarding.settings", func(tx pgx.Tx) (any, error) {
-		before, err := onboarding.SaveSettings(tenant.AsPlatform(r.Context()), tx, a.Tenant, in)
-		return map[string]any{"before": before, "after": in}, err
+		before, after, err := onboarding.SaveSettings(tenant.AsPlatform(r.Context()), tx, a.Tenant, in)
+		in = after
+		return map[string]any{"before": before, "after": after}, err
 	}) {
 		platform.JSON(w, 200, in)
 	}

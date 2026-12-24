@@ -48,6 +48,8 @@ export type OnboardingSettings = {
   whatsNew: boolean;
   pageTours: boolean;
   requireTour: boolean;
+  /** The one read; a save over a newer one is refused. */
+  version: number;
 };
 export type HealthCheck = {
   key: string;
@@ -65,7 +67,12 @@ export type NewsEntry = {
   role: string;
   new: boolean;
 };
-export type News = { version: string; updated: string; entries: NewsEntry[] };
+export type News = {
+  version: string;
+  /** When this instance first ran it; administrators only. */
+  updated?: string;
+  entries: NewsEntry[];
+};
 
 /** Where the state is read and saved: the platform's, or a tenant's own. */
 export type Scope = "/me/onboarding" | "/tenant/my-onboarding";

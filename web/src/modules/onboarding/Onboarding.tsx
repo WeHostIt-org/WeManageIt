@@ -21,6 +21,8 @@ import TourPlayer from "./Tour";
 import {
   coreTour,
   findTour,
+  fromPlugin,
+  linkedTour,
   minutesText,
   offered,
   stepsFor,
@@ -118,6 +120,28 @@ export function Onboarding({
     };
   }, []);
 
+  // A plugin's tour is about its page alone: it ends when that page is left,
+  // and no link starts it, not even one followed on that page, where the
+  // tour is still known while the address already names another.
+  const strayed =
+    !!playing &&
+    fromPlugin(playing.tour.id) &&
+    !extraTours.some((t) => t.id === playing.tour.id);
+  useEffect(() => {
+    if (strayed) setPlaying(null);
+  }, [strayed]);
+  const follow = useRef<() => boolean>(() => false);
+  follow.current = () => {
+    // A link that names a tour: /tour/<id>, kept as #Welcome?tour=<id>.
+    const id = linkedTour(location.hash);
+    if (!id) return false;
+    history.replaceState(null, "", pageHash("Welcome"));
+    if (fromPlugin(id))
+      setNotice("A plugin's tour starts from the plugin's own page.");
+    else startTour(id);
+    return true;
+  };
+
   // What opens by itself, once per sign-in: the welcome page on a first
   // visit, unless a link was followed; else the main tour where an
   // administrator asks for it; else What's New.
@@ -125,16 +149,8 @@ export function Onboarding({
   useEffect(() => {
     if (!s || opened.current === userId) return;
     opened.current = userId;
-    // A link that names a tour: /tour/<id>, kept as #Welcome?tour=<id>.
-    const [hash, query] = location.hash.split("?");
-    const wanted =
-      hash === pageHash("Welcome")
-        ? new URLSearchParams(query ?? "").get("tour")
-        : null;
-    if (wanted) {
-      history.replaceState(null, "", hash);
-      startTour(wanted);
-    } else if (s.showWelcome) {
+    if (follow.current()) return;
+    if (s.showWelcome) {
       if (!location.hash) onOpen("Welcome");
     } else if (
       s.requireTour &&
@@ -147,18 +163,9 @@ export function Onboarding({
   }, [s, userId]);
   // The same link followed while signed in.
   useEffect(() => {
-    const follow = () => {
-      const [hash, query] = location.hash.split("?");
-      const id =
-        hash === pageHash("Welcome")
-          ? new URLSearchParams(query ?? "").get("tour")
-          : null;
-      if (!id) return;
-      history.replaceState(null, "", hash);
-      startTour(id);
-    };
-    window.addEventListener("hashchange", follow);
-    return () => window.removeEventListener("hashchange", follow);
+    const on = () => void follow.current();
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
 
   return (

@@ -2,14 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { friendlyHash, pageAreas, type Page } from "../../lib/workspaces";
+import { pageSection } from "../../lib/sections";
 import { itemTexts, newsFor, quickCards, roleCards, stepsOf } from "./items";
 import { byGoals, safeLink } from "./model";
 import { placeCard, words } from "./Tour";
 import {
   coreTour,
   findTour,
+  fromPlugin,
+  linkedTour,
   offered,
   pageTours,
+  pluginLink,
   pluginTour,
   stepsFor,
   targetsOf,
@@ -142,7 +146,7 @@ test("a tour is offered once per version, and found by its short name", () => {
 });
 
 test("a plugin's tour points only at its page's title and tabs", () => {
-  const t = pluginTour("dev.Example.panel", {
+  const t = pluginTour("dev.example.panel", "Example Panel", {
     title: "Panel",
     tour: {
       version: 2,
@@ -157,8 +161,55 @@ test("a plugin's tour points only at its page's title and tabs", () => {
     t.steps.map((s) => s.target),
     ["page-tabs", undefined],
   );
-  assert.equal(pluginTour("a", { title: "A" }), undefined);
-  assert.equal(pluginTour("a", null), undefined);
+  assert.equal(t.from, "From Plugin Example Panel");
+  assert.equal(pluginTour("a", "A", { title: "A" }), undefined);
+  assert.equal(pluginTour("a", "A", null), undefined);
+});
+
+test("a plugin's tour links only to its own pages and pages of the app", () => {
+  const id = "dev.example.panel";
+  for (const ok of [
+    "#plugin/dev.example.panel",
+    "#plugin/dev.example.panel/logs",
+    "#Alerts",
+    "#Identity%20%26%20access",
+    "#observe/explore",
+    "#settings",
+  ])
+    assert.ok(pluginLink(id, ok), ok);
+  for (const bad of [
+    "#plugin/dev.example.panel2",
+    "#plugin/dev.example.other",
+    "#plugin/dev.example.panel/logs?detail=1",
+    "#plugin/dev.example.panel/../other",
+    "#Welcome?tour=core",
+    "#Welcome%3Ftour=core",
+    "#observe/snapshot/k?csv=1",
+    "#observe/nothing",
+    "#server/e1/terminal",
+    "#toString",
+    "#Nothing",
+    "#%",
+    "#",
+  ])
+    assert.ok(!pluginLink(id, bad), bad);
+  const allow = (h: string) => pluginLink(id, h);
+  const html = (s: string) => renderToStaticMarkup(<p>{words(s, allow)}</p>);
+  assert.equal(
+    html("[Alerts](#Alerts) and [more](#Welcome?tour=core)"),
+    '<p><a href="#Alerts">Alerts</a> and more</p>',
+  );
+  // Links inside links leave none behind.
+  assert.doesNotMatch(html("[[x](#bad)](#Welcome?tour=core)"), /<a/);
+});
+
+test("a link names a tour only on the welcome page", () => {
+  assert.equal(linkedTour("#Welcome?tour=page%3Aflows"), "page:flows");
+  assert.equal(linkedTour("#Alerts?tour=core"), null);
+  assert.equal(linkedTour("#Welcome"), null);
+  // One of a plugin's is known as such, and refused.
+  assert.ok(fromPlugin(linkedTour("#Welcome?tour=plugin%3Adev.example.a")!));
+  assert.ok(!fromPlugin("page:flows"));
 });
 
 test("translations fall back to English, step by step", () => {
@@ -245,6 +296,11 @@ test("Core's checklist items all have words, and the other way round", () => {
   );
   const keys = [...go.matchAll(/\{key: "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(Object.keys(itemTexts).sort(), keys.sort());
+  // Core leaves an item out by the section of the page it leads to.
+  for (const [, key, section] of go.matchAll(
+    /\{key: "([^"]+)", (?:section: "([^"]+)")?/g,
+  ))
+    assert.equal(section ?? "", pageSection(itemTexts[key].page), key);
   for (const c of quickCards) assert.ok(c.page in pageAreas);
 });
 

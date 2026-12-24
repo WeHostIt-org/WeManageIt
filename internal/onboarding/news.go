@@ -76,10 +76,12 @@ func unseen(r row, role string) []Entry {
 
 // News is What's New for one person.
 type News struct {
+	// Version is no secret: everyone signed in has it from /api/me.
 	Version string `json:"version"`
-	// Updated is when this instance first ran the version.
-	Updated time.Time `json:"updated"`
-	Entries []Entry   `json:"entries"`
+	// Updated is when this instance first ran the version, for
+	// administrators only.
+	Updated *time.Time `json:"updated,omitempty"`
+	Entries []Entry    `json:"entries"`
 }
 
 // LoadNews reads the changes the person has not seen, or the latest ones
@@ -90,8 +92,10 @@ func LoadNews(ctx context.Context, q Querier, p Person, version string) (News, e
 	if err != nil {
 		return out, err
 	}
-	if err = q.QueryRow(ctx, `SELECT version_at FROM onboarding_settings WHERE tenant_id=$1`, int64(tenant.Platform)).Scan(&out.Updated); err != nil {
-		return out, err
+	if p.Role == "admin" {
+		if err = q.QueryRow(ctx, `SELECT version_at FROM onboarding_settings WHERE tenant_id=$1`, int64(tenant.Platform)).Scan(&out.Updated); err != nil {
+			return out, err
+		}
 	}
 	if out.Entries = unseen(r, p.Role); len(out.Entries) == 0 {
 		for _, e := range news {

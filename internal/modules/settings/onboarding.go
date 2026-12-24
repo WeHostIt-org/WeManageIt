@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -134,6 +135,7 @@ func (m *Module) saveOnboardingSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	in := onboarding.Defaults()
+	in.Version = 0 // the one read, which the save must name
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -143,8 +145,9 @@ func (m *Module) saveOnboardingSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	m.audited(w, r, "settings.onboarding", "Could not save the onboarding settings", func(tx pgx.Tx) (string, any, any, error) {
-		before, err := onboarding.SaveSettings(r.Context(), tx, tenant.Platform, in)
-		return "onboarding", before, in, err
+		before, after, err := onboarding.SaveSettings(r.Context(), tx, tenant.Platform, in)
+		in = after
+		return "onboarding", before, after, err
 	}, func() { platform.JSON(w, 200, in) })
 }
 
@@ -163,6 +166,10 @@ func (m *Module) audited(w http.ResponseWriter, r *http.Request, action, fallbac
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
+	}
+	if errors.Is(err, onboarding.ErrChanged) {
+		platform.Error(w, 409, err.Error())
+		return
 	}
 	if err != nil {
 		platform.Error(w, 500, fallback)

@@ -17,12 +17,12 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"wemanageit/internal/plaintext"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS onboarding_state(tenant_id bigint NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(tenant_id,user_id));
 CREATE TABLE IF NOT EXISTS onboarding_settings(tenant_id bigint PRIMARY KEY DEFAULT 1,value jsonb NOT NULL DEFAULT '{}',
  since timestamptz NOT NULL DEFAULT now(),version text NOT NULL DEFAULT '',version_at timestamptz NOT NULL DEFAULT now(),
- updated_at timestamptz NOT NULL DEFAULT now());
+ revision integer NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO onboarding_settings(tenant_id,since) SELECT 1,CASE WHEN EXISTS(SELECT 1 FROM users) THEN now() ELSE 'epoch'::timestamptz END ON CONFLICT DO NOTHING;
 `
 
@@ -68,6 +68,10 @@ var (
 	ErrLinks   = errors.New("Add up to 10 links, each with a label of up to 80 characters")
 	ErrURL     = errors.New("Links must start with http:// or https://, name a host and hold no user name or password")
 )
+
+// ErrChanged is a save over settings someone else saved since they were
+// read; a caller answers it with 409.
+var ErrChanged = errors.New("The settings changed since you opened them; reload and try again")
 
 // Invalid says whether err is one of the problems above.
 func Invalid(err error) bool {
@@ -105,23 +109,19 @@ type Settings struct {
 	// RequireTour starts the main tour at each sign-in until it is finished.
 	// It can still be closed.
 	RequireTour bool `json:"requireTour"`
+	// Version is the one read; a save must name it.
+	Version int `json:"version"`
 }
 
 // Defaults are the settings nobody changed.
 func Defaults() Settings {
-	return Settings{Enabled: true, Links: []Link{}, HiddenCards: []string{}, HiddenItems: []string{}, WhatsNew: true, PageTours: true}
-}
-
-func control(s string, newlines bool) bool {
-	return strings.IndexFunc(s, func(r rune) bool {
-		return (unicode.IsControl(r) && !(newlines && r == '\n')) || unicode.Is(unicode.Bidi_Control, r)
-	}) >= 0
+	return Settings{Enabled: true, Links: []Link{}, HiddenCards: []string{}, HiddenItems: []string{}, WhatsNew: true, PageTours: true, Version: 1}
 }
 
 // ValidURL says whether a link may be shown: http or https only, to a named
 // host, without credentials.
 func ValidURL(s string) bool {
-	if len(s) > 500 || control(s, false) || strings.ContainsAny(s, " \\\"'<>`") {
+	if len(s) > 500 || plaintext.Control(s, false) || strings.ContainsAny(s, " \\\"'<>`") {
 		return false
 	}
 	u, err := url.Parse(s)
@@ -145,7 +145,7 @@ func names(list, known []string, bad error) ([]string, error) {
 // are plain text: they are stored as written and only ever shown as text.
 func (s Settings) Normalize() (Settings, error) {
 	s.Message = strings.TrimSpace(strings.ReplaceAll(s.Message, "\r\n", "\n"))
-	if !utf8.ValidString(s.Message) || utf8.RuneCountInString(s.Message) > 2000 || control(s.Message, true) {
+	if !utf8.ValidString(s.Message) || utf8.RuneCountInString(s.Message) > 2000 || plaintext.Control(s.Message, true) {
 		return s, ErrMessage
 	}
 	if len(s.Links) > 10 {
@@ -154,7 +154,7 @@ func (s Settings) Normalize() (Settings, error) {
 	links := []Link{}
 	for _, l := range s.Links {
 		l.Label, l.URL = strings.TrimSpace(l.Label), strings.TrimSpace(l.URL)
-		if l.Label == "" || !utf8.ValidString(l.Label) || utf8.RuneCountInString(l.Label) > 80 || control(l.Label, false) {
+		if l.Label == "" || !utf8.ValidString(l.Label) || utf8.RuneCountInString(l.Label) > 80 || plaintext.Control(l.Label, false) {
 			return s, ErrLinks
 		}
 		if !ValidURL(l.URL) {
@@ -180,16 +180,18 @@ type stored struct {
 func loadSettings(ctx context.Context, q Querier, t tenant.ID) (stored, error) {
 	s := stored{Settings: Defaults()}
 	var raw []byte
+	var revision int
 	// A tenant that never changed its settings started when onboarding
 	// arrived on the instance.
 	err := q.QueryRow(ctx, `SELECT COALESCE((SELECT value FROM onboarding_settings WHERE tenant_id=$1),'{}'),
- COALESCE((SELECT since FROM onboarding_settings WHERE tenant_id=1),now())`, int64(t)).Scan(&raw, &s.since)
+ COALESCE((SELECT since FROM onboarding_settings WHERE tenant_id=1),now()),COALESCE((SELECT revision FROM onboarding_settings WHERE tenant_id=$1),1)`, int64(t)).Scan(&raw, &s.since, &revision)
 	if err != nil {
 		return s, err
 	}
 	if err = json.Unmarshal(raw, &s.Settings); err != nil {
 		return s, err
 	}
+	s.Version = revision
 	// Stored links are checked again: a row restored or edited by hand must
 	// not put another kind of link on the page.
 	s.Links = slices.DeleteFunc(append([]Link{}, s.Links...), func(l Link) bool { return !ValidURL(l.URL) })
@@ -208,18 +210,29 @@ func LoadSettings(ctx context.Context, q Querier, t tenant.ID) (Settings, error)
 	return s.Settings, err
 }
 
-// SaveSettings stores normalized settings and returns those before.
-func SaveSettings(ctx context.Context, q Querier, t tenant.ID, s Settings) (before Settings, err error) {
+// SaveSettings stores normalized settings over the version they were read
+// as, and returns those before and after. ErrChanged says someone else
+// saved in between.
+func SaveSettings(ctx context.Context, q Querier, t tenant.ID, s Settings) (before, after Settings, err error) {
 	if before, err = LoadSettings(ctx, q, t); err != nil {
-		return before, err
+		return before, s, err
+	}
+	if s.Version != before.Version {
+		return before, s, ErrChanged
 	}
 	raw, err := json.Marshal(s)
 	if err != nil {
-		return before, err
+		return before, s, err
 	}
-	_, err = q.Exec(ctx, `INSERT INTO onboarding_settings(tenant_id,value) VALUES($1,$2)
- ON CONFLICT(tenant_id) DO UPDATE SET value=EXCLUDED.value,updated_at=now()`, int64(t), raw)
-	return before, err
+	// The version is compared again as the row is written, so of two saves
+	// at the same moment one is refused.
+	tag, err := q.Exec(ctx, `INSERT INTO onboarding_settings(tenant_id,value,revision) VALUES($1,$2,2)
+ ON CONFLICT(tenant_id) DO UPDATE SET value=EXCLUDED.value,revision=onboarding_settings.revision+1,updated_at=now() WHERE onboarding_settings.revision=$3`, int64(t), raw, s.Version)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrChanged
+	}
+	s.Version++
+	return before, s, err
 }
 
 // NoteVersion records when this instance first ran a version, the date
@@ -451,8 +464,14 @@ func Reset(ctx context.Context, q Querier, p Person) error {
 	return err
 }
 
-// ResetEveryone does the same for everyone who has state in the tenant and
-// says how many people that is.
+// Forget deletes one person's state in a tenant, when they leave it.
+func Forget(ctx context.Context, q Querier, p Person) error {
+	_, err := q.Exec(ctx, `DELETE FROM onboarding_state WHERE tenant_id=$1 AND user_id::text=$2`, int64(p.Tenant), p.ID)
+	return err
+}
+
+// ResetEveryone does what Reset does for everyone who has state in the
+// tenant, and says how many people that is.
 func ResetEveryone(ctx context.Context, q Querier, t tenant.ID) (int64, error) {
 	tag, err := q.Exec(ctx, `UPDATE onboarding_state SET welcome_seen_at=NULL,goals='{}',checklist_dismissed=false,hints=true,items='{}',tours='{}',updated_at=now() WHERE tenant_id=$1`, int64(t))
 	return tag.RowsAffected(), err

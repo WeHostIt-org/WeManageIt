@@ -40,6 +40,21 @@ func TestOnboarding(t *testing.T) {
 		return s
 	}
 	db := f.app.Audit.DB
+	// Saves name the version read, as the settings page does.
+	version := 0
+	put := func(change map[string]any, status int) {
+		t.Helper()
+		change["version"] = version
+		raw := f.call(f.admin, "PUT", "/api/onboarding/settings", change, status)
+		if status == 200 {
+			var s onboarding.Settings
+			f.decode(raw, &s)
+			if s.Version != version+1 {
+				t.Fatalf("saved version %d after %d", s.Version, version)
+			}
+			version = s.Version
+		}
+	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(f.ctx, sql, args...); err != nil {
@@ -59,6 +74,22 @@ func TestOnboarding(t *testing.T) {
 	if item(read("operator"), "monitor") == "absent" || item(read("operator"), "git") != "absent" {
 		t.Fatal("an operator's checklist does not fit the role")
 	}
+	// An item whose section the person does not have is not offered, and
+	// says nothing of the instance, not even to an administrator.
+	exec(`INSERT INTO section_policies(scope,scope_id,section,mode) SELECT 'user',id::text,CASE username WHEN 'inc-admin' THEN 'infrastructure' ELSE 'status/monitors' END,'hidden' FROM users WHERE username IN('inc-admin','inc-operator')`)
+	if a := read("admin"); item(a, "server") != "absent" || item(a, "backup") == "absent" || a.Checklist.Total != 7 {
+		t.Fatalf("items of a hidden section: %+v", a.Checklist)
+	}
+	if o := read("operator"); item(o, "monitor") != "absent" || item(o, "two-factor") == "absent" {
+		t.Fatalf("items of a hidden page: %+v", o.Checklist)
+	}
+	exec(`DELETE FROM section_policies`)
+	// A rule for everyone is told to administrators only.
+	exec(`INSERT INTO section_policies(scope,scope_id,section,mode) VALUES('instance','','observe/traces','hidden')`)
+	if item(read("admin"), "sections") != "done" || item(read("viewer"), "sections") != "open" {
+		t.Fatal("the sections item")
+	}
+	exec(`DELETE FROM section_policies`)
 	exec(`UPDATE onboarding_settings SET since=now()+interval '1 hour' WHERE tenant_id=1`)
 	if read("viewer").ShowWelcome {
 		t.Fatal("an upgrade greets existing people")
@@ -119,8 +150,14 @@ func TestOnboarding(t *testing.T) {
 	}
 	var news onboarding.News
 	f.decode(f.call(f.viewer, "GET", "/api/me/onboarding/whats-new", nil, 200), &news)
-	if len(news.Entries) == 0 || !news.Entries[0].New || news.Version == "" || news.Updated.IsZero() {
+	if len(news.Entries) == 0 || !news.Entries[0].New || news.Version == "" || news.Updated != nil {
 		t.Fatalf("What's New %+v", news)
+	}
+	// When the instance was updated is the administrators' to know.
+	var full onboarding.News
+	f.decode(f.call(f.admin, "GET", "/api/me/onboarding/whats-new", nil, 200), &full)
+	if full.Updated == nil || full.Updated.IsZero() {
+		t.Fatalf("an administrator's What's New %+v", full)
 	}
 	f.call(f.viewer, "PUT", "/api/me/onboarding", map[string]any{"newsSeen": true}, 200)
 	if v := read("viewer"); v.News || v.ShowNews {
@@ -141,21 +178,31 @@ func TestOnboarding(t *testing.T) {
 		f.call(f.viewer, method, path, body, 403)
 		f.call(f.operator, method, path, body, 403)
 	}
-	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{"links": []map[string]string{{"label": "x", "url": "javascript:alert(1)"}}}, 400)
-	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{"message": "Ask in the team channel <script>", "links": []map[string]string{{"label": "Handbook", "url": "https://docs.example.com"}}, "hiddenItems": []string{"git"}, "hiddenCards": []string{"health"}, "requireTour": true}, 200)
+	var stored onboarding.Settings
+	f.decode(f.call(f.admin, "GET", "/api/onboarding/settings", nil, 200), &stored)
+	version = stored.Version
+	put(map[string]any{"links": []map[string]string{{"label": "x", "url": "javascript:alert(1)"}}}, 400)
+	put(map[string]any{"message": "Ask in the team channel <script>", "links": []map[string]string{{"label": "Handbook", "url": "https://docs.example.com"}}, "hiddenItems": []string{"git"}, "hiddenCards": []string{"health"}, "requireTour": true}, 200)
 	if a := read("admin"); a.Message != "Ask in the team channel <script>" || len(a.Links) != 1 || item(a, "git") != "absent" || !a.RequireTour || len(a.HiddenCards) != 1 || !a.Enabled {
 		t.Fatalf("the settings do not reach people: %+v", a)
+	}
+	// Someone who read the settings before that save does not undo it, nor
+	// does a save that names no version.
+	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{"message": "older", "version": version - 1}, 409)
+	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{"message": "older"}, 409)
+	if read("admin").Message != "Ask in the team channel <script>" {
+		t.Fatal("an older save went through")
 	}
 	// A link that reached the table another way is not shown.
 	exec(`UPDATE onboarding_settings SET value=jsonb_set(value,'{links}','[{"label":"x","url":"javascript:alert(1)"}]') WHERE tenant_id=1`)
 	if len(read("viewer").Links) != 0 {
 		t.Fatal("an unsafe stored link is shown")
 	}
-	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{"enabled": false}, 200)
+	put(map[string]any{"enabled": false}, 200)
 	if o := read("operator"); o.Enabled || o.ShowWelcome || o.Hints || o.RequireTour {
 		t.Fatalf("turned off, onboarding still opens: %+v", o)
 	}
-	f.call(f.admin, "PUT", "/api/onboarding/settings", map[string]any{}, 200)
+	put(map[string]any{}, 200)
 
 	// Resets are the administrator's and audited.
 	f.call(f.admin, "POST", "/api/onboarding/reset", map[string]any{"scope": "planet"}, 400)
@@ -233,7 +280,8 @@ func (f tenancyFixture) tenantOwnOnboarding(cover func(...string), clean func(st
 		f.expect(c, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "x"}, nil, 403, "")
 		f.expect(c, "POST", "/api/tenant/onboarding-reset", map[string]any{}, nil, 403, "")
 	}
-	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "alpha note"}, nil, 200, "")
+	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "alpha note", "version": 1}, nil, 200, "")
+	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "older", "version": 1}, nil, 409, "The settings changed since you opened them")
 	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"links": []map[string]string{{"label": "x", "url": "data:text/html,x"}}}, nil, 400, "")
 	f.expect(vera, "PUT", "/api/tenant/my-onboarding", map[string]any{"welcomeSeen": true}, nil, 200, "")
 	f.expect(vera, "PUT", "/api/tenant/my-onboarding/tours/tenant", map[string]any{"version": 1, "outcome": "completed"}, nil, 200, "")
@@ -261,5 +309,5 @@ func (f tenancyFixture) tenantOwnOnboarding(cover func(...string), clean func(st
 		t.Fatal("alpha's reset missed a member")
 	}
 	f.expect(vera, "DELETE", "/api/tenant/my-onboarding", nil, nil, 200, "")
-	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{}, nil, 200, "")
+	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"version": 2}, nil, 200, "")
 }

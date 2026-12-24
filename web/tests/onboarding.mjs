@@ -3,8 +3,9 @@
 // page opens by itself once, the checklist ticks itself, the main tour runs
 // by keyboard alone with focus kept in its card, an invited viewer is told
 // only of pages they have, What's New opens once per version, the Help menu
-// has its entries, a page's tour banner stays away once dismissed, and
-// nothing scrolls sideways at 320 px.
+// has its entries, a page's tour banner stays away once dismissed, a
+// plugin's tour says whose it is and starts nowhere but on its page, opening
+// a page's link changes nothing, and nothing scrolls sideways at 320 px.
 //
 //   node tests/onboarding.mjs [dist]
 //
@@ -161,7 +162,14 @@ const errors = [],
   outside = [];
 async function open(
   person,
-  { at = "", width = 1440, height = 900, scheme = "dark" } = {},
+  {
+    at = "",
+    width = 1440,
+    height = 900,
+    scheme = "dark",
+    plugins = [],
+    changes,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -181,6 +189,8 @@ async function open(
     "/me/sections": { hidden: [], sidebarCollapsed: false, locks: {} },
     "/onboarding/health": health,
     "/flows": [],
+    "/plugins": plugins,
+    ...Object.fromEntries(plugins.map((p) => ["/plugins/" + p.id, p])),
   };
   // Nothing may leave for another host.
   context.on("request", (r) => {
@@ -194,7 +204,9 @@ async function open(
     if (!url.pathname.startsWith("/api/")) {
       const file = path.join(
         dist,
-        /\.\w+$/.test(url.pathname) ? url.pathname : "index.html",
+        /\.\w+$/.test(url.pathname) && !url.pathname.startsWith("/tour/")
+          ? url.pathname
+          : "index.html",
       );
       if (!fs.existsSync(file)) return route.fulfill({ status: 404 });
       return route.fulfill({
@@ -204,6 +216,7 @@ async function open(
     }
     const p = url.pathname.slice(4);
     if (p === "/events") return route.abort();
+    if (request.method() !== "GET") changes?.push(`${request.method()} ${p}`);
     const own = person.answer(
       request.method(),
       p,
@@ -214,7 +227,8 @@ async function open(
     return route.fulfill({ status: 404, json: { error: "Not found" } });
   });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(`${at}: ${e.message}`));
+  // Where only changes are looked for, most answers are 404: a page may fail.
+  if (!changes) page.on("pageerror", (e) => errors.push(`${at}: ${e.message}`));
   await page.goto("http://wmi.test/" + at);
   return page;
 }
@@ -431,6 +445,147 @@ try {
     await page.goto("http://wmi.test/tour/flows");
     await card(page).getByText("Your Flows").waitFor();
     await page.keyboard.press("Escape");
+    await page.context().close();
+  });
+
+  await check("a plugin's tour stays with its page", async () => {
+    const id = "dev.example.panel",
+      hash = "#plugin/" + id;
+    const plugin = {
+      id,
+      version: "1.0.0",
+      tier: "community",
+      source: "upload",
+      sourceName: "Uploaded",
+      configured: false,
+      values: {},
+      saved: [],
+      operations: [],
+      testedAt: null,
+      testOk: null,
+      testError: "",
+      revision: 1,
+      manifest: {
+        api: 21,
+        id,
+        version: "1.0.0",
+        name: "Example Panel",
+        publisher: "Example",
+        summary: "Game servers",
+        category: "other",
+        license: "MIT",
+        connection: { fields: [] },
+        page: {
+          title: "Servers",
+          tabs: [],
+          tour: {
+            version: 1,
+            steps: [
+              {
+                target: "page-title",
+                title: "Your Servers",
+                text: "See [Alerts](#Alerts), not [this](#Welcome?tour=core).",
+              },
+              { title: "Done", text: "That is all." },
+            ],
+          },
+        },
+      },
+    };
+    const person = core({ first: false });
+    const page = await open(person, { at: hash, plugins: [plugin] });
+    const from = card(page).getByText("From Plugin Example Panel", {
+        exact: true,
+      }),
+      refused = page.getByText(
+        "A plugin's tour starts from the plugin's own page.",
+      );
+    const start = page
+      .getByRole("region", { name: "Page tour" })
+      .getByRole("button", { name: "Take The Tour" });
+    await start.click();
+    await card(page).getByText("Step 1 of 2").waitFor();
+    await from.waitFor();
+    assert.match(
+      await page.locator(".tour [role=status]").textContent(),
+      /^Step 1 of 2\. From Plugin Example Panel\. Your Servers/,
+    );
+    assert.deepEqual(
+      await card(page)
+        .locator("a")
+        .evaluateAll((a) => a.map((x) => x.getAttribute("href"))),
+      ["#Alerts"],
+    );
+    await shoot(page, "tour-plugin-dark");
+    await page.keyboard.press("ArrowRight");
+    await card(page).getByText("Step 2 of 2").waitFor();
+    await from.waitFor();
+    // Leaving the page ends it.
+    await page.evaluate(() => (location.hash = "#Alerts"));
+    await card(page).waitFor({ state: "detached" });
+    assert.equal(person.me.tours["plugin:" + id], undefined);
+    // No link starts it: not while its page is open, nor from elsewhere.
+    await page.evaluate((h) => (location.hash = h), hash);
+    await start.waitFor();
+    await page.evaluate(
+      (t) => (location.hash = "#Welcome?tour=plugin%3A" + t),
+      id,
+    );
+    await refused.waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await card(page).count(), 0, "a link started it");
+    await page.goto("http://wmi.test/tour/plugin:" + id);
+    await refused.waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await card(page).count(), 0, "its address started it");
+    await page.context().close();
+  });
+
+  await check("opening a page's link changes nothing", async () => {
+    // Every page of lib/workspaces.ts, and links that carry more.
+    const source = fs.readFileSync(
+      path.join(web, "src/lib/workspaces.ts"),
+      "utf8",
+    );
+    const list = source.slice(source.indexOf("export const pageAreas"));
+    const pages = [
+      ...list
+        .slice(0, list.indexOf("};"))
+        .matchAll(/^\s*"?([^":\n]+?)"?:\s*"/gm),
+    ].map((m) => "#" + encodeURIComponent(m[1]));
+    assert.ok(pages.length > 40, pages.length + " pages");
+    // These only read, and are sent as POST for their length.
+    const reads = [
+      "POST /observe/query",
+      "POST /work/search",
+      "POST /changes/check",
+    ];
+    const changes = [],
+      made = () => changes.filter((c) => !reads.includes(c));
+    let page;
+    for (const hash of [
+      ...pages,
+      "#settings",
+      "#observe/silences?new=1",
+      "#observe/snapshot/k",
+      "#Flows?flow=f1&run=r1",
+      "#Actions?workspace=w1",
+      "#Remote%20connections?connection=c1&open=1",
+      "#server/e1/terminal",
+      "#stack/s1/deploy",
+      "#container/e1/web/console",
+      "#plugin/dev.example.panel/logs?detail=1",
+      "#runbook-run/1",
+      "#/shared/run/token",
+    ]) {
+      if (!page || !(await page.locator("#main-content").count())) {
+        await page?.context().close();
+        page = await open(core({ first: false }), { at: hash, changes });
+        await page.locator("#root > *").first().waitFor();
+      } else await page.evaluate((h) => (location.hash = h), hash);
+      await page.waitForTimeout(350);
+      assert.deepEqual(made(), [], "by opening " + hash);
+    }
     await page.context().close();
   });
 

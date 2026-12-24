@@ -152,7 +152,7 @@ Platform staff can also **withhold** sections from a tenant, on the tenant's **S
 
 ## Members and Roles
 
-On the **Members** tab, change someone's role or remove them. A tenant always keeps at least one owner. Removing someone takes them out of the tenant on their next click; someone removed from their only tenant is signed out everywhere. The record of their membership is kept.
+On the **Members** tab, change someone's role or remove them. A tenant always keeps at least one owner. Removing someone takes them out of the tenant on their next click; someone removed from their only tenant is signed out everywhere. The record of their membership is kept; how far they were with the welcome page and tours here is deleted.
 
 ## Security Policy
 

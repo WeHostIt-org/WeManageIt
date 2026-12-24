@@ -63552,8 +63552,8 @@ pub struct OnboardingItemInput {
 pub struct OnboardingNews {
     #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
     pub entries: ::std::option::Option<::std::vec::Vec<OnboardingNewsEntriesItem>>,
-    #[serde(rename = "updated")]
-    pub updated: ::std::string::String,
+    #[serde(rename = "updated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
 }
@@ -63617,6 +63617,8 @@ pub struct OnboardingSettings {
     pub page_tours: ::std::option::Option<bool>,
     #[serde(rename = "requireTour", skip_serializing_if = "::std::option::Option::is_none")]
     pub require_tour: ::std::option::Option<bool>,
+    #[serde(rename = "version")]
+    pub version: i64,
     #[serde(rename = "whatsNew", skip_serializing_if = "::std::option::Option::is_none")]
     pub whats_new: ::std::option::Option<bool>,
 }

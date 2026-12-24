@@ -126925,8 +126925,15 @@
             ]
           },
           "updated": {
-            "format": "date-time",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "version": {
             "type": "string"
@@ -127021,10 +127028,16 @@
           "requireTour": {
             "type": "boolean"
           },
+          "version": {
+            "type": "integer"
+          },
           "whatsNew": {
             "type": "boolean"
           }
         },
+        "required": [
+          "version"
+        ],
         "type": "object"
       },
       "OnboardingState": {
@@ -423949,7 +423962,7 @@
         "x-access": "user"
       },
       "get": {
-        "description": "How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (each item open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).",
+        "description": "How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (only items whose section you see, each open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).",
         "operationId": "get_api_me_onboarding",
         "parameters": [],
         "responses": {
@@ -424516,7 +424529,7 @@
     },
     "/api/me/onboarding/whats-new": {
       "get": {
-        "description": "The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version.",
+        "description": "The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version, for administrators only.",
         "operationId": "get_api_me_onboarding_whats_new",
         "parameters": [],
         "responses": {
@@ -457659,7 +457672,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default. Audited as settings.onboarding.",
+        "description": "message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default, but version, the one read, is required: 409 when someone saved since. Audited as settings.onboarding.",
         "operationId": "put_api_onboarding_settings",
         "parameters": [
           {
@@ -555167,7 +555180,7 @@
         "x-access": "session"
       },
       "put": {
-        "description": "Tenant Owners and Tenant Admins. The same checks as PUT /api/onboarding/settings. Audited in the tenant's Activity.",
+        "description": "Tenant Owners and Tenant Admins. The same checks as PUT /api/onboarding/settings, the current version included. Audited in the tenant's Activity.",
         "operationId": "put_api_tenant_onboarding_settings",
         "parameters": [
           {

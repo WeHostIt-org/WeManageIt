@@ -6,7 +6,12 @@
 // A step is left out when the person cannot see what it is about: its page
 // is hidden by Sections or their role, its role is higher than theirs, or
 // its target is not on the screen. Nothing in a tour grants or reveals.
-import type { Page } from "../../lib/workspaces";
+import {
+  observeSlugs,
+  pageAreas,
+  pageHash,
+  type Page,
+} from "../../lib/workspaces";
 
 export type TourStep = {
   id: string;
@@ -39,6 +44,10 @@ export type Tour = {
   page?: Page;
   /** The name of what it is offered on, when that is not a page of Core. */
   place?: string;
+  /** Who a tour that is not Core's own is from, said on every card. */
+  from?: string;
+  /** Which links its text may have; without it, any in the app. */
+  links?: (hash: string) => boolean;
   steps: TourStep[];
   /** The same words in other languages, by language and then step id. A
    * language or step that is missing shows in English. */
@@ -373,12 +382,44 @@ export function tenantTour(tabs: readonly string[]): Tour {
   };
 }
 
+/** Whether a plugin's tour may link to a place: the plugin's own page and
+ * its tabs, or a page of the app by its bare link. Nothing after the page's
+ * name, so following it only opens the page. */
+export function pluginLink(id: string, hash: string): boolean {
+  const own = "#plugin/" + id;
+  if (hash === own) return true;
+  if (hash.startsWith(own + "/"))
+    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(hash.slice(own.length + 1));
+  if (hash === pageHash("Settings")) return true;
+  if (hash.startsWith("#observe/"))
+    return Object.hasOwn(observeSlugs, hash.slice("#observe/".length));
+  try {
+    return Object.hasOwn(pageAreas, decodeURIComponent(hash.slice(1)));
+  } catch {
+    return false;
+  }
+}
+
+const pluginPrefix = "plugin:";
+export const fromPlugin = (tourId: string) => tourId.startsWith(pluginPrefix);
+
+/** The tour a link names, #Welcome?tour=<id>, or null. */
+export function linkedTour(hash: string): string | null {
+  const [page, query] = hash.split("?");
+  return page === pageHash("Welcome")
+    ? new URLSearchParams(query ?? "").get("tour") || null
+    : null;
+}
+
 /** The tour a plugin's manifest has for its page (plugin API 21). Core
  * checked it when the plugin was installed; its text is drawn by the same
- * parser as every tour's, so it cannot carry markup. It has no page to
- * open: it is offered only while the plugin's page is. */
+ * parser as every tour's, so it cannot carry markup, and every card says
+ * which plugin it is from: name is the installed plugin's, as Core lists
+ * it. It has no page to open: it is offered only while the plugin's page
+ * is, and no link starts it. */
 export function pluginTour(
   id: string,
+  name: string,
   page:
     | {
         title: string;
@@ -392,7 +433,9 @@ export function pluginTour(
 ): Tour | undefined {
   if (!page?.tour?.steps.length) return undefined;
   return {
-    id: "plugin:" + id.toLowerCase(),
+    id: pluginPrefix + id.toLowerCase(),
+    from: "From Plugin " + name,
+    links: (hash) => pluginLink(id, hash),
     version: page.tour.version,
     title: "Tour Of " + page.title,
     about: "what is on this page.",

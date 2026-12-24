@@ -521,6 +521,11 @@
 .tour-card p {
   margin: 0;
 }
+.tour-card .tour-from {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
 .tour-close {
   display: inline-grid;
   place-items: center;
