@@ -12,15 +12,12 @@ import {
 } from "react";
 import {
   Check,
-  CheckCircle2,
-  Circle,
   Copy,
   Globe,
   ImageUp,
   RefreshCw,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -28,6 +25,7 @@ import { Empty, ErrorBox, Field, StateIcon } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
 import { accentProblem, minAccentContrast, worstContrast } from "./contrast";
+import { ChecklistCard } from "../onboarding/Checklist";
 import type { Onboarding, TenantBrand, TenantDomain } from "./types";
 import "./tenancy.css";
 
@@ -692,8 +690,7 @@ export function GetStarted({
   readOnly: boolean;
   onOpen: (tab: string) => void;
 }) {
-  const [list, setList] = useState<Onboarding | null>(null),
-    [error, setError] = useState("");
+  const [list, setList] = useState<Onboarding | null>(null);
   useEffect(() => {
     api<Onboarding>("/tenant/onboarding")
       .then(setList)
@@ -701,55 +698,32 @@ export function GetStarted({
   }, []);
   if (!list || list.dismissed || list.done || list.steps.length === 0)
     return null;
-  async function dismiss() {
-    try {
-      setList(
-        await api<Onboarding>("/tenant/onboarding", "PUT", { dismissed: true }),
-      );
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  const done = list.steps.filter((s) => s.done).length;
+  const { steps } = list;
   return (
-    <section className="panel tenancy-panel" aria-labelledby="start-title">
-      <div className="tenancy-panel-head">
-        <h2 id="start-title">Get Started</h2>
-        {!readOnly && (
-          <button type="button" onClick={() => void dismiss()}>
-            <X size={16} aria-hidden="true" /> Dismiss
-          </button>
-        )}
-      </div>
-      <p className="help-text">
-        {done} of {list.steps.length} done. Each step is checked from what the
-        tenant has, whoever did it.
-      </p>
-      <ErrorBox error={error} />
-      <ol className="tenancy-steps">
-        {list.steps.map((s) => (
-          <li key={s.key} className={s.done ? "done" : undefined}>
-            {s.done ? (
-              <CheckCircle2 size={18} aria-hidden="true" />
-            ) : (
-              <Circle size={18} aria-hidden="true" />
-            )}
-            <span>
-              {s.label}
-              <span className="sr-only">{s.done ? " (done)" : " (to do)"}</span>
-            </span>
-            {!s.done && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => onOpen(s.section.replace("tenant/", ""))}
-              >
-                Open
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
+    <ChecklistCard
+      title="Get Started"
+      steps={steps.map((s) => ({
+        key: s.key,
+        title: s.label,
+        state: s.done ? "done" : "open",
+        detected: s.done,
+        hash: "",
+      }))}
+      onOpen={(s) =>
+        onOpen(
+          steps.find((x) => x.key === s.key)!.section.replace("tenant/", ""),
+        )
+      }
+      onDismiss={
+        readOnly
+          ? undefined
+          : async () =>
+              setList(
+                await api<Onboarding>("/tenant/onboarding", "PUT", {
+                  dismissed: true,
+                }),
+              )
+      }
+    />
   );
 }

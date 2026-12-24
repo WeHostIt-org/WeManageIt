@@ -26,6 +26,7 @@ import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
 // The top bar's layout, last so it wins over older rules (shell.css).
 import "./shell.css";
+import "./modules/onboarding/onboarding.css";
 import { applyAppearance } from "./lib/theme";
 import { installLoadingSignals } from "./lib/loading";
 import { installErrorReporting } from "./lib/report";
@@ -35,6 +36,7 @@ import { ConfirmHost } from "./components/ConfirmDialog";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
 import { embedded } from "./lib/embed";
 import { startTableCards } from "./lib/tableCards";
+import { followFriendlyPath } from "./lib/workspaces";
 // Pages opened by their own link load on first use, so they stay out of the
 // workspace's first load.
 const ApprovalPage = lazy(() =>
@@ -52,6 +54,8 @@ const AppHost = lazy(() => import("./modules/apps/AppHost"));
 const OAuthConsent = lazy(() => import("./modules/ai/OAuthConsent"));
 const SiteSignIn = lazy(() => import("./modules/docs/SiteSignIn"));
 applyAppearance();
+// /welcome and /tour/<id> are links people can pass on.
+followFriendlyPath();
 // Uncaught errors are reported to Core while someone is signed in.
 installErrorReporting();
 // The top bar and busy buttons follow clicks, submits and navigation.
