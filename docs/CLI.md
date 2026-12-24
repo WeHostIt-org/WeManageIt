@@ -149,6 +149,13 @@ wmi quick-access defaults list                             # administrators: def
 wmi quick-access defaults add incidents/on-call --group <group-id>
 ```
 
+Your [setup checklist and tours](ONBOARDING.md#command-line):
+
+```sh
+wmi onboarding status
+wmi onboarding reset                                      # yours; --user <user-id> or --everyone as an administrator
+```
+
 Tenants ([Tenants](TENANTS.md); an API key of someone with the Tenant administration right):
 
 ```sh

@@ -48,10 +48,11 @@ import (
 // API 18 lets an event type be a change in WeManageIt's change timeline
 // (events[].change, see api18.go).
 // API 20 adds folders a connection names on a server (folders.go) and
-// tools the assistant, MCP clients and the CLI may run (tools.go).
+// tools the assistant, MCP clients and the CLI may run (tools.go). 19 is
+// kept for a feature that lands beside it; it does not need it.
+// API 21 adds a tour of the plugin's page (tour.go).
 // API 22 adds DHCP leases and DNS records for the network inventory (see
-// network.go). 19 and 21 are kept for features that land beside it; it
-// does not need them.
+// network.go).
 const API = 22
 
 // ManifestFile is the manifest's name at the root of a plugin.
@@ -242,6 +243,8 @@ type Page struct {
 	// Capabilities is a read handler returning {flag: boolean} for the
 	// connection, which tabs and sections may require (API 5).
 	Capabilities string `json:"capabilities,omitempty"`
+	// Tour is a short tour of the page (API 21, tour.go).
+	Tour *Tour `json:"tour,omitempty"`
 }
 
 // Tab is one tab of the page, made of sections drawn by Core.
@@ -666,6 +669,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)
 	m.searchProblems17(bad)
+	m.tourProblems(bad)
 	sort.Strings(out)
 	return out
 }
