@@ -48,7 +48,8 @@ import (
 // API 20 adds folders a connection names on a server (folders.go) and
 // tools the assistant, MCP clients and the CLI may run (tools.go). 18 and
 // 19 are kept for features that land beside it; it needs neither.
-const API = 20
+// API 21 adds a tour of the plugin's page (tour.go).
+const API = 21
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -238,6 +239,8 @@ type Page struct {
 	// Capabilities is a read handler returning {flag: boolean} for the
 	// connection, which tabs and sections may require (API 5).
 	Capabilities string `json:"capabilities,omitempty"`
+	// Tour is a short tour of the page (API 21, tour.go).
+	Tour *Tour `json:"tour,omitempty"`
 }
 
 // Tab is one tab of the page, made of sections drawn by Core.
@@ -660,6 +663,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)
 	m.searchProblems17(bad)
+	m.tourProblems(bad)
 	sort.Strings(out)
 	return out
 }
