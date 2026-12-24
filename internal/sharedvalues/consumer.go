@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"sync/atomic"
 
 	"wemanageit/internal/platform"
@@ -43,6 +44,22 @@ func WithConsumer(ctx context.Context, c Consumer) context.Context {
 // and says itself what it reads secrets for.
 func Own(ctx context.Context) context.Context {
 	return context.WithValue(ctx, consumerKey{}, (*Consumer)(nil))
+}
+
+// checking is the kind of a consumer that throws the values away.
+const checking = "check"
+
+// Checking says that what is read with ctx only shows whether somebody may
+// use it: the caller drops the values at once, so nobody has to agree.
+func Checking(ctx context.Context) context.Context {
+	return WithConsumer(ctx, Consumer{Kind: checking})
+}
+
+// Waiting says whether err means that another administrator has to agree
+// first.
+func Waiting(err error) bool {
+	var w interface{ Waiting() bool }
+	return errors.As(err, &w) && w.Waiting()
 }
 
 // ConsumerOf is what secrets read with ctx are given to.
@@ -97,7 +114,7 @@ func SetHandover(f handover) { handovers.Store(&f) }
 // (CredentialName). Without a consumer nothing is handed over.
 func Handover(ctx context.Context, names ...string) error {
 	c, ok := ConsumerOf(ctx)
-	if f := handovers.Load(); ok && f != nil && *f != nil && len(names) > 0 {
+	if f := handovers.Load(); ok && c.Kind != checking && f != nil && *f != nil && len(names) > 0 {
 		return (*f)(ctx, c, names)
 	}
 	return nil

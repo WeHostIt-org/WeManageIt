@@ -53,7 +53,7 @@ type handoverAsk struct {
 var consumerKinds = map[string]string{
 	"action": "the Action ", "script": "the script ", "flow": "the Flow ", "infrastructure": "the infrastructure environment ",
 	"gitops": "the GitOps deployment ", "plugin": "the plugin connection ", "run": "the execution ", "connection": "the connection ",
-	"app": "the app ", "registry": "the package registry for ", "trigger": "the trigger ", "backup": "the backup repository ", "notification": "the notification ",
+	"app": "the app ", "registry": "the package registry for ", "trigger": "the trigger ", "backup": "the backup repository ", "notification": "the notification ", "monitor": "the monitor ",
 }
 
 func consumerTitle(c sharedvalues.Consumer) string { return consumerKinds[c.Kind] + c.Name }

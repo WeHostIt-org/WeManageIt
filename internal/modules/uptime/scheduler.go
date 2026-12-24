@@ -581,7 +581,7 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 		return nil
 	}
 	s.mu.Lock()
-	spec, typ, resource, lastPush, interval := l.spec, l.typ, l.resource, l.lastPush, l.interval
+	spec, typ, name, resource, lastPush, interval := l.spec, l.typ, l.name, l.resource, l.lastPush, l.interval
 	s.mu.Unlock()
 	var r probe.Result
 	switch typ {
@@ -633,7 +633,7 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 				spec.Container = resource.Name
 			}
 		}
-		if err := s.m.fillJourney(ctx, &spec); err != nil {
+		if err := s.m.fillJourney(ctx, &spec, journeyPlace{id: id, name: name}); err != nil {
 			r = probe.Result{Message: sentence(err.Error())}
 		} else {
 			r = probe.Run(ctx, &spec, &env)

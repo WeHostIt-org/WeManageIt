@@ -202,6 +202,7 @@ again.
 | Plugin connection | At each call | The plugin's version, or the connection's settings |
 | Credential or connection resource used by Core itself, such as for an AI provider or a file connection | When it is opened | The settings of the Credential, such as its address |
 | Event trigger | When it connects | Its source's settings |
+| [Journey](JOURNEYS.md) monitor that uses a Credential | At each run, separately for Core and for each agent that runs it | Its steps, hosts, proxy or browser runner |
 | Backup repository | At each backup, restore and test | Its address and settings |
 | CrowdSec notification | On planning and on applying it | The notification, or the Server |
 | Private package registry | When dependencies are installed | The registry's address |

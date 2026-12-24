@@ -156,6 +156,9 @@ type Unapproved struct{ Text string }
 
 func (e Unapproved) Error() string { return e.Text }
 
+// Waiting is for sharedvalues.Waiting.
+func (e Unapproved) Waiting() bool { return true }
+
 // disclosed answers sharedvalues.Disclosed: whether a person may put these
 // secrets at a place now. Without the approval it needs it asks for it, and
 // answers an error that says so.
