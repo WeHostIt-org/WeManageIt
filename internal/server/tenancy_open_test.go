@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
 
@@ -393,7 +394,24 @@ func TestTenancyOpenModules(t *testing.T) {
 	if olgaMe.Role != "viewer" {
 		t.Fatalf("olga's operator key acts as %q on the instance after she became a viewer", olgaMe.Role)
 	}
+	// Progress with getting started here goes with the member, and only theirs.
+	f.expect(olga, "PUT", "/api/tenant/my-onboarding", map[string]any{"welcomeSeen": true}, nil, 200, "")
+	f.expect(ann, "PUT", "/api/tenant/my-onboarding", map[string]any{"hints": true}, nil, 200, "")
+	progress := func(name string) (n int) {
+		t.Helper()
+		if err := f.app.Audit.DB.QueryRow(tenant.AsPlatform(f.ctx), `SELECT count(*) FROM onboarding_state WHERE tenant_id=$1 AND user_id::text=$2`, alpha.Tenant.ID, userID(name)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if progress("olga") != 1 || progress("ann") != 1 {
+		t.Fatal("no onboarding state before the removal")
+	}
 	f.expect(ann, "DELETE", "/api/tenant/members/"+userID("olga"), nil, nil, 200, "")
+	if progress("olga") != 0 || progress("ann") != 1 {
+		t.Fatal("a removed member's onboarding state is kept, or another's is gone")
+	}
+	f.expect(ann, "DELETE", "/api/tenant/my-onboarding", nil, nil, 200, "")
 	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(olgaKey), 403, "")
 	f.expect(anonymous(), "GET", "/api/me/api-keys", nil, bearer(olgaKey), 403, "")
 	// One's own key is revoked, inside a tenant and on the platform, and
@@ -695,6 +713,9 @@ INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("a
 		t.Fatalf("staff's inbox in bravo %+v", bravoStaff)
 	}
 	f.expect(staff, "GET", "/api/users", nil, nil, 404, "")
+
+	// The welcome page and tours, each member's own.
+	f.tenantOwnOnboarding(cover, clean, ann, vera, ben)
 
 	// TN6: branding, the tenant's own domains and getting started.
 	f.tenantBrandDomains(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, duo, annKey, bravoKey)

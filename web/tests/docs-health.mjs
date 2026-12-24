@@ -12,6 +12,7 @@ import {
   appLinks,
   check,
   checklist,
+  countLines,
   links,
   report,
   scan,
@@ -99,7 +100,7 @@ test("page links and Settings paths are read", () => {
 
 test("the checklist's mistakes are found", () => {
   const found = [];
-  checklist(
+  const counts = checklist(
     [
       "## Summary",
       "| Area | Implemented | Remaining |",
@@ -122,14 +123,42 @@ test("the checklist's mistakes are found", () => {
     (_check, _file, line, message) => found.push(`${line} ${message}`),
   );
   assert.deepEqual(found, [
+    "3 Counts are not written here: npm run docs:health prints them",
+    "4 Counts are not written here: npm run docs:health prints them",
     "9 WMI-0001 is already on line 8",
     "10 WMI-0002 is under Implemented and not ticked",
     "11 An item starts with its id, as in WMI-0001 — Sentence.",
     "12 WMI-0009 is retired: use a new id",
     "7 Search links no document",
-    "3 Platform is 3 implemented and 2 remaining",
-    "4 The total is 3 implemented and 2 remaining",
   ]);
+  assert.deepEqual([...counts], [["Platform", [3, 2]]]);
+  assert.deepEqual(countLines(new Map([...counts, ["Status", [10, 1]]])), [
+    "Feature checklist  Implemented  Remaining",
+    "Platform                     3          2",
+    "Status                      10          1",
+    "Total                       13          3",
+  ]);
+});
+
+test("counts written by hand are refused wherever they are put back", () => {
+  const lines = (markdown) => {
+    const found = [];
+    checklist(markdown, (_c, _f, line) => found.push(line));
+    return found;
+  };
+  assert.deepEqual(
+    lines("## Summary\n\nIn all, 1,863 items are built.\n"),
+    [3],
+  );
+  assert.deepEqual(
+    lines("| Area | Built |\n| --- | ---: |\n| **Total** | **1,863** |\n"),
+    [3],
+  );
+  // Tables of ids are not counts.
+  assert.deepEqual(
+    lines("## Retired IDs\n\n| WMI-0009 | WMI-0001 |\n| --- | --- |\n"),
+    [],
+  );
 });
 
 test("broken places, routes and links in the app's own documents are found", async () => {

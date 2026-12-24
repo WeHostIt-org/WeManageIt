@@ -160,6 +160,15 @@ var opened = []Opened{
 			{"DELETE /api/tenant/domains/{id}", "admin"},
 			{"GET /api/tenant/onboarding", "admin"},
 			{"PUT /api/tenant/onboarding", "admin"},
+			// Each member's own welcome page and tours, and what a Tenant Admin
+			// decides about them (welcome.go).
+			{"GET /api/tenant/my-onboarding", "viewer"},
+			{"PUT /api/tenant/my-onboarding", "viewer"},
+			{"DELETE /api/tenant/my-onboarding", "viewer"},
+			{"PUT /api/tenant/my-onboarding/tours/{id}", "viewer"},
+			{"GET /api/tenant/onboarding-settings", "admin"},
+			{"PUT /api/tenant/onboarding-settings", "admin"},
+			{"POST /api/tenant/onboarding-reset", "admin"},
 		},
 	},
 	{
