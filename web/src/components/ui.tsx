@@ -646,7 +646,7 @@ export function SectionTitle({
   return (
     <div className="section-title">
       <div>
-        <div className="title-with-star">
+        <div className="title-with-star" data-tour="page-title">
           <h1>{title}</h1>
           <PageStar />
         </div>

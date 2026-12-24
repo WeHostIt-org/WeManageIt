@@ -118,6 +118,7 @@ import (
 	"wemanageit/internal/modules/work"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/onboarding"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
@@ -2539,11 +2540,27 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	chatModule.RegisterPublic(route("chatops", public))
 	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
 	queue.Register(private)
-	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
 	if err != nil {
 		return nil, err
 	}
+	// The date What's New shows is when this version first ran here.
+	if err := onboarding.NoteVersion(migrationCtx, db, version.Version); err != nil {
+		return nil, err
+	}
+	(&settings.Module{DB: db, Cache: func(ctx context.Context) (bool, bool) {
+		_, answers := perf.MemoryNow(ctx)
+		return perf != nil, answers
+	}, CertificateProblem: func(ctx context.Context) string {
+		s, err := certificateModule.Status(ctx)
+		if err != nil || !s.Serving {
+			return ""
+		}
+		if s.Error == "" && s.Certificate != nil && time.Now().After(s.Certificate.NotAfter) {
+			return "The certificate has expired"
+		}
+		return s.Error
+	}}).Register(private)
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
 	// FTPS serves Core's certificate, so renewals apply.
