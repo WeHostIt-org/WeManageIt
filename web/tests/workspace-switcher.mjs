@@ -490,11 +490,10 @@ for (const theme of ["dark", "light"])
         assert.equal(new Set(rows.map((r) => r[k])).size, 1, k);
       assert.equal(new Set(timed.map((r) => r.end)).size, 1);
       await d.getByText("Infrastructure As Code", { exact: true }).waitFor();
-      assert.deepEqual(await d.locator(".area-hints > span").allTextContents(), [
-        "↑↓ Move",
-        "Enter Open",
-        "Esc Close",
-      ]);
+      assert.deepEqual(
+        await d.locator(".area-hints > span").allTextContents(),
+        ["↑↓ Move", "Enter Open", "Esc Close"],
+      );
       const foot = d.locator(".area-foot");
       for (const name of [
         "Account",
