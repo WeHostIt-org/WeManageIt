@@ -131,7 +131,7 @@ rotation. **Check Servers** does it now.
   restart or an upgrade; they are back once it has reached Core. A container that starts in between does not find them:
   turn **Settings → Remove Sensitive Files When the Agent Stops** off where that matters more. The other files stay, and
   what ran out is removed when the agent starts again. **Remove All Files When the Agent Stops** removes them too. An agent
-  that is killed or crashes removes nothing. [Uninstalling the agent](AGENT-SETUP.md#uninstall) removes them always.
+  that was killed or crashed removes them when it starts again; under systemd they go at once. [Uninstalling the agent](AGENT-SETUP.md#uninstall) removes them always.
 
 ### Where the files are
 

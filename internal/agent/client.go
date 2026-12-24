@@ -212,8 +212,10 @@ type Client struct {
 	procRoot string // Host /proc parent; replaced in tests.
 	// secretMu holds the secret files (secretfiles.go) to one change at a
 	// time; secretMemory replaces the check for tmpfs in tests.
-	secretMu     sync.Mutex
-	secretMemory func(dir string) error
+	secretMu sync.Mutex
+	// secretStopped: the agent stops, and takes no files any more.
+	secretStopped bool
+	secretMemory  func(dir string) error
 	// reachDial dials for drill reach checks; replaced in tests.
 	reachDial func(ctx context.Context, network, address string) (net.Conn, error)
 	terminals chan struct{}
@@ -959,8 +961,10 @@ func (c *Client) Run(ctx context.Context) error {
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
+	// An agent that was killed or crashed could not empty them.
+	c.dropSecretFiles(false)
 	go c.watchSecretFiles(ctx)
-	defer c.dropSecretFiles()
+	defer c.dropSecretFiles(true)
 	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})

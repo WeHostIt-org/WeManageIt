@@ -268,7 +268,7 @@ func TestSecretFilesEnd(t *testing.T) {
 	sync("drops", true, nil)
 	sync("stays", false, nil)
 	before, _ := os.Stat(filepath.Join(f.dir, "drops"))
-	f.c.dropSecretFiles()
+	f.c.dropSecretFiles(false)
 	after, err := os.Stat(filepath.Join(f.dir, "drops"))
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatal("a container that mounts the folder would lose it", err)
@@ -294,7 +294,7 @@ func TestSecretFilesEnd(t *testing.T) {
 	if state, err = f.do("status", some); err != nil || len(state.Folders) != 3 {
 		t.Fatal(err, state)
 	}
-	f.c.dropSecretFiles()
+	f.c.dropSecretFiles(false)
 	if f.read("some/tls/key") != "" || f.read("some/a") != "x" || f.read("stays/a") != "" {
 		t.Fatal("not exactly the sensitive files were removed")
 	}
@@ -306,5 +306,50 @@ func TestSecretFilesEnd(t *testing.T) {
 	}
 	if state, _ = f.do("status", some); len(state.Folders) != 2 {
 		t.Fatal(state)
+	}
+}
+
+// TestSecretFilesStop: a delivery on its way when the agent stops writes
+// nothing after the files were removed, one that is cancelled changes
+// nothing, and what an agent that was killed left goes afterwards.
+func TestSecretFilesStop(t *testing.T) {
+	f := newFilesFixture(t)
+	in := agentprotocol.SecretFiles{Name: "app", DropOnStop: true, Files: []agentprotocol.SecretFile{secretFile("a", "x"), secretFile("b", "y")}}
+	if _, err := f.do("sync", in); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	in.Files = []agentprotocol.SecretFile{secretFile("a", "z")}
+	body, _ := json.Marshal(in)
+	if _, err := f.c.secretFiles(ctx, agentprotocol.Task{Action: "sync", Body: body}); !errors.Is(err, context.Canceled) || f.read("app/a") != "x" || f.read("app/b") != "y" {
+		t.Fatal("a cancelled delivery was written", err)
+	}
+
+	// The next agent starts after a crash, and takes files again.
+	f.c.dropSecretFiles(false)
+	if f.read("app/a") != "" {
+		t.Fatal("what a killed agent left stayed")
+	}
+	if _, err := f.do("sync", in); err != nil || f.read("app/a") != "z" {
+		t.Fatal("the files do not come back", err)
+	}
+
+	// Deliveries race the stop: whichever comes first, nothing is left.
+	done := make(chan struct{})
+	for range 8 {
+		go func() { _, _ = f.do("sync", in); done <- struct{}{} }()
+	}
+	f.c.dropSecretFiles(true)
+	for range 8 {
+		<-done
+	}
+	for _, action := range []string{"sync", "status"} {
+		if _, err := f.do(action, in); !errors.Is(err, errAgentStops) {
+			t.Fatal(action, "after the stop:", err)
+		}
+	}
+	if list, _ := os.ReadDir(filepath.Join(f.dir, "app")); len(list) != 0 {
+		t.Fatal("written after the stop", list)
 	}
 }

@@ -349,7 +349,10 @@ into that folder. WeManageIt cannot turn this on. The folder must be in memory (
 refuses one on a disk. It writes nowhere else, follows no links, and removes the files when the assignment ends, when Core has
 not been heard for the time Core set, or when the agent is stopped: those that are sensitive, unless Core's settings say otherwise.
 
-- **systemd:** add the flag to the agent's one `ExecStart`. The unit makes the folder with `RuntimeDirectory=`.
+- **systemd:** set `WMI_SECRET_FILES` in `/etc/wemanageit/agent.env`. The unit makes the folder with `RuntimeDirectory=`. When
+  the agent crashes or is killed, the unit's `ExecStopPost=` runs `wemanageit-agent -drop-secret-files`, which removes what the
+  agent would have. It reads the folder from `WMI_SECRET_FILES`, so one named only by the flag is emptied when the agent
+  starts again. A unit from an older installation has no such line: add it, or run the installer again.
 - **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with
   `d /run/wemanageit-files 0711 root root` in `/etc/tmpfiles.d/wemanageit.conf`:
 
@@ -357,6 +360,9 @@ not been heard for the time Core set, or when the agent is stopped: those that a
       volumes:
         - /run/wemanageit-files:/run/wemanageit-files
   ```
+
+  A container that is killed empties the folder when it starts again, before it takes new files. Keep its
+  `restart: unless-stopped`, and empty the folder yourself when you remove the container with `docker rm -f`.
 
 Swap can move memory to a disk. Encrypt it or turn it off on servers that hold secrets.
 

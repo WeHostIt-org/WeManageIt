@@ -57,13 +57,19 @@ func (c *Client) secretRoot() (*os.Root, error) {
 	return os.OpenRoot(c.config.SecretFiles)
 }
 
-func (c *Client) secretFiles(_ context.Context, task agentprotocol.Task) (out agentprotocol.SecretFilesState, err error) {
+func (c *Client) secretFiles(ctx context.Context, task agentprotocol.Task) (out agentprotocol.SecretFilesState, err error) {
 	var in agentprotocol.SecretFiles
 	if json.Unmarshal(task.Body, &in) != nil {
 		return out, errors.New("Invalid configuration files")
 	}
 	c.secretMu.Lock()
 	defer c.secretMu.Unlock()
+	if c.secretStopped {
+		return out, errAgentStops
+	}
+	if err = ctx.Err(); err != nil {
+		return out, err
+	}
 	root, err := c.secretRoot()
 	if err != nil {
 		return out, err
@@ -77,7 +83,7 @@ func (c *Client) secretFiles(_ context.Context, task agentprotocol.Task) (out ag
 		}
 	case "sync":
 		if err = in.Check(); err == nil {
-			err = syncSecretFolder(root, in)
+			err = syncSecretFolder(ctx, root, in)
 		}
 	case "remove":
 		if !agentprotocol.SecretFolderName(in.Name) {
@@ -157,7 +163,7 @@ func openPlainDir(root *os.Root, name string) (*os.Root, error) {
 // renames them, so a reader sees an old or a new file, never part of one,
 // and a failure before that changes nothing. The folder itself stays: a
 // container that has it mounted sees the new files.
-func syncSecretFolder(root *os.Root, in agentprotocol.SecretFiles) (err error) {
+func syncSecretFolder(ctx context.Context, root *os.Root, in agentprotocol.SecretFiles) (err error) {
 	if info, e := root.Lstat(in.Name); errors.Is(e, fs.ErrNotExist) {
 		err = root.Mkdir(in.Name, 0o711)
 		if err == nil {
@@ -184,6 +190,9 @@ func syncSecretFolder(root *os.Root, in agentprotocol.SecretFiles) (err error) {
 	}()
 	wanted := map[string]bool{agentprotocol.SecretFilesMeta: true}
 	for _, f := range in.Files {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
 		for parent := path.Dir(f.Path); parent != "."; parent = path.Dir(parent) {
 			wanted[parent] = true
 		}
@@ -203,6 +212,11 @@ func syncSecretFolder(root *os.Root, in agentprotocol.SecretFiles) (err error) {
 			return fmt.Errorf("Could not write %s: %w", f.Path, err)
 		}
 		wanted[f.Path] = true
+	}
+	// From here on every file is replaced: half of them would be neither
+	// what was there nor what was sent.
+	if err = ctx.Err(); err != nil {
+		return err
 	}
 	for temp, target := range temps {
 		if err = dir.Rename(temp, target); err != nil {
@@ -334,15 +348,29 @@ func emptySecretFolder(root *os.Root, name string) bool {
 	return err == nil && len(list) == 0 || secretMeta(dir).Dropped
 }
 
-// dropSecretFiles empties the folders when the agent stops, where Core asked
-// for that. The folders themselves stay: a container that has one mounted
-// sees the files again once Core has delivered them.
-func (c *Client) dropSecretFiles() {
+var errAgentStops = errors.New("The agent stops, so it takes no configuration files")
+
+// DropSecretFiles empties the folders in dir as an agent that stops does,
+// for one that could not: it was killed, or it crashed.
+func DropSecretFiles(dir string) {
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return
+	}
+	(&Client{config: Config{SecretFiles: dir}}).dropSecretFiles(true)
+}
+
+// dropSecretFiles empties the folders where Core asked for that: when the
+// agent stops, and when it starts after one that could not. The folders
+// themselves stay: a container that has one mounted sees the files again
+// once Core has delivered them. With stop nothing is written afterwards,
+// also by a delivery that was on its way.
+func (c *Client) dropSecretFiles(stop bool) {
 	if c.config.SecretFiles == "" {
 		return
 	}
 	c.secretMu.Lock()
 	defer c.secretMu.Unlock()
+	c.secretStopped = c.secretStopped || stop
 	root, err := c.secretRoot()
 	if err != nil {
 		return
@@ -364,7 +392,7 @@ func (c *Client) dropSecretFiles() {
 					err = errors.Join(err, dir.RemoveAll(p))
 				}
 			}
-			slog.Info("Sensitive configuration files removed: the agent stops", "folder", name, "files", len(m.Drop), "error", err)
+			slog.Info("Sensitive configuration files removed: the agent stops or was stopped", "folder", name, "files", len(m.Drop), "error", err)
 			// Without another file it is a folder that is done.
 			m.DropOnStop = !slices.ContainsFunc(m.Files, func(f agentprotocol.SecretFile) bool { return !slices.Contains(m.Drop, f.Path) })
 		}
@@ -378,7 +406,7 @@ func (c *Client) dropSecretFiles() {
 			for _, e := range list {
 				err = errors.Join(err, dir.RemoveAll(e.Name()))
 			}
-			slog.Info("Configuration files removed: the agent stops", "folder", name, "error", err)
+			slog.Info("Configuration files removed: the agent stops or was stopped", "folder", name, "error", err)
 		}
 		dir.Close()
 	}
