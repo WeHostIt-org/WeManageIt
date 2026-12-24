@@ -2,6 +2,18 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.45.1 — 2026-12-24
+
+### Fixes and improvements
+
+- Loading test: wait for the button instead of a fixed time ([`da089d6b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da089d6b64d723251a828284404ddf801605f789))
+- hidden sections, removed members, settings version and named plugin tours ([`3e45d9c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e45d9c06d802186fdd8c686ddf02984ee0d623b))
+- Plugin tours: refuse disguised text and links beyond pages ([`0f28fa09`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f28fa096505151eccb0df28cd1b0c7296e5da59))
+- welcome pages, checklist, tours, Help menu and What's New in the web app ([`eef4172e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eef4172e69c9ff16a217682b06ec61c5d2aeb52a))
+- wmi onboarding status and reset ([`3f706c82`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f706c82eb2a935d6757e6fcf5385a37b04865d8))
+- each person's state, the setup checklist, install health, What's New and settings ([`21edbfdd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21edbfdd944ca78f58ac0b3d396c064c96fd5c81))
+- a page can carry its own tour (plugin API 21) ([`7e389b3a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7e389b3a2001f4640667b9aac3b33dca0957bc31))
+
 ## 1.45.0 — 2026-12-24
 
 ### Features
