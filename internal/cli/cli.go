@@ -133,6 +133,10 @@ Your Quick Access (favourite pages; see docs/QUICK-ACCESS.md):
   quick-access remove <id|workspace/page>
   quick-access move <id|workspace/page> <position>   Position within its workspace, from 0
 
+Welcome page, checklist and tours (see docs/ONBOARDING.md):
+  onboarding status           Your checklist and the tours you took
+  onboarding reset [--user ID | --everyone]   Start again: yours, or as an administrator others'
+
 Workspace definitions (the same files as Git sync; see docs/DELIVERY.md):
   init [dir]                  Editor schemas, Deno types and an example Action
   lint [dir] [--env E] [--server [--workspace W]]
@@ -419,6 +423,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.operator(ctx, args[1:])
 	case "quick-access", "qa":
 		err = c.quickAccess(ctx, args[1:])
+	case "onboarding":
+		err = c.onboarding(ctx, args[1:])
 	case "tenants", "tenant":
 		err = c.tenants(ctx, args[1:])
 	case "ai":
