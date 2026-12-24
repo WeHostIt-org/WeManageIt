@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 294 | 70 |
 | Git, GitOps and integrations | 238 | 37 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 252 | 29 |
+| Security & access | 253 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 29 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 280 | 87 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1845** | **335** |
+| **Total** | **1846** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1845,6 +1845,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2653 — Network Paths mesh ranges from plugins count only once an administrator approves the exact set, public or over-wide ranges are refused as a finding, and the host firewall state shows its report time and a stale mark.
 - [x] WMI-2650 — A Network Paths layer on the Service Map: path nodes joined to each Server with ports and findings, filtered by path class, Server, network and finding, also as a table.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
+- [x] WMI-4160 — Threat feeds sync by themselves when their interval has passed, a failed one waiting for its next interval, without holding up the rest of the firewall's background work.
 
 #### Security analytics
 

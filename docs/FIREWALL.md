@@ -564,7 +564,7 @@ Each feed has:
 - **Action**: **Alert** raises a **Firewall Threat Intel Match** alert when one of its addresses is seen; **Block** lets
   [active response rules](#active-response) use the feed (it raises no match alert itself).
 - **Confidence**, 1 to 100: how sure you are that what it lists is hostile. Rules can ask for a minimum.
-- **Sync Every**, 60 to 10,080 minutes. Providers limit how often their lists may be downloaded: Spamhaus asks for at
+- **Sync Every**, 60 to 10,080 minutes. A sync that fails is tried again after the same time. Providers limit how often their lists may be downloaded: Spamhaus asks for at
   most once an hour, and AbuseIPDB's free plan allows a few downloads a day.
 - **Entries Expire**, 1 to 720 hours: an entry not seen again in a successful sync stops counting after this long, so a
   feed that cannot be downloaded fades out instead of matching forever.
