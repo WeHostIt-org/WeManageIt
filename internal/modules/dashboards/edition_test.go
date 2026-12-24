@@ -30,7 +30,7 @@ func TestObserveWidgets(t *testing.T) {
 			t.Errorf("WeObserveIt offers %s", want)
 		}
 	}
-	if len(left) != 5 {
+	if len(left) != 6 {
 		t.Errorf("WeObserveIt leaves out %v", left)
 	}
 	if got, all := len((&Module{}).catalog("admin")), len(Catalog("admin")); got != all {
