@@ -85,6 +85,14 @@ try {
   }
   await request("/auth/login", "POST", login);
   const me = await request("/me");
+  // The test machine's own alerts would push the pages down.
+  await page.goto(base + "/#Your%20work");
+  await page.waitForLoadState("networkidle");
+  const alerts = page.getByRole("button", { name: "Acknowledge", exact: true });
+  for (let n = await alerts.count(); n > 0; n--) {
+    await alerts.first().click();
+    await expect(alerts).toHaveCount(n - 1);
+  }
 
   // Two projects: one plain with a workflow that lets work start and then
   // ship, one with a service desk.
@@ -259,7 +267,7 @@ try {
   await shot("timeline");
   await tab("Backlog").click();
   await expect(
-    page.getByRole("heading", { name: "No Scrum Boards" }),
+    page.getByRole("heading", { name: "No Backlog Yet" }),
   ).toBeVisible();
   await tab("Calendar").click();
   await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
@@ -455,6 +463,11 @@ try {
       );
       await expect(chosen).toHaveText(new RegExp(t, "i"));
       await page.waitForLoadState("networkidle");
+      // Alerts above the project may push the strip down the page.
+      await page
+        .locator('.work-project [role="tablist"]')
+        .first()
+        .evaluate((e) => e.scrollIntoView({ block: "center" }));
       await expect(chosen).toBeInViewport({ ratio: 0.9 });
       // Clear of the chevrons that cover the strip's ends.
       const clear = await chosen.evaluate((e) => {

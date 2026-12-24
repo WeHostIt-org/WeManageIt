@@ -95,17 +95,24 @@ try {
     priority: "high",
     assigneeId: me.id,
     originalEstimate: 960,
-    startDate: day(1),
     dueDate: day(3),
     fixVersionIds: [version.id],
   });
   const second = await issue("Load test www.example.com", {
     parentId: epic.key,
     originalEstimate: 480,
-    startDate: day(4),
     dueDate: day(6),
     fixVersionIds: [version.id],
   });
+  // Work starts once it exists.
+  for (const [i, n] of [
+    [first, 1],
+    [second, 4],
+  ])
+    await request("/work/issues/" + i.key, "PUT", {
+      revision: i.revision,
+      startDate: day(n),
+    });
   const blocks = (await request("/work/link-types")).find(
     (l) => l.outward.toLowerCase() === "blocks",
   );
@@ -155,6 +162,12 @@ try {
         page.getByRole("heading", { name: /Not Found|Went Wrong/i }),
         name,
       ).toHaveCount(0);
+      if (name === "software-timeline") {
+        await page.getByLabel(/^Level/).selectOption("-1");
+        await expect(
+          page.getByRole("button", { name: new RegExp("^" + second.key) }),
+        ).toBeVisible();
+      }
       const by = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

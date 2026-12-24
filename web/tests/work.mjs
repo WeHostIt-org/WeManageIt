@@ -150,7 +150,9 @@ try {
   await expect(prose.getByText("rotate logs")).toBeVisible();
   assert.equal(await prose.locator("img").count(), 0);
   assert.equal(await prose.locator('a[href^="javascript"]').count(), 0);
-  await page.getByLabel(/^Add a Comment/).fill("Looking at it now.");
+  await page
+    .getByRole("textbox", { name: /^Add a Comment/ })
+    .fill("Looking at it now.");
   await page.getByRole("button", { name: "Add Comment" }).click();
   await expect(page.getByText("Looking at it now.")).toBeVisible();
   await page.getByRole("tab", { name: "Work Log" }).click();
@@ -488,7 +490,9 @@ try {
   await shot("work-queues-1440");
   await page.goto(base + "/#work/" + raised.key);
   await expect(page.getByText("Customer Request")).toBeVisible();
-  await page.getByLabel(/^Add a Comment/).fill("We are on it.");
+  await page
+    .getByRole("textbox", { name: /^Add a Comment/ })
+    .fill("We are on it.");
   await page.getByLabel(/^Visible To/).selectOption("public");
   await expect(
     page.getByText("Customers will see this comment."),

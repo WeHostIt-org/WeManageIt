@@ -401,12 +401,15 @@ export default function WorkTimeline({ project: own }: { project: Project }) {
   const [open, setOpen] = useState<TimelineItem | null>(null);
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
+  // Only the newest answer counts: a slow earlier one must not replace it.
+  const asked = useRef(0);
   const load = () => {
+    const mine = ++asked.current;
     setError("");
     planApi
       .timeline({ from, to, projects: project, level })
-      .then(setData)
-      .catch((e) => setError(message(e)));
+      .then((t) => mine === asked.current && setData(t))
+      .catch((e) => mine === asked.current && setError(message(e)));
   };
   useEffect(() => {
     workApi
