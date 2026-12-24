@@ -17,6 +17,8 @@ import {
   report,
   scan,
   settingsPaths,
+  tableCounts,
+  tableInventory,
 } from "../scripts/docs-health.mjs";
 
 const repo = path.join(
@@ -138,6 +140,46 @@ test("the checklist's mistakes are found", () => {
     "Status                      10          1",
     "Total                       13          3",
   ]);
+});
+
+test("table counts written into the tenancy document are refused", () => {
+  const lines = (markdown) => {
+    const found = [];
+    tableInventory(markdown, (_c, _f, line) => found.push(line));
+    return found;
+  };
+  for (const bad of [
+    "A full Core creates 859 tables in its schema.",
+    "Work adds sixty-three tenant-owned tables.",
+    "| Tenant-owned | 575 | What a customer creates. |",
+    "| Tenant-owned | What a customer creates. | 575 |",
+    "**Platform-global (112):** settings",
+  ])
+    assert.deepEqual(lines("## Table inventory\n\n" + bad), [3], bad);
+  for (const fine of [
+    "## Table inventory\n| Platform-global | No tenant. |\n**Tenant-owned:** a",
+    "## Adoption\nTransactions of 50 tables, in 0.6 s.\n| Requests | 60 | a minute |",
+  ])
+    assert.deepEqual(lines(fine), []);
+});
+
+test("tables are counted from the registry, a later list winning", () => {
+  const registry = [
+    "const platformTables = `\na b\n`",
+    "const sharedTables = `c`",
+    "const tenantTables = `d e f`",
+    "const pendingTables = `g\nh`",
+    'var notAdopted = map[string]string{\n\t"f":  "Why.",\n\t"i": "Why.",\n}',
+  ].join("\n");
+  assert.deepEqual(Object.fromEntries(tableCounts(registry)), {
+    "Platform-global": 2,
+    "Shared-readable": 1,
+    "Tenant-owned": 2,
+    Pending: 2,
+    "Not adopted yet": 2,
+    Total: 9,
+  });
+  assert.throws(() => tableCounts(""), /platformTables/);
 });
 
 test("counts written by hand are refused wherever they are put back", () => {

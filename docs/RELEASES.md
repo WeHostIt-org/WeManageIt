@@ -66,6 +66,7 @@ Every pipeline checks that the documentation still matches the app, in the `web-
 | Pages and Settings | A page link or a path in Settings, written in bold with arrows, that does not exist |
 | Titles | A Settings category or card whose title is not Title Case |
 | Checklist | Wrong, repeated or retired ids in the feature checklist, a built group without a document, and counts written by hand |
+| Tables | A number of tables written into the [tenancy](TENANCY.md#table-inventory) document |
 | Registries | A page that opens nothing or shares its section, a section Core names that is no page, a right that is not described, not documented or names a route that does not exist, and an add-on missing from [Add-ons](ADDONS.md) |
 
 Anything it finds fails the job. The merge request lists each finding under **Code Quality**, with its file and line. To run it before you push:
@@ -75,7 +76,7 @@ cd web
 npm run docs:health
 ```
 
-It also prints how many items of the [feature checklist](FEATURE-CHECKLIST.md) are implemented and remaining in each area. The file itself holds no counts, so branches that add items do not conflict over them: add the item, and there is nothing to recount.
+It also prints how many items of the [feature checklist](FEATURE-CHECKLIST.md) are implemented and remaining in each area. The file itself holds no counts, so branches that add items do not conflict over them: add the item, and there is nothing to recount. The same goes for the tables in the tenancy inventory, which are counted from `internal/tenancy/registry.go`.
 
 A route or setting of another product that looks like WeManageIt's own is listed in `elsewhere` in `web/scripts/docs-health.mjs`.
 
