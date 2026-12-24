@@ -1528,10 +1528,12 @@ A person runs up to 60 tools in any minute, counted over every Core of the insta
 
 - `steps`: 1 to 12, each with a `title` (80 characters) and a `text` (400).
 - `target`: `page-title`, `page-tabs`, or nothing for a card in the middle of the window.
-- `text` may use `**bold**`, code and links to pages of the app. Anything else shows as plain text, and an outside link is refused.
+- `text` may use `**bold**`, code and links. Anything else shows as plain text.
+- A link leads to a page of the app by its bare address, such as `#Alerts` or `#observe/logs`, or to the plugin's own page: `#plugin/<id>` or `#plugin/<id>/<tab>`. Any other link, or one with parameters, is refused.
+- Control and text direction characters are refused in `title`, `text` and, for a plugin with a tour, its `name`.
 - Raise `version` to offer the tour again.
 
-A tour runs no code and needs no consent.
+Each card says **From Plugin** and the plugin's name. A tour runs no code and needs no consent.
 
 ## API
 
