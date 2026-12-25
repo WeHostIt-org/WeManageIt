@@ -2066,6 +2066,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1216 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
 
+#### The Wiki
+
+[The Wiki](ACCESSIBILITY.md#the-wiki)
+
+- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line about what it covers, and shortcuts to the guide of the page you came from and the last page you read.
+- [x] WMI-4141 — Wiki sections and pages open in a reader: the section list on the left with one section open at a time, the page at a comfortable line width, and On This Page beside it.
+- [x] WMI-4142 — Every Wiki section has its own page and link, listing its pages with their first sentence.
+- [x] WMI-4143 — A Wiki breadcrumb of links (Wiki, section, page) in place of the text above the page that led nowhere.
+- [x] WMI-4144 — The Wiki on a phone: the section list opens in a drawer that keeps and returns focus, and every page fits a 320 pixel screen without scrolling sideways.
+- [x] WMI-4145 — Wiki links are underlined inside articles and on hover, not across cards, lists and outlines.
+- [x] WMI-4146 — Wiki pages show no HTML tags as text: banners and comments are left out, folded sections read as headings, diagrams are drawn, and tables without headings have no empty bar.
+- [x] WMI-4147 — A browser test of the Wiki that opens every section and page at 320 pixels and checks search, the keyboard, the drawer, links, copying code and closing.
+
 #### Deployment
 
 [Backup administration](BACKUP-ADMINISTRATION.md)
