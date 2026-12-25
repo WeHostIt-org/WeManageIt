@@ -16529,10 +16529,6 @@
           },
           "setupRequired": {
             "type": "boolean"
-          },
-          "tour": {
-            "description": "Only when Core runs with WMI_GUIDED_TOUR=on: offer the guided tour.",
-            "type": "boolean"
           }
         },
         "type": "object"

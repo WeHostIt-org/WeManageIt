@@ -208,7 +208,12 @@ import {
   startTour,
   useOnboarding,
 } from "./modules/onboarding/model";
-import { pageTours, pluginTour } from "./modules/onboarding/tours";
+import {
+  pagesTour,
+  pageTours,
+  pluginTour,
+  stepsFor,
+} from "./modules/onboarding/tours";
 import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
   loadQuickAccess,
@@ -231,8 +236,6 @@ import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { hostConnection } from "./lib/connection";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { DemoBanner, type DemoStatus } from "./modules/demo/DemoBanner";
-import Tour from "./modules/tour/Tour";
-import { offerTour, tourOffered } from "./lib/tour";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
@@ -1240,7 +1243,6 @@ export default function App() {
           {
             setupRequired: boolean;
             demo?: DemoStatus;
-            tour?: boolean;
           } & EditionStatus
         >("/auth/status");
         if (!status.ok && status.maintenance) {
@@ -1254,7 +1256,6 @@ export default function App() {
         // Before anyone signs in, Core names its edition (docs/EDITIONS.md).
         setEdition(editionFromStatus(status.data));
         setDemo(status.data.demo ?? null);
-        offerTour(status.data.tour === true);
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
@@ -2644,6 +2645,15 @@ export default function App() {
             keywords: ["tour", "core", "guide", "walkthrough"],
             run: () => startTour(),
           },
+          ...(stepsFor(pagesTour, tourContext).length
+            ? [
+                {
+                  title: "Start Tour: The Main Pages",
+                  keywords: ["tour", "guide", "walkthrough"],
+                  run: () => startTour(pagesTour.id),
+                },
+              ]
+            : []),
           ...pageTours
             .filter((t) => offers(t.page!))
             .map((t) => ({
@@ -3061,7 +3071,6 @@ export default function App() {
         <TopProgress />
         <main id="main-content" tabIndex={-1}>
           <DemoBanner demo={demo} />
-          {tourOffered() && <Tour pages={allNav.map(([p]) => p)} onOpen={go} />}
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}

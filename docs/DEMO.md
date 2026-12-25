@@ -34,7 +34,6 @@ The first start takes a minute or two while the sample data is made. `/readyz` a
 | `WMI_DEMO` | off | `on` runs Core as a demo |
 | `WMI_DEMO_RESET_HOURS` | `6` | Hours until the sample data is made afresh, 0 to 168. `0` keeps it until Core restarts |
 | `WMI_DEMO_RATE` | `600` | API requests a minute for each visitor, 30 to 6000. An IPv6 visitor is counted by their /64 network |
-| `WMI_GUIDED_TOUR` | off | `on` offers the [guided tour](TOUR.md) in the banner |
 | `WMI_DEMO_LINK` | none | An https address for the banner's **Get WeManageIt** button. Without it there is no button |
 | `LISTEN_ADDR` | `127.0.0.1:8080` | Where the demo listens. It serves plain HTTP, so put an HTTPS proxy in front |
 | `TRUSTED_PROXIES` | none | The proxy's address, so visitors are counted by their own address and not the proxy's |
@@ -47,7 +46,7 @@ Every page has a banner that says this is a read-only demo and when its data sta
 
 Buttons that change something are still shown, because the demo shows what WeManageIt can do. Using one answers *This is a read-only demo with sample data, so nothing can be changed here*.
 
-The [welcome page](ONBOARDING.md), What's New and the tours do not open by themselves, because a demo cannot remember who has seen them. They are in the Help menu.
+The [welcome page](ONBOARDING.md), What's New and the tours do not open by themselves, because a demo cannot remember who has seen them. They are in the Help menu, and the banner's **Take The Tour** shows [the main pages](ONBOARDING.md#the-main-pages).
 
 ## What keeps it safe
 

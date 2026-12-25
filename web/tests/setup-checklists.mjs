@@ -71,13 +71,23 @@ await build({
   jsx: "automatic",
   nodePaths: [path.join(web, "node_modules")],
   define: { "process.env.NODE_ENV": '"production"' },
-  loader: { ".css": "css", ".woff2": "empty", ".woff": "empty" },
+  loader: {
+    ".css": "css",
+    ".woff2": "empty",
+    ".woff": "empty",
+    ".ttf": "empty",
+  },
   plugins: [
     {
       name: "virtual-wiki-docs",
       setup(b) {
         b.onResolve({ filter: /^virtual:wiki-docs$/ }, () => ({
           path: "wiki-docs",
+          namespace: "virtual",
+        }));
+        // The code editor's workers: no page here opens it.
+        b.onResolve({ filter: /\?worker$/ }, () => ({
+          path: "worker",
           namespace: "virtual",
         }));
         b.onLoad({ filter: /.*/, namespace: "virtual" }, () => ({
@@ -483,9 +493,10 @@ await check("a plugin saves and tests separately", async () => {
   assert.equal(await test.isDisabled(), true);
   await shot(page, "setup-plugin");
   await page.getByLabel(/Service Address/).fill("https://service.example.com");
-  await page.getByLabel(/API Key/).fill("example-key");
+  await page.getByRole("textbox", { name: /API Key/ }).fill("example-key");
   await page
     .locator("form")
+    .filter({ has: page.getByLabel(/Service Address/) })
     .getByRole("button", { name: "Save", exact: true })
     .click();
   await page

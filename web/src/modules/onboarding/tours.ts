@@ -32,7 +32,7 @@ export type TourStep = {
   module?: string;
 };
 export type Tour = {
-  /** Lowercase, as Core stores it: core, or page:<page>. */
+  /** Lowercase, as Core stores it: core, pages, or page:<page>. */
   id: string;
   /** Raise it when the steps change enough to offer the tour again. */
   version: number;
@@ -173,6 +173,76 @@ export function coreTour(
     ],
   };
 }
+
+/** The main pages one after the other, with a sentence about each. The banner
+ * of the demo and of the sample data starts it, as do search, Settings and
+ * /tour/pages (docs/ONBOARDING.md, "The Main Pages"). */
+export const pagesTour: Tour = {
+  id: "pages",
+  version: 1,
+  title: "Tour Of The Main Pages",
+  about: "what each of the main pages is for.",
+  minutes: 2,
+  steps: (
+    [
+      [
+        "overview",
+        "Overview",
+        "Start Here",
+        "The Overview shows what needs you first: open alerts, approvals and servers with a problem.",
+      ],
+      [
+        "servers",
+        "Servers",
+        "Your Servers",
+        "Each server runs an agent that connects out to WeManageIt. Open one for its usage, containers, logs and updates.",
+      ],
+      [
+        "stacks",
+        "Compose stacks",
+        "Stacks",
+        "A Stack is a Compose file with its containers. Edit it here or keep it in Git, and deploy it with a review first.",
+      ],
+      [
+        "monitors",
+        "Monitors",
+        "Monitors",
+        "Monitors check your sites and services from here and from your servers. Status pages show the results to others.",
+      ],
+      [
+        "explore",
+        "Explore",
+        "Metrics And Logs",
+        "Search logs, draw metrics and set alert rules. The agents send the data without extra software.",
+      ],
+      [
+        "backups",
+        "Backups",
+        "Backups",
+        "Policies say what to back up, when, and where to. A restore test shows that a backup really works.",
+      ],
+      [
+        "automation",
+        "Actions",
+        "Automation",
+        "Actions run your scripts, and Flows join them into steps with approvals. Both can run on a schedule.",
+      ],
+      [
+        "alerts",
+        "Alerts",
+        "Alerts",
+        "Everything that goes wrong arrives here. Choose who hears about it, and how, in the notification routes.",
+      ],
+    ] satisfies [string, Page, string, string][]
+  ).map(([id, page, title, text]) => ({
+    id,
+    page,
+    target: "page-title",
+    title,
+    text,
+    placement: "bottom",
+  })),
+};
 
 /** The tours of single pages, offered on the page and under Help. */
 export const pageTours: Tour[] = [
@@ -493,14 +563,14 @@ export function translated(tour: Tour, languages: readonly string[]): Tour {
   };
 }
 
-/** The tour a link or button names: core, page:flows, or just flows. */
+/** The tour a link or button names: core, pages, page:flows, or just flows. */
 export function findTour(
   id: string,
   core: () => Tour,
   extra: readonly Tour[] = [],
 ): Tour | undefined {
   if (id === "core") return core();
-  return [...pageTours, ...extra].find(
+  return [pagesTour, ...pageTours, ...extra].find(
     (t) => t.id === id || t.id === "page:" + id,
   );
 }

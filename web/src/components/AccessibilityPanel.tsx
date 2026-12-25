@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { CircleHelp, PersonStanding, X } from "lucide-react";
-import { startTour, tourOffered } from "../lib/tour";
 import {
   appearance,
   colourVisions,
@@ -352,18 +351,6 @@ export function AccessibilityButton({
               checked={look.help}
               onChange={(help) => choose({ help })}
             />
-            {tourOffered() && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  setOpen(false);
-                  startTour();
-                }}
-              >
-                Take The Tour
-              </button>
-            )}
           </section>
           <footer>
             <span>Saved in this browser.</span>

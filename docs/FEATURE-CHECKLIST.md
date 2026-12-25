@@ -2466,6 +2466,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4035 — In a tenant: a Welcome tab with the tenant's own message, links, tour and settings, apart from the platform's.
 - [x] WMI-4036 — A plugin may ship a tour of its own page (plugin API 21): words only, pointing at the page's title or tabs.
 - [x] WMI-4037 — Tours may carry translations by language and step, falling back to English.
+- [x] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox; it stays hidden on servers without the sandbox.
 
 #### Docs workspace
 
@@ -2738,9 +2739,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Getting to know WeManageIt
 
-[Guided tour](TOUR.md) · [Starter kits](STARTER-KITS.md)
+[Tour of the main pages](ONBOARDING.md#the-main-pages) · [Starter kits](STARTER-KITS.md)
 
-- [x] WMI-3863 — A guided tour of the main pages, off by default, that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
+- [x] WMI-3863 — A tour of the main pages, played by the tour engine, that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
 - [x] WMI-3864 — Starter kits for a Docker host, a game host and a small business: a dashboard, alert rules and a template to begin with.
 - [x] WMI-3865 — Ready-made alert rules for containers that keep restarting or near their memory limit, busy CPU, full memory and disks, and late or failed backups.
 - [x] WMI-3866 — Built-in templates for a Minecraft Java server and for Nextcloud with its database.
@@ -3505,7 +3506,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Welcome page and tours
 
-- [ ] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox: the switch is built and stays hidden on servers without the sandbox.
 - [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
 - [ ] WMI-4042 — Tour words in languages other than English.
 

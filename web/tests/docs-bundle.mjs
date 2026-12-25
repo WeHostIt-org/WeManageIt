@@ -112,7 +112,6 @@ test("pages not approved for publication stay in the app only", () => {
     "CHANGELOG",
     "INSTALL",
     "DISTRIBUTION",
-    "TOUR",
     "SAMPLE-DATA",
     "STARTER-KITS",
     "DEMO",

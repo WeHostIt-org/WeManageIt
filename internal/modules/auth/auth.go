@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -162,11 +161,6 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 		"edition": ed.Edition, "product": ed.Product, "family": ed.Family, "modules": ed.Modules}
 	if m.Demo != nil {
 		out["demo"] = m.Demo
-	}
-	// The guided tour is off unless asked for, and to be replaced by the
-	// Onboarding tour engine when it merges (docs/TOUR.md).
-	if os.Getenv("WMI_GUIDED_TOUR") == "on" {
-		out["tour"] = true
 	}
 	platform.JSON(w, 200, out)
 }

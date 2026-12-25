@@ -8256,8 +8256,6 @@ pub struct AuthStatus {
     pub registration: bool,
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
-    #[serde(rename = "tour")]
-    pub tour: bool,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
