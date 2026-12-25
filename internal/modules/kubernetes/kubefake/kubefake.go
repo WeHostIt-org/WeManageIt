@@ -85,10 +85,8 @@ type Server struct {
 	objects   map[string]map[string]any // key: group/resource/namespace/name
 	requests  []Request
 	serial    int
-	// Handle answers before the store; return false to fall through.
-	Handle func(w http.ResponseWriter, r *http.Request) bool
-	// Deny refuses a request with 403 when it returns a message.
-	Deny func(r *http.Request) string
+	handle    func(w http.ResponseWriter, r *http.Request) bool
+	deny      func(r *http.Request) string
 }
 
 // New starts a TLS fake API server accepting the bearer token.
@@ -96,6 +94,21 @@ func New(token string) *Server {
 	s := &Server{Token: token, Version: "v1.31.2", resources: append([]Resource{}, Builtin...), objects: map[string]map[string]any{}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	return s
+}
+
+// Handle sets what answers before the store; it returns false to fall
+// through. Like Deny it may be set while Core's background reads arrive.
+func (s *Server) Handle(f func(w http.ResponseWriter, r *http.Request) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.handle = f
+}
+
+// Deny sets what refuses requests: with 403 when it returns a message.
+func (s *Server) Deny(f func(r *http.Request) string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deny = f
 }
 
 // AddResource serves another kind, such as a custom resource.
@@ -252,19 +265,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Header: r.Header.Clone(), Body: body})
+	handle, deny := s.handle, s.deny
 	s.mu.Unlock()
 	if s.Token != "" && r.Header.Get("Authorization") != "Bearer "+s.Token {
 		status(w, 401, "Unauthorized", "Unauthorized")
 		return
 	}
-	if s.Deny != nil {
-		if msg := s.Deny(r); msg != "" {
+	if deny != nil {
+		if msg := deny(r); msg != "" {
 			status(w, 403, "Forbidden", msg)
 			return
 		}
 	}
 	r.Body = io.NopCloser(strings.NewReader(string(body)))
-	if s.Handle != nil && s.Handle(w, r) {
+	if handle != nil && handle(w, r) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -299,7 +313,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if parts[0] == "namespaces" && len(parts) >= 3 {
 		ns, parts = parts[1], parts[2:]
 	}
+	s.mu.Lock()
 	res, ok := s.find(group, version, parts[0])
+	s.mu.Unlock()
 	if !ok {
 		status(w, 404, "NotFound", "the server could not find the requested resource")
 		return
