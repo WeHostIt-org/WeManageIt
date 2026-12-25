@@ -155,14 +155,15 @@ type infraFixture struct {
 	stopJobs func()
 }
 
-func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixture {
+func newInfraFixture(t *testing.T, name string, engine http.Handler, before ...func(*App)) *infraFixture {
 	t.Helper()
-	return newInfraFixtureWith(t, name, engine, Options{StartLeaderLater: true})
+	return newInfraFixtureWith(t, name, engine, Options{StartLeaderLater: true}, before...)
 }
 
 // newInfraFixtureWith is newInfraFixture with Core's options, such as a
-// Valkey.
-func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Options) *infraFixture {
+// Valkey. before sets fields of Core that its background work reads, which
+// a test must not change once that work has started.
+func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Options, before ...func(*App)) *infraFixture {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -203,6 +204,9 @@ func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Op
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	for _, set := range before {
+		set(app)
+	}
 	startLeader(t, app)
 	go func() { defer close(done); app.Jobs.Run(workerCtx) }()
 	stopJobs := func() { stop(); <-done }

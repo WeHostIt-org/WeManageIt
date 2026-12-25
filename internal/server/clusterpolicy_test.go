@@ -44,11 +44,13 @@ func (f *infraFixture) approveHeld(subject string) {
 // policies: block, approve, warn, scopes by any manager, exceptions, and
 // what is not a deployment.
 func TestSwarmDeployPolicies(t *testing.T) {
-	f := newSwarmFixture(t)
-	ran := filepath.Join(t.TempDir(), "docker.json")
-	f.app.Swarm.Command = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestHelperDockerCLI$", "--", ran}, args...)...)
-	}
+	ran, running := filepath.Join(t.TempDir(), "docker.json"), &fakeRunning{}
+	f := newSwarmFixture(t, func(app *App) {
+		app.Compliance.Stacks = running
+		app.Swarm.Command = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+			return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestHelperDockerCLI$", "--", ran}, args...)...)
+		}
+	})
 	services, stacks := f.path("/services"), f.path("/stacks")
 	service := func(name, image string) map[string]any {
 		return map[string]any{"name": name, "image": image, "mode": "replicated", "replicas": 1}
@@ -95,11 +97,11 @@ func TestSwarmDeployPolicies(t *testing.T) {
 		t.Fatalf("%s: %s", state, out)
 	}
 	f.approveHeld("swarm-stack shop")
-	f.a.down = true
+	f.a.down.Store(true)
 	if state, out := f.wait(f.call(f.admin, "POST", stacks, stack, 202)); state != "succeeded" {
 		t.Fatalf("approved: %s: %s", state, out)
 	}
-	f.a.down = false
+	f.a.down.Store(false)
 	stack["compose"] = "services:\n  api:\n    image: shop:${TAG}\n"
 	if state, _ := f.wait(f.call(f.admin, "POST", stacks, stack, 202)); state != "failed" {
 		t.Fatal("an approval let another file through")
@@ -160,8 +162,9 @@ func TestSwarmDeployPolicies(t *testing.T) {
 	task := func(name, image, service string) map[string]any {
 		return map[string]any{"name": name, "image": image, "running": true, "labels": map[string]any{"com.docker.swarm.service.id": service}, "networks": []any{}, "mounts": []any{}}
 	}
-	running := &fakeRunning{list: []map[string]any{task("old.1.x", "shop:latest", ids["old"]), task("loose", "loose:latest", ""), task("other.1.x", "other:latest", "elsewhere")}}
-	f.app.Compliance.Stacks = running
+	running.mu.Lock()
+	running.list = []map[string]any{task("old.1.x", "shop:latest", ids["old"]), task("loose", "loose:latest", ""), task("other.1.x", "other:latest", "elsewhere")}
+	running.mu.Unlock()
 	want := func(what string, want ...string) []compliance.DeployViolation {
 		t.Helper()
 		list, _ := f.reportRunning()
@@ -176,13 +179,13 @@ func TestSwarmDeployPolicies(t *testing.T) {
 	}
 	// A Swarm that does not answer changes nothing that was found, and its
 	// containers are not reported in its place.
-	f.a.down = true
+	f.a.down.Store(true)
 	if list, out := f.reportRunning(); !strings.Contains(out, "Production: not checked") {
 		t.Errorf("no word about the Swarm: %s", out)
 	} else {
 		f.sameViolations("a Swarm that is down", list, both...)
 	}
-	f.a.down = false
+	f.a.down.Store(false)
 	f.s.mu.Lock()
 	f.s.services[ids["old"]]["Spec"].(map[string]any)["TaskTemplate"].(map[string]any)["ContainerSpec"].(map[string]any)["Image"] = "shop:1"
 	delete(f.s.services, ids["lab2"])
