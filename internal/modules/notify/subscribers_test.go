@@ -203,6 +203,19 @@ func TestSubscribersAndAudiences(t *testing.T) {
 	fc.methods[kyle] = []alerts.ContactRef{{ID: "00000000-0000-4000-8000-0000000000a1", Kind: "telegram", Label: "Telegram"}, {ID: "00000000-0000-4000-8000-0000000000a2", Kind: "email", Label: "Email"}}
 	fc.methods[sam] = []alerts.ContactRef{{ID: "00000000-0000-4000-8000-0000000000b1", Kind: "email", Label: "Email"}}
 	fc.methods[acme.ID] = []alerts.ContactRef{{ID: "00000000-0000-4000-8000-0000000000c1", Kind: "email", Label: "Email"}, {ID: "00000000-0000-4000-8000-0000000000c2", Kind: "sms", Label: "SMS"}}
+	var how []Recipient
+	h.api("GET", "/api/notify/audiences/"+customers.ID+"/resolve", nil, 200, &how)
+	for _, r := range how {
+		methods := []string{}
+		for _, c := range r.Contacts {
+			methods = append(methods, c.Label+":"+c.Off)
+		}
+		got := r.Name + " " + r.MinLevel + " " + strings.Join(methods, ",")
+		want := map[string]string{"Acme": "Acme info Email:,SMS:", "kyle": "kyle warning Telegram:,Email:"}[r.Name]
+		if got != want || r.Inbox != (r.Kind == "user") || r.QuietUntil != nil || r.MutedUntil != nil {
+			t.Fatalf("how %+v, want %s", r, want)
+		}
+	}
 	const kTG, kEM, sEM, aEM, aSMS = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2", "00000000-0000-4000-8000-0000000000b1", "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
 	h.api("POST", "/api/notify/routes", RouteInput{Name: "Nobody", Steps: []Step{{Kind: "send"}}}, 400, nil)
 	var rt Route
@@ -412,5 +425,40 @@ func TestPreferenceRows(t *testing.T) {
 	}
 	if formatOfContact("telegram") != "chat" || formatOfContact("sms") != "sms" || formatOfContact("email") != "email" {
 		t.Error("formats of contact kinds")
+	}
+}
+
+// How a recipient is reached follows their preferences: a format they do
+// not take, a method they left, quiet hours and a mute, at a fixed time.
+func TestRecipientPreview(t *testing.T) {
+	h := newSourceHarness(t)
+	ctx := context.Background()
+	at := time.Date(2026, 3, 4, 23, 0, 0, 0, time.UTC) // a Wednesday
+	h.nm.Now = func() time.Time { return at }
+	const mail, sms = "00000000-0000-4000-8000-0000000000d1", "00000000-0000-4000-8000-0000000000d2"
+	fc := &fakeContacts{methods: map[string][]alerts.ContactRef{}}
+	h.nm.Contacts = fc
+	var s Subscriber
+	h.api("POST", "/api/notify/subscribers", SubscriberInput{Name: "Example Ltd", Timezone: "UTC"}, 201, &s)
+	fc.methods[s.ID] = []alerts.ContactRef{{ID: mail, Kind: "email", Label: "Email"}, {ID: sms, Kind: "sms", Label: "SMS"}}
+	if _, err := h.nm.DB.Exec(ctx, `INSERT INTO notify_unsubscribes(subscriber_id,contact_method_id,event_type) VALUES($1,$2,'*')`, s.ID, mail); err != nil {
+		t.Fatal(err)
+	}
+	muted := at.Add(time.Hour)
+	h.api("PUT", "/api/notify/subscribers/"+s.ID+"/preferences", Preferences{
+		Default:    PreferenceRow{MinLevel: "critical", Formats: []string{"email"}, Digest: "off"},
+		Types:      []PreferenceRow{{EventType: "shop.*", MinLevel: "info", Formats: []string{"sms"}, Digest: "off"}},
+		QuietHours: &QuietHours{Timezone: "UTC", Days: []int{3}, Start: "22:00", End: "07:00"},
+		MutedUntil: &muted,
+	}, 200, nil)
+	r, err := h.nm.recipient(ctx, h.nm.DB, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.MinLevel != "critical" || r.Inbox || r.Exceptions != 1 || len(r.Contacts) != 2 || r.Contacts[0].Off != "unsubscribed" || r.Contacts[1].Off != "preference" {
+		t.Fatalf("recipient %+v", r)
+	}
+	if r.QuietUntil == nil || !r.QuietUntil.Equal(time.Date(2026, 3, 5, 7, 0, 0, 0, time.UTC)) || r.MutedUntil == nil {
+		t.Fatalf("quiet %v muted %v", r.QuietUntil, r.MutedUntil)
 	}
 }

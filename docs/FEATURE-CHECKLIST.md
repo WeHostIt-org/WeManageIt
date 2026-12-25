@@ -3682,71 +3682,71 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 - [ ] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
 - [ ] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
-- [ ] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
+- [x] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
 - [ ] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
 - [ ] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
 - [ ] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
-- [ ] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
+- [x] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
 - [ ] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
-- [ ] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
+- [x] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
 
 **User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**
 
-- [ ] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
-- [ ] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
-- [ ] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
-- [ ] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
-- [ ] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
+- [x] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
+- [x] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
+- [x] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
+- [x] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
+- [x] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
 
 **User Experience: UX-P12 Notification Pipeline Trace and Audience Preview**
 
-- [ ] WMI-3097 — Notifications lists every event type with the routes that use it.
-- [ ] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
-- [ ] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
+- [x] WMI-3097 — Notifications lists every event type with the routes that use it.
+- [x] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
+- [x] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
 
 **User Experience: UX-P13 Readable Error Summaries With Expandable Detail**
 
-- [ ] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
-- [ ] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
-- [ ] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
+- [x] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
+- [x] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
+- [x] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
 
 **User Experience: UX-P14 Access and Permission Clarity**
 
-- [ ] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
-- [ ] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
-- [ ] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
+- [x] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
+- [x] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
+- [x] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
 
 **User Experience: UX-P15 Compact Tables, List Views and Filters**
 
-- [ ] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
-- [ ] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
-- [ ] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
-- [ ] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
-- [ ] WMI-3110 — Charts have a compact height option and show units and sample time.
-- [ ] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
+- [x] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
+- [x] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
+- [x] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
+- [x] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
+- [x] WMI-3110 — Charts have a compact height option and show units and sample time.
+- [x] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
 
 **User Experience: UX-P16 Score and Verification Explanations**
 
-- [ ] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
-- [ ] WMI-3113 — Activity chain verification states what was checked, when and the result.
-- [ ] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
+- [x] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
+- [x] WMI-3113 — Activity chain verification states what was checked, when and the result.
+- [x] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
 
 **User Experience: UX-P17 Settings Layout and Scope Labels**
 
-- [ ] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
-- [ ] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
+- [x] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
+- [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 
-- [ ] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
-- [ ] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
+- [x] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
+- [x] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
 
 **User Experience: UX-P19 Accessibility Verification Suite**
 
-- [ ] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
-- [ ] WMI-3120 — Loading, completion and errors are announced to screen readers.
-- [ ] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
-- [ ] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+- [x] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
+- [x] WMI-3120 — Loading, completion and errors are announced to screen readers.
+- [x] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
+- [x] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
 
 **User Experience: UX-P20 Adaptive Page Width**
 

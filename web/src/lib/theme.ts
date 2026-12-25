@@ -12,6 +12,8 @@ import {
 
 // The preference itself (its type, defaults, parsing and the attributes it
 // sets) lives in ./appearance, shared with the pre-paint script.
+import { watchTables } from "./tableDensity";
+
 export type { Appearance } from "./appearance";
 export { colourVisions, defaultAppearance, textSizes } from "./appearance";
 
@@ -52,6 +54,7 @@ function themeColor() {
 }
 
 export function applyAppearance() {
+  watchTables();
   const a = appearance();
   setAppearance(document.documentElement, a, resolved(a), !!embedHost());
   themeColor();

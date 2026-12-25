@@ -24,6 +24,7 @@ import {
   type BehaviourView,
   type DetectorView,
 } from "./behaviourModel";
+import { SettingScope } from "../../components/SettingsSection";
 
 function Sev({ f }: { f: BehaviourFinding["finding"] }) {
   const label = f.severity[0].toUpperCase() + f.severity.slice(1);
@@ -406,6 +407,7 @@ function SettingsDialog({
         }}
       >
         <ErrorBox error={error} />
+        <SettingScope scope="instance" value={s} />
         <label className="check">
           <input
             type="checkbox"

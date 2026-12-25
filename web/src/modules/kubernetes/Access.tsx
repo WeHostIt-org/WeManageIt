@@ -8,6 +8,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 export type Verb =
   "read" | "logs" | "exec" | "operate" | "deploy" | "secrets" | "manage";
@@ -368,6 +369,11 @@ function SettingsPanel({
         ) : undefined
       }
     >
+      <SettingScope
+        scope="instance"
+        detail="for this cluster"
+        changed={dirty}
+      />
       <form onSubmit={save}>
         <fieldset className="kube-switches">
           <legend className="sr-only">Access settings</legend>

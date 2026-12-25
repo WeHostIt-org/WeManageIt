@@ -23,6 +23,11 @@ import {
   flowExecution,
   decisionTone,
   type Route,
+  routesTaking,
+  traceParts,
+  typeMatches,
+  type ChannelDelivery,
+  type TraceEntry,
 } from "./routesModel";
 
 function route(over: Partial<Route>): Route {
@@ -231,4 +236,74 @@ test("Run Flow step: tag, summary, new step and execution link", () => {
     "",
   );
   assert.equal(decisionTone("ran-flow"), "good");
+});
+
+test("a route's types take an event type as Core matches them", () => {
+  assert.ok(typeMatches("gitlab.*", "gitlab.pipeline.failed"));
+  assert.ok(typeMatches("alert.backup_?un", "alert.backup_run"));
+  assert.ok(typeMatches("job.[fs]*", "job.failed"));
+  assert.ok(!typeMatches("job.[^f]*", "job.failed"));
+  assert.ok(!typeMatches("job.failed", "jobxfailed"));
+  assert.ok(!typeMatches("job.[f", "job.f"));
+});
+
+test("an event type lists the routes that take it", () => {
+  const route = (id: string, match = {}, deletedAt: string | null = null) =>
+    ({ id, deletedAt, match: { ...emptyMatch(), ...match } }) as Route;
+  const routes = [
+    route("all"),
+    route("glob", { types: ["job.*"] }),
+    route("other", { types: ["stack.*"] }),
+    route("source", { sources: ["shop"] }),
+    route("trash", {}, "2026-01-01T00:00:00Z"),
+  ];
+  const ids = (origin: "core" | "learned", key: string) =>
+    routesTaking({ key, origin, sourceId: "wmi" }, routes).map((r) => r.id);
+  assert.deepEqual(ids("core", "job.failed"), ["all", "glob"]);
+  // Another source may send a learned type too, so that route stays.
+  assert.deepEqual(ids("learned", "shop.order"), ["all", "source"]);
+});
+
+test("a trace gathers each Send step with its deliveries", () => {
+  const entry = (
+    kind: string,
+    decision: string,
+    detail: string,
+    stepId?: string,
+  ): TraceEntry => ({ at: "", kind, decision, detail, stepId });
+  const delivery = (id: number, stepId: string, channel: string) =>
+    ({ id, stepId, channel }) as ChannelDelivery;
+  const parts = traceParts(
+    {
+      trace: [
+        entry("match", "matched", "job.*"),
+        entry("filter", "passed", "It was true", "a"),
+        entry(
+          "send",
+          "templated",
+          "Used the job.* email template for email",
+          "b",
+        ),
+        entry("send", "sent", "Queued for Team Mail", "b"),
+        entry("send", "sent", "Sent to ada · Inbox", "b"),
+        entry("send", "suppressed", "sam gets critical and above", "b"),
+      ],
+    },
+    [delivery(1, "b", "Team Mail"), delivery(2, "c", "Chat")],
+  );
+  assert.equal(parts.length, 3);
+  const send = parts[1];
+  if (send.kind !== "send") throw new Error("not a Send step");
+  assert.deepEqual(send.send.templates, [
+    "Used the job.* email template for email",
+  ]);
+  assert.deepEqual(
+    send.send.deliveries.map((d) => d.id),
+    [1],
+  );
+  assert.deepEqual(
+    send.send.others.map((t) => t.detail),
+    ["Sent to ada · Inbox", "sam gets critical and above"],
+  );
+  assert.ok(parts[2].kind === "send" && parts[2].send.stepId === "c");
 });

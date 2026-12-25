@@ -8,7 +8,7 @@ Alerts stay as they are. Alerters keep notifying, and incidents are added on top
 
 The **Incidents** workspace area has these pages:
 
-- **Incidents Overview**: open incidents, who is on call now, and MTTA and MTTR for 30 days. When no rule is on yet, it offers **Turn On**.
+- **Incidents Overview**: open incidents, who is on call now, and the mean time to acknowledge (MTTA) and to resolve (MTTR) over the last 30 days, with the dates and how many incidents each comes from. A time that no incident contributed to reads **No Data**. When no rule is on yet, it offers **Turn On**.
 - **Incidents**: the list, with filters, and **Declare Incident**. Each incident has its own page, `#incident/<number>/<tab>`, with Overview, Timeline, Review, Pages and Proposals tabs.
 - **On-Call**: schedules, their overrides, swaps, handoff notes and who is unavailable, and **Page On-Call**.
 - **Escalation Policies**: the policies, with who each step would page now, an editor and a test for each step.

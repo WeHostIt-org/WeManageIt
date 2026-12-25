@@ -422,6 +422,48 @@ export function readLiveOpen(o: LiveOpen): LiveOpen {
 export const engineLabel = (e: Engine) =>
   ({ postgres: "PostgreSQL", valkey: "Valkey", redis: "Redis" })[e] ?? e;
 
+/** hostOf is where an instance runs, in the words of its list. */
+export const hostOf = (i: Instance) =>
+  i.source === "core" ? "Core" : i.environmentName || i.host || "Unknown";
+
+export type DatabaseFilter = {
+  query: string;
+  host: string;
+  engine: string;
+  status: string;
+};
+export const noFilter: DatabaseFilter = {
+  query: "",
+  host: "",
+  engine: "",
+  status: "",
+};
+
+/** filterDatabases keeps the instances that match every choice, and whose
+ * name, place, container or image has every word. */
+export function filterDatabases(list: Instance[], f: DatabaseFilter) {
+  const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((i) => {
+    if (f.host && hostOf(i) !== f.host) return false;
+    if (f.engine && i.engine !== f.engine) return false;
+    if (f.status && i.status !== f.status) return false;
+    const text = [
+      i.name,
+      hostOf(i),
+      i.host,
+      i.container,
+      i.image,
+      i.stackName,
+      i.database,
+      engineLabel(i.engine),
+      i.version,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
 /** statusText is an instance's state in words, with its tone. */
 export function statusText(i: Pick<Instance, "status">): [string, Tone] {
   switch (i.status) {

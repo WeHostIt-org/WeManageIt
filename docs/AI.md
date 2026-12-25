@@ -162,6 +162,8 @@ How rules combine:
 - A deny for anyone the rule reaches wins over every allow. A deny on one item wins over an allow on its page or workspace.
 - Your own rules can only deny: they narrow what AI does for you and never widen what an administrator or group allowed.
 
+**Search Sections** finds a page or workspace by name, **In Workspace** keeps one workspace, and **Only what has a rule** keeps the rows with a rule of their own. Each page names the workspace it is in.
+
 Press a cell to move it between inherit, allow and deny. Changes are listed before saving, with the pages below that keep their own rule. A reason is recorded in the audit log. If someone else changed the rules since you opened the page, saving is refused; reload and try again.
 
 When you test what AI may do for yourself, you see each decision and why, but not who wrote the rule or their reason.
@@ -177,6 +179,8 @@ Pages with tabs that rules may name: Infrastructure, Cloud (each of its tabs) an
 ### Presets
 
 Presets fill a workspace's capabilities in one step: Off, Explain Only, Read-Only Helper, Troubleshooter and Operator With Approvals. Preview shows exactly what would change.
+
+For administrators, **AI Tools and Access** shows the presets side by side under **Role Presets**: what each one allows, and at most how many tools it leaves an AI client. Choose **Everyone** or a group, then **Preview** lists the rules that would change on every workspace, and **Apply Preset** saves them. A person's own access, the client's tier and the kill switch still limit the tools they get.
 
 ### What AI May Do Here
 

@@ -34,7 +34,9 @@ import { Bandwidth } from "./Bandwidth";
 import { KeysDialog } from "./Keys";
 import { ReplicationDialog } from "./Replication";
 import { formatDate, formatDateTime, shownZone } from "../../lib/datetime";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type CheckSchedule = {
   schedule: string;
@@ -829,9 +831,10 @@ export default function Repositories({
                       </small>
                     )}
                     {r.syncError ? (
-                      <small className="error-text">
-                        Not synchronized: {r.syncError}
-                      </small>
+                      <>
+                        <small>Not synchronized</small>
+                        <ErrorSummary text={r.syncError} />
+                      </>
                     ) : (
                       r.syncedAt && (
                         <small>synchronized {formatDateTime(r.syncedAt)}</small>
@@ -1538,12 +1541,13 @@ function QueueSettings() {
   useEffect(() => {
     void load();
   }, []);
+  const dirty =
+    !!settings &&
+    (minutes !== String(Math.round(settings.deadlineSeconds / 60)) ||
+      hours !== String(settings.syncHours));
   // A change saved elsewhere reloads, unless it would replace unsaved input.
   const live = useLive(["api:/backup-repositories/settings"], load, {
-    dirty: () =>
-      !!settings &&
-      (minutes !== String(Math.round(settings.deadlineSeconds / 60)) ||
-        hours !== String(settings.syncHours)),
+    dirty: () => dirty,
   });
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -1574,6 +1578,8 @@ function QueueSettings() {
       {!settings && <ErrorBox error={error} />}
       {settings && (
         <form aria-label="Repository queue" onSubmit={save}>
+          <SettingScope scope="instance" changed={dirty} />
+
           <ErrorBox error={error} />
           {settings.syncError && (
             <p className="error-text">{settings.syncError}</p>

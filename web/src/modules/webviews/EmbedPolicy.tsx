@@ -4,6 +4,7 @@ import { Ago, Panel, ResourceHeader } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { loadPolicy, readPolicy, type Policy } from "./model";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 // EmbedPolicy is where administrators decide what people may embed.
 export default function EmbedPolicy() {
@@ -61,6 +62,12 @@ export default function EmbedPolicy() {
       <ErrorBox error={error} />
       <Panel title="What People May Embed">
         <form className="wv-policy" onSubmit={save}>
+          <SettingScope
+            scope="instance"
+            value={[policy, hosts]}
+            version={policy.version}
+          />
+
           <Field
             helpDoc="webviews"
             label="Who may embed any address"

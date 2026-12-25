@@ -4,6 +4,16 @@
 // palette's static index (scripts/search-static.mjs, which reads this file
 // with Node's type stripping, so it imports nothing) all read it.
 
+/** What a setting applies to. */
+export type SettingsScope = "browser" | "account" | "workspace" | "instance";
+
+export const scopeLabels: Record<SettingsScope, string> = {
+  browser: "This Browser",
+  account: "Your Account",
+  workspace: "This Workspace",
+  instance: "Everyone on This Instance",
+};
+
 export type SettingsCard = {
   id: string;
   title: string;
@@ -690,6 +700,15 @@ export const settingsCategories: SettingsCategory[] = [
     elsewhere: [],
   },
 ];
+
+/** scopeOf is what a card's settings apply to: Your Account holds a
+ * person's own, except how pages read, which the browser keeps; every other
+ * category is the instance's. */
+export function scopeOf(card: string): SettingsScope {
+  if (card === "reading") return "browser";
+  const c = settingsCategories.find((x) => x.cards.some((y) => y.id === card));
+  return c?.slug === "account" ? "account" : "instance";
+}
 
 // The module a card needs (an edition's module ID, docs/EDITIONS.md): a
 // standalone app that does not serve it leaves the card out.

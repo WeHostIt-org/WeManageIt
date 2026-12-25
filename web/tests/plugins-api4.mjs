@@ -365,10 +365,7 @@ try {
   // The review lists events, alerts, webhooks and Flow steps as wider
   // access.
   await page.goto(`${base}/#Marketplace`);
-  await page
-    .getByRole("navigation", { name: "Marketplace sections" })
-    .getByRole("button", { name: /^Installed/ })
-    .click();
+  await page.getByRole("tab", { name: /^Installed/ }).click();
   await page
     .locator("main article", { hasText: "Fixture Desk" })
     .getByRole("button")

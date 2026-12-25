@@ -15,10 +15,11 @@ import {
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
+import { SectionFilter } from "../../components/SectionFilter";
+import { filterSections } from "../../lib/sectionFilter";
 import {
   effectLabels,
   nextEffect,
-  nodeTitle,
   ruleKey,
   type Effect,
   type Effective,
@@ -29,6 +30,7 @@ import {
   type Tree,
 } from "./model";
 import { Overrides, type Change } from "./AIOverrides";
+import { RuleChanges } from "./AIPresets";
 import "./ai.css";
 
 const layerLabels: Record<Layer, string> = {
@@ -55,6 +57,11 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
   // Names of items picked for overrides, for the list and the review.
   const [names, setNames] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState({
+    query: "",
+    workspace: "",
+    only: false,
+  });
 
   useEffect(() => {
     api<Tree>("/ai/permissions/tree")
@@ -190,6 +197,16 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
   }
 
   const caps = tree?.capabilities ?? [];
+  const shown = filterSections(
+    tree?.categories ?? [],
+    filter.query,
+    filter.workspace,
+    filter.only
+      ? (node) => caps.some((c) => effectAt(node, c.id) !== "inherit")
+      : undefined,
+  );
+  // Matching pages are shown without opening their workspace first.
+  const filtering = !!(filter.query.trim() || filter.only);
   const cell = (node: string, title: string) =>
     caps.map((c) => {
       const e = effectAt(node, c.id);
@@ -303,6 +320,13 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
               ? "Your own rules only narrow what AI may do for you: set Deny where you want it to stay out. They never widen what your administrator allowed."
               : "Press a cell to move it between Inherit (–), Allow and Deny. A page inherits its workspace's rule; a Deny anywhere, for anyone the rule reaches, wins over every Allow."}
           </HelpTip>
+          <SectionFilter
+            {...filter}
+            workspaces={tree.categories}
+            onlyLabel="Only what has a rule"
+            shown={shown.reduce((n, c) => n + 1 + c.pages.length, 0)}
+            onChange={(next) => setFilter({ ...filter, ...next })}
+          />
           <TableWrap label="AI permission rules" className="ai-matrix">
             <table>
               <thead>
@@ -316,8 +340,13 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
                 </tr>
               </thead>
               <tbody>
-                {tree.categories.map((cat) => {
-                  const expanded = open.includes(cat.key);
+                {shown.length === 0 && (
+                  <tr>
+                    <td colSpan={caps.length + 1}>No section matches.</td>
+                  </tr>
+                )}
+                {shown.map((cat) => {
+                  const expanded = filtering || open.includes(cat.key);
                   return [
                     <tr key={cat.key} className="ai-category">
                       <th scope="row">
@@ -325,6 +354,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
                           type="button"
                           className="link-button ai-toggle"
                           aria-expanded={expanded}
+                          disabled={filtering}
                           onClick={() =>
                             setOpen(
                               expanded
@@ -346,8 +376,13 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
                     ...(expanded
                       ? cat.pages.map((p) => (
                           <tr key={p.key} className="ai-page">
-                            <th scope="row">{p.title}</th>
-                            {cell(p.key, p.title)}
+                            <th scope="row">
+                              {p.title}
+                              <small className="section-in">
+                                In {cat.title}
+                              </small>
+                            </th>
+                            {cell(p.key, `${p.title} in ${cat.title}`)}
                           </tr>
                         ))
                       : []),
@@ -406,32 +441,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
       )}
       {preview && (
         <Modal title="Review Changes" onClose={() => setPreview(null)} medium>
-          {preview.length === 0 ? (
-            <p>Nothing would change.</p>
-          ) : (
-            <ul className="ai-diff">
-              {preview.map((d) => (
-                <li key={ruleKey(d)}>
-                  <strong>
-                    {nodeTitle(tree!, d.node)}
-                    {d.itemKind &&
-                      ": " +
-                        (names[d.itemKind + ":" + d.itemId] ??
-                          d.itemKind + " " + d.itemId)}
-                  </strong>
-                  ,{" "}
-                  {caps.find((c) => c.id === d.capability)?.title ??
-                    d.capability}
-                  : {effectLabels[d.before]} → {effectLabels[d.effect]}
-                  {d.overridden.length > 0 && (
-                    <small className="muted ai-sub">
-                      Pages below keep their own rule: {d.overridden.join("; ")}
-                    </small>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          <RuleChanges tree={tree!} changes={preview} names={names} />
           <div className="form-actions">
             <button type="button" onClick={() => setPreview(null)}>
               Cancel

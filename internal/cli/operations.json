@@ -37985,7 +37985,7 @@
     "Method": "GET",
     "Path": "/api/notify/audiences/{id}/resolve",
     "Title": "Who a notification audience reaches",
-    "Note": "The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.",
+    "Note": "The subscribers it reaches now: active people and external subscribers not in Trash. Each has their verified contact methods (and why one is off), lowest level, quiet hours and mute, by their preferences for every type. Also the Notifications reading right.",
     "Access": "operator",
     "Input": "",
     "Output": "NotifyRecipient[]",

@@ -26,6 +26,7 @@ import {
   findingLabels,
   intentText,
 } from "./pathsmodel";
+import { SettingScope } from "../../components/SettingsSection";
 
 export type PathRow = {
   environmentId: string;
@@ -826,6 +827,16 @@ function PathSettingsPanel({
   }
   return (
     <Panel title="Network Paths Settings">
+      <SettingScope
+        scope="instance"
+        value={[mesh, priv, alerts, acceptDays]}
+        saved={[
+          settings.meshRanges.join(", "),
+          settings.privateRanges.join(", "),
+          settings.alerts,
+          settings.acceptDays || 90,
+        ]}
+      />
       <form onSubmit={submit} className="form-grid">
         <Field label="Mesh Ranges">
           <input

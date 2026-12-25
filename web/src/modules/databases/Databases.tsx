@@ -44,11 +44,14 @@ import {
   connectionUse,
   count,
   engineLabel,
+  filterDatabases,
   formError,
   freshness,
+  hostOf,
   lastGood,
   liveIntervals,
   memoryUse,
+  noFilter,
   percent,
   rate,
   readInstance,
@@ -68,6 +71,14 @@ import {
   type Settings,
 } from "./model";
 import { OpenView } from "../../lib/pagewidth";
+import SetupChecklist, {
+  NothingFound,
+  NotSetUp,
+} from "../../components/SetupChecklist";
+import { databaseSteps, pageLink } from "../../lib/setupsteps";
+
+import "./databases-filter.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Server = { id: string; name: string; endpoint: string; kind?: string };
 
@@ -80,7 +91,17 @@ export default function Databases({ admin }: { admin: boolean }) {
     // A link such as #Databases?db=<id>&tab=activity opens a database.
     [selected, setSelected_] = useState(() => routeFromHash().db),
     [editing, setEditing] = useState<Instance | null | undefined>(undefined),
-    [settingsOpen, setSettingsOpen] = useState(false);
+    [settingsOpen, setSettingsOpen] = useState(false),
+    [filter, setFilter] = useState(noFilter),
+    // How many Servers were searched, read only while none was found.
+    [searched, setSearched] = useState<number | null>(null);
+  const none = admin && !error && items?.length === 0;
+  useEffect(() => {
+    if (!none) return;
+    api<Server[]>("/environments")
+      .then((e) => setSearched(e.filter((x) => x.kind !== "kubernetes").length))
+      .catch(() => undefined);
+  }, [none]);
   async function load() {
     try {
       setItems((await api<Instance[]>("/databases")).map(readInstance));
@@ -108,6 +129,7 @@ export default function Databases({ admin }: { admin: boolean }) {
     setSelected_(id);
   };
   const current = items?.find((i) => i.id === selected);
+  const shown = filterDatabases(items ?? [], filter);
   const form =
     editing !== undefined ? (
       <LoginForm
@@ -163,23 +185,59 @@ export default function Databases({ admin }: { admin: boolean }) {
         }
       />
       <ErrorBox error={error} />
-      {items?.length === 0 && (
-        <Empty
+      {none && searched === 0 && (
+        <NotSetUp
           title="No Databases Yet"
-          action={
-            admin ? (
-              <button type="button" onClick={() => setEditing(null)}>
-                Add Database
-              </button>
-            ) : undefined
-          }
+          steps={[
+            {
+              id: "environment",
+              label: "Connect a Docker Environment",
+              state: "missing",
+              detail: "Databases in its containers appear here on their own.",
+              go: pageLink("Environments"),
+            },
+            {
+              id: "address",
+              label: "Add a Database by Address",
+              state: "missing",
+              optional: true,
+              detail: "For one that runs anywhere else.",
+              go: () => setEditing(null),
+            },
+          ]}
         >
-          {admin
-            ? "Databases running in your servers' containers appear here on their own. Add one by address too."
-            : "No databases are shared with you. Ask an administrator for access."}
+          Databases come from your Servers&rsquo; containers, or are added by
+          address.
+        </NotSetUp>
+      )}
+      {none && searched !== null && searched > 0 && (
+        <NothingFound
+          title="No Databases Found"
+          go={() => setEditing(null)}
+          goLabel="Add a Database by Address"
+        >
+          WeManageIt looked at the containers of {searched} connected
+          environment{searched === 1 ? "" : "s"} and found no PostgreSQL or
+          Valkey.
+        </NothingFound>
+      )}
+      {!admin && items?.length === 0 && (
+        <Empty title="No Databases Yet">
+          No databases are shared with you. Ask an administrator for access.
         </Empty>
       )}
       {items && items.length > 0 && (
+        <DatabaseFilters
+          items={items}
+          shown={shown.length}
+          filter={filter}
+          onChange={setFilter}
+        />
+      )}
+      {items && items.length > 0 && shown.length === 0 && (
+        <p className="panel-note">No database matches these filters.</p>
+      )}
+      {shown.length > 0 && (
         <TableWrap label="Databases">
           <table>
             <thead>
@@ -193,7 +251,7 @@ export default function Databases({ admin }: { admin: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {items.map((i) => {
+              {shown.map((i) => {
                 const [text, tone] = statusText(i);
                 return (
                   <tr key={i.id}>
@@ -235,6 +293,82 @@ export default function Databases({ admin }: { admin: boolean }) {
       {form}
       {settingsOpen && <SettingsForm onClose={() => setSettingsOpen(false)} />}
     </>
+  );
+}
+
+// DatabaseFilters is the search and the choices the list offers: only the
+// hosts, engines and states that are in it.
+function DatabaseFilters({
+  items,
+  shown,
+  filter,
+  onChange,
+}: {
+  items: Instance[];
+  shown: number;
+  filter: typeof noFilter;
+  onChange: (f: typeof noFilter) => void;
+}) {
+  const choice = (
+    label: string,
+    key: "host" | "engine" | "status",
+    every: string,
+    options: [string, string][],
+  ) => (
+    <Field label={label}>
+      <select
+        value={filter[key]}
+        onChange={(e) => onChange({ ...filter, [key]: e.target.value })}
+      >
+        <option value="">{every}</option>
+        {options.map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  const distinct = (pairs: [string, string][]) =>
+    [...new Map(pairs)].sort((a, b) => a[1].localeCompare(b[1]));
+  const filtered = Object.values(filter).some((v) => v.trim());
+  return (
+    <div className="database-filters" role="search">
+      <Field label="Search">
+        <input
+          type="search"
+          value={filter.query}
+          placeholder="Name, container or image"
+          onChange={(e) => onChange({ ...filter, query: e.target.value })}
+        />
+      </Field>
+      {choice(
+        "Host",
+        "host",
+        "Every Host",
+        distinct(items.map((i) => [hostOf(i), hostOf(i)])),
+      )}
+      {choice(
+        "Engine",
+        "engine",
+        "Every Engine",
+        distinct(items.map((i) => [i.engine, engineLabel(i.engine)])),
+      )}
+      {choice(
+        "Monitoring",
+        "status",
+        "Every State",
+        distinct(items.map((i) => [i.status, statusText(i)[0]])),
+      )}
+      <span role="status" className="muted">
+        {filtered && `${shown} of ${items.length}`}
+      </span>
+      {filtered && (
+        <button type="button" onClick={() => onChange(noFilter)}>
+          Clear Filters
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -377,6 +511,26 @@ function InstancePage({
         }
       />
       <ErrorBox error={error} />
+      {admin && (
+        <SetupChecklist
+          id={"database." + i.id}
+          title="Monitoring Setup"
+          steps={databaseSteps(
+            i,
+            {
+              sampled: monitored ? !!good || !!i.lastSampleAt : false,
+              missing: good ? missing.length : null,
+            },
+            {
+              login: onEdit,
+              grants: () =>
+                document
+                  .getElementById("db-grants")
+                  ?.scrollIntoView({ block: "start" }),
+            },
+          )}
+        />
+      )}
       {monitored ? (
         <Panel
           title="Live"
@@ -464,6 +618,7 @@ function InstancePage({
             : "Not monitored: add a monitoring login to start sampling."}
         </p>
       )}
+      <span id="db-grants" />
       {missing.length > 0 && (
         <Panel title="Missing Permissions">
           {missing.map((m) => (
@@ -970,6 +1125,12 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Databases Settings" onClose={onClose}>
       <form onSubmit={(e) => void save(e)}>
+        <SettingScope
+          scope="instance"
+          value={[f, rules]}
+          version={s?.revision}
+        />
+
         <Field
           label="Background Interval"
           hint="Seconds, 5 to 300. How often databases nobody is watching are sampled."

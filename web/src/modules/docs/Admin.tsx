@@ -28,6 +28,7 @@ import {
 import { flatten } from "./Panels";
 import { canEdit, docsSettings, errorOf, Notice, SpaceIcon } from "./ui";
 import "./docs.css";
+import SettingsSection, { differs } from "../../components/SettingsSection";
 
 /** DocsTrash lists deleted spaces and pages the person may restore.
  * Nothing in it is ever removed. */
@@ -523,8 +524,20 @@ export function DocsSettingsPage() {
           <p className="docs-muted">Administrators change these settings.</p>
         </Panel>
       ) : (
-        <Panel title="Settings">
-          <div className="docs-form">
+        <div className="settings-sections">
+          <SettingsSection
+            title="Spaces and Limits"
+            scope="workspace"
+            changed={differs(form, s, [
+              "createRole",
+              "defaultVisibility",
+              "maxPageKb",
+              "maxImageMb",
+              "maxPageImagesMb",
+              "maxSpaceImagesMb",
+              "autosaveSeconds",
+            ])}
+          >
             <Field label="Who Can Create Spaces">
               <select
                 value={form.createRole}
@@ -609,9 +622,12 @@ export function DocsSettingsPage() {
                 onChange={(e) => num("autosaveSeconds", e.target.value)}
               />
             </Field>
-          </div>
-          <h3 className="docs-subhead">Search and Pages</h3>
-          <div className="docs-form">
+          </SettingsSection>
+          <SettingsSection
+            title="Search and Pages"
+            scope="workspace"
+            changed={differs(form, s, ["searchLanguage", "tocMinHeadings"])}
+          >
             <Field
               label="Search Language"
               hint="Search finds other forms of a word (owner, owners) in this language. Changing it reads every page again."
@@ -641,9 +657,18 @@ export function DocsSettingsPage() {
                 onChange={(e) => num("tocMinHeadings", e.target.value)}
               />
             </Field>
-          </div>
-          <h3 className="docs-subhead">Images and Files</h3>
-          <div className="docs-form">
+          </SettingsSection>
+          <SettingsSection
+            title="Images and Files"
+            scope="workspace"
+            changed={differs(form, s, [
+              "maxFileMb",
+              "maxImageWidth",
+              "optimiseImages",
+              "svgImages",
+              "fileTypes",
+            ])}
+          >
             <Field
               label="Largest File (MB)"
               hint={
@@ -672,100 +697,108 @@ export function DocsSettingsPage() {
                 onChange={(e) => num("maxImageWidth", e.target.value)}
               />
             </Field>
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.optimiseImages}
-              onChange={(e) =>
-                setForm({ ...form, optimiseImages: e.target.checked })
-              }
-            />
-            Optimise Large Images
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.svgImages}
-              onChange={(e) =>
-                setForm({ ...form, svgImages: e.target.checked })
-              }
-            />
-            Allow SVG Pictures (Cleaned of Scripts and Outside Links)
-          </label>
-          <fieldset className="docs-file-types">
-            <legend>File Types Pages May Hold</legend>
-            <p className="help-text">
-              Files are checked against their type and always download, never
-              open in the browser.
-            </p>
-            <div className="docs-check-grid">
-              {fileTypeChoices.map((t) => (
-                <label key={t} className="check">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.optimiseImages}
+                onChange={(e) =>
+                  setForm({ ...form, optimiseImages: e.target.checked })
+                }
+              />
+              Optimise Large Images
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.svgImages}
+                onChange={(e) =>
+                  setForm({ ...form, svgImages: e.target.checked })
+                }
+              />
+              Allow SVG Pictures (Cleaned of Scripts and Outside Links)
+            </label>
+            <fieldset className="docs-file-types">
+              <legend>File Types Pages May Hold</legend>
+              <p className="help-text">
+                Files are checked against their type and always download, never
+                open in the browser.
+              </p>
+              <div className="docs-check-grid">
+                {fileTypeChoices.map((t) => (
+                  <label key={t} className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.fileTypes.includes(t)}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          fileTypes: e.target.checked
+                            ? [...form.fileTypes, t]
+                            : form.fileTypes.filter((x) => x !== t),
+                        })
+                      }
+                    />
+                    .{t}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </SettingsSection>
+          <SettingsSection
+            title="Malware Scanner"
+            scope="workspace"
+            changed={differs(form, s, [
+              "scannerAddress",
+              "scannerMaxMb",
+              "scannerRequired",
+              "unscannedDownload",
+            ])}
+          >
+            {form.canSetScanner ? (
+              <>
+                <Field
+                  label="Scanner Address"
+                  hint="A ClamAV daemon as host:port, for example clamav:3310, for the whole installation. Empty turns scanning off."
+                >
                   <input
-                    type="checkbox"
-                    checked={form.fileTypes.includes(t)}
+                    value={form.scannerAddress}
+                    maxLength={255}
+                    spellCheck={false}
                     onChange={(e) =>
-                      setForm({
-                        ...form,
-                        fileTypes: e.target.checked
-                          ? [...form.fileTypes, t]
-                          : form.fileTypes.filter((x) => x !== t),
-                      })
+                      setForm({ ...form, scannerAddress: e.target.value })
                     }
                   />
-                  .{t}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <h3 className="docs-subhead">Malware Scanner</h3>
-          {form.canSetScanner ? (
-            <div className="docs-form">
-              <Field
-                label="Scanner Address"
-                hint="A ClamAV daemon as host:port, for example clamav:3310, for the whole installation. Empty turns scanning off."
-              >
-                <input
-                  value={form.scannerAddress}
-                  maxLength={255}
-                  spellCheck={false}
-                  onChange={(e) =>
-                    setForm({ ...form, scannerAddress: e.target.value })
-                  }
-                />
-              </Field>
-              <Field
-                label="Largest File the Scanner Checks (MB)"
-                hint="1 to 1024. Match the scanner's own stream limit; larger files are not scanned."
-              >
-                <input
-                  type="number"
-                  min={1}
-                  max={1024}
-                  value={form.scannerMaxMb}
-                  onChange={(e) => num("scannerMaxMb", e.target.value)}
-                />
-              </Field>
-            </div>
-          ) : (
-            <p className="help-text">
-              {s.scannerInstalled
-                ? `This installation's malware scanner checks files up to ${s.scannerMaxMb} MB. Administrators of the whole installation set it up.`
-                : "This installation has no malware scanner. Administrators of the whole installation set one up."}
-            </p>
-          )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.scannerRequired}
-              onChange={(e) =>
-                setForm({ ...form, scannerRequired: e.target.checked })
-              }
-            />
-            Refuse Uploads the Scanner Has Not Checked
-          </label>
-          <div className="docs-form docs-form-wide">
+                </Field>
+                <Field
+                  label="Largest File the Scanner Checks (MB)"
+                  hint="1 to 1024. Match the scanner's own stream limit; larger files are not scanned."
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={1024}
+                    value={form.scannerMaxMb}
+                    onChange={(e) => num("scannerMaxMb", e.target.value)}
+                  />
+                </Field>
+              </>
+            ) : (
+              <p className="help-text">
+                {s.scannerInstalled
+                  ? `This installation's malware scanner checks files up to ${s.scannerMaxMb} MB. Administrators of the whole installation set it up.`
+                  : "This installation has no malware scanner. Administrators of the whole installation set one up."}
+              </p>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.scannerRequired}
+                onChange={(e) =>
+                  setForm({ ...form, scannerRequired: e.target.checked })
+                }
+              />
+              Refuse Uploads the Scanner Has Not Checked
+            </label>
             <Field
               label="Who May Download Files Not Scanned"
               hint="Files kept while the scanner was down or too large for it."
@@ -786,14 +819,14 @@ export function DocsSettingsPage() {
                 <option value="readers">Everyone Who May Read the Page</option>
               </select>
             </Field>
-          </div>
+          </SettingsSection>
           <BackgroundWork settings={s} onError={setError} />
           <div className="form-actions">
             <Button className="primary" busy={busy} onClick={() => void save()}>
               Save Settings
             </Button>
           </div>
-        </Panel>
+        </div>
       )}
     </div>
   );

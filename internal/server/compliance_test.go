@@ -254,11 +254,20 @@ func TestCompliance(t *testing.T) {
 			Effective *float64
 			Assets    int
 		}
+		Basis struct {
+			Eligible, Assessed, Checks int
+			Benchmarks                 []string
+			NewestScan                 *time.Time
+		}
 		Open map[string]int
 	}
 	json.Unmarshal(call("GET", "/api/compliance/overview", nil, 200), &overview)
 	if overview.Score.Effective == nil || overview.Score.Assets != 1 || overview.Open["critical"] == 0 {
 		t.Fatalf("overview %+v", overview)
+	}
+	// The score says what it rests on.
+	if b := overview.Basis; b.Eligible < 1 || b.Assessed != 1 || b.Checks == 0 || len(b.Benchmarks) == 0 || b.NewestScan == nil {
+		t.Fatalf("basis %+v", b)
 	}
 
 	// A low waiver applies at once; a high one waits for someone else.

@@ -11,6 +11,7 @@ import {
   type Settings,
   type SettingsView,
 } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 export default function RecoverySettings({
   onClose,
@@ -59,6 +60,7 @@ export default function RecoverySettings({
             void save();
           }}
         >
+          <SettingScope scope="workspace" value={s} />
           <fieldset className="recovery-fieldset">
             <legend>Services in Scope</legend>
             {view.kinds.map((k) => (

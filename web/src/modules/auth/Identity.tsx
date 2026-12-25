@@ -286,30 +286,32 @@ export default function Identity() {
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: "users", label: "Users" },
+          { id: "users", label: "Users", group: "People" },
+          { id: "access", label: "Groups & Permissions", group: "People" },
+          { id: "services", label: "Service Accounts", group: "People" },
+          { id: "invitations", label: "Invitations", group: "People" },
           {
             id: "providers",
+            group: "Sign-In",
             label: "Providers",
             badge: providers.some((p) => (p.warnings?.length ?? 0) > 0)
               ? providers.reduce((n, p) => n + (p.warnings?.length ?? 0), 0)
               : undefined,
           },
-          { id: "access", label: "Groups & Permissions" },
-          { id: "services", label: "Service Accounts" },
-          { id: "scim", label: "Provisioning" },
-          { id: "mappings", label: "Role Mappings" },
-          { id: "invitations", label: "Invitations" },
-          { id: "reviews", label: "Access Reviews" },
-          { id: "lifecycle", label: "Lifecycle" },
-          { id: "elevation", label: "Elevation" },
-          { id: "sessions", label: "Sessions" },
-          { id: "policy", label: "Security Policy" },
-          { id: "sections", label: "Sections" },
+          { id: "scim", label: "Provisioning", group: "Sign-In" },
+          { id: "mappings", label: "Role Mappings", group: "Sign-In" },
+          { id: "sessions", label: "Sessions", group: "Sign-In" },
+          { id: "policy", label: "Security Policy", group: "Sign-In" },
+          { id: "inspector", label: "Who Can Access", group: "Access" },
+          { id: "reviews", label: "Access Reviews", group: "Access" },
+          { id: "lifecycle", label: "Lifecycle", group: "Access" },
+          { id: "elevation", label: "Elevation", group: "Access" },
+          { id: "sections", label: "Sections", group: "Access" },
           ...pluginTabs.map((c) => ({
             id: "plugin:" + c.plugin,
             label: titleCase(c.label),
+            group: "Plugins",
           })),
-          { id: "inspector", label: "Who Can Access" },
         ]}
       >
         {tab === "users" && (
@@ -399,7 +401,14 @@ export default function Identity() {
             <IdentityTab key={c.plugin} contribution={c} />
           ))}
         {tab === "inspector" && (
-          <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
+          <AccessInspector
+            workspaces={workspaces}
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+            onOpenUser={setOpen}
+          />
         )}
       </Tabs>
     </>

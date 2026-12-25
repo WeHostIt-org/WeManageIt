@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/platform"
 )
 
@@ -34,6 +35,8 @@ type NamedConnection struct {
 	TestedAt   *time.Time        `json:"testedAt"`
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
+	// TestExplained is a common test error in plain words.
+	TestExplained *errsummary.Explanation `json:"testExplained,omitempty"`
 	// LastReadAt is when a read last succeeded with these settings, and
 	// Reads what each read handler last did (reads.go); a test counts as
 	// neither.
@@ -78,6 +81,7 @@ func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnecti
 			}
 			_ = json.Unmarshal([]byte(plain), &values)
 		}
+		c.TestExplained = errsummary.Explain(c.TestError)
 		c.Reads = []HandlerRead{}
 		c.Values, c.Saved, c.Configured = shownValues(p, values)
 		all[c.ID] = values

@@ -21,6 +21,7 @@ import {
   type Task,
 } from "./model";
 import "./proxmox.css";
+import SettingsSection, { differs } from "../../components/SettingsSection";
 
 // TasksPanel lists the cluster's Proxmox tasks, with each task's log.
 export function TasksPanel({
@@ -836,6 +837,7 @@ function ApproverOffRequest({
 // cluster.
 export function GuestSettingsPanel() {
   const [s, setS] = useState<GuestSettings | null>(null),
+    [base, setBase] = useState<GuestSettings | null>(null),
     [names, setNames] = useState(""),
     [saved, setSaved] = useState(false),
     [error, setError] = useState("");
@@ -843,6 +845,7 @@ export function GuestSettingsPanel() {
     try {
       const v = await api<GuestSettings>("/proxmox-guests/settings");
       setS(v);
+      setBase(v);
       setNames(v.keepNames.join(", "));
       setError("");
     } catch (e) {
@@ -890,7 +893,17 @@ export function GuestSettingsPanel() {
             .filter(Boolean),
         },
       );
-      setS({ ...s!, version: r.version });
+      const next = {
+        ...s!,
+        version: r.version,
+        keepNames: names
+          .split(",")
+          .map((n) => n.trim())
+          .filter(Boolean),
+      };
+      setS(next);
+      setBase(next);
+      setNames(next.keepNames.join(", "));
       setSaved(true);
       if (r.approverOffPending) await load();
       setError("");
@@ -899,9 +912,18 @@ export function GuestSettingsPanel() {
     }
   }
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} className="settings-sections">
       <ErrorBox error={error} />
-      <Panel title="Deletion and Consoles">
+      <SettingsSection
+        title="Deletion and Consoles"
+        scope="instance"
+        detail="for every cluster"
+        changed={differs(s, base, [
+          "deleteApprover",
+          "proxmoxConsole",
+          "consoleFallback",
+        ])}
+      >
         {check(
           "deleteApprover",
           "A second administrator approves deleting a Guest and planned reboots",
@@ -918,8 +940,22 @@ export function GuestSettingsPanel() {
           "consoleFallback",
           "Open consoles through the host agent when Proxmox refuses",
         )}
-      </Panel>
-      <Panel title="Snapshot Retention">
+      </SettingsSection>
+      <SettingsSection
+        title="Snapshot Retention"
+        scope="instance"
+        detail="for every cluster"
+        changed={
+          (!!base && names !== base.keepNames.join(", ")) ||
+          differs(s, base, [
+            "keepUpdateDays",
+            "keepManualDays",
+            "keepOtherDays",
+            "cleanup",
+            "cleanupHour",
+          ])
+        }
+      >
         <p className="help-text">
           Days to keep each kind of snapshot; 0 keeps them. Protected snapshots,
           the names below and snapshots kept after a rollback are never removed
@@ -936,8 +972,19 @@ export function GuestSettingsPanel() {
         </Field>
         {check("cleanup", "Clean up on a schedule")}
         {s.cleanup && num("cleanupHour", "Hour of the Day (0 to 23)")}
-      </Panel>
-      <Panel title="Alerts">
+      </SettingsSection>
+      <SettingsSection
+        title="Alerts"
+        scope="instance"
+        detail="for every cluster"
+        changed={differs(s, base, [
+          "oldAlert",
+          "oldDays",
+          "chainAlert",
+          "snapshotShare",
+          "orphanAlert",
+        ])}
+      >
         {check("oldAlert", "Alert on snapshots older than a limit")}
         {s.oldAlert && num("oldDays", "Limit (Days)")}
         {num("chainAlert", "Alert on Chains Longer Than", "0 turns it off.")}
@@ -947,17 +994,24 @@ export function GuestSettingsPanel() {
           "Measured on ZFS and LVM-thin storage by the node Server's agent, about hourly. 0 turns it off.",
         )}
         {check("orphanAlert", "Alert when the orphan scan finds records")}
-      </Panel>
-      <Panel title="Expose">
+      </SettingsSection>
+      <SettingsSection
+        title="Expose"
+        scope="instance"
+        detail="for every cluster"
+        changed={differs(s, base, ["exposeHours"])}
+      >
         {num(
           "exposeHours",
           "Expose Requests Expire After (Hours)",
           "How long an Expose request from the create wizard waits for its Guest, 1 to 720.",
         )}
-      </Panel>
+      </SettingsSection>
       <div className="form-actions">
         {saved && <span role="status">Saved.</span>}
-        <button type="submit">Save Settings</button>
+        <button type="submit" className="primary">
+          Save Settings
+        </button>
       </div>
     </form>
   );

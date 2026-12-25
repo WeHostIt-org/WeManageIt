@@ -52,6 +52,8 @@ Under **Levels and Weights** you can rename them, change what they need, and kee
 
 ## The overview
 
+**What This Score Counts** says which services and checks the average counts, what is left out and when it was evaluated, with links to the services. A service's scorecard has the same for its own score.
+
 - **Average Score by Team and Tier**: open a number to see its services.
 - **Top Gaps**: the checks that most services do not meet.
 - **Slipped This Week**: services with a lower score or level than a week ago, with the checks they lost.

@@ -31,6 +31,10 @@
           "label": "Help and accessibility"
         },
         {
+          "file": "COMMON-ERRORS.md",
+          "label": "Common errors"
+        },
+        {
           "file": "DATE-TIME.md",
           "label": "Date and time",
           "pages": ["Settings"]

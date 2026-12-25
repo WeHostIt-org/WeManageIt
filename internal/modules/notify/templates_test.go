@@ -170,7 +170,7 @@ func TestTemplates(t *testing.T) {
 	h.api("GET", "/api/notify/events", nil, 200, &page)
 	var d EventDetail
 	h.api("GET", "/api/notify/events/"+strconv.FormatInt(page.Events[0].ID, 10), nil, 200, &d)
-	if got := decisions(d.Runs[0]); got != "matched,sent,sent,template-failed,sent,sent" {
+	if got := decisions(d.Runs[0]); got != "matched,templated,sent,templated,sent,template-failed,sent,templated,sent" || d.Runs[0].Trace[1].Detail != "Used the alert.* slack template for slack" {
 		t.Fatalf("trace %s: %+v", got, d.Runs[0].Trace)
 	}
 

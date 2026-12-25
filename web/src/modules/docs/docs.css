@@ -613,7 +613,10 @@
 .docs-form {
   display: grid;
   /* Wide enough that a label stays on one line, its "?" beside it. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(19rem, (100% - 2 * var(--gap)) / 3)), 1fr)
+  );
   gap: var(--space-4) var(--gap);
 }
 /* A field whose choices are short sentences gets room to show them. */

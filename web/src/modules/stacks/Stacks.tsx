@@ -121,6 +121,8 @@ import {
 import { HelpTip } from "../../components/HelpTip";
 import { usePane } from "../../lib/panes";
 import { workPane } from "../../lib/workpane";
+import SetupChecklist from "../../components/SetupChecklist";
+import { gitStackSteps } from "../../lib/setupsteps";
 import Splitter from "../../components/Splitter";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
@@ -833,6 +835,23 @@ export default function Stacks({
                 repository has. Image Update Available means a registry has a
                 newer image for a tag it uses. A Stack can have both.
               </HelpTip>
+              {!editing && read.phase === "loaded" && (
+                <SetupChecklist
+                  id="stacks.git"
+                  title="Deploy a Stack From Git"
+                  hideWhenDone
+                  steps={gitStackSteps(
+                    {
+                      environments: environments.filter(isEngine).length,
+                      repositories: repositories.length,
+                      stacks: stacks.filter(
+                        (s) => s.configuration.git?.repositoryId,
+                      ).length,
+                    },
+                    () => newStack.current?.click(),
+                  )}
+                />
+              )}
               <ListState
                 read={read}
                 loading={

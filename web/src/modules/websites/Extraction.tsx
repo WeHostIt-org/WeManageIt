@@ -7,6 +7,7 @@ import { languageOf } from "./Code";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 const DiffView = lazy(() => import("../actions/DiffView"));
 
@@ -264,12 +265,17 @@ function ProposedDiff({ site, file }: { site: Site; file: ProposedFile }) {
 // key, which is write-only.
 export function AISettingsPanel() {
   const [ai, setAI] = useState<AISettings | null>(null),
+    [stored, setStored] = useState<AISettings | null>(null),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false),
     [busy, setBusy] = useState(false);
+  const show = (x: AISettings) => {
+    setAI(x);
+    setStored(x);
+  };
   useEffect(() => {
     api<AISettings>("/websites/settings")
-      .then(setAI)
+      .then(show)
       .catch((e) => setError(message(e)));
   }, []);
   async function save(e: FormEvent) {
@@ -277,7 +283,7 @@ export function AISettingsPanel() {
     if (!ai) return;
     setBusy(true);
     try {
-      setAI(await api<AISettings>("/websites/settings", "PUT", ai));
+      show(await api<AISettings>("/websites/settings", "PUT", ai));
       setError("");
       setSaved(true);
     } catch (err) {
@@ -298,6 +304,8 @@ export function AISettingsPanel() {
           <h2 id="ai-settings">Content Extraction</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
+        <SettingScope scope="instance" changed={differs(ai, stored)} />
+
         <HelpTip doc="websites" className="muted small">
           Administrators can ask Claude to propose content files for a site.
         </HelpTip>

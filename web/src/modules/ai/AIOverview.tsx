@@ -8,6 +8,8 @@ import { ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import { MetricStrip, Panel, Status } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 import type { Page } from "../../lib/workspaces";
+import SetupChecklist from "../../components/SetupChecklist";
+import { aiSteps } from "../../lib/setupsteps";
 import { compact, providerState, usd, type Overview } from "./model";
 import { FlowsNotice } from "./shared";
 import "./ai.css";
@@ -43,6 +45,14 @@ export default function AIOverview({ onOpen }: { onOpen: (p: Page) => void }) {
               You do not hold the Use AI right, so AI features are off for you.
               An administrator can grant it in Identity & Access.
             </p>
+          )}
+          {(o.admin || o.manager) && (
+            <SetupChecklist
+              id="ai"
+              title="AI Setup"
+              hideWhenDone
+              steps={aiSteps(o, onOpen)}
+            />
           )}
           <MetricStrip
             label="This month"

@@ -38,6 +38,8 @@ A score is the weighted share of passing checks: critical 10, high 5, medium 3, 
 - **Effective** counts waived findings as neither passing nor failing.
 - **Raw** counts them as failures.
 
+**What This Score Counts**, under the figures of the overview, names the benchmarks the score comes from, how many of the servers, clusters and endpoints that scans can reach were assessed, how many checks ran, what is left out (waived findings, checks that do not apply and checks that could not run) and when the results were read. **Show Open Findings**, **Show Waived Findings**, a severity, a framework and an asset all open the findings behind them; the address of a filtered list can be shared.
+
 Scores for a server, project or framework are the mean of their assets' scores. History is kept daily. People with server-scoped access see scores recomputed on what they may see.
 
 Projects come from the service map's project label or, until it is installed, from a `project:<name>` tag.

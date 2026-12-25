@@ -31,11 +31,14 @@ import {
   levels,
   runState,
   stepLabel,
+  traceParts,
   when,
   type ChannelDelivery,
   type EventCount,
   type Run,
   type RouteTrace,
+  type TraceEntry,
+  type TraceSend,
 } from "./routesModel";
 import "./notify.css";
 import { poll } from "../../lib/poll";
@@ -670,6 +673,10 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
         <div className="notify-cols notify-side">
           {active === "trace" && (
             <Panel title="Trace" flush>
+              <p className="notify-trace-from">
+                <strong>Event #{id}</strong> <code>{event.type}</code> from{" "}
+                {event.source}, {clock(event.receivedAt)}
+              </p>
               <ul className="notify-trace">
                 {event.runs.map((run) => (
                   <RunRow
@@ -851,7 +858,7 @@ function RunRow({
   cancel?: () => void;
   busy: boolean;
 }) {
-  const steps = run.trace.filter((t) => t.kind !== "match");
+  const parts = traceParts(run, deliveries);
   const incident = incidentNumber(run.trace);
   return (
     <li>
@@ -895,47 +902,86 @@ function RunRow({
           </button>
         )}
       </div>
-      {steps.length > 0 && (
+      {parts.length > 0 && (
         <ol className="notify-steps-trace">
-          {steps.map((t, i) => (
+          {parts.map((p, i) => (
             <li key={i}>
-              <Status tone={decisionTone(t.decision)}>
-                <span>
-                  {t.kind === "run" ? "Run" : stepLabel(t.kind)}: {t.detail}
-                  {flowExecution(t) && (
-                    <>
-                      {" "}
-                      <a
-                        className="notify-small"
-                        href={`#Executions?job=${flowExecution(t)}`}
-                      >
-                        Open Execution
-                      </a>
-                    </>
-                  )}
-                </span>
-              </Status>
+              {p.kind === "step" ? (
+                <StepLine t={p.entry} />
+              ) : (
+                <SendLine send={p.send} />
+              )}
             </li>
           ))}
         </ol>
       )}
-      {deliveries.length > 0 && (
-        <p className="notify-delivered">
-          {deliveries.map((d) => {
-            const st = deliveryState(d, clock);
-            return (
-              <span key={d.id}>
-                {d.channel || "Deleted Channel"}{" "}
-                <Status tone={st.tone}>
-                  {d.state === "failed"
-                    ? `${st.text} (${attempts(d)})`
-                    : st.text}
-                </Status>
-              </span>
-            );
-          })}
-        </p>
-      )}
     </li>
+  );
+}
+
+function StepLine({ t }: { t: TraceEntry }) {
+  return (
+    <Status tone={decisionTone(t.decision)}>
+      <span>
+        {t.kind === "run" ? "Run" : stepLabel(t.kind)}: {t.detail}
+        {flowExecution(t) && (
+          <>
+            {" "}
+            <a
+              className="notify-small"
+              href={`#Executions?job=${flowExecution(t)}`}
+            >
+              Open Execution
+            </a>
+          </>
+        )}
+      </span>
+    </Status>
+  );
+}
+
+// SendLine is a Send step: what wrote the text, then each recipient with
+// where its delivery stands, and those that got none, with why.
+function SendLine({ send }: { send: TraceSend }) {
+  return (
+    <div className="notify-send">
+      <strong>{stepLabel("send")}</strong>
+      <div className="muted">
+        Text:{" "}
+        {send.templates.length ? send.templates.join(". ") : "Standard text"}
+      </div>
+      <ul>
+        {send.deliveries.map((d) => {
+          const st = deliveryState(d, clock);
+          return (
+            <li key={d.id}>
+              <span>
+                {d.channel || "Deleted Channel"}{" "}
+                {d.kind && (
+                  <span className="kind-tag">{kindLabel(d.kind)}</span>
+                )}
+              </span>
+              <span className="notify-send-result">
+                <Status tone={st.tone}>
+                  {d.state === "sent" && d.sentAt
+                    ? `${st.text} ${clock(d.sentAt)}`
+                    : d.state === "failed"
+                      ? `${st.text} (${attempts(d)})`
+                      : st.text}
+                </Status>
+                {d.lastError && d.state !== "sent" && (
+                  <span className="muted notify-small">{d.lastError}</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+        {send.others.map((t, i) => (
+          <li key={"o" + i}>
+            <Status tone={decisionTone(t.decision)}>{t.detail}</Status>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

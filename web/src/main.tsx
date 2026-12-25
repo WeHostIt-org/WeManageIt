@@ -29,6 +29,7 @@ import "./shell.css";
 import "./modules/onboarding/onboarding.css";
 import { applyAppearance } from "./lib/theme";
 import { installLoadingSignals } from "./lib/loading";
+import { installAnnouncer } from "./lib/announcer";
 import { installErrorReporting } from "./lib/report";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { RouteLoading } from "./components/TopProgress";
@@ -61,6 +62,8 @@ followFriendlyPath();
 installErrorReporting();
 // The top bar and busy buttons follow clicks, submits and navigation.
 installLoadingSignals();
+// Screen readers hear of loading, its end and what was done.
+installAnnouncer();
 // List tables restack as cards on a phone.
 startTableCards();
 // WeManageIt Desktop's sign-in request survives the sign-in page.

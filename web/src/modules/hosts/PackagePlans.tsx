@@ -9,6 +9,7 @@ import {
   type Window,
 } from "../../components/MaintenanceWindows";
 import { formatDateTime } from "../../lib/datetime";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Pending = {
   name: string;
@@ -373,6 +374,8 @@ function WindowSettings({
             ? "next " + formatDateTime(settings.nextWindow)
             : "none"}
       </summary>
+      <SettingScope scope="instance" value={s} saved={settings} />
+
       <WindowsEditor
         windows={s.windows}
         onChange={(windows) => set({ ...s, windows })}

@@ -93,6 +93,8 @@ export interface PreviewTool {
   domain: string;
   tier: Tier;
   node: string;
+  /** The AI capability the tool needs. */
+  capability?: string;
   allowed: boolean;
   reason?: string;
 }

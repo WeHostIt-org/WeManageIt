@@ -6524,6 +6524,81 @@
         },
         "type": "object"
       },
+      "AccessTrace": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "needs": {
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userId": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "ways": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Account": {
         "additionalProperties": false,
         "properties": {
@@ -17042,6 +17117,34 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "explained": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "fix": {
+                              "type": "string"
+                            },
+                            "section": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "lastRun": {
                       "anyOf": [
                         {
@@ -17062,7 +17165,30 @@
                     "reason": {
                       "type": "string"
                     },
+                    "recoverable": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "repository": {
+                              "type": "string"
+                            },
+                            "time": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "server": {
+                      "type": "string"
+                    },
+                    "status": {
                       "type": "string"
                     }
                   },
@@ -17095,6 +17221,31 @@
                     },
                     "error": {
                       "type": "string"
+                    },
+                    "explained": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "fix": {
+                              "type": "string"
+                            },
+                            "section": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "finishedAt": {
                       "anyOf": [
@@ -18171,6 +18322,31 @@
                   "error": {
                     "type": "string"
                   },
+                  "explained": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "fix": {
+                            "type": "string"
+                          },
+                          "section": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "finishedAt": {
                     "anyOf": [
                       {
@@ -18816,6 +18992,31 @@
                   "error": {
                     "type": "string"
                   },
+                  "explained": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "fix": {
+                            "type": "string"
+                          },
+                          "section": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "finishedAt": {
                     "anyOf": [
                       {
@@ -19176,6 +19377,31 @@
                     },
                     "error": {
                       "type": "string"
+                    },
+                    "explained": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "fix": {
+                              "type": "string"
+                            },
+                            "section": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "finishedAt": {
                       "anyOf": [
@@ -22069,6 +22295,31 @@
                   },
                   "totalSeconds": {
                     "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explained": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -34014,6 +34265,59 @@
       "ComplianceOverview": {
         "additionalProperties": false,
         "properties": {
+          "basis": {
+            "additionalProperties": false,
+            "properties": {
+              "assessed": {
+                "type": "integer"
+              },
+              "benchmarks": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "checks": {
+                "type": "integer"
+              },
+              "eligible": {
+                "type": "integer"
+              },
+              "newestScan": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "oldestScan": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "blockedLast7Days": {
             "type": "integer"
           },
@@ -98473,6 +98777,9 @@
                     "ackWithin5Minutes": {
                       "type": "number"
                     },
+                    "acknowledged": {
+                      "type": "integer"
+                    },
                     "count": {
                       "type": "integer"
                     },
@@ -98499,6 +98806,9 @@
                     },
                     "p90Ttr": {
                       "type": "number"
+                    },
+                    "resolved": {
+                      "type": "integer"
                     }
                   },
                   "type": "object"
@@ -98563,6 +98873,9 @@
               "ackWithin5Minutes": {
                 "type": "number"
               },
+              "acknowledged": {
+                "type": "integer"
+              },
               "count": {
                 "type": "integer"
               },
@@ -98589,6 +98902,9 @@
               },
               "p90Ttr": {
                 "type": "number"
+              },
+              "resolved": {
+                "type": "integer"
               }
             },
             "type": "object"
@@ -130226,11 +130542,102 @@
       "NotifyRecipient": {
         "additionalProperties": false,
         "properties": {
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "off": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exceptions": {
+            "type": "integer"
+          },
+          "inbox": {
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
+          "minLevel": {
+            "type": "string"
+          },
+          "mutedUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "quietHours": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "end": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quietUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subscriberId": {
             "type": "string"
@@ -151639,6 +152046,31 @@
           },
           "testError": {
             "type": "string"
+          },
+          "testExplained": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "testOk": {
             "anyOf": [
@@ -188642,6 +189074,31 @@
           "at": {
             "format": "date-time",
             "type": "string"
+          },
+          "explained": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "integer"
@@ -435350,6 +435807,135 @@
         "x-access": "session-admin"
       }
     },
+    "/api/iam/users/{id}/trace": {
+      "get": {
+        "description": "method and path (each {part} filled in) name the operation; server optionally names the Server a new item would go on. Answers with the same checks a real request takes, without running anything: allowed, the rule that decided (status, role, right, permission, workspace, list, separation, resource-mode, refused or none), its reason and sources, and what would allow a denied operation. The operation's own page can refuse more, such as a step-up or an Approval.",
+        "operationId": "get_api_iam_users_id_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTrace"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Trace a person's access to an operation",
+        "tags": [
+          "iam"
+        ],
+        "x-access": "session-admin"
+      }
+    },
     "/api/image-updates": {
       "get": {
         "description": "Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies, the last 50 events and data decisions (pending, then the 20 latest made) left by rollbacks after the new version could write data. state is current, available, local or error; outdated lists containers still running the old digest.",
@@ -479860,7 +480446,7 @@
     },
     "/api/notify/audiences/{id}/resolve": {
       "get": {
-        "description": "The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.",
+        "description": "The subscribers it reaches now: active people and external subscribers not in Trash. Each has their verified contact methods (and why one is off), lowest level, quiet hours and mute, by their preferences for every type. Also the Notifications reading right.",
         "operationId": "get_api_notify_audiences_id_resolve",
         "parameters": [
           {

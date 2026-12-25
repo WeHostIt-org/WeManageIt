@@ -45,6 +45,7 @@ import AssetPage from "./Asset";
 import { TabStrip, tabKeys } from "../../components/workspace";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Sort = {
   field: "name" | "kind" | "criticality" | "health" | "location";
@@ -102,7 +103,7 @@ function InventoryHome({ admin }: { admin: boolean }) {
         helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Inventory"
-        description="Everything WeManageIt knows, how it relates, who owns it and how critical it is."
+        description="The inventory is one list of everything WeManageIt knows, from Servers to domains: how it relates, who owns it and how critical it is."
         action={
           <a className="button" href={mapHash()}>
             <MapIcon size={16} />
@@ -1311,6 +1312,7 @@ function SettingsTab() {
         </p>
       )}
       <form onSubmit={save} className="panel details-form inv-settings">
+        <SettingScope scope="instance" value={settings} />
         <h2>Collection</h2>
         <Field label="Collect every (seconds)" hint="60 to 3600.">
           <input

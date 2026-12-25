@@ -1,0 +1,33 @@
+/* Environments: the cards or table choice, and the table. */
+.environment-view {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+.environment-view > button[aria-pressed="true"] {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.environment-table .sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.environment-table .tags {
+  margin: 0;
+}
+.environment-table td > small {
+  display: block;
+}
+.environment-table .button-row {
+  flex-wrap: nowrap;
+}

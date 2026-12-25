@@ -23,6 +23,7 @@ import {
   type Settings,
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const weekDays = [
   "Sunday",
@@ -394,6 +395,7 @@ export function AdvisoryData({
       {admin && (
         <section className="panel">
           <h3>Settings</h3>
+          <SettingScope scope="instance" value={settings} />
           <form
             onSubmit={(e) => {
               e.preventDefault();

@@ -166,7 +166,9 @@ export function UsedBy({ id }: { id: string }) {
           : ""}
       </summary>
       {error ? (
-        <p className="error-text">{error}</p>
+        <p className="error-text" role="alert">
+          {error}
+        </p>
       ) : !usages ? (
         <LoadingPlaceholder label="Loading…" />
       ) : inUse(usages) ? (
@@ -189,7 +191,12 @@ export function DeleteUsages({
   usages: Usages | null;
   error: string;
 }) {
-  if (error) return <p className="error-text">{error}</p>;
+  if (error)
+    return (
+      <p className="error-text" role="alert">
+        {error}
+      </p>
+    );
   if (!usages) return <p>Checking what uses this {what}…</p>;
   if (!inUse(usages))
     return (

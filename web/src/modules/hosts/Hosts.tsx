@@ -181,7 +181,7 @@ export default function Hosts({
         helpDoc="hosts"
         eyebrow="YOUR MACHINES"
         title="Hosts"
-        description="What each engine runs on, and the hardware underneath it."
+        description="A host is the machine under an engine: its system, hardware, disks and network, rather than the containers on it."
       />
       {known.phase !== "loaded" ? (
         <ListState

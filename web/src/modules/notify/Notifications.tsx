@@ -12,6 +12,10 @@ import {
 } from "../../components/workspace";
 import "./notify.css";
 import { poll } from "../../lib/poll";
+import SetupChecklist, { NothingFound } from "../../components/SetupChecklist";
+import { notifySteps } from "../../lib/setupsteps";
+import type { Route } from "./routesModel";
+import EventTypes from "./EventTypes";
 
 // The Notifications workspace (docs/NOTIFICATIONS.md): events from every
 // source, routed to channels and subscribers. This file holds its Overview
@@ -74,6 +78,9 @@ export function NotificationsOverview({ user }: { user: User }) {
   const admin = user.role === "admin";
   const [overview, setOverview] = useState<Overview | null>(null),
     [deliveries, setDeliveries] = useState<DeliveryCounts | null>(null),
+    [setup, setSetup] = useState<Parameters<typeof notifySteps>[0] | null>(
+      null,
+    ),
     [error, setError] = useState("");
   useEffect(() => {
     let live = true;
@@ -98,6 +105,35 @@ export function NotificationsOverview({ user }: { user: User }) {
       stopTimer();
     };
   }, [admin]);
+  // The setup changes on other pages, so it is read when this one opens.
+  useEffect(() => {
+    if (!admin) return;
+    let live = true;
+    void Promise.all([
+      api<{ enabled: boolean }[]>("/alerters").catch(() => null),
+      api<Route[]>("/notify/routes").catch(() => null),
+    ]).then(([channels, routes]) => {
+      if (!live) return;
+      const on = routes?.filter((r) => r.enabled) ?? null;
+      setSetup({
+        channels: channels && channels.filter((c) => c.enabled).length,
+        routes: on && on.length,
+        sending:
+          on &&
+          on.filter((r) =>
+            r.steps.some(
+              (s) =>
+                s.kind === "send" &&
+                (s.channels ?? []).length + (s.audiences ?? []).length > 0,
+            ),
+          ).length,
+        sent: on && on.some((r) => r.sent7d > 0),
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [admin]);
   const failing = deliveries ? failingChannels(deliveries.deliveries) : null;
   const unknown = "Unknown";
   return (
@@ -111,6 +147,14 @@ export function NotificationsOverview({ user }: { user: User }) {
         }
       />
       <ErrorBox error={error} />
+      {setup && (
+        <SetupChecklist
+          id="notifications"
+          title="Notifications Setup"
+          hideWhenDone
+          steps={notifySteps(setup)}
+        />
+      )}
       <MetricStrip
         label="Notifications at a glance"
         items={[
@@ -190,7 +234,15 @@ export function NotificationsOverview({ user }: { user: User }) {
           {!overview ? (
             <LoadingPlaceholder label="Loading…" inset />
           ) : overview.recent.length === 0 ? (
-            <p className="notify-pad">No events yet.</p>
+            <div className="notify-pad">
+              <NothingFound
+                title="No Events Yet"
+                go={"#" + encodeURIComponent("Event types")}
+                goLabel="See What Can Happen"
+              >
+                Sources report on their own. Nothing has happened yet.
+              </NothingFound>
+            </div>
           ) : (
             <TableWrap>
               <table className="notify-table" aria-label="Recent events">
@@ -223,15 +275,13 @@ export function NotificationsOverview({ user }: { user: User }) {
   );
 }
 
-// Pages of the workspace that later releases fill in, with what each holds.
+// Pages the app draws by name from here.
 const upcoming = {
-  "Event types":
-    "The kinds of event each source sends, with their fields and default severity.",
+  "Event types": EventTypes,
 } as const;
 export type UpcomingPage = keyof typeof upcoming;
 export const upcomingPages = Object.keys(upcoming) as UpcomingPage[];
 
-// Upcoming says what a page of the workspace will hold, until it does.
 export function Upcoming({
   page,
   title,
@@ -239,12 +289,6 @@ export function Upcoming({
   page: UpcomingPage;
   title: string;
 }) {
-  return (
-    <div className="workspace-page notify-page">
-      <ResourceHeader title={title} meta={upcoming[page]} />
-      <Empty title="Coming Soon">
-        This part of Notifications is still being built.
-      </Empty>
-    </div>
-  );
+  const Page = upcoming[page];
+  return <Page title={title} />;
 }
