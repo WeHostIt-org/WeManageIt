@@ -259,7 +259,7 @@ Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or X
 
 ## Reports
 
-A project's **Reports** tab charts a board's work. Each counts only issues you may browse.
+A project's **Reports** tab charts a board's work. Each counts only issues you may browse, and **What This Report Counts** under it names the board, the unit, the period and what is left out.
 
 | Report | What it shows |
 |---|---|
@@ -358,6 +358,8 @@ Tick issues to change them together with Bulk Change. On a wide screen, Split Vi
 | Activity Stream | The latest changes to the issues a query finds |
 | Due Dates | Open issues overdue, due today, this week, later or without a date |
 | Asset Health | The assets open issues name, with their health, as you may read them |
+
+A line under each gadget says where its issues come from, how many it counted and for what time; **Show Issues** opens them in Filters when a saved filter or a query names them. In the editor, **Move Up** and **Move Down** set the order.
 
 A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
@@ -566,7 +568,7 @@ Who sees the dates of an absence is set on **Work Settings**, **General**, **Who
 
 ### Plans
 
-A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
+A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, whose product is the score, up to 25, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
 
 A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
 

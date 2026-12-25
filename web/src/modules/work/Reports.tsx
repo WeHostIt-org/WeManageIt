@@ -6,6 +6,8 @@ import LineChart from "../../components/LineChart";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import ScoreBasis from "../../components/ScoreBasis";
+import { reportBasis } from "./basis";
 import {
   boardApi,
   reportLabels,
@@ -269,6 +271,15 @@ export default function WorkReports({ project }: { project: Project }) {
                 <ReportBody report={report} />
               )}
             </Panel>
+          )}
+          {!own && board && report && (
+            <ScoreBasis
+              title="What This Report Counts"
+              basis={reportBasis(report, board.name, days, {
+                sprint: sprints.find((s) => s.id === sprint)?.name,
+                version: versions.find((v) => v.id === version)?.name,
+              })}
+            />
           )}
         </>
       )}

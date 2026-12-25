@@ -496,26 +496,41 @@ function PlanPage({
         {view.risks.length === 0 ? (
           <p className="work-note">No risks recorded.</p>
         ) : (
-          <ul className="work-list">
-            {view.risks.map((x) => (
-              <li key={x.id}>
-                <span>
-                  <strong>{x.title}</strong> <Badge>Score {x.score}</Badge>{" "}
-                  <span className="work-muted">
-                    {riskStatusLabels[x.status]}
-                    {x.issueKey && (
-                      <>
-                        {" · "}
-                        <a href={issueHash(x.issueKey)}>{x.issueKey}</a>
-                      </>
-                    )}
-                    {" · updated " + formatDateTime(x.updatedAt)}
+          <>
+            <p className="help-text">
+              A risk's score is its likelihood times its impact, each from 1 to
+              5, as the plan's owner entered them.
+            </p>
+            <ul className="work-list">
+              {view.risks.map((x) => (
+                <li key={x.id}>
+                  <span>
+                    <strong>{x.title}</strong>{" "}
+                    <Badge>Score {x.score} of 25</Badge>{" "}
+                    <span className="work-muted">
+                      Likelihood {x.likelihood}, impact {x.impact} ·{" "}
+                      {riskStatusLabels[x.status]}
+                      {x.issueKey && (
+                        <>
+                          {" · "}
+                          <a href={issueHash(x.issueKey)}>{x.issueKey}</a>
+                        </>
+                      )}
+                      {" · updated " + formatDateTime(x.updatedAt)}
+                    </span>
                   </span>
-                </span>
-                {editable && <Button onClick={() => setRisk(x)}>Edit</Button>}
-              </li>
-            ))}
-          </ul>
+                  {editable && (
+                    <Button
+                      aria-label={`Edit ${x.title}`}
+                      onClick={() => setRisk(x)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Panel>
       {editing && (
