@@ -72,6 +72,9 @@ func (m *Module) prepareStack(ctx context.Context, id, action string, services [
 	if s.Configuration.Source == "git" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
 		return jobs.Prepared{}, errors.New("Git Stacks need a server running the agent, or Core's local engine socket")
 	}
+	if action == "restart" {
+		return m.prepareRestart(ctx, s, e, c, services)
+	}
 	values, err := m.resolve(ctx, s.Configuration)
 	if err != nil {
 		return jobs.Prepared{}, err

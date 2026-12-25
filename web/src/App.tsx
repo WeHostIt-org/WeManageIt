@@ -185,6 +185,7 @@ import {
 import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import { ExecutionWatch } from "./modules/jobs/RunningExecutions";
 import { useHeaderFit } from "./components/headerFit";
 import QuickAccessMenu from "./components/QuickAccessMenu";
 import HelpMenu from "./modules/onboarding/HelpMenu";
@@ -2875,6 +2876,7 @@ export default function App() {
             onAlerts={() => go("Alerts")}
             onSettings={() => go("My notifications")}
             onEvents={() => go("Notification events")}
+            onExecutions={() => go("Executions")}
             onLogout={logout}
             fileShare={fileSharing.shares > 0 || fileSharing.manage}
             wikiOpen={!!wiki}
@@ -3894,6 +3896,8 @@ export default function App() {
           <span>Self-hosted · AGPL-3.0 licensed</span>
         </footer>
       </div>
+      {/* Core lets administrators read executions. */}
+      {admin && <ExecutionWatch user={user} />}
       {connect && (
         <ErrorBoundary label="Dialog" compact>
           <Suspense fallback={null}>

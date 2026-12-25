@@ -110,7 +110,7 @@ A service without an answer is **Unknown**. Details are cut to 200 characters. E
 A rule says that the services of some tiers must reach a level. A service that does not is marked everywhere it is listed. Two more things happen only when you turn them on:
 
 - **Raise an alert** opens a **Service below its readiness rule** alert for administrators. It resolves by itself when the service reaches the level. To get a task instead, let a [Work](WORK.md) project take in alerts of this type.
-- **Block deployments** refuses to deploy, create or start the stacks, to create or replace the containers, and to move either to another server, when such a service is made of them. It does not matter who or what started the deployment, and an approved deployment is refused too. The error names the rule and the level.
+- **Block deployments** refuses to deploy, create, start or restart the stacks, to create or replace the containers, and to move either to another server, when such a service is made of them. It does not matter who or what started the deployment, and an approved deployment is refused too. The error names the rule and the level.
 
 Nothing is blocked before the first evaluation. A blocked service cannot deploy an update that would fix it, either. To deploy one, exempt the service from a check, or turn the rule off.
 
@@ -120,7 +120,7 @@ What a blocking rule covers:
 
 | Covered | Not covered, and why |
 |---|---|
-| Stacks: deploy, create and start, from the page, the API, the CLI, a webhook, a Git poll, a Flow, a Procedure, a Fleet or a [GitOps](GITOPS-AUTOMATION.md) sync | **Stop** and **Down**, which take a service away |
+| Stacks: deploy, create, start and restart (which also starts stopped containers), from the page, the API, the CLI, a webhook, a Git poll, a Flow, a Procedure, a Fleet or a [GitOps](GITOPS-AUTOMATION.md) sync | **Stop** and **Down**, which take a service away |
 | Containers: create and replace, also by a GitOps sync, a plugin, an import, an automatic image update or a vulnerability fix | Starting or restarting a container that exists already: nothing new is deployed |
 | Moves to another server, before anything stops | Moving a stack to another directory on the same server, and restoring a backup: they bring back what ran before |
 | Work an agent does for WeManageIt: it is checked before it is sent, and agents deploy nothing by themselves | What someone runs on the server by hand |

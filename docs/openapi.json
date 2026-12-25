@@ -34182,6 +34182,34 @@
                         }
                       ]
                     },
+                    "Ports": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "IP": {
+                                "type": "string"
+                              },
+                              "PrivatePort": {
+                                "type": "integer"
+                              },
+                              "PublicPort": {
+                                "type": "integer"
+                              },
+                              "Type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "State": {
                       "type": "string"
                     },
@@ -549570,7 +549598,7 @@
     },
     "/api/stacks/{id}/{action}": {
       "post": {
-        "description": "Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy first asks each service's registry for its tag's digest and pulls only services whose image is missing or older (unreachable registries and failed pulls deploy the cached image; pinned digests and built images are never pulled), or every image with pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).",
+        "description": "Body is optional for older callers. services selects individual services for deploy/start/stop/restart/pull. restart restarts the containers the Stack has, without reading or applying its definition; a service must be the Stack's own. down is always whole-project and preserves volumes. deploy first asks each service's registry for its tag's digest and pulls only services whose image is missing or older (unreachable registries and failed pulls deploy the cached image; pinned digests and built images are never pulled), or every image with pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).",
         "operationId": "post_api_stacks_id_action_",
         "parameters": [
           {
@@ -549593,7 +549621,9 @@
                 "create",
                 "start",
                 "stop",
-                "down"
+                "restart",
+                "down",
+                "pull"
               ],
               "minLength": 1,
               "type": "string"

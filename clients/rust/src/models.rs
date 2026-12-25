@@ -16464,10 +16464,25 @@ pub struct ComposeServiceContainersItem {
     pub labels: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "Names", skip_serializing_if = "::std::option::Option::is_none")]
     pub names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "Ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<ComposeServiceContainersItemPortsItem>>,
     #[serde(rename = "State")]
     pub state: ::std::string::String,
     #[serde(rename = "Status")]
     pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ComposeServiceContainersItemPortsItem {
+    #[serde(rename = "IP")]
+    pub ip: ::std::string::String,
+    #[serde(rename = "PrivatePort")]
+    pub private_port: i64,
+    #[serde(rename = "PublicPort")]
+    pub public_port: i64,
+    #[serde(rename = "Type")]
+    pub r#type: ::std::string::String,
 }
 
 /// `ConnectionResource` in the OpenAPI contract.

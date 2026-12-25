@@ -18,7 +18,8 @@ import PullImages from "./PullImages";
 import { CheckDialog } from "../deploypolicies/CheckPolicy";
 import { BulkBar, BulkDialog } from "./BulkStacks";
 import RepositoryMove from "../git/RepositoryMove";
-import { DriftDialog, DriftNotice } from "./GitDrift";
+import { DriftNotice } from "./GitDrift";
+import StackServices, { type Service } from "./StackServices";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
 import {
   Fragment,
@@ -38,8 +39,7 @@ import {
   Check,
   Upload,
   Trash2,
-  SquareTerminal,
-  ScrollText,
+  RotateCw,
   ArrowRightLeft,
   Download,
   ArrowUpRight,
@@ -79,7 +79,6 @@ import {
   type Environment,
   type Stack,
   type StackConfiguration,
-  type Container,
   type TerminalRequest,
   type Resource,
 } from "../../lib/api";
@@ -125,12 +124,6 @@ import { workPane } from "../../lib/workpane";
 import Splitter from "../../components/Splitter";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
-type Service = {
-  name: string;
-  state: string;
-  ignored: boolean;
-  containers: Container[];
-};
 type Project = {
   name: string;
   services: number;
@@ -242,8 +235,6 @@ export default function Stacks({
     [projectError, setProjectError] = useState(""),
     [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
-  // reviewing is the Stack whose differences from Git are open.
-  const [reviewing, setReviewing] = useState<Stack | null>(null);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   useEffect(() => {
     // Git Stacks choose a saved repository; without access the list is empty.
@@ -386,6 +377,11 @@ export default function Stacks({
   // anyone; the editor keeps its own input. Reading every state asks each
   // Server, so it polls only once a minute while the stream is down.
   useLive(["api:/stacks", "job@compose:*"], load, { poll: 60_000 });
+  // The open Stack's services follow what runs on it, such as a restart.
+  useLive(["job@compose:*"], () => loadServices(), {
+    enabled: !!selected,
+    poll: 0,
+  });
   // Config drift of Git Stacks (Compliance), counted per Stack; checks
   // publish what they find, so the counts follow them.
   const [drift, setDrift] = useState<Record<string, number>>({});
@@ -516,7 +512,7 @@ export default function Stacks({
     if (
       dirty &&
       !(await confirmAction({
-        title: `Discard Changes to “${name || "New Stack"}”?`,
+        title: `Discard Changes to “${name || "New Compose Stack"}”?`,
         body: "What was changed since the last save is lost.",
         confirmLabel: "Discard Changes",
         danger: true,
@@ -793,7 +789,7 @@ export default function Stacks({
                 }}
               >
                 <Plus size={18} />
-                New Stack
+                New Compose Stack
               </button>
             </div>
           }
@@ -807,7 +803,7 @@ export default function Stacks({
             <Empty
               title="An Environment Comes First"
               action={
-                // The header has New Stack as its primary.
+                // The header has New Compose Stack as its primary.
                 onConnect && <AddEnvironment onClick={onConnect} />
               }
             >
@@ -849,8 +845,8 @@ export default function Stacks({
                 empty={
                   // The header has the actions.
                   <Empty title="No Stacks Yet">
-                    New Stack starts one. Not Managed Yet takes over a project
-                    that already runs.
+                    New Compose Stack starts one. Not Managed Yet takes over a
+                    project that already runs.
                   </Empty>
                 }
               />
@@ -1113,6 +1109,10 @@ export default function Stacks({
                               )}
                               {!!r.drift && (
                                 <small className="stack-drift">
+                                  <GitCompareArrows
+                                    size={13}
+                                    aria-hidden="true"
+                                  />
                                   Drifted from Git
                                 </small>
                               )}
@@ -1159,17 +1159,6 @@ export default function Stacks({
                             )}
                           </button>
                         </div>
-                        {!!r.drift && (
-                          <button
-                            type="button"
-                            className="text-button stack-drift-fix"
-                            aria-label={`Review ${s.name}'s differences from Git`}
-                            onClick={() => setReviewing(s)}
-                          >
-                            <GitCompareArrows size={14} aria-hidden="true" />
-                            Review Git Differences
-                          </button>
-                        )}
                         {!editing && (
                           <RelocateRow
                             stack={s}
@@ -1223,7 +1212,7 @@ export default function Stacks({
           {editing && (
             <section
               className="editor-panel stack-editor"
-              aria-label={selected ? "Stack " + name : "New Stack"}
+              aria-label={selected ? "Stack " + name : "New Compose Stack"}
               ref={errs.formRef}
             >
               {!only && (
@@ -1237,7 +1226,7 @@ export default function Stacks({
                       {selected || importCandidate ? (
                         <Name>{name}</Name>
                       ) : (
-                        "New Stack"
+                        "New Compose Stack"
                       )}
                     </h2>
                     <p>
@@ -1259,7 +1248,8 @@ export default function Stacks({
               )}
               {only && read.error != null && <ReadStatus read={read} />}
               <ErrorBox error={error} stay />
-              {current?.configuration.source === "git" && !dirty && (
+              {/* The Stack's own page has the notice above its tabs. */}
+              {!only && current?.configuration.source === "git" && !dirty && (
                 <DriftNotice key={current.id} stack={current} />
               )}
               {selected && (
@@ -1460,6 +1450,17 @@ export default function Stacks({
                       Pull Images
                     </button>
                     <button
+                      title="Restart the containers as they are"
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => {
+                        setServiceTarget("");
+                        setConfirm("restart");
+                      }}
+                    >
+                      <RotateCw size={16} />
+                      Restart
+                    </button>
+                    <button
                       title="Start existing services"
                       aria-label="Start Stack"
                       disabled={busy || !selected || dirty || !!blocked}
@@ -1472,7 +1473,6 @@ export default function Stacks({
                     </button>
                     <button
                       title="Stop services"
-                      aria-label="Stop Stack"
                       disabled={busy || !selected || dirty || !!blocked}
                       onClick={() => {
                         setServiceTarget("");
@@ -1480,6 +1480,7 @@ export default function Stacks({
                       }}
                     >
                       <Square size={16} />
+                      Stop
                     </button>
                     <button
                       disabled={busy || !selected || dirty || !!blocked}
@@ -1527,140 +1528,43 @@ export default function Stacks({
                 </pre>
               )}
               {selected && (
-                <section className="stack-services">
-                  <div className="stack-subheading">
-                    <h3>Services</h3>
-                    <Badge
-                      tone={
-                        health === "healthy"
-                          ? "good"
-                          : health === "unhealthy"
-                            ? "bad"
-                            : "neutral"
-                      }
-                    >
-                      {health}
-                    </Badge>
-                    <button disabled={busy} onClick={() => void loadServices()}>
-                      Refresh Services
-                    </button>
-                    <button
-                      disabled={!!blocked}
-                      onClick={() => setLogService("")}
-                    >
-                      <ScrollText size={16} />
-                      All Logs
-                    </button>
-                  </div>
-                  <ErrorBox error={serviceError} />
-                  <HelpTip doc="stacks" className="muted small">
-                    Health counts discovered containers, except one-off
-                    containers and ignored services.
-                  </HelpTip>
-                  {services.length === 0 ? (
-                    <p>No service containers discovered.</p>
-                  ) : (
-                    services.map((s) => (
-                      <article className="stack-service" key={s.name}>
-                        <div className="stack-subheading">
-                          <h4>{s.name}</h4>
-                          <Badge
-                            tone={
-                              s.ignored
-                                ? "neutral"
-                                : s.state === "healthy"
-                                  ? "good"
-                                  : "warn"
-                            }
-                          >
-                            {s.ignored ? "Ignored for health" : s.state}
-                          </Badge>
-                        </div>
-                        {s.containers.map((c) => (
-                          <div className="stack-container" key={c.Id}>
-                            <strong>
-                              {c.Names?.[0]?.replace(/^\//, "") ||
-                                c.Id.slice(0, 12)}
-                            </strong>
-                            <span>{c.Image}</span>
-                            <span>{c.Status}</span>
-                            {c.State === "running" && (
-                              <button
-                                className="icon-button"
-                                title={blocked || "Terminal"}
-                                disabled={!!blocked}
-                                aria-label={"Open terminal in " + s.name}
-                                onClick={() =>
-                                  onTerminal({
-                                    environmentId:
-                                      stacks.find((x) => x.id === selected)
-                                        ?.environmentId || "",
-                                    target: "container",
-                                    container: c.Id,
-                                    name: s.name,
-                                  })
-                                }
-                              >
-                                <SquareTerminal size={16} />
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                        <div className="stack-service-actions">
-                          <button
-                            disabled={!!blocked}
-                            onClick={() => setLogService(s.name)}
-                          >
-                            <ScrollText size={16} />
-                            Logs
-                          </button>
-                          {["deploy", "start", "stop"].map((action) => (
-                            <button
-                              key={action}
-                              disabled={busy || dirty || !!blocked}
-                              onClick={() => {
-                                setServiceTarget(s.name);
-                                setConfirm(action);
-                              }}
-                            >
-                              {action[0].toUpperCase() + action.slice(1)}{" "}
-                              {s.name}
-                            </button>
-                          ))}
-                          <button
-                            disabled={busy || dirty || !!blocked}
-                            onClick={() => setPulling([s.name])}
-                          >
-                            <Download size={16} />
-                            Pull {s.name}
-                          </button>
-                          <button
-                            disabled={busy}
-                            onClick={() =>
-                              changeConfiguration({
-                                ...configuration,
-                                ignoredServices: s.ignored
-                                  ? configuration.ignoredServices.filter(
-                                      (n) => n !== s.name,
-                                    )
-                                  : [
-                                      ...configuration.ignoredServices.filter(
-                                        Boolean,
-                                      ),
-                                      s.name,
-                                    ],
-                              })
-                            }
-                          >
-                            {s.ignored
-                              ? "Include in Health"
-                              : "Ignore for Health"}
-                          </button>
-                        </div>
-                      </article>
-                    ))
-                  )}
-                </section>
+                <StackServices
+                  key={selected}
+                  services={services}
+                  health={health}
+                  error={serviceError}
+                  busy={busy}
+                  dirty={dirty}
+                  blocked={blocked}
+                  onRefresh={() => void loadServices()}
+                  onLogs={(service = "") => setLogService(service)}
+                  onAction={(action, service) => {
+                    setServiceTarget(service);
+                    setConfirm(action);
+                  }}
+                  onPull={(service) => setPulling([service])}
+                  onIgnore={(s) =>
+                    changeConfiguration({
+                      ...configuration,
+                      ignoredServices: s.ignored
+                        ? configuration.ignoredServices.filter(
+                            (n) => n !== s.name,
+                          )
+                        : [
+                            ...configuration.ignoredServices.filter(Boolean),
+                            s.name,
+                          ],
+                    })
+                  }
+                  onTerminal={(c, service) =>
+                    onTerminal({
+                      environmentId: current?.environmentId || "",
+                      target: "container",
+                      container: c.Id,
+                      name: service,
+                    })
+                  }
+                />
               )}
             </section>
           )}
@@ -1683,11 +1587,13 @@ export default function Stacks({
               ? "This removes the saved definition only. Deployed services remain running. Accepted executions keep their saved configuration; cancel them in Executions first if you do not want them to run."
               : confirm === "down"
                 ? "This removes this project’s containers and networks. Named volumes are preserved."
-                : serviceTarget
-                  ? `This ${confirm} targets only ${serviceTarget}. Service deployment does not start dependencies or remove project orphans.`
-                  : confirm === "deploy"
-                    ? "This applies the saved definition and may recreate services or remove orphan containers in this project."
-                    : "This changes the state of the existing services in this project."}
+                : confirm === "restart"
+                  ? `This restarts ${serviceTarget ? "the containers of " + serviceTarget : "every container of this Stack"} as they are, with a short interruption. Saved changes are not applied; Deploy applies them.`
+                  : serviceTarget
+                    ? `This ${confirm} targets only ${serviceTarget}. Service deployment does not start dependencies or remove project orphans.`
+                    : confirm === "deploy"
+                      ? "This applies the saved definition and may recreate services or remove orphan containers in this project."
+                      : "This changes the state of the existing services in this project."}
           </p>
           {(() => {
             const sc =
@@ -1764,9 +1670,6 @@ export default function Stacks({
           onClose={() => setRehoming(false)}
           onMoved={() => void load()}
         />
-      )}
-      {reviewing && (
-        <DriftDialog stack={reviewing} onClose={() => setReviewing(null)} />
       )}
       {shared && <SharedValues close={() => setShared(false)} />}
       {adopting && (

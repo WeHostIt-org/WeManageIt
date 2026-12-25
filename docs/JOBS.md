@@ -1,6 +1,6 @@
 # Jobs & Executions
 
-Container creation/replacement, Compose validate/deploy/start/stop/down and public image pulls run through a persistent PostgreSQL queue. Their APIs return **202 Accepted** with a job and `Location: /api/jobs/{id}`. The browser can close immediately. The Go worker owns execution, independent of the submitting HTTP request.
+Container creation/replacement, Compose validate/deploy/start/stop/restart/down and public image pulls run through a persistent PostgreSQL queue. Their APIs return **202 Accepted** with a job and `Location: /api/jobs/{id}`. The browser can close immediately. The Go worker owns execution, independent of the submitting HTTP request.
 
 ## State and recovery
 
@@ -25,6 +25,14 @@ Administrators manage these under **Executions → Queue Settings** (a side shee
 Waiting work is claimed by **priority** (−100 to 100, set on Actions, Flow steps and Flow nodes), then in order. A **debounced** Action's run waits its debounce time, and a newer run of the same Action replaces a waiting one. See [Workers](WORKERS.md#queue-controls).
 
 Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and shows a truncation notice. The UI polls the open execution every 1.5 seconds, history every 2 seconds (10 seconds while searching output) and the queue summary every 3 seconds.
+
+## Closing the window
+
+Work goes on when its window is closed. For people who may read executions (administrators), the header then shows an executions button with how many of **their own** executions are waiting or running. Opening it lists those, and under **Just Finished** the ones that ended while the app was open; choosing one opens its window again. **All Executions** opens the Executions page, and **Clear Finished** empties the second list. The button shows only while there is something in it.
+
+When an execution started in this tab, or whose window was opened in it, ends while no window shows it, a notice says **Succeeded**, **Failed**, **Cancelled** or **Interrupted** on whatever page they are, with **View Execution**. It is read out politely and takes no focus. A success goes away after about 20 seconds, but not while it is pointed at or has focus, or while a window is open over the page; the others stay until dismissed. At most three show. Runs their schedules start are in the list but give no notice. After a reload the tab still knows what it followed; it keeps the executions' ids only, never their names, for as long as the tab is open.
+
+Nothing new can be read this way: the button asks `GET /api/jobs?state=pending,running&actor=<you>` and `GET /api/jobs/{id}`, with the same checks as the Executions page, and stops when Core refuses. It follows the [live event stream](LIVE-UPDATES.md) and asks on a timer (every 15 seconds) only while the stream is down.
 
 ## The Executions page
 

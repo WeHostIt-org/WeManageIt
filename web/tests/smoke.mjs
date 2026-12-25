@@ -891,7 +891,9 @@ try {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Compose stacks" })
     .click();
-  await page.getByRole("button", { name: "New Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Compose Stack", exact: true })
+    .click();
   await page.getByLabel("Project name").fill("browser-stack");
   await page.getByRole("button", { name: "Save definition" }).click();
   await page

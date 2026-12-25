@@ -18,11 +18,20 @@ type Container struct {
 	Image  string   `json:"Image"`
 	State  string   `json:"State"`
 	Status string   `json:"Status"`
+	Ports  []Port   `json:"Ports"`
 	// ImageID is the image the container runs; Digests are its registry
 	// digests, listed when asked for (?digests=true).
 	ImageID string            `json:"ImageID,omitempty"`
 	Digests []string          `json:"Digests,omitempty"`
 	Labels  map[string]string `json:"Labels"`
+}
+
+// Port is a container's port, with where the Server publishes it, if it does.
+type Port struct {
+	IP          string `json:"IP,omitempty"`
+	PrivatePort int    `json:"PrivatePort"`
+	PublicPort  int    `json:"PublicPort,omitempty"`
+	Type        string `json:"Type"`
 }
 type Service struct {
 	Name       string      `json:"name"`
