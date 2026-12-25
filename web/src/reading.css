@@ -77,8 +77,8 @@ p {
   a:not(.brand):not(.menu-link):not(.primary):not(.icon-button):not(
     .button
   ):not(.panel):not([role="tab"]):not([class*="card"]):not(.dg-strip a):not(
-      .wiki-link
-    ) {
+    .wiki-link
+  ) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
