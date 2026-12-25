@@ -198,6 +198,9 @@ func (m *Module) Run(ctx context.Context) error {
 				h.State, h.Leader, h.Error, h.Holder = "failing", false, err.Error(), ""
 				h.Restarts++
 			})
+			// The pause counts from the start of the attempt: one that waited
+			// a slow database out has given it that time already.
+			wait = max(pause-time.Since(started), min(pause, time.Second))
 			pause = min(pause*2, 30*time.Second)
 		}
 		select {

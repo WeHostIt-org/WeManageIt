@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"wemanageit/internal/backup"
 	"wemanageit/internal/cli"
 	"wemanageit/internal/modules/backups"
@@ -30,7 +32,9 @@ func TestDatabaseBackups(t *testing.T) {
 	// -timeout is the real limit.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	root, err := platform.OpenDatabase(ctx, raw)
+	// A plain pool: OpenDatabase would prepare the shared public schema too,
+	// and wait for every other test package that does.
+	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,9 +84,11 @@ func TestDatabaseBackups(t *testing.T) {
 		}
 	}
 	defer stop()
-	// Restore tells a running Core by the dispatcher's lock; wait for it.
-	for deadline := time.Now().Add(3 * time.Minute); !app.Jobs.Health().Leader; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
+	// Restore tells a running Core by the dispatcher's lock; wait for it. The
+	// dispatcher gives each connection 15 seconds and tries again, so a busy
+	// database server takes several tries: only the test's own limit ends it.
+	for ; !app.Jobs.Health().Leader; time.Sleep(20 * time.Millisecond) {
+		if ctx.Err() != nil {
 			t.Fatalf("the jobs dispatcher did not start: %+v", app.Jobs.Health())
 		}
 	}
