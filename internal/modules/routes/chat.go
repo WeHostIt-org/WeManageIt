@@ -277,6 +277,16 @@ func (m *Module) chatStream(w http.ResponseWriter, r *http.Request, route Route,
 	deadline, ping := time.Now().Add(time.Duration(route.TimeoutSeconds)*time.Second), time.Now()
 	sent, partial := 0, ""
 	for {
+		// Whether it answered or ended is asked first, so that what the run
+		// wrote before that is sent before the reply.
+		resp, answered := m.Flows.Response(ctx, job)
+		var state, message string
+		var result json.RawMessage
+		if !answered {
+			if state, message, result = m.Outcome(ctx, ref); state != "" {
+				resp, answered = m.Flows.Response(ctx, job)
+			}
+		}
 		if j, err := m.Jobs.Get(ctx, job); err == nil && len(j.Output) > sent {
 			lines := strings.Split(partial+j.Output[sent:], "\n")
 			sent, partial = len(j.Output), lines[len(lines)-1]
@@ -286,14 +296,12 @@ func (m *Module) chatStream(w http.ResponseWriter, r *http.Request, route Route,
 				}
 			}
 		}
-		if resp, ok := m.Flows.Response(ctx, job); ok {
+		if answered {
 			send("done", map[string]any{"output": chatReply(resp.Body)})
 			return
 		}
-		if state, message, result := m.Outcome(ctx, ref); state != "" {
-			if resp, ok := m.Flows.Response(ctx, job); ok {
-				send("done", map[string]any{"output": chatReply(resp.Body)})
-			} else if state == "succeeded" {
+		if state != "" {
+			if state == "succeeded" {
 				send("done", map[string]any{"output": chatReply(result)})
 			} else if signedIn && message != "" {
 				send("error", map[string]any{"error": message})
