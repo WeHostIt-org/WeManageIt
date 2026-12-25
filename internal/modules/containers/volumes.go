@@ -375,12 +375,16 @@ func (m *Module) attachVolume(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, engineStatus(err), err.Error())
 		return
 	}
-	old, err := inspectContainer(r.Context(), e, url.PathEscape(in.Container))
+	old, err := m.inspectBound(r.Context(), e, env.ID, url.PathEscape(in.Container))
 	if err != nil {
 		platform.Error(w, engineStatus(err), err.Error())
 		return
 	}
 	if platform.Locked(w, r, m.Guard, gitKeys(env.ID, old)...) {
+		return
+	}
+	if old.unconfirmed() != nil {
+		platform.Error(w, 409, ErrUnconfirmed.Error())
 		return
 	}
 	input, err := inputFromInspection(old)
@@ -400,11 +404,18 @@ func (m *Module) attachVolume(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	input.Mounts = append(input.Mounts, Mount{Type: "volume", Source: volume, Target: in.Target, ReadOnly: in.ReadOnly})
-	config, err := replacementConfig(old, input)
+	// With the shared values it gets: the new container is made with them.
+	resolved, err := m.resolveInput(r.Context(), input)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	config, err := replacementConfig(old, resolved)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	pinBindings(input, config)
 	payload := containerExecution{Input: input, Environment: env, TLS: tls, Config: config, Original: old, Revision: revision(old)}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "container.replace", containerResource(env.Endpoint), input.Name+" · "+env.Name, payload)
 	if err == nil {

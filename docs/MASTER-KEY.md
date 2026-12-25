@@ -37,11 +37,18 @@ begin.
 
 ## What moves
 
-Core looks at every text, JSON and binary column, so what add-ons and plugins sealed moves as well. Also moved are
+Core looks at every column of the types `text`, `varchar`, `json`, `jsonb`, arrays of `text` and `jsonb`, and `bytea`,
+so what add-ons and plugins sealed moves as well. A column of any other type is not looked at: an add-on must not keep a
+sealed value in one. In a `bytea` column only a value that begins like a sealed text is read, up to 32 MiB; the report
+names the table of a longer one. Also moved are
 workspace keys that a secrets backend wraps, which needs that backend to answer, and the active Core's stored Action
 codebases.
 
 The report names tables in which text looks sealed but is not Core's. It is left as it is.
+
+Before anything moves, Core waits until no database transaction from before the change of keys is open, because it could
+still write a value sealed with the old key. When one stays open, nothing moves and the page says so. Core tries again by
+itself. Look for a transaction that never ends on the database server, also one of another database there.
 
 What is encrypted, signed or hashed with a key that Core derives from the master key moves too:
 

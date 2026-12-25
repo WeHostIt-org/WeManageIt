@@ -249,9 +249,13 @@ func (m *Module) shared(ctx context.Context, job string, bindings map[string]str
 }
 
 // SecretParts are the pieces of a secret worth hiding on their own: the
-// value, and the password of a connection URL.
+// value, as it is and without the space around it, which is how a
+// connection is used, and the password of a connection URL.
 func SecretParts(v string) []string {
 	out := []string{v}
+	if t := strings.TrimSpace(v); t != v && t != "" {
+		out = append(out, t)
+	}
 	if u, err := url.Parse(strings.TrimSpace(v)); err == nil && u.User != nil {
 		if pw, ok := u.User.Password(); ok {
 			out = append(out, pw, url.QueryEscape(pw))

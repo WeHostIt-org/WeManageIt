@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	"wemanageit/internal/sharedvalues"
 )
 
 // How a bound value reaches a Stack's containers (docs/STACKS.md). Without
@@ -152,7 +153,11 @@ func (m *Module) placeSecrets(ctx context.Context, in *execution) (done func(con
 		return done, nil
 	}
 	uid, gid := c.secretOwner()
-	state, err := m.SecretFiles(ctx, SecretFiles{StackID: in.StackID, Server: in.Environment.ID, Bindings: c.Bindings, Deliveries: c.Deliveries, UID: uid, GID: gid, Deploy: in.Action == "deploy"})
+	to := sharedvalues.Settled(ctx)
+	if in.Options.Consumer != nil {
+		to = sharedvalues.WithConsumer(ctx, *in.Options.Consumer)
+	}
+	state, err := m.SecretFiles(to, SecretFiles{StackID: in.StackID, Server: in.Environment.ID, Bindings: c.Bindings, Deliveries: c.Deliveries, UID: uid, GID: gid, Deploy: in.Action == "deploy"})
 	if err != nil {
 		return done, err
 	}

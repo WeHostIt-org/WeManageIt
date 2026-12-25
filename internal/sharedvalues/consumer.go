@@ -28,6 +28,9 @@ type Consumer struct {
 	// Editors are the user names of who wrote what runs. Their agreement
 	// does not count.
 	Editors []string `json:"editors,omitempty"`
+	// Note is what whoever agrees should know, such as who else decides
+	// where the values go.
+	Note string `json:"note,omitempty"`
 	// Job is the execution the values are for, also when it asks through
 	// the API or from a worker.
 	Job string `json:"job,omitempty"`

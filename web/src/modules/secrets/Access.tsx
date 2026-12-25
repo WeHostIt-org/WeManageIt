@@ -828,7 +828,9 @@ export function MyAccessTab({
           onClose={() => setAsking(false)}
           onSaved={() => {
             setAsking(false);
-            setNotice("Asked. An administrator answers under Approvals.");
+            setNotice(
+              "Asked. If there is a secret of that name, an administrator answers under Approvals.",
+            );
             void read.reload();
           }}
         />

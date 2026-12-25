@@ -595,6 +595,11 @@ func (r *mover) container() error {
 	r.undo = append(r.undo, func(ctx context.Context) {
 		_ = call(ctx, r.dst, "DELETE", "/containers/"+created.ID+"?force=true&v=true", nil, nil)
 	})
+	if len(r.source.bindings) > 0 && r.m.Record != nil {
+		if err := r.m.Record(r.ctx, r.in.Destination, created.ID, name, r.source.bindings); err != nil {
+			return err
+		}
+	}
 	if err := r.copyData(map[string]string{c.in.ID: created.ID}); err != nil {
 		return err
 	}

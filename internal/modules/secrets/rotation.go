@@ -595,6 +595,15 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 		if impact, err = x.Impact(ctx, x.r.SecretID); err == nil && !impact.Fresh {
 			err = errors.New("the scan did not finish, so what uses it is not known for certain")
 		}
+		// Found out now rather than halfway: a Stack that changed since
+		// somebody agreed to it does not get the new value.
+		for i := 0; err == nil && x.MayDeploy != nil && i < len(impact.Usages); i++ {
+			if u := impact.Usages[i]; u.Redeploy {
+				if err = x.MayDeploy(ctx, u); err != nil {
+					err = fmt.Errorf("%s cannot be deployed again: %w", u.Name, err)
+				}
+			}
+		}
 		return err
 	})
 	if err == nil {

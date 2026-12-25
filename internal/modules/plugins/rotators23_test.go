@@ -90,6 +90,9 @@ func TestSecretRotatorHandlers(t *testing.T) {
 	if _, err = run("check", "token-number-two", "", "https://other.example.com"); err == nil {
 		t.Fatal("a rotator reached a host the policy does not name")
 	}
+	if _, err = m.RunSecretRotator(ctx, p.ID, "other", "check", map[string]any{}, nil, nil); err == nil || !strings.Contains(err.Error(), "changed since") {
+		t.Fatalf("another bundle than it began with: %v", err)
+	}
 	// It cannot keep the secret, and what it says is not passed on.
 	raw, err := run("keep", "token-number-two", "", provider.URL)
 	var kept map[string]string
@@ -108,7 +111,7 @@ func TestSecretRotatorHandlers(t *testing.T) {
 	if _, err = m.RunNotify(ctx, NotifyRun{Plugin: p.ID, Handler: "check", Hosts: []string{provider.URL}, Args: map[string]any{"settings": map[string]string{"url": provider.URL}, "value": "token-number-two"}}); err == nil || !strings.Contains(err.Error(), "only WeManageIt runs it") {
 		t.Fatalf("another caller: %v", err)
 	}
-	if _, err = db.Exec(ctx, `UPDATE plugins SET digest='changed' WHERE id=$1`, p.ID); err != nil {
+	if _, err = db.Exec(ctx, `UPDATE plugins SET bundle=bundle||'\x00'::bytea WHERE id=$1`, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = run("check", "token-number-two", "", provider.URL); err == nil || !strings.Contains(err.Error(), "changed") {

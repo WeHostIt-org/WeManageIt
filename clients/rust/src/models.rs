@@ -17055,6 +17055,8 @@ pub struct ContainerDefinition {
     pub input: ContainerInput,
     #[serde(rename = "revision")]
     pub revision: ::std::string::String,
+    #[serde(rename = "unconfirmed")]
+    pub unconfirmed: ::std::vec::Vec<::std::string::String>,
 }
 
 /// `ContainerInput` in the OpenAPI contract.

@@ -75,6 +75,9 @@ type ExecutionOptions struct {
 	// of: its containers still run from there, and this run creates all of
 	// them again from the copy.
 	RelocatedFrom string `json:"relocatedFrom,omitempty"`
+	// Consumer is the Stack as what gets the files with secrets. Core reads
+	// it.
+	Consumer *sharedvalues.Consumer `json:"consumer,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {

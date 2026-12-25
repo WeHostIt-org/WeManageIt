@@ -91,10 +91,24 @@ func TestSecretsDisclosure(t *testing.T) {
 		Version int
 	}
 	f.decode(f.call(f.admin, "POST", "/api/stacks", stack, 200), &saved)
-	// What it names already needs nobody again.
-	stack["version"], stack["definition"] = saved.Version, "services:\n  web:\n    image: nginx:1\n"
+	// The same again needs nobody again. Other content does, although it
+	// names nothing new; what needs no second administrator does not.
+	shop := "/api/stacks/" + saved.ID
+	stack["version"] = saved.Version
 	f.exec(`UPDATE secret_admin_requests SET state='expired' WHERE kind='disclose'`)
-	f.call(f.admin, "PUT", "/api/stacks/"+saved.ID, stack, 200)
+	f.decode(f.call(f.admin, "PUT", shop, stack, 200), &saved)
+	stack["version"], stack["definition"] = saved.Version, "services:\n  web:\n    image: nginx:1\n"
+	f.refused(f.admin, "PUT", shop, stack, 403, "agree to LIVE_TOKEN")
+	// Changed without a person who saves, as a Resource Sync does: nothing
+	// is deployed until somebody agrees to that.
+	f.exec(`UPDATE stacks SET definition=$2,saved_by='infra-admin' WHERE id::text=$1`, saved.ID, f.vault.Seal(stack["definition"].(string)))
+	f.exec(`UPDATE secret_admin_requests SET state='expired' WHERE state='waiting'`)
+	f.refused(f.admin, "POST", shop+"/deploy", nil, 400, "agree that the Stack shop2 on")
+	// It can be stopped all the same.
+	f.wait(f.call(f.admin, "POST", shop+"/stop", nil, 202))
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "approve", 200)
+	f.call(f.admin, "POST", shop+"/deploy", nil, 202)
 
 	// With the rule for every secret, the other one waits too.
 	f.setting("secondApprover", true)

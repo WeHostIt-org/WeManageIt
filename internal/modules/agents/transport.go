@@ -485,6 +485,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// An agent that runs other collection settings than Core's gets
 		// them as a task, which this poll delivers.
 		m.observeCheck(id, in.Observe)
+		m.keepSecretRoot(r.Context(), id, in.SecretFiles)
 		// An agent holds at most a few long polls (its task slots).
 		if !m.limits().pollStart(id) {
 			w.Header().Set("Retry-After", "5")

@@ -146,7 +146,7 @@ Still to verify in your deployment:
 
 ### Shared deployment configuration
 
-Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. See [Shared configuration](SHARED-CONFIGURATION.md).
+Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. A container whose shared values only its label names, such as one from before Core recorded them, is not adopted or moved until someone saves it under **Edit** in Containers. See [Shared configuration](SHARED-CONFIGURATION.md).
 
 ## Desktop app
 

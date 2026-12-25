@@ -398,7 +398,11 @@ func (m *Module) runRelocate(ctx context.Context, raw json.RawMessage, output io
 	if s.Version != in.Input.Version || s.Configuration.WorkingDirectory == "" || len(s.Configuration.Deliveries) > 0 {
 		return errors.New("The Stack changed since the move was queued. Preview it again")
 	}
-	variables, err := m.resolve(ctx, s.Configuration)
+	given, consumer, err := m.given(ctx, s)
+	if err != nil {
+		return err
+	}
+	variables, err := m.resolve(given, s.Configuration)
 	if err != nil {
 		return err
 	}
@@ -447,6 +451,7 @@ func (m *Module) runRelocate(ctx context.Context, raw json.RawMessage, output io
 	}
 	exec := execution{Action: "deploy", Name: s.Name, Definition: s.Definition, Environment: e, TLS: tls, StackID: s.ID,
 		Options: &ExecutionOptions{Configuration: start, Variables: variables, RelocatedFrom: source}}
+	exec.Options.givenTo(consumer)
 	if req.Stopped {
 		exec.Action = "create"
 	}

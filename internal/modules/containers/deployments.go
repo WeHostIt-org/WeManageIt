@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,10 +35,15 @@ type inspection struct {
 	}
 	NetworkSettings struct{ Networks map[string]map[string]any }
 	State           struct{ Running, Paused, Restarting, Dead bool }
+	// bound are the shared values Core recorded for it (inspectBound).
+	bound map[string]string
 }
 type definition struct {
-	Input    CreateInput `json:"input"`
-	Revision string      `json:"revision"`
+	Input CreateInput `json:"input"`
+	// Unconfirmed are the variables whose shared value only the container's
+	// label names. Saving them confirms them.
+	Unconfirmed []string `json:"unconfirmed"`
+	Revision    string   `json:"revision"`
 }
 type containerExecution struct {
 	Input       CreateInput
@@ -47,6 +54,8 @@ type containerExecution struct {
 	Config      map[string]any
 	// Suffix names the staged replacement and backup; random when empty.
 	Suffix string `json:",omitempty"`
+	// record notes the container that was created (recorder).
+	record func(ctx context.Context, id string) error
 }
 
 func containerResource(endpoint string) string {
@@ -99,9 +108,7 @@ func inputFromInspection(in *inspection) (CreateInput, error) {
 	for k, v := range object(in.Config["Labels"]) {
 		out.Labels[k] = stringValue(v)
 	}
-	if err := readBindings(in, &out); err != nil {
-		return out, err
-	}
+	readBindings(in, &out)
 	if err := readRunArgs(in, &out); err != nil {
 		return out, err
 	}
@@ -187,7 +194,7 @@ func (m *Module) definition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.Close()
-	in, err := inspectContainer(r.Context(), e, r.PathValue("container"))
+	in, err := m.inspectBound(r.Context(), e, r.PathValue("id"), r.PathValue("container"))
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
@@ -197,8 +204,12 @@ func (m *Module) definition(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	out := definition{Input: form, Unconfirmed: []string{}, Revision: revision(in)}
+	if names := in.unconfirmed(); len(names) > 0 {
+		out.Input.Bindings, out.Unconfirmed = names, slices.Sorted(maps.Keys(names))
+	}
 	platform.Audit(m.DB, r, "container.definition", in.ID, "success")
-	platform.JSON(w, 200, definition{form, revision(in)})
+	platform.JSON(w, 200, out)
 }
 
 // Definition reads a container's settings as the container editor's form,
@@ -213,9 +224,12 @@ func (m *Module) Definition(ctx context.Context, environmentID, container string
 		return CreateInput{}, err
 	}
 	defer e.Close()
-	in, err := inspectContainer(ctx, e, url.PathEscape(container))
+	in, err := m.inspectBound(ctx, e, environmentID, url.PathEscape(container))
 	if err != nil {
 		return CreateInput{}, err
+	}
+	if in.unconfirmed() != nil {
+		return CreateInput{}, ErrUnconfirmed
 	}
 	return inputFromInspection(in)
 }
@@ -292,7 +306,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			return
 		}
 		defer e.Close()
-		old, err := inspectContainer(r.Context(), e, r.PathValue("container"))
+		old, err := m.inspectBound(r.Context(), e, env.ID, r.PathValue("container"))
 		if err != nil {
 			platform.Error(w, 502, err.Error())
 			return
@@ -309,6 +323,8 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			platform.Error(w, 400, err.Error())
 			return
 		}
+		// Another image or command could hand on what the container had.
+		place.Changed = sharedvalues.Print(before) != place.Content
 		if err = workspaces.NewBindings(r.Context(), m.DB, before.Bindings, request.Bindings, place); err != nil {
 			platform.Error(w, 403, err.Error())
 			return
@@ -472,6 +488,7 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 	if json.Unmarshal(raw, &in) != nil || in.Config == nil {
 		return errors.New("Invalid saved container execution")
 	}
+	in.record = m.recorder(in.Environment.ID, in.Input)
 	redactor := sharedvalues.NewRedactor(out, boundValues(in.Input, stringsValue(in.Config["Env"])))
 	out = redactor
 	defer redactor.Finish(&result)
@@ -542,7 +559,7 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 	name := in.Input.Name
 	if in.Original == nil {
 		fmt.Fprintf(out, "Creating %s.\n", name)
-		id, err := createOnEngine(ctx, e, name, in.Config)
+		id, err := in.create(ctx, e, name)
 		if err != nil {
 			return err
 		}
@@ -563,7 +580,7 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 	staged := "wmi-new-" + suffix
 	backup := "wmi-backup-" + suffix
 	fmt.Fprintf(out, "Original: %s (%s). Replacement staging name: %s. Backup name: %s.\n", name, old.ID, staged, backup)
-	candidate, err := createOnEngine(ctx, e, staged, in.Config)
+	candidate, err := in.create(ctx, e, staged)
 	if err != nil {
 		return fmt.Errorf("Replacement creation did not complete; original is unchanged. Check staging name %s before retrying: %w", staged, err)
 	}
@@ -671,6 +688,7 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 	if err != nil {
 		return "", err
 	}
+	pinBindings(in, config)
 	env, tls, err := m.Environments.Get(ctx, environmentID)
 	if err != nil {
 		return "", errors.New("Environment unavailable")
@@ -704,7 +722,7 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 			return "", err
 		}
 	}
-	id, err := createOnEngine(ctx, e, in.Name, config)
+	id, err := containerExecution{Config: config, record: m.recorder(env.ID, in)}.create(ctx, e, in.Name)
 	if err != nil {
 		return "", err
 	}
@@ -776,7 +794,7 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 		return "", err
 	}
 	suffix := strings.ReplaceAll(platform.ID(), "-", "")[:12]
-	if err = runContainer(ctx, e, containerExecution{Input: in, Original: current, Config: config, Suffix: suffix}, out); err != nil {
+	if err = runContainer(ctx, e, containerExecution{Input: in, Original: current, Config: config, Suffix: suffix, record: m.recorder(env.ID, in)}, out); err != nil {
 		return "", err
 	}
 	if current != nil {

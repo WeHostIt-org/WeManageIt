@@ -59,7 +59,8 @@ func MayUseSharedValues(ctx context.Context, db sharedvalues.DB, workspaceID str
 // NewBindings checks the values a Stack or container would name: the
 // caller needs a grant for each secret and reference that was not named
 // there before, unless they are an administrator acting as themselves, and
-// a secret that needs a second administrator needs one for everybody.
+// a secret that needs a second administrator needs one for everybody, and
+// again when what it is given to changes.
 // Someone allowed to deploy to a Server is not thereby allowed every
 // secret of the installation.
 func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[string]string, at sharedvalues.Place) error {
@@ -74,22 +75,33 @@ func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[stri
 			names = append(names, n)
 		}
 	}
-	if len(names) == 0 {
+	// A second administrator agreed to what got the values then. That is
+	// checked for all of them, whether they are new or not.
+	all := names
+	if at.For != nil || at.Changed {
+		all = []string{}
+		for _, n := range after {
+			if n != "" && !slices.Contains(all, n) {
+				all = append(all, n)
+			}
+		}
+	}
+	if len(all) == 0 {
 		return nil
 	}
-	sort.Strings(names)
-	// Visible variables are no secrets, and stay free to bind.
+	all = slices.Sorted(slices.Values(all))
+	sort.Strings(names) // Visible variables are no secrets, and stay free to bind.
 	var visible []string
 	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}') FROM stack_values WHERE name=ANY($1) AND NOT secret AND NOT reference`, names).Scan(&visible); err != nil {
 		return errors.New("Could not check who may bind these values")
 	}
 	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(visible, n) })
-	if u.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
+	if len(names) > 0 && (u.Role != "admin" || platform.RaisedWithoutGrant(ctx)) {
 		if missing := sharedvalues.NotGranted(ctx, db, u.ID, sharedvalues.Bind, names, at); len(missing) > 0 {
 			return errors.New("You may not bind the secret " + missing[0] + " here. Ask for access under Secrets.")
 		}
 	}
-	return sharedvalues.Disclosed(ctx, u, names, at)
+	return sharedvalues.Disclosed(ctx, u, all, at)
 }
 
 func (m *Module) sharedValues(w http.ResponseWriter, r *http.Request) {

@@ -191,7 +191,7 @@ func yes(b bool) string {
 
 func (m *Module) accessReport(ctx context.Context, out *Report) error {
 	out.Columns = []string{"Secret", "Held By", "Kind", "Rights", "Applies To", "State", "Given By", "Reason", "Since", "Ends", "Ended"}
-	list, err := m.accesses(ctx, `(g.state IN ('active','waiting') OR g.created_at>$2 OR g.ended_at>$2)`, out.From)
+	list, err := m.accesses(ctx, `g.secret_id IS NOT NULL AND (g.state IN ('active','waiting') OR g.created_at>$2 OR g.ended_at>$2)`, out.From)
 	if err != nil {
 		return err
 	}

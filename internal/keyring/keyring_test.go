@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -648,4 +649,64 @@ func TestReplaceTheKeyOfALargeInstall(t *testing.T) {
 		t.Fatalf("%d values lost, %d changed, %d writes, %v", bad, changed, wrote, list.Err())
 	}
 	i.useless(i.first)
+}
+
+// TestSettleFailsClosed: while a transaction from before is open, nothing
+// is moved and the page says why.
+func TestSettleFailsClosed(t *testing.T) {
+	i := open(t)
+	wait := settleWait
+	settleWait = 700 * time.Millisecond
+	t.Cleanup(func() { settleWait = wait })
+	if _, err := i.mod.Prepare(i.ctx, note); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := i.db.Begin(i.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(i.ctx)
+	if _, err = tx.Exec(i.ctx, `SELECT pg_current_xact_id()`); err != nil {
+		t.Fatal(err)
+	}
+	if err = i.mod.Start(i.ctx, "alex", "a test", "", note); err != nil {
+		t.Fatal(err)
+	}
+	if err = i.mod.Work(i.ctx); err != nil || i.phase() != Running {
+		t.Fatal(err, i.phase())
+	}
+	var message string
+	if err = i.db.QueryRow(i.ctx, `SELECT message FROM core_master_key`).Scan(&message); err != nil || !strings.Contains(message, "Waiting for a database transaction") {
+		t.Fatal(message, err)
+	}
+	if err = tx.Rollback(i.ctx); err != nil {
+		t.Fatal(err)
+	}
+	settleWait = time.Minute
+	if err = i.mod.Work(i.ctx); err != nil || i.phase() != Verified {
+		t.Fatal(err, i.phase())
+	}
+}
+
+// TestLongBytes: no more of a bytea is read than a sealed text can have.
+func TestLongBytes(t *testing.T) {
+	i := open(t)
+	most := maxBytes
+	maxBytes = 4096
+	t.Cleanup(func() { maxBytes = most })
+	i.exec(`CREATE TABLE uploads(id int PRIMARY KEY,data bytea NOT NULL)`)
+	i.exec(`INSERT INTO uploads VALUES(1,convert_to(repeat('A',100000),'UTF8'))`)
+	if _, err := i.mod.Prepare(i.ctx, note); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.mod.Start(i.ctx, "alex", "a test", "", note); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.mod.Work(i.ctx); err != nil || i.phase() != Verified {
+		t.Fatal(err, i.phase())
+	}
+	var report string
+	if err := i.db.QueryRow(i.ctx, `SELECT report::text FROM core_master_key`).Scan(&report); err != nil || !strings.Contains(report, "uploads") {
+		t.Fatal(report, err)
+	}
 }

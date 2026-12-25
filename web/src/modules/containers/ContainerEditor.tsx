@@ -69,7 +69,31 @@ const joinArgs = (args: string[]) =>
   args
     .map((a) => (/^[\w.:/=,+@-]+$/.test(a) ? a : JSON.stringify(a)))
     .join(" ");
-export type Definition = { input: ContainerInput; revision: string };
+export type Definition = {
+  input: ContainerInput;
+  revision: string;
+  /** unconfirmed are the variables whose shared value only the container's
+   * label names: saving confirms them. */
+  unconfirmed?: string[];
+};
+
+/** bindingLine reads ENV_KEY=SHARED_NAME, or a backend's address instead of
+ * the name. */
+export function bindingLine(line: string): [string, string] | null {
+  const at = line.indexOf("="),
+    key = line.slice(0, at).trim(),
+    name = line.slice(at + 1).trim(),
+    plain = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+  if (at < 1 || !plain.test(key)) return null;
+  return plain.test(name) || /^[a-z][a-z0-9-]*:\/\/\S+$/.test(name)
+    ? [key, name]
+    : null;
+}
+
+/** unconfirmedText says what saving an unconfirmed container means. */
+export function unconfirmedText(names: string[]): string {
+  return `Only this container's label says that it gets shared values for ${names.join(", ")}. An image, or anybody with access to the Server, can set that label, so WeManageIt does not act on it. Check the names under Shared Values and save to confirm them, or remove the lines.`;
+}
 export default function ContainerEditor({
   environment,
   containerId,
@@ -131,19 +155,14 @@ export default function ContainerEditor({
 
     const bindings: Record<string, string> = Object.create(null);
     for (const line of lines("bindings")) {
-      const parts = line.split("=");
-      if (
-        parts.length !== 2 ||
-        !parts.every((part) =>
-          /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(part.trim()),
-        )
-      ) {
-        setError("Shared bindings must use ENV_KEY=SHARED_NAME, one per line.");
+      const pair = bindingLine(line);
+      if (!pair) {
+        setError("Shared values must use ENV_KEY=SHARED_NAME, one per line.");
         return;
       }
-      const [key, name] = parts.map((part) => part.trim());
+      const [key, name] = pair;
       if (Object.hasOwn(bindings, key)) {
-        setError("Each shared binding environment key must be unique.");
+        setError("Each variable can have one shared value.");
         return;
       }
       bindings[key] = name;
@@ -223,6 +242,11 @@ export default function ContainerEditor({
             ? "Replacement creates a new container. The old container is retained as a stopped backup. Its writable layer is not copied; attached volumes are preserved. Unchanged advanced settings are carried forward."
             : "Configure a standalone container. Creation runs in the background with progress saved in Executions."}
         </div>
+        {!!definition?.unconfirmed?.length && (
+          <div className="notice warning" role="status">
+            {unconfirmedText(definition.unconfirmed)}
+          </div>
+        )}
         <fieldset disabled={busy}>
           <legend>Identity & startup</legend>
           <div className="editor-grid">
@@ -518,7 +542,7 @@ export default function ContainerEditor({
             />
           </Field>
           <Field
-            label="Shared value bindings"
+            label="Shared Values"
             keepHint
             hint="One ENV_KEY=SHARED_NAME per line. Bindings override literal environment values."
           >

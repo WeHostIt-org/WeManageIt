@@ -58,7 +58,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 		return err
 	}
 	defer e.Close()
-	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config}, out)
+	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config, record: m.recorder(env.ID, in)}, out)
 }
 
 // converge inspects the current container, if any, immediately before changing it.

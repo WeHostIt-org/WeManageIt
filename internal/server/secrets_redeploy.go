@@ -53,6 +53,12 @@ func redeployForSecret(queue *jobs.Module, stackModule *stacks.Module, container
 			} else {
 				p, err = containerModule.PrepareRedeploy(ctx, u.ServerID, u.Name, false)
 			}
+			if errors.Is(err, containers.ErrUnconfirmed) {
+				// Anybody on the Server can make such a container, so it must
+				// not keep a rotation from running.
+				fmt.Fprintf(out, "%s on %s was not deployed again and keeps the old value, if it has it: %s\n", u.Name, u.Server, err)
+				return false, nil
+			}
 			if err != nil {
 				return false, err
 			}

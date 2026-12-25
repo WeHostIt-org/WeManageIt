@@ -51,10 +51,12 @@ type handoverAsk struct {
 
 // consumerKinds word a consumer for people.
 var consumerKinds = map[string]string{
-	"action": "the Action ", "script": "the script ", "flow": "the Flow ", "infrastructure": "the infrastructure environment ",
+	"stack": "the Stack ", "action": "the Action ", "script": "the script ", "flow": "the Flow ", "infrastructure": "the infrastructure environment ",
 	"gitops": "the GitOps deployment ", "plugin": "the plugin connection ", "run": "the execution ", "connection": "the connection ",
 	"app": "the app ", "cache": "the dependency cache in ", "registry": "the package registry for ", "trigger": "the trigger ", "backup": "the backup repository ", "notification": "the notification ", "monitor": "the monitor ",
 }
+
+func consumerKey(c sharedvalues.Consumer) string { return c.Kind + ":" + c.ID }
 
 func consumerTitle(c sharedvalues.Consumer) string { return consumerKinds[c.Kind] + c.Name }
 
@@ -90,7 +92,7 @@ func (m *Module) handover(ctx context.Context, c sharedvalues.Consumer, names []
 	if c.Kind == "" {
 		return Unapproved{"A second administrator has to agree to " + strings.Join(m.labelled(ctx, need), ", ") + ", and what reads it here does not say what for"}
 	}
-	own, consumer := tenant.AsPlatform(ctx), c.Kind+":"+c.ID
+	own, consumer := tenant.AsPlatform(ctx), consumerKey(c)
 	var agreed []string
 	if err = m.DB.QueryRow(own, `WITH u AS (UPDATE secret_handovers SET used_at=$4 WHERE consumer=$1 AND print=$2 AND name=ANY($3) RETURNING name) SELECT COALESCE(array_agg(name),'{}') FROM u`,
 		consumer, c.Print, need, m.now()).Scan(&agreed); err != nil {
@@ -138,7 +140,7 @@ func (m *Module) handover(ctx context.Context, c sharedvalues.Consumer, names []
 	}
 	reason := "Running " + title
 	_, err = m.askAs(own, u, append(excluded, editors...), handoverKind, reason, target, "Give secrets to "+title,
-		"It then gets the values of "+labels+" whenever it runs, and what it runs decides where they go. Read its code and settings first. You are asked again when they change.", "secret.handover",
+		"It then gets the values of "+labels+" whenever it runs, and what it runs decides where they go. Read its code and settings first. You are asked again when they change."+space(c.Note), "secret.handover",
 		func(tx pgx.Tx, action, _ string) error {
 			return platform.WriteAudit(own, tx, platform.AuditEntry{Actor: u.Username, Action: action, Resource: title, Outcome: "success", Category: "change", Details: map[string]any{"references": missing}})
 		})
@@ -172,13 +174,9 @@ func (m *Module) handoverAnswered(ctx context.Context, a approvals.Approval, use
 	if json.Unmarshal([]byte(target), &ask) != nil {
 		return
 	}
-	labels := m.labelled(ctx, ask.Names)
 	_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		for i, n := range ask.Names {
-			if _, err := tx.Exec(ctx, `INSERT INTO secret_handovers(id,consumer,print,name,title,label,username,approver,reason,agreed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT(consumer,print,name) DO NOTHING`, platform.ID(), ask.Consumer, ask.Print, n, ask.Title, labels[i], username, a.Responder, reason, m.now()); err != nil {
-				return err
-			}
+		if err := m.keepAgreement(ctx, tx, ask, username, a.Responder, reason); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE secret_admin_requests SET state='done' WHERE id::text=$1`, a.RunID); err != nil {
 			return err
@@ -186,6 +184,18 @@ func (m *Module) handoverAnswered(ctx context.Context, a approvals.Approval, use
 		return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: a.Responder, Action: "secret.handover", Resource: ask.Title, Outcome: "success", Category: "change",
 			Details: map[string]any{"references": ask.Names, "asked": username}})
 	})
+}
+
+// keepAgreement notes that a consumer may be given secrets.
+func (m *Module) keepAgreement(ctx context.Context, tx pgx.Tx, ask handoverAsk, username, approver, reason string) error {
+	labels := m.labelled(ctx, ask.Names)
+	for i, n := range ask.Names {
+		if _, err := tx.Exec(ctx, `INSERT INTO secret_handovers(id,consumer,print,name,title,label,username,approver,reason,agreed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ ON CONFLICT(consumer,print,name) DO NOTHING`, platform.ID(), ask.Consumer, ask.Print, n, ask.Title, labels[i], username, approver, reason, m.now()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // beginRun keeps the consumer of an execution while a second administrator
@@ -255,9 +265,13 @@ func (m *Module) revokeHandover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var label, title string
+	var label, title, consumer, print string
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `DELETE FROM secret_handovers WHERE id::text=$1 RETURNING label,title`, r.PathValue("id")).Scan(&label, &title); err != nil {
+		if err := tx.QueryRow(ctx, `DELETE FROM secret_handovers WHERE id::text=$1 RETURNING label,title,consumer,print`, r.PathValue("id")).Scan(&label, &title, &consumer, &print); err != nil {
+			return err
+		}
+		// Its files in memory go in the next round.
+		if _, err := tx.Exec(ctx, `UPDATE secret_stack_files SET revoked=true WHERE (consumer->>'kind')||':'||(consumer->>'id')=$1 AND consumer->>'print'=$2`, consumer, print); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "secret.handover.revoke", title, "success", nil, map[string]any{"reference": label})
@@ -268,6 +282,7 @@ func (m *Module) revokeHandover(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		platform.Error(w, 500, "Could not revoke it")
 	default:
+		m.wakeFiles()
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 	}
 }

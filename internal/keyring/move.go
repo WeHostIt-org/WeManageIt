@@ -70,9 +70,20 @@ type cursor struct {
 
 const pagesPerStep = 128
 
+// maxBytes is the longest sealed text a bytea column is read for.
+var maxBytes = 32 << 20
+
+// settleWait is how long one try waits for older transactions.
+var settleWait = time.Minute
+
+// errUnsettled is not a failure: Core tries again and again.
+var errUnsettled = errors.New("a database transaction from before the change of keys is still open")
+
 func quoted(s string) string { return pgx.Identifier{s}.Sanitize() }
 
-// tables lists what can hold a sealed value, in a fixed order.
+// tables lists what can hold a sealed value, in a fixed order: columns of
+// text, varchar, json, jsonb, text[], jsonb[] and bytea. A module that keeps
+// one in a column of another type has to move it itself (Derived).
 func (m *Module) tables(ctx context.Context) ([]table, error) {
 	rows, err := m.DB.Query(ctx, `SELECT c.relname,pg_relation_size(c.oid)/current_setting('block_size')::bigint,row_security_active(c.oid),
  array_agg(a.attname::text ORDER BY a.attnum),array_agg(format_type(a.atttypid,NULL) ORDER BY a.attnum)
@@ -134,9 +145,10 @@ func (m *Module) read(ctx context.Context, tx pgx.Tx, t table, from, to int64, o
 	for _, c := range t.Columns {
 		q := quoted(c.Name)
 		if c.Type == "bytea" {
-			// Only one that begins like a sealed text is read whole.
+			// Only one that begins like a sealed text is read, and not
+			// more of it than a sealed text can have.
 			test := `encode(substring(` + q + ` from 1 for 38),'escape') ~ '` + bytesHead + `'`
-			cols = append(cols, `CASE WHEN `+test+` THEN encode(`+q+`,'escape') END`)
+			cols = append(cols, `CASE WHEN `+test+` THEN encode(substring(`+q+` from 1 for `+strconv.Itoa(maxBytes+1)+`),'escape') END`)
 			tests = append(tests, `(`+q+` IS NOT NULL AND `+test+`)`)
 			continue
 		}
@@ -166,6 +178,13 @@ func (m *Module) read(ctx context.Context, tx pgx.Tx, t table, from, to int64, o
 				continue
 			}
 			read++
+			if c.Type == "bytea" && len(*v) > maxBytes {
+				// Too long for anything Core seals there. The report names it.
+				if !contains(out.Unknown, c.Name) {
+					out.Unknown = append(out.Unknown, c.Name)
+				}
+				continue
+			}
 			next, found := m.Vault.Reseal(*v)
 			if found.Unknown > 0 && !contains(out.Unknown, c.Name) {
 				out.Unknown = append(out.Unknown, c.Name)
@@ -420,13 +439,14 @@ func (m *Module) verify(ctx context.Context) (Report, error) {
 }
 
 // settle waits until no transaction from before the change of keys is open:
-// it could still write a value sealed with the other key.
+// it could still write a value sealed with the other key. Without knowing
+// that, nothing is moved.
 func (m *Module) settle(ctx context.Context) error {
 	var before string
 	if err := m.DB.QueryRow(ctx, `SELECT pg_current_xact_id()::text`).Scan(&before); err != nil {
 		return err
 	}
-	for i := 0; i < 120; i++ {
+	for until := time.Now().Add(settleWait); time.Now().Before(until); {
 		var done bool
 		if err := m.DB.QueryRow(ctx, `SELECT pg_snapshot_xmin(pg_current_snapshot())>$1::text::xid8`, before).Scan(&done); err != nil || done {
 			return err
@@ -437,7 +457,7 @@ func (m *Module) settle(ctx context.Context) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return nil // Another database's transaction; the snapshot decides.
+	return errUnsettled
 }
 
 // Work does what the state asks for: moving forward, or back. The active
@@ -474,7 +494,11 @@ func (m *Module) Work(ctx context.Context) error {
 	if err = m.ready(ctx, target, true); err != nil {
 		return nil // The other Cores follow within seconds.
 	}
-	if err = m.settle(ctx); err != nil {
+	if err = m.settle(ctx); errors.Is(err, errUnsettled) {
+		_, err = m.DB.Exec(ctx, `UPDATE core_master_key SET message='Waiting for a database transaction from before the change of keys to end. Core tries again; if this stays, look for one that never ends on the database server.' WHERE phase=$1`, s.Phase)
+		return err
+	}
+	if err != nil {
 		return err
 	}
 	var at cursor

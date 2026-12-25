@@ -35,7 +35,7 @@ There is no plugin enable/disable switch yet. A connection that isn't set up (re
   Deploys are refused for:
   - privileged mode, `--cap-add`, `--security-opt`, `--device` and `--device-cgroup-rule`;
   - the host's (or another container's) pid, ipc, uts, userns, cgroup or network namespace;
-  - bind mounts of `/`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`, `/etc`, `/run`, `/var/run`, `/var/lib/docker` or any `*.sock`.
+  - bind mounts, except the exact folders an administrator chose for the connection on that server (`connection.folders`), and `/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs` read-only. A folder that holds, is or is in the agent's folder for files with secrets is refused even then; the agent reports that folder at each poll and check-in.
 - **`legacy.unseal`** opens only a sealed value that one of the plugin's own legacy tables holds.
 
 ## Egress

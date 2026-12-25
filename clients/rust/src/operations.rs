@@ -1260,7 +1260,7 @@ impl Client {
 
     /// Read editable container definition.
     ///
-    /// May contain secrets. Use returned revision for replacement.
+    /// May contain secrets. Use returned revision for replacement. unconfirmed names the variables whose shared value only the container's label says: Core has no record that it set them and gives the container no value until a replacement with them is saved.
     ///
     /// `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
     pub async fn read_editable_container_definition(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -7334,7 +7334,7 @@ impl Client {
 
     /// Ask for access to a secret.
     ///
-    /// Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.
+    /// Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). A name that is no secret gets the same answer, and is listed under your own access like one that waits: only an administrator is told (404). Guests and service accounts may not ask. Audited as secret.access.request.
     ///
     /// `POST /api/secret-access/requests` · requires any role.
     ///

@@ -22,6 +22,13 @@ type Place struct {
 	// Content is a print of what gets the values there (Print). An
 	// approval is for one content.
 	Content string
+	// Changed says that what gets the values there is not what it was, so
+	// the names it had count as new.
+	Changed bool
+	// For is the consumer they are saved for, whose print then takes the
+	// place of Content: an approval is kept for it, and holds until the
+	// print changes.
+	For *Consumer
 }
 
 // DB is what reading grants needs: a pool or a transaction.

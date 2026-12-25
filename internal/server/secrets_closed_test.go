@@ -36,8 +36,8 @@ func TestSecretsClosed(t *testing.T) {
 		t.Fatalf("one administrator may reveal both: %q", s)
 	}
 	f.setting("productionApprover", true)
-	if s := reused(); s != "Same value as another secret" {
-		t.Fatalf("the name of a secret that needs a second administrator: %q", s)
+	if s := reused(); s != "" {
+		t.Fatalf("it says something of a secret that needs a second administrator: %q", s)
 	}
 
 	look := func(ctx context.Context, name string) error {
@@ -81,7 +81,22 @@ func TestSecretsClosed(t *testing.T) {
 	if list, err := f.app.Secrets.Folders(f.ctx, f.env); err != nil || len(list) != 1 || !strings.HasSuffix(list[0], folder) {
 		t.Fatal("where they are is not known", list, err)
 	}
-	f.exec(`DELETE FROM secret_handovers`)
+	// While it is only not agreed, the files stay; revoked, they go.
+	f.exec(`UPDATE secret_handovers SET print='x'||print`)
+	f.sync()
+	if f.hosts.read(f.env, folder, "T") != live {
+		t.Fatal("files went that nobody revoked")
+	}
+	f.exec(`UPDATE secret_handovers SET print=substr(print,2)`)
+	var agreed []struct{ ID string }
+	f.decode(f.call(f.admin, "GET", "/api/secret-handovers", nil, 200), &agreed)
+	for _, x := range agreed {
+		f.call(f.admin, "DELETE", "/api/secret-handovers/"+x.ID, nil, 200)
+	}
+	f.sync()
+	if got := f.hosts.read(f.env, folder, "T"); got != "(none)" {
+		t.Fatal("the agreement was revoked and the files stayed")
+	}
 	f.exec(`UPDATE secret_admin_requests SET state='expired' WHERE state='waiting'`)
 	f.call(f.admin, "PUT", "/api/shared-values/LIVE_TOKEN", map[string]any{"value": next, "secret": true, "version": 1}, 200)
 	f.sync()

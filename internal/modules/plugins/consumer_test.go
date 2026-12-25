@@ -57,6 +57,10 @@ func TestConsumer(t *testing.T) {
 	if run("1.0.1", "https://a.example.com", "x") == first || run("1.0.0", "https://b.example.com", "x") == first {
 		t.Error("another version or address does not ask again")
 	}
+	manifest.From("other code")
+	if run("1.0.0", "https://a.example.com", "x") == first {
+		t.Error("other code of the same version does not ask again")
+	}
 }
 
 // TestBusy: a plugin that is at work for a rotation is neither updated nor

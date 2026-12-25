@@ -325,7 +325,11 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 						}
 						h = SourceReference + ":" + r.String()
 					}
-					add(Usage{Kind: "container", Ref: id + "/" + c.Name, Name: c.Name, ServerID: id, secret: h})
+					detail := ""
+					if c.Unconfirmed {
+						detail = "Not confirmed: only the container's label says so"
+					}
+					add(Usage{Kind: "container", Ref: id + "/" + c.Name, Name: c.Name, ServerID: id, Detail: detail, secret: h})
 				}
 			}
 		}

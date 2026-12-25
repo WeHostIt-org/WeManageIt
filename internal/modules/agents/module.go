@@ -211,6 +211,9 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS peer_seen timestamptz;
 -- (workload.Version); NULL for agents from before tenant work, which never
 -- receive it (docs/TENANCY.md, TN5).
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS tenancy_policy integer;
+-- The directory in memory the agent keeps files with secrets in, as it
+-- reports it; NULL for agents that do not report it.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS secret_files text;
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.

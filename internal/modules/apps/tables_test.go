@@ -42,7 +42,8 @@ func TestTableErrors(t *testing.T) {
 }
 
 // TestTableConsumer: an agreement ends when the table names another
-// connection, dialect or table.
+// connection, dialect, table, operations or columns, or the app opens to
+// others.
 func TestTableConsumer(t *testing.T) {
 	publisher := "u1"
 	a := App{ID: "a1", Name: "Shop", Publisher: "dana", UpdatedBy: "kim", publisher: &publisher}
@@ -51,11 +52,21 @@ func TestTableConsumer(t *testing.T) {
 	if c.Kind != "app" || c.User.ID != "u1" || len(c.Editors) != 2 {
 		t.Fatalf("%+v", c)
 	}
-	for _, change := range []func(*Table){func(x *Table) { x.Table = "o" }, func(x *Table) { x.Dialect = "mysql" }, func(x *Table) { x.Connection = "OTHER" }} {
+	for _, change := range []func(*Table){func(x *Table) { x.Table = "o" }, func(x *Table) { x.Dialect = "mysql" }, func(x *Table) { x.Connection = "OTHER" }, func(x *Table) { x.Operations = []string{"select", "delete"} }, func(x *Table) { x.Columns = []string{"id"} }} {
 		x := base
 		change(&x)
 		if tableConsumer(a, x).Print == c.Print {
 			t.Errorf("the same print for %+v", x)
 		}
+	}
+	open := a
+	open.Access = "anonymous"
+	if tableConsumer(open, base).Print == c.Print {
+		t.Error("the same print for an app anybody may open")
+	}
+	x := base
+	x.Operations = []string{}
+	if tableConsumer(a, x).Print != c.Print {
+		t.Error("another print for the same table")
 	}
 }

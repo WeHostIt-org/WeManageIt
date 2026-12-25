@@ -76,6 +76,8 @@ type NotifyRun struct {
 	Hosts []string
 	// Secrets are values scrubbed from any error the handler returns.
 	Secrets []string
+	// Digest, when set, is the SHA-256 the installed bundle must have.
+	Digest string
 }
 
 // errNotifyHost is an egress setting that does not name one host.
@@ -117,6 +119,10 @@ func (m *Module) runForCore(ctx context.Context, run NotifyRun, contribution str
 	var packed []byte
 	if err := m.DB.QueryRow(ctx, `SELECT bundle FROM plugins WHERE id=$1`, run.Plugin).Scan(&packed); err != nil {
 		return nil, errNotInstalled
+	}
+	// The bundle that runs is the one compared.
+	if run.Digest != "" && pluginkit.SHA256(packed) != run.Digest {
+		return nil, errors.New("The plugin changed since this rotation began")
 	}
 	b, err := pluginkit.Read(packed)
 	if err != nil {

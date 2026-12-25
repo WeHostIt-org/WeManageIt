@@ -119,7 +119,17 @@ type Manifest struct {
 	// Consoles are live consoles Core relays to the browser (API 12,
 	// api12.go).
 	Consoles []Console `json:"consoles,omitempty"`
+	// code is the bundle's SHA-256: the manifest's own digest does not
+	// change with the handlers.
+	code string
 }
+
+// Code is the SHA-256 of the bundle the manifest came in, empty when it
+// came in none.
+func (m *Manifest) Code() string { return m.code }
+
+// From notes it for a manifest that was stored apart from its bundle.
+func (m *Manifest) From(sha256 string) { m.code = sha256 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
 // names wmi ops lists. Each call acts as the administrator using the plugin

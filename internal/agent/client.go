@@ -995,7 +995,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest(), Instance: c.instance, Capabilities: []string{agentprotocol.SafeReoffer}}, &task, true)
+		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest(), Instance: c.instance, Capabilities: []string{agentprotocol.SafeReoffer}, SecretFiles: c.config.SecretFiles}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {

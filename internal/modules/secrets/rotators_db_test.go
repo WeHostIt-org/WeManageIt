@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"regexp"
@@ -220,7 +221,7 @@ func (f *fakeRedis) serve(conn net.Conn, config *tls.Config) {
 	bulk := func(s string) string { return "$" + strconv.Itoa(len(s)) + "\r\n" + s + "\r\n" }
 	list := func(items ...string) string { return "*" + strconv.Itoa(len(items)) + "\r\n" + strings.Join(items, "") }
 	for {
-		c := &respConn{secure, r}
+		c := &respConn{Conn: secure, r: r, left: maxAnswer}
 		v, err := c.read(0)
 		if err != nil {
 			return
@@ -328,5 +329,38 @@ func TestRedisRotation(t *testing.T) {
 		if err := how.Current(context.Background(), x); err == nil || !strings.Contains(err.Error(), words) || strings.Contains(err.Error(), "wrong-password") {
 			t.Errorf("%s: %v", words, err)
 		}
+	}
+}
+
+// TestRespLimits: a server cannot make Core read without end.
+func TestRespLimits(t *testing.T) {
+	read := func(s string) (any, error) {
+		return (&respConn{r: bufio.NewReader(strings.NewReader(s)), left: maxAnswer}).read(0)
+	}
+	if v, err := read("*2\r\n$2\r\nab\r\n:1\r\n"); err != nil || fmt.Sprint(v) != "[ab 1]" {
+		t.Fatal(v, err)
+	}
+	half := strings.Repeat("x", maxAnswer/2)
+	bulk := fmt.Sprintf("$%d\r\n%s\r\n", len(half), half)
+	for what, s := range map[string]string{
+		"a long line": "+" + strings.Repeat("x", 1<<16) + "\r\n",
+		"one value":   fmt.Sprintf("$%d\r\n", maxAnswer+1),
+		"together":    "*2\r\n" + bulk + bulk,
+		"many":        fmt.Sprintf("*%d\r\n", maxAnswer-20) + strings.Repeat(":1\r\n", maxAnswer/4+1),
+	} {
+		if _, err := read(s); err == nil {
+			t.Error(what, "was read")
+		}
+	}
+	list := "*4\r\n$5\r\nflags\r\n*1\r\n$2\r\non\r\n$9\r\npasswords\r\n" + fmt.Sprintf("*%d\r\n", maxPasswords+1) + strings.Repeat("$1\r\nh\r\n", maxPasswords+1)
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	go func() {
+		_, _ = io.CopyN(io.Discard, b, int64(len("*3\r\n$3\r\nACL\r\n$7\r\nGETUSER\r\n$3\r\napp\r\n")))
+		_, _ = io.WriteString(b, list)
+	}()
+	if _, err := (redisPassword{}).hashes(&respConn{Conn: a, r: bufio.NewReader(a)}, "app"); err == nil || !strings.Contains(err.Error(), "more than") {
+		t.Error(err)
 	}
 }

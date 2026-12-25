@@ -2,7 +2,6 @@ package containers
 
 import (
 	"context"
-	"encoding/json"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -34,7 +33,7 @@ func (m *Module) Texts(ctx context.Context, environmentID string, visit func(Tex
 	}
 	defer e.Close()
 	for _, row := range rows {
-		in, err := inspectContainer(ctx, e, stringValue(row["Id"]))
+		in, err := m.inspectBound(ctx, e, environmentID, stringValue(row["Id"]))
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -42,11 +41,13 @@ func (m *Module) Texts(ctx context.Context, environmentID string, visit func(Tex
 			continue // It went away meanwhile.
 		}
 		name, labels := strings.TrimPrefix(in.Name, "/"), labelsOf(in)
-		if workload.LabelsUntrusted(labels, in.Name) {
+		if in.bound == nil && workload.LabelsUntrusted(labels, in.Name) {
 			continue
 		}
-		bound := map[string]string{}
-		_ = json.Unmarshal([]byte(labels[bindingsLabel]), &bound)
+		bound := in.bound
+		if bound == nil {
+			bound = in.unconfirmed()
+		}
 		env, _ := in.Config["Env"].([]any)
 		for _, x := range env {
 			key, value, _ := strings.Cut(stringValue(x), "=")

@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
@@ -56,42 +57,67 @@ func TestHostFunctionsByModeAndCaller(t *testing.T) {
 	}
 }
 
+// TestCheckContainer: a plugin's container gets named volumes, the folders
+// an administrator chose for the connection and a few harmless files to
+// read, and nothing else of the server.
 func TestCheckContainer(t *testing.T) {
 	spec := func(s string) json.RawMessage { return json.RawMessage(s) }
-	if err := checkContainer(spec(`{"name":"newt","image":"fosrl/newt","network":"bridge","mounts":[{"type":"volume","source":"data","target":"/data"},{"type":"bind","source":"/srv/newt","target":"/etc/newt"}],"args":["--memory","256m","--pid=private"]}`)); err != nil {
+	chosen := []chosenBind{{"s1", "/srv/newt", false}, {"s1", "/srv/read", true}, {"s1", "/srv/memory/files", false}}
+	raw, err := checkContainer(spec(`{"name":"newt","image":"fosrl/newt","network":"bridge","labels":{"io.wemanageit.shared-bindings":"","app":"x"},"mounts":[{"type":"volume","source":"data","target":"/data"},{"source":"more","target":"/more"},{"type":"bind","source":"/srv/newt/","target":"/etc/newt"},{"type":"bind","source":"/srv/read","target":"/r"},{"type":"bind","source":"/etc/localtime","target":"/etc/localtime"}],"args":["--memory","256m","--pid=private"]}`), chosen)
+	if err != nil {
 		t.Fatalf("an ordinary container: %v", err)
 	}
-	if err := checkContainer(spec(`{"labels":{"io.wemanageit.shared-bindings":"","app":"x"},"mounts":[{"type":"bind","source":"/etc/localtime","target":"/etc/localtime"},{"type":"bind","source":"/running","target":"/r"}]}`), "/srv/memory/files/shop"); err != nil {
-		t.Fatalf("nothing sensitive: %v", err)
+	var in containers.CreateInput
+	if err = json.Unmarshal(raw, &in); err != nil || len(in.Mounts) != 5 || in.Mounts[2].Source != "/srv/newt" || in.Mounts[2].ReadOnly || !in.Mounts[3].ReadOnly || !in.Mounts[4].ReadOnly || !bindsChosen(raw) {
+		t.Fatalf("%v %s", err, raw)
+	}
+	folder := func(server, path, write string) pluginkit.Folder {
+		return pluginkit.Folder{Label: "Folder", Server: server, Path: path, Write: write, Extensions: []string{".yml"}}
+	}
+	m := &pluginkit.Manifest{API: 20}
+	m.Connection.Folders = []pluginkit.Folder{folder("on", "a", "edit"), folder("on", "b", ""), folder("on", "c", ""), folder("no", "a", "")}
+	values := map[string]string{"on": "s1", "a": "/srv/app/", "b": "/srv/read", "c": "/etc"}
+	if got := chosenBinds(m, values); !slices.Equal(got, []chosenBind{{"s1", "/srv/app", false}, {"s1", "/srv/read", true}}) || len(chosenOn(got, "s2")) != 0 || len(chosenOn(got, "s1")) != 2 {
+		t.Fatalf("%+v", got)
 	}
 	for name, s := range map[string]string{
-		"privileged":         `{"args":["--privileged"]}`,
-		"capabilities":       `{"args":["--cap-add","SYS_ADMIN"]}`,
-		"devices":            `{"args":["--device","/dev/sda"]}`,
-		"seccomp off":        `{"args":["--security-opt","seccomp=unconfined"]}`,
-		"host pid":           `{"args":["--pid=host"]}`,
-		"host ipc":           `{"args":["--ipc","host"]}`,
-		"host userns":        `{"args":["--userns=host"]}`,
-		"host network":       `{"network":"host"}`,
-		"container network":  `{"network":"container:db"}`,
-		"root bind":          `{"mounts":[{"type":"bind","source":"/","target":"/host"}]}`,
-		"root bind, no type": `{"mounts":[{"source":"/.","target":"/host"}]}`,
-		"docker socket":      `{"mounts":[{"type":"bind","source":"/var/run/docker.sock","target":"/var/run/docker.sock"}]}`,
-		"other socket":       `{"mounts":[{"type":"bind","source":"/run/containerd/containerd.sock","target":"/c.sock"}]}`,
-		"etc":                `{"mounts":[{"type":"bind","source":"/etc/","target":"/x"}]}`,
-		"volume flag":        `{"args":["-v","/:/host"]}`,
-		"bindings":           `{"bindings":{"TOKEN":"LIVE_TOKEN"}}`,
-		"bindings label":     `{"labels":{"io.wemanageit.shared-bindings":"{\"TOKEN\":\"LIVE_TOKEN\"}"}}`,
-		"secret files":       `{"mounts":[{"type":"bind","source":"/run/wemanageit-files","target":"/x"}]}`,
-		"one folder of them": `{"mounts":[{"type":"bind","source":"/var/run/../run/wemanageit-files/shop/","target":"/x"}]}`,
-		"through /var/run":   `{"mounts":[{"type":"bind","source":"/var/run/wemanageit-files/shop","target":"/x"}]}`,
-		"what holds docker":  `{"mounts":[{"type":"bind","source":"/var/lib","target":"/x"}]}`,
-		"in etc":             `{"mounts":[{"type":"bind","source":"/etc/shadow","target":"/x"}]}`,
-		"a path as volume":   `{"mounts":[{"type":"volume","source":"/run/wemanageit-files","target":"/x"}]}`,
-		"another folder":     `{"mounts":[{"type":"bind","source":"/srv/memory/files/shop","target":"/x"}]}`,
-		"what holds it":      `{"mounts":[{"type":"bind","source":"/srv/memory","target":"/x"}]}`,
+		"privileged":                   `{"args":["--privileged"]}`,
+		"capabilities":                 `{"args":["--cap-add","SYS_ADMIN"]}`,
+		"devices":                      `{"args":["--device","/dev/sda"]}`,
+		"seccomp off":                  `{"args":["--security-opt","seccomp=unconfined"]}`,
+		"host pid":                     `{"args":["--pid=host"]}`,
+		"host ipc":                     `{"args":["--ipc","host"]}`,
+		"host userns":                  `{"args":["--userns=host"]}`,
+		"host network":                 `{"network":"host"}`,
+		"container network":            `{"network":"container:db"}`,
+		"root bind":                    `{"mounts":[{"type":"bind","source":"/","target":"/host"}]}`,
+		"root bind, no type":           `{"mounts":[{"source":"/.","target":"/host"}]}`,
+		"docker socket":                `{"mounts":[{"type":"bind","source":"/var/run/docker.sock","target":"/var/run/docker.sock"}]}`,
+		"other socket":                 `{"mounts":[{"type":"bind","source":"/run/containerd/containerd.sock","target":"/c.sock"}]}`,
+		"etc":                          `{"mounts":[{"type":"bind","source":"/etc/","target":"/x"}]}`,
+		"volume flag":                  `{"args":["-v","/:/host"]}`,
+		"bindings":                     `{"bindings":{"TOKEN":"LIVE_TOKEN"}}`,
+		"bindings label":               `{"labels":{"io.wemanageit.shared-bindings":"{\"TOKEN\":\"LIVE_TOKEN\"}"}}`,
+		"secret files":                 `{"mounts":[{"type":"bind","source":"/run/wemanageit-files","target":"/x"}]}`,
+		"one folder of them":           `{"mounts":[{"type":"bind","source":"/var/run/../run/wemanageit-files/shop/","target":"/x"}]}`,
+		"through /var/run":             `{"mounts":[{"type":"bind","source":"/var/run/wemanageit-files/shop","target":"/x"}]}`,
+		"what holds docker":            `{"mounts":[{"type":"bind","source":"/var/lib","target":"/x"}]}`,
+		"in etc":                       `{"mounts":[{"type":"bind","source":"/etc/shadow","target":"/x"}]}`,
+		"a path as volume":             `{"mounts":[{"type":"volume","source":"/run/wemanageit-files","target":"/x"}]}`,
+		"programs":                     `{"mounts":[{"type":"bind","source":"/usr/local/bin","target":"/x"}]}`,
+		"units":                        `{"mounts":[{"type":"bind","source":"/lib/systemd","target":"/x"}]}`,
+		"jobs":                         `{"mounts":[{"type":"bind","source":"/var/spool","target":"/x"}]}`,
+		"homes":                        `{"mounts":[{"type":"bind","source":"/home","target":"/x"}]}`,
+		"optional software":            `{"mounts":[{"type":"bind","source":"/opt","target":"/x"}]}`,
+		"the kubelet":                  `{"mounts":[{"type":"bind","source":"/var/lib/kubelet","target":"/x"}]}`,
+		"inside a chosen one":          `{"mounts":[{"type":"bind","source":"/srv/newt/link","target":"/x"}]}`,
+		"what holds a chosen":          `{"mounts":[{"type":"bind","source":"/srv","target":"/x"}]}`,
+		"chosen, but it holds secrets": `{"mounts":[{"type":"bind","source":"/srv/memory/files","target":"/x"}]}`,
+		"no type":                      `{"mounts":[{"source":"/srv/newt","target":"/x"}]}`,
+		"another folder":               `{"mounts":[{"type":"bind","source":"/srv/memory/files/shop","target":"/x"}]}`,
+		"what holds it":                `{"mounts":[{"type":"bind","source":"/srv/memory","target":"/x"}]}`,
 	} {
-		if err := checkContainer(spec(s), "/srv/memory/files/shop"); err == nil {
+		if _, err := checkContainer(spec(s), chosen, "/srv/memory/files/shop"); err == nil {
 			t.Errorf("%s must be refused", name)
 		}
 	}

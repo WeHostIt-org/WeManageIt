@@ -203,6 +203,7 @@ func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 	if err := json.Unmarshal(manifest, &p.Manifest); err != nil {
 		return p, nil, err
 	}
+	p.Manifest.From(p.SHA256)
 	placeArea(&p, area)
 	values := map[string]string{}
 	if sealed != "" {

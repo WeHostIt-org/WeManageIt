@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 )
@@ -165,48 +166,55 @@ func (e Unapproved) Waiting() bool { return true }
 // place and for content, a print of what gets them there, and is used up by
 // the first save.
 func (m *Module) disclosed(ctx context.Context, u platform.User, names []string, place, content, reason string) error {
+	_, _, err := m.disclosing(ctx, u, names, place, content, reason, "")
+	return err
+}
+
+// disclosing is disclosed, and answers which secrets needed the approval
+// and who gave it. note is added to what the approver reads.
+func (m *Module) disclosing(ctx context.Context, u platform.User, names []string, place, content, reason, note string) (need []string, approver string, err error) {
 	s, err := m.settings(ctx, m.DB)
 	if err != nil {
-		return errors.New("Could not read the secrets settings")
+		return nil, "", errors.New("Could not read the secrets settings")
 	}
-	need, err := m.second(ctx, m.DB, s, names)
+	need, err = m.second(ctx, m.DB, s, names)
 	if err != nil {
-		return errors.New("Could not check which secrets need a second administrator")
+		return nil, "", errors.New("Could not check which secrets need a second administrator")
 	}
 	if len(need) == 0 {
-		return nil
+		return nil, "", nil
 	}
 	if u.ID == "" {
-		return Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + ", so a person has to save this"}
+		return nil, "", Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + ", so a person has to save this"}
 	}
 	target := place + ": " + strings.Join(need, ", ")
 	if content != "" {
 		target += " #" + content
 	}
 	if approver, ok := m.agreed(ctx, u.ID, discloseKind, target); ok {
-		return platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, Action: "secret.disclose", Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "approver": approver}})
+		return need, approver, platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, Action: "secret.disclose", Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "approver": approver}})
 	}
 	excluded, err := grantors(ctx, m.DB, u.ID, need)
 	if err != nil {
-		return errors.New("Could not check who gave the access")
+		return nil, "", errors.New("Could not check who gave the access")
 	}
 	if reason == "" {
 		reason = "Saving " + place
 	}
-	_, err = m.askAs(ctx, u, excluded, discloseKind, reason, target, "Use secrets in "+place, "The values of "+strings.Join(need, ", ")+" are then put there. Whoever may open that place can read them. The approval is for what they want to save now, and for one save.", "secret.disclose",
+	_, err = m.askAs(ctx, u, excluded, discloseKind, reason, target, "Use secrets in "+place, "The values of "+strings.Join(need, ", ")+" are then put there. Whoever may open that place can read them. The approval is for what they want to save now, and for one save."+space(note), "secret.disclose",
 		func(tx pgx.Tx, action, resource string) error {
 			return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, Action: action, Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "reason": reason}})
 		})
 	again := fmt.Sprintf("Save the same again within %d minutes after the approval.", s.RevealMinutes)
 	switch {
 	case errors.Is(err, errPending):
-		return Unapproved{"Another administrator was asked to agree to " + strings.Join(need, ", ") + " here and has not answered. " + again}
+		return nil, "", Unapproved{"Another administrator was asked to agree to " + strings.Join(need, ", ") + " here and has not answered. " + again}
 	case errors.Is(err, errNobody):
-		return Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + " here, and nobody else can"}
+		return nil, "", Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + " here, and nobody else can"}
 	case err != nil:
-		return errors.New("Could not ask for approval")
+		return nil, "", errors.New("Could not ask for approval")
 	}
-	return Unapproved{"Another administrator has to agree to " + strings.Join(need, ", ") + " here. They were asked under Approvals. " + again}
+	return nil, "", Unapproved{"Another administrator has to agree to " + strings.Join(need, ", ") + " here. They were asked under Approvals. " + again}
 }
 
 // placeName words a place for people, and always the same way.
@@ -224,8 +232,34 @@ func (m *Module) placeName(ctx context.Context, at sharedvalues.Place) string {
 	return server
 }
 
+func space(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " " + note
+}
+
+// disclosedAt is for something that is saved. Saved for a consumer, the
+// approval is kept as an agreement with it: saving or running the same again
+// asks nobody, and what runs then is checked against it (handover).
 func (m *Module) disclosedAt(ctx context.Context, u platform.User, names []string, at sharedvalues.Place) error {
-	return m.disclosed(ctx, u, names, m.placeName(ctx, at), at.Content, "")
+	place := m.placeName(ctx, at)
+	if at.For == nil {
+		return m.disclosed(ctx, u, names, place, at.Content, "")
+	}
+	c := *at.For
+	var kept []string
+	if err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT COALESCE(array_agg(name),'{}') FROM secret_handovers WHERE consumer=$1 AND print=$2 AND name=ANY($3)`, consumerKey(c), c.Print, names).Scan(&kept); err != nil {
+		return errors.New("Could not check the approvals")
+	}
+	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(kept, n) })
+	need, approver, err := m.disclosing(ctx, u, names, place, c.Print, "", c.Note)
+	if err != nil || len(need) == 0 {
+		return err
+	}
+	return pgx.BeginFunc(tenant.AsPlatform(ctx), m.DB, func(tx pgx.Tx) error {
+		return m.keepAgreement(tenant.AsPlatform(ctx), tx, handoverAsk{consumerKey(c), c.Print, need, consumerTitle(c)}, u.Username, approver, "Saving "+place)
+	})
 }
 
 // mayDisclose is disclosed for a request, which it answers when not.

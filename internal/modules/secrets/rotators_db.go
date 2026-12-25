@@ -27,7 +27,10 @@ import (
 // The rotators of MySQL, MariaDB, Redis and Valkey never send a password.
 // They set its hash and check a password by comparing hashes, both through
 // an admin Credential over verified TLS, so whoever may edit that
-// Credential learns no more than a salted hash.
+// Credential learns no more than a hash. MySQL's is salted. Redis knows
+// only a plain SHA-256, which tells anybody who reads it a password people
+// chose: until the first rotation replaces that with a random one, whoever
+// may read the server's users can guess it (docs/SECRETS.md).
 
 // ---- MySQL and MariaDB ----------------------------------------------------
 
@@ -281,6 +284,24 @@ func (redisPassword) Generate(c map[string]string, old string) (string, error) {
 type respConn struct {
 	net.Conn
 	r *bufio.Reader
+	// left is how much of an answer may still be read.
+	left int
+}
+
+const (
+	// maxAnswer is the most Core reads of one answer, and maxPasswords the
+	// most passwords a user may have.
+	maxAnswer    = 1 << 20
+	maxPasswords = 64
+)
+
+// line is one line of an answer, at most as long as the reader's buffer.
+func (c *respConn) line() (string, error) {
+	raw, err := c.r.ReadSlice('\n')
+	if c.left -= len(raw); err != nil || c.left < 0 {
+		return "", errResp
+	}
+	return string(raw), nil
 }
 
 var errResp = errors.New("the server answered something else than Redis does")
@@ -294,6 +315,7 @@ func (c *respConn) do(args ...string) (any, error) {
 	if _, err := io.WriteString(c, b.String()); err != nil {
 		return nil, errors.New("the server closed the connection")
 	}
+	c.left = maxAnswer
 	return c.read(0)
 }
 
@@ -304,7 +326,7 @@ type refusal struct{}
 func (refusal) Error() string { return "the server refused a command" }
 
 func (c *respConn) read(depth int) (any, error) {
-	line, err := c.r.ReadString('\n')
+	line, err := c.line()
 	if err != nil || len(line) < 3 || depth > 4 {
 		return nil, errResp
 	}
@@ -316,7 +338,7 @@ func (c *respConn) read(depth int) (any, error) {
 		return nil, refusal{}
 	}
 	n, err := strconv.Atoi(rest)
-	if err != nil || n > 1<<20 {
+	if err != nil || n > c.left {
 		return nil, errResp
 	}
 	if n < 0 {
@@ -324,6 +346,7 @@ func (c *respConn) read(depth int) (any, error) {
 	}
 	switch kind {
 	case '$':
+		c.left -= n + 2
 		b := make([]byte, n+2)
 		if _, err = io.ReadFull(c.r, b); err != nil {
 			return nil, errResp
@@ -365,7 +388,7 @@ func (p redisPassword) open(ctx context.Context, t Target) (*respConn, error) {
 		return nil, errors.New("the server did not answer, or its certificate is not valid for its name")
 	}
 	_ = conn.SetDeadline(time.Now().Add(time.Minute))
-	c := &respConn{conn, bufio.NewReader(conn)}
+	c := &respConn{Conn: conn, r: bufio.NewReader(conn)}
 	password, _ := u.User.Password()
 	if _, err = c.do("AUTH", user, password); err != nil {
 		conn.Close()
@@ -396,7 +419,9 @@ func (redisPassword) hashes(c *respConn, user string) ([]string, error) {
 			s, _ := x.(string)
 			switch list[i] {
 			case "passwords":
-				out = append(out, s)
+				if out = append(out, s); len(out) > maxPasswords {
+					return nil, fmt.Errorf("the user has more than %d passwords: remove those nobody uses first", maxPasswords)
+				}
 			case "flags":
 				if s == "nopass" {
 					return nil, errors.New("the server takes any password for this user, so there is nothing to rotate")

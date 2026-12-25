@@ -245,6 +245,7 @@ func (m *Module) checkin(w http.ResponseWriter, r *http.Request, id string, body
 		platform.Error(w, 500, "Could not record check-in")
 		return
 	}
+	m.keepSecretRoot(r.Context(), id, in.SecretFiles)
 	// New collection settings wait for the agent to connect.
 	if m.observeCheck(id, in.Observe) {
 		wake = true

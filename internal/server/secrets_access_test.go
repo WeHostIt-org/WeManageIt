@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -179,12 +180,52 @@ func TestSecretsAccess(t *testing.T) {
 
 	// Asking for access: an administrator answers, and it ends by itself.
 	ask := secrets.AccessRequest{Name: "OTHER_TOKEN", Rights: bind, AppliesKind: "server", AppliesRef: f.env, Hours: 2, Reason: "Deploying the new shop"}
-	f.call(bob, "POST", "/api/secret-access/requests", secrets.AccessRequest{Name: "NO_SUCH", Rights: bind, AppliesKind: "any", Hours: 1, Reason: ask.Reason}, 404)
 	long := ask
 	long.Hours = 721
 	f.call(bob, "POST", "/api/secret-access/requests", long, 400)
-	f.call(bob, "POST", "/api/secret-access/requests", ask, 202)
-	f.call(bob, "POST", "/api/secret-access/requests", ask, 409)
+	// A name that is none is answered as one that is, everywhere.
+	none := ask
+	none.Name = "NO_SUCH"
+	f.call(f.admin, "POST", "/api/secret-access/requests", none, 404)
+	shape := func(in secrets.AccessRequest) string {
+		var x secrets.Access
+		f.decode(f.call(bob, "POST", "/api/secret-access/requests", in, 202), &x)
+		f.call(bob, "POST", "/api/secret-access/requests", in, 409)
+		if x.SecretName != in.Name || x.SecretID != "" {
+			t.Fatalf("%+v", x)
+		}
+		for _, y := range mine().Access {
+			if y.ID == x.ID {
+				x.ID, x.SecretName, x.CreatedAt = "", "", time.Time{}
+				y.ID, y.SecretName, y.CreatedAt = "", "", time.Time{}
+				if fmt.Sprint(x) != fmt.Sprint(y) {
+					t.Fatalf("%+v is listed as %+v", x, y)
+				}
+				return fmt.Sprint(x)
+			}
+		}
+		t.Fatal("a request is not listed")
+		return ""
+	}
+	if a, b := shape(none), shape(ask); a != b {
+		t.Fatalf("%s\n%s", a, b)
+	}
+	for _, x := range mine().Access {
+		if x.SecretName == "NO_SUCH" {
+			f.call(bob, "DELETE", "/api/secret-access/"+x.ID, nil, 200)
+		}
+	}
+	var all []secrets.Access
+	f.decode(f.call(f.admin, "GET", "/api/secret-access", nil, 200), &all)
+	for _, x := range all {
+		if x.SecretName == "NO_SUCH" {
+			t.Fatal("administrators are shown a request for nothing")
+		}
+	}
+	// Service accounts and guests ask for nothing.
+	f.exec(`UPDATE users SET kind='service' WHERE id::text=$1`, bobID)
+	f.call(bob, "GET", "/api/secret-access/mine", nil, 403)
+	f.exec(`UPDATE users SET kind='person' WHERE id::text=$1`, bobID)
 	mayOther := func() bool {
 		return len(sharedvalues.NotGranted(f.ctx, f.app.Auth.DB, bobID, "bind", []string{"OTHER_TOKEN"}, here)) == 0
 	}
@@ -232,7 +273,7 @@ func TestSecretsAccess(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM secret_access_grants WHERE secret_id::text=$1 AND state='active'`, x.ID); n != 0 {
 		t.Errorf("%d grants outlive the secret", n)
 	}
-	for action, n := range map[string]int{"secret.access.request": 2, "secret.access.active": 1} {
+	for action, n := range map[string]int{"secret.access.request": 3, "secret.access.active": 1} {
 		if got := f.count(`SELECT count(*) FROM audit WHERE action=$1`, action); got != n {
 			t.Errorf("%s is audited %d times", action, got)
 		}

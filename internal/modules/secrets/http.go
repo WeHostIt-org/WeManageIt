@@ -147,35 +147,24 @@ func scanSecret(ctx context.Context, row pgx.Row, s Settings, now time.Time) (Se
 // reusedNames words the secrets with the same value as x, each marked p or
 // s for a production or other secret Core could reveal, and - for the rest.
 // That two values are equal says something about both, so a name is told
-// only to an administrator who could reveal both alone. Others hear how
-// many there are.
+// only to an administrator who could reveal both alone, and nobody else
+// hears of it: how many there are would say it of a secret they may not
+// reveal.
 func reusedNames(ctx context.Context, x Secret, s Settings) []string {
 	alone := func(production bool) bool { return !s.SecondApprover && !(production && s.ProductionApprover) }
 	may := x.CanReveal && alone(x.Production) && platform.ContextUser(ctx).Role == "admin" && notOwn(ctx) == ""
-	names, hidden := []string{}, 0
+	names := []string{}
 	for _, n := range x.reused {
 		if may && n[0] != '-' && alone(n[0] == 'p') {
 			names = append(names, n[1:])
-		} else {
-			hidden++
 		}
 	}
 	slices.Sort(names)
-	if len(names) > 3 {
-		names, hidden = names[:3], hidden+len(names)-3
-	}
-	switch {
-	case hidden == 0:
-	case len(names) > 0:
-		names = []string{strings.Join(names, ", ") + fmt.Sprintf(" and %d more", hidden)}
-	case hidden == 1:
-		names = append(names, "another secret")
-	default:
-		names = append(names, fmt.Sprintf("%d other secrets", hidden))
+	if more := len(names) - 3; more > 0 {
+		names = []string{strings.Join(names[:3], ", ") + fmt.Sprintf(" and %d more", more)}
 	}
 	return names
 }
-
 func latest(ts ...*time.Time) *time.Time {
 	var out *time.Time
 	for _, t := range ts {

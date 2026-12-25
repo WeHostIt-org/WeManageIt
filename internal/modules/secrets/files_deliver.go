@@ -584,6 +584,9 @@ type wanted struct {
 	digest    string
 	versions  map[string]int
 	problem   string
+	// remove says that it may not keep them either: somebody revoked the
+	// agreement they were given under.
+	remove bool
 	// stack is set for the values of a Stack's bindings (stackfiles.go).
 	stack string
 }
@@ -771,6 +774,10 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 	_, _ = m.DB.Exec(ctx, `DELETE FROM secret_stack_files WHERE server_id=$1 AND path<>'' AND NOT (stack_id=ANY($2)) AND NOT $3`, id, stackIDs(want), left)
 	for _, folder := range slices.Sorted(maps.Keys(want)) {
 		x := want[folder]
+		if _, has := there[folder]; has && x.remove {
+			_, err := m.Deliver(ctx, id, "remove", agentprotocol.SecretFiles{Name: folder})
+			m.filesAudit(ctx, "secret.files.remove", id, folder, nil, err)
+		}
 		if x.problem != "" {
 			record(x, "failed", x.problem, false, false, now)
 			continue

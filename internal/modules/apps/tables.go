@@ -94,12 +94,15 @@ func (m *Module) callTable(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, CallResult{Result: raw})
 }
 
+func sorted(list []string) []string { return slices.Sorted(slices.Values(list)) }
+
 // tableConsumer is a table of an app as what gets its connection. The
-// connection decides where the value goes, so the names are its print.
+// connection, what may be done with the table and who may open the app
+// decide where the values go, so they are its print.
 // Whoever deployed the app asks for an agreement and does not count for
 // one, and neither does who wrote it.
 func tableConsumer(a App, t Table) sharedvalues.Consumer {
-	c := sharedvalues.Consumer{Kind: "app", ID: a.ID + "/" + t.Name, Name: a.Name + " (table " + t.Name + ")", Print: sharedvalues.Print(a.ID, t.Table, t.Dialect, t.Connection)}
+	c := sharedvalues.Consumer{Kind: "app", ID: a.ID + "/" + t.Name, Name: a.Name + " (table " + t.Name + ")", Print: sharedvalues.Print(a.ID, t.Table, t.Dialect, t.Connection, sorted(t.Operations), sorted(t.Columns), a.Access, sorted(a.Settings.GuestProviders), sorted(a.Settings.GuestGroups))}
 	if a.publisher != nil {
 		c.User.ID = *a.publisher
 	}

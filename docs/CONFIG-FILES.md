@@ -136,7 +136,7 @@ rotation. **Check Servers** does it now.
 ### Where the files are
 
 The agent writes only below its own folder, and only when that is a `tmpfs`, so nothing reaches a disk. It follows no
-links. A Server with **swap** can still move memory to a disk: the page says so. Use encrypted swap or none.
+links. It tells Core which folder that is, so that no plugin can mount it in a container. A Server with **swap** can still move memory to a disk: the page says so. Use encrypted swap or none.
 
 The delivery is a signed task over the agent's mutually authenticated connection, like every other. Its content is not
 logged.

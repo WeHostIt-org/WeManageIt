@@ -84,6 +84,9 @@ second administrator, so does this. One that leaves and comes back waits again.
 hours and why. An administrator answers under [Approvals](APPROVALS.md), never the person who asked. The access ends by
 itself; the longest time is 720 hours unless an administrator changes it under **Settings**.
 
+You are not told whether there is a secret of the name you typed: a wrong name waits for a day like one nobody answers.
+Check the spelling when that happens. Guests and service accounts cannot ask.
+
 ### Broader than needed
 
 The scan reports a secret as **Broader Than Needed** when:
@@ -102,6 +105,14 @@ holds a use of.
 - **Needs a redeploy**: Stacks and containers get a copy when they are deployed, so a new value reaches them only at
   the next deployment.
 - **Is read on the next run**: everything else reads the value each time it runs.
+
+**Containers.** WeManageIt records in its database which shared values it made each container with. The container also has
+a label that says so, but that is for people: an image can carry the label, and so can a container somebody made on the
+Server. A container that has only the label shows **Not confirmed** in the map and gets no value. Choose **Edit** on it,
+check the names under **Shared Values** and save to confirm them. Until then it cannot be updated automatically, and a
+rotation leaves it as it is and says so. When WeManageIt is updated to the version that keeps this record, it confirms
+the containers its own executions show somebody asked for; the others wait for you. A container deployed from Git is
+confirmed when its declaration changes and is synced.
 
 The map covers what WeManageIt manages. It cannot see a value someone copied by hand into a file or another system. The
 containers of a Server that does not answer keep the uses the last scan found.
@@ -124,8 +135,8 @@ them as of the last search. After you remove a name from a file, search again.
 
 The limits are under **Settings**. Core finds reused values by comparing keyed fingerprints, which no page, API answer
 or log contains. Weak and reused are judged for Shared Configuration and Credentials. That two values are equal says
-something about both, so the other secret's name is shown only to an administrator who could reveal both without a second
-one. Everybody else sees how many there are.
+something about both, so the finding is shown only to an administrator who could reveal both without a second one. Nobody
+else sees that there is one.
 
 Three [alerts](ALERTS.md) follow from them, sent by your routing rules: **Secret expired or expiring** (one per
 secret), **Secrets not rotated** and **Secrets unused** (one for all). They name secrets, never values.
@@ -180,8 +191,22 @@ approval names the host, account or Credential the rotation uses: check it befor
 The same goes for every place that would show the value to whoever may open it: binding such a secret to a Stack or a
 container, moving a Stack with its secrets to another Server, and naming it in [config files](CONFIG-FILES.md) or
 assigning those. The save is refused and another administrator is asked. The approval covers these secrets at
-this place, for exactly what you wanted to save, and one save: save the same again within 15 minutes. Saving something
-that has the secret already needs no new approval.
+this place, for exactly what you wanted to save, and one save: save the same again within 15 minutes.
+
+**Stacks.** What a Stack runs decides where the values go: another image or command could send them on. So the approval of
+a Stack is kept with it and holds for exactly that content. When the content changes, nothing is deployed until another
+administrator has agreed again, whoever or whatever changed it: a person, a Resource Sync, a Fleet, a refresh from a
+repository, a move to another repository or a conversion to a Git Stack. A Stack can always be stopped and taken down.
+Secrets that need no second administrator are checked for the place only, as before.
+
+- **Git Stacks**: the approval is for the repository and the branch, not for one commit. Whoever may write to that branch
+  decides what gets the values, now and later, and so counts as somebody who has them. The approval says so. Protect the
+  branch.
+- **Files on the Server**: WeManageIt does not see when they change. Whoever may change them counts the same way.
+- **Rotations** check first that every Stack to deploy again is agreed to. If one is not, the rotation ends before
+  anything has changed.
+- **After an update** to the version that keeps these approvals, a Stack that has such a secret already waits once, at
+  its next deployment. Deploy those Stacks yourself once, before the next scheduled rotation.
 
 What runs code or sends a value on could give it to whoever wrote the code. So another administrator also agrees to each
 consumer before it gets such a secret. The run fails and says so, and the administrator is asked in the name of the
@@ -191,11 +216,12 @@ again for a day.
 
 The approval is for one secret, one consumer and what decides where the value goes. It holds until that changes. The
 approved uses are listed under **Access → Approved Uses**, where an administrator can revoke one: the next run then asks
-again.
+again. The files in memory of a Stack are removed from its Server when its approval is revoked.
 
 | Consumer | When it is checked | Asked again when this changes |
 | --- | --- | --- |
-| Stack, container, move to another Server | On saving, when it names a secret it did not name before | The secrets it names, or the place |
+| Stack | On saving and at each deployment | Its Compose files, env file, commands and other settings, the secrets it names, or its Server. For a Git Stack also the repository and the branch, but not each commit |
+| Container, move to another Server | On saving | Its image, command or any other setting, the secrets it names, or the place |
 | Config files and their assignment | On saving | The secrets they name, or the place |
 | [Workspace](WORKSPACES.md) value list | On saving, for each value you add | The list, when a value is added |
 | Action or script: variables, secret inputs, connection resources, also those its code reads while it runs | At each run, also of a draft | Code, settings, shared modules, dependencies; for an Action with secret inputs also its arguments |
@@ -203,14 +229,14 @@ again.
 | Flow: Credentials and connection resources of its nodes | At each run, also of a draft | The Flow, its sub-Flows, their steps, or the Credential's own settings, such as its address |
 | Infrastructure plan and apply: variables that refer to a secret, the environment's Credential | At each run | The commit, folder, image, runner, network or variables |
 | GitOps source: secrets its deployments and Stacks name | At each sync that applies them | What the repository says about that deployment or Stack |
-| Plugin connection | At each call | The plugin's version, or the connection's settings |
+| Plugin connection | At each call | The plugin's version or code, or the connection's settings |
 | Credential or connection resource used by Core itself, such as for an AI provider or a file connection | When it is opened | The settings of the Credential, such as its address |
 | Event trigger | When it connects | Its source's settings |
 | [Journey](JOURNEYS.md) monitor that uses a Credential | At each run, separately for Core and for each agent that runs it | Its steps, hosts, proxy or browser runner |
 | Backup repository | At each backup, restore and test | Its address and settings |
 | CrowdSec notification | On planning and on applying it | The notification, or the Server |
 | Private package registry, dependency cache in a bucket | When dependencies are installed | The registry's address, or the bucket's settings |
-| [App](APPS.md) table | When the app uses the table. It is asked for in the name of whoever deployed the app | The table, its database kind or the name of its connection |
+| [App](APPS.md) table | When the app uses the table. It is asked for in the name of whoever deployed the app | The table, its database kind, operations and columns, the name of its connection, or who may open the app |
 | [Rotation](#rotate-a-secret), export, move to a backend | Before each one starts | Every time |
 
 Anything else in WeManageIt that asks for such a secret without saying what for is refused.
@@ -427,6 +453,11 @@ For Redis and Valkey the admin user may run `ACL`. The change is saved to the se
 configuration file with `CONFIG REWRITE`. A server that can do neither would forget the new password when it restarts, so
 the rotation then fails before anything is changed. Replicas and Sentinel have passwords of their own: change those
 yourself.
+
+Redis and Valkey keep a password as a plain SHA-256 hash. Whoever may read the server's users, such as the admin user of
+the Credential, can test guesses against it. A password Core made is too long to guess, but one a person chose may not be:
+until the first rotation, and until its grace period has ended, treat that hash like the password. A user with more than
+64 passwords is refused; remove the old ones first.
 
 An SSH key can only be rotated when the account's `~/.ssh/authorized_keys` has a line with the current key.
 

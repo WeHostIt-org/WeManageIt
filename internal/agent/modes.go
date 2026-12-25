@@ -50,7 +50,7 @@ func (c *Client) runAsync(ctx context.Context) error {
 		if telemetry != nil {
 			snapshot[agentprotocol.TelemetrySnapshot] = telemetry
 		}
-		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: snapshot, Observe: c.observeDigest()}, &reply, true)
+		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: snapshot, Observe: c.observeDigest(), SecretFiles: c.config.SecretFiles}, &reply, true)
 		if err != nil {
 			restore()
 			if ctx.Err() == nil {

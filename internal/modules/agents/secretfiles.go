@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
 )
@@ -36,4 +39,33 @@ func (m *Module) SecretFiles(ctx context.Context, id, action string, in agentpro
 		return out, errors.New("The agent's answer could not be read")
 	}
 	return out, nil
+}
+
+// keepSecretRoot notes where an agent keeps files with secrets.
+func (m *Module) keepSecretRoot(ctx context.Context, id, dir string) {
+	if len(dir) > 4096 || dir != "" && !strings.HasPrefix(dir, "/") {
+		return
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE agents SET secret_files=$2 WHERE id=$1 AND secret_files IS DISTINCT FROM $2`, id, dir); err != nil {
+		slog.WarnContext(ctx, "Where an agent keeps files with secrets was not recorded", "agent_id", id, "error", err)
+	}
+}
+
+// SecretRoot is where a server's agent keeps files with secrets, empty when
+// it keeps none or the server has no agent. An agent that keeps some and
+// does not say where, because it is older, is an error.
+func (m *Module) SecretRoot(ctx context.Context, server string) (string, error) {
+	var dir *string
+	var unknown bool
+	err := m.DB.QueryRow(ctx, `SELECT secret_files,secret_files IS NULL AND (options IS NULL OR 'secret-files'=ANY(options)) FROM agents WHERE id::text=$1`, server).Scan(&dir, &unknown)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err == nil && unknown {
+		err = errors.New("The agent does not say where it keeps files with secrets: update it")
+	}
+	if err != nil || dir == nil {
+		return "", err
+	}
+	return *dir, nil
 }

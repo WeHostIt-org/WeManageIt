@@ -54,8 +54,13 @@ type Module struct {
 	// for a Git deployment, inside the move's execution.
 	StackCompose func(ctx context.Context, id, action string, out io.Writer) error
 	GitCompose   func(ctx context.Context, id, action string, out io.Writer) error
-	// Bound are the shared values and references a container's label binds.
+	// Bound are the shared values and references a container gets.
 	Bound func(ctx context.Context, environmentID, container string) (map[string]string, error)
+	// Record notes them for the container made at the destination.
+	Record func(ctx context.Context, environmentID, id, name string, bindings map[string]string) error
+	// StackConsumer is a Stack as what gets its secrets once it is on another
+	// Server.
+	StackConsumer func(ctx context.Context, id, environmentID string) (sharedvalues.Consumer, error)
 	// Guard refuses moving workloads managed only from Git automation.
 	Guard platform.Guard
 	// Wait is how long a moved workload has to run and become healthy.
@@ -653,6 +658,14 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	place := sharedvalues.Place{Server: in.Destination, Content: s.print}
 	if s.kind == "stack" {
 		place.Stack, place.StackID = s.name, s.id
+		if m.StackConsumer != nil && len(s.bindings) > 0 {
+			c, err := m.StackConsumer(r.Context(), s.id, in.Destination)
+			if err != nil {
+				platform.Error(w, 409, err.Error())
+				return
+			}
+			place.For = &c
+		}
 	} else {
 		place.Container = s.name
 	}

@@ -352,6 +352,7 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		return Result{}, fmt.Errorf("Connect %s first: its setup is incomplete", p.Manifest.Name)
 	}
 	inv.Environments = m.environments(ctx, &p, inv.Connection, values, inv, args)
+	inv.Binds = chosenBinds(&p.Manifest, values)
 	ctx = withInvocation(ctx, inv)
 	b, err := pluginkit.Read(packed)
 	if err != nil {

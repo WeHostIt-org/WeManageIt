@@ -1838,7 +1838,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3130 — One inventory of every secret WeManageIt keeps or refers to: Shared Configuration, Credentials, backend references, API keys, webhook secrets, sign-in providers, registry, Git, cloud and backup passwords, and plugin secrets, with metadata only.
 - [x] WMI-3131 — Each secret has an owner, purpose, sensitivity and expiry people set, and its created, last changed and last used times; a secret that disappears keeps its history.
 - [x] WMI-3132 — Creating a secret in Shared Configuration from the Secrets page, with a generated value that is never shown.
-- [x] WMI-3133 — Usage map of the Stacks, containers, Flows, Procedures, Schedules, Actions, apps, triggers, Credentials, connections, infrastructure code and backups that use each secret, filtered by Server.
+- [x] WMI-3133 — Usage map of the Stacks, containers, Flows, Procedures, Schedules, Actions, apps, triggers, Credentials, connections, infrastructure code and backups that use each secret, filtered by Server; a container counts by Core's own record, and one that only carries the label is marked as not confirmed and gets no value.
 - [x] WMI-3134 — Impact preview that scans again and says what needs a redeploy and what reads a new value on its next run.
 - [x] WMI-3135 — Deleting a secret that is in use is refused, on every page, unless another administrator approves a forced delete.
 - [x] WMI-3136 — Findings for unused, not rotated, expiring, expired, widely shared, weak and reused secrets, with reuse found by keyed fingerprints that never leave Core.
@@ -1869,8 +1869,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
 - [x] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
 - [x] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
-- [x] WMI-3165 — A second approver for production secrets only, also for each place a value is saved to (one approval, one save of one content) and each Action, Flow, app table or plugin it is given to, and a notification to the owner of a secret when it is revealed.
-- [x] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
+- [x] WMI-3165 — A second approver for production secrets only, also for each place a value is saved to (one approval, one save of one content) and each Action, Flow, app table or plugin it is given to; a Stack asks again when its content, repository or branch changes, and a notification to the owner of a secret when it is revealed.
+- [x] WMI-3166 — Access requests through Approvals that expire and do not tell whether a name exists, and a break-glass reveal with a loud audit entry and alert.
 - [x] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
 - [x] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
 - [x] WMI-3169 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
@@ -1886,7 +1886,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
 - [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
 - [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
-- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash.
+- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash, and a Stack's files go when their approval is revoked.
 - [x] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
 - [x] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
 - [x] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.

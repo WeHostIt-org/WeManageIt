@@ -23,7 +23,7 @@ var rotatorReads = map[string]bool{"store.get": true, "store.list": true, "secre
 // SecretRotator is an installed plugin's way to rotate a secret.
 type SecretRotator struct {
 	Plugin, Name string
-	// Digest is the installed plugin's. A rotation goes on only with the
+	// Digest is that of the installed plugin's bundle. A rotation goes on only with the
 	// one it began with.
 	Digest  string
 	Rotator pluginkit.SecretRotator
@@ -38,7 +38,7 @@ func (m *Module) SecretRotators(ctx context.Context) ([]SecretRotator, error) {
 	out := []SecretRotator{}
 	for _, p := range ps {
 		for _, r := range p.Manifest.SecretRotators() {
-			out = append(out, SecretRotator{Plugin: p.ID, Name: p.Manifest.Name, Digest: p.Digest, Rotator: r})
+			out = append(out, SecretRotator{Plugin: p.ID, Name: p.Manifest.Name, Digest: p.SHA256, Rotator: r})
 		}
 	}
 	return out, nil
@@ -48,14 +48,7 @@ func (m *Module) SecretRotators(ctx context.Context) ([]SecretRotator, error) {
 // ones it reaches. What the handler says when it fails is not passed on: it
 // can hold the value in any form, also a new one that Core never saw.
 func (m *Module) RunSecretRotator(ctx context.Context, plugin, digest, handler string, args map[string]any, hosts, secrets []string) (json.RawMessage, error) {
-	var installed string
-	if err := m.DB.QueryRow(ctx, `SELECT digest FROM plugins WHERE id=$1`, plugin).Scan(&installed); err != nil {
-		return nil, errNotInstalled
-	}
-	if installed != digest {
-		return nil, errors.New("The plugin changed since this rotation began")
-	}
-	out, err := m.runForCore(ctx, NotifyRun{Plugin: plugin, Handler: handler, Args: args, Hosts: hosts, Secrets: secrets}, rotatorRun, 23)
+	out, err := m.runForCore(ctx, NotifyRun{Plugin: plugin, Digest: digest, Handler: handler, Args: args, Hosts: hosts, Secrets: secrets}, rotatorRun, 23)
 	var said handlerError
 	if errors.As(err, &said) {
 		return nil, errors.New("The plugin's " + handler + " handler failed. Its message is not shown, because it can hold the secret: look at the provider")

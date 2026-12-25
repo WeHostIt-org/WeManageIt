@@ -64,13 +64,15 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema, revokedSchema}
 
-// Container is a container that names Shared Configuration values in its
-// bindings label, as its Server last reported it.
+// Container is a container that gets Shared Configuration values, as Core
+// recorded it, or as its label says.
 type Container struct {
 	Name     string
 	Bindings map[string]string
+	// Unconfirmed: only its label says so (containers.Bound).
+	Unconfirmed bool
 }
 
 // CredentialValue is one sealed field of a Credential, opened for a
@@ -104,6 +106,9 @@ type Module struct {
 	// Configuration and waits until it is healthy. It answers false when the
 	// consumer is not running.
 	Redeploy func(ctx context.Context, u Usage, out io.Writer) (bool, error)
+	// MayDeploy checks that a consumer that holds a copy may be given the
+	// new value (stacks.Module.Agreed).
+	MayDeploy func(ctx context.Context, u Usage) error
 	// Connect opens a Credential of the default workspace as a connection
 	// string, as whoever started the execution job.
 	Connect func(ctx context.Context, job, credential, dialect string) (string, error)

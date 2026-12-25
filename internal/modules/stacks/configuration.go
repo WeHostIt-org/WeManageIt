@@ -237,7 +237,7 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	var s Stack
 	var config string
 	var relocation []byte
-	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation)
+	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation,saved_by FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation, &s.SavedBy)
 	if err != nil {
 		return s, err
 	}
@@ -260,10 +260,8 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 // env lines whose value is a bao:// reference. Compose takes the process
 // environment over the env file, so a resolved reference is passed like a
 // binding and the env file keeps the reference, never the value. A
-// binding of the same name wins.
+// binding of the same name wins. ctx says what they are for (given).
 func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]string, error) {
-	// Whoever named them was asked then (workspaces.NewBindings).
-	ctx = sharedvalues.Settled(ctx)
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
 	if err != nil {
 		return nil, err

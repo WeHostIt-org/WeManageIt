@@ -385,7 +385,7 @@ export type ConnectorServer = { interfaces: ({ address: string; name: string; pr
 export type ContactMethod = { fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; };
 export type ContactMethodInput = { fields?: Record<string, string> | null; kind: string; label: string; version?: number; };
 export type ContactSummary = { methods: ({ fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; })[] | null; rules: number; };
-export type ContainerDefinition = { input: ContainerInput; revision: string; };
+export type ContainerDefinition = { input: ContainerInput; revision: string; unconfirmed: string[]; };
 export type ContainerInput = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
 export type ContainerRegistry = { address: string; environmentIds: string[] | null; groupIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
@@ -3145,7 +3145,7 @@ export interface Operations {
   reviewNewContainer(id: string, body: ContainerInput): Promise<Review>;
   /**
    * Read editable container definition.
-   * May contain secrets. Use returned revision for replacement.
+   * May contain secrets. Use returned revision for replacement. unconfirmed names the variables whose shared value only the container's label says: Core has no record that it set them and gives the container no value until a replacement with them is saved.
    * `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
    */
   readEditableContainerDefinition(id: string, container: string, query?: Query): Promise<ContainerDefinition>;
@@ -6814,7 +6814,7 @@ export interface Operations {
   readYourAccessToSecrets(query?: Query): Promise<SecretMyAccess>;
   /**
    * Ask for access to a secret.
-   * Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.
+   * Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). A name that is no secret gets the same answer, and is listed under your own access like one that waits: only an administrator is told (404). Guests and service accounts may not ask. Audited as secret.access.request.
    * `POST /api/secret-access/requests` · requires any role.
    */
   askForAccessToSecret(body: SecretAccessRequest): Promise<Job>;

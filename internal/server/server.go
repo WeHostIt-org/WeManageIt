@@ -545,6 +545,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_", "wemanageit.pbs": "pbs_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(route("containers", private))
+	if err := containerModule.RecordDeployed(migrationCtx); err != nil {
+		return nil, err
+	}
 	// Each Server's last known state, answered at once and refreshed in
 	// the background (docs/CACHE.md).
 	stateCache, err := newStateCache(migrationCtx, db, vault, opts)
@@ -2434,11 +2437,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		list, err := containerModule.SharedBindings(ctx, environmentID)
 		for _, b := range list {
 			if b.Name == strings.TrimPrefix(container, "/") {
+				if b.Unconfirmed {
+					return nil, containers.ErrUnconfirmed
+				}
 				return b.Bindings, nil
 			}
 		}
 		return nil, err
 	}
+	moveModule.Record, moveModule.StackConsumer = containerModule.RecordBindings, stackModule.ConsumerOn
 	moveModule.Rules = func(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
 		if containerModule.Rules == nil {
 			return nil
@@ -3208,7 +3215,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
-	pluginModule.Host.SecretFolders = secretsModule.Folders
+	pluginModule.Host.SecretFolders = func(ctx context.Context, server string) ([]string, error) {
+		list, err := secretsModule.Folders(ctx, server)
+		if err != nil {
+			return nil, err
+		}
+		root, err := agentModule.SecretRoot(ctx, server)
+		if root != "" {
+			list = append(list, root)
+		}
+		return list, err
+	}
 	secretsModule.Raise, secretsModule.Resolve, secretsModule.Remind = alertModule.Raise, alertModule.Resolve, alertModule.Notify
 	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
 		list, err := containerModule.SharedBindings(ctx, environmentID)
@@ -3287,6 +3304,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return stacks.SecretFilesState{Dir: dir, Changed: changed, Done: done}, err
 	}
 	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
+	secretsModule.MayDeploy = func(ctx context.Context, u secrets.Usage) error {
+		if u.Kind != "stack" {
+			return nil
+		}
+		return stackModule.Agreed(ctx, u.Ref)
+	}
 	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
 		var actor string
 		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {

@@ -35,6 +35,14 @@ const stackConsumerSchema = `
 ALTER TABLE secret_stack_files ADD COLUMN consumer jsonb;
 INSERT INTO module_migrations VALUES('secrets',18);`
 
+// revokedSchema is migration 19: the files whose agreement somebody
+// revoked, and requests for access by the name people typed, which need not
+// be one of a secret.
+const revokedSchema = `
+ALTER TABLE secret_stack_files ADD COLUMN revoked boolean NOT NULL DEFAULT false;
+ALTER TABLE secret_access_grants ALTER COLUMN secret_id DROP NOT NULL, ADD COLUMN asked_name text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('secrets',19);`
+
 // StackFiles is what a Stack's bindings say about files.
 type StackFiles struct {
 	StackID, Server string
@@ -177,7 +185,7 @@ func (m *Module) deliverStack(ctx context.Context, x StackFiles) (string, error)
 		}
 	}
 	// Noted first: what is there is found and removed again.
-	if _, err = m.DB.Exec(ctx, `INSERT INTO secret_stack_files(stack_id,server_id,consumer) VALUES($1,$2,$3) ON CONFLICT(stack_id,server_id) DO UPDATE SET delivered_at=now(),consumer=EXCLUDED.consumer`, x.StackID, x.Server, owner); err != nil {
+	if _, err = m.DB.Exec(ctx, `INSERT INTO secret_stack_files(stack_id,server_id,consumer) VALUES($1,$2,$3) ON CONFLICT(stack_id,server_id) DO UPDATE SET delivered_at=now(),consumer=EXCLUDED.consumer,revoked=false`, x.StackID, x.Server, owner); err != nil {
 		return "", errors.New("The delivery could not be recorded")
 	}
 	drop := map[string][]string{}
@@ -198,18 +206,19 @@ func (m *Module) deliverStack(ctx context.Context, x StackFiles) (string, error)
 // what Servers should have, with the values they have now. It answers the
 // Servers that may still have one.
 func (m *Module) wantStacks(ctx context.Context, add func(server, folder string, x *wanted)) ([]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT f.server_id,f.stack_id,COALESCE(s.configuration,''),f.consumer FROM secret_stack_files f LEFT JOIN stacks s ON s.id::text=f.stack_id AND s.environment_id::text=f.server_id WHERE f.path<>''`)
+	rows, err := m.DB.Query(ctx, `SELECT f.server_id,f.stack_id,COALESCE(s.configuration,''),f.consumer,f.revoked FROM secret_stack_files f LEFT JOIN stacks s ON s.id::text=f.stack_id AND s.environment_id::text=f.server_id WHERE f.path<>''`)
 	if err != nil {
 		return nil, err
 	}
 	type row struct {
 		server, stack, configuration string
 		consumer                     *sharedvalues.Consumer
+		revoked                      bool
 	}
 	list := []row{}
 	for rows.Next() {
 		var r row
-		if err = rows.Scan(&r.server, &r.stack, &r.configuration, &r.consumer); err != nil {
+		if err = rows.Scan(&r.server, &r.stack, &r.configuration, &r.consumer, &r.revoked); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -247,7 +256,7 @@ func (m *Module) wantStacks(ctx context.Context, add func(server, folder string,
 			given = sharedvalues.WithConsumer(platform.WithUser(ctx, platform.User{}), *r.consumer)
 		}
 		if x.files, err = m.stackFiles(given, files); err != nil {
-			x.files, x.problem = nil, clipped(err.Error(), 300)
+			x.files, x.problem, x.remove = nil, clipped(err.Error(), 300), r.revoked && sharedvalues.Waiting(err)
 		} else {
 			x.digest, x.sensitive = agentprotocol.Digest(x.files), everyPath(x.files)
 		}

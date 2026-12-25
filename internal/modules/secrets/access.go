@@ -77,22 +77,24 @@ type Access struct {
 	// Pending are Servers and Stacks that joined the host group or project
 	// after the access was given: it does not count there yet.
 	Pending []PendingTarget `json:"pending"`
+
+	asked string
 }
 
 // accessColumns need the time as $1.
-const accessColumns = `g.id::text,g.secret_id::text,s.name,g.principal_kind,g.principal_id,g.principal_name,g.rights,g.applies_kind,g.applies_ref,g.applies_name,
+const accessColumns = `g.id::text,COALESCE(g.secret_id::text,''),COALESCE(s.name,g.asked_name),g.principal_kind,g.principal_id,g.principal_name,g.rights,g.applies_kind,g.applies_ref,g.applies_name,
  CASE WHEN g.state='active' AND g.expires_at<=$1 OR g.state='waiting' AND g.created_at<=$1-interval '24 hours' THEN 'expired' ELSE g.state END,
- g.reason,g.created_by_name,g.approver,g.created_at,g.expires_at,g.ended_at,g.ended_by`
+ g.reason,g.created_by_name,g.approver,g.created_at,g.expires_at,CASE WHEN g.secret_id IS NULL AND g.ended_at IS NULL AND g.created_at<=$1-interval '24 hours' THEN g.created_at+interval '24 hours' ELSE g.ended_at END,g.ended_by,g.asked_name`
 
 func (m *Module) accesses(ctx context.Context, where string, args ...any) ([]Access, error) {
-	rows, err := m.DB.Query(ctx, `SELECT `+accessColumns+` FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id WHERE `+where+` ORDER BY g.created_at DESC,g.id LIMIT 500`, append([]any{m.now()}, args...)...)
+	rows, err := m.DB.Query(ctx, `SELECT `+accessColumns+` FROM secret_access_grants g LEFT JOIN secret_inventory s ON s.id=g.secret_id WHERE `+where+` ORDER BY g.created_at DESC,g.id LIMIT 500`, append([]any{m.now()}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Access, error) {
 		var a Access
 		err := row.Scan(&a.ID, &a.SecretID, &a.SecretName, &a.PrincipalKind, &a.PrincipalID, &a.PrincipalName, &a.Rights, &a.AppliesKind, &a.AppliesRef, &a.AppliesName, &a.State,
-			&a.Reason, &a.CreatedBy, &a.Approver, &a.CreatedAt, &a.ExpiresAt, &a.EndedAt, &a.EndedBy)
+			&a.Reason, &a.CreatedBy, &a.Approver, &a.CreatedAt, &a.ExpiresAt, &a.EndedAt, &a.EndedBy, &a.asked)
 		a.Pending = []PendingTarget{}
 		return a, err
 	})
@@ -201,12 +203,17 @@ func (m *Module) holds(ctx context.Context, userID, secret, right string) bool {
 }
 
 // person is the request's user when it is a signed-in person's own: no AI
-// client, no raised role and no tenant's view.
-func person(w http.ResponseWriter, r *http.Request) (platform.User, bool) {
+// client, service account or guest, no raised role and no tenant's view.
+func (m *Module) person(w http.ResponseWriter, r *http.Request) (platform.User, bool) {
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	_, ai := platform.AIPrincipalFrom(ctx)
 	_, raised := platform.DelegationFrom(ctx)
 	if u.ID == "" || ai || raised || platform.RaisedWithoutGrant(ctx) || tenant.Of(ctx) != tenant.Platform {
+		platform.Error(w, 403, "This needs a person's own sign-in")
+		return u, false
+	}
+	var human bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND kind='person' AND status='active' AND role<>'guest')`, u.ID).Scan(&human); err != nil || !human {
 		platform.Error(w, 403, "This needs a person's own sign-in")
 		return u, false
 	}
@@ -241,7 +248,7 @@ func (m *Module) listAccess(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	out, err := m.accesses(r.Context(), `(g.state IN ('waiting','active') OR g.ended_at>$1-interval '30 days')`)
+	out, err := m.accesses(r.Context(), `g.secret_id IS NOT NULL AND (g.state IN ('waiting','active') OR g.ended_at>$1-interval '30 days')`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load who has access")
 		return
@@ -432,11 +439,22 @@ func (m *Module) grantAccess(w http.ResponseWriter, r *http.Request) {
 	m.answerAccess(w, r, id, 201)
 }
 
+// veil hides from somebody who asked for access whether there is a secret
+// of the name they typed, until they have it.
+func (a *Access) veil() {
+	if a.asked != "" && a.State != "active" {
+		a.SecretID, a.SecretName = "", a.asked
+	}
+}
+
 func (m *Module) answerAccess(w http.ResponseWriter, r *http.Request, id string, status int) {
 	list, err := m.accesses(r.Context(), `g.id::text=$2`, id)
 	if err != nil || len(list) != 1 {
 		platform.Error(w, 500, "Could not load the access")
 		return
+	}
+	if platform.CurrentUser(r).Role != "admin" {
+		list[0].veil()
 	}
 	platform.JSON(w, status, list[0])
 }
@@ -451,7 +469,7 @@ func (m *Module) revokeAccess(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		u, ok := person(w, r)
+		u, ok := m.person(w, r)
 		if !ok {
 			return
 		}
@@ -460,8 +478,8 @@ func (m *Module) revokeAccess(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var name, who string
-		if err := tx.QueryRow(ctx, `UPDATE secret_access_grants g SET state='revoked',ended_at=$2,ended_by=$3 FROM secret_inventory s WHERE s.id=g.secret_id AND g.id::text=$1 AND g.state IN ('waiting','active')
- AND ($4='' OR g.principal_kind='user' AND g.principal_id=$4) RETURNING s.source||'/'||s.name,g.principal_kind||':'||g.principal_name`, id, m.now(), platform.CurrentUser(r).Username, mine).Scan(&name, &who); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE secret_access_grants g SET state='revoked',ended_at=$2,ended_by=$3 FROM secret_access_grants o LEFT JOIN secret_inventory s ON s.id=o.secret_id WHERE o.id=g.id AND g.id::text=$1 AND g.state IN ('waiting','active')
+ AND ($4='' OR g.principal_kind='user' AND g.principal_id=$4) RETURNING COALESCE(s.source||'/'||s.name,'shared/'||g.asked_name),g.principal_kind||':'||g.principal_name`, id, m.now(), platform.CurrentUser(r).Username, mine).Scan(&name, &who); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "secret.access.revoke", name, "success", nil, map[string]any{"grant": id, "from": who})
@@ -496,7 +514,7 @@ type MyReveal struct {
 }
 
 func (m *Module) myAccess(w http.ResponseWriter, r *http.Request) {
-	u, ok := person(w, r)
+	u, ok := m.person(w, r)
 	if !ok {
 		return
 	}
@@ -505,7 +523,10 @@ func (m *Module) myAccess(w http.ResponseWriter, r *http.Request) {
 	s, err := m.settings(ctx, m.DB)
 	if err == nil {
 		out.Reveal, out.MaxHours = s.GrantedReveals, s.AccessHours
-		out.Access, err = m.accesses(ctx, `s.gone_at IS NULL AND (g.principal_kind||':'||g.principal_id=ANY($2) AND g.state='active' OR g.principal_kind='user' AND g.principal_id=$3)`, principals(ctx, m.DB, u.ID), u.ID)
+		out.Access, err = m.accesses(ctx, `(s.gone_at IS NULL OR g.asked_name<>'' AND g.state<>'active') AND (g.principal_kind||':'||g.principal_id=ANY($2) AND g.state='active' OR g.principal_kind='user' AND g.principal_id=$3)`, principals(ctx, m.DB, u.ID), u.ID)
+	}
+	for i := range out.Access {
+		out.Access[i].veil()
 	}
 	if err == nil {
 		var rows pgx.Rows
@@ -537,7 +558,7 @@ type AccessRequest struct {
 }
 
 func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
-	u, ok := person(w, r)
+	u, ok := m.person(w, r)
 	if !ok {
 		return
 	}
@@ -563,34 +584,53 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	x, err := scanSecret(ctx, m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.source IN ('shared','reference') AND s.ref=$1 AND s.gone_at IS NULL`, strings.TrimSpace(in.Name)), s, m.now())
-	if err != nil {
-		platform.Error(w, 404, "There is no secret of this name")
+	name := strings.TrimSpace(in.Name)
+	if name == "" || len(name) > 300 {
+		platform.Error(w, 400, "Name the secret")
 		return
 	}
-	rights, place, err := m.checkAccess(ctx, x, in.Rights, in.AppliesKind, in.AppliesRef)
+	// What is wrong with the request itself is said before anything about
+	// the secret is known.
+	rights, place, err := m.checkAccess(ctx, Secret{Source: SourceShared}, in.Rights, in.AppliesKind, in.AppliesRef)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	x, err := scanSecret(ctx, m.DB.QueryRow(ctx, `SELECT `+secretColumns+` FROM secret_inventory s WHERE s.source IN ('shared','reference') AND s.ref=$1 AND s.gone_at IS NULL`, name), s, m.now())
+	missing := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !missing {
+		platform.Error(w, 500, "Could not ask for access")
+		return
+	}
+	if missing && u.Role == "admin" {
+		// Administrators have the list.
+		platform.Error(w, 404, "There is no secret of this name")
+		return
+	}
+	// Others do not hear whether there is one: the answer and their list are
+	// the same, and nobody is asked for a name that is none.
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO secret_access_grants(id,secret_id,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,hours,reason,created_by,created_by_name,created_at)
- SELECT $1,$2::uuid,'user',$3,$4,$5,$6,$7,$8,'waiting',$9,$10,$3,$4,$11 WHERE NOT EXISTS(SELECT 1 FROM secret_access_grants WHERE secret_id=$2::uuid AND created_by=$3 AND state='waiting' AND created_at>$11::timestamptz-interval '24 hours')`,
-			id, x.ID, u.ID, u.Username, rights, in.AppliesKind, in.AppliesRef, place, in.Hours, reason, m.now())
+		tag, err := tx.Exec(ctx, `INSERT INTO secret_access_grants(id,secret_id,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,hours,reason,created_by,created_by_name,created_at,asked_name)
+ SELECT $1,NULLIF($2,'')::uuid,'user',$3,$4,$5,$6,$7,$8,'waiting',$9,$10,$3,$4,$11,$12 WHERE NOT EXISTS(SELECT 1 FROM secret_access_grants WHERE (secret_id=NULLIF($2,'')::uuid OR asked_name=$12) AND created_by=$3 AND state='waiting' AND created_at>$11::timestamptz-interval '24 hours')`,
+			id, x.ID, u.ID, u.Username, rights, in.AppliesKind, in.AppliesRef, place, in.Hours, reason, m.now(), name)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
 			return errPending
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.access.request", x.Source+"/"+x.Name, "success", nil, map[string]any{"grant": id, "rights": rights, "appliesKind": in.AppliesKind, "applies": place, "hours": in.Hours, "reason": reason})
+		resource, outcome := x.Source+"/"+x.Name, "success"
+		if missing {
+			resource, outcome = SourceShared+"/"+name, "failure"
+		}
+		return platform.AuditTx(ctx, tx, r, "secret.access.request", resource, outcome, nil, map[string]any{"grant": id, "rights": rights, "appliesKind": in.AppliesKind, "applies": place, "hours": in.Hours, "reason": reason})
 	})
 	if errors.Is(err, errPending) {
 		platform.Error(w, 409, "You already asked for access to this secret. Wait for the answer.")
 		return
 	}
-	if err == nil {
+	if err == nil && !missing {
 		where := "anywhere"
 		if place != "" {
 			where = "on " + place
