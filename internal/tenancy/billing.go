@@ -108,9 +108,12 @@ ALTER TABLE tenant_billing_signals DROP CONSTRAINT IF EXISTS tenant_billing_sign
  ADD CONSTRAINT tenant_billing_signals_status_check CHECK(status IN ('','current','overdue','cancelled'));`
 
 // billingCancelled reports whether both status CHECKs already allow
-// cancelled.
-const billingCancelled = `SELECT count(*)=2 FROM pg_constraint c WHERE c.conrelid IN (to_regclass('tenant_billing_links'),to_regclass('tenant_billing_signals'))
- AND c.conname IN ('tenant_billing_links_status_check','tenant_billing_signals_status_check') AND pg_get_constraintdef(c.oid) LIKE '%cancelled%'`
+// cancelled. CASE keeps pg_get_constraintdef to this schema's tables: AND
+// has no order, PostgreSQL runs the cheaper condition first, and reading a
+// constraint of the same name in a schema that is being dropped fails with
+// "could not open relation with OID".
+const billingCancelled = `SELECT count(*)=2 FROM pg_constraint c WHERE c.conname IN ('tenant_billing_links_status_check','tenant_billing_signals_status_check')
+ AND CASE WHEN c.conrelid IN (to_regclass('tenant_billing_links'),to_regclass('tenant_billing_signals')) THEN pg_get_constraintdef(c.oid) LIKE '%cancelled%' ELSE false END`
 
 // billingColumns adds the columns of the TN7 security review (the grace
 // period restarting when automatic suspension is turned on, and the daily
