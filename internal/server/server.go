@@ -2799,6 +2799,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
 	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
 	crowdsecModule.PublicURL, crowdsecModule.ActiveUser = actionModule.PublicURL, a.ActiveUser
+	flowModule.WMI.MayBan = crowdsecModule.UserMayBlock
 	// Copies of CrowdSec backups go to the S3 Backup Repositories.
 	if policyModule != nil {
 		crowdsecModule.ExternalClient = policyModule.BinaryS3Client

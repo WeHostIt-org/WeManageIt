@@ -133,6 +133,9 @@ func (m *Module) replaceDefinition(w http.ResponseWriter, r *http.Request, f, sa
 	if saved.Kind == KindGraph {
 		def = saved.Graph
 	}
+	if !m.unattendedStepUp(w, r, f.ID, saved.Graph) {
+		return false
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Flow storage unavailable")
@@ -156,6 +159,15 @@ func (m *Module) replaceDefinition(w http.ResponseWriter, r *http.Request, f, sa
 	synced := Flow{ID: f.ID, WorkspaceID: f.WorkspaceID, Name: f.Name, Kind: saved.Kind, Graph: saved.Graph}
 	if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
 		badDefinition(w, err)
+		return false
+	}
+	if err = m.grantUnattended(r.Context(), tx, f.ID, saved.Graph, platform.CurrentUser(r)); err != nil {
+		var refused *SaveError
+		if errors.As(err, &refused) {
+			platform.Error(w, refused.Status, refused.Message)
+		} else {
+			platform.Error(w, 500, "Could not save the flow")
+		}
 		return false
 	}
 	if err = keepVersion(r.Context(), tx, f.ID, note); err != nil || tx.Commit(r.Context()) != nil {

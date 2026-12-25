@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -124,5 +126,128 @@ func TestFlowCrowdSecBan(t *testing.T) {
 	f.decode(f.call(f.admin, "GET", "/api/crowdsec/requests", nil, 200), &requests)
 	if len(requests) != 1 || requests[0].Value != "203.0.113.7" || requests[0].State != "done" || len(requests[0].Steps) != 2 {
 		t.Fatalf("requests %+v", requests)
+	}
+
+	// Ban Without an Approval: within its limits a ban runs at once; past
+	// any of them the node asks as before.
+	graph := func(params map[string]any) map[string]any {
+		return map[string]any{"nodes": []any{map[string]any{"id": "start", "name": "start", "type": "trigger.manual", "position": []float64{0, 0}},
+			map[string]any{"id": "ban", "name": "ban", "type": "wmi.crowdsec.ban", "position": []float64{0, 0}, "parameters": params}},
+			"edges": []any{map[string]any{"id": "e", "source": "start", "sourceHandle": "", "target": "ban"}}}
+	}
+	limits := map[string]any{"address": "{{ $json.address }}", "connections": []string{"Edge", "Core"}, "duration": "{{ $json.duration }}", "unattended": true, "maxBansPerHour": 2,
+		"maxDuration": "4h", "approverNotStarter": false}
+	type flowRef struct {
+		ID      string
+		Version int
+	}
+	var flow flowRef
+	f.decode(f.call(f.admin, "POST", "/api/flows", map[string]any{"name": "Unattended", "kind": "graph", "graph": graph(limits)}, 200), &flow)
+	f.decode(f.call(f.admin, "GET", "/api/flows/"+flow.ID, nil, 200), &flow)
+	run2 := func(address, duration string) string {
+		t.Helper()
+		var j flowRef
+		f.decode(f.call(f.admin, "POST", "/api/flows/"+flow.ID+"/run", map[string]any{"version": flow.Version, "input": map[string]any{"address": address, "duration": duration}}, 202), &j)
+		return j.ID
+	}
+	banned := func(address string) (n int) {
+		f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM crowdsec_requests WHERE value=$1 AND state='done'`, address).Scan(&n)
+		return n
+	}
+	asks := func(why, address, duration string) {
+		t.Helper()
+		run := run2(address, duration)
+		if state, n := wait(run, "waiting", "succeeded", "failed"); state != "waiting" || len(waiting(run)) != 1 || banned(address) != 0 {
+			t.Fatalf("%s: %s %+v", why, state, n)
+		}
+	}
+	straight := func(address string) {
+		t.Helper()
+		run := run2(address, "1h")
+		if state, n := wait(run, "succeeded", "failed", "waiting"); state != "succeeded" || len(waiting(run)) != 0 || banned(address) != 1 {
+			t.Fatalf("%s: %s %+v", address, state, n)
+		}
+	}
+	straight("203.0.113.21")
+	asks("too long", "203.0.113.22", "5h")
+	asks("a range", "203.0.113.32/28", "1h")
+	run = run2("198.51.100.9", "1h")
+	if state, n = wait(run, "failed", "succeeded", "waiting"); state != "failed" || !strings.Contains(n.Error, "protected") {
+		t.Fatalf("protected: %s %+v", state, n)
+	}
+	straight("203.0.113.23")
+	asks("a third in the hour", "203.0.113.24", "1h")
+	audits := func(where string) (n int) {
+		t.Helper()
+		if err := f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE `+where).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := audits(`action='flow.node.crowdsec.ban' AND details::jsonb->>'unattended'='true' AND details::jsonb->>'allowedBy'<>'' AND details::jsonb->>'approvedBy'=''`); n != 2 {
+		t.Fatalf("%d unattended bans audited", n)
+	}
+	// Saving again keeps the count, and records only a change of settings.
+	save := func(params map[string]any, want int) string {
+		t.Helper()
+		body := f.call(f.admin, "PUT", "/api/flows/"+flow.ID, map[string]any{"name": "Unattended", "kind": "graph", "version": flow.Version, "graph": graph(params)}, want)
+		if want == 200 {
+			f.decode(body, &flow)
+		}
+		return fmt.Sprintf("%s", body)
+	}
+	save(limits, 200)
+	asks("saved again", "203.0.113.25", "1h")
+	limits["maxBansPerHour"] = 50
+	save(limits, 200)
+	straight("203.0.113.26")
+	if n := audits(`action='flow.crowdsec.unattended.allow'`); n != 2 {
+		t.Fatalf("%d allowances audited", n)
+	}
+	// CrowdSec's own approval policy holds what the node lets through.
+	setHeld := func(held bool) {
+		t.Helper()
+		var s map[string]any
+		f.decode(f.call(f.admin, "GET", "/api/crowdsec/settings", nil, 200), &s)
+		mode := "none"
+		if held {
+			mode = "all"
+		}
+		s["approval"].(map[string]any)["mode"] = mode
+		f.call(f.admin, "PUT", "/api/crowdsec/settings", s, 200)
+	}
+	setHeld(true)
+	run = run2("203.0.113.27", "1h")
+	if state, n = wait(run, "succeeded", "failed", "waiting"); state != "succeeded" || banned("203.0.113.27") != 0 {
+		t.Fatalf("policy: %s %+v", state, n)
+	}
+	setHeld(false)
+	// Whoever allowed it no longer may; then nobody who may not can save it.
+	may := f.app.Flows.WMI.MayBan
+	f.app.Flows.WMI.MayBan = func(context.Context, string) bool { return false }
+	asks("the right is gone", "203.0.113.28", "1h")
+	if msg := save(limits, 403); !strings.Contains(msg, "Block and Unblock Addresses") {
+		t.Fatal(msg)
+	}
+	limits["unattended"] = false
+	save(limits, 200)
+	f.app.Flows.WMI.MayBan = may
+	asks("turned off", "203.0.113.29", "1h")
+	if n := audits(`action='flow.crowdsec.unattended.stop'`); n != 1 {
+		t.Fatalf("%d stops audited", n)
+	}
+	// A recent sign-in is needed to turn it on, and for nothing else.
+	stepUp, asked2 := f.app.Flows.StepUp, 0
+	f.app.Flows.StepUp = func(w http.ResponseWriter, _ *http.Request) bool {
+		asked2++
+		http.Error(w, "{}", 403)
+		return false
+	}
+	save(limits, 200)
+	limits["unattended"] = true
+	save(limits, 403)
+	f.app.Flows.StepUp = stepUp
+	if asked2 != 1 {
+		t.Fatalf("asked for a sign-in %d times", asked2)
 	}
 }

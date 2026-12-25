@@ -30,6 +30,7 @@ import {
   docsSlug,
   handleLabel,
   shownParams as paramsShown,
+  toggleOption,
   withTestMode,
   ports,
   renameProblem,
@@ -1825,6 +1826,37 @@ function Param({
           ))}
         </select>,
       );
+    case "multiOptions": {
+      const choices: Choice[] =
+        spec.choices ??
+        (spec.options ?? []).map((o) => ({ value: o, label: o }));
+      const chosen = value ?? spec.default;
+      const on = Array.isArray(chosen) ? chosen.map(String) : [];
+      return (
+        <div className="field nd-param">
+          <span className="nd-label" id={id}>
+            {label}
+          </span>
+          <div role="group" aria-labelledby={id}>
+            {choices.map((o) => (
+              <label className="bn-check" key={o.value}>
+                <input
+                  type="checkbox"
+                  checked={on.includes(o.value)}
+                  onChange={() => onChange(toggleOption(choices, on, o.value))}
+                />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          {spec.description && (
+            <HelpTip as="small" doc="flows.builder" keep>
+              {spec.description}
+            </HelpTip>
+          )}
+        </div>
+      );
+    }
     case "action":
     case "flow": {
       const list = spec.type === "action" ? actions : flows;

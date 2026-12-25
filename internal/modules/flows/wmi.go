@@ -38,6 +38,10 @@ type WMI struct {
 	// CanRead reports whether a person may read a resource of a permission
 	// kind, for event triggers.
 	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// MayBan reports whether a person is active and may ban addresses in
+	// their own right, for CrowdSec: Ban Address without an Approval; nil
+	// allows nobody that.
+	MayBan func(ctx context.Context, userID string) bool
 }
 
 const wmiSchema = `
