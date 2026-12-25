@@ -52,12 +52,14 @@ var policyTimeout = 2 * time.Second
 // maxPolicyTimeout is the longest limit an evaluation process accepts.
 const maxPolicyTimeout = 30 * time.Second
 
-// SetPolicyTimeout changes policyTimeout for tests on slow machines and
-// returns what puts it back. Core itself never calls it.
+// SetPolicyTimeout changes policyTimeout for tests on slow machines, gives
+// the evaluator at least as long to start, and returns what puts both back.
+// Core itself never calls it.
 func SetPolicyTimeout(d time.Duration) (restore func()) {
-	old := policyTimeout
+	old, oldStart := policyTimeout, policyStart
 	policyTimeout = min(d, maxPolicyTimeout)
-	return func() { policyTimeout = old }
+	policyStart = max(policyStart, policyTimeout)
+	return func() { policyTimeout, policyStart = old, oldStart }
 }
 
 // Policy is an administrator's Rego policy.

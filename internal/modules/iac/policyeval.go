@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"runtime"
 	"runtime/debug"
 	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/open-policy-agent/opa/v1/ast"
@@ -22,9 +25,11 @@ import (
 // Policy evaluation runs in a child process: Core's own binary, started in
 // a policy-evaluation mode with an empty environment, that limits itself
 // before it reads anything (memory, and on Linux no new files or sockets),
-// reads one policy and its input on stdin, compiles and evaluates it under
-// the time limit and writes the verdict on stdout. Core kills it at the
-// limit whatever it is doing, and runs at most policyWorkers at once.
+// reads one policy and its input on stdin, says on stdout that it started,
+// compiles and evaluates the policy under the time limit and writes the
+// verdict on stdout. Core kills it at the limit whatever it is doing, and
+// runs at most policyWorkers at once. Its start has a limit of its own, so
+// a busy host does not take from the policy's time.
 // Where the platform offers no such limit, nothing is evaluated: policies
 // then fail closed with a clear message.
 //
@@ -95,9 +100,14 @@ const (
 	policyWorkers = 2
 )
 
-// policyStart is the time a child process may take to start, on top of
-// policyTimeout (which covers its compilation and evaluation).
-var policyStart = 3 * time.Second
+// policyStart is the time a child process may take to start and read its
+// input, before policyTimeout (which covers its compilation and evaluation)
+// begins.
+var policyStart = 10 * time.Second
+
+// policyGrace is how long past policyTimeout a child, which stops itself at
+// that limit, may take to say so before Core kills it.
+const policyGrace = time.Second
 
 // policyChildEnv starts Core's binary in its policy-evaluation mode.
 const policyChildEnv = "WMI_POLICY_EVAL"
@@ -129,6 +139,9 @@ type childResult struct {
 	Error string   `json:"error"`
 	// Limited says the child applied its limits before it read anything.
 	Limited bool `json:"limited"`
+	// Started marks the line a child writes before its verdict, once it has
+	// read its input.
+	Started bool `json:"started,omitempty"`
 }
 
 // childLimit is the time limit a child works with. Core, which asks for
@@ -154,10 +167,16 @@ func policyChild(in io.Reader, out io.Writer) int {
 	if err := json.NewDecoder(io.LimitReader(in, maxPolicyInput+2*maxPolicyBytes)).Decode(&req); err != nil {
 		return write(childResult{Error: "The policy's input could not be read", Limited: true})
 	}
+	// The runtime opens its poller's descriptors when the first timer starts,
+	// and stops the process if it cannot. Start one now: after closeProcess
+	// the time limit below would be the first, unless some package's
+	// background work happened to come before it.
+	time.Sleep(time.Microsecond)
 	// Everything is read: from here on nothing more is opened.
 	if err := closeProcess(); err != nil {
 		return write(childResult{Error: errPolicyLimits.Error()})
 	}
+	write(childResult{Started: true, Limited: true})
 	limit := childLimit(req.Millis)
 	policyTimeout = limit
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
@@ -271,13 +290,23 @@ func runPolicyChild(ctx context.Context, req childRequest) (deny, warn []string,
 	if err != nil {
 		return nil, nil, errors.New("The policy evaluator could not be started")
 	}
-	req.Millis = policyTimeout.Milliseconds()
+	timeout, start := policyTimeout, policyStart
+	req.Millis = timeout.Milliseconds()
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, nil, errors.New("The policy's input could not be prepared")
 	}
-	cctx, cancel := context.WithTimeout(ctx, policyTimeout+policyStart)
-	defer cancel()
+	cctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var started atomic.Bool
+	timer := time.AfterFunc(start, func() {
+		if started.Load() {
+			cancel(fmt.Errorf("The policy ran longer than %s", timeout))
+			return
+		}
+		cancel(fmt.Errorf("The policy was not evaluated: its evaluator did not start within %s, so the host may be overloaded", start))
+	})
+	defer timer.Stop()
 	cmd := exec.CommandContext(cctx, exe)
 	cmd.Env = []string{policyChildEnv + "=1", "GOMAXPROCS=2", "GOTRACEBACK=none"}
 	if runtime.GOOS == "windows" {
@@ -285,20 +314,23 @@ func runPolicyChild(ctx context.Context, req childRequest) (deny, warn []string,
 	}
 	cmd.Dir = os.TempDir()
 	cmd.Stdin = bytes.NewReader(body)
-	stdout := &capped{max: maxPolicyOutput}
-	cmd.Stdout = stdout
-	cmd.Stderr = io.Discard
+	stdout := &childOutput{capped: capped{max: maxPolicyOutput}, started: func() {
+		started.Store(true)
+		timer.Reset(timeout + policyGrace)
+	}}
+	stderr := &capped{max: 8 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	cmd.WaitDelay = time.Second
 	runErr := cmd.Run()
-	if cctx.Err() != nil && ctx.Err() == nil {
-		return nil, nil, fmt.Errorf("The policy ran longer than %s", policyTimeout)
-	}
-	var res childResult
-	if json.Unmarshal(stdout.Bytes(), &res) != nil {
-		if runErr != nil {
-			return nil, nil, errors.New("The policy evaluation stopped: it used more memory than allowed, or failed")
+	res, ok := readVerdict(stdout.Bytes())
+	if !ok {
+		if ctx.Err() != nil {
+			return nil, nil, errors.New("The policy was not evaluated: the run ended")
 		}
-		return nil, nil, errors.New("The policy evaluation gave no verdict")
+		if cctx.Err() != nil {
+			return nil, nil, context.Cause(cctx)
+		}
+		return nil, nil, stoppedError(runErr, stderr.String())
 	}
 	if res.Error != "" {
 		return nil, nil, errors.New(clip(res.Error, 400))
@@ -308,6 +340,38 @@ func runPolicyChild(ctx context.Context, req childRequest) (deny, warn []string,
 	}
 	deny, warn = clipMessages(res.Deny), clipMessages(res.Warn)
 	return deny, warn, nil
+}
+
+// readVerdict is the verdict in what a child wrote: the line after the one
+// that says it started. A child that could not start answers at once.
+func readVerdict(out []byte) (childResult, bool) {
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var r childResult
+		if dec.Decode(&r) != nil {
+			return childResult{}, false
+		}
+		if !r.Started {
+			return r, true
+		}
+	}
+}
+
+// stoppedError says why a child that no time limit stopped gave no verdict,
+// from how it ended and what the Go runtime wrote. What is not a limit is
+// logged, as the person who saved the policy can do nothing about it.
+func stoppedError(runErr error, stderr string) error {
+	for _, s := range []string{"out of memory", "cannot allocate memory", "errno=1455", "cannot map pages in arena", "error code: 12)"} {
+		if strings.Contains(stderr, s) {
+			return fmt.Errorf("The policy used more than %d MB of memory", policyMemory>>20)
+		}
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
+	slog.Warn("a policy evaluation gave no verdict", "error", runErr, "output", clip(line, 300))
+	if runErr != nil && runErr.Error() == "signal: killed" {
+		return errors.New("The policy was not evaluated: the system stopped its evaluator, so the host may be short of memory")
+	}
+	return errors.New("The policy was not evaluated: its evaluator failed. Core's log has the reason")
 }
 
 // clipMessages keeps what a child reported within the bounds a policy's
@@ -323,6 +387,21 @@ func clipMessages(in []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// childOutput is what a child writes; started is called at its first line.
+type childOutput struct {
+	capped
+	started func()
+	seen    bool
+}
+
+func (c *childOutput) Write(p []byte) (int, error) {
+	if !c.seen && bytes.IndexByte(p, '\n') >= 0 {
+		c.seen = true
+		c.started()
+	}
+	return c.capped.Write(p)
 }
 
 // capped keeps at most max bytes of what is written, and drops the rest.
