@@ -39,8 +39,10 @@ func TestConsumer(t *testing.T) {
 	if err := f.m.DB.QueryRow(context.Background(), `SELECT id::text FROM environments WHERE name='data'`).Scan(&env); err != nil {
 		t.Fatal(err)
 	}
+	// remote: the queue, which starts beside this, ends every other running
+	// job it did not start itself.
 	var job string
-	if err := f.m.DB.QueryRow(context.Background(), `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,state,payload) VALUES(gen_random_uuid(),'resource.sync','sync','production',$1,'admin','running','{}') RETURNING id::text`, f.admin.ID).Scan(&job); err != nil {
+	if err := f.m.DB.QueryRow(context.Background(), `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,state,payload,remote) VALUES(gen_random_uuid(),'resource.sync','sync','production',$1,'admin','running','{}',true) RETURNING id::text`, f.admin.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
 	apply := func(step Step) string {

@@ -108,6 +108,8 @@ cat >/dev/null 2>&1 || true
 	write("scripts/image-args.sh", string(imageArgs))
 	write("scripts/smoke-image.sh", "")
 	write("scripts/release-desktop.sh", "set -u\necho \"desktop $VERSION\"\n")
+	// It needs what signing needs, and runs before it.
+	write("scripts/release-files.sh", "set -u\necho \"files $VERSION $SERVER_IMAGE $AGENT_IMAGE $RUNNER_IMAGE $SERVER_DIGEST $AGENT_DIGEST $RUNNER_DIGEST\"\n")
 	// The index check prints the index digest it checked: 0…1 for the
 	// server, 0…2 for the agent, 0…3 for the runner and 0…4 for the
 	// standalone apps.
@@ -131,6 +133,12 @@ cat >/dev/null 2>&1 || true
 	// The desktop section is written before signing, which includes it.
 	if i, j := strings.Index(string(out), "desktop 1.19.0"), strings.Index(string(out), "signing 1.19.0"); i < 0 || i > j {
 		t.Fatalf("scripts/release-desktop.sh did not run with the version before signing:\n%s", out)
+	}
+
+	// So are the installer and the packages, which SHA256SUMS and its
+	// signature cover.
+	if i, j := strings.Index(string(out), "files 1.19.0 registry.example.org/wmi/server "), strings.Index(string(out), "signing 1.19.0"); i < 0 || i > j {
+		t.Fatalf("scripts/release-files.sh did not run with the version and images before signing:\n%s", out)
 	}
 
 	// L-20: the index is made from the digests the builds reported, checked
