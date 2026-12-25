@@ -18,14 +18,23 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 
 ### The CrowdSec agent step
 
-The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest:
+The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest. The guest gets its login in one of two ways.
+
+**Registered beforehand**, for a few guests or a strict list of machines:
 
 1. On the machine with the Local API, register the guest first, with a password you choose: `cscli machines add web-01 --password '<password>' -f /dev/null`. (`-f /dev/null` keeps that machine's own credentials file as it is.)
 2. In the profile, set the step's **Local API URL** and **Machine Password**. **Machine Name** is the guest's name unless you change it. To give each guest its own password, type it in the create wizard.
 
+**Auto-registration token**, for guests that come and go. Both sides need a CrowdSec release that knows it (`cscli lapi register --help` lists `--token`):
+
+1. On the machine with the Local API, turn on `api.server.auto_registration` in `/etc/crowdsec/config.yaml.local`: `enabled: true`, a `token` of at least 32 characters, and the `allowed_ranges` your guests register from, as narrow as you can. Restart CrowdSec there.
+2. In the profile, leave **Machine Password** blank and set **Auto-Registration Token**. The guest registers itself under **Machine Name** and is accepted at once.
+
+The token is sealed in the vault like any secret and is the same for every guest, so anyone who has it and an address in the allowed ranges can register a machine: change it on the Local API when it may have leaked. On the guest it is given to `cscli` once and written to no file. A machine name registers only once: when you make a guest again under the same name, delete the old machine first with `cscli machines delete`. When both a password and a token are set, the password is used.
+
 The step installs CrowdSec, writes the machine login to `/etc/crowdsec/local_api_credentials.yaml` (readable by root only; the file it replaces is kept beside it once as `local_api_credentials.yaml.before-wemanageit`), turns off the guest's own Local API in `/etc/crowdsec/config.yaml.local`, checks that the central Local API accepts the login, and restarts CrowdSec. If it cannot, the step's result says why: the login was refused, or CrowdSec's last log lines. A `config.yaml.local` with settings of your own is never overwritten; the step asks you to add the line. If CrowdSec's repository does not have the guest's release yet, the system's own package is installed.
 
-Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest: add the step again from the template and use it in your profiles.
+Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest or had no token: add the step again from the template and use it in your profiles.
 
 Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
 

@@ -312,9 +312,9 @@ func tools(t *testing.T, dir string, scripts map[string]string) {
 }
 
 // TestCrowdSecStep: the shipped step writes a machine login that was
-// registered beforehand, turns the guest's own Local API off, keeps the
-// file it replaces and settings that are not its own, and says why when the
-// Local API or the service refuses.
+// registered beforehand, or registers the machine with a token, turns the
+// guest's own Local API off, keeps the file it replaces and settings that
+// are not its own, and says why when the Local API or the service refuses.
 func TestCrowdSecStep(t *testing.T) {
 	var step Step
 	for _, s := range stepCatalog {
@@ -323,7 +323,7 @@ func TestCrowdSecStep(t *testing.T) {
 		}
 	}
 	const password = `it's "p:w #1`
-	setup := func(t *testing.T, scripts map[string]string) (string, func() (string, error), func() error) {
+	setupWith := func(t *testing.T, scripts map[string]string, given ...string) (string, func() (string, error), func() error) {
 		dir := t.TempDir()
 		conf := filepath.Join(dir, "etc")
 		if err := os.MkdirAll(conf, 0o755); err != nil {
@@ -336,20 +336,26 @@ func TestCrowdSecStep(t *testing.T) {
 		}
 		tools(t, dir, all)
 		m := &Module{Vault: testVault(t)}
-		snap := ProfileSnapshot{Root: "p", Steps: map[string]Step{"s": step}, Profiles: map[string]Profile{"p": {ID: "p", Name: "base", Steps: []ProfileStep{{Step: "s",
-			Values: []Variable{{Name: "lapiUrl", Value: "http://lapi.example.com:8080"}, {Name: "enrolKey", Secret: true, Sealed: m.Vault.Seal(password)}}}}}}}
+		values := []Variable{{Name: "lapiUrl", Value: "http://lapi.example.com:8080"}}
+		for i := 0; i+1 < len(given); i += 2 {
+			values = append(values, Variable{Name: given[i], Secret: true, Sealed: m.Vault.Seal(given[i+1])})
+		}
+		snap := ProfileSnapshot{Root: "p", Steps: map[string]Step{"s": step}, Profiles: map[string]Profile{"p": {ID: "p", Name: "base", Steps: []ProfileStep{{Step: "s", Values: values}}}}}
 		res, err := m.resolveSnapshot(context.Background(), snap, GuestVars{Name: "web-01"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := func(s string) string {
-			out, missing := render(s, res.Steps[0].Values, res.Values, res.Secrets, stepKey(1), false)
+			out, missing := res.Steps[0].render(s, res, false)
 			if len(missing) > 0 {
 				t.Fatalf("missing %v", missing)
 			}
 			return strings.ReplaceAll(out, "/etc/crowdsec", "etc")
 		}
 		return conf, func() (string, error) { return runShell(t, dir, "bin", text(step.Apply)) }, func() error { _, err := runShell(t, dir, "bin", text(step.Check)); return err }
+	}
+	setup := func(t *testing.T, scripts map[string]string) (string, func() (string, error), func() error) {
+		return setupWith(t, scripts, "enrolKey", password)
 	}
 	read := func(t *testing.T, conf, name string) map[string]any {
 		t.Helper()
@@ -403,6 +409,43 @@ func TestCrowdSecStep(t *testing.T) {
 	}
 	_, apply, _ = setup(t, map[string]string{"systemctl": `[ "$1" != restart ]`})
 	if out, err := apply(); err == nil || !strings.Contains(out, "journal line") || strings.Contains(out, password) {
+		t.Fatalf("%v %s", err, out)
+	}
+
+	// With a token the machine registers itself, once.
+	const token = `tok'en "1`
+	register := `echo "$@" >> ../cscli.log
+if [ "$2" = register ]; then printf 'url: %s\nlogin: %s\npassword: made\n' "$4" "$6" > local_api_credentials.yaml; fi`
+	conf, apply, check = setupWith(t, map[string]string{"cscli": register}, "registrationToken", token)
+	for i := 0; i < 2; i++ {
+		if out, err := apply(); err != nil || strings.Contains(out, token) {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if creds := read(t, conf, "local_api_credentials.yaml"); creds["url"] != "http://lapi.example.com:8080" || creds["login"] != "web-01" || creds["password"] != "made" {
+		t.Fatalf("credentials %v", creds)
+	}
+	log, _ := os.ReadFile(filepath.Join(conf, "..", "cscli.log"))
+	if want := "lapi register --url http://lapi.example.com:8080 --machine web-01 --token " + token + "\n"; strings.Count(string(log), "register") != 1 || !strings.Contains(string(log), want) {
+		t.Fatalf("cscli ran %s", log)
+	}
+	if err := check(); err != nil {
+		t.Fatalf("not in place afterwards: %v", err)
+	}
+	_, apply, _ = setupWith(t, map[string]string{"cscli": `[ "$2" != register ]`}, "registrationToken", token)
+	if out, err := apply(); err == nil || !strings.Contains(out, "did not register machine web-01") || strings.Contains(out, token) {
+		t.Fatalf("%v %s", err, out)
+	}
+	// A password wins over a token, and one of the two is needed.
+	conf, apply, _ = setupWith(t, nil, "registrationToken", token, "enrolKey", password)
+	if out, err := apply(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if creds := read(t, conf, "local_api_credentials.yaml"); creds["password"] != password {
+		t.Fatalf("credentials %v", creds)
+	}
+	_, apply, _ = setupWith(t, nil)
+	if out, err := apply(); err == nil || !strings.Contains(out, "Machine Password or an Auto-Registration Token") {
 		t.Fatalf("%v %s", err, out)
 	}
 }

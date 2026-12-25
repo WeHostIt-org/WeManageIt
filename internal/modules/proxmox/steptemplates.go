@@ -121,15 +121,22 @@ command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh |
 if [ -n {{loginServer|q}} ]; then tailscale up --authkey {{authKey|q}} --login-server {{loginServer|q}}; else tailscale up --authkey {{authKey|q}}; fi`,
 		Check: `tailscale status >/dev/null 2>&1`},
 	{Name: "CrowdSec agent", Kind: "integration", Template: "crowdsec", OS: []string{"debian"},
-		Description: "Installs CrowdSec and points it at a central Local API with a machine login registered there beforehand. The guest's own Local API is turned off, so its detections and decisions live in one place.",
+		Description: "Installs CrowdSec and points it at a central Local API, with a machine login registered there beforehand or an auto-registration token. The guest's own Local API is turned off, so its detections and decisions live in one place.",
 		Params: []StepParam{
 			{Name: "lapiUrl", Label: "Local API URL", Type: "text", Required: true, Hint: "The central Local API, such as http://crowdsec.example.com:8080"},
-			{Name: "enrolKey", Label: "Machine Password", Type: "secret", Required: true, Hint: "The password the machine was registered with on the Local API (cscli machines add)"},
-			{Name: "machine", Label: "Machine Name", Type: "text", Default: "{{guest.name}}", Hint: "The name it was registered under"},
+			{Name: "enrolKey", Label: "Machine Password", Type: "secret", Hint: "The password the machine was registered with on the Local API (cscli machines add). Leave it blank to use an auto-registration token"},
+			{Name: "registrationToken", Label: "Auto-Registration Token", Type: "secret", Hint: "The token in the Local API's api.server.auto_registration settings: the guest registers itself with it. Not used when a machine password is given"},
+			{Name: "machine", Label: "Machine Name", Type: "text", Default: "{{guest.name}}", Hint: "The name it was registered under, or registers itself under"},
 		},
 		Apply: `set -e
 url={{lapiUrl|q}}
 machine={{machine|q}}
+password={{enrolKey|q}}
+token={{registrationToken|q}}
+if [ -z "$password" ] && [ -z "$token" ]; then
+  echo "Give this step a Machine Password or an Auto-Registration Token"
+  exit 1
+fi
 if ! command -v cscli >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q || true
@@ -152,13 +159,25 @@ if [ -f local_api_credentials.yaml ] && [ ! -f local_api_credentials.yaml.before
   cp -p local_api_credentials.yaml local_api_credentials.yaml.before-wemanageit
 fi
 quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
-printf 'url: %s\nlogin: %s\npassword: %s\n' "$(quote "$url")" "$(quote "$machine")" "$(quote {{enrolKey|q}})" > local_api_credentials.yaml.new
-mv local_api_credentials.yaml.new local_api_credentials.yaml
+refused="check that this guest reaches it and that the machine is registered there with this password"
+if [ -n "$password" ]; then
+  printf 'url: %s\nlogin: %s\npassword: %s\n' "$(quote "$url")" "$(quote "$machine")" "$(quote "$password")" > local_api_credentials.yaml.new
+  mv local_api_credentials.yaml.new local_api_credentials.yaml
+else
+  refused="check that this guest reaches it and that the machine is validated there"
+  # A machine that registered itself before keeps the login it was given.
+  if ! grep -qF "$url" local_api_credentials.yaml 2>/dev/null || ! cscli lapi status >/dev/null 2>&1; then
+    if ! cscli lapi register --url "$url" --machine "$machine" --token "$token"; then
+      echo "The Local API at $url did not register machine $machine: check the token, that this guest's address is in its allowed_ranges, that no machine has this name there yet, and that this guest's cscli knows --token (older CrowdSec releases do not)"
+      exit 1
+    fi
+  fi
+fi
 n=0
 until cscli lapi status; do
   n=$((n+1))
   if [ "$n" -ge 5 ]; then
-    echo "The Local API at $url did not accept machine $machine: check that this guest reaches it and that the machine is registered there with this password"
+    echo "The Local API at $url did not accept machine $machine: $refused"
     exit 1
   fi
   sleep 3
