@@ -92,7 +92,9 @@ func TestUnlocksNothing(t *testing.T) {
 			rel, _ := filepath.Rel(root, path)
 			rel = filepath.ToSlash(rel)
 			src := string(raw)
-			if !allowed[rel] && !strings.HasPrefix(rel, "internal/supporter/") && (strings.Contains(src, `"wemanageit/internal/supporter"`) || strings.Contains(src, "supporter_key")) {
+			// The tenancy registry classifies every table by name, this one too.
+			named := strings.Contains(src, "supporter_key") && rel != "internal/tenancy/registry.go"
+			if !allowed[rel] && !strings.HasPrefix(rel, "internal/supporter/") && (strings.Contains(src, `"wemanageit/internal/supporter"`) || named) {
 				t.Errorf("%s uses supporter keys; they may only show a badge", rel)
 			}
 			if strings.HasPrefix(rel, "internal/supporter/") && (strings.Contains(src, "\"net\"") || strings.Contains(src, "\"net/")) {
