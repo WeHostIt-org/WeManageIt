@@ -1460,6 +1460,21 @@ func (m *Module) resolveSnapshot(ctx context.Context, snap ProfileSnapshot, g Gu
 	out.Values["guest.name"], out.Values["guest.ip"], out.Values["guest.vmid"] = g.Name, g.IP, strconv.Itoa(g.VMID)
 	out.Values["node"], out.Values["role"], out.Values["guest.cluster"] = g.Node, g.Role, g.Cluster
 	out.Values["profile.name"], out.Values["profile.version"] = p.Name, strconv.Itoa(p.Version)
+	// A parameter's default may name the guest, such as {{guest.name}}: only
+	// a default, and only from the names WeManageIt sets itself.
+	builtin := map[string]string{}
+	for k, v := range out.Values {
+		if builtinVar(k) {
+			builtin[k] = v
+		}
+	}
+	for _, rs := range out.Steps {
+		for _, prm := range rs.Step.Params {
+			if prm.Default != "" && rs.Values[prm.Name] == prm.Default {
+				rs.Values[prm.Name], _ = render(prm.Default, nil, builtin, nil, "", false)
+			}
+		}
+	}
 	return out, nil
 }
 

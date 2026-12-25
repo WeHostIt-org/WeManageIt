@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -279,4 +281,135 @@ func TestDryRunHookSteps(t *testing.T) {
 	if !strings.Contains(script, "step_2_apply() {\n********\n}") {
 		t.Fatalf("the enrolment step should render with its value masked:\n%s", script)
 	}
+}
+
+// runShell runs a POSIX shell script in dir with bin first on its PATH.
+func runShell(t *testing.T, dir, bin, script string) (string, error) {
+	t.Helper()
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no POSIX shell here")
+	}
+	cmd := exec.Command(sh, "-c", "PATH=\"$PWD/"+bin+":$PATH\"; "+script)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// tools writes fake commands for runShell.
+func tools(t *testing.T, dir string, scripts map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(dir, "bin", name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestCrowdSecStep: the shipped step writes a machine login that was
+// registered beforehand, turns the guest's own Local API off, keeps the
+// file it replaces and settings that are not its own, and says why when the
+// Local API or the service refuses.
+func TestCrowdSecStep(t *testing.T) {
+	var step Step
+	for _, s := range stepCatalog {
+		if s.Template == "crowdsec" {
+			step = s
+		}
+	}
+	const password = `it's "p:w #1`
+	setup := func(t *testing.T, scripts map[string]string) (string, func() (string, error), func() error) {
+		dir := t.TempDir()
+		conf := filepath.Join(dir, "etc")
+		if err := os.MkdirAll(conf, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(conf, "local_api_credentials.yaml"), []byte("url: http://127.0.0.1:8080\n"), 0o600)
+		all := map[string]string{"cscli": "echo \"$@\" >> cscli.log", "systemctl": "exit 0", "journalctl": "echo journal line", "sleep": "exit 0"}
+		for k, v := range scripts {
+			all[k] = v
+		}
+		tools(t, dir, all)
+		m := &Module{Vault: testVault(t)}
+		snap := ProfileSnapshot{Root: "p", Steps: map[string]Step{"s": step}, Profiles: map[string]Profile{"p": {ID: "p", Name: "base", Steps: []ProfileStep{{Step: "s",
+			Values: []Variable{{Name: "lapiUrl", Value: "http://lapi.example.com:8080"}, {Name: "enrolKey", Secret: true, Sealed: m.Vault.Seal(password)}}}}}}}
+		res, err := m.resolveSnapshot(context.Background(), snap, GuestVars{Name: "web-01"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := func(s string) string {
+			out, missing := render(s, res.Steps[0].Values, res.Values, res.Secrets, stepKey(1), false)
+			if len(missing) > 0 {
+				t.Fatalf("missing %v", missing)
+			}
+			return strings.ReplaceAll(out, "/etc/crowdsec", "etc")
+		}
+		return conf, func() (string, error) { return runShell(t, dir, "bin", text(step.Apply)) }, func() error { _, err := runShell(t, dir, "bin", text(step.Check)); return err }
+	}
+	read := func(t *testing.T, conf, name string) map[string]any {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(conf, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		if err := yaml.Unmarshal(raw, &v); err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, raw)
+		}
+		return v
+	}
+
+	conf, apply, check := setup(t, nil)
+	if check() == nil {
+		t.Fatal("in place before it ran")
+	}
+	for i := 0; i < 2; i++ {
+		if out, err := apply(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	creds := read(t, conf, "local_api_credentials.yaml")
+	if creds["url"] != "http://lapi.example.com:8080" || creds["login"] != "web-01" || creds["password"] != password {
+		t.Fatalf("credentials %v", creds)
+	}
+	if v := read(t, conf, "local_api_credentials.yaml.before-wemanageit"); v["url"] != "http://127.0.0.1:8080" {
+		t.Fatalf("kept %v", v)
+	}
+	if v := fmt.Sprint(read(t, conf, "config.yaml.local")); v != "map[api:map[server:map[enable:false]]]" {
+		t.Fatalf("config %s", v)
+	}
+	if err := check(); err != nil {
+		t.Fatalf("not in place afterwards: %v", err)
+	}
+
+	conf, apply, _ = setup(t, nil)
+	own := "db_config:\n  flush:\n    max_items: 5000\n"
+	os.WriteFile(filepath.Join(conf, "config.yaml.local"), []byte(own), 0o600)
+	if out, err := apply(); err == nil || !strings.Contains(out, "settings of its own") {
+		t.Fatalf("%v %s", err, out)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(conf, "config.yaml.local")); string(raw) != own {
+		t.Fatalf("overwrote %s", raw)
+	}
+
+	_, apply, check = setup(t, map[string]string{"cscli": "exit 1"})
+	if out, err := apply(); err == nil || !strings.Contains(out, "did not accept machine web-01") || check() == nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	_, apply, _ = setup(t, map[string]string{"systemctl": `[ "$1" != restart ]`})
+	if out, err := apply(); err == nil || !strings.Contains(out, "journal line") || strings.Contains(out, password) {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+func testVault(t *testing.T) *platform.Vault {
+	t.Helper()
+	v, err := platform.NewVault(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }

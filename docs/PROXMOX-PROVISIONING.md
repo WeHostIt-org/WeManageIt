@@ -16,6 +16,17 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 
 **Start From a Template** fills a new step from a blank pattern with placeholders and nothing filled in: SSH hardening, firewall (nftables), packages, DNS, time zone, unattended upgrades, QEMU guest agent, users and keys, break-glass password, the WeManageIt agent, NetBird, Tailscale, the CrowdSec agent, Fail2ban, custom shell, cloud-init and an Ansible playbook.
 
+### The CrowdSec agent step
+
+The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest:
+
+1. On the machine with the Local API, register the guest first, with a password you choose: `cscli machines add web-01 --password '<password>' -f /dev/null`. (`-f /dev/null` keeps that machine's own credentials file as it is.)
+2. In the profile, set the step's **Local API URL** and **Machine Password**. **Machine Name** is the guest's name unless you change it. To give each guest its own password, type it in the create wizard.
+
+The step installs CrowdSec, writes the machine login to `/etc/crowdsec/local_api_credentials.yaml` (readable by root only; the file it replaces is kept beside it once as `local_api_credentials.yaml.before-wemanageit`), turns off the guest's own Local API in `/etc/crowdsec/config.yaml.local`, checks that the central Local API accepts the login, and restarts CrowdSec. If it cannot, the step's result says why: the login was refused, or CrowdSec's last log lines. A `config.yaml.local` with settings of your own is never overwritten; the step asks you to add the line. If CrowdSec's repository does not have the guest's release yet, the system's own package is installed.
+
+Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest: add the step again from the template and use it in your profiles.
+
 Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
 
 ## Variables
@@ -26,7 +37,7 @@ Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. 
 2. the step's values in the profile,
 3. the profile's variables,
 4. the shared variables in **Settings**,
-5. the step's parameter defaults.
+5. the step's parameter defaults, which may use the built-in names, such as `{{guest.name}}`.
 
 Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
 

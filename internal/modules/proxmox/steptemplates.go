@@ -121,12 +121,56 @@ command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh |
 if [ -n {{loginServer|q}} ]; then tailscale up --authkey {{authKey|q}} --login-server {{loginServer|q}}; else tailscale up --authkey {{authKey|q}}; fi`,
 		Check: `tailscale status >/dev/null 2>&1`},
 	{Name: "CrowdSec agent", Kind: "integration", Template: "crowdsec", OS: []string{"debian"},
-		Params: []StepParam{{Name: "lapiUrl", Label: "Local API URL", Type: "text", Required: true}, {Name: "enrolKey", Label: "Machine Password", Type: "secret", Required: true}, {Name: "machine", Label: "Machine Name", Type: "text", Default: "{{guest.name}}"}},
+		Description: "Installs CrowdSec and points it at a central Local API with a machine login registered there beforehand. The guest's own Local API is turned off, so its detections and decisions live in one place.",
+		Params: []StepParam{
+			{Name: "lapiUrl", Label: "Local API URL", Type: "text", Required: true, Hint: "The central Local API, such as http://crowdsec.example.com:8080"},
+			{Name: "enrolKey", Label: "Machine Password", Type: "secret", Required: true, Hint: "The password the machine was registered with on the Local API (cscli machines add)"},
+			{Name: "machine", Label: "Machine Name", Type: "text", Default: "{{guest.name}}", Hint: "The name it was registered under"},
+		},
 		Apply: `set -e
-command -v cscli >/dev/null || (curl -fsSL https://install.crowdsec.net | sh && apt-get install -y -q crowdsec)
-cscli lapi register --url {{lapiUrl|q}} --machine {{machine|q}} --password {{enrolKey|q}} 2>/dev/null || true
-systemctl restart crowdsec`,
-		Check: `systemctl is-active --quiet crowdsec`},
+url={{lapiUrl|q}}
+machine={{machine|q}}
+if ! command -v cscli >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q || true
+  command -v curl >/dev/null 2>&1 || apt-get install -y -q curl ca-certificates
+  # CrowdSec's own repository may not have this release yet; the system's
+  # package is used then.
+  curl -fsSL https://install.crowdsec.net | sh || echo "CrowdSec's repository could not be added; using the system's own package"
+  apt-get update -q || true
+  apt-get install -y -q crowdsec
+fi
+umask 077
+cd /etc/crowdsec
+if [ ! -f config.yaml.local ] || grep -q '^# Written by WeManageIt' config.yaml.local; then
+  printf '# Written by WeManageIt: this machine uses a central Local API.\napi:\n  server:\n    enable: false\n' > config.yaml.local
+elif ! grep -Eq '^[[:space:]]+enable:[[:space:]]*false' config.yaml.local; then
+  echo "/etc/crowdsec/config.yaml.local has settings of its own: add api.server.enable: false to it, then run this again"
+  exit 1
+fi
+if [ -f local_api_credentials.yaml ] && [ ! -f local_api_credentials.yaml.before-wemanageit ]; then
+  cp -p local_api_credentials.yaml local_api_credentials.yaml.before-wemanageit
+fi
+quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
+printf 'url: %s\nlogin: %s\npassword: %s\n' "$(quote "$url")" "$(quote "$machine")" "$(quote {{enrolKey|q}})" > local_api_credentials.yaml.new
+mv local_api_credentials.yaml.new local_api_credentials.yaml
+n=0
+until cscli lapi status; do
+  n=$((n+1))
+  if [ "$n" -ge 5 ]; then
+    echo "The Local API at $url did not accept machine $machine: check that this guest reaches it and that the machine is registered there with this password"
+    exit 1
+  fi
+  sleep 3
+done
+systemctl enable crowdsec
+if ! systemctl restart crowdsec; then
+  echo "CrowdSec did not start. Its last log lines:"
+  journalctl -u crowdsec -n 20 --no-pager || true
+  tail -n 20 /var/log/crowdsec.log || true
+  exit 1
+fi`,
+		Check: `systemctl is-active --quiet crowdsec && grep -qF {{lapiUrl|q}} /etc/crowdsec/local_api_credentials.yaml && grep -Eq '^[[:space:]]+enable:[[:space:]]*false' /etc/crowdsec/config.yaml.local && cscli lapi status >/dev/null 2>&1`},
 	{Name: "Fail2ban", Kind: "integration", Template: "fail2ban", OS: []string{"debian"},
 		Params: []StepParam{{Name: "sshPort", Label: "SSH Port", Type: "number", Default: "22"}},
 		Apply: `set -e
