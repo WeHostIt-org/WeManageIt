@@ -1,6 +1,12 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
-import { ArrowUpCircle, Copy, PackageCheck, X } from "lucide-react";
+import {
+  ArrowUpCircle,
+  Copy,
+  FileWarning,
+  PackageCheck,
+  X,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -64,7 +70,13 @@ export type Overview = {
     notice: { container: string; image: string; fileImage: string } | null;
   } | null;
   // An in-app upgrade added Valkey; the Compose file lacks the valkey service.
-  valkeyNotice: { container: string; file: string; service: string } | null;
+  // acknowledgedUntil: this administrator put it out of their header.
+  valkeyNotice: {
+    container: string;
+    file: string;
+    service: string;
+    acknowledgedUntil: string | null;
+  } | null;
   agents: {
     id: string;
     name: string;
@@ -652,18 +664,31 @@ export function Versions() {
 
 const dismissedKey = "wmi.update.dismissed";
 
-/** useUpdateNotice is what administrators are told about versions: an
- * upgrade that runs, something to add to the Compose file, or a release that
- * can be installed from here, until they dismiss it for that release. */
-export function useUpdateNotice(onOpen: () => void): {
+export type UpdateNews = {
   label: string;
   // tip is the button's title; short keeps the label in a narrow top bar.
   tip?: string;
   short?: boolean;
   open: () => void;
   dismiss?: () => void;
-} | null {
+};
+
+/** useUpdateNotice is what administrators are told about versions: an
+ * upgrade that runs, or a release that can be installed from here, until
+ * they dismiss it for that release. compose is something to add to the
+ * Compose file: it stays until the file has it, and acknowledging it puts
+ * it out of this person's header for seven days, wherever they sign in. */
+export function useUpdateNotice(onOpen: () => void): {
+  notice: UpdateNews | null;
+  // failed: the last acknowledgement was not saved.
+  compose: {
+    open: () => void;
+    acknowledge: () => void;
+    failed: boolean;
+  } | null;
+} {
   const [o, setO] = useState<Overview | null>(null),
+    [failed, setFailed] = useState(false),
     [dismissed, setDismissed] = useState(() => {
       try {
         return localStorage.getItem(dismissedKey) ?? "";
@@ -677,45 +702,97 @@ export function useUpdateNotice(onOpen: () => void): {
     load();
     return poll(load, 60 * 60 * 1000);
   }, []);
-  if (!o) return null;
+  const compose =
+    o?.valkeyNotice && !o.valkeyNotice.acknowledgedUntil
+      ? {
+          open: onOpen,
+          failed,
+          acknowledge: () => {
+            setFailed(false);
+            api<{ acknowledgedUntil: string }>(
+              "/versions/valkey-notice/acknowledge",
+              "POST",
+            ).then(
+              ({ acknowledgedUntil }) =>
+                setO(
+                  (v) =>
+                    v && {
+                      ...v,
+                      valkeyNotice: v.valkeyNotice && {
+                        ...v.valkeyNotice,
+                        acknowledgedUntil,
+                      },
+                    },
+                ),
+              () => setFailed(true),
+            );
+          },
+        }
+      : null;
+  if (!o) return { notice: null, compose };
   if (o.upgrade?.status === "running")
     return {
-      label: "Upgrade in Progress",
-      short: true,
-      open: () => (location.hash = upgradeRoute(o.upgrade!.id)),
-    };
-  // Not dismissible: it goes once Core runs from a Compose file with Valkey.
-  if (o.valkeyNotice)
-    return {
-      label: "Add Valkey to Compose File",
-      tip: "Add Valkey to Your Compose File",
-      open: onOpen,
+      compose,
+      notice: {
+        label: "Upgrade in Progress",
+        short: true,
+        open: () => (location.hash = upgradeRoute(o.upgrade!.id)),
+      },
     };
   const core = o.update === "available" && o.coreUpgrade.eligible,
     agents = upgradable(o).length,
     key = core ? o.latest.version : agents ? "agents:" + o.core : "";
-  if (!key || dismissed === key) return null;
+  if (!key || dismissed === key) return { notice: null, compose };
   const label = core
     ? `Update available: ${o.latest.version}`
     : `${agents} agent${agents > 1 ? "s" : ""} can be upgraded`;
   return {
-    label,
-    tip: label,
-    open: onOpen,
-    dismiss: () => {
-      try {
-        localStorage.setItem(dismissedKey, key);
-      } catch {
-        // The notice comes back on the next visit.
-      }
-      setDismissed(key);
+    compose,
+    notice: {
+      label,
+      tip: label,
+      open: onOpen,
+      dismiss: () => {
+        try {
+          localStorage.setItem(dismissedKey, key);
+        } catch {
+          // The notice comes back on the next visit.
+        }
+        setDismissed(key);
+      },
     },
   };
 }
 
-// UpdateNotice is that notice in the classic header.
+export const composeTitle = "Add Valkey to Your Compose File";
+export const acknowledgeLabel = "Acknowledge For 7 Days";
+export const acknowledgeFailed = "Could Not Be Saved, Try Again";
+
+// UpdateNotice is those notices in the classic header, one at a time: the
+// Compose file's is an icon, since it stays for days.
 export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
-  const notice = useUpdateNotice(onOpen);
+  const { notice, compose } = useUpdateNotice(onOpen);
+  if (compose)
+    return (
+      <span className="update-notice">
+        <button
+          onClick={compose.open}
+          aria-label={composeTitle}
+          title={composeTitle}
+        >
+          <FileWarning size={16} aria-hidden="true" />
+        </button>
+        <button
+          className="icon-button"
+          aria-label={acknowledgeLabel}
+          title={acknowledgeLabel}
+          onClick={compose.acknowledge}
+        >
+          <X size={14} />
+        </button>
+        {compose.failed && <span role="alert">{acknowledgeFailed}</span>}
+      </span>
+    );
   if (!notice) return null;
   return (
     <span className="update-notice">

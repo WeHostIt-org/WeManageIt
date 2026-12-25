@@ -26,7 +26,7 @@ While Help is on, every explanation is already on the page, so the question mark
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
-- Errors, status and empty lists.
+- Errors, status, empty lists, and what came of something you did, such as "Saved."
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 
@@ -51,7 +51,7 @@ Your time zone, date format, clock and first day of the week are in **Settings �
 
 The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
-Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
+Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view, also after you resize or turn the screen or enlarge the text. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
 
 | Section | Setting                 | Choices                                                                                                                                |
 | ------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -114,7 +114,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - The first Tab on any page reaches **Skip To Content**. A dialog keeps the focus inside while it is open, closes with Escape, and returns the focus to what opened it.
 - Everything you can reorder by dragging also moves with buttons or a menu (**Move Up**, **Move Down** or **Move To**), so neither a drag nor a mouse is needed.
 - When a page has more tabs than fit, a **More** button at the end of the row opens the tabs that are out of view, under their group's name. Press Enter or the down arrow to open it, the arrow keys to move, Enter to open a tab and Escape to close it.
-- A setup checklist names its state in words beside the icon, and each **Take Me There** says which step it opens.
+- **Setup For This Page** names its state in words beside the icon, and each **Take Me There** says which step it opens.
 - Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.

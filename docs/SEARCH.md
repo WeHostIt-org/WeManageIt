@@ -22,6 +22,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 |---|---|
 | words | find anything whose name, keywords (image, domain, address, tag) or description match; names match inside words and, with PostgreSQL's pg_trgm, despite small typos |
 | `>` restart | list commands only |
+| `#` | list every page, by workspace |
 | `#` backups | find pages and settings |
 | `?` disaster recovery | find docs |
 | `@` ann | find people and groups |
@@ -32,7 +33,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 
 ## Levels of detail
 
-**Detail**, under the search box in the palette and above the results on the Search page, sets how much each result shows. Each level adds to the one before:
+**Detail** sets how much each result shows. It is under **Advanced**, which is folded and names the level in effect, below the search box in the palette and above the results on the Search page. Each level adds to the one before:
 
 | Level | Shows |
 |---|---|
@@ -42,7 +43,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 | **Detailed** | the text other than the name that matched, with the match in bold, and its tags |
 | **Full** | its key fields (an image, a kind, a domain, a role), its description, its ID and when it last changed |
 
-**Custom** shows exactly what you tick. **Choose Items** opens the list: what every result has (name, type, location, status, matched text, tags, description, ID, last changed), then each type's key fields, grouped by type. Picking a level ticks what it shows; changing a tick switches to Custom, and the name always shows. New types and fields, a plugin's included, appear in the list on their own.
+**Custom** shows exactly what you tick. **Choose Items**, also under **Advanced**, opens the list: what every result has (name, type, location, status, matched text, tags, description, ID, last changed), then each type's key fields, grouped by type. Picking a level ticks what it shows; changing a tick switches to Custom, and the name always shows. New types and fields, a plugin's included, appear in the list on their own.
 
 Your choice is saved to your account, so it follows you to every browser. The same setting is in **Settings › Your Account › Search**, with a preview.
 

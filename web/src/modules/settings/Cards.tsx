@@ -7,7 +7,6 @@ import {
   KeyRound,
   ShieldCheck,
   SlidersHorizontal,
-  UserCog,
   Users,
 } from "lucide-react";
 import {
@@ -567,26 +566,6 @@ export function YourPassword() {
         </Field>
         <button disabled={busy}>Change Password</button>
       </form>
-    </section>
-  );
-}
-
-/** SignIn leads to your second factors, passkeys, API keys and sessions,
- * which have their own page. */
-export function SignIn({ onOpen }: { onOpen: (hash: string) => void }) {
-  return (
-    <section className="panel" aria-label="Sign-in and security">
-      <h3>
-        <UserCog size={20} />
-        Sign-In and Security
-      </h3>
-      <HelpTip className="muted">
-        Your authenticator app, passkeys, recovery codes, linked sign-in
-        methods, API keys and signed-in sessions.
-      </HelpTip>
-      <button type="button" onClick={() => onOpen(pageHash("Security"))}>
-        Open Sign-In and Security
-      </button>
     </section>
   );
 }

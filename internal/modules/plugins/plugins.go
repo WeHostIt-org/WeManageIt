@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
@@ -174,7 +175,9 @@ type Installed struct {
 	TestedAt   *time.Time        `json:"testedAt"`
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
-	Revision   int               `json:"revision"`
+	// TestExplained is TestError in plain words, when it is a common one.
+	TestExplained *errsummary.Explanation `json:"testExplained,omitempty"`
+	Revision      int                     `json:"revision"`
 	// LastReadAt is when a read last succeeded with these settings, and
 	// Reads what each read handler last did (reads.go); a test counts as
 	// neither.
@@ -206,6 +209,7 @@ func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 	}
 	p.Manifest.From(p.SHA256)
 	placeArea(&p, area)
+	p.TestExplained = errsummary.Explain(p.TestError)
 	values := map[string]string{}
 	if sealed != "" {
 		plain, err := m.Vault.Open(sealed)

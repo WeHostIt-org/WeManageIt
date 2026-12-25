@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { CircleHelp, PersonStanding, X } from "lucide-react";
-import { startTour, tourOffered } from "../lib/tour";
 import {
   appearance,
   colourVisions,
@@ -136,6 +135,7 @@ export function AccessibilityButton({
   // room is the height left below the button, so the panel never runs off
   // the bottom of the window.
   const [room, setRoom] = useState(0);
+  const [reset, setReset] = useState(false);
   const [look, choose] = useAppearance();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -146,8 +146,21 @@ export function AccessibilityButton({
     setOpen(false);
     button.current?.focus();
   };
+  const fit = () => {
+    const r = button.current?.getBoundingClientRect();
+    if (r) setRoom(Math.max(240, window.innerHeight - r.bottom - 24));
+  };
+  // Turning the screen, resizing or larger text moves the button: Close and
+  // Reset stay in the window.
   useEffect(() => {
     if (!open) return;
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, look]);
+  useEffect(() => {
+    if (!open) return;
+    setReset(false);
     panel.current?.querySelector<HTMLElement>("button")?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -192,8 +205,7 @@ export function AccessibilityButton({
         aria-haspopup="dialog"
         title="Accessibility settings"
         onClick={() => {
-          const r = button.current?.getBoundingClientRect();
-          if (r) setRoom(Math.max(240, window.innerHeight - r.bottom - 24));
+          fit();
           setOpen(!open);
         }}
       >
@@ -352,21 +364,11 @@ export function AccessibilityButton({
               checked={look.help}
               onChange={(help) => choose({ help })}
             />
-            {tourOffered() && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  setOpen(false);
-                  startTour();
-                }}
-              >
-                Take The Tour
-              </button>
-            )}
           </section>
           <footer>
-            <span>Saved in this browser.</span>
+            <span role="status">
+              {reset ? "Back to the defaults." : "Saved in this browser."}
+            </span>
             {onMore && (
               <button
                 type="button"
@@ -381,7 +383,10 @@ export function AccessibilityButton({
             )}
             <button
               type="button"
-              onClick={() => saveAppearance({ ...defaultAppearance })}
+              onClick={() => {
+                saveAppearance({ ...defaultAppearance });
+                setReset(true);
+              }}
             >
               Reset
             </button>

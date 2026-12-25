@@ -20,9 +20,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
+  CalendarClock,
   CircleHelp,
   Compass,
   FileQuestion,
+  FileWarning,
   FolderOpen,
   Footprints,
   Hand,
@@ -71,7 +73,12 @@ import {
 } from "../../modules/onboarding/tours";
 import { useSearchKeys } from "../../modules/resources/searchKeys";
 import type { SearchProps } from "../../modules/resources/useSearch";
-import { useUpdateNotice } from "../../modules/settings/Versions";
+import {
+  acknowledgeFailed,
+  acknowledgeLabel,
+  composeTitle,
+  useUpdateNotice,
+} from "../../modules/settings/Versions";
 import { useAppearance } from "../AccessibilityPanel";
 import ErrorBoundary from "../ErrorBoundary";
 import NotificationInbox from "../NotificationInbox";
@@ -85,7 +92,6 @@ import "./header.css";
 
 const loadDialog = () => import("../switcher/WorkspaceDialog");
 const WorkspaceDialog = lazy(loadDialog);
-const Tour = lazy(() => import("./Tour"));
 const Shortcuts = lazy(() => import("./Shortcuts"));
 
 export type Crumb = { label: string; onClick?: () => void };
@@ -158,7 +164,7 @@ export default function AppHeader(props: AppHeaderProps) {
   // handed over by another box.
   const [opened, setOpened] = useState<{ n: number; query?: string }>({ n: 0 }),
     [open, setOpen] = useState(false),
-    [extra, setExtra] = useState<"tour" | "shortcuts" | null>(null);
+    [shortcuts, setShortcuts] = useState(false);
   function show(query?: string) {
     setOpened((o) => ({ n: o.n + 1, query }));
     setOpen(true);
@@ -270,7 +276,7 @@ export default function AppHeader(props: AppHeaderProps) {
             title="Running Now"
             onAll={() => props.onPage("Executions")}
           />
-          <div className="head-bell" data-tour="needs">
+          <div className="head-bell">
             <NotificationInbox
               refreshSeconds={props.refreshSeconds}
               canEvents={user.role !== "viewer"}
@@ -293,11 +299,11 @@ export default function AppHeader(props: AppHeaderProps) {
             />
           </div>
           {admin ? (
-            <AdminHelp {...props} onExtra={setExtra} />
+            <AdminHelp {...props} onShortcuts={() => setShortcuts(true)} />
           ) : (
-            <HelpMenu {...props} onExtra={setExtra} />
+            <HelpMenu {...props} onShortcuts={() => setShortcuts(true)} />
           )}
-          <AccountMenu {...props} onExtra={setExtra} />
+          <AccountMenu {...props} onShortcuts={() => setShortcuts(true)} />
         </div>
       </div>
       {opened.n > 0 && (
@@ -326,15 +332,14 @@ export default function AppHeader(props: AppHeaderProps) {
         </div>
       )}
       <Suspense fallback={null}>
-        {extra === "tour" && <Tour onClose={() => setExtra(null)} />}
-        {extra === "shortcuts" && <Shortcuts onClose={() => setExtra(null)} />}
+        {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} />}
       </Suspense>
     </header>
   );
 }
 
 type MenuProps = AppHeaderProps & {
-  onExtra: (what: "tour" | "shortcuts") => void;
+  onShortcuts: () => void;
 };
 
 function Item({
@@ -372,14 +377,14 @@ async function pageHelp(page: Page) {
 }
 
 // HelpItems lists getting started (docs/ONBOARDING.md) when Core keeps it for
-// this person, then the reference. Without it, the tour is the header's own.
+// this person, then the reference. The app's tour plays either way.
 function HelpItems({
   helpPage,
   shown,
   pageTour,
-  onExtra,
+  onShortcuts,
   close,
-}: Pick<MenuProps, "helpPage" | "shown" | "pageTour" | "onExtra"> & {
+}: Pick<MenuProps, "helpPage" | "shown" | "pageTour" | "onShortcuts"> & {
   close: () => void;
 }) {
   const [look, choose] = useAppearance();
@@ -428,6 +433,18 @@ function HelpItems({
         <span>Docs And Wiki</span>
       </a>
       <Item
+        icon={Star}
+        label="Quick Access"
+        sub="Your favourite pages"
+        onClick={() => {
+          close();
+          // It opens its own panel from its button in the header.
+          document
+            .querySelector<HTMLElement>(".app-header .qa-button")
+            ?.click();
+        }}
+      />
+      <Item
         icon={FileQuestion}
         label="Help For This Page"
         onClick={() => {
@@ -447,8 +464,7 @@ function HelpItems({
         label="Take The Tour"
         onClick={() => {
           close();
-          if (started) startTour();
-          else onExtra("tour");
+          startTour();
         }}
       />
       {started && pageTour && (
@@ -467,7 +483,7 @@ function HelpItems({
         label="Keyboard Shortcuts"
         onClick={() => {
           close();
-          onExtra("shortcuts");
+          onShortcuts();
         }}
       />
     </>
@@ -505,40 +521,106 @@ function HelpMenu({
   );
 }
 
+// ComposeNotice is the notice that the Compose file lacks the cache
+// service: an icon that stays in the header until the file has it, or the
+// administrator puts it away for a week.
+function ComposeNotice({
+  onOpen,
+  onAcknowledge,
+  failed,
+}: {
+  onOpen: () => void;
+  onAcknowledge: () => void;
+  failed: boolean;
+}) {
+  return (
+    <HeaderMenu
+      label={composeTitle}
+      className="head-compose"
+      button={
+        <>
+          <FileWarning size={20} aria-hidden="true" />
+          <span className="head-dot" aria-hidden="true" />
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          <div className="head-identity">
+            <strong>{composeTitle}</strong>
+            <small>
+              Core needs Valkey, and your Compose file does not have it yet. Add
+              it before the next docker compose up, or Core does not start.
+            </small>
+          </div>
+          <Item
+            icon={FileWarning}
+            label="See What to Add"
+            onClick={() => {
+              close();
+              onOpen();
+            }}
+          />
+          <Item
+            icon={CalendarClock}
+            label={acknowledgeLabel}
+            sub="For you, in every browser"
+            onClick={onAcknowledge}
+          />
+          {failed && (
+            <p className="error-text" role="alert">
+              {acknowledgeFailed}
+            </p>
+          )}
+        </>
+      )}
+    </HeaderMenu>
+  );
+}
+
 // AdminHelp adds the version and update page, with the notice that the
 // classic header shows on its own. It is What's New where Core has no news
 // of its own (HelpItems).
 function AdminHelp(props: MenuProps) {
   const started = useOnboarding();
-  const notice = useUpdateNotice(() =>
+  const { notice, compose } = useUpdateNotice(() =>
     props.onSettings("platform", "versions"),
   );
   return (
-    <HelpMenu {...props} dot={!!notice}>
-      {(close) => (
-        <div className="head-news">
-          <Item
-            icon={notice ? ArrowUpCircle : Sparkles}
-            label={started ? "Version And Updates" : "What's New"}
-            sub={notice?.label ?? "Your version and its release notes"}
-            onClick={() => {
-              close();
-              if (notice) notice.open();
-              else props.onSettings("platform", "versions");
-            }}
-          />
-          {notice?.dismiss && (
-            <button
-              type="button"
-              className="head-dismiss"
-              onClick={notice.dismiss}
-            >
-              Dismiss Update Notice
-            </button>
-          )}
-        </div>
+    <>
+      {compose && (
+        <ComposeNotice
+          onOpen={compose.open}
+          onAcknowledge={compose.acknowledge}
+          failed={compose.failed}
+        />
       )}
-    </HelpMenu>
+      <HelpMenu {...props} dot={!!notice}>
+        {(close) => (
+          <div className="head-news">
+            <Item
+              icon={notice ? ArrowUpCircle : Sparkles}
+              label={started ? "Version And Updates" : "What's New"}
+              sub={notice?.label ?? "Your version and its release notes"}
+              onClick={() => {
+                close();
+                if (notice) notice.open();
+                else props.onSettings("platform", "versions");
+              }}
+            />
+            {notice?.dismiss && (
+              <button
+                type="button"
+                className="head-dismiss"
+                onClick={notice.dismiss}
+              >
+                Dismiss Update Notice
+              </button>
+            )}
+          </div>
+        )}
+      </HelpMenu>
+    </>
   );
 }
 
@@ -592,16 +674,6 @@ function AccountMenu(props: MenuProps) {
                     onClick={then(props.onAdd)}
                   />
                 )}
-                <Item
-                  icon={Star}
-                  label="Quick Access"
-                  onClick={then(() =>
-                    // It opens its own panel from its (hidden) button.
-                    document
-                      .querySelector<HTMLElement>(".app-header .qa-button")
-                      ?.click(),
-                  )}
-                />
                 {user.role === "admin" && (
                   <Item
                     icon={Sparkles}
@@ -622,7 +694,7 @@ function AccountMenu(props: MenuProps) {
               <Item
                 icon={ShieldCheck}
                 label="Sign-In And Security"
-                onClick={then(() => props.onPage("Security"))}
+                onClick={then(() => props.onSettings("account", "sign-in"))}
               />
               <Item
                 icon={PersonStanding}

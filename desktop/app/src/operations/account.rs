@@ -462,7 +462,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
 // ---- Actions ------------------------------------------------------------------------
 
 fn browser(app: &crate::App) {
-    app.open_browser("/#Security");
+    app.open_browser("/#settings/account?card=sign-in");
 }
 
 /// Sign this session out? (as the web's credential confirm).
@@ -720,7 +720,7 @@ pub static ACCOUNT: Spec = Spec {
                    "providers": [{"id": "p1", "name": "Example SSO", "kind": "oidc"}, {"id": "p2", "name": "Office directory", "kind": "ldap"}]}])
         },
     }],
-    web: "/#Security",
+    web: "/#settings/account?card=sign-in",
     live: "",
     hint:
         "Passkeys, the authenticator app, linking logins and removing a credential or key open in the browser · a new key and new recovery codes are shown once",

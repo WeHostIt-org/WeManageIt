@@ -1175,7 +1175,7 @@ export function ExposureTab({ user }: { user: User }) {
                     <td>
                       {scanStateText(r.state)}
                       {r.message && (
-                        <small className="help-text"> {r.message}</small>
+                        <small className="muted"> {r.message}</small>
                       )}
                     </td>
                     <td>{r.targets.map((t) => t.address).join(", ")}</td>

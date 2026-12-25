@@ -11,6 +11,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { differs, SettingScope } from "../../components/SettingsSection";
 import {
   categoryLabels,
   fieldTypeLabels,
@@ -129,11 +130,12 @@ function General({
   admin: boolean;
   onSaved: (s: Settings) => void;
 }) {
-  const [form, setForm] = useState({
-    ...settings,
-    types: settings.attachmentTypes.join(" "),
-    panels: (settings.panelPlugins ?? []).join(" "),
+  const formOf = (s: Settings) => ({
+    ...s,
+    types: s.attachmentTypes.join(" "),
+    panels: (s.panelPlugins ?? []).join(" "),
   });
+  const [form, setForm] = useState(() => formOf(settings));
   const [grants, setGrants] = useState(grantsText(settings.pluginGrants));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -164,11 +166,7 @@ function General({
       setGrants(grantsText(s.pluginGrants));
       setWorkday({ hours: s.hoursPerDay, days: s.daysPerWeek });
       onSaved(s);
-      setForm({
-        ...s,
-        types: s.attachmentTypes.join(" "),
-        panels: (s.panelPlugins ?? []).join(" "),
-      });
+      setForm(formOf(s));
       setSaved("Settings saved.");
     } catch (e) {
       setError(message(e));
@@ -176,6 +174,14 @@ function General({
   }
   return (
     <Panel title="General">
+      <SettingScope
+        scope="workspace"
+        detail="in every Work project"
+        changed={
+          differs(form, formOf(settings)) ||
+          differs(grants, grantsText(settings.pluginGrants))
+        }
+      />
       <fieldset disabled={!admin}>
         <div className="work-form">
           <Field label="Who May Create Projects">
@@ -333,7 +339,9 @@ function General({
         </Field>
       </fieldset>
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       {admin && (
         <div className="form-actions">
           <Button className="primary" onClick={save}>
@@ -1144,6 +1152,7 @@ function Screens({ admin }: { admin: boolean }) {
     const [x] = next.splice(i, 1);
     next.splice(i + d, 0, x);
     setList(next);
+    setSaved(`${name(x)} is now field ${i + d + 1} of ${next.length}.`);
   };
   async function save(fields: string[]) {
     setError("");
@@ -1173,6 +1182,17 @@ function Screens({ admin }: { admin: boolean }) {
         screen applies: a project and type's, then a project's, then a type's,
         then the one for all projects.
       </p>
+      <SettingScope
+        scope="workspace"
+        detail={
+          scope.project
+            ? "in " +
+              (projects.find((p) => p.id === scope.project)?.name ??
+                "one project")
+            : "in every Work project"
+        }
+        changed={!!screen && differs({ list }, { list: screen.fields })}
+      />
       <div className="work-filters">
         <Field label="Form">
           <select
@@ -1271,7 +1291,9 @@ function Screens({ admin }: { admin: boolean }) {
         </Field>
       )}
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       {admin && (
         <div className="form-actions">
           {screen?.explicit && (

@@ -16529,10 +16529,6 @@
           },
           "setupRequired": {
             "type": "boolean"
-          },
-          "tour": {
-            "description": "Only when Core runs with WMI_GUIDED_TOUR=on: offer the guided tour.",
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -21603,6 +21599,31 @@
           },
           "syncError": {
             "type": "string"
+          },
+          "syncExplained": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "syncedAt": {
             "anyOf": [
@@ -120015,6 +120036,31 @@
                     "testError": {
                       "type": "string"
                     },
+                    "testExplained": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "fix": {
+                              "type": "string"
+                            },
+                            "section": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "testOk": {
                       "anyOf": [
                         {
@@ -152477,6 +152523,31 @@
           },
           "testError": {
             "type": "string"
+          },
+          "testExplained": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "testOk": {
             "anyOf": [
@@ -216062,6 +216133,16 @@
         },
         "type": "object"
       },
+      "ValkeyAcknowledged": {
+        "additionalProperties": false,
+        "properties": {
+          "acknowledgedUntil": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ValkeyInput": {
         "additionalProperties": false,
         "properties": {
@@ -216701,6 +216782,17 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "acknowledgedUntil": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "container": {
                     "type": "string"
                   },
@@ -231888,6 +231980,97 @@
         "required": [
           "rules",
           "fingerprint"
+        ],
+        "type": "object"
+      },
+      "WorkRulesPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rights": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "permission": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WorkRulesPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deny": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "permissions": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "principalId": {
+                      "type": "string"
+                    },
+                    "principalKind": {
+                      "type": "string"
+                    },
+                    "principalName": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "rules"
         ],
         "type": "object"
       },
@@ -653587,7 +653770,7 @@
     },
     "/api/versions": {
       "get": {
-        "description": "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file) and the service to add (service).",
+        "description": "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file), the service to add (service) and acknowledgedUntil, when your own header shows it again after you acknowledged it (null: now).",
         "operationId": "get_api_versions",
         "parameters": [],
         "responses": {
@@ -654411,6 +654594,139 @@
           }
         ],
         "summary": "Read an upgrade",
+        "tags": [
+          "versions"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/versions/valkey-notice/acknowledge": {
+      "post": {
+        "description": "Keeps the notice to add Valkey to the Compose file out of your own header for seven days, in every browser; other administrators still see it, and Versions keeps showing it. 404 when there is no such notice.",
+        "operationId": "post_api_versions_valkey_notice_acknowledge",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValkeyAcknowledged"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Acknowledge the Compose file notice",
         "tags": [
           "versions"
         ],
@@ -701511,6 +701827,158 @@
           }
         ],
         "summary": "Set a project's rights",
+        "tags": [
+          "work"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/work/projects/{project}/rules/preview": {
+      "post": {
+        "description": "Administer permission. What the person userId could do under rules, which are not saved: every permission with whether it is allowed and why, naming the rule that gives or denies it.",
+        "operationId": "post_api_work_projects_project_rules_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRulesPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkRulesPreview"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Preview a project's rights for a person",
         "tags": [
           "work"
         ],

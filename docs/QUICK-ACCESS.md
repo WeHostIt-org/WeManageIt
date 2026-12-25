@@ -47,7 +47,7 @@ Other pages show only the star, because they keep what they show inside the page
 
 ## The Quick Access menu
 
-Select **Quick Access** in the header (the star button; on smaller screens only the icon shows). The menu lists:
+Select **Quick Access** in the header (the star button; on smaller screens only the icon shows), or in the **Help** menu. The menu lists:
 
 - **Your favourites**, grouped by workspace in the order the workspace menu uses, and within each workspace in your own order. A workspace with no favourites is left out. Pinned views are listed with their page's favourites and marked with a pin; screen readers read **Pinned View** before the name. A pinned server or container is listed under Infrastructure.
 - **Recent**: the pages and resources you opened last in this browser, the same list as **Continue Working** on the Overview. It shows five by default.

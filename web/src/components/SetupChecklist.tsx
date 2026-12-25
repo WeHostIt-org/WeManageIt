@@ -107,7 +107,7 @@ function remembered(id: string) {
  * line. Closing it is remembered per id. */
 export default function SetupChecklist({
   id,
-  title = "Setup Checklist",
+  title = "Setup For This Page",
   steps,
   hideWhenDone = false,
 }: {

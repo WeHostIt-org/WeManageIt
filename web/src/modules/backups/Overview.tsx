@@ -288,14 +288,7 @@ export default function Overview({
           </button>
         </p>
       )}
-      {!server && (
-        <SetupChecklist
-          id="backups"
-          title="Backup and Recovery Setup"
-          steps={steps}
-          hideWhenDone
-        />
-      )}
+      {!server && <SetupChecklist id="backups" steps={steps} hideWhenDone />}
       {points && (
         <HealthSummary
           {...backupHealth({

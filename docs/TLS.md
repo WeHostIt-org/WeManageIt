@@ -132,7 +132,6 @@ Core reads its settings from its environment (a native installation also from `-
 | `AGENT_DIR`, `WMI_AGENT_IMAGE` | Where Core finds the agent binaries it serves to install commands (the image sets `/app/agents`), and the agent image install commands use (default: the agent image at Core's version). |
 | `WMI_STACK_DIRS` | Comma-separated directories adopted Git Stacks on Core's own engine may keep running in, as the agent's `-stack-dirs` ([Adopted Stacks](AGENT-SETUP.md#adopted-stacks-and-their-directories)). |
 | `WMI_AGENT_IMAGE` | The agent image the install command for Docker names, when the build names no registry or you use a mirror ([Releases](RELEASES.md#where-a-build-comes-from)). |
-| `WMI_GUIDED_TOUR` | `on` offers the [guided tour](TOUR.md). Off by default. |
 | `WMI_OFFICIAL_CATALOG_URL`, `WMI_OFFICIAL_CATALOG_KEY` | Another address and signing key for the official plugin catalog ([Plugins](PLUGINS.md)). |
 | `WMI_RUN_AS_ROOT`, `DOCKER_GID` | Image entrypoint only: keep running as root, or join this group for the Docker socket ([security/04-release-integrity.md](security/04-release-integrity.md)). |
 | `WMI_SECRETS_DIR` | Image entrypoint only: where it keeps Core's private copies of secret files the `wmi` user cannot read (default `/dev/shm/wmi-secrets` on a tmpfs, else `/run/wmi-secrets`). |

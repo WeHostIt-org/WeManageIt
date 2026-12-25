@@ -147,7 +147,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+telemetrySchema+supporterSchema+upgradeSchema+ownSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema+supporterSchema+upgradeSchema+ownSchema+valkeyAckSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -164,6 +164,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/versions", m.overview)
 	mux.HandleFunc("PUT /api/versions/settings", m.save)
 	mux.HandleFunc("POST /api/versions/check", m.checkNow)
+	mux.HandleFunc("POST /api/versions/valkey-notice/acknowledge", m.acknowledgeValkey)
 	mux.HandleFunc("GET /api/desktop/release", m.desktopRelease)
 	mux.HandleFunc("GET /api/desktop/release/file", m.desktopDownload)
 	mux.HandleFunc("GET /api/supporter", m.getSupporter)
@@ -238,7 +239,12 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	o.CoreUpgrade, _ = m.coreEligibility(r.Context(), false)
 	o.AgentUpgrade = m.agentsReady(r.Context(), o)
 	o.Database, _ = pgmaint.Status(r.Context(), m.DB, m.socket(), m.DB.Config().ConnConfig.Host)
-	o.ValkeyNotice = m.valkeyNotice(r.Context())
+	if o.ValkeyNotice = m.valkeyNotice(r.Context()); o.ValkeyNotice != nil {
+		if o.ValkeyNotice.AcknowledgedUntil, err = m.valkeyAcknowledged(r.Context(), platform.CurrentUser(r).ID); err != nil {
+			platform.Error(w, 500, "Could not load versions")
+			return
+		}
+	}
 	if err = m.recentUpgrades(r.Context(), &o); err != nil {
 		platform.Error(w, 500, "Could not load versions")
 		return

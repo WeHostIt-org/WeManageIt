@@ -102,11 +102,6 @@
           "published": false
         },
         {
-          "file": "TOUR.md",
-          "label": "Guided tour",
-          "published": false
-        },
-        {
           "file": "SAMPLE-DATA.md",
           "label": "Sample data",
           "published": false,

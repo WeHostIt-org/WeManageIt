@@ -662,8 +662,8 @@ export default function Environments({
       {e.kind === "docker" && serves(edition, "containers") && (
         <button
           className="icon-button"
-          title="Setup checklist"
-          aria-label={"Setup checklist of " + e.name}
+          title="Setup For This Environment"
+          aria-label={"Setup of " + e.name}
           onClick={() => setSetup(e)}
         >
           <ListChecks size={16} />

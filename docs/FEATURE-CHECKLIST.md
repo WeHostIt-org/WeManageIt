@@ -2439,7 +2439,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4110 — A Needs You bell that counts approvals the person can answer and open incidents they may see, with the inbox below.
 - [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version And Updates with the update notice.
 - [x] WMI-4112 — An account menu with Account Settings, Sign-In And Security, Accessibility, theme, Use Classic Header and Sign Out.
-- [x] WMI-4113 — A tour of the header that steps through what is on screen and can be left at any time.
+- [x] WMI-4113 — Take The Tour in Help plays the app's main tour, with the header's parts that are on screen, and can be left at any time.
 - [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
 - [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
 - [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.
@@ -2466,6 +2466,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4035 — In a tenant: a Welcome tab with the tenant's own message, links, tour and settings, apart from the platform's.
 - [x] WMI-4036 — A plugin may ship a tour of its own page (plugin API 21): words only, pointing at the page's title or tabs.
 - [x] WMI-4037 — Tours may carry translations by language and step, falling back to English.
+- [x] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox; it stays hidden on servers without the sandbox.
 
 #### Docs workspace
 
@@ -2738,9 +2739,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Getting to know WeManageIt
 
-[Guided tour](TOUR.md) · [Starter kits](STARTER-KITS.md)
+[Tour of the main pages](ONBOARDING.md#the-main-pages) · [Starter kits](STARTER-KITS.md)
 
-- [x] WMI-3863 — A guided tour of the main pages, off by default, that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
+- [x] WMI-3863 — A tour of the main pages, played by the tour engine, that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
 - [x] WMI-3864 — Starter kits for a Docker host, a game host and a small business: a dashboard, alert rules and a template to begin with.
 - [x] WMI-3865 — Ready-made alert rules for containers that keep restarting or near their memory limit, busy CPU, full memory and disks, and late or failed backups.
 - [x] WMI-3866 — Built-in templates for a Minecraft Java server and for Nextcloud with its database.
@@ -3505,7 +3506,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Welcome page and tours
 
-- [ ] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox: the switch is built and stays hidden on servers without the sandbox.
 - [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
 - [ ] WMI-4042 — Tour words in languages other than English.
 
@@ -3762,14 +3762,14 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
-- [ ] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
-- [ ] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
+- [x] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
+- [x] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
 - [x] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
-- [ ] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
-- [ ] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
-- [ ] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
+- [x] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
+- [x] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
+- [x] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
 - [x] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
-- [ ] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
+- [x] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
 - [x] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
 
 **User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**

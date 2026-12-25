@@ -4,6 +4,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { differs, SettingScope } from "../../components/SettingsSection";
 import {
   applyChoices,
   choicesPath,
@@ -53,6 +54,11 @@ export function ChoiceSettings({ admin }: { admin: boolean }) {
   }
   return (
     <>
+      <SettingScope
+        scope="workspace"
+        detail="in every Work project"
+        changed={differs(form, saved)}
+      />
       <p className="help-text">
         Archived ones stay on the issues that use them and are no longer
         offered. Queries and rules keep working after a rename.

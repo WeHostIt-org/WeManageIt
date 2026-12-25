@@ -16,7 +16,8 @@ From left to right:
 - **Quick Access**: your starred pages ([Quick Access](QUICK-ACCESS.md)).
 - **Running Now**: your running executions with a count, and those that just finished ([Executions](JOBS.md)).
 - The bell: see [Needs You](#needs-you).
-- **Help**: What's New, the Welcome Page, the Setup Checklist and the tours ([Welcome Page, Tours and Setup Checklist](ONBOARDING.md)), then Docs And Wiki, Help For This Page, Show Explanations and Keyboard Shortcuts. Administrators also have **Version And Updates**, which opens the version and its release notes and says when an update is available.
+- For administrators, while the Compose file lacks the cache service: a file icon, **Add Valkey to Your Compose File**. It says what to do, and **Acknowledge For 7 Days** puts it away for you, in every browser ([Valkey and in-app upgrades](UPGRADES.md#valkey-and-in-app-upgrades)).
+- **Help**: What's New, the Welcome Page, the Setup Checklist and the tours ([Welcome Page, Tours and Setup Checklist](ONBOARDING.md)), then Docs And Wiki, Quick Access, Help For This Page, Show Explanations and Keyboard Shortcuts. Administrators also have **Version And Updates**, which opens the version and its release notes and says when an update is available.
 - Your **account**: Account Settings, Sign-In And Security, Accessibility, the light or dark theme, Use Classic Header and Sign Out.
 
 In a narrow window, or with large text, the names go first, then the less used buttons move into your account menu. Nothing is lost at 320 pixels.

@@ -74,7 +74,10 @@ try {
       fullPage: true,
     });
   // Authentication: exercise the actual browser WebAuthn implementation.
-  const security = async () => go(page, "Security");
+  const security = async () => {
+    await page.goto(base + "/#settings/account?card=sign-in");
+    await page.getByRole("heading", { name: "Sign-In And Security" }).waitFor();
+  };
   // Sign-in settings and providers live in Identity & access.
   const providersTab = async () => {
     await go(page, "Identity & Access");

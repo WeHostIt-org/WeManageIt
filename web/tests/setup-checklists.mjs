@@ -71,13 +71,23 @@ await build({
   jsx: "automatic",
   nodePaths: [path.join(web, "node_modules")],
   define: { "process.env.NODE_ENV": '"production"' },
-  loader: { ".css": "css", ".woff2": "empty", ".woff": "empty" },
+  loader: {
+    ".css": "css",
+    ".woff2": "empty",
+    ".woff": "empty",
+    ".ttf": "empty",
+  },
   plugins: [
     {
       name: "virtual-wiki-docs",
       setup(b) {
         b.onResolve({ filter: /^virtual:wiki-docs$/ }, () => ({
           path: "wiki-docs",
+          namespace: "virtual",
+        }));
+        // The code editor's workers: no page here opens it.
+        b.onResolve({ filter: /\?worker$/ }, () => ({
+          path: "worker",
           namespace: "virtual",
         }));
         b.onLoad({ filter: /.*/, namespace: "virtual" }, () => ({
@@ -355,7 +365,7 @@ const sideways = (page) =>
 
 await check("an environment's checklist keeps the Server", async () => {
   const page = await open("environments");
-  await page.getByRole("button", { name: "Setup checklist of web-1" }).click();
+  await page.getByRole("button", { name: "Setup of web-1" }).click();
   const dialog = page.getByRole("dialog", { name: "Setup of web-1" });
   await dialog.locator(".setup-steps").waitFor();
   assert.deepEqual(await steps(dialog), [
@@ -364,6 +374,9 @@ await check("an environment's checklist keeps the Server", async () => {
     "Collect Metrics: missing",
     "Back Up This Server: missing",
   ]);
+  await dialog
+    .getByRole("heading", { name: "Setup For This Environment" })
+    .waitFor();
   await shot(page, "setup-environment");
   await dialog
     .getByRole("link", { name: "Take Me There: Back Up This Server" })
@@ -422,6 +435,9 @@ await check("a website's checklist opens its settings", async () => {
   const page = await open("site");
   const list = page.locator(".setup-checklist");
   await list
+    .getByRole("heading", { name: "Publish Setup For Example" })
+    .waitFor();
+  await list
     .getByRole("button", { name: "Take Me There: Choose the Server" })
     .click();
   await page.getByRole("dialog").waitFor();
@@ -431,6 +447,7 @@ await check("a website's checklist opens its settings", async () => {
 await check("a checklist stays closed once closed", async () => {
   const page = await open("ai");
   const list = page.locator(".setup-checklist");
+  await list.getByRole("heading", { name: "Setup For This Page" }).waitFor();
   await list.getByText("Set Up a Provider").waitFor();
   await shot(page, "setup-ai");
   await list.locator("summary").click();
@@ -483,9 +500,10 @@ await check("a plugin saves and tests separately", async () => {
   assert.equal(await test.isDisabled(), true);
   await shot(page, "setup-plugin");
   await page.getByLabel(/Service Address/).fill("https://service.example.com");
-  await page.getByLabel(/API Key/).fill("example-key");
+  await page.getByRole("textbox", { name: /API Key/ }).fill("example-key");
   await page
     .locator("form")
+    .filter({ has: page.getByLabel(/Service Address/) })
     .getByRole("button", { name: "Save", exact: true })
     .click();
   await page

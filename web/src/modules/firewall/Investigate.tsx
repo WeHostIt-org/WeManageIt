@@ -1513,7 +1513,7 @@ function ReportView({ report }: { report: Report }) {
         {formatDateTime(report.to)}
       </p>
       {report.notes.map((n) => (
-        <p className="help-text" key={n}>
+        <p className="muted" key={n}>
           {n}
         </p>
       ))}

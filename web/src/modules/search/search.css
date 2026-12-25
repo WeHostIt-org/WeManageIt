@@ -305,8 +305,20 @@
 .search-detail {
   margin-bottom: var(--space-12);
 }
-.palette .search-detail {
+.palette .search-detail,
+.area-results .search-detail {
   margin-bottom: 0;
+}
+.search-detail > summary {
+  width: fit-content;
+  min-height: 1.75rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.75rem;
+  cursor: pointer;
+}
+.search-detail[open] > summary {
+  margin-bottom: var(--space-6);
 }
 
 /* A result row: the name larger and bold, the type a quiet label, the

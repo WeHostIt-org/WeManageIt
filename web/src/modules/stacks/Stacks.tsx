@@ -838,7 +838,7 @@ export default function Stacks({
               {!editing && read.phase === "loaded" && (
                 <SetupChecklist
                   id="stacks.git"
-                  title="Deploy a Stack From Git"
+                  title="Deploy A Stack From Git"
                   hideWhenDone
                   steps={gitStackSteps(
                     {

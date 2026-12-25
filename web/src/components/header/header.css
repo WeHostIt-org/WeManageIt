@@ -434,6 +434,7 @@ body.dg-kiosk .app-header {
   .head-tenant,
   .app-header .head-add,
   .head-help,
+  .head-compose,
   .app-header .qa-button {
     display: none;
   }

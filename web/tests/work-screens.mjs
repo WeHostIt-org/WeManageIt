@@ -130,6 +130,8 @@ try {
     ["software-backlog", project(soft, "backlog")],
     ["software-timeline", project(soft, "timeline")],
     ["software-reports", project(soft, "reports")],
+    ["project-details", project(soft, "settings/details")],
+    ["project-access", project(soft, "settings/access")],
     ["security-levels", project(soft, "settings/security")],
     ["issue-templates", project(soft, "settings/templates")],
     ["components", project(soft, "settings/components")],
@@ -138,12 +140,15 @@ try {
     ["project-integrations", project(soft, "settings/integrations")],
     ["service-desk", project(desk, "settings/desk")],
     ["desk-queues", project(desk, "queues")],
+    ["work-settings", work("general")],
+    ["work-field-screens", work("screens")],
     ["priorities-and-resolutions", work("choices")],
     ["workflows", work("workflows")],
     ["shared-schemes", work("schemes")],
     ["imports", work("imports")],
     ["filters", "#Work%20filters?filter=all"],
     ["plans", "#Work%20plans"],
+    ["work-dashboards", "#Work%20dashboards"],
   ];
   for (const width of [wide.width, 320]) {
     await page.setViewportSize({ width, height: wide.height });
@@ -167,6 +172,16 @@ try {
         await expect(
           page.getByRole("button", { name: new RegExp("^" + second.key) }),
         ).toBeVisible();
+      }
+      if (name === "project-access") {
+        await page
+          .getByLabel("Person", { exact: true })
+          .last()
+          .selectOption(me.id);
+        await page.getByRole("button", { name: "Preview Rights" }).click();
+        await expect(
+          page.getByRole("region", { name: /^Rights of/ }),
+        ).toContainText("holds every right");
       }
       const by = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,

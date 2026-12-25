@@ -50,7 +50,7 @@ function RequestCard({ r }: { r: AIRequest }) {
           Open Approvals
         </a>
       )}
-      {r.error && <p className="help-text">{r.error}</p>}
+      {r.error && <p className="error-text">{r.error}</p>}
     </li>
   );
 }

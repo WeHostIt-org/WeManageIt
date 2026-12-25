@@ -36,6 +36,7 @@ export const itemTexts: Record<string, ItemText> = {
   "two-factor": {
     title: "Turn On Two-Factor Sign-In",
     page: "Security",
+    hash: settingsHash("account", "sign-in"),
     goals: ["secure"],
   },
   backup: { title: "Turn On Backups", page: "Backups", goals: ["backup"] },

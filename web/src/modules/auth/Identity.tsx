@@ -853,7 +853,7 @@ function UserAccess({
                 { reason, ...typed },
               );
               setReleasing(null);
-              return `The ${releasing.provider} sign-in of ${a.username} was released. The person can now link it under Account & security.`;
+              return `The ${releasing.provider} sign-in of ${a.username} was released. The person can now link it under Settings, Your Account.`;
             })
           }
         />

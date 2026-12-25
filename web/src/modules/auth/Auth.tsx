@@ -86,7 +86,7 @@ const outcomes: Record<string, string> = {
   "not-provisioned":
     "There is no {product} account for this sign-in. Ask an administrator for an invitation.",
   released:
-    "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your {product} account another way and link it under Account & security, or ask an administrator for an invitation.",
+    "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your {product} account another way and link it under Settings, Your Account, or ask an administrator for an invitation.",
 };
 export default function Auth({
   setup,
@@ -244,7 +244,7 @@ export default function Auth({
     // A link that ended after the session did: sign in, then link again.
     else if (auth?.startsWith("link-"))
       setError(
-        "Your session ended before the link finished, so nothing was linked. Sign in, then link it again from Account & security.",
+        "Your session ended before the link finished, so nothing was linked. Sign in, then link it again from Settings, Your Account.",
       );
     if (invite)
       void api<Offer>("/auth/invitations/" + encodeURIComponent(invite))

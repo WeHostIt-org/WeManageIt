@@ -163,7 +163,7 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 	need := policy.required(u.Role)
 	if assuranceRank[Assurance(amr)] < assuranceRank[need] && restricted(r.URL.Path) {
 		words := map[string]string{"mfa": "a second factor", "phishing-resistant": "a passkey"}[need]
-		platform.JSON(w, 403, map[string]any{"error": "Your role needs " + words + " for this session: verify with it, or set one up under Account & security", "assurance": need, "stepUp": true, "operation": ""})
+		platform.JSON(w, 403, map[string]any{"error": "Your role needs " + words + " for this session: verify with it, or set one up under Settings, Your Account", "assurance": need, "stepUp": true, "operation": ""})
 		return r, false
 	}
 	// What step-up needs on calls made in process for this request (Docs,

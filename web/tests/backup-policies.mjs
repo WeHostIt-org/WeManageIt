@@ -3112,7 +3112,10 @@ try {
       uri: "otpauth://totp/WeManageIt:backup-admin?secret=JBSWY3DPEHPK3PXP&issuer=WeManageIt",
     }),
   );
-  await openPage(page, "Security");
+  await accountMenu(page);
+  await page
+    .getByRole("button", { name: control("Sign-In And Security") })
+    .click();
   // A display name, shown instead of the unchanged username.
   const profile = page.getByRole("region", { name: "Name", exact: true });
   await expect(profile).toContainText(

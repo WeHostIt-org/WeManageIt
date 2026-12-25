@@ -35,16 +35,20 @@ Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registrie
 
 Each of these pages says the same at its top.
 
-## Setup checklists
+## Setup For This Page
 
-Pages that need something first show a checklist. Each step is **Done**, **To Do**, **Recommended**, **Waiting** for an
-earlier step, or **Not Known** when it could not be read. **Take Me There** opens the screen where the step is done and
-keeps the resource you came from: Back Up This Server opens **Backups > Policies**, and a new policy starts with that
-Server. Close a checklist to keep it closed in this browser. It folds up when every step that the page needs is done.
+Pages that need something first show a checklist called **Setup For This Page**. On Compose Stacks it is called **Deploy A
+Stack From Git**, and on a website **Publish Setup For** and the site's name. It is about that page alone; the
+[Setup Checklist](ONBOARDING.md) in Help is the one for the whole of WeManageIt.
+
+Each step is **Done**, **To Do**, **Recommended**, **Waiting** for an earlier step, or **Not Known** when it could not be
+read. **Take Me There** opens the screen where the step is done and keeps the resource you came from: Back Up This Server
+opens **Backups > Policies**, and a new policy starts with that Server. Close a checklist to keep it closed in this
+browser. It folds up when every step that the page needs is done.
 
 | Where | What it covers |
 | --- | --- |
-| Environments, the checklist button on a Docker environment's card | Engine, agent, metrics, backup policy |
+| Environments, **Setup For This Environment** on a Docker environment's card | Engine, agent, metrics, backup policy |
 | Backups > Overview | Repository, policy, first backup, restore test, recovery objectives, recovery drill |
 | Compose Stacks | Docker environment, Git repository, a Stack from it |
 | Notifications | Channel, route, who it sends to, a delivered message |

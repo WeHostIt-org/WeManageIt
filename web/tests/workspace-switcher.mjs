@@ -704,6 +704,196 @@ await check("The header's menus reach everything", async () => {
   await button(p, "Add Environment").first().waitFor();
 });
 
+// ---- The sidebar's map, the menu of pages, the Compose file notice
+
+await check("The sidebar maps every workspace", async () => {
+  const p = await open(core());
+  const map = p.locator(".nav-map");
+  const box = map.getByRole("searchbox", { name: "Filter Pages" });
+  // The current workspace's pages are above it, so it is not listed twice.
+  assert.equal(
+    await map
+      .locator("summary")
+      .filter({ hasText: /^Infrastructure$/ })
+      .count(),
+    0,
+  );
+  assert.ok((await map.locator("summary").count()) > 12);
+  // By keyboard: into the first group, open it, on to a page.
+  await box.focus();
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await focused(p), "Dashboard");
+  await p.keyboard.press("Enter");
+  await button(map, "Manage Dashboards").waitFor();
+  await p.keyboard.press("Tab");
+  await p.keyboard.press("Tab");
+  assert.equal(await focused(p), "Manage Dashboards");
+  await shot(p, "sidebar-map");
+  // An open group stays open here on the next visit.
+  await p.reload();
+  await button(map, "Manage Dashboards").waitFor();
+  // The filter looks in every workspace, by keyword too.
+  await box.fill("sbom");
+  await map.getByText("Security & Access", { exact: true }).waitFor();
+  await button(map, "Software").waitFor();
+  // What it found is in the window, under the box.
+  const seen = await button(map, "Software").boundingBox();
+  assert.ok(seen.y > 60 && seen.y + seen.height < 900, String(seen.y));
+  assert.equal(await button(map, "Manage Dashboards").count(), 0);
+  await shot(p, "sidebar-map-filter");
+  await box.fill("no such page");
+  await map.getByText("No page has that name.").waitFor();
+  await box.fill("schedules");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => location.hash === "#Schedules");
+  assert.equal(await box.inputValue(), "");
+  await box.fill("x");
+  await p.keyboard.press("Escape");
+  assert.equal(await box.inputValue(), "");
+});
+
+await check("# lists every page by workspace", async () => {
+  const p = await open(core());
+  await p.keyboard.press("Control+k");
+  const d = dialogOf(p);
+  await d.getByRole("combobox").fill("#");
+  const pages = d.getByRole("listbox").getByRole("option");
+  await pages.first().waitFor();
+  assert.ok((await pages.count()) > 100, "every page is listed");
+  await d.getByRole("group", { name: "Observe" }).waitFor();
+  await d.getByRole("combobox").fill("# compose stacks");
+  await pages.filter({ hasText: "Compose Stacks" }).first().waitFor();
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => /Compose/.test(location.hash));
+});
+
+await check("Search folds its detail levels under Advanced", async () => {
+  const p = await open(core());
+  await p.keyboard.press("Control+k");
+  const d = dialogOf(p);
+  await d.getByRole("combobox").fill("server");
+  const advanced = d.locator(".search-detail > summary");
+  assert.match(await advanced.innerText(), /^Advanced\s+Detail: Minimal/);
+  const level = d.getByRole("radio", { name: "Detailed" });
+  assert.equal(await level.isVisible(), false);
+  assert.equal(await button(d, "Choose Items").isVisible(), false);
+  await advanced.click();
+  await level.waitFor();
+  await button(d, "Choose Items").click();
+  await d.getByText("Every Result").waitFor();
+  await shot(p, "search-advanced");
+});
+
+for (const switcher of ["new", "classic"])
+  await check(
+    `The Compose file notice waits a week (${switcher})`,
+    async () => {
+      let refused = false;
+      const versions = {
+        core: "1.0.0",
+        update: "current",
+        latest: { version: "1.0.0", url: "" },
+        coreUpgrade: { eligible: false },
+        agentUpgrade: { eligible: false },
+        agents: [],
+        valkeyNotice: {
+          container: "wmi-valkey-1",
+          file: "",
+          service: "x",
+          acknowledgedUntil: null,
+        },
+      };
+      const p = await open(
+        core({
+          sections: { switcher },
+          answers: {
+            "/versions": () => ({ json: versions }),
+            // Refused once, then kept on the account.
+            "/versions/valkey-notice/acknowledge": () => {
+              if (!refused) {
+                refused = true;
+                return { status: 500, json: { error: "No" } };
+              }
+              const acknowledgedUntil = new Date(
+                Date.now() + 7 * 86400000,
+              ).toISOString();
+              versions.valkeyNotice.acknowledgedUntil = acknowledgedUntil;
+              return { json: { acknowledgedUntil } };
+            },
+          },
+        }),
+      );
+      const notice = button(p, "Add Valkey to Your Compose File");
+      await notice.waitFor();
+      if (switcher === "new") {
+        await notice.click();
+        await shot(p, "compose-notice");
+      }
+      const acknowledge =
+        switcher === "new"
+          ? p.getByText("Acknowledge For 7 Days")
+          : button(p, "Acknowledge For 7 Days");
+      await acknowledge.click();
+      // One that was not saved says so, and the notice stays.
+      await p.getByText("Could Not Be Saved, Try Again").waitFor();
+      await acknowledge.click();
+      await notice.waitFor({ state: "hidden" });
+      await p.reload();
+      await p.locator(".app-shell").waitFor();
+      await p.waitForTimeout(800);
+      assert.equal(await notice.count(), 0);
+      // Core says when the seven days are over.
+      versions.valkeyNotice.acknowledgedUntil = null;
+      await p.reload();
+      await notice.waitFor();
+    },
+  );
+
+await check(
+  "Security opens on its posture, sign-in is in the account",
+  async () => {
+    const p = await open(
+      core({
+        answers: {
+          "/authentication/security-summary": {
+            findings: ["2 administrators have no second factor"],
+          },
+          "/firewall": { reading: 3, unavailable: 0, conflicts: 0 },
+          "/fim": { servers: [], changes24h: 0, stopped: false },
+          "/cases": [],
+          "/me/security": {
+            localPassword: true,
+            totp: false,
+            passkey: false,
+            recoveryRemaining: 0,
+            passkeys: [],
+            identities: [],
+            providers: [],
+          },
+          "/me/api-keys": [],
+          "/me/sessions": [],
+        },
+      }),
+      { hash: "#Security" },
+    );
+    const posture = p.getByRole("region", { name: "Security Posture" });
+    await posture.getByText("2 administrators have no second factor").waitFor();
+    await posture.getByText("Read on 3 servers").waitFor();
+    await posture.getByText("Not on for any server").waitFor();
+    await posture.getByText("No open Cases").waitFor();
+    // A part that cannot be read says so.
+    await button(posture, "Retry").first().waitFor();
+    await shot(p, "security-overview");
+    await p.getByRole("link", { name: "Open Sign-In And Security" }).click();
+    await p.getByRole("heading", { name: "Sign-In And Security" }).waitFor();
+    await p
+      .getByRole("heading", { name: "Passkeys as a Second Factor" })
+      .waitFor();
+    await shot(p, "sign-in-settings");
+    assert.match(new URL(p.url()).hash, /^#settings\/account/);
+  },
+);
+
 await check("Help For This Page opens the page's documentation", async () => {
   const p = await open(core());
   await button(p, "Help, with an update to see").click();
@@ -713,22 +903,40 @@ await check("Help For This Page opens the page's documentation", async () => {
   assert.match(await crumbs.innerText(), /Wiki/);
 });
 
-await check("The tour walks the header", async () => {
-  const p = await open(core());
-  await button(p, "Help, with an update to see").click();
-  await p.getByText("Take The Tour").click();
-  const card = p.locator(".head-tour-card");
-  await card.getByRole("heading", { name: "Workspaces" }).waitFor();
-  await shot(p, "tour");
-  let steps = 1;
-  while (await button(card, "Next").count()) {
-    await button(card, "Next").click();
-    steps++;
-  }
-  assert.equal(steps, 8);
-  await button(card, "Done").click();
-  await card.waitFor({ state: "hidden" });
-});
+// The app's own tour, also while Core has not said how far the person is.
+for (const width of [1440, 390])
+  await check(`The main tour walks the header at ${width}px`, async () => {
+    const p = await open(core(), { width });
+    if (width > 500) await button(p, "Help, with an update to see").click();
+    else await button(p, "Account: Ada Park").click();
+    await p.getByText("Take The Tour").locator("visible=true").click();
+    const card = p.locator(".tour-card");
+    const titles = [];
+    for (;;) {
+      titles.push(await card.getByRole("heading").innerText());
+      if (titles.at(-1) === "Hear about problems")
+        await shot(p, "tour-bell-" + width);
+      const next = button(card, "Next");
+      if (!(await next.count())) break;
+      const before = titles.at(-1);
+      await next.click();
+      await p.waitForFunction(
+        (was) =>
+          document.querySelector(".tour-card :is(h1, h2, h3)")?.textContent !==
+          was,
+        before,
+      );
+    }
+    console.log("     ", titles.join(" | "));
+    // The bell is in both headers, so its step is too.
+    assert.ok(titles.includes("Hear about problems"), titles.join(", "));
+    assert.equal(titles[0], "Everything has a workspace");
+    assert.equal(titles.at(-1), "Going deeper");
+    // On a phone, Quick Access and Help are in the account menu.
+    assert.equal(titles.length, 8, titles.join(", "));
+    await button(card, "Done").click();
+    await card.waitFor({ state: "hidden" });
+  });
 
 await check("Help has getting started when Core keeps it", async () => {
   const started = {

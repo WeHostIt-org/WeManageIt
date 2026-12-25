@@ -14,6 +14,11 @@ export type Permission =
   | "sprints"
   | "administer";
 
+/** RulesPreview is what a person could do under a set of rules. */
+export type RulesPreview = {
+  name: string;
+  rights: { permission: Permission; allowed: boolean; why: string }[];
+};
 export const permissionLabels: Record<Permission, string> = {
   browse: "Browse",
   create: "Create Issues",

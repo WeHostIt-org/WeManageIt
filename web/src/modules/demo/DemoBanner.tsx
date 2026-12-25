@@ -2,7 +2,7 @@
 // (docs/DEMO.md, docs/SAMPLE-DATA.md): on every page, and it cannot be
 // closed, so nobody takes invented servers for their own.
 import { formatRelative, formatTime } from "../../lib/datetime";
-import { startTour, tourOffered } from "../../lib/tour";
+import { startTour } from "../onboarding/model";
 import "./demo.css";
 
 /** What GET /api/auth/status says about a demo; absent on every other Core. */
@@ -35,11 +35,9 @@ export function DemoBanner({ demo }: { demo: DemoStatus | null }) {
         </strong>{" "}
         {demoText(demo)}
       </span>
-      {tourOffered() && (
-        <button type="button" onClick={startTour}>
-          Take The Tour
-        </button>
-      )}
+      <button type="button" onClick={() => startTour("pages")}>
+        Take The Tour
+      </button>
       {demo.sandbox ? (
         <a href="/sample-data/leave">Leave Sample Data</a>
       ) : (
