@@ -245,7 +245,7 @@ func assistBarLines(ask agentprotocol.DeviceAssist, until time.Time) []string {
 // assistWatch reads where the bar is and reports when it has not said so
 // for too long: a bar that hangs shows nothing any more.
 func assistWatch(bar io.Reader, at func(box)) <-chan struct{} {
-	said, silent := make(chan struct{}, 1), make(chan struct{})
+	said, silent, limit := make(chan struct{}, 1), make(chan struct{}), assistSilence
 	go func() {
 		defer close(said)
 		for in := bufio.NewScanner(bar); in.Scan(); {
@@ -268,7 +268,7 @@ func assistWatch(bar io.Reader, at func(box)) <-chan struct{} {
 				if !ok {
 					return
 				}
-			case <-time.After(assistSilence):
+			case <-time.After(limit):
 				return
 			}
 		}
@@ -426,9 +426,11 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 	limit := time.Duration(ask.Minutes) * time.Minute
 	until := time.Now().Add(limit)
 	life, stop := context.WithDeadline(context.Background(), until)
+	// Taken now: the session may end long after this returned.
+	stopUnits := systemctlStop
 	fail := func(err error) (agentprotocol.DeviceAssistState, error) {
 		stop()
-		_ = systemctlStop(unit + "-*.service")
+		_ = stopUnits(unit + "-*.service")
 		return none, err
 	}
 	notice := assistCommand(life, systemdRun, unit+"-notice", at.UID, at.env, limit, assistNotice(dialog, kind, ask, until))
@@ -516,7 +518,7 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 			c.assist.mu.Unlock()
 			stop()
 			_ = ours.Close()
-			if err := systemctlStop(unit + "-*.service"); err != nil {
+			if err := stopUnits(unit + "-*.service"); err != nil {
 				slog.Error("Remote assistance could not be stopped by systemd", "error", err)
 			}
 			slog.Info("Remote assistance ended", "session", ask.ID, "why", why)
