@@ -585,7 +585,10 @@ function Setup({
         {plugin.testError && !error && (
           <>
             <Status tone="bad">Last test failed</Status>
-            <ErrorSummary text={plugin.testError} />
+            <ErrorSummary
+              text={plugin.testError}
+              explained={plugin.testExplained}
+            />
           </>
         )}
         <FieldInputs

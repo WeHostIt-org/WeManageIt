@@ -92,6 +92,8 @@ type Repository struct {
 	// is why the last synchronization failed.
 	SyncedAt  *time.Time `json:"syncedAt"`
 	SyncError string     `json:"syncError"`
+	// SyncExplained is SyncError in plain words, when it is a common one.
+	SyncExplained *errsummary.Explanation `json:"syncExplained,omitempty"`
 	// Verify is the last integrity check; VerifySchedule checks it on a
 	// schedule of its own.
 	Verify         *Verification   `json:"verify"`

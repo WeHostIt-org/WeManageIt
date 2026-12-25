@@ -546,6 +546,7 @@ export type Installed = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  testExplained?: import("../../lib/errorSummary").Explanation;
   lastReadAt?: string | null;
   reads?: HandlerRead[];
   revision: number;
