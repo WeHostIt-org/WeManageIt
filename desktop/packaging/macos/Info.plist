@@ -6,6 +6,7 @@
   <key>CFBundleDisplayName</key><string>WeManageIt</string>
   <key>CFBundleIdentifier</key><string>org.wehostit.wemanageit.desktop</string>
   <key>CFBundleExecutable</key><string>wemanageit-desktop</string>
+  <key>CFBundleIconFile</key><string>wemanageit-desktop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>VERSION</string>
   <key>CFBundleVersion</key><string>VERSION</string>

@@ -693,7 +693,8 @@ desktop-linux:
     - command -v cargo-deb || cargo install --locked cargo-deb
     - command -v cargo-generate-rpm || cargo install --locked cargo-generate-rpm
     - cargo build --release -p wemanageit-desktop $TARGET
-    - python3 ci/icon.py target/icon.png
+    # Marks when packaging started, to find what this run made.
+    - touch target/packaging-started
     - cargo deb -p wemanageit-desktop --no-build --no-strip $TARGET
     # -p is the package's folder for generate-rpm, not its name.
     - cargo generate-rpm -p app $TARGET
@@ -705,7 +706,7 @@ desktop-linux:
     # kept: with the bare binary (over 100 MB) the upload was refused as
     # too large.
     - |
-      for f in $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)); do
+      for f in $(find target -newer target/packaging-started \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)); do
         [ -e "$CI_PROJECT_DIR/dist/linux-$ARCH/$(basename "$f")" ] || cp "$f" "$CI_PROJECT_DIR/dist/linux-$ARCH/"
       done
     - ls $CI_PROJECT_DIR/dist/linux-$ARCH/*.deb $CI_PROJECT_DIR/dist/linux-$ARCH/*.rpm $CI_PROJECT_DIR/dist/linux-$ARCH/*.AppImage
@@ -797,7 +798,8 @@ desktop-macos:
     - cargo build --release -p wemanageit-desktop --target x86_64-apple-darwin
     - version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
     - app=target/WeManageIt.app
-    - mkdir -p $app/Contents/MacOS
+    - mkdir -p $app/Contents/MacOS $app/Contents/Resources
+    - cp packaging/icons/wemanageit-desktop.icns $app/Contents/Resources/
     - lipo -create -output $app/Contents/MacOS/wemanageit-desktop target/aarch64-apple-darwin/release/wemanageit-desktop target/x86_64-apple-darwin/release/wemanageit-desktop
     - sed "s/VERSION/$version/g" packaging/macos/Info.plist > $app/Contents/Info.plist
     - hdiutil create -volname WeManageIt -srcfolder $app -ov -format UDZO target/WeManageIt-Desktop-$version.dmg

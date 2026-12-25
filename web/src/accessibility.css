@@ -606,7 +606,6 @@ label > input:is([type="radio"], [type="checkbox"]) {
   white-space: nowrap;
 }
 a.brand {
-  display: block;
   color: inherit;
   text-decoration: none;
 }

@@ -14,8 +14,8 @@ Core through the same public API as the web app and the Rust client
 | `crates/platform` | The OS: the keychain, the loopback sign-in listener, opening the browser, and checking signed updates. |
 | `crates/terminal` | The terminal emulator (alacritty_terminal) and the `wmi.terminal.v1` transport. |
 | `crates/ui` | Compiles the Slint UI in `app/ui` (its build script); the app re-exports it. On its own so an edit to the app's Rust does not recompile the generated UI code. |
-| `packaging/` | The `.desktop` entry, the Windows installer (wixl) and the macOS `Info.plist`. |
-| `ci/` | AppImage, icon and smoke-test scripts the pipeline runs. |
+| `packaging/` | The `.desktop` entry, the Windows installer (wixl), the macOS `Info.plist` and the app's icons. |
+| `ci/` | AppImage and smoke-test scripts the pipeline runs. |
 | `app/src/webview.rs`, `webpage.rs` | Web pages in the window: the web view, the `wmi` scheme that passes the page's requests to Core with the session, and the event-stream bridge. |
 | `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. Every other size, color and font the UI uses is a token in `app/ui/theme/tokens.slint`, with values taken from the web app. |
 
@@ -133,6 +133,8 @@ app), so the app shows everything that arrives there. On Linux, clicking one
 opens WeManageIt in the browser.
 
 ## Icons
+
+The app's own icon comes from the web's drawings: `node scripts/icons.mjs` in `web/` renders `packaging/icons/` (PNG sizes for the Linux packages, an `.ico` for the Windows program and installer, an `.icns` for macOS) and `app/icons/app/` (the window's icon for each edition). `app/build.rs` puts the `.ico` in the Windows program with MinGW's `windres`; a release build fails without it, a dev build only warns.
 
 The sidebar and top bar use the web app's Lucide icons, written as SVG files into `app/icons/lucide/` from `web/node_modules/lucide-react` (the same version as the web). Lucide is under the ISC licence; its licence text is `app/icons/lucide/LICENSE`. `src/nav.rs` lists which page uses which icon.
 

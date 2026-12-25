@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"wemanageit/internal/edition"
 )
 
 // TestStaticFiles compresses the web app's text files for clients that
@@ -29,7 +31,7 @@ func TestStaticFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := Security(webFiles(web))
+	h := Security(webFiles(web, edition.Edition{}.Normalize()))
 	get := func(path string, header ...string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", path, nil)
 		for i := 0; i+1 < len(header); i += 2 {

@@ -3717,7 +3717,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
 	// A render job's page, for the Renderer add-on's browser only (render.go).
 	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
-	public.HandleFunc("/", webFiles(webDir))
+	public.HandleFunc("/", webFiles(webDir, opts.Edition.Normalize()))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {
 		mux := public
@@ -3978,8 +3978,9 @@ const permissionsPolicy = "accelerometer=(), bluetooth=(), camera=(), display-ca
 // webFiles serves the web app from webDir: index.html for any path that
 // is not a file, so the app's own routes load it. Files are compressed and
 // cached as static.go says: Vite's hashed /assets/ files for a year, the
-// rest (index.html included) revalidated on every use.
-func webFiles(webDir string) http.HandlerFunc {
+// rest (index.html included) revalidated on every use. The icons and the
+// manifest are the running edition's (icons.go).
+func webFiles(webDir string, ed edition.Edition) http.HandlerFunc {
 	files := compressStatic(http.FileServer(http.Dir(webDir)))
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
@@ -3996,8 +3997,11 @@ func webFiles(webDir string) http.HandlerFunc {
 		// result cannot be matched against URL prefixes there.)
 		clean := filepath.Clean("/" + r.URL.Path)
 		urlPath := path.Clean("/" + r.URL.Path)
+		if serveIcon(webDir, ed, urlPath, w, r) || urlPath == "/manifest.webmanifest" && serveManifest(webDir, ed, w) {
+			return
+		}
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || urlPath == "/files" || urlPath == "/support" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/" || urlPath == "/files" || urlPath == "/support" {
 			// The File Share page (/files/…) is its own small app.
 			page, cache := "index.html", revalidate
 			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
@@ -4015,6 +4019,9 @@ func webFiles(webDir string) http.HandlerFunc {
 			}
 			w.Header().Set("Cache-Control", cache)
 			compressStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if page == "index.html" && servePage(webDir, ed, w, r) {
+					return
+				}
 				http.ServeFile(w, r, filepath.Join(webDir, page))
 			})).ServeHTTP(w, r)
 			return

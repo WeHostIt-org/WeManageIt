@@ -3270,6 +3270,17 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1899 — Work management in the desktop client.
 
+#### App icons
+
+- [x] WMI-4130 — The web app's tab icon, Apple touch icon, installed-app icons and push notification icon are the product's own server-box icon, in every size.
+- [x] WMI-4131 — Each edition shows its own icon in the browser tab, the installed app and push notifications, and its own name on the installed app, chosen by Core before any script runs.
+- [x] WMI-4132 — A changed icon reaches browsers and installed apps' offline copy at the next visit, and `/favicon.ico` answers with the icon.
+- [x] WMI-4133 — WeManageIt Desktop's Windows program has the product icon.
+- [x] WMI-4134 — WeManageIt Desktop's window shows the icon of the connected server's edition.
+- [x] WMI-4136 — The edition's icon stands beside its name in the sidebar, on sign-in and in first-run setup, and alone in a collapsed sidebar.
+- [x] WMI-4137 — A standalone app's browser tab has the app's own name before sign-in.
+- [ ] WMI-4135 — WeManageIt Desktop's Windows installer, macOS app and Linux packages have the product icon, in every size the system asks for.
+
 #### User Experience
 
 Items from WMI-3043 onwards come from an external user experience audit. They are grouped into packages UX-P1 to UX-P19.
