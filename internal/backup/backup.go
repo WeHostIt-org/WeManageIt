@@ -471,11 +471,16 @@ func (c *copyData) drain() {
 // changes. The caller must make sure Core is not running. Dropping and
 // creating every table holds about 18,000 locks for Core's full schema, more
 // than PostgreSQL's default lock table (64 per transaction times 100
-// connections) holds, so max_locks_per_transaction must be raised.
+// connections) holds, so max_locks_per_transaction must be raised. Whatever
+// still uses the tables (a standby Core, a report) can deadlock with the
+// drop; it is then given way to and the drop tried again.
 func Restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) {
 	summary, err := restore(ctx, conn, r)
 	if tooManyLocks(err) {
 		err = fmt.Errorf("%w. The restore replaces every table in one transaction, which holds more locks than PostgreSQL allows by default. Raise max_locks_per_transaction to 256 or more on the PostgreSQL server, restart it and restore again", err)
+	}
+	if deadlocked(err) {
+		err = fmt.Errorf("%w. Another program keeps using these tables. Stop every Core on this database, standby ones too, and restore again", err)
 	}
 	return summary, err
 }
@@ -485,6 +490,55 @@ func Restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) 
 func tooManyLocks(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "53200" && strings.Contains(pgErr.Hint, "max_locks_per_transaction")
+}
+
+// deadlocked reports a transaction PostgreSQL ended to resolve a deadlock.
+func deadlocked(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
+}
+
+// dropAttempts is how often the drop of the old tables may lose a deadlock,
+// with a growing pause of 100 ms to 1 s between attempts.
+const dropAttempts = 10
+
+// dropAll drops every table and sequence of the current schema. A drop takes
+// its locks one table at a time, so it can deadlock with a transaction that
+// uses several of them. Each attempt is a savepoint: undoing it frees its
+// locks, so the other transaction can finish. Once it succeeds, tx holds
+// every table and nothing can deadlock with the rest of the restore.
+func dropAll(ctx context.Context, tx pgx.Tx) error {
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return drop(ctx, tx) })
+		if err == nil || !deadlocked(err) || attempt == dropAttempts {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(min(time.Duration(attempt)*100*time.Millisecond, time.Second)):
+		}
+	}
+}
+
+func drop(ctx context.Context, tx pgx.Tx) error {
+	for _, o := range []struct{ kind, sql, options string }{{"r", "DROP TABLE ", " CASCADE"}, {"S", "DROP SEQUENCE ", ""}} {
+		rows, err := tx.Query(ctx, `SELECT quote_ident(relname) FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind::text=$1 ORDER BY relname`, o.kind)
+		if err != nil {
+			return err
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if len(names) == 0 {
+			continue
+		}
+		if _, err = tx.Exec(ctx, o.sql+strings.Join(names, ",")+o.options); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) {
@@ -506,32 +560,8 @@ func restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) 
 	if err = unsupported(ctx, tx); err != nil {
 		return summary, fmt.Errorf("cannot replace the current schema: %w", err)
 	}
-	var existing []string
-	rows, err := tx.Query(ctx, `SELECT quote_ident(relname) FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind='r' ORDER BY relname`)
-	if err != nil {
+	if err = dropAll(ctx, tx); err != nil {
 		return summary, err
-	}
-	existing, err = pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return summary, err
-	}
-	if len(existing) > 0 {
-		if _, err = tx.Exec(ctx, `DROP TABLE `+strings.Join(existing, ",")+` CASCADE`); err != nil {
-			return summary, err
-		}
-	}
-	rows, err = tx.Query(ctx, `SELECT quote_ident(relname) FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind='S'`)
-	if err != nil {
-		return summary, err
-	}
-	seqs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return summary, err
-	}
-	if len(seqs) > 0 {
-		if _, err = tx.Exec(ctx, `DROP SEQUENCE `+strings.Join(seqs, ",")); err != nil {
-			return summary, err
-		}
 	}
 	var statement strings.Builder
 	complete := false

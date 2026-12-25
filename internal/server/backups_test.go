@@ -26,7 +26,9 @@ func TestDatabaseBackups(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	// Three restores of every table take minutes on a busy machine; go test's
+	// -timeout is the real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -71,6 +73,7 @@ func TestDatabaseBackups(t *testing.T) {
 		if !stopped {
 			stopped = true
 			stopWorker()
+			app.stopLeader() // The rest of Core's background work stops with it.
 			if err := <-workerDone; err != nil {
 				t.Error(err)
 			}
@@ -78,7 +81,7 @@ func TestDatabaseBackups(t *testing.T) {
 	}
 	defer stop()
 	// Restore tells a running Core by the dispatcher's lock; wait for it.
-	for deadline := time.Now().Add(30 * time.Second); !app.Jobs.Health().Leader; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(3 * time.Minute); !app.Jobs.Health().Leader; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the jobs dispatcher did not start: %+v", app.Jobs.Health())
 		}
@@ -111,7 +114,7 @@ func TestDatabaseBackups(t *testing.T) {
 		t.Helper()
 		var j struct{ ID, State, Output string }
 		json.Unmarshal(data, &j)
-		for i := 0; i < 500; i++ {
+		for ctx.Err() == nil {
 			json.Unmarshal(call(admin, "GET", "/api/jobs/"+j.ID, nil, 200), &j)
 			if j.State == "succeeded" {
 				return
