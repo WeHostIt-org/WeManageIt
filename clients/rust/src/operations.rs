@@ -7529,7 +7529,7 @@ impl Client {
 
     /// Ban an address with CrowdSec.
     ///
-    /// Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+    /// Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). With check, answers what it would do (200, state checked) and records nothing. Audited.
     ///
     /// `POST /api/environments/{id}/crowdsec/ban` · requires operator or administrator.
     ///
@@ -7729,7 +7729,7 @@ impl Client {
 
     /// Ban an address in several places.
     ///
-    /// Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+    /// Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals, check and audit as on one Server.
     ///
     /// `POST /api/crowdsec/ban` · requires operator or administrator.
     ///

@@ -655,3 +655,71 @@ func TestIntrusionOverview(t *testing.T) {
 		t.Fatalf("shared list %v", list)
 	}
 }
+
+// TestFlowBan: a check answers what a ban would do and records nothing; a
+// Flow's approved step may ban in several places without a recent sign-in,
+// but only exactly what was approved and only by someone who may ban.
+func TestFlowBan(t *testing.T) {
+	f := newFixture(t)
+	f.setStatus("agent-1", okStatus())
+	f.setStatus("agent-2", okStatus())
+	f.m.pollDue(f.ctx)
+	f.m.StepUp = func(w http.ResponseWriter, _ *http.Request) bool {
+		platform.Error(w, 403, "sign in again")
+		return false
+	}
+	f.m.ActiveUser = func(_ context.Context, id string) (platform.User, bool) {
+		return platform.User{ID: id, Role: map[string]string{"boss": "admin", "helper": "operator"}[id]}, id != "gone"
+	}
+	body := map[string]any{"value": "203.0.113.7", "confirm": "203.0.113.7", "duration": "1d", "reason": "alert", "servers": []string{f.env2, f.env}}
+	check := map[string]any{"check": true}
+	for k, v := range body {
+		check[k] = v
+	}
+	var plan Request
+	if w := f.call("admin", "POST", "/api/crowdsec/ban", check); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &plan) != nil || plan.State != "checked" || len(plan.Steps) != 2 ||
+		plan.Params["duration"] != "24h0m0s" || len(plan.Fingerprint) != 64 {
+		t.Fatalf("check %d %s", w.Code, w.Body)
+	}
+	var n int
+	if f.db.QueryRow(f.ctx, `SELECT count(*) FROM crowdsec_requests`).Scan(&n); n != 0 {
+		t.Fatalf("a check recorded %d requests", n)
+	}
+	if w := f.call("viewer", "POST", "/api/crowdsec/ban", check); w.Code != 403 {
+		t.Fatalf("a viewer's check %d", w.Code)
+	}
+	ban := func(by, print string, body map[string]any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest("POST", "/api/crowdsec/ban", bytes.NewReader(raw))
+		ctx := platform.WithFlowRun(platform.WithUser(r.Context(), platform.User{ID: "runner", Username: "runner", Role: "admin"}), "flow-1")
+		if by != "" {
+			ctx = platform.WithApprovedStep(ctx, platform.ApprovedStepInfo{By: by, ByID: by, Fingerprint: print})
+		}
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, r.WithContext(ctx))
+		return w
+	}
+	other := map[string]any{}
+	for k, v := range body {
+		other[k] = v
+	}
+	other["duration"] = "7d"
+	for name, tc := range map[string]struct {
+		w    *httptest.ResponseRecorder
+		code int
+	}{
+		"no approval":                 {ban("", "", body), 403},
+		"approved something else":     {ban("boss", plan.Fingerprint, other), 409},
+		"approver who may not ban":    {ban("helper", plan.Fingerprint, body), 403},
+		"approver who is not active":  {ban("gone", plan.Fingerprint, body), 403},
+		"approved by someone who may": {ban("boss", plan.Fingerprint, body), 202},
+	} {
+		if tc.w.Code != tc.code {
+			t.Errorf("%s: %d %s", name, tc.w.Code, tc.w.Body)
+		}
+	}
+	f.run()
+	if len(f.acted) != 2 || f.acted[0].Value != "203.0.113.7" || f.acted[0].Reason != "alert" {
+		t.Fatalf("acted %+v", f.acted)
+	}
+}

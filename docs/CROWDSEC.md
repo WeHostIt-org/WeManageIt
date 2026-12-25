@@ -74,6 +74,9 @@ Every Ban and Unban:
 Through a Local API, a ban is sent as CrowdSec's own manual decisions are (an alert carrying the decision, origin
 `cscli`).
 
+A Flow can ban too, after an Approval, with the same right, protection and audit:
+[CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md), for example to answer an alert that names an attacker.
+
 ## Reviewed changes
 
 On a Server's CrowdSec tab, administrators can ask for:

@@ -18549,6 +18549,8 @@ pub struct Credentials {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecActionInput {
+    #[serde(rename = "check", skip_serializing_if = "::std::option::Option::is_none")]
+    pub check: ::std::option::Option<bool>,
     #[serde(rename = "confirm")]
     pub confirm: ::std::string::String,
     #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
@@ -19480,6 +19482,8 @@ pub struct CrowdSecRequest {
     pub approval_id: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
@@ -19742,6 +19746,8 @@ pub struct CrowdSecServerRequestsItem {
     pub approval_id: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
