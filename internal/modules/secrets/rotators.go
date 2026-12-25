@@ -1,7 +1,6 @@
 package secrets
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
@@ -562,9 +561,8 @@ func (sshKey) run(ctx context.Context, t Target, value, command string) error {
 		return errors.New("the SSH host opened no session")
 	}
 	defer session.Close()
-	// The output can hold other people's keys, so it is not kept.
-	var ignored bytes.Buffer
-	session.Stdout, session.Stderr = &ignored, &ignored
+	// The output can hold other people's keys, so it is not kept: a session
+	// without Stdout and Stderr discards it.
 	if err = session.Run(command); err != nil {
 		return errors.New("the SSH host could not change authorized_keys, or it does not hold the current key")
 	}
