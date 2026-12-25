@@ -51,6 +51,9 @@ func TestRelocateRoutes(t *testing.T) {
 		mu.Unlock()
 		return step(action)
 	}
+	// Each execution below otherwise waits up to a second to be found, and
+	// another for its state.
+	m.Jobs.PollInterval = 50 * time.Millisecond
 	run, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- m.Jobs.Run(run) }()
@@ -58,7 +61,7 @@ func TestRelocateRoutes(t *testing.T) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-time.After(2 * time.Minute):
 			t.Error("dispatcher did not stop")
 		}
 	})

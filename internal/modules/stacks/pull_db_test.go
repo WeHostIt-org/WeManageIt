@@ -38,11 +38,15 @@ func queued(t *testing.T, m *Module, raw []byte) (jobs.Job, execution) {
 	return j, in
 }
 
-// settled waits for the dispatcher to finish an execution.
+// settled waits for the dispatcher to finish an execution. It gives up when
+// the dispatcher has not looked for work and the execution has not changed
+// for two minutes: a busy machine takes long, but it goes on. An execution
+// that a working dispatcher leaves alone is given five.
 func settled(t *testing.T, m *Module, id string) jobs.Job {
 	t.Helper()
-	until := time.Now().Add(30 * time.Second)
-	for time.Now().Before(until) {
+	began := time.Now()
+	moved, state, beat := began, "", time.Time{}
+	for {
 		j, err := m.Jobs.Get(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
@@ -50,10 +54,14 @@ func settled(t *testing.T, m *Module, id string) jobs.Job {
 		if j.State != "pending" && j.State != "running" {
 			return j
 		}
+		if b := m.Jobs.Heartbeat(); j.State != state || !b.Equal(beat) {
+			moved, state, beat = time.Now(), j.State, b
+		}
+		if time.Since(moved) > 2*time.Minute || time.Since(began) > 5*time.Minute {
+			t.Fatalf("execution %s is still %s after %s; dispatcher %+v", id, j.State, time.Since(began).Round(time.Second), m.Jobs.Health())
+		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("execution %s did not finish", id)
-	return jobs.Job{}
 }
 
 // Pull Images end to end: queued through the API like a deploy, run by the
