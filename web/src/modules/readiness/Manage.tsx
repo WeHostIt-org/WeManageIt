@@ -32,6 +32,7 @@ import {
   type Rule,
   type Settings,
 } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 /** useSave runs one save at a time and keeps what went wrong. */
 function useSave() {
@@ -273,7 +274,7 @@ function RuleDialog({
               checked={r.block}
               onChange={(e) => setR({ ...r, block: e.target.checked })}
             />
-            Block deployments of its stacks and containers
+            Block deployments of its stacks, containers, services and workloads
           </label>
           {r.block && (
             <p role="note">
@@ -970,6 +971,8 @@ export function SettingsForm({
   );
   return (
     <form onSubmit={submit}>
+      <SettingScope scope="instance" value={s} saved={settings} />
+
       <Panel title="Levels">
         <p className="help-text">
           From the lowest to the highest. A service reaches a level with its

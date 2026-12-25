@@ -1,0 +1,57 @@
+schemaVersion: 1
+id: ghost
+name: Ghost
+version: "6.85.0"
+summary: Publishing with newsletters and memberships
+categories: [website]
+icon: pen
+links: {website: "https://ghost.org", source: "https://github.com/TryGhost/Ghost", docs: "https://ghost.org/docs/"}
+licence: MIT
+maintainer: WeManageIt
+resources: {memoryMb: 1024, cpus: 1, diskGb: 5}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "2368", required: true}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
+  - {name: DB_ROOT_PASSWORD, label: Database Root Password, type: secret, generate: 24, advanced: true}
+web: {service: app, port: 2368, portVariable: HTTP_PORT, healthPath: /ghost/api/admin/site/}
+backup:
+  volumes: [content]
+  dumps:
+    - service: db
+      command: [sh, -c, 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction ghost > /var/lib/mysql/wmi-dump.sql']
+      cleanup: [rm, -f, /var/lib/mysql/wmi-dump.sql]
+notes: |
+  Create the owner account at /ghost.
+compose: |
+  services:
+    app:
+      image: ghost:6.85.0-alpine@sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb
+      restart: unless-stopped
+      depends_on:
+        db: {condition: service_healthy}
+      ports: ["${HTTP_PORT}:2368"]
+      environment:
+        url: ${APP_URL}
+        database__client: mysql
+        database__connection__host: db
+        database__connection__user: ghost
+        database__connection__password: ${DB_PASSWORD}
+        database__connection__database: ghost
+      volumes: ["content:/var/lib/ghost/content"]
+    db:
+      image: mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+      restart: unless-stopped
+      environment:
+        MYSQL_DATABASE: ghost
+        MYSQL_USER: ghost
+        MYSQL_PASSWORD: ${DB_PASSWORD}
+        MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      volumes: ["db:/var/lib/mysql"]
+      healthcheck:
+        test: [CMD-SHELL, 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+        interval: 10s
+        timeout: 5s
+        retries: 18
+  volumes:
+    content:
+    db:

@@ -218,7 +218,7 @@ export default function Servers({
         description={
           reduced
             ? "Connect Linux Servers through an outbound agent so they can be backed up and restored."
-            : "Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace."
+            : "A Server is a machine with the WeManageIt agent on it, which connects out to WeManageIt. Its containers and Stacks are managed from this workspace."
         }
         action={
           <div className="button-row">

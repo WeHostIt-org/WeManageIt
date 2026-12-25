@@ -45,7 +45,7 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 **Workspace Home** is the workspace's catalog, and the page the Automation area opens on (it lists first in the sidebar, before the Change Calendar):
 
-- **Recent Failures**: items whose last run failed.
+- **Recent Failures**: items whose last run failed, the latest first. Choose its heading to close or open it; this browser remembers which.
 - **Search Content** (see below).
 - **All items**: every Action, Flow, App, Procedure, Schedule, connection resource and pipeline, with its tags and last run; its type, folder and description sit under its name, and its modification time under its last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
 

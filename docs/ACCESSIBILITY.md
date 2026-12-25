@@ -1,6 +1,6 @@
 # Help and accessibility
 
-Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. When the header has no room for their names they show as icons; hover over one to see its name.
+Two controls in the header, on every page, decide how much the app explains and how it looks and moves: **Help** and **Accessibility**. In the [new header](WORKSPACE-SWITCHER.md) they are **Help → Show Explanations** and **Accessibility** in your account menu; the rest of this page describes the classic header's two buttons, which do the same. When the header has no room for their names they show as icons; hover over one to see its name.
 
 ## The header
 
@@ -26,11 +26,24 @@ While Help is on, every explanation is already on the page, so the question mark
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
-- Errors, status and empty lists.
+- Errors, status, empty lists, and what came of something you did, such as "Saved."
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 
-The guide for each area is in the Wiki: choose the book icon in the header.
+The guide for each area is in [the Wiki](#the-wiki).
+
+## The Wiki
+
+**Help ? Docs And Wiki** in the header (the book icon in the classic header) opens the Wiki: this documentation, as it was when your release was built.
+
+- **Home** has one search box, a card for each section with a line about it and its number of pages, and up to two shortcuts: **Help for the page you came from**, and **Pick up where you left off**, the last page read in this browser.
+- **A section** lists its pages, each with its first sentence. The list on the left shows every section, with the pages of the open one; choosing another section opens that one instead.
+- **A page** has its address at the top (Wiki, section, page), each part a link, and **On This Page** beside it, which follows you as you scroll. On a narrower screen **On This Page** folds out under the title. Each block of code has a **Copy** button, and the pages before and after are at the end.
+- **On a phone**, **Contents** opens the list of sections in a drawer. Escape, a tap outside it or choosing a page closes it.
+- **Search** looks through every page and leads to the part that matched, with your words marked. Press `/` to reach the box from anywhere in the Wiki, Enter to open the best match and Escape to clear it.
+- **Close Wiki** returns to the page you came from.
+
+Links to a page, a part of a page or a section can be copied from the address bar and shared.
 
 ## Accessibility
 
@@ -38,7 +51,7 @@ Your time zone, date format, clock and first day of the week are in **Settings �
 
 The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
-Choose **Accessibility** in the header to open the panel. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
+Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view, also after you resize or turn the screen or enlarge the text. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
 
 | Section | Setting                 | Choices                                                                                                                                |
 | ------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,6 +67,12 @@ Choose **Accessibility** in the header to open the panel. Changes apply at once 
 | Motion  | Motion                  | Minimal, Balanced or Full.                                                                                                             |
 | Help    | Show Help Text On Pages | The same switch as the Help button.                                                                                                    |
 
+### Compact tables and charts
+
+Tables use Comfortable rows unless you choose otherwise. A table with three rows or more has a **Compact Rows** button at the right end of its header: it brings that table's rows closer together, and pressing it again puts them back. Under a chart, **Compact Charts** makes every chart shorter. Both choices are kept for you in this browser, each table on its own, and leave the **Spacing** setting as it is.
+
+A chart names its unit and when its last sample was taken.
+
 ### Status shapes
 
 Status never relies on colour alone. Under **Colour Vision** the panel shows the shapes used with status colours: a filled circle for on, a diamond for caution, and a hollow circle for off or a problem. Status text also carries an icon and words.
@@ -68,13 +87,20 @@ When your device asks for less motion, the app uses Minimal until you choose ano
 
 ### Typeface
 
-The app is set in Lexend, which it serves itself, so it looks the same on every device. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
+The app is set in Lexend, which it serves itself, so it looks the same on every device. Tables use your system's own typeface instead, with digits of equal width, so columns of numbers line up and long names stay short; **Easier-To-Read Font** applies to tables too. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
 
 ### Messages and status
 
 - Error, success and information boxes start with an icon: a blocked circle for an error, a check for success, and an "i" for information. Errors and successes also have a coloured border and tint, so you can tell them apart without relying on colour.
 - An action you cannot use in a row's **Actions** menu stays in the menu, greyed out. You can still move to it with the keyboard, and a screen reader reads out why it is unavailable. Hover over it to see the reason.
+- Screen readers hear when something you started is still loading after a second, when it has finished, and what a success or information box says when it appears. Errors are read out at once. While a dialog is open, these are announced inside it.
 - The loading bar under the header waits about a third of a second before it shows, so fast pages do not flash it. Once shown, it stays for at least half a second.
+
+### Settings
+
+- A settings section says what it applies to: **This Browser**, **Your Account**, **This Workspace** (your own tenant, where an instance has several) or **Everyone on This Instance**.
+- **Unsaved changes** shows in the section you changed, and goes when you save or put the value back. Screen readers announce it.
+- Fields sit in one, two or three columns by the width of the page, and labels wrap instead of being cut off.
 
 ### Form errors
 
@@ -85,6 +111,10 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 
 ### Keyboard, touch and screen readers
 
+- The first Tab on any page reaches **Skip To Content**. A dialog keeps the focus inside while it is open, closes with Escape, and returns the focus to what opened it.
+- Everything you can reorder by dragging also moves with buttons or a menu (**Move Up**, **Move Down** or **Move To**), so neither a drag nor a mouse is needed.
+- When a page has more tabs than fit, a **More** button at the end of the row opens the tabs that are out of view, under their group's name. Press Enter or the down arrow to open it, the arrow keys to move, Enter to open a tab and Escape to close it.
+- **Setup For This Page** names its state in words beside the icon, and each **Take Me There** says which step it opens.
 - Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.

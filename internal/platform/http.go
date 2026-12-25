@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/platform/timing"
 )
 
@@ -65,8 +66,15 @@ type ErrorBody struct {
 func Error(w http.ResponseWriter, status int, message string) {
 	JSON(w, status, ErrorBody{Error: message, RequestID: w.Header().Get(RequestIDHeader)})
 }
+
+// Decode reads a request's JSON body of at most 2 MiB into v, or answers 400.
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	return DecodeLimit(w, r, v, 2<<20)
+}
+
+// DecodeLimit is Decode for the few requests that carry a whole document.
+func DecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	buf, err := io.ReadAll(r.Body)
 	if err != nil {
 		Error(w, 400, "Invalid request body")
@@ -163,6 +171,18 @@ func RequireRole(w http.ResponseWriter, r *http.Request, roles ...string) bool {
 		}
 	}
 	Error(w, 403, "You do not have permission for this operation")
+	return false
+}
+
+// RequirePlatformAdmin admits an administrator acting in the platform
+// tenant, and nobody acting in, or belonging only to, another tenant: for
+// what belongs to the whole installation. Tenants are already kept to the
+// routes opened to them (tenancy.OpenRoutes); this holds without that gate.
+func RequirePlatformAdmin(w http.ResponseWriter, r *http.Request, refusal string) bool {
+	if CurrentUser(r).Role == "admin" && tenant.Of(r.Context()) == tenant.Platform && tenant.Staff(r.Context()) {
+		return true
+	}
+	Error(w, 403, refusal)
 	return false
 }
 

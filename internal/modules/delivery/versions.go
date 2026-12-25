@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -55,6 +56,18 @@ type recorded struct {
 	number    int
 }
 
+// print is a fingerprint of a variable's value, made with a key: without it
+// a short or known value could be guessed from its hash. It is made when it
+// is shown, so two versions compare after the master key was replaced too.
+func (m *Module) print(v *Version) {
+	if v.Value == nil {
+		return
+	}
+	h := hmac.New(sha256.New, m.Vault.Derive("delivery.fingerprint"))
+	fmt.Fprint(h, v.Secret, "\x00", *v.Value)
+	v.Hash = hex.EncodeToString(h.Sum(nil))
+}
+
 func digest(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
@@ -76,7 +89,8 @@ func (m *Module) record(ctx context.Context, u platform.User, kind, id, message 
 			return nil, err
 		}
 		raw, _ := json.Marshal(map[string]any{"value": value, "secret": secret})
-		name, spec, hash = id, string(raw), digest(fmt.Sprint(secret)+"\x00"+value)
+		// Its hash is not kept: the last version is compared itself.
+		name, spec = id, string(raw)
 	} else {
 		w, it, err := m.ExportItem(ctx, u, kind, id)
 		if err != nil {
@@ -93,10 +107,14 @@ func (m *Module) record(ctx context.Context, u platform.User, kind, id, message 
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.version:'||$1||':'||$2))`, kind, id); err != nil {
 		return nil, err
 	}
-	var last string
+	var last, before string
 	var number int
-	_ = tx.QueryRow(ctx, `SELECT hash,number FROM item_versions WHERE kind=$1 AND item_id=$2 ORDER BY number DESC LIMIT 1`, kind, id).Scan(&last, &number)
-	if last == hash {
+	_ = tx.QueryRow(ctx, `SELECT hash,number,spec FROM item_versions WHERE kind=$1 AND item_id=$2 ORDER BY number DESC LIMIT 1`, kind, id).Scan(&last, &number, &before)
+	if number > 0 && kind == "variable" {
+		if before, err = m.Vault.Open(before); err == nil && before == spec {
+			return nil, nil
+		}
+	} else if last == hash && number > 0 {
 		return nil, nil
 	}
 	number++
@@ -162,6 +180,7 @@ func (m *Module) load(ctx context.Context, id string) (Version, error) {
 		_ = json.Unmarshal([]byte(raw), &x)
 		v.Secret = x.Secret
 		v.Value = &x.Value
+		m.print(&v)
 		return v, nil
 	}
 	var it Item

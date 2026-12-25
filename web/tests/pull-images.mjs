@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 const base = process.env.WMI_BASE_URL;
 if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
@@ -70,11 +70,7 @@ async function go(name) {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: new RegExp("^" + name + "( \\d+)?$") });
   if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: /Workspace area:/ }).click();
-    await page
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: /^Infrastructure/ })
-      .click();
+    await openArea(page, "Infrastructure");
   }
   await button.click();
 }
@@ -113,8 +109,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-pull-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,
@@ -215,8 +210,11 @@ try {
   );
 
   // Pull Images for one service, from its card.
-  await page.getByRole("button", { name: "Pull web", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Pull Images for shop" });
+  await page
+    .getByRole("button", { name: "More actions for web", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Pull Image" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pull Images For shop" });
   await expect(dialog.getByLabel(fieldLabel("web"))).toBeChecked();
   await expect(dialog.getByLabel(fieldLabel("db"))).not.toBeChecked();
   await dialog.getByLabel(fieldLabel("db")).check();
@@ -296,7 +294,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Pull Images", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Pull Images for shop" }),
+    page.getByRole("dialog", { name: "Pull Images For shop" }),
   ).toBeVisible();
   assert.ok(
     await page.evaluate(

@@ -17,6 +17,7 @@ import type { Field, Frame } from "../lib/frames";
 import { dateTimeIso } from "../lib/units";
 import { PanelFigure } from "./common";
 import type { LogRow, PanelProps } from "./types";
+import { canRelate } from "../inventory";
 
 export type Level =
   "critical" | "error" | "warning" | "info" | "debug" | "trace" | "unknown";
@@ -423,7 +424,7 @@ export default function LogsPanel(props: PanelProps) {
                         Open Trace
                       </button>
                     )}
-                    {onRelated && r.labels.wmi_environment && (
+                    {onRelated && canRelate(r.labels) && (
                       <button type="button" onClick={() => onRelated(r.labels)}>
                         Related
                       </button>

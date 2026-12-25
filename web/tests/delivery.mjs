@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Triggers, workers, service logs, run history, versions, delivery
 // settings and promotion against the real server with Deno (set DENO_BIN
@@ -73,11 +73,7 @@ const nav = (name) =>
     .getByRole("button", { name, exact: true })
     .click();
 async function area(name) {
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: new RegExp("^" + name) })
-    .click();
+  await openArea(page, name);
 }
 try {
   await page.goto(base);
@@ -86,10 +82,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-delivery-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const prod = await call("POST", "/api/workspaces", { name: "Production" });
   // The app read its workspaces at sign-in, before this one existed.
   await page.reload();

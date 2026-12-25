@@ -1,0 +1,65 @@
+schemaVersion: 1
+id: immich
+name: Immich
+version: "4.0.1"
+summary: Photo and video library with backup from phones
+description: |
+  Backs up photos and videos from phones, finds them by face, place and content, and shares albums. Machine learning runs on your server.
+categories: [photos, media]
+icon: image
+links: {website: "https://immich.app", source: "https://github.com/immich-app/immich", docs: "https://docs.immich.app"}
+licence: AGPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 6144, cpus: 4, diskGb: 100}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "2283", required: true}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
+web: {service: app, port: 2283, portVariable: HTTP_PORT, healthPath: /api/server/ping}
+backup:
+  volumes: [library]
+  dumps:
+    - service: db
+      command: [sh, -c, "pg_dump -U immich -d immich -f /var/lib/postgresql/data/wmi-dump.sql"]
+      cleanup: [rm, -f, /var/lib/postgresql/data/wmi-dump.sql]
+sso:
+  protocol: oidc
+  redirectUris: ["${APP_URL}/auth/login", "${APP_URL}/user-settings"]
+  note: Enter the client under Administration, Settings, OAuth. The phone app also needs the address app.immich:///oauth-callback.
+notes: |
+  The first person to open the page creates the administrator account.
+compose: |
+  services:
+    app:
+      image: ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907
+      restart: unless-stopped
+      depends_on: [db, cache]
+      ports: ["${HTTP_PORT}:2283"]
+      environment:
+        DB_HOSTNAME: db
+        DB_USERNAME: immich
+        DB_PASSWORD: ${DB_PASSWORD}
+        DB_DATABASE_NAME: immich
+        REDIS_HOSTNAME: cache
+        IMMICH_MACHINE_LEARNING_URL: http://learning:3003
+      volumes: ["library:/data"]
+    learning:
+      image: ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
+      restart: unless-stopped
+      volumes: ["models:/cache"]
+    db:
+      image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3
+      restart: unless-stopped
+      shm_size: 128mb
+      environment:
+        POSTGRES_DB: immich
+        POSTGRES_USER: immich
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+        POSTGRES_INITDB_ARGS: --data-checksums
+      volumes: ["db:/var/lib/postgresql/data"]
+    cache:
+      image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+      restart: unless-stopped
+  volumes:
+    library:
+    models:
+    db:

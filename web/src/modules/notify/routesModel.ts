@@ -742,6 +742,7 @@ export function decisionTone(decision: string): Tone {
     case "digested":
     case "would-hold":
     case "waiting-ack":
+    case "templated":
       return "neutral";
     default:
       return "unknown";
@@ -779,4 +780,118 @@ export function when(at: string, now = new Date()) {
     month: "short",
   });
   return `${day}, ${time}`;
+}
+
+/** typeMatches says whether a route's event type (a type or a glob such as
+ * gitlab.*) takes a type, as Core decides it: * and ? never cross a slash,
+ * and [abc] is a class. A glob that cannot be read takes only itself. */
+export function typeMatches(glob: string, type: string) {
+  if (glob === type) return true;
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") re += "[^/]*";
+    else if (c === "?") re += "[^/]";
+    else if (c === "[") {
+      const end = glob.indexOf("]", i + 2);
+      if (end < 0) return false;
+      re += "[" + glob.slice(i + 1, end).replace(/[\\[]/g, "\\$&") + "]";
+      i = end;
+    } else re += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp("^" + re + "$").test(type);
+  } catch {
+    return false;
+  }
+}
+
+export type EventType = {
+  key: string;
+  label: string;
+  description: string;
+  origin: "core" | "plugin" | "source" | "learned";
+  sourceId?: string;
+  defaultSeverity: Level;
+  confirmed: boolean;
+};
+export const originLabels: Record<EventType["origin"], string> = {
+  core: "WeManageIt",
+  plugin: "Plugin",
+  source: "Source",
+  learned: "Learned",
+};
+
+/** routesTaking lists the routes (not in Trash) that select an event type.
+ * A route's sources rule out only WeManageIt's own types: several sources
+ * may send the same type of anyone else's. */
+export function routesTaking(
+  t: Pick<EventType, "key" | "origin" | "sourceId">,
+  routes: Route[],
+) {
+  return routes.filter(
+    (r) =>
+      !r.deletedAt &&
+      (r.match.types.length === 0 ||
+        r.match.types.some((g) => typeMatches(g, t.key))) &&
+      (t.origin !== "core" ||
+        !t.sourceId ||
+        r.match.sources.length === 0 ||
+        r.match.sources.includes(t.sourceId)),
+  );
+}
+
+/** TraceSend is one Send step of a run, read from the trace and the
+ * deliveries it queued: what wrote the text, who was reached and who not. */
+export type TraceSend = {
+  stepId: string;
+  /** What wrote the text, or "" for the standard text. */
+  templates: string[];
+  deliveries: ChannelDelivery[];
+  /** Decisions without a delivery: inbox entries, held, suppressed and
+   * skipped recipients. */
+  others: TraceEntry[];
+};
+export type TracePart =
+  { kind: "step"; entry: TraceEntry } | { kind: "send"; send: TraceSend };
+
+/** traceParts is a run's trace in order, each Send step gathered into one
+ * part. Deliveries no entry accounts for (from digests) come last. */
+export function traceParts(
+  run: Pick<Run, "trace">,
+  deliveries: ChannelDelivery[],
+): TracePart[] {
+  const parts: TracePart[] = [],
+    sends = new Map<string, TraceSend>();
+  const send = (stepId: string) => {
+    let s = sends.get(stepId);
+    if (!s) {
+      s = {
+        stepId,
+        templates: [],
+        deliveries: deliveries.filter((d) => d.stepId === stepId),
+        others: [],
+      };
+      sends.set(stepId, s);
+      parts.push({ kind: "send", send: s });
+    }
+    return s;
+  };
+  for (const t of run.trace) {
+    if (t.kind === "match") continue;
+    if (t.kind !== "send" || !t.stepId) {
+      parts.push({ kind: "step", entry: t });
+      continue;
+    }
+    const s = send(t.stepId);
+    if (t.decision === "templated" || t.decision === "template-failed")
+      s.templates.push(t.detail);
+    else if (
+      t.decision !== "sent" ||
+      !s.deliveries.some((d) => t.detail === "Queued for " + d.channel)
+    )
+      s.others.push(t);
+  }
+  for (const d of deliveries) if (!sends.has(d.stepId)) send(d.stepId);
+  return parts;
 }

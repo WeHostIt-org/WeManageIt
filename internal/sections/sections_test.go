@@ -46,6 +46,33 @@ func TestResolvePrecedence(t *testing.T) {
 	}
 }
 
+// The header choice and the pinned workspaces are checked and copied;
+// leaving them out says so, and an empty list clears the pins.
+func TestSwitcherAndPins(t *testing.T) {
+	p, err := Prefs{Switcher: "classic", PinnedAreas: []string{"observe", "docs", "observe"}}.Normalize()
+	if err != nil || p.Switcher != "classic" || strings.Join(p.PinnedAreas, " ") != "observe docs" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if p, err = (Prefs{}).Normalize(); err != nil || p.Switcher != "" || p.PinnedAreas != nil {
+		t.Fatalf("left out: %+v %v", p, err)
+	}
+	if p, err = (Prefs{PinnedAreas: []string{}}).Normalize(); err != nil || p.PinnedAreas == nil || len(p.PinnedAreas) != 0 {
+		t.Fatalf("cleared: %+v %v", p, err)
+	}
+	for _, bad := range []Prefs{{Switcher: "old"}, {PinnedAreas: []string{"<b>"}}, {PinnedAreas: []string{""}}, {PinnedAreas: []string{"observe/traces"}}} {
+		if p, err := bad.Normalize(); err == nil {
+			t.Errorf("accepted %+v as %+v", bad, p)
+		}
+	}
+	many := []string{}
+	for i := range 51 {
+		many = append(many, "area-"+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	if _, err := (Prefs{PinnedAreas: many}).Normalize(); err == nil {
+		t.Error("accepted 51 pins")
+	}
+}
+
 func TestVisible(t *testing.T) {
 	e := Effective{
 		Prefs: Prefs{Hidden: []string{"websites", "observe/traces", "status", "automation"}},

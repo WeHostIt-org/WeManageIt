@@ -1,6 +1,6 @@
 # Git integration
 
-Implemented on 2026-09-29. The module supports multiple repositories, accounts and HTTPS provider addresses concurrently. Accounts are selected per repository, so two repositories on the same server can use different identities. GitHub, GitLab, Bitbucket, Gitea, Forgejo and generic/self-hosted Git servers use their standard HTTPS Git transport. Provider-specific OAuth, account discovery and SSH are not implemented.
+WeManageIt works with several Git repositories, accounts and HTTPS provider addresses at the same time. Accounts are selected per repository, so two repositories on the same server can use different identities. GitHub, GitLab, Bitbucket, Gitea, Forgejo and generic/self-hosted Git servers use their standard HTTPS Git transport. Provider-specific OAuth, account discovery and SSH are not implemented.
 
 ## Accounts and repositories
 

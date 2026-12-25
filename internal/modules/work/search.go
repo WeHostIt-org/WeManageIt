@@ -38,6 +38,12 @@ type SearchInput struct {
 	WQL    string `json:"wql"`
 	Offset int    `json:"offset"`
 	Limit  int    `json:"limit"`
+	// Sort (a field of ORDER BY) and Dir (asc or desc) sort the results in
+	// place of the query's ORDER BY.
+	Sort string `json:"sort"`
+	Dir  string `json:"dir"`
+	// Columns are more columns to answer, separated by commas.
+	Columns string `json:"columns"`
 }
 
 // scopeOf is who a request's query runs for.
@@ -46,7 +52,10 @@ func (m *Module) scopeOf(ctx context.Context, r *http.Request, v Viewer) (wqlSco
 	if err != nil {
 		return wqlScope{}, err
 	}
-	s := wqlScope{tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now()}
+	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now(), groups: []string{}, all: v.Admin}
+	for g := range v.Groups {
+		s.groups = append(s.groups, g)
+	}
 	for id, c := range cans {
 		if c["browse"] {
 			s.projects = append(s.projects, id)
@@ -151,6 +160,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		in.WQL = q.Get("wql")
 		in.Offset, _ = strconv.Atoi(q.Get("offset"))
 		in.Limit, _ = strconv.Atoi(q.Get("limit"))
+		in.Sort, in.Dir, in.Columns = q.Get("sort"), q.Get("dir"), q.Get("columns")
 	}
 	if in.Limit <= 0 || in.Limit > 200 {
 		in.Limit = 50
@@ -172,7 +182,13 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		failWQL(w, err)
 		return
 	}
+	if chosen, _ := m.sortOf(ctx, in.Sort, in.Dir); chosen != "" {
+		c.order = chosen
+	}
 	page, err := m.searchPage(ctx, c, in.Offset, in.Limit)
+	if err == nil {
+		err = m.addColumns(ctx, m.viewer(r), page.Items, columnsOf(in.Columns))
+	}
 	if err != nil {
 		fail(w, err, "Search")
 		return
@@ -194,8 +210,8 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	format := q.Get("format")
-	if format != "csv" && format != "json" {
-		platform.Error(w, 400, "format is csv or json")
+	if format != "csv" && format != "json" && format != "xlsx" {
+		platform.Error(w, 400, "format is csv, json or xlsx")
 		return
 	}
 	v := m.viewer(r)
@@ -225,10 +241,22 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, page.Items)
 		return
 	}
+	head := []string{"Key", "Summary", "Type", "Status", "Priority", "Assignee", "Labels", "Story Points", "Size", "Due", "Created", "Updated"}
+	if format == "xlsx" {
+		rows := make([][]xlsxCell, len(page.Items))
+		for i, x := range page.Items {
+			rows[i] = []xlsxCell{cellText(x.Key), cellText(x.Summary), cellText(x.TypeName), cellText(x.StatusName), cellText(x.Priority), cellText(x.AssigneeName),
+				cellText(strings.Join(x.Labels, " ")), {num: x.StoryPoints}, cellText(x.Size), cellText(deref(x.DueDate)), cellText(x.CreatedAt.UTC().Format(time.RFC3339)), cellText(x.UpdatedAt.UTC().Format(time.RFC3339))}
+		}
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.xlsx"`)
+		_ = writeXLSX(w, "Issues", head, rows)
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
 	out := csv.NewWriter(w)
-	_ = out.Write([]string{"Key", "Summary", "Type", "Status", "Priority", "Assignee", "Labels", "Story Points", "Size", "Due", "Created", "Updated"})
+	_ = out.Write(head)
 	for _, x := range page.Items {
 		_ = out.Write([]string{csvCell(x.Key), csvCell(x.Summary), csvCell(x.TypeName), csvCell(x.StatusName), x.Priority, csvCell(x.AssigneeName),
 			csvCell(strings.Join(x.Labels, " ")), floatString(x.StoryPoints), x.Size, deref(x.DueDate), x.CreatedAt.UTC().Format(time.RFC3339), x.UpdatedAt.UTC().Format(time.RFC3339)})
@@ -254,8 +282,8 @@ func (m *Module) quick(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Search")
 		return
 	}
-	cond := "(i.key=upper($3) OR i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)"
-	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+cond+`
+	cond := "(i.key=upper($3) OR i.id IN (SELECT issue_id FROM work_issue_keys WHERE tenant_id=$1 AND old_key=upper($3)) OR (i.archived_at IS NULL AND (i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)))"
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+` AND `+cond+`
  ORDER BY (i.key=upper($3)) DESC,i.updated_at DESC LIMIT 8`, s.tenant, s.projects, text, "%"+likeEscape(text)+"%"))
 	if err != nil {
 		fail(w, err, "Search")
@@ -317,8 +345,13 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 		}
 		add("NOT", "Not")
 	case "operator":
-		for _, o := range []string{"=", "!=", "~", "!~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY", ">", ">=", "<", "<="} {
+		for _, o := range []string{"=", "!=", "~", "!~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY", ">", ">=", "<", "<=", "WAS", "WAS NOT", "WAS IN", "CHANGED"} {
 			add(o, o)
+		}
+	case "past":
+		out.Kind = "keyword"
+		for _, k := range []string{"FROM", "TO", "BY", "AFTER", "BEFORE", "DURING", "AND", "OR", "ORDER BY"} {
+			add(k, k)
 		}
 	case "keyword":
 		for _, k := range []string{"AND", "OR", "ORDER BY", "EMPTY", "NOT EMPTY"} {
@@ -371,32 +404,54 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 			add(strconv.Quote(c), c)
 		}
 	case "priority":
-		for _, p := range []string{"highest", "high", "medium", "low", "lowest"} {
-			add(p, titleish(p))
+		c, err := m.choices(ctx)
+		if err != nil {
+			return err
+		}
+		for _, p := range c.Priorities {
+			add(p.ID, p.Name)
 		}
 	case "resolution":
-		for _, p := range []string{"done", "wont_do", "duplicate", "cannot_reproduce", "EMPTY"} {
-			add(p, titleish(strings.ReplaceAll(p, "_", " ")))
+		c, err := m.choices(ctx)
+		if err != nil {
+			return err
 		}
+		for _, p := range c.Resolutions {
+			add(p.ID, p.Name)
+		}
+		add("EMPTY", "None")
+	case "flagged", "archived":
+		add("true", "Yes")
+		add("false", "No")
 	case "size":
 		for _, p := range Sizes {
 			add(p, strings.ToUpper(p))
 		}
 	case "assignee", "reporter", "watcher":
 		add("currentUser()", "You")
+		add(`membersOf("")`, "Members of a Team or Group")
 		if field != "watcher" {
 			add("EMPTY", "Nobody")
 		}
 		return fromRows(`SELECT u.username,u.username FROM users u WHERE u.status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(u.username) LIMIT 200`, t)
 	case "sprint":
 		add("openSprints()", "Open Sprints")
+		add("futureSprints()", "Sprints Not Started")
 		add("closedSprints()", "Closed Sprints")
 		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
 	case "labels":
-		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(labels) l FROM work_issues WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND deleted_at IS NULL) x ORDER BY l LIMIT 200`, t, s.projects)
+		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(i.labels) l FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+`) x ORDER BY l LIMIT 200`, t, s.projects)
 	case "component":
 		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+	case "key":
+		add("watchedIssues()", "Issues You Watch")
+		add("votedIssues()", "Issues You Voted For")
+		add("myApprovals()", "Waiting for Your Approval")
+		add("pendingApprovals()", "Waiting for an Approval")
+		add(`linkedIssues("")`, "Issues Linked to an Issue")
 	case "fixVersion":
+		add("unreleasedVersions()", "Versions Not Released")
+		add("releasedVersions()", "Released Versions")
 		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
 	case "created", "updated", "resolved", "due":
 		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "now()"} {
@@ -408,14 +463,168 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 	return nil
 }
 
-// BulkInput changes many issues at once: keys, or a query's results.
+// BulkInput changes many issues at once: keys, or a query's results. The
+// fields, dates and estimates follow the same rules as a single change.
+// statusId moves issues through their workflows, moveTo to another project;
+// watch is watch or unwatch; end is archive or trash, done last.
 type BulkInput struct {
-	Keys         []string `json:"keys"`
-	WQL          string   `json:"wql"`
-	Priority     string   `json:"priority"`
-	AssigneeID   *string  `json:"assigneeId"`
-	AddLabels    []string `json:"addLabels"`
-	RemoveLabels []string `json:"removeLabels"`
+	Keys          []string                   `json:"keys"`
+	WQL           string                     `json:"wql"`
+	Priority      string                     `json:"priority"`
+	AssigneeID    *string                    `json:"assigneeId"`
+	AddLabels     []string                   `json:"addLabels"`
+	RemoveLabels  []string                   `json:"removeLabels"`
+	StartDate     *string                    `json:"startDate"`
+	DueDate       *string                    `json:"dueDate"`
+	StoryPoints   *float64                   `json:"storyPoints"`
+	ParentID      *string                    `json:"parentId"`
+	ComponentIDs  *[]string                  `json:"componentIds"`
+	FixVersionIDs *[]string                  `json:"fixVersionIds"`
+	SecurityID    *string                    `json:"securityId"`
+	Fields        map[string]json.RawMessage `json:"fields"`
+	StatusID      string                     `json:"statusId"`
+	Resolution    string                     `json:"resolution"`
+	Flagged       *bool                      `json:"flagged"`
+	Watch         string                     `json:"watch"`
+	MoveTo        string                     `json:"moveTo"`
+	End           string                     `json:"end"`
+}
+
+// edits says whether the change edits fields of the issue itself.
+func (in BulkInput) edits() bool {
+	return in.Priority != "" || in.AssigneeID != nil || len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 || in.StartDate != nil || in.DueDate != nil || in.StoryPoints != nil ||
+		in.ParentID != nil || in.ComponentIDs != nil || in.FixVersionIDs != nil || in.SecurityID != nil || len(in.Fields) > 0
+}
+
+func (in BulkInput) check() error {
+	if !in.edits() && in.StatusID == "" && in.Flagged == nil && in.Watch == "" && in.MoveTo == "" && in.End == "" {
+		return refuse(400, "Choose a change")
+	}
+	if in.Watch != "" && in.Watch != "watch" && in.Watch != "unwatch" {
+		return refuse(400, "watch is watch or unwatch")
+	}
+	if in.End != "" && in.End != "archive" && in.End != "trash" {
+		return refuse(400, "end is archive or trash")
+	}
+	return nil
+}
+
+// bulkOne makes a bulk change to one issue, step by step through the issue
+// API as the caller. It stops at the first step refused.
+func (m *Module) bulkOne(ctx context.Context, r *http.Request, v Viewer, in BulkInput, key string) (string, error) {
+	x, _, _, err := m.issue(ctx, v, key)
+	if err != nil {
+		return Cut(key, 30), refuse(404, "Not found")
+	}
+	base := "/api/work/issues/" + x.id
+	done := 0
+	call := func(method, path string, body map[string]any) error {
+		var payload any
+		if body != nil {
+			payload = body
+		}
+		status, raw, err := m.callJSON(ctx, r, method, base+path, payload)
+		if err == nil && status < 300 {
+			done++
+			return nil
+		}
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		if e.Error == "" {
+			e.Error = "Not changed"
+		}
+		if done > 0 {
+			e.Error = "Partly changed. " + e.Error
+		}
+		return refuse(409, Cut(e.Error, 200))
+	}
+	// Each step names the revision the step before left.
+	revision := func() int {
+		n := 0
+		_ = m.DB.QueryRow(ctx, `SELECT revision FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&n)
+		return n
+	}
+	if in.edits() {
+		body := map[string]any{"revision": x.revision}
+		if in.Priority != "" {
+			body["priority"] = in.Priority
+		}
+		if in.AssigneeID != nil {
+			body["assigneeId"] = *in.AssigneeID
+		}
+		if in.StartDate != nil {
+			body["startDate"] = *in.StartDate
+		}
+		if in.DueDate != nil {
+			body["dueDate"] = *in.DueDate
+		}
+		if in.StoryPoints != nil {
+			body["storyPoints"] = *in.StoryPoints
+		}
+		if in.ParentID != nil {
+			body["parentId"] = *in.ParentID
+		}
+		if in.ComponentIDs != nil {
+			body["componentIds"] = *in.ComponentIDs
+		}
+		if in.FixVersionIDs != nil {
+			body["fixVersionIds"] = *in.FixVersionIDs
+		}
+		if in.SecurityID != nil {
+			body["securityId"] = *in.SecurityID
+		}
+		if len(in.Fields) > 0 {
+			body["fields"] = in.Fields
+		}
+		if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
+			var labels []string
+			_ = m.DB.QueryRow(ctx, `SELECT labels FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&labels)
+			next := []string{}
+			for _, l := range labels {
+				if !containsFold(in.RemoveLabels, l) {
+					next = append(next, l)
+				}
+			}
+			for _, l := range in.AddLabels {
+				if !containsFold(next, l) {
+					next = append(next, l)
+				}
+			}
+			body["labels"] = next
+		}
+		if err := call("PUT", "", body); err != nil {
+			return x.key, err
+		}
+	}
+	if in.Flagged != nil {
+		if err := call("PUT", "/flag", map[string]any{"flagged": *in.Flagged}); err != nil {
+			return x.key, err
+		}
+	}
+	if in.StatusID != "" && in.StatusID != x.statusID {
+		if err := call("POST", "/transition", map[string]any{"statusId": in.StatusID, "resolution": in.Resolution, "revision": revision()}); err != nil {
+			return x.key, err
+		}
+	}
+	if in.Watch != "" {
+		if err := call(map[string]string{"watch": "POST", "unwatch": "DELETE"}[in.Watch], "/watchers", nil); err != nil {
+			return x.key, err
+		}
+	}
+	if in.MoveTo != "" {
+		if err := call("POST", "/move", map[string]any{"projectId": in.MoveTo, "revision": revision()}); err != nil {
+			return x.key, err
+		}
+	}
+	switch in.End {
+	case "archive":
+		err = call("POST", "/archive", nil)
+	case "trash":
+		err = call("DELETE", "", nil)
+	}
+	return x.key, err
 }
 
 // BulkResult says what changed and what did not, issue by issue.
@@ -446,8 +655,8 @@ func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "AI clients may not change issues in bulk")
 		return
 	}
-	if in.Priority == "" && in.AssigneeID == nil && len(in.AddLabels) == 0 && len(in.RemoveLabels) == 0 {
-		platform.Error(w, 400, "Choose a change: priority, assignee or labels")
+	if err := in.check(); err != nil {
+		fail(w, err, "Bulk")
 		return
 	}
 	v := m.viewer(r)
@@ -487,47 +696,12 @@ func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
 	}
 	out := BulkResult{Changed: []string{}, Failed: []BulkFailure{}}
 	for _, key := range keys {
-		x, _, _, err := m.issue(ctx, v, key)
+		name, err := m.bulkOne(ctx, r, v, in, key)
 		if err != nil {
-			out.Failed = append(out.Failed, BulkFailure{Cut(key, 30), "Not found"})
+			out.Failed = append(out.Failed, BulkFailure{name, err.Error()})
 			continue
 		}
-		body := map[string]any{"revision": x.revision}
-		if in.Priority != "" {
-			body["priority"] = in.Priority
-		}
-		if in.AssigneeID != nil {
-			body["assigneeId"] = *in.AssigneeID
-		}
-		if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
-			var labels []string
-			_ = m.DB.QueryRow(ctx, `SELECT labels FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&labels)
-			next := []string{}
-			for _, l := range labels {
-				if !containsFold(in.RemoveLabels, l) {
-					next = append(next, l)
-				}
-			}
-			for _, l := range in.AddLabels {
-				if !containsFold(next, l) {
-					next = append(next, l)
-				}
-			}
-			body["labels"] = next
-		}
-		status, raw, err := m.callJSON(ctx, r, "PUT", "/api/work/issues/"+url.PathEscape(x.key), body)
-		if err != nil || status >= 300 {
-			var e struct {
-				Error string `json:"error"`
-			}
-			_ = json.Unmarshal(raw, &e)
-			if e.Error == "" {
-				e.Error = "Not changed"
-			}
-			out.Failed = append(out.Failed, BulkFailure{x.key, Cut(e.Error, 200)})
-			continue
-		}
-		out.Changed = append(out.Changed, x.key)
+		out.Changed = append(out.Changed, name)
 	}
 	platform.Audit(m.DB, r, "work.bulk", fmt.Sprintf("%d changed, %d not", len(out.Changed), len(out.Failed)), "success")
 	platform.JSON(w, 200, out)

@@ -65,7 +65,7 @@ func TestTenancyInventory(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()
@@ -83,7 +83,7 @@ func TestTenancyInventory(t *testing.T) {
 			t.Errorf("tenancy.Registry adopts %s, which Core no longer creates", name)
 		}
 	}
-	// The count docs/TENANCY.md gives for the schema a full Core creates.
+	// docs/TENANCY.md gives no count; docs health prints the registry's.
 	t.Logf("Core creates %d tables", len(present))
 	if len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("tables skipped: %v", app.Tenancy.Report.Skipped)

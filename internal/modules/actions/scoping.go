@@ -9,6 +9,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
 )
 
 // A workspace developer edits Actions through a request raised to
@@ -48,10 +49,10 @@ func (m *Module) mayBind(ctx context.Context, workspaceID string, s Settings) er
 // (bindings, environment name to shared value name). A run queued by an
 // administrator acting as themselves picks any; a run queued through a
 // workspace role or a permission picks only a value its input lists
-// (enum), its default, or one the workspace may use.
+// (enum), its default, one the workspace may use or one they were granted.
 func (m *Module) secretInputsAllowed(ctx context.Context, p payload, bindings map[string]string) error {
-	var delegation, actorRole string
-	_ = m.DB.QueryRow(ctx, `SELECT j.delegation,COALESCE(u.role,'') FROM jobs j LEFT JOIN users u ON u.id=j.actor_id WHERE j.id::text=$1`, p.Job).Scan(&delegation, &actorRole)
+	var delegation, actorRole, actor string
+	_ = m.DB.QueryRow(ctx, `SELECT j.delegation,COALESCE(u.role,''),COALESCE(u.id::text,'') FROM jobs j LEFT JOIN users u ON u.id=j.actor_id WHERE j.id::text=$1`, p.Job).Scan(&delegation, &actorRole, &actor)
 	if delegation == "" && actorRole == "admin" {
 		return nil
 	}
@@ -82,7 +83,8 @@ func (m *Module) secretInputsAllowed(ctx context.Context, p payload, bindings ma
 		}
 		prop := p.Schema.Properties[name]
 		listed := slices.ContainsFunc(prop.Enum, func(e any) bool { return fmt.Sprint(e) == ref })
-		if !listed && fmt.Sprint(prop.Default) != ref && !slices.Contains(allowed, ref) {
+		if !listed && fmt.Sprint(prop.Default) != ref && !slices.Contains(allowed, ref) &&
+			len(sharedvalues.NotGranted(ctx, m.DB, actor, sharedvalues.Use, []string{ref}, sharedvalues.Place{Workspace: refWorkspace})) > 0 {
 			return fmt.Errorf("Input %s may not use the shared value %s; list it in the input's choices or allow it for the workspace", name, ref)
 		}
 	}

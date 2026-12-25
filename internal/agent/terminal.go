@@ -49,6 +49,10 @@ func (c *Client) terminal(ctx context.Context, task agentprotocol.Task) {
 	case filechannel.Mode:
 		slots, full = c.fileChannels, fmt.Sprintf("This server already has the maximum of %d open file channels", filechannel.MaxChannels)
 	case fileconnector.Mode:
+		if err := c.workstationMode(spec); err != nil {
+			terminal.Reject(ctx, conn, err.Error())
+			return
+		}
 		// One per protocol, replacing the running one: no slot.
 		session, err := c.openConnector(ctx, spec)
 		if err != nil {
@@ -74,6 +78,9 @@ func (c *Client) terminal(ctx context.Context, task agentprotocol.Task) {
 }
 
 func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal.Session, error) {
+	if err := c.workstationMode(spec); err != nil {
+		return nil, err
+	}
 	switch spec.Mode {
 	case "shell":
 		if !c.config.Terminal {
@@ -86,6 +93,13 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 		}
 		return terminal.DockerExec(ctx, &http.Client{Transport: c.docker.Transport}, "http://docker", spec)
 	case "tcp":
+		// The screen the person at this computer shares, while they do.
+		if shared, ok, err := c.assistTunnel(spec.Port); ok {
+			return shared, err
+		}
+		if c.personal.Load() {
+			return nil, agentprotocol.ErrPersonal
+		}
 		if !c.config.Tunnel {
 			return nil, errors.New("Tunnels are disabled on this server. Run install.sh --ssh-certificates, or restart the agent with -tunnel.")
 		}

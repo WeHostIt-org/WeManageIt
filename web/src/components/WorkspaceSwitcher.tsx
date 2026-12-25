@@ -60,7 +60,7 @@ const descriptions: Record<WorkspaceArea, string> = {
   Infrastructure: "Servers, containers and deployments",
   Automation: "Procedures, Actions and Schedules",
   "Backup & recovery": "Database backups and recovery",
-  "Security & access": "Account security and identity providers",
+  "Security & access": "Security posture, people and protection",
   Integrations: "Repositories, registries and APIs",
   Websites: "Content, previews and publishing",
   "Web views": "Embedded pages and container web apps",

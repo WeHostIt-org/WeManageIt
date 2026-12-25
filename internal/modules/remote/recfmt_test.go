@@ -16,7 +16,7 @@ func testSealer(t *testing.T) *sealer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := newSealer(v)
+	s, err := newSealer(v.Derive(sealPurpose), v.Derive(chainPurpose))
 	if err != nil {
 		t.Fatal(err)
 	}

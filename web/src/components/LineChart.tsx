@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { formatDate, formatTime } from "../lib/datetime";
+import { formatDate, formatDateTime, formatTime } from "../lib/datetime";
+import ChartHeight, { useCompactCharts } from "./ChartHeight";
 
 // LineChart draws time series with labelled axes and units. The second
 // series is dashed so colour is never the only difference; a text summary
@@ -7,8 +8,7 @@ import { formatDate, formatTime } from "../lib/datetime";
 export type Point = { at: string | number | Date; value: number | null };
 export type Series = { label: string; points: Point[] };
 
-const H = 220,
-  minLeft = 40,
+const minLeft = 40,
   right = 12,
   top = 12,
   bottom = 28;
@@ -192,6 +192,7 @@ export default function LineChart({
   utc = false,
   from,
   to,
+  compact,
 }: {
   series: Series[];
   unit?: string;
@@ -205,7 +206,12 @@ export default function LineChart({
   // stretching over the axis. Without them the axis spans the data.
   from?: Point["at"];
   to?: Point["at"];
+  // compact fixes the height; without it the person chooses.
+  compact?: boolean;
 }) {
+  const [chosen] = useCompactCharts();
+  const short = compact ?? chosen;
+  const H = short ? 120 : 220;
   // The drawing is as wide as it is shown, so labels keep their size and
   // fewer of them fit on a narrow screen.
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -242,7 +248,19 @@ export default function LineChart({
   const whole = values.every((p) => Number.isInteger(p.value));
   const fitted = max === 0 ? niceTicks(0, peak, whole) : null,
     top100 = fitted ? fitted[fitted.length - 1] : peak || 1;
-  const yTicks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
+  const allTicks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
+  // A compact chart has room for the ends and the middle.
+  const yTicks = short
+    ? allTicks.filter(
+        (_, i) =>
+          i === 0 ||
+          i === allTicks.length - 1 ||
+          (allTicks.length % 2 === 1 && i === (allTicks.length - 1) / 2),
+      )
+    : allTicks;
+  const lastSample = Math.max(
+    ...values.map((p) => time(p.at)).filter(Number.isFinite),
+  );
   const left = yAxisLeft(yTicks.map((v) => axisNumber(Math.round(v))));
   const plot = W - left - right;
   // One instant (a single sample, without a window) gets a minute either
@@ -279,7 +297,11 @@ export default function LineChart({
       : `${s.label}: no samples`;
   });
   return (
-    <figure className="line-chart" ref={setBox}>
+    <figure
+      className="line-chart"
+      data-height={short ? "compact" : undefined}
+      ref={setBox}
+    >
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -372,6 +394,18 @@ export default function LineChart({
             );
           })}
         </ul>
+        <p className="chart-notes">
+          {unit.trim() && <span>Unit: {unit.trim()}</span>}
+          <span>
+            Last sample{" "}
+            <time dateTime={new Date(lastSample).toISOString()}>
+              {utc
+                ? formatDate(lastSample, { timeZone: "UTC" })
+                : formatDateTime(lastSample)}
+            </time>
+          </span>
+          {compact === undefined && <ChartHeight />}
+        </p>
         <details className="chart-data">
           <summary>Show Data</summary>
           <div className="table-scroll">

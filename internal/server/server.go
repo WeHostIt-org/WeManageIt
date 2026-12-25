@@ -19,6 +19,7 @@ import (
 	"time"
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
@@ -26,6 +27,7 @@ import (
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
+	"wemanageit/internal/modules/appcatalog"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
 	"wemanageit/internal/modules/audit"
@@ -51,9 +53,12 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/deliverymetrics"
+	"wemanageit/internal/modules/devices"
 	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/errortracking"
 	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/files"
 	"wemanageit/internal/modules/fileshare"
@@ -69,6 +74,7 @@ import (
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
 	"wemanageit/internal/modules/inventory"
+	"wemanageit/internal/modules/ipam"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	liveupdates "wemanageit/internal/modules/live"
@@ -76,6 +82,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/netquality"
 	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
@@ -94,24 +101,30 @@ import (
 	"wemanageit/internal/modules/rightsizing"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/runbooks"
+	"wemanageit/internal/modules/sampledata"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/secanalytics"
+	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/startpage"
 	"wemanageit/internal/modules/stepca"
 	"wemanageit/internal/modules/storage"
+	"wemanageit/internal/modules/supplychain"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	tenancyroutes "wemanageit/internal/modules/tenancy"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
+	"wemanageit/internal/modules/updatebot"
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
+	"wemanageit/internal/modules/webanalytics"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
@@ -142,6 +155,8 @@ import (
 
 type App struct {
 	http.Handler
+	// SampleData is the sample data view's process; Stop it on shutdown.
+	SampleData *sampledata.Module
 	// State is the cache of each Server's last known state; Run it on
 	// every Core.
 	State *statecache.Cache
@@ -160,9 +175,14 @@ type App struct {
 	Remote     *remote.Module
 	Automation *automation.Module
 	Updates    *updates.Module
-	Builds     *builds.Module
-	Backups    *backups.Module
-	Alerts     *alerts.Module
+	UpdateBot  *updatebot.Module
+	Supply     *supplychain.Module
+	// Network is the network inventory.
+	Devices *devices.Module
+	Network *ipam.Module
+	Builds  *builds.Module
+	Backups *backups.Module
+	Alerts  *alerts.Module
 	// ChatOps answers commands from chat platforms (docs/CHATOPS.md).
 	ChatOps *chatops.Module
 	// Websites edits and publishes connected websites.
@@ -222,6 +242,8 @@ type App struct {
 	Push *push.Module
 	// IaC runs infrastructure plans (docs/IAC.md); tests swap its runner.
 	IaC *iac.Module
+	// Secrets is Secrets Management (its inventory, for tests).
+	Secrets *secrets.Module
 	// Notifications routes events to Channels, people and incidents.
 	Notifications *notify.Module
 	// Runbooks holds Runbooks and their runs.
@@ -249,8 +271,16 @@ type App struct {
 	// RunValkey connects every Core to Core's own Valkey (or, without one,
 	// to the retired Valkey add-on when its Use for Core setting is on).
 	Addons *addons.Module
+	// AppCatalog installs self-hosted apps; tests replace its container list,
+	// download client and proxy routes.
+	AppCatalog *appcatalog.Module
+	// StartPage serves the Start page; tests replace its installed apps and
+	// its page check.
+	StartPage *startpage.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
+	// Keyring replaces the master key; Run on every Core.
+	Keyring *keyring.Module
 	// Performance is the performance layer's settings; Run its flush of
 	// batched writes on every Core (docs/PERFORMANCE.md).
 	Performance *performance.Module
@@ -290,6 +320,10 @@ type Options struct {
 	// after New (Actions.APIBase, Plugins, Certificates) are in place before
 	// any background work reads them.
 	StartLeaderLater bool
+	// Keyring is the master key's ring, which cmd/server opens before
+	// anything reads a sealed value. Without it New opens one that cannot
+	// replace the key, for lack of a place to keep it.
+	Keyring *keyring.Module
 }
 
 // Edition is the edition Core runs.
@@ -375,9 +409,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Every module prepares its tables here. On a busy or slow database a
 	// new install needs well over half a minute, so the limit only catches
-	// a database that has stopped answering.
-	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 5*time.Minute)
+	// a database that has stopped answering; one on a very busy disk was
+	// still at work after five minutes.
+	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancelMigration()
+	keys := opts.Keyring
+	if keys == nil {
+		var err error
+		if keys, err = keyring.New(migrationCtx, db, vault, keyring.Files{}); err != nil {
+			return nil, err
+		}
+	}
 	queue, err := jobs.New(migrationCtx, db, vault)
 	if err != nil {
 		return nil, err
@@ -527,6 +569,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_", "wemanageit.pbs": "pbs_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(route("containers", private))
+	if err := containerModule.RecordDeployed(migrationCtx); err != nil {
+		return nil, err
+	}
 	// Each Server's last known state, answered at once and refreshed in
 	// the background (docs/CACHE.md).
 	stateCache, err := newStateCache(migrationCtx, db, vault, opts)
@@ -2411,7 +2456,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The instance and worker configuration as YAML, applied through the
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
-	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
+	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Check: containerModule.Check, Guard: automationModule.Locked}
+	moveModule.Bound = func(ctx context.Context, environmentID, container string) (map[string]string, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		for _, b := range list {
+			if b.Name == strings.TrimPrefix(container, "/") {
+				if b.Unconfirmed {
+					return nil, containers.ErrUnconfirmed
+				}
+				return b.Bindings, nil
+			}
+		}
+		return nil, err
+	}
+	moveModule.Record, moveModule.StackConsumer = containerModule.RecordBindings, stackModule.ConsumerOn
 	moveModule.Rules = func(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
 		if containerModule.Rules == nil {
 			return nil
@@ -2604,6 +2662,69 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return made.ID, made.Note, err
 	}
 	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	// The app catalog wires apps through the modules that own each part:
+	// Stacks, proxy plugins, monitors and backup policies.
+	appCatalog, err := appcatalog.New(migrationCtx, db, vault, queue, stackModule)
+	if err != nil {
+		return nil, errors.New("app catalog: " + err.Error())
+	}
+	appCatalog.API, appCatalog.StepUp, appCatalog.Serves = private, a.Recent, has
+	appCatalog.Containers = containerModule.ListLive
+	appCatalog.Policy = func(ctx context.Context, env, definition string) ([]appcatalog.Finding, error) {
+		found, err := fleetModule.Check(ctx, env, "compose", definition)
+		out := make([]appcatalog.Finding, 0, len(found))
+		for _, f := range found {
+			out = append(out, appcatalog.Finding{Resource: f.Resource, Message: f.Message})
+		}
+		return out, err
+	}
+	appCatalog.HostUsed = hostnameUser(db, certificateModule.CoreNames, actionModule.PublicURL)
+	appCatalog.Address = webViewModule.AddressOf
+	appCatalog.Routers = func(ctx context.Context) ([]appcatalog.Router, error) {
+		list, err := pluginModule.SiteRouters(ctx)
+		out := make([]appcatalog.Router, 0, len(list))
+		for _, r := range list {
+			out = append(out, appcatalog.Router{ID: r.ID, Name: r.Name, Label: r.Label})
+		}
+		return out, err
+	}
+	appCatalog.Route = docsModule.RouteApply
+	appCatalog.Unroute = pluginModule.SiteRouteRemove
+	appCatalog.Backup = policyModule.PrepareProcedure
+	appCatalog.GitFiles = func(ctx context.Context, repository, dir string, files int, bytes int64) (string, map[string][]byte, error) {
+		repo, cred, err := gitModule.Credentials(ctx, repository)
+		if err != nil {
+			return "", nil, err
+		}
+		return gitmodule.FilesWithin(ctx, repo, cred, "", dir, files, bytes)
+	}
+	appCatalog.Register(route("appcatalog", private))
+	// The Start page reads what it shows through the API, authorized as
+	// whoever looks at it.
+	startModule, err := startpage.New(migrationCtx, db)
+	if err != nil {
+		return nil, errors.New("start page: " + err.Error())
+	}
+	startModule.API, startModule.Base = a.InProcess(perfcache.Note(private)), actionModule.PublicURL
+	if has("appcatalog") {
+		startModule.Apps = func(ctx context.Context) ([]startpage.App, error) {
+			list, err := appCatalog.Tiles(ctx)
+			out := make([]startpage.App, 0, len(list))
+			for _, t := range list {
+				out = append(out, startpage.App(t))
+			}
+			return out, err
+		}
+	}
+	if has("webviews") {
+		startModule.Allow = webViewModule.Allow
+		startModule.Look = func(r *http.Request, address string) (startpage.Look, error) {
+			p, err := webViewModule.Look(r, address)
+			return startpage.Look{Reachable: p.Reachable, Status: p.Status, Title: p.Title, Icon: p.Icon, Error: p.Error}, err
+		}
+	}
+	startModule.Register(route("startpage", private), route("startpage", public))
+	lead("appcatalog", func(ctx context.Context) error { go appCatalog.Run(ctx); return nil })
 	docsModule.DefaultTarget = actionModule.PublicURL
 	docsModule.StepUp = a.Recent
 	fileshareModule.SetHostname = func(host string) {
@@ -2630,7 +2751,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
+	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, swarm: swarmModule, stacks: stackModule, containers: containerModule, builds: buildModule,
 		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
 	complianceModule.HasRight, complianceModule.StepUp = a.HasRight, a.Recent
@@ -2704,6 +2825,47 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	// Update proposals: newer image versions as merge requests, or as
+	// changes to review here (updatebot.go).
+	updateBot, err := updatebot.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	updateBotSources{db: db, env: env, registries: registryModule, git: gitModule, stacks: stackModule, containers: containerModule, automation: automationModule,
+		fleets: fleetModule, updates: updateModule, changes: changeModule, alerts: alertModule, has: has}.wire(updateBot)
+	updateBot.Register(route("updatebot", private))
+	// The supply chain: component lists, signatures, licences and VEX, and
+	// the rules for what may be deployed (supplychain.go).
+	supplyModule, err := supplychain.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	supplySources := supplyChainSources{agents: agentModule, permits: a.Permits, db: db, environments: env, swarm: swarmModule, kubernetes: kubernetesModule, registries: registryModule, containers: containerModule, stacks: stackModule, vulns: vulnModule, software: softwareModule}
+	if has("supplychain") {
+		supplySources.wire(supplyModule)
+	}
+	supplyModule.Register(route("supplychain", private))
+	// The network inventory: prefixes, addresses, racks and cables, what
+	// agents see of them, and the DNS records that follow (ipam.go).
+	ipamModule, err := ipam.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	if has("ipam") {
+		ipamSources{db: db, auth: a, agents: agentModule, plugins: pluginModule, approvals: approvalModule, has: has}.wire(ipamModule)
+	}
+	ipamModule.Register(route("ipam", private))
+	// Device management: what computers are, their policies, patch runs and
+	// remote assistance (devices.go).
+	deviceModule, err := devices.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	agentModule.Personal = personalDevice(db)
+	if has("devices") {
+		deviceSources{db: db, auth: a, agents: agentModule, hosts: hostModule, actions: actionModule, compliance: complianceModule, remote: remoteModule, approvals: approvalModule, has: has}.wire(deviceModule)
+	}
+	deviceModule.Register(route("devices", private))
 	changeModule.Base = actionModule.PublicURL
 	// The change timeline ranks by distance on the service map, and tells
 	// notifications what changed shortly before, when its settings say so.
@@ -2798,7 +2960,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	crowdsecModule.Config, crowdsecModule.Apply, crowdsecModule.Backup = agentModule.CrowdSecConfig, agentModule.CrowdSecApply, agentModule.CrowdSecBackup
 	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
 	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
-	crowdsecModule.PublicURL = actionModule.PublicURL
+	crowdsecModule.PublicURL, crowdsecModule.ActiveUser = actionModule.PublicURL, a.ActiveUser
+	flowModule.WMI.MayBan = crowdsecModule.UserMayBlock
 	// Copies of CrowdSec backups go to the S3 Backup Repositories.
 	if policyModule != nil {
 		crowdsecModule.ExternalClient = policyModule.BinaryS3Client
@@ -3065,6 +3228,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	dashboardModule.API = Security(a.Protect(recorded))
+	if has("startpage") {
+		dashboardModule.Landing = startModule.Landing
+	}
 	dashboardModule.Register(route("dashboards", private))
 	// Observe: WeManageIt's own metrics, logs and traces, data sources,
 	// ingestion, rules and Grafana import (observability-workspace.md).
@@ -3174,6 +3340,146 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	secAnalytics.Register(route("secanalytics", private))
 	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
+	// Secrets Management (docs/SECRETS.md): the inventory of what the other
+	// modules keep, revealing and rotating it. It holds no values itself.
+	secretsModule, err := secrets.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
+	pluginModule.Host.SecretFolders = func(ctx context.Context, server string) ([]string, error) {
+		list, err := secretsModule.Folders(ctx, server)
+		if err != nil {
+			return nil, err
+		}
+		root, err := agentModule.SecretRoot(ctx, server)
+		if root != "" {
+			list = append(list, root)
+		}
+		return list, err
+	}
+	secretsModule.Raise, secretsModule.Resolve, secretsModule.Remind = alertModule.Raise, alertModule.Resolve, alertModule.Notify
+	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		out := make([]secrets.Container, len(list))
+		for i, c := range list {
+			out[i] = secrets.Container(c)
+		}
+		return out, err
+	}
+	secretsModule.Credentials = func(ctx context.Context, visit func(secrets.CredentialValue)) error {
+		return connModule.EachSecret(ctx, func(id, field, value string) {
+			visit(secrets.CredentialValue{ID: id, Field: field, Value: value})
+		})
+	}
+	secretsModule.Texts = func(ctx context.Context, visit func(secrets.Text)) []string {
+		skipped := gitModule.Texts(ctx, func(repository, path, body string) {
+			visit(secrets.Text{Kind: "git", Place: repository, Detail: path, Body: body})
+		})
+		rows, err := db.Query(ctx, `SELECT id::text FROM environments WHERE tenant_id=1 AND kind<>'kubernetes'`)
+		if err != nil {
+			return skipped
+		}
+		servers, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, id := range servers {
+			err := containerModule.Texts(ctx, id, func(t containers.Text) {
+				kind := "env"
+				if t.File {
+					kind = "file"
+				}
+				visit(secrets.Text{Kind: kind, ServerID: id, Place: t.Container, Detail: t.Detail, Body: t.Body, Bound: t.Bound})
+			})
+			if err != nil {
+				skipped = append(skipped, id)
+			}
+		}
+		return skipped
+	}
+	secretsModule.PluginRotators = func(ctx context.Context) ([]secrets.PluginRotator, error) {
+		list, err := pluginModule.SecretRotators(ctx)
+		out := []secrets.PluginRotator{}
+		for _, r := range list {
+			out = append(out, secrets.PluginRotator{Plugin: r.Plugin, Name: r.Name, Digest: r.Digest, SecretRotator: r.Rotator})
+		}
+		return out, err
+	}
+	pluginModule.Busy = secretsModule.PluginBusy
+	secretsModule.RunRotator = func(ctx context.Context, p secrets.PluginRotator, handler string, args map[string]any, hosts, values []string) (json.RawMessage, error) {
+		return pluginModule.RunSecretRotator(ctx, p.Plugin, p.Digest, handler, args, hosts, values)
+	}
+	secretsModule.Deliver = agentModule.SecretFiles
+	agentModule.Connected = secretsModule.ServerConnected
+	secretsModule.Reload = func(ctx context.Context, server string, x secrets.FileReload) error {
+		return containerModule.Tell(ctx, server, x.Container, x.Signal)
+	}
+	secretsModule.ApprovalOpen, secretsModule.ApprovalRehearse = approvalModule.Open, approvalModule.Rehearse
+	secretsModule.Jobs = queue
+	secretsModule.Keyring = keys
+	keys.Movers["action codebases"], keys.Movers["workspace keys in a backend"] = actionModule.Reseal, connModule.Reseal
+	// What is under a key derived from the master key moves as well.
+	keys.Derived["session recordings"], keys.Derived["files of flow runs"] = remoteModule.Rekey, flowModule.RekeyBinary
+	keys.Derived["search index"], keys.Derived["fingerprints"] = searchModule.Rekey, secretsModule.Rekey
+	keys.Committing = append(keys.Committing, auditModule.Relink)
+	// Backends are checked, and the accounts they lend renewed and ended,
+	// by the module that keeps them.
+	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
+	connModule.Agree = secretsModule.Agree
+	connModule.Alert = func(ctx context.Context, open bool, key, id, name, level, title, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: level, ResourceKind: "secret_backend", ResourceID: id, ResourceName: name, Title: title, Message: message})
+	}
+	lead("connresources", func(ctx context.Context) error { go connModule.Run(ctx); return nil })
+	stackModule.SecretFiles = func(ctx context.Context, in stacks.SecretFiles) (stacks.SecretFilesState, error) {
+		dir, changed, done, err := secretsModule.PlaceStackFiles(ctx, secrets.StackFiles(in))
+		return stacks.SecretFilesState{Dir: dir, Changed: changed, Done: done}, err
+	}
+	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
+	secretsModule.MayDeploy = func(ctx context.Context, u secrets.Usage) error {
+		if u.Kind != "stack" {
+			return nil
+		}
+		return stackModule.Agreed(ctx, u.Ref)
+	}
+	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", err
+		}
+		dsn, _, err := connModule.Connection(ctx, workspaces.DefaultID, actor, job, credential, dialect)
+		return dsn, err
+	}
+	secretsModule.SignIn = func(ctx context.Context, job, credential string) (string, string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", "", err
+		}
+		return connModule.HTTPSignIn(ctx, workspaces.DefaultID, actor, job, credential)
+	}
+	secretsModule.Fields = connModule
+	if has("changes") {
+		secretsModule.Frozen = func(ctx context.Context, tx pgx.Tx, c secrets.Change) (func(job string) error, error) {
+			origin := "manual"
+			if c.Automatic {
+				origin = "schedule"
+			}
+			// Decided and recorded like every other change: a refusal, an
+			// override and an approved change request leave their entry.
+			_, record, err := changeModule.Decide(ctx, tx, changes.Request{Kind: secrets.JobKind, Resource: c.Resource, Label: c.Label, Servers: c.Servers, Actor: c.Actor, Origin: origin})
+			return record, err
+		}
+	}
+	queue.HandleLong(secrets.JobKind, secretsModule.HandleJob, secrets.RotationLimit)
+	approvalModule.RegisterKind(secrets.ApprovalKind, approvals.Kind{StepUp: true, Permit: secretsModule.ApprovalPermit, Resolved: secretsModule.ApprovalResolved})
+	secretsModule.Watch()
+	secretsModule.Register(route("secrets", private))
+	lead("secrets", func(ctx context.Context) error { go secretsModule.Run(ctx); return nil })
+	// Every edition finishes a replacement of the master key that was started.
+	lead("settings", func(ctx context.Context) error { go keys.RunWorker(ctx); return nil })
+	if has("secrets") {
+		stackModule.ValueInUse = secretsModule.InUse
+	}
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
@@ -3506,12 +3812,100 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Network Quality: agents measure the network between servers
+	// (docs/NETWORK-QUALITY.md).
+	networkModule, err := netquality.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	networkModule.Agents = netquality.AgentLink{Online: agentModule.Online, Call: agentModule.Call, Peers: func(ctx context.Context) map[string]string {
+		out := map[string]string{}
+		peers, _ := agentModule.PeerAddresses(ctx, 24*time.Hour)
+		for id, p := range peers {
+			out[id] = p.Address
+		}
+		return out
+	}}
+	networkModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "network-quality", env, b)
+	}
+	networkModule.Raise, networkModule.Resolve, networkModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	if has("netquality") {
+		agentModule.NetMesh = networkModule.AgentPost
+	}
+	networkModule.HasRight = a.HasRight
+	networkModule.Register(route("netquality", private))
+	lead("netquality", func(ctx context.Context) error { networkModule.Start(ctx); return nil })
+	// Delivery Metrics: how often and how safely services are deployed
+	// (docs/DELIVERY-METRICS.md).
+	deliveryMetrics, err := deliverymetrics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	deliveryMetrics.HasRight, deliveryMetrics.CommitTime = a.HasRight, gitModule.CommitTime
+	deliveryMetrics.IncidentsVisible = incidentModule.Visible
+	deliveryMetrics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.DeliveryReport, Level: "info", Title: title, Message: message})
+	}
+	deliveryMetrics.Register(route("deliverymetrics", private))
+	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
+	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
+	// Web Analytics: visits of websites, without cookies or identities
+	// (docs/WEB-ANALYTICS.md).
+	webAnalytics, err := webanalytics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	webAnalytics.HoldsRight, webAnalytics.ProxyLog, webAnalytics.Country = a.HoldsRight, agentModule.ProxyLog, firewallModule.Country
+	webAnalytics.ServerVisible = func(r *http.Request, id string) bool { return platform.Reaching(r, "read")("server", id) }
+	tenantOpen := func(ctx context.Context, id tenant.ID) bool {
+		var active bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT status='active' FROM tenants WHERE id=$1`, int64(id)).Scan(&active)
+		return err == nil && active
+	}
+	quota := func(kind string) func(context.Context, tenant.ID) *int64 {
+		return func(ctx context.Context, id tenant.ID) *int64 {
+			var most *int64
+			if err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT wmi_quota_limit($1,$2,'hard')`, int64(id), kind).Scan(&most); err != nil {
+				return nil
+			}
+			return most
+		}
+	}
+	webAnalytics.TenantOpen, webAnalytics.Limit, webAnalytics.ImportLimit = tenantOpen, quota("web_events"), quota("web_imported_rows")
+	webAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AnalyticsReport, Level: "info", Title: title, Message: message})
+	}
+	webAnalytics.Register(route("webanalytics", private))
+	webAnalytics.RegisterPublic(route("webanalytics", public))
+	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
+	// Errors: what applications report, grouped into issues
+	// (docs/ERROR-TRACKING.md).
+	errorTracking, err := errortracking.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	errorTracking.HoldsRight, errorTracking.TenantOpen = a.HoldsRight, tenantOpen
+	errorTracking.Limit, errorTracking.MapLimit = quota("error_events"), quota("error_source_maps")
+	errorTracking.Notify = func(ctx context.Context, x errortracking.Alert) error {
+		details := map[string]string{"project": x.Project, "change": x.Kind}
+		for k, v := range map[string]string{"issue": x.IssueID, "environment": x.Environment, "release": x.Release} {
+			if v != "" {
+				details[k] = v
+			}
+		}
+		return alertModule.Notify(ctx, alerts.Event{Key: "errors:" + x.Kind + ":" + x.IssueID + x.Project, Type: alerts.ApplicationError, Level: x.Level, Title: x.Title, Message: x.Detail, Details: details})
+	}
+	errorTracking.Register(route("errortracking", private))
+	errorTracking.RegisterPublic(route("errortracking", public))
+	lead("errortracking", func(ctx context.Context) error { errorTracking.Start(ctx); return nil })
 	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
 	recoveryModule, err := recovery.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
 	}
-	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
+	recoveryModule.Vault = vault
+	keys.Derived["recovery plans and runs"] = recoveryModule.Rekey
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
@@ -3520,7 +3914,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule,
+	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule, swarm: swarmModule, kubernetes: kubernetesModule,
 		stacks: stackModule, containers: containerModule, moves: moveModule, has: has}.wire(readinessModule)
 	readinessModule.Register(route("readiness", private))
 	lead("readiness", func(ctx context.Context) error { readinessModule.Start(ctx); return nil })
@@ -3605,6 +3999,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// the release Core runs, which Core serves next to the binaries.
 	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
+	// Sample data an administrator can look around in (docs/SAMPLE-DATA.md):
+	// a second, read-only process over a schema of its own.
+	sampleModule := sampledata.New(db, secure, webDir, sampleUnavailable(opts))
+	sampleModule.Register(private)
+	lead("sampledata", func(ctx context.Context) error {
+		go func() {
+			if err := sampleModule.Clean(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("Sample data from an earlier run could not be removed", "error", err)
+			}
+		}()
+		return nil
+	})
 	// The web app and WeManageIt Desktop report errors they catch to Core's log.
 	clienterrors.New().Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
@@ -3626,7 +4032,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
 	// A render job's page, for the Renderer add-on's browser only (render.go).
 	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
-	public.HandleFunc("/", webFiles(webDir))
+	public.HandleFunc("/", webFiles(webDir, opts.Edition.Normalize()))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {
 		mux := public
@@ -3738,7 +4144,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.TenantDocker = agentModule.TenantDocker
 	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
+	if has("appcatalog") {
+		tenancyModule.Apps, tenancyModule.AppDefinition = appCatalog.TenantApps, appCatalog.TenantDefinition
+	}
+	if has("startpage") {
+		tenancyModule.StartPage, tenancyModule.SaveStartPage = startModule.Tenant, startModule.SaveTenant
+	}
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
+	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenBound
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
 		if err != nil {
@@ -3826,7 +4239,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
+	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule, Readiness: readinessModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
@@ -3860,11 +4273,27 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	return app, nil
 }
 
+// sampleUnavailable says why a Core cannot show sample data, "" when it can.
+func sampleUnavailable(o Options) string {
+	switch {
+	case os.Getenv("WMI_DEMO") != "" && os.Getenv("WMI_DEMO") != "off":
+		return "This is a demo already"
+	case o.HighAvailability:
+		return "Sample data runs beside one Core only, and this installation has several (high availability)"
+	case !o.Edition.IsFull():
+		return "Sample data shows the full WeManageIt, and this is one of its standalone apps"
+	}
+	return ""
+}
+
 // Close stops the background work New started without HighAvailability;
 // work started with StartLeader stops with its own context.
 func (a *App) Close() {
 	if a.stopLeader != nil {
 		a.stopLeader()
+	}
+	if a.SampleData != nil {
+		a.SampleData.Stop()
 	}
 }
 
@@ -3887,8 +4316,9 @@ const permissionsPolicy = "accelerometer=(), bluetooth=(), camera=(), display-ca
 // webFiles serves the web app from webDir: index.html for any path that
 // is not a file, so the app's own routes load it. Files are compressed and
 // cached as static.go says: Vite's hashed /assets/ files for a year, the
-// rest (index.html included) revalidated on every use.
-func webFiles(webDir string) http.HandlerFunc {
+// rest (index.html included) revalidated on every use. The icons and the
+// manifest are the running edition's (icons.go).
+func webFiles(webDir string, ed edition.Edition) http.HandlerFunc {
 	files := compressStatic(http.FileServer(http.Dir(webDir)))
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
@@ -3905,8 +4335,11 @@ func webFiles(webDir string) http.HandlerFunc {
 		// result cannot be matched against URL prefixes there.)
 		clean := filepath.Clean("/" + r.URL.Path)
 		urlPath := path.Clean("/" + r.URL.Path)
+		if serveIcon(webDir, ed, urlPath, w, r) || urlPath == "/manifest.webmanifest" && serveManifest(webDir, ed, w) {
+			return
+		}
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || urlPath == "/files" || urlPath == "/support" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/" || urlPath == "/files" || urlPath == "/support" {
 			// The File Share page (/files/…) is its own small app.
 			page, cache := "index.html", revalidate
 			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
@@ -3924,6 +4357,9 @@ func webFiles(webDir string) http.HandlerFunc {
 			}
 			w.Header().Set("Cache-Control", cache)
 			compressStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if page == "index.html" && servePage(webDir, ed, w, r) {
+					return
+				}
 				http.ServeFile(w, r, filepath.Join(webDir, page))
 			})).ServeHTTP(w, r)
 			return

@@ -14,6 +14,11 @@ export type Permission =
   | "sprints"
   | "administer";
 
+/** RulesPreview is what a person could do under a set of rules. */
+export type RulesPreview = {
+  name: string;
+  rights: { permission: Permission; allowed: boolean; why: string }[];
+};
 export const permissionLabels: Record<Permission, string> = {
   browse: "Browse",
   create: "Create Issues",
@@ -124,6 +129,8 @@ export type WorkSettings = {
   maxLevel: number;
   absenceVisibility: "team" | "everyone";
   importKeepDays: number;
+  hoursPerDay: number;
+  daysPerWeek: number;
   panelPlugins: string[] | null;
   pluginGrants?: PluginGrants;
   aiInternalComments: boolean;
@@ -181,6 +188,47 @@ export type Project = {
   can: Permission[];
   open: number;
   total: number;
+  /** desk marks a service project: one whose service desk is on. */
+  desk: boolean;
+  /** The person's own star, and when they last opened the project. */
+  starred: boolean;
+  viewedAt: string | null;
+};
+
+/** One bar of a project summary's breakdown; id is what an issue filter
+ * takes, empty for nobody. */
+export type SummaryPart = {
+  id: string;
+  name: string;
+  category: Status["category"] | "";
+  icon: string;
+  count: number;
+};
+
+export type ProjectOverview = {
+  open: number;
+  total: number;
+  unassigned: number;
+  overdue: number;
+  /** The days created, done, updated and dueSoon count. */
+  days: number;
+  created: number;
+  done: number;
+  updated: number;
+  dueSoon: number;
+  statuses: SummaryPart[];
+  priorities: SummaryPart[];
+  types: SummaryPart[];
+  people: SummaryPart[];
+  due: IssueRow[];
+  activity: {
+    key: string;
+    summary: string;
+    field: string;
+    to: string;
+    actorName: string;
+    at: string;
+  }[];
 };
 
 export type Rule = {
@@ -205,6 +253,8 @@ export type Component = {
   leadId: string;
   leadName: string;
   teamId?: string;
+  /** New issues nobody was chosen for go to the lead. */
+  assignLead?: boolean;
   archived: boolean;
 };
 
@@ -323,9 +373,15 @@ export type IssueRow = {
   size?: string;
   sprintId?: string;
   rank?: string;
+  flagged?: boolean;
+  revision: number;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
+  /** Columns a list asked for that are not above, and custom field values by
+   * field ID. */
+  extra?: Record<string, string>;
+  custom?: Record<string, unknown>;
 };
 
 export type Issue = IssueRow & {
@@ -352,6 +408,60 @@ export type Issue = IssueRow & {
   watching: boolean;
   voted: boolean;
   archived: boolean;
+  /** Why a flagged issue is stuck. */
+  flagNote?: string;
+  /** archivedAt is set when the issue itself is archived; archived is true
+   * in an archived project too. */
+  archivedAt?: string | null;
+  /** The issue's security level, empty for none. */
+  securityId?: string;
+  securityName?: string;
+  /** hidden: a change took the issue out of the person's sight. */
+  hidden?: boolean;
+};
+
+/** Mark is a board, filter or dashboard the person starred or opened. */
+export type Mark = {
+  kind: "board" | "filter" | "dashboard";
+  id: string;
+  name: string;
+  projectKey: string;
+  starred: boolean;
+  viewedAt: string | null;
+};
+
+/** MovePlan is what moving an issue to another project would do. */
+export type MovePlan = {
+  projectId: string;
+  typeId: string;
+  statusId: string;
+  types: IssueType[];
+  statuses: Status[];
+  lost: string[];
+  required: Field[];
+  securityNeeded: boolean;
+  levels: SecurityLevel[];
+  subTasks: number;
+};
+
+export type SecurityMember = {
+  kind: "user" | "group";
+  id: string;
+  name: string;
+};
+
+/** A project's security level; members only for administrators. */
+export type SecurityLevel = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  members: SecurityMember[];
+  default: boolean;
+  archived: boolean;
+  usable: boolean;
+  issues: number;
+  version: number;
 };
 
 export type IssuePage = {
@@ -389,6 +499,31 @@ export type Comment = {
   editedAt: string | null;
   reactions: Reaction[];
   canEdit: boolean;
+  limit: CommentLimit;
+};
+
+/** Who alone reads an internal comment; an empty kind is no limit. */
+export type CommentLimit = {
+  kind: "" | "group" | "permission";
+  id: string;
+  name: string;
+};
+
+export type IssueTemplate = {
+  id: string;
+  projectId: string;
+  name: string;
+  /** Empty offers the template for every type. */
+  typeId: string;
+  content: {
+    summary: string;
+    description: string;
+    priority: string;
+    labels: string[];
+    fields: Record<string, unknown>;
+  };
+  archived: boolean;
+  version: number;
 };
 
 export const emojis: Record<string, string> = {
@@ -431,6 +566,8 @@ export type Attachment = {
   createdAt: string;
   /** portal files are shown to the request's customers. */
   portal?: boolean;
+  /** commentId is the comment the file was pasted into. */
+  commentId?: string;
 };
 
 export type Link = {
@@ -477,28 +614,16 @@ export type Infrastructure = {
   development: Ref[];
 };
 
-export type Priority = "highest" | "high" | "medium" | "low" | "lowest";
-export const priorities: Priority[] = [
-  "highest",
-  "high",
-  "medium",
-  "low",
-  "lowest",
-];
-export const priorityLabels: Record<Priority, string> = {
-  highest: "Highest",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-  lowest: "Lowest",
-};
-
-export const resolutionLabels: Record<string, string> = {
-  done: "Done",
-  wont_do: "Won't Do",
-  duplicate: "Duplicate",
-  cannot_reproduce: "Cannot Reproduce",
-};
+import type { Priority } from "./choices";
+export {
+  offered,
+  priorities,
+  priorityLabels,
+  resolutionLabels,
+  resolutions,
+  usualPriority,
+  type Priority,
+} from "./choices";
 
 export const categoryLabels: Record<Status["category"], string> = {
   todo: "To Do",
@@ -542,24 +667,35 @@ export const levelLabel = (level: number) =>
 export function duration(minutes: number | null | undefined) {
   if (minutes === null || minutes === undefined) return "";
   if (minutes === 0) return "0m";
-  const d = Math.floor(minutes / 480),
-    h = Math.floor((minutes % 480) / 60),
+  const day = workday.hours * 60,
+    d = Math.floor(minutes / day),
+    h = Math.floor((minutes % day) / 60),
     m = minutes % 60;
   return [d && `${d}d`, h && `${h}h`, m && `${m}m`].filter(Boolean).join(" ");
 }
 
-/** parseDuration reads 1d 2h 30m, 90m or 1.5h into minutes; NaN if it
+export type Workday = { hours: number; days: number };
+let workday: Workday = { hours: 8, days: 5 };
+
+/** setWorkday says how long a day and a week of an estimate are. */
+export const setWorkday = (w: Workday) => {
+  workday = w;
+};
+
+/** parseDuration reads 1w 1d 2h 30m, 90m or 1.5h into minutes; NaN if it
  * cannot. */
 export function parseDuration(text: string) {
   const s = text.trim().toLowerCase();
   if (!s) return NaN;
   if (/^\d+$/.test(s)) return Number(s);
   let total = 0;
-  const re = /(\d+(?:\.\d+)?)\s*([dhm])/g;
+  const re = /(\d+(?:\.\d+)?)\s*([wdhm])/g;
   let rest = s;
   for (const m of s.matchAll(re)) {
     const n = Number(m[1]);
-    total += m[2] === "d" ? n * 480 : m[2] === "h" ? n * 60 : n;
+    const day = workday.hours * 60;
+    total +=
+      n * { w: day * workday.days, d: day, h: 60, m: 1 }[m[2] as "w" | "d"]!;
     rest = rest.replace(m[0], "");
   }
   return rest.trim() ? NaN : Math.round(total);
@@ -573,7 +709,20 @@ export const can = (
 /** issueHash is the link of an issue. */
 export const issueHash = (key: string) => "#work/" + encodeURIComponent(key);
 
-/** openIssue shows an issue over Issues. */
+/** branchName is a branch for an issue: its key, then its summary in plain
+ * lower-case words that need no quoting. */
+export function branchName(key: string, summary: string) {
+  const words = summary
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 50)
+    .replace(/^-+|-+$/g, "");
+  return words ? `${key}-${words}` : key;
+}
+
+/** openIssue shows an issue over its project. */
 export function openIssue(key: string) {
   location.hash = issueHash(key);
 }
@@ -599,6 +748,10 @@ export const workApi = {
   fields: () => api<Field[]>("/work/fields"),
   projects: (archived = false) =>
     api<Project[]>("/work/projects" + (archived ? "?archived=true" : "")),
+  project: (key: string) =>
+    api<Project>("/work/projects/" + encodeURIComponent(key)),
+  overview: (key: string) =>
+    api<ProjectOverview>(`/work/projects/${encodeURIComponent(key)}/summary`),
   principals: (q = "", project = "") => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
@@ -629,6 +782,8 @@ export type Step = {
   typeId?: string;
   url?: string;
   flowId?: string;
+  relation?: string;
+  statusId?: string;
 };
 
 export type TransitionApproval = {
@@ -775,6 +930,24 @@ export type BoardConfig = {
   filter?: string;
   /** Query swimlanes: a card goes in the first whose WQL it matches. */
   lanes?: QueryLane[];
+  /** More projects whose issues a kanban board shows, by ID. */
+  projectIds?: string[];
+  /** Statuses a kanban board keeps in its backlog, off the board. */
+  backlog?: string[];
+  /** A scrum board runs more than one sprint at once. */
+  parallelSprints?: boolean;
+  /** Colours for the cards their WQL matches, the first match winning. */
+  colours?: CardColour[];
+};
+
+export type CardColour = { name: string; wql: string; colour: string };
+export const cardColourLabels: Record<string, string> = {
+  red: "Red",
+  amber: "Amber",
+  green: "Green",
+  blue: "Blue",
+  violet: "Violet",
+  grey: "Grey",
 };
 
 export type QueryLane = { name: string; wql: string };
@@ -797,6 +970,8 @@ export type Card = {
   id: string;
   /** The query swimlane it is in (lanes.length for Everything Else). */
   lane?: number;
+  /** The board's card colour it matches (a position), or -1. */
+  colour?: number;
   key: string;
   summary: string;
   typeId: string;
@@ -819,6 +994,7 @@ export type Card = {
   rank: string;
   revision: number;
   updatedAt: string;
+  flagged?: boolean;
 };
 
 export type ColumnView = BoardColumn & {
@@ -830,6 +1006,8 @@ export type ColumnView = BoardColumn & {
 export type BoardView = {
   board: Board;
   sprint: Sprint | null;
+  /** The active sprints, when the board runs several. */
+  sprints?: Sprint[];
   columns: ColumnView[];
   cards: Card[];
   truncated: boolean;
@@ -845,6 +1023,19 @@ export type SprintReportIssue = {
   done: boolean;
   added: boolean;
   removed: boolean;
+};
+
+/** When an epic or version finishes at the pace of the last weeks. */
+export type Forecast = {
+  total: number;
+  done: number;
+  remaining: number;
+  perWeek: number;
+  unestimated: number;
+  date: string;
+  early: string;
+  late: string;
+  target: string;
 };
 
 export type SprintReport = {
@@ -899,7 +1090,17 @@ export type Backlog = {
   sprints: (Sprint & { items: IssueRow[] })[];
   backlog: IssuePage;
   epics: Epic[];
+  versions: BacklogVersion[];
   unit: string;
+};
+
+export type BacklogVersion = {
+  id: string;
+  name: string;
+  releaseDate: string | null;
+  open: number;
+  done: number;
+  estimate: number;
 };
 
 export type ReportSeries = {
@@ -915,6 +1116,7 @@ export type WorkReport = {
   bars: { label: string; values: number[] }[];
   sprint?: SprintReport;
   sprintId?: string;
+  forecast?: Forecast;
   note?: string;
 };
 
@@ -937,6 +1139,8 @@ export const reportLabels: Record<string, string> = {
   "time-in-status": "Time in Status",
   workload: "Workload by Assignee",
   "release-burndown": "Release Burndown",
+  epic: "Epic Report",
+  version: "Version Report",
 };
 
 /** A card's estimate in its board's unit, as text. */
@@ -957,8 +1161,10 @@ const q = (o: Record<string, string | number | undefined>) => {
 
 export const boardApi = {
   list: (project = "") => api<Board[]>("/work/boards" + q({ project })),
-  cards: (id: string) =>
-    api<BoardView>(`/work/boards/${encodeURIComponent(id)}/cards`),
+  cards: (id: string, sprint = "") =>
+    api<BoardView>(
+      `/work/boards/${encodeURIComponent(id)}/cards` + q({ sprint }),
+    ),
   move: (
     id: string,
     body: {
@@ -975,20 +1181,32 @@ export const boardApi = {
     ),
   backlog: (
     id: string,
-    o: { offset?: number; limit?: number; epic?: string; q?: string } = {},
+    o: {
+      offset?: number;
+      limit?: number;
+      epic?: string;
+      version?: string;
+      q?: string;
+    } = {},
   ) =>
     api<Backlog>(
       `/work/boards/${encodeURIComponent(id)}/backlog` +
-        q({ offset: o.offset, limit: o.limit, epic: o.epic, q: o.q }),
+        q({
+          offset: o.offset,
+          limit: o.limit,
+          epic: o.epic,
+          version: o.version,
+          q: o.q,
+        }),
     ),
   report: (
     id: string,
     kind: string,
-    o: { sprint?: string; version?: string; days?: number } = {},
+    o: { sprint?: string; version?: string; epic?: string; days?: number } = {},
   ) =>
     api<WorkReport>(
       `/work/boards/${encodeURIComponent(id)}/reports/${encodeURIComponent(kind)}` +
-        q({ sprint: o.sprint, version: o.version, days: o.days }),
+        q({ sprint: o.sprint, version: o.version, epic: o.epic, days: o.days }),
     ),
   rank: (key: string, body: { before?: string; after?: string }) =>
     api<void>(`/work/issues/${encodeURIComponent(key)}/rank`, "POST", body),
@@ -1113,8 +1331,21 @@ export type GadgetData = {
 };
 
 export const searchApi = {
-  search: (wql: string, offset = 0, limit = 50) =>
-    api<IssuePage>("/work/search", "POST", { wql, offset, limit }),
+  search: (
+    wql: string,
+    offset = 0,
+    limit = 50,
+    sort: { field: string; desc: boolean } | null = null,
+    columns = "",
+  ) =>
+    api<IssuePage>("/work/search", "POST", {
+      wql,
+      offset,
+      limit,
+      sort: sort?.field ?? "",
+      dir: sort?.field ? (sort.desc ? "desc" : "asc") : "",
+      columns,
+    }),
   suggest: (text: string, pos: number) =>
     api<WQLSuggestion>("/work/wql/suggest" + q({ q: text, pos: String(pos) })),
   bulk: (body: {
@@ -1124,6 +1355,19 @@ export const searchApi = {
     assigneeId?: string;
     addLabels?: string[];
     removeLabels?: string[];
+    startDate?: string;
+    dueDate?: string;
+    storyPoints?: number;
+    parentId?: string;
+    componentIds?: string[];
+    fixVersionIds?: string[];
+    fields?: Record<string, unknown>;
+    statusId?: string;
+    resolution?: string;
+    flagged?: boolean;
+    watch?: "watch" | "unwatch";
+    moveTo?: string;
+    end?: "archive" | "trash";
   }) => api<BulkResult>("/work/bulk", "POST", body),
   filters: () => api<SavedFilter[]>("/work/filters"),
   saveFilter: (
@@ -1187,6 +1431,14 @@ export type Desk = {
   accent?: "default" | "calm" | "warm" | "plain";
   footer?: string;
   logo?: boolean;
+  /** A notice over the portal's pages, until a day when one is set. */
+  announcement?: string;
+  announcementLevel?: "info" | "warning";
+  announcementUntil?: string;
+  /** What customers read for statuses, by status ID. */
+  statusNames?: Record<string, string>;
+  /** AI answers customers' questions from the knowledge base. */
+  answers?: boolean;
   /** Who is on call now (read only). */
   onCallNow?: string;
 };
@@ -1205,6 +1457,8 @@ export type RequestField = {
   hidden: boolean;
   default?: unknown;
   showWhen?: ShowWhen | null;
+  /** The assets an asset field offers. */
+  assets?: Option[];
 };
 export type RequestType = {
   id: string;
@@ -1674,6 +1928,12 @@ export const planApi = {
     id
       ? api<Plan>(`/work/plans/${id}`, "PUT", p)
       : api<Plan>("/work/plans", "POST", p),
+  schedule: (plan: string, body: { name: string; start: string }) =>
+    api<{ scenario: Scenario; placed: number; unplaced: string[] }>(
+      `/work/plans/${plan}/schedule`,
+      "POST",
+      body,
+    ),
   saveScenario: (plan: string, s: { id?: string; name: string }) =>
     s.id
       ? api<Scenario>(`/work/plans/${plan}/scenarios/${s.id}`, "PUT", {
@@ -1758,6 +2018,7 @@ export function daysBetween(a: string, b: string): number {
 /** Imports from other trackers (docs/WORK.md, Imports). */
 export type ImportSource =
   | "gitlab"
+  | "jira"
   | "jira_csv"
   | "jira_json"
   | "jira_xml"
@@ -1766,6 +2027,7 @@ export type ImportSource =
   | "github_json";
 export const importSourceLabels: Record<ImportSource, string> = {
   gitlab: "GitLab Issues",
+  jira: "Jira Site",
   jira_csv: "Jira CSV Export",
   jira_json: "Jira JSON Export",
   jira_xml: "Jira XML Export",
@@ -1858,6 +2120,14 @@ export const importApi = {
       "POST",
       file,
     ),
+  jira: (body: {
+    projectId: string;
+    baseUrl: string;
+    key: string;
+    email: string;
+    token: string;
+    allowPrivate: boolean;
+  }) => api<ImportJob>("/work/imports/jira", "POST", body),
   gitlab: (
     projectId: string,
     baseUrl: string,
@@ -1916,7 +2186,8 @@ export const importApi = {
     ),
 };
 
-export type AIHelper = "summary" | "suggest" | "reply" | "explain";
+export type AIHelper =
+  "summary" | "suggest" | "reply" | "explain" | "breakdown";
 export type AIAnswer = {
   text: string;
   provider: string;
@@ -1955,6 +2226,13 @@ export const aiApi = {
     ),
   duplicates: (issue: string) =>
     api<Duplicate[]>(`/work/issues/${encodeURIComponent(issue)}/duplicates`),
+  askAllowed: () => api<{ helpers: string[] }>("/work/ai/search"),
+  ask: (text: string) =>
+    api<AIHelperResult & { wql: string; problem: string }>(
+      "/work/ai/search",
+      "POST",
+      { text },
+    ),
   threadAllowed: (project: string) =>
     api<{ helpers: string[] }>("/work/ai/thread" + query({ project })),
   thread: (project: string, text: string) =>

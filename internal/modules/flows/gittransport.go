@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/netguard"
 )
 
 // The Git node runs the git program (as internal/modules/git does), which
@@ -273,7 +275,7 @@ func GitSSHProgram() bool {
 		fmt.Fprintln(os.Stderr, "wemanageit: not started by a Git node")
 		os.Exit(2)
 	}
-	conn, err := net.Dial("tcp", addr)
+	conn, err := netguard.Guard(&net.Dialer{}).Dial("tcp", addr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wemanageit: the Git node's bridge is gone:", err)
 		os.Exit(1)

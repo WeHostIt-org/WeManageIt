@@ -104,17 +104,17 @@ func (m *Module) activity(ctx context.Context, p projectRow, issueID, event, act
 	m.slaSync(ctx, issueID)
 	switch event {
 	case "transitioned":
-		m.tellCustomer(ctx, issueID, "Status Changed", actorID)
+		m.tellCustomer(ctx, issueID, "status", "Status Changed", actorID)
 	case "resolved":
-		m.tellCustomer(ctx, issueID, "Resolved", actorID)
+		m.tellCustomer(ctx, issueID, "resolved", "Resolved", actorID)
 	}
 	roles := m.notifyRules(ctx, p.ID)[event]
 	if len(roles) == 0 {
 		return
 	}
-	var key, summary, assignee, reporter, lead string
-	if m.DB.QueryRow(ctx, `SELECT i.key,i.summary,i.assignee_id,i.reporter_id,pr.lead_id FROM work_issues i JOIN work_projects pr ON pr.id=i.project_id AND pr.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`, tenantOf(ctx), issueID).Scan(&key, &summary, &assignee, &reporter, &lead) != nil {
+	var key, summary, assignee, reporter, lead, project, status string
+	if m.DB.QueryRow(ctx, `SELECT i.key,i.summary,i.assignee_id,i.reporter_id,pr.lead_id,pr.name,s.name FROM work_issues i JOIN work_projects pr ON pr.id=i.project_id AND pr.tenant_id=i.tenant_id
+ JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`, tenantOf(ctx), issueID).Scan(&key, &summary, &assignee, &reporter, &lead, &project, &status) != nil {
 		return
 	}
 	var people []string
@@ -136,11 +136,12 @@ func (m *Module) activity(ctx context.Context, p projectRow, issueID, event, act
 	}
 	verb := map[string]string{"created": "created", "commented": "commented on", "transitioned": "changed the status of",
 		"resolved": "resolved", "updated": "updated"}[event]
-	title := Cut(actorName+" "+verb+" "+key, 200)
+	title, body := m.noticeTexts(ctx, p.ID)[event].worded(Cut(actorName+" "+verb+" "+key, 200), Cut(summary, 500),
+		map[string]string{"key": key, "summary": summary, "actor": actorName, "project": project, "status": status})
 	var notices []Notice
 	for _, id := range people {
 		if id != "" {
-			notices = append(notices, Notice{UserID: id, Kind: event, ActorID: actorID, Title: title, Body: Cut(summary, 500), Link: "#work/" + key})
+			notices = append(notices, Notice{UserID: id, Kind: event, ActorID: actorID, Title: title, Body: body, Link: "#work/" + key})
 		}
 	}
 	m.send(ctx, p, notices)

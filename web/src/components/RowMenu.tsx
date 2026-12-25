@@ -70,12 +70,16 @@ export default function RowMenu({
   label,
   actions,
   text,
+  name,
 }: {
   /** label names what the actions act on. */
   label: string;
   actions: RowAction[];
   /** text shows words beside the icon, such as "More". */
   text?: string;
+  /** name replaces "Actions for …" on a menu that offers one kind of
+   * choice, such as "Move To: OPS-12"; it starts with the text shown. */
+  name?: string;
 }) {
   const [menu, setMenu] = useState<Place | null>(null);
   const ref = useRef<HTMLDivElement>(null),
@@ -113,6 +117,7 @@ export default function RowMenu({
     };
   }, [menu !== null]);
   if (actions.length === 0) return null;
+  const called = name ?? menuName(label);
   const close = () => {
     trigger.current?.focus({ preventScroll: true });
     setMenu(null);
@@ -150,7 +155,7 @@ export default function RowMenu({
         type="button"
         ref={trigger}
         className={text ? "" : "icon-button"}
-        aria-label={menuName(label)}
+        aria-label={called}
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         onClick={() => (menu ? setMenu(null) : place())}
@@ -162,7 +167,7 @@ export default function RowMenu({
         <ul
           className="action-menu-list"
           role="menu"
-          aria-label={menuName(label)}
+          aria-label={called}
           style={{
             right: menu.right,
             // Never past the window's edge; a longer list scrolls.

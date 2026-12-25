@@ -105,6 +105,30 @@ The hosts module reads engine details through the existing engine adapter. It se
 
 `internal/modules/updates` owns the settings, per-reference results (`image_update_status`), policies and events. `Run` claims a due run by moving `next_run` in one statement, then enqueues an `updates.check` execution as an active administrator. A check reads containers and images through `containers.Module`, asks `registries.Module.RemoteDigest` for each reference (four at a time, 20 seconds each), records results with their redeploy targets, and notifies the webhook once per new digest. For targets with a policy it enqueues `containers.Module.PrepareUpdate` (a `container.replace` with `Pull`) or `stacks.Module.PrepareUpdate` (a deploy with `ExecutionOptions.Pull` and the changed services) as the policy's owner, recording each queued digest set so it runs once. Procedures prepare checks through `updates.Module.PrepareProcedure`. See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+## Update proposals
+
+`internal/modules/updatebot` raises pinned image versions ([Update proposals](UPDATE-PROPOSALS.md)). `internal/imageref` finds image references in Compose files, Dockerfiles, Kubernetes manifests and Helm values with their exact position, orders version tags, and replaces a reference without touching the rest of the file. A scan reads a source (a Git snapshot, a saved Stack or a Server's containers), looks versions up through `internal/modules/registries` (only saved hosts and the public list), groups what the policy allows and reconciles that with the open proposals: a proposal is opened, rewritten in place, superseded or left alone. `internal/modules/git` pushes branches with a lease on the bot's last commit, and opens, reads and merges requests; a merge names the commit it expects.
+
+Applying is an execution. A Stack or container is saved, pulled and restarted through the same guarded path as Image Updates (`updates/guarded.go`), with its backup gate, health window, rollback and data decision. The loop `update-proposals` claims due sources in one statement, refreshes open requests, applies what a source allows by itself, and watches Stacks after a merge. The parent gives the module its engines, findings, freezes and monitors in `internal/server/updatebot.go`, so it imports none of those modules.
+
+## Network inventory
+
+`internal/modules/ipam` keeps the plan of the network ([Network Inventory](NETWORK-INVENTORY.md)). Its kinds of objects are a table in `model.go`: fields, references and the SQL that says which sites and networks an object belongs to. Lists, forms, search, permissions, deletion and import work from that table, so a new kind is one entry and one migration. Changes of one tenant follow one another behind an advisory lock, so two reservations never take the same address.
+
+The twelve object tables are tenant-owned and open in tenants. Discovery (`discover.go`), DNS (`dns.go`) and their six tables are the platform's. The loop `ipam` asks agents with the `network-facts` task, reads cloud servers and the leases of plugins, and compares them with the plan in one function without a database (`judge`). `internal/server/ipam.go` connects the modules, so none imports another.
+
+## Devices
+
+`internal/modules/devices` manages the computers behind agents ([Devices](DEVICES.md)). It runs nothing itself: updates go through `internal/modules/hosts`, scripts through `actions` and their approvals, screens through `remote`. `internal/agentprotocol/device.go` is the command schema between Core and agents: typed commands with a version, no command lines. The agent's profile decides what a workstation refuses, by a list of what is allowed. `judge` (policies) and `next` (patch runs) hold the rules and take everything they need as arguments, so the tests cover them without a database.
+
+## Supply chain
+
+`internal/modules/supplychain` answers who signed the images that run, what they are built on and which licences they bring ([Supply Chain](SUPPLY-CHAIN.md)). `internal/signing` checks signatures, certificates, transparency log entries and attestations with the standard library, against the keys and authorities an administrator trusts; it makes no requests. What it checks comes through `registries.Module.Content`, which asks only saved hosts and the public list, limits sizes and compares content with its digest.
+
+Component lists stay in the vulnerabilities module: one from a pipeline is saved as an SBOM there and linked to its image in `supply_documents`, so it is matched and indexed like any other. VEX statements become exceptions there, with the same second approval.
+
+Deployment rules are asked in the image gate of Stacks and containers, after a pull and before anything restarts, next to the vulnerability gate. The loop `supply-chain` looks at the images that run every 15 minutes, checks signatures and base images that are due, and removes decisions after a year. `internal/server/supplychain.go` connects the modules, so none imports another.
+
 ## Image builds
 
 `internal/imagebuild` runs one build with the docker CLI: an optional pre-build command, `docker buildx build` or `docker build` with BuildKit, and pushes. Secrets reach the CLI only through its environment. Core (`internal/modules/builds`) and the agent (`internal/agent/builds.go`) both use it. A run prepares the source on Core: `git.OpenTree` and `Tree.Archive` for a commit, an empty archive for an inline Dockerfile, or nothing for a host context. It then builds locally with `DOCKER_HOST` set to the engine, or calls `agents.Module.Build`, which reuses the checkout artifact transfer. Each run has its own job resource key, so a webhook can cancel the running build and queue the newest commit. See [BUILDS.md](BUILDS.md).

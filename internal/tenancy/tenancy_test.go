@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -27,9 +26,12 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	root, err := platform.OpenDatabase(ctx, raw)
+	// No limit of its own: on a busy machine making the base tables takes as
+	// long as it takes, and go test's -timeout ends a test that hangs. The
+	// root pool is a plain one, as OpenDatabase would prepare the shared
+	// public schema too, one test package at a time.
+	ctx := context.Background()
+	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

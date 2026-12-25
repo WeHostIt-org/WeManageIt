@@ -81,9 +81,9 @@ type TemplateInput struct {
 	Version     int    `json:"version"`
 }
 
-// infrastructureNodes run on Servers and Stacks: with the permissions of
+// infrastructureNodes run on Servers, Stacks and clusters: with the permissions of
 // whoever the run acts as, and an Approval when they make changes.
-var infrastructureNodes = []string{"wmi.action", "wmi.procedure", "wmi.stack", "wmi.server.command"}
+var infrastructureNodes = []string{"wmi.action", "wmi.procedure", "wmi.stack", "wmi.server.command", "wmi.proxmox.guest", "wmi.crowdsec.ban"}
 
 const (
 	maxTemplateName        = 80

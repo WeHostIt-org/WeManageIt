@@ -94,6 +94,16 @@
   display: grid;
   gap: 0.3rem;
 }
+.sd-notice {
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  padding: var(--space-8) var(--space-16);
+}
+.sd-notice.sd-warning {
+  border-color: var(--status-warn);
+}
 .sd-thread li.sd-agent {
   border-left: 3px solid var(--cyan);
 }

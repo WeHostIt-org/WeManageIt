@@ -1,14 +1,16 @@
 # Contributing To WeManageIt
 
-Thank you for helping. WeManageIt is maintained by [WeHostIt Software House](https://wehostit.dev) and licensed [AGPL-3.0-only](LICENSE); contributions are accepted under the same license.
+Thank you for helping. WeManageIt is licensed [AGPL-3.0-only](LICENSE); contributions are accepted under the same license.
 
 ## Where Things Are
 
 | | |
 |---|---|
-| **Issues** | [Report a bug or ask for a feature](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues). Search first; one problem per issue. |
-| **Security** | Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true), never as a public one. |
-| **Merge Requests** | [Open merge requests](https://git.wehostit.org/wehostit_staff/WeManageIt/-/merge_requests), against `staging` |
+| **Issues** | Report a bug or ask for a feature under **Issues** of the project you got this from. Search first; one problem per issue. |
+| **Conduct** | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere the project meets. |
+| **Support** | [What gets fixes, and where to ask](docs/SUPPORT.md) |
+| **Security** | [The security policy](SECURITY.md). Report a vulnerability as a confidential issue, never as a public one. |
+| **Merge Requests** | Open them against `staging` |
 | **Changelog** | [CHANGELOG.md](CHANGELOG.md), updated by each release |
 | **Guides** | [docs/](docs), which is also the in-app Wiki and the website's documentation |
 

@@ -387,8 +387,13 @@ func (m *Module) saveSLA(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	known, err := m.choices(ctx)
+	if err != nil {
+		fail(w, err, "SLA")
+		return
+	}
 	for _, pr := range in.Match.Priorities {
-		if !slices.Contains(Priorities, pr) {
+		if !slices.Contains(idsOf(known.Priorities, true), pr) {
 			platform.Error(w, 400, "A priority is not known")
 			return
 		}
@@ -807,7 +812,8 @@ func (m *Module) issueSLA(w http.ResponseWriter, r *http.Request) {
 // by key, for queue columns.
 func (m *Module) projectSLAStates(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
@@ -818,7 +824,7 @@ func (m *Module) projectSLAStates(w http.ResponseWriter, r *http.Request) {
 			keys = append(keys, k)
 		}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,key FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND key=ANY($3) AND deleted_at IS NULL`, tenantOf(ctx), p.ID, keys)
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=ANY($3) AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), p.ID, keys)
 	if err != nil {
 		fail(w, err, "SLA")
 		return
@@ -848,7 +854,8 @@ func (m *Module) projectSLAStates(w http.ResponseWriter, r *http.Request) {
 // slaReport sums a desk's goals for requests raised in the last days.
 func (m *Module) slaReport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
@@ -869,7 +876,7 @@ func (m *Module) slaReport(w http.ResponseWriter, r *http.Request) {
 		g := SLAReportGoal{SLAID: s.ID, Name: s.Name, Metric: s.Metric}
 		_ = m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE x.stopped_at IS NOT NULL AND x.breached_at IS NULL),count(*) FILTER (WHERE x.breached_at IS NOT NULL),
  count(*) FILTER (WHERE x.stopped_at IS NULL AND x.breached_at IS NULL)
- FROM work_sla_timers x JOIN work_issues i ON i.id=x.issue_id AND i.tenant_id=x.tenant_id WHERE x.tenant_id=$1 AND x.sla_id::text=$2 AND i.created_at>=$3 AND i.deleted_at IS NULL`,
+ FROM work_sla_timers x JOIN work_issues i ON i.id=x.issue_id AND i.tenant_id=x.tenant_id WHERE x.tenant_id=$1 AND x.sla_id::text=$2 AND i.created_at>=$3 AND i.deleted_at IS NULL AND `+v.sees("i"),
 			t, s.ID, since).Scan(&g.Total, &g.Met, &g.Breached, &g.Open)
 		if done := g.Met + g.Breached; done > 0 {
 			g.MetPercent = g.Met * 100 / done
@@ -877,6 +884,6 @@ func (m *Module) slaReport(w http.ResponseWriter, r *http.Request) {
 		out.Goals = append(out.Goals, g)
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT count(*),COALESCE(avg(c.rating),0)::float8 FROM work_csat c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id
- WHERE c.tenant_id=$1 AND i.project_id::text=$2 AND c.created_at>=$3`, t, p.ID, since).Scan(&out.CSAT.Count, &out.CSAT.Average)
+ WHERE c.tenant_id=$1 AND i.project_id::text=$2 AND c.created_at>=$3 AND `+v.sees("i"), t, p.ID, since).Scan(&out.CSAT.Count, &out.CSAT.Average)
 	platform.JSON(w, 200, out)
 }

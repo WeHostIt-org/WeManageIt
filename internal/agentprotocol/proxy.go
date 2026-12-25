@@ -24,6 +24,28 @@ type ProxyLogRequest struct {
 	// MaxEvents caps the refused requests one answer carries; more are
 	// counted in Dropped.
 	MaxEvents int `json:"maxEvents,omitempty"`
+	// Hosts asks for page views of these domains and the names below them
+	// (Web Analytics) instead of counts: the answer has Pages, and neither
+	// Minutes, Top nor Events. Query names the query parameters that stay
+	// with a page's path; all others are left out on the server.
+	Hosts []string `json:"hosts,omitempty"`
+	Query []string `json:"query,omitempty"`
+}
+
+// MaxProxyPages is the most page views one answer carries.
+const MaxProxyPages = 10_000
+
+// ProxyPage is a page a visitor was served. Signal is set when the log
+// keeps the headers and the browser sent Do Not Track or Global Privacy
+// Control.
+type ProxyPage struct {
+	At        time.Time `json:"at"`
+	Client    string    `json:"client"`
+	Host      string    `json:"host"`
+	Path      string    `json:"path"`
+	Referrer  string    `json:"referrer,omitempty"`
+	UserAgent string    `json:"userAgent,omitempty"`
+	Signal    bool      `json:"signal,omitempty"`
 }
 
 // Proxy log states.
@@ -57,6 +79,9 @@ type ProxyLog struct {
 	Minutes  []ProxyMinute  `json:"minutes"`
 	Top      []ProxyTop     `json:"top"`
 	Events   []ProxyRequest `json:"events"`
+	// Pages answers a request that names Hosts; nil from an agent that
+	// predates it.
+	Pages []ProxyPage `json:"pages"`
 	// Lines is how many access log lines were read; Unparsed how many of
 	// them were not access log lines.
 	Lines    int `json:"lines"`

@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +235,74 @@ func TestThreatFeedsAndMatches(t *testing.T) {
 	m.DB.QueryRow(f.ctx, `SELECT count(*) FROM fw_threat_entries WHERE feed_id::text=$1`, mine.ID).Scan(&n)
 	if n != 0 {
 		t.Fatal("entries kept after removal")
+	}
+}
+
+// TestThreatFeedsDue picks enabled feeds whose interval has passed, longest
+// ago first, and syncs each once per interval, also when it fails.
+func TestThreatFeedsDue(t *testing.T) {
+	f := newFixture(t)
+	m := f.m
+	add := func(name string, enabled bool, minutes int, ago time.Duration) string {
+		t.Helper()
+		id := platform.ID()
+		var synced *time.Time
+		if ago > 0 {
+			at := m.now().Add(-ago)
+			synced = &at
+		}
+		if _, err := m.DB.Exec(f.ctx, `INSERT INTO fw_threat_feeds(id,kind,name,url,enabled,action,confidence,sync_minutes,expiry_hours,synced_at,created_at,updated_at)
+ VALUES($1,'url',$2,'https://lists.example.org/'||$2,$3,'alert',70,$4,24,$5,$6,$6)`, id, name, enabled, minutes, synced, m.now()); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	due := add("due", true, 60, 61*time.Minute)
+	never := add("never", true, 60, 0)
+	failing := add("failing", true, 60, 3*time.Hour)
+	add("fresh", true, 60, 59*time.Minute)
+	add("daily", true, 1440, 23*time.Hour) // each feed's own interval counts
+	add("off", false, 60, 48*time.Hour)
+	add("off-never", false, 60, 0)
+
+	ids, err := m.feedsDue(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{never, failing, due}) {
+		t.Fatalf("due %v, want never %s, failing %s, due %s", ids, never, failing, due)
+	}
+
+	asked := map[string]int{}
+	m.FeedFetch = func(_ context.Context, u string, _ http.Header) ([]byte, error) {
+		name := u[strings.LastIndex(u, "/")+1:]
+		asked[name]++
+		if name == "failing" {
+			return nil, errors.New("the feed answered HTTP 503")
+		}
+		return []byte("192.0.2.0/24\n"), nil
+	}
+	want := map[string]int{"due": 1, "never": 1, "failing": 1}
+	m.syncFeedsDue(f.ctx)
+	if !maps.Equal(asked, want) {
+		t.Fatalf("synced %v, want %v", asked, want)
+	}
+	// The next round, seconds later, asks nobody again.
+	f.advance(10 * time.Second)
+	m.syncFeedsDue(f.ctx)
+	if !maps.Equal(asked, want) {
+		t.Fatalf("synced again too early: %v", asked)
+	}
+	// After their interval they are due once more; the daily one still waits.
+	f.advance(55 * time.Minute)
+	m.syncFeedsDue(f.ctx)
+	if asked["fresh"] != 1 || asked["due"] != 1 || asked["daily"] != 0 {
+		t.Fatalf("fresh alone was due: %v", asked)
+	}
+	f.advance(10 * time.Minute)
+	m.syncFeedsDue(f.ctx)
+	if asked["due"] != 2 || asked["never"] != 2 || asked["failing"] != 2 || asked["fresh"] != 1 || asked["daily"] != 1 || asked["off"]+asked["off-never"] != 0 {
+		t.Fatalf("an hour later: %v", asked)
 	}
 }
 

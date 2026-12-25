@@ -10,6 +10,7 @@ import { Panel, Status } from "../../../components/workspace";
 import { HelpTip } from "../../../components/HelpTip";
 import { LiveForm, useLiveForm } from "./common";
 import { loadLiveSettings } from "../../dashboard/live";
+import { differs, SettingScope } from "../../../components/SettingsSection";
 
 export type LiveSettings = {
   defaultIntervalSeconds: number;
@@ -213,6 +214,11 @@ export function LiveSettingsForm<
             .catch((err) => setError(message(err)));
         }}
       >
+        <SettingScope
+          scope="instance"
+          changed={differs(v, init(live.base ?? settings))}
+        />
+
         <div className="ox-grid ox-fields">
           <Field
             helpDoc="observe"

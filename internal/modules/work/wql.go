@@ -162,12 +162,14 @@ type wqlNode struct {
 	values   []wqlValue
 	pos      int
 	fieldEnd int
+	quals    []wqlQual // what narrows WAS or CHANGED
 }
 
 type wqlValue struct {
 	text   string
 	quoted bool
 	fn     string // a function's name; text is its argument
+	more   string // a function's second argument
 	empty  bool
 	pos    int
 }
@@ -184,7 +186,7 @@ type WQLQuery struct {
 	clauses int
 }
 
-var keywords = []string{"AND", "OR", "NOT", "IN", "IS", "EMPTY", "NULL", "ORDER", "BY", "ASC", "DESC"}
+var keywords = []string{"AND", "OR", "NOT", "IN", "IS", "EMPTY", "NULL", "ORDER", "BY", "ASC", "DESC", "WAS", "CHANGED"}
 
 func isKw(t token, kw string) bool { return t.kind == tWord && strings.EqualFold(t.text, kw) }
 
@@ -345,6 +347,8 @@ func (p *parser) clause() (*wqlNode, error) {
 	case isKw(o, "NOT") && isKw(p.peek(), "IN"):
 		p.next()
 		n.cmp = "not in"
+	case isKw(o, "WAS"), isKw(o, "CHANGED"):
+		return n, p.past(n, o)
 	case isKw(o, "IS"):
 		n.cmp = "is"
 		if isKw(p.peek(), "NOT") {
@@ -357,30 +361,10 @@ func (p *parser) clause() (*wqlNode, error) {
 		}
 		return n, nil
 	default:
-		return nil, wqlErr(o.pos, "Expected an operator", "=", "!=", "~", "IN", "IS EMPTY")
+		return nil, wqlErr(o.pos, "Expected an operator", "=", "!=", "~", "IN", "IS EMPTY", "WAS", "CHANGED")
 	}
 	if n.cmp == "in" || n.cmp == "not in" {
-		if l := p.next(); l.kind != tLParen {
-			return nil, wqlErr(l.pos, "IN is followed by a list in brackets, such as (A, B)")
-		}
-		for {
-			v, err := p.value()
-			if err != nil {
-				return nil, err
-			}
-			n.values = append(n.values, v)
-			if len(n.values) > maxInList {
-				return nil, wqlErr(v.pos, fmt.Sprintf("A list has at most %d values", maxInList))
-			}
-			c := p.next()
-			if c.kind == tRParen {
-				break
-			}
-			if c.kind != tComma {
-				return nil, wqlErr(c.pos, "Separate values with commas and close the list with )")
-			}
-		}
-		return n, nil
+		return n, p.list(n)
 	}
 	v, err := p.value()
 	if err != nil {
@@ -412,6 +396,14 @@ func (p *parser) value() (wqlValue, error) {
 			if a := p.peek(); a.kind == tString || a.kind == tWord {
 				v.text = a.text
 				p.next()
+				if p.peek().kind == tComma {
+					p.next()
+					b := p.next()
+					if b.kind != tString && b.kind != tWord || name != "linkedissues" {
+						return wqlValue{}, wqlErr(b.pos, t.text+"() takes one argument")
+					}
+					v.more = b.text
+				}
 			}
 			if c := p.next(); c.kind != tRParen {
 				return wqlValue{}, wqlErr(c.pos, "Expected ) after the function's argument")
@@ -457,6 +449,8 @@ var wqlFields = map[string]wqlField{
 	"due":            {"date", "Due"},
 	"storyPoints":    {"number", "Story Points"},
 	"size":           {"enum", "Size"},
+	"flagged":        {"enum", "Flagged"},
+	"archived":       {"enum", "Archived"},
 }
 
 var fieldAliases = map[string]string{
@@ -465,9 +459,10 @@ var fieldAliases = map[string]string{
 	"watchers": "watcher", "assets": "asset",
 }
 
-var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "status", "summary", "assignee", "storyPoints", "rank"}
+var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "type", "status", "summary", "assignee", "reporter", "start", "storyPoints", "size", "rank"}
 
-var wqlFunctions = []string{"currentuser", "opensprints", "closedsprints", "now", "startofday", "startofweek", "startofmonth", "startofyear", "endofday", "endofweek", "endofmonth", "assetsof"}
+var wqlFunctions = []string{"currentuser", "opensprints", "closedsprints", "now", "startofday", "startofweek", "startofmonth", "startofyear", "endofday", "endofweek", "endofmonth", "assetsof",
+	"membersof", "futuresprints", "linkedissues", "watchedissues", "votedissues", "pendingapprovals", "myapprovals", "releasedversions", "unreleasedversions"}
 
 func canonicalField(s string) string {
 	if a, ok := fieldAliases[strings.ToLower(s)]; ok {
@@ -478,8 +473,10 @@ func canonicalField(s string) string {
 			return f
 		}
 	}
-	if strings.EqualFold(s, "rank") {
-		return "rank"
+	for _, f := range orderFields {
+		if strings.EqualFold(f, s) {
+			return f
+		}
 	}
 	return s
 }
@@ -550,6 +547,11 @@ type wqlScope struct {
 	projects []string
 	admin    []string
 	now      time.Time
+	// groups are the person's groups; all is an administrator.
+	groups []string
+	all    bool
+	// sees is the viewer's condition on security levels (Viewer.sees).
+	sees func(alias string) string
 	// assets resolves assetsOf(): asset IDs the caller may read.
 	assets func(ctx context.Context, q string) []string
 }
@@ -569,6 +571,7 @@ type compiler struct {
 	s          wqlScope
 	args       []any
 	fields     map[string]customField
+	choices    *Choices
 }
 
 type customField struct {
@@ -586,7 +589,11 @@ func (c *compiler) arg(v any) string {
 func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compiled, error) {
 	c := &compiler{ctx: ctx, m: m, s: s}
 	c.args = []any{s.tenant, s.projects}
-	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL"
+	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND " + s.sees("i")
+	// Archived issues match only a query that names archived.
+	if !q.where.names("archived") {
+		where += " AND i.archived_at IS NULL"
+	}
 	if q.where != nil {
 		cond, err := c.node(q.where)
 		if err != nil {
@@ -596,33 +603,18 @@ func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compi
 	}
 	var order []string
 	for _, o := range q.order {
-		dir := " ASC"
-		if o.desc {
-			dir = " DESC"
-		}
-		switch o.field {
-		case "priority":
-			order = append(order, "array_position(ARRAY['highest','high','medium','low','lowest'],i.priority)"+dir)
-		case "key":
-			order = append(order, "i.project_id"+dir, "i.number"+dir)
-		case "status":
-			order = append(order, "s.name"+dir)
-		case "assignee":
-			order = append(order, "i.assignee_name"+dir)
-		case "due":
-			order = append(order, "i.due_date"+dir+" NULLS LAST")
-		case "resolved":
-			order = append(order, "i.resolved_at"+dir+" NULLS LAST")
-		case "storyPoints":
-			order = append(order, "i.story_points"+dir+" NULLS LAST")
-		case "rank":
-			order = append(order, "i.rank COLLATE \"C\""+dir)
-		default:
-			order = append(order, "i."+map[string]string{"created": "created_at", "updated": "updated_at", "summary": "summary"}[o.field]+dir)
-		}
+		order = append(order, m.orderSQL(ctx, o.field, o.desc)...)
 	}
 	order = append(order, "i.updated_at DESC", "i.id")
 	return compiled{where: where, args: c.args, order: strings.Join(order, ",")}, nil
+}
+
+// names says whether a query has a clause on a field.
+func (n *wqlNode) names(field string) bool {
+	if n == nil {
+		return false
+	}
+	return (n.op == "clause" && !n.custom && n.field == field) || slices.ContainsFunc(n.kids, func(k *wqlNode) bool { return k.names(field) })
 }
 
 func (c *compiler) node(n *wqlNode) (string, error) {
@@ -646,6 +638,9 @@ func (c *compiler) node(n *wqlNode) (string, error) {
 	}
 	if n.custom {
 		return c.custom(n)
+	}
+	if n.cmp == "was" || n.cmp == "was not" || n.cmp == "changed" {
+		return c.past(n)
 	}
 	return c.clause(n)
 }
@@ -693,7 +688,7 @@ func (c *compiler) user(v wqlValue) (string, error) {
 		return c.arg(c.s.userID), nil
 	}
 	if v.fn != "" {
-		return "", wqlErr(v.pos, "People are named, or currentUser()")
+		return "", wqlErr(v.pos, "People are named, or currentUser() or membersOf()", "currentUser()", "membersOf()")
 	}
 	return "(SELECT u.id::text FROM users u WHERE lower(u.username)=lower(" + c.arg(v.text) + ") OR u.id::text=" + c.arg(v.text) + " LIMIT 1)", nil
 }
@@ -717,7 +712,24 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 	case "project":
 		return c.set(n, byName("", "i.project_id IN (SELECT p.id FROM work_projects p WHERE p.tenant_id=$1 AND (p.key=upper(%[1]s) OR lower(p.name)=lower(%[1]s)))"), "false")
 	case "key":
-		return c.set(n, byName("", "i.key=upper(%s)"), "false")
+		named := byName("", "(i.key=upper(%[1]s) OR i.id IN (SELECT k.issue_id FROM work_issue_keys k WHERE k.tenant_id=$1 AND k.old_key=upper(%[1]s)))")
+		return c.set(n, func(v wqlValue) (string, error) {
+			if v.fn != "" {
+				return c.issueSet(v)
+			}
+			return named(v)
+		}, "false")
+	case "flagged", "archived":
+		col := "i." + n.field + "_at"
+		return c.set(n, func(v wqlValue) (string, error) {
+			switch strings.ToLower(v.text) {
+			case "true", "yes":
+				return col + " IS NOT NULL", nil
+			case "false", "no":
+				return col + " IS NULL", nil
+			}
+			return "", wqlErr(v.pos, n.field+" is true or false", "true", "false")
+		}, col+" IS NULL")
 	case "type":
 		return c.set(n, byName("", "i.type_id IN (SELECT t.id FROM work_issue_types t WHERE t.tenant_id=$1 AND lower(t.name)=lower(%s))"), "false")
 	case "status":
@@ -735,34 +747,34 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 		}, "false")
 	case "priority", "resolution", "size":
 		col := map[string]string{"priority": "i.priority", "resolution": "i.resolution", "size": "i.size"}[n.field]
-		choices := map[string][]string{"priority": {"highest", "high", "medium", "low", "lowest"}, "resolution": {"done", "wont_do", "duplicate", "cannot_reproduce"}, "size": Sizes}[n.field]
 		return c.set(n, func(v wqlValue) (string, error) {
 			if err := plain(v); err != nil {
 				return "", err
 			}
-			val := strings.ToLower(strings.ReplaceAll(v.text, " ", "_"))
-			val = strings.ReplaceAll(val, "won't", "wont")
-			if !slices.Contains(choices, val) {
-				return "", wqlErr(v.pos, fmt.Sprintf("%s is one of %s", n.field, strings.Join(choices, ", ")), closest(val, choices)...)
+			val := strings.ToLower(v.text)
+			if n.field != "size" {
+				id, err := c.choice(n.field, v)
+				if err != nil {
+					return "", err
+				}
+				val = id
+			} else if !slices.Contains(Sizes, val) {
+				return "", wqlErr(v.pos, "size is one of "+strings.Join(Sizes, ", "), closest(val, Sizes)...)
 			}
 			return col + "=" + c.arg(val), nil
 		}, col+"=''")
 	case "assignee", "reporter":
 		col := "i." + n.field + "_id"
 		return c.set(n, func(v wqlValue) (string, error) {
-			u, err := c.user(v)
-			if err != nil {
-				return "", err
-			}
-			return col + "=" + u, nil
+			return c.people(col, v)
 		}, col+"=''")
 	case "watcher":
 		return c.set(n, func(v wqlValue) (string, error) {
-			u, err := c.user(v)
+			u, err := c.people("wt.user_id", v)
 			if err != nil {
 				return "", err
 			}
-			return "EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND wt.user_id=" + u + ")", nil
+			return "EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND " + u + ")", nil
 		}, "NOT EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id)")
 	case "labels":
 		if n.cmp == "~" {
@@ -772,23 +784,31 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 	case "component":
 		return c.set(n, byName("", "i.component_ids && ARRAY(SELECT x.id FROM work_components x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))"), "cardinality(i.component_ids)=0")
 	case "fixVersion":
-		return c.set(n, byName("", "i.fix_version_ids && ARRAY(SELECT x.id FROM work_versions x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))"), "cardinality(i.fix_version_ids)=0")
+		named := byName("", "i.fix_version_ids && ARRAY(SELECT x.id FROM work_versions x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))")
+		return c.set(n, func(v wqlValue) (string, error) {
+			if v.fn != "" {
+				return c.versionSet("i.fix_version_ids", v)
+			}
+			return named(v)
+		}, "cardinality(i.fix_version_ids)=0")
 	case "sprint":
 		return c.set(n, func(v wqlValue) (string, error) {
 			switch v.fn {
 			case "opensprints":
 				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.state IN ('active','future'))", nil
+			case "futuresprints":
+				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.state='future')", nil
 			case "closedsprints":
 				return "EXISTS(SELECT 1 FROM work_sprint_events e JOIN work_sprints x ON x.id=e.sprint_id AND x.tenant_id=e.tenant_id WHERE e.tenant_id=$1 AND e.issue_id=i.id AND x.state='closed')", nil
 			case "":
 				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND (lower(x.name)=lower(" + c.arg(v.text) + ") OR x.id::text=" + c.arg(v.text) + "))", nil
 			}
-			return "", wqlErr(v.pos, "A sprint is named, or openSprints() or closedSprints()", "openSprints()", "closedSprints()")
+			return "", wqlErr(v.pos, "A sprint is named, or openSprints(), futureSprints() or closedSprints()", "openSprints()", "futureSprints()", "closedSprints()")
 		}, "i.sprint_id IS NULL")
 	case "parent":
-		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s))"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s) AND "+c.s.sees("x")+")"), "i.parent_id IS NULL")
 	case "epic":
-		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s)) OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s))))"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+") OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+")))"), "i.parent_id IS NULL")
 	case "asset":
 		return c.set(n, func(v wqlValue) (string, error) {
 			ids := []string{v.text}
@@ -1120,8 +1140,16 @@ func suggestAt(q string, pos int) (kind, field, prefix string, from int) {
 		return "value", clauseField(toks[:len(toks)-1]), prefix, from
 	case prev.kind == tComma:
 		return "value", clauseField(toks), prefix, from
-	case prev.kind == tLParen || upper == "AND" || upper == "OR" || upper == "NOT" && !(len(toks) >= 2 && isKw(toks[len(toks)-2], "IS")):
+	case prev.kind == tLParen || upper == "AND" || upper == "OR" || upper == "NOT" && !(len(toks) >= 2 && (isKw(toks[len(toks)-2], "IS") || isKw(toks[len(toks)-2], "WAS"))):
 		return "field", "", prefix, from
+	case upper == "BY" && !(len(toks) >= 2 && isKw(toks[len(toks)-2], "ORDER")):
+		return "value", "assignee", prefix, from
+	case upper == "AFTER" || upper == "BEFORE":
+		return "value", "created", prefix, from
+	case upper == "WAS" || upper == "FROM" || upper == "TO" || upper == "NOT" && len(toks) >= 2 && isKw(toks[len(toks)-2], "WAS"):
+		return "value", clauseField(toks), prefix, from
+	case upper == "CHANGED":
+		return "past", "", prefix, from
 	case upper == "BY" || (prev.kind == tComma && orderContext(toks)):
 		return "order", "", prefix, from
 	case prev.kind == tOp:
@@ -1150,10 +1178,10 @@ func orderContext(toks []token) bool {
 // clauseField is the field of the clause the tokens end inside.
 func clauseField(toks []token) string {
 	for i := len(toks) - 1; i >= 0; i-- {
-		if toks[i].kind == tOp || isKw(toks[i], "IN") {
+		if toks[i].kind == tOp || isKw(toks[i], "IN") || isKw(toks[i], "WAS") || isKw(toks[i], "CHANGED") {
 			if i >= 1 {
 				j := i - 1
-				if isKw(toks[j], "NOT") && j >= 1 {
+				for j >= 1 && (isKw(toks[j], "NOT") || isKw(toks[j], "WAS")) {
 					j--
 				}
 				if toks[j].kind == tField || toks[j].kind == tString {

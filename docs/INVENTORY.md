@@ -46,7 +46,7 @@ Agents report their machine identity while **host management** is on for the ser
 
 ## Hardware
 
-**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty and end of life: the model with its manufacturer under it, the serial with its asset tag, and the lifecycle with its warranty and end-of-life dates. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
+**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty, end of life and cost centre: the model with its manufacturer under it, the serial with its asset tag, and the lifecycle with its warranty and end-of-life dates. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
 
 ## Service map
 
@@ -56,7 +56,7 @@ An asset's page also shows [What Changed](CHANGE-TIMELINE.md#what-changed): the 
 
 ## Impact before disruptive actions
 
-Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
+Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Each running thing is listed and counted once: a Stack's service, or a database found in a container, stands behind its container. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
 
 ## Backstage import
 

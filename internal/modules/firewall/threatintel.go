@@ -24,6 +24,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/live"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -350,7 +351,7 @@ func parseFeed(body []byte, limit int) (entries []netip.Prefix, skipped int, tru
 // feedFetch downloads a feed. With a header (a token), redirects are
 // refused, so the token reaches only the address given.
 func feedFetch(ctx context.Context, u string, header http.Header) ([]byte, error) {
-	dialer := &net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
+	dialer := netguard.Guard(&net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
 		h, _, err := net.SplitHostPort(addr)
 		if err != nil {
 			return err
@@ -360,7 +361,7 @@ func feedFetch(ctx context.Context, u string, header http.Header) ([]byte, error
 			return errors.New("refusing a private address")
 		}
 		return nil
-	}}
+	}})
 	client := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: dialer.DialContext, TLSHandshakeTimeout: 15 * time.Second},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(header) > 0 || req.URL.Scheme != "https" || len(via) > 3 {
@@ -1037,22 +1038,28 @@ func (m *Module) syncFeed(ctx context.Context, id string) error {
 	return tx.Commit(ctx)
 }
 
-// syncFeedsDue syncs enabled feeds not synced for their interval, one at a
-// time.
-func (m *Module) syncFeedsDue(ctx context.Context) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text FROM fw_threat_feeds WHERE enabled AND (synced_at IS NULL OR synced_at < $1 - make_interval(mins => sync_minutes))
+// feedsDue lists enabled feeds never synced or not synced for their
+// interval, longest ago first. A failed sync counts as one, so a feed that
+// cannot be downloaded waits for its interval too. The cast matters: without
+// it PostgreSQL takes $1 for an interval and refuses the query.
+func (m *Module) feedsDue(ctx context.Context) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM fw_threat_feeds WHERE enabled AND (synced_at IS NULL OR synced_at < $1::timestamptz - make_interval(mins => sync_minutes))
  ORDER BY synced_at NULLS FIRST LIMIT 5`, m.now())
 	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// syncFeedsDue syncs the feeds that are due, one at a time.
+func (m *Module) syncFeedsDue(ctx context.Context) {
+	ids, err := m.feedsDue(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.ErrorContext(ctx, "Firewall: reading the threat feeds due for a sync failed", "error", err)
+		}
 		return
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
-		}
-	}
-	rows.Close()
 	for _, id := range ids {
 		if err := m.syncFeed(ctx, id); err != nil && !errors.Is(err, errFeedFailed) && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Firewall: syncing a threat feed failed", "feed", id, "error", err)

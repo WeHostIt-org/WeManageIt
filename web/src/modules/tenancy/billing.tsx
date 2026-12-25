@@ -28,6 +28,7 @@ import {
   type OwnBilling,
   type TenantBilling,
 } from "./types";
+import { SettingScope } from "../../components/SettingsSection";
 
 const when = (at?: string) => (at ? formatDateTime(at) : undefined);
 
@@ -482,6 +483,10 @@ function SettingsDialog({
     <Modal title="Billing Settings" onClose={onClose}>
       <form onSubmit={submit} ref={errs.formRef}>
         <ErrorBox error={errs.error} stay />
+        <SettingScope
+          scope="instance"
+          value={[signals, auto, grace, brake, sources]}
+        />
         <label className="check">
           <input
             type="checkbox"

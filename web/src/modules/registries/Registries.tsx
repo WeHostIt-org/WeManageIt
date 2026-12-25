@@ -14,6 +14,7 @@ import {
 import { JobDialog } from "../jobs/Executions";
 import { serves, useEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
+import SignInHosts from "./SignInHosts";
 
 type Provider =
   | "dockerhub"
@@ -760,6 +761,7 @@ function Browser({
         />
       )}
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      <SignInHosts />
     </section>
   );
 }

@@ -30,6 +30,7 @@ import {
   docsSlug,
   handleLabel,
   shownParams as paramsShown,
+  toggleOption,
   withTestMode,
   ports,
   renameProblem,
@@ -41,6 +42,7 @@ import {
   type NodeSpec,
   type ParamSpec,
 } from "./graph";
+import { NeverBanNotice } from "./NeverBanNotice";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
 import { ScheduleSettings } from "./ScheduleSettings";
@@ -1460,6 +1462,9 @@ function SettingsPane({
             param(p, i)
           ),
         )}
+      {node.type === "wmi.crowdsec.ban" && params.unattended === true && (
+        <NeverBanNotice />
+      )}
       {shownParams.some((p) => p.advanced) && (
         <>
           <button
@@ -1825,6 +1830,37 @@ function Param({
           ))}
         </select>,
       );
+    case "multiOptions": {
+      const choices: Choice[] =
+        spec.choices ??
+        (spec.options ?? []).map((o) => ({ value: o, label: o }));
+      const chosen = value ?? spec.default;
+      const on = Array.isArray(chosen) ? chosen.map(String) : [];
+      return (
+        <div className="field nd-param">
+          <span className="nd-label" id={id}>
+            {label}
+          </span>
+          <div role="group" aria-labelledby={id}>
+            {choices.map((o) => (
+              <label className="bn-check" key={o.value}>
+                <input
+                  type="checkbox"
+                  checked={on.includes(o.value)}
+                  onChange={() => onChange(toggleOption(choices, on, o.value))}
+                />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          {spec.description && (
+            <HelpTip as="small" doc="flows.builder" keep>
+              {spec.description}
+            </HelpTip>
+          )}
+        </div>
+      );
+    }
     case "action":
     case "flow": {
       const list = spec.type === "action" ? actions : flows;

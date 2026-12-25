@@ -407,7 +407,7 @@ func (m *Module) workloadObject(w http.ResponseWriter, r *http.Request, override
 
 // putWorkload checks and stores a changed workload.
 func (m *Module) putWorkload(w http.ResponseWriter, r *http.Request, e environments.Environment, c *environments.TLSCredentials, a Access, o map[string]any, path, action string, details any) {
-	if err := m.checkObjects(r.Context(), e.ID, a, []map[string]any{clean(o)}); err != nil {
+	if err := m.checkWrite(r.Context(), e.ID, a, []map[string]any{clean(o)}); err != nil {
 		platform.Error(w, 409, err.Error())
 		return
 	}

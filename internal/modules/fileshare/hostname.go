@@ -22,6 +22,7 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -231,7 +232,7 @@ var HostResolver interface {
 } = net.DefaultResolver
 
 // HostProofDial dials for the routing proof; tests replace it.
-var HostProofDial = (&net.Dialer{Timeout: 5 * time.Second}).DialContext
+var HostProofDial = netguard.Guard(&net.Dialer{Timeout: 5 * time.Second}).DialContext
 
 // checkHostname checks the TXT record and that the name reaches this Core.
 func (m *Module) checkHostname(ctx context.Context, host, token string) HostCheck {

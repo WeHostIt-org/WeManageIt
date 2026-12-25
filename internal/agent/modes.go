@@ -50,7 +50,7 @@ func (c *Client) runAsync(ctx context.Context) error {
 		if telemetry != nil {
 			snapshot[agentprotocol.TelemetrySnapshot] = telemetry
 		}
-		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: snapshot, Observe: c.observeDigest()}, &reply, true)
+		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: snapshot, Observe: c.observeDigest(), SecretFiles: c.config.SecretFiles}, &reply, true)
 		if err != nil {
 			restore()
 			if ctx.Err() == nil {
@@ -102,8 +102,10 @@ func (c *Client) snapshot(ctx context.Context) map[string]json.RawMessage {
 		}
 		return out
 	}
-	for _, p := range agentprotocol.DockerSnapshot {
-		get(c.docker, "http://docker", p, "")
+	if c.shares(agentprotocol.ShareContainers) && !c.personal.Load() {
+		for _, p := range agentprotocol.DockerSnapshot {
+			get(c.docker, "http://docker", p, "")
+		}
 	}
 	if sample, err := hoststats.Collect(ctx, c.procRoot, 500*time.Millisecond); err == nil {
 		if b, err := json.Marshal(sample); err == nil {

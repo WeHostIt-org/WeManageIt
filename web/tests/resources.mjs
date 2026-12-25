@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS. Optional executable mode starts the server.
@@ -112,7 +112,7 @@ const navigation = (p = page) =>
   p.getByRole("navigation", { name: "Main navigation", exact: true });
 // The header box opens the command palette, whose combobox searches.
 const searchTrigger = (p = page) =>
-  p.locator(".topbar").getByRole("button", { name: "Search…" });
+  p.getByRole("banner").getByRole("button", { name: /^Search( Or Jump To|…)/ });
 const searchBox = (p = page) =>
   p.getByRole("combobox", { name: "Search the workspace" });
 async function search(text, p = page) {
@@ -132,8 +132,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   const env = JSON.parse(
     (
       await request("/environments", "POST", {

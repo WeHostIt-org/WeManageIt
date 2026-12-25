@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 const base = process.env.WMI_BASE_URL;
 const out = process.env.GRAPHITE_OUT;
@@ -667,7 +667,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("graphite-evidence-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  await createWorkspace(page);
   // Signed in once the overview shows; network idle can come before that.
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })

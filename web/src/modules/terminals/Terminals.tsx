@@ -46,6 +46,7 @@ import {
 } from "../teleport/types";
 import { poll } from "../../lib/poll";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const TerminalView = lazy(() => import("./TerminalView"));
 
@@ -732,6 +733,7 @@ function SettingsDialog({
     <Modal title="Terminal Settings" onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
+        <SettingScope scope="instance" value={draft} saved={settings} />
         <label className="check">
           <input
             type="checkbox"

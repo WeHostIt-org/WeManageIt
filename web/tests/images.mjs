@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server itself. WMI_FIXTURE_CERT/KEY serve both fixtures over HTTPS.
@@ -239,8 +239,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-images-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   for (const [path, body] of [
     [
       "/environments",

@@ -25,6 +25,8 @@ type Component struct {
 
 // Parsed is what an SBOM lists: its packages and operating system.
 type Parsed struct {
+	// Format is cyclonedx or spdx.
+	Format     string
 	OS         string
 	Components []Component
 }
@@ -46,8 +48,10 @@ func Parse(b []byte) (Parsed, error) {
 	switch {
 	case head.BOMFormat == "CycloneDX":
 		p, err = parseCycloneDX(b)
+		p.Format = "cyclonedx"
 	case head.SPDXVersion != "":
 		p, err = parseSPDX(b)
+		p.Format = "spdx"
 	default:
 		return Parsed{}, errors.New("Use a CycloneDX or SPDX JSON SBOM")
 	}

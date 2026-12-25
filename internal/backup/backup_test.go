@@ -187,6 +187,56 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+// TestRestoreGivesWayToADeadlock: a transaction that holds one table and
+// then asks for one the restore already holds is let through, and the restore
+// succeeds after it.
+func TestRestoreGivesWayToADeadlock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	source, target := connect(t, ctx), connect(t, ctx)
+	if _, err := source.Exec(ctx, fixture); err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	if _, err := WriteGzip(ctx, source, &file, "1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+	// The restore notices the deadlock, long before the other side would.
+	if _, err := target.Exec(ctx, `CREATE TABLE a(id serial PRIMARY KEY); CREATE TABLE b(id int); CREATE SEQUENCE loose; SET deadlock_timeout='5s'`); err != nil {
+		t.Fatal(err)
+	}
+	other, err := pgx.ConnectConfig(ctx, target.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close(context.Background())
+	watch, err := pgx.ConnectConfig(ctx, target.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Close(context.Background())
+	if _, err = other.Exec(ctx, `SET deadlock_timeout='2min'; BEGIN; LOCK TABLE b IN ACCESS SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	restored := make(chan error, 1)
+	pid := target.PgConn().PID()
+	go func() { _, err := Restore(ctx, target, &file); restored <- err }()
+	for waiting := false; !waiting; time.Sleep(20 * time.Millisecond) {
+		if err = watch.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_locks WHERE pid=$1 AND NOT granted)`, pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = other.Exec(ctx, `SELECT count(*) FROM a; COMMIT`); err != nil {
+		t.Fatalf("the other transaction lost: %v", err)
+	}
+	if err = <-restored; err != nil {
+		t.Fatal(err)
+	}
+	if got, want := describe(t, ctx, target), describe(t, ctx, source); got != want {
+		t.Fatalf("restored schema differs\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}
+
 func TestRefusesUncoveredObjects(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

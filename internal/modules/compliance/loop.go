@@ -70,8 +70,8 @@ func (m *Module) JobFinished(kind, resource, state string) {
 // StackJobEnded follows a Stack's Compose execution (the jobs queue names
 // it by its compose: resource, which the caller resolves to the Stack). A
 // successful deploy checks the Stack for drift at once, so Deploy From Git
-// clears what it fixed without waiting for the drift interval; start, stop
-// and down mark it due as other changes do.
+// clears what it fixed without waiting for the drift interval; start, stop,
+// restart and down mark it due as other changes do.
 func (m *Module) StackJobEnded(ctx context.Context, stackID, kind, state string) {
 	if state != "succeeded" || stackID == "" {
 		return
@@ -92,7 +92,7 @@ func (m *Module) StackJobEnded(ctx context.Context, stackID, kind, state string)
 		if m.DB.QueryRow(ctx, `SELECT environment_id::text FROM stacks WHERE id::text=$1`, stackID).Scan(&env) == nil {
 			_ = m.queueDeploy(ctx, u, env)
 		}
-	case "compose.start", "compose.stop", "compose.down":
+	case "compose.start", "compose.stop", "compose.restart", "compose.down":
 		m.MarkDue(asset)
 	}
 }

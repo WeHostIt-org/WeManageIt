@@ -313,6 +313,7 @@ func (m *Module) RunNode(ctx context.Context, a NodeAccess, handler string, inpu
 		inv.Mode = "write"
 	}
 	inv.Environments = m.environments(ctx, p, inv.Connection, values, inv, input)
+	inv.Binds = chosenBinds(&p.Manifest, values)
 	ctx = withInvocation(ctx, inv)
 	b, err := pluginkit.Read(packed)
 	if err != nil {

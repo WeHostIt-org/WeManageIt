@@ -96,12 +96,17 @@ func (m *Module) saveArtifact(ctx context.Context, kind, identity, platformName,
 	if err != nil {
 		return "", err
 	}
+	return m.storeArtifact(ctx, kind, identity, platformName, name, digests, sbom, generator, format, components)
+}
+
+// storeArtifact is saveArtifact for an SBOM that was read already.
+func (m *Module) storeArtifact(ctx context.Context, kind, identity, platformName, name string, digests []string, sbom []byte, generator, format string, components int) (string, error) {
 	if digests == nil {
 		digests = []string{}
 	}
 	raw, _ := json.Marshal(digests)
 	var id string
-	err = m.DB.QueryRow(ctx, `INSERT INTO vuln_artifacts(id,kind,identity,platform,name,digests,sbom,format,generator,components) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	err := m.DB.QueryRow(ctx, `INSERT INTO vuln_artifacts(id,kind,identity,platform,name,digests,sbom,format,generator,components) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
  ON CONFLICT(kind,identity,platform) DO UPDATE SET name=EXCLUDED.name,digests=EXCLUDED.digests,sbom=EXCLUDED.sbom,format=EXCLUDED.format,generator=EXCLUDED.generator,components=EXCLUDED.components
  RETURNING id`, platform.ID(), kind, identity, platformName, name, raw, compress(sbom), format, generator, components).Scan(&id)
 	if err == nil && m.ArtifactSaved != nil {

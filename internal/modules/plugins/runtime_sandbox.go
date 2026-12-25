@@ -1,16 +1,12 @@
 package plugins
 
 import (
-	"context"
 	"fmt"
 	"net"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"wemanageit/internal/sandbox"
 )
@@ -96,40 +92,6 @@ func hostPort(host string, http bool) string {
 		port = "80"
 	}
 	return net.JoinHostPort(strings.Trim(host, "[]"), port)
-}
-
-// denoProbe remembers, per Deno binary, whether it takes address ranges
-// in --deny-net, and whether bubblewrap can run it as nobody.
-var denoProbe sync.Map
-
-type denoAbilities struct {
-	denyRanges, bwrap bool
-}
-
-func probeDeno(deno string) denoAbilities {
-	if v, ok := denoProbe.Load(deno); ok {
-		return v.(denoAbilities)
-	}
-	var a denoAbilities
-	if dir, err := os.MkdirTemp("", "wmi-deno-probe-*"); err == nil {
-		file := filepath.Join(dir, "probe.js")
-		if os.WriteFile(file, []byte("0;\n"), 0o600) == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			cmd := exec.CommandContext(ctx, deno, "run", "--quiet", "--no-prompt", "--no-config", "--deny-net="+strings.Join(denyNet(nil, false), ","), file)
-			cmd.Env = []string{"NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1", "DENO_DIR=" + filepath.Join(dir, "cache"), "HOME=" + dir}
-			a.denyRanges = cmd.Run() == nil
-			cancel()
-		}
-		os.RemoveAll(dir)
-	}
-	if sandbox.Available() == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		args := bwrapArgs(sandbox.Wrap(sandbox.Profile{Mode: "process", Network: "none"}, os.TempDir(), map[string]bool{filepath.Dir(deno): false}, []string{deno, "--version"}, false))
-		a.bwrap = exec.CommandContext(ctx, args[0], args[1:]...).Run() == nil
-		cancel()
-	}
-	denoProbe.Store(deno, a)
-	return a
 }
 
 // bwrapArgs runs a sandbox.Wrap command line as nobody inside its user

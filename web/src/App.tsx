@@ -36,6 +36,7 @@ import {
   ScanSearch,
   Crosshair,
   KeyRound,
+  KeySquare,
   LockKeyhole,
   Globe,
   FileText,
@@ -43,6 +44,7 @@ import {
   FileCode2,
   ClipboardCheck,
   GitPullRequest,
+  GitPullRequestArrow,
   Rocket,
   MonitorPlay,
   LayoutDashboard,
@@ -54,6 +56,8 @@ import {
   Trash2,
   SlidersHorizontal,
   Cable,
+  Bug,
+  ChartNoAxesCombined,
   RadioTower,
   Server,
   Box,
@@ -64,6 +68,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   PackageSearch,
+  Signature,
   ShieldBan,
   BrickWall,
   Radar,
@@ -78,6 +83,7 @@ import {
   Scaling,
   Zap,
   PackageOpen,
+  Laptop,
   Waypoints,
   BookMarked,
   Flame,
@@ -89,6 +95,7 @@ import {
   Store,
   Puzzle,
   UserCog,
+  Users,
   SquareTerminal,
   Package,
   Disc3,
@@ -153,10 +160,17 @@ import {
   type Maintenance,
 } from "./components/DatabaseMaintenance";
 import WorkspaceSwitcher, { areaIcons } from "./components/WorkspaceSwitcher";
+import NavMap, { type NavMapGroup } from "./components/NavMap";
+import AppHeader, {
+  type Crumb as HeaderCrumb,
+} from "./components/header/AppHeader";
+import { switcherOf } from "./components/switcher/areas";
 import {
+  areaIds,
   areaTitle,
   pageAreas,
   pageHash,
+  pageKeywords,
   pageTitle,
   navTitle,
   pageFromLocation,
@@ -185,6 +199,7 @@ import {
 import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import { ExecutionWatch } from "./modules/jobs/RunningExecutions";
 import { useHeaderFit } from "./components/headerFit";
 import QuickAccessMenu from "./components/QuickAccessMenu";
 import HelpMenu from "./modules/onboarding/HelpMenu";
@@ -196,7 +211,12 @@ import {
   startTour,
   useOnboarding,
 } from "./modules/onboarding/model";
-import { pageTours, pluginTour } from "./modules/onboarding/tours";
+import {
+  pagesTour,
+  pageTours,
+  pluginTour,
+  stepsFor,
+} from "./modules/onboarding/tours";
 import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
   loadQuickAccess,
@@ -218,6 +238,7 @@ import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { hostConnection } from "./lib/connection";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { DemoBanner, type DemoStatus } from "./modules/demo/DemoBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
@@ -254,6 +275,7 @@ import {
 } from "./modules/notify/Notifications";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 import { setHelpPage } from "./lib/help-docs";
+import { setViewer } from "./lib/viewChoices";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { keepTabWithin } from "./components/ConfirmDialog";
 import {
@@ -295,6 +317,9 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
+import { isProjectPage, routeEvent } from "./lib/workroute";
+import { WorkNav } from "./modules/work/WorkNav";
+import { withChoices } from "./modules/work/choices";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -375,10 +400,14 @@ const NotifyAddOns = named(() => import("./modules/notify/AddOns"), "AddOns");
 const Inventory = lazy(() => import("./modules/inventory/Inventory"));
 const ServiceMap = lazy(() => import("./modules/inventory/ServiceMap"));
 const Hardware = lazy(() => import("./modules/inventory/Hardware"));
+const NetworkInventory = lazy(
+  () => import("./modules/network/NetworkInventory"),
+);
+const Devices = lazy(() => import("./modules/devices/Devices"));
 const Readiness = lazy(() => import("./modules/readiness/Readiness"));
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
-const Security = lazy(() => import("./modules/auth/Security"));
+const SecurityOverview = lazy(() => import("./modules/auth/SecurityOverview"));
 const Environments = lazy(() => import("./modules/environments/Environments"));
 const EnvironmentForm = named(
   () => import("./modules/environments/Environments"),
@@ -405,6 +434,9 @@ const Builds = lazy(() => import("./modules/builds/Builds"));
 const Builders = lazy(() => import("./modules/builders/Builders"));
 const AzureContainers = lazy(() => import("./modules/aci/AzureContainers"));
 const ImageUpdates = lazy(() => import("./modules/updates/ImageUpdates"));
+const UpdateProposals = lazy(
+  () => import("./modules/updatebot/UpdateProposals"),
+);
 const Servers = lazy(() => import("./modules/agents/Servers"));
 const Hosts = lazy(() => import("./modules/hosts/Hosts"));
 const SSHServerWorkspace = lazy(
@@ -436,21 +468,22 @@ const TenantSwitcher = lazy(() =>
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 // Work workspace (docs/WORK.md).
-const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
-const WorkProjects = lazy(() => import("./modules/work/Projects"));
-const WorkIssues = lazy(() => import("./modules/work/Issues"));
-const WorkBoards = lazy(() => import("./modules/work/Boards"));
-const WorkBacklog = lazy(() => import("./modules/work/Backlog"));
-const WorkReports = lazy(() => import("./modules/work/Reports"));
-const WorkFilters = lazy(() => import("./modules/work/Filters"));
-const WorkAutomation = lazy(() => import("./modules/work/Automation"));
-const WorkDashboards = lazy(() => import("./modules/work/Dashboards"));
-const WorkQueues = lazy(() => import("./modules/work/ServiceDesk"));
-const WorkTimeline = lazy(() => import("./modules/work/Timeline"));
-const WorkPlans = lazy(() => import("./modules/work/Plans"));
-const WorkCalendar = lazy(() => import("./modules/work/WorkCalendar"));
-const WorkGoals = lazy(() => import("./modules/work/Goals"));
-const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
+const WorkYourWork = lazy(() => withChoices(import("./modules/work/YourWork")));
+const WorkProjects = lazy(() => withChoices(import("./modules/work/Projects")));
+const WorkFilters = lazy(() => withChoices(import("./modules/work/Filters")));
+const WorkDashboards = lazy(() =>
+  withChoices(import("./modules/work/Dashboards")),
+);
+const WorkPlans = lazy(() => withChoices(import("./modules/work/Plans")));
+const WorkProject = lazy(() =>
+  withChoices(import("./modules/work/ProjectShell")),
+);
+const WorkTeams = lazy(() => withChoices(import("./modules/work/TeamsPage")));
+const WorkCreate = lazy(() => withChoices(import("./modules/work/Create")));
+const WorkGoals = lazy(() => withChoices(import("./modules/work/Goals")));
+const WorkSettingsPage = lazy(() =>
+  withChoices(import("./modules/work/WorkSettings")),
+);
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
 const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
@@ -575,6 +608,7 @@ const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
 const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
+const AppCatalog = lazy(() => import("./modules/appcatalog/AppCatalog"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
 const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
@@ -593,6 +627,7 @@ const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
 );
 const Software = lazy(() => import("./modules/software/Software"));
+const SupplyChain = lazy(() => import("./modules/supplychain/SupplyChain"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const DeployPolicies = lazy(
   () => import("./modules/deploypolicies/DeployPolicies"),
@@ -607,6 +642,7 @@ const HuntPage = lazy(() => import("./modules/hunt/Hunt"));
 const SecretScanningPage = lazy(
   () => import("./modules/secretscan/SecretScanning"),
 );
+const SecretsPage = lazy(() => import("./modules/secrets/Secrets"));
 const SecurityReportsPage = lazy(
   () => import("./modules/secreports/SecurityReports"),
 );
@@ -652,6 +688,8 @@ const DeliverySettings = lazy(
 );
 // Runs shared by public link open without the workspace.
 const SharedRun = lazy(() => import("./modules/delivery/SharedRun"));
+const StartPage = lazy(() => import("./modules/start/StartPage"));
+const StartWall = lazy(() => import("./modules/start/Wall"));
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 // Runbooks read step text with the Wiki's Markdown reader, so they load
@@ -675,6 +713,14 @@ const ObserveMigration = lazy(
 );
 const ObservePolicies = lazy(
   () => import("./modules/observe/pages/NotificationPolicies"),
+);
+const DeliveryMetrics = lazy(
+  () => import("./modules/deliverymetrics/DeliveryMetrics"),
+);
+const Errors = lazy(() => import("./modules/errors/Errors"));
+const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
+const NetworkQuality = lazy(
+  () => import("./modules/netquality/NetworkQuality"),
 );
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
@@ -724,12 +770,20 @@ const bootReason = (e: unknown) =>
       ? "it cannot be reached"
       : message(e);
 
+// landingPages are what the start page preference opens.
+const landingPages = {
+  overview: "Overview",
+  dashboard: "Dashboard",
+  start: "Start",
+} as const;
 export default function App() {
   const [account, setUser] = useState<User | null>(null),
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
     [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
     [setup, setSetup] = useState(false),
+    // Set only by a read-only demo or the sample data view (docs/DEMO.md).
+    [demo, setDemo] = useState<DemoStatus | null>(null),
     [ready, setReady] = useState(false),
     // maintenance is set while Core updates its database before starting.
     [maintenance, setMaintenance] = useState<Maintenance | null>(null),
@@ -919,7 +973,10 @@ export default function App() {
   });
   // The open page's title gets the Quick Access star; a resource page, the
   // Wiki and Page Not Found have none.
-  useStarPage(user && !detail && !wiki && !missing ? page : null);
+  // A Work project has its own star.
+  useStarPage(
+    user && !detail && !wiki && !missing && !isProjectPage(page) ? page : null,
+  );
   // How long each page takes to show its data, kept in this browser
   // (lib/pagetiming.ts; Settings, Performance).
   usePageTiming(
@@ -1103,16 +1160,14 @@ export default function App() {
   );
   // Page Not Found offers the person's start page: Overview, or their
   // dashboard when they chose it (Dashboard preferences).
-  const [startPage, setStartPage] = useState<"Overview" | "Dashboard">(
-    "Overview",
-  );
+  const [startPage, setStartPage] = useState<
+    "Overview" | "Dashboard" | "Start"
+  >("Overview");
   useEffect(() => {
     // Without dashboards (a standalone app) the start page is the app's own.
     if (!user || !missing || !serves(currentEdition(), "dashboards")) return;
     loadDashboardPreferences()
-      .then((p) =>
-        setStartPage(p.startPage === "dashboard" ? "Dashboard" : "Overview"),
-      )
+      .then((p) => setStartPage(landingPages[p.startPage] ?? "Overview"))
       .catch(() => undefined);
   }, [user?.id, missing]);
   // Every other move (a link in the app, the sidebar, a detail) writes the
@@ -1188,7 +1243,10 @@ export default function App() {
     for (let attempt = 1; ; attempt++) {
       try {
         const status = await bootRead<
-          { setupRequired: boolean } & EditionStatus
+          {
+            setupRequired: boolean;
+            demo?: DemoStatus;
+          } & EditionStatus
         >("/auth/status");
         if (!status.ok && status.maintenance) {
           setMaintenance((await readMaintenance()) ?? { active: true });
@@ -1200,6 +1258,7 @@ export default function App() {
           );
         // Before anyone signs in, Core names its edition (docs/EDITIONS.md).
         setEdition(editionFromStatus(status.data));
+        setDemo(status.data.demo ?? null);
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
@@ -1480,12 +1539,15 @@ export default function App() {
   }, [user?.id, page, detail]);
   // A help text with no topic of its own links to the open page's guide.
   useEffect(() => setHelpPage(page), [page]);
+  // Compact tables and other view choices are the signed-in person's.
+  useEffect(() => setViewer(user?.id ?? ""), [user?.id]);
   // People who chose it start on their dashboard after signing in.
   useEffect(() => {
     if (!user || location.hash || !pageServed(edition, "Dashboard")) return;
     loadDashboardPreferences()
       .then((p) => {
-        if (p.startPage === "dashboard" && !location.hash) go("Dashboard");
+        const first = landingPages[p.startPage];
+        if (first && first !== "Overview" && !location.hash) go(first);
       })
       .catch(() => undefined);
   }, [user?.id]);
@@ -1612,6 +1674,8 @@ export default function App() {
     if (to === "Settings") return openSettings();
     guarded(() => goNow(to));
   }
+  // Create Issue in Work's sidebar: the project it starts in, or closed.
+  const [workCreate, setWorkCreate] = useState<string | null>(null);
   function goNow(p: Exclude<Page, "Settings">) {
     setWiki(null);
     setDetail(null);
@@ -1624,6 +1688,7 @@ export default function App() {
     const hash = pageHash(p);
     if (location.hash.split("?")[0] !== hash) history.pushState(null, "", hash);
     shownHash.current = location.hash;
+    window.dispatchEvent(new Event(routeEvent));
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -1763,7 +1828,9 @@ export default function App() {
         return openLink("#page/" + encodeURIComponent(h.id));
       case "user":
       case "group":
-        return go(user?.role === "admin" ? "Identity & access" : "Security");
+        return user?.role === "admin"
+          ? go("Identity & access")
+          : openSettings("account", "sign-in");
       case "plugin":
         return openPlugin(nav.plugin || h.id, nav.tab ?? "");
       case "plugin-page": {
@@ -2076,6 +2143,16 @@ export default function App() {
         <SharedRun token={shared[1]} />
       </Suspense>
     );
+  // So does a Start page on a wall screen.
+  const wall = /^#\/shared\/start\/([A-Za-z0-9_]+)$/.exec(location.hash);
+  if (wall)
+    return (
+      <Suspense
+        fallback={<RouteLoading label="Opening the page…" kind="detail" />}
+      >
+        <StartWall token={wall[1]} />
+      </Suspense>
+    );
   // A Core upgrade fills the window until the new version answers.
   const upgrading = upgradeFromLocation();
   if (upgrading) return <UpgradeProgress id={upgrading} />;
@@ -2160,16 +2237,20 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
+    ["Start", Rocket],
     ["Welcome", Hand],
     ["Search", SearchIcon],
     ["Infrastructure overview", Activity],
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
+    ["Devices", Laptop],
+    ["Network inventory", Waypoints],
     ["Service map", Network],
     ["Hardware", Cpu],
     ["Readiness", BadgeCheck],
     ["Fleets", Satellite],
+    ["App catalog", LayoutGrid],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Docker Swarm", Hexagon],
@@ -2190,9 +2271,11 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Update proposals", GitPullRequestArrow],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ["Software", PackageSearch],
+    ["Supply chain", Signature],
     ["Compliance", ShieldCheck],
     ["Deploy Policies", ShieldCheck],
     ["Fail2ban", ShieldBan],
@@ -2202,6 +2285,7 @@ export default function App() {
     ["Cases", FolderSearch],
     ["Assessments", ClipboardCheck],
     ["Hunt", Crosshair],
+    ["Secrets", KeySquare],
     ["Secret Scanning", KeyRound],
     ["Security Reports", ScrollText],
     ["CrowdSec", ShieldBan],
@@ -2272,18 +2356,22 @@ export default function App() {
     ["Docs settings", Settings2],
     // Work: everyone sees the projects shared with them (docs/WORK.md).
     ["Your work", ListTodo],
+    // A project's own pages are its tabs, not in the sidebar (WorkNav).
     ["Work projects", FolderKanban],
-    ["Issues", CircleDot],
-    ["Work boards", Columns3],
+    ["Work summary", LayoutDashboard],
+    ["Work timeline", ChartGantt],
     ["Backlog", ListOrdered],
+    ["Work boards", Columns3],
+    ["Issues", CircleDot],
+    ["Work calendar", CalendarDays],
     ["Work reports", ChartLine],
+    ["Work queues", Inbox],
+    ["Work project settings", SlidersHorizontal],
     ["Work filters", ListFilter],
     ["Work dashboards", LayoutDashboard],
-    ["Work queues", Inbox],
-    ["Work timeline", ChartGantt],
     ["Work plans", Milestone],
-    ["Work calendar", CalendarDays],
     ["Work goals", Target],
+    ["Work teams", Users],
     ["Work automation", Workflow],
     ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
@@ -2349,6 +2437,9 @@ export default function App() {
     ["Silences", BellOff],
     ["Notification policies", Route],
     ["SLOs", Target],
+    ["Errors", Bug],
+    ["Web analytics", ChartNoAxesCombined],
+    ["Network quality", Cable],
     ["Data sources", Database],
     ...(admin
       ? ([
@@ -2410,6 +2501,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["Delivery metrics", Gauge],
     ["Recent changes", FileClock],
     ...(admin || automation.length > 0
       ? ([
@@ -2541,6 +2633,82 @@ export default function App() {
         c.slug === category && (!card || c.cards.some((x) => x.id === card)),
     );
   placing.current = { plugins, area, available };
+  // The classic header and workspace menu, or the new ones: the person's
+  // choice, else the instance's (docs/WORKSPACE-SWITCHER.md).
+  const classicHeader = switcherOf(sectionView) === "classic";
+  const search = {
+    pages: [...allNav.map(([p]) => p), "Settings"],
+    admin,
+    userId: user.id,
+    onOpen: open,
+    remote: serves(edition, "search"),
+    settingShown,
+    local: started
+      ? [
+          {
+            title: "Start Tour: The App",
+            keywords: ["tour", "core", "guide", "walkthrough"],
+            run: () => startTour(),
+          },
+          ...(stepsFor(pagesTour, tourContext).length
+            ? [
+                {
+                  title: "Start Tour: The Main Pages",
+                  keywords: ["tour", "guide", "walkthrough"],
+                  run: () => startTour(pagesTour.id),
+                },
+              ]
+            : []),
+          ...pageTours
+            .filter((t) => offers(t.page!))
+            .map((t) => ({
+              title: "Start Tour: " + pageTitle(t.page!),
+              keywords: ["tour", "guide", "walkthrough"],
+              run: () => startTour(t.id),
+            })),
+          {
+            title: "Open Welcome Page",
+            keywords: ["onboarding", "getting started", "tour"],
+            run: () => go("Welcome"),
+          },
+          ...(started.checklist.total
+            ? [
+                {
+                  title: "Show Setup Checklist",
+                  keywords: ["onboarding", "getting started"],
+                  run: () => {
+                    void changeOnboarding({
+                      checklistDismissed: false,
+                    }).catch(() => {});
+                    go("Welcome");
+                  },
+                },
+              ]
+            : []),
+          {
+            title: "What's New",
+            keywords: ["release notes", "changes", "changelog"],
+            run: openWhatsNew,
+          },
+        ]
+      : undefined,
+  };
+  const addEnvironment =
+    area === "Infrastructure" || area === "Overview"
+      ? () => setConnect(true)
+      : undefined;
+  // Where the person is, for the new header.
+  const parent = detail && detailParents[detail.kind];
+  const crumbs: HeaderCrumb[] = wiki
+    ? [{ label: "Wiki" }]
+    : missing
+      ? []
+      : parent
+        ? [
+            { label: pageTitle(parent), onClick: () => go(parent) },
+            ...(detailName ? [{ label: detailName }] : []),
+          ]
+        : [{ label: pluginTitle ?? pageTitle(page) }];
   // Plugins with a page: Integrations lists every one, other areas those
   // placed there (pluginArea).
   const pagePlugins = plugins.filter((p) => p.manifest.page),
@@ -2548,6 +2716,44 @@ export default function App() {
       area === "Integrations"
         ? []
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
+  // The sidebar opens a page afresh, without what another page handed it.
+  function openFromNav(p: Page) {
+    setStackFocus(undefined);
+    setContainerQuery("");
+    setFindingFocus(undefined);
+    setBackupServer(undefined);
+    setBackupTab(undefined);
+    go(p);
+  }
+  // Every workspace with its pages and plugins, for the sidebar's map.
+  const navMap: NavMapGroup[] = available.map((a) => ({
+    key: areaIds[a],
+    title: areaTitle(a),
+    icon: areaIcons[a],
+    here: a === navArea,
+    pages: [
+      ...allNav
+        .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
+        .map(([p, icon]) => ({
+          key: p,
+          title: navTitle(p),
+          words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
+          icon,
+          current: page === p,
+          open: () => openFromNav(p),
+        })),
+      ...pagePlugins
+        .filter((p) => pluginArea(p, available) === a)
+        .map((p) => ({
+          key: "plugin-" + p.id,
+          title: p.manifest.page!.title,
+          words: [p.manifest.name, "plugin"],
+          icon: Puzzle,
+          current: page === "Plugin" && pluginRoute?.id === p.id,
+          open: () => openPlugin(p.id, "", a),
+        })),
+    ],
+  }));
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
     const destination =
@@ -2573,7 +2779,7 @@ export default function App() {
     views: openedViews,
   });
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-header={classicHeader ? undefined : "new"}>
       <a
         className="skip-link"
         href="#main-content"
@@ -2586,6 +2792,51 @@ export default function App() {
         Skip To Content
       </a>
       <StepUp />
+      {!classicHeader && (
+        <AppHeader
+          user={user}
+          place={tenancy?.current?.name ?? settings.instanceName}
+          area={navArea}
+          available={available}
+          onArea={changeArea}
+          crumbs={crumbs}
+          helpPage={parent || page}
+          shown={offers}
+          pageTour={pageTour}
+          facts={{
+            servers: {
+              ids: environments.map((e) => e.id),
+              health,
+              failures,
+            },
+            sites: sites.length,
+            shares: fileSharing.shares,
+            plugins:
+              admin && serves(edition, "plugins") ? plugins.length : undefined,
+          }}
+          search={search}
+          refreshSeconds={settings.refreshSeconds}
+          onPage={go}
+          onSettings={openSettings}
+          onAdd={addEnvironment}
+          onLogout={() => void logout()}
+          fileShare={fileSharing.shares > 0 || fileSharing.manage}
+          quickAccess={<QuickAccessMenu userId={user.id} />}
+          tenant={
+            tenancy && (
+              <Suspense fallback={null}>
+                <TenantSwitcher me={tenancy} />
+              </Suspense>
+            )
+          }
+          collapsed={collapsed}
+          onCollapse={() => setSidebarCollapsed(!collapsed)}
+          mobile={mobile}
+          onMobile={() => setMobile(true)}
+          menuButton={menuButton}
+          inert={narrow && mobile}
+        />
+      )}
       <aside
         id="app-navigation"
         ref={navDrawer}
@@ -2652,67 +2903,73 @@ export default function App() {
             </select>
           </label>
         )}
-        <nav aria-label="Main navigation">
-          {areaNav.map(([label, Icon]) => (
-            <button
-              key={label}
-              title={collapsed ? navTitle(label) : undefined}
-              aria-current={page === label ? "page" : undefined}
-              className={page === label ? "active" : ""}
-              onClick={() => {
-                setStackFocus(undefined);
-                setContainerQuery("");
-                setFindingFocus(undefined);
-                setBackupServer(undefined);
-                setBackupTab(undefined);
-                go(label);
-              }}
-            >
-              <Icon size={19} aria-hidden />
-              <span className="nav-text">{navTitle(label)}</span>
-              {label === "Environments" && (
-                <span className="nav-count">{environments.length}</span>
-              )}
-              {label === "Workspace home" && invitations.length > 0 && (
-                <span
-                  className="nav-count"
-                  aria-label={invitations.length + " invitations"}
-                >
-                  {invitations.length}
-                </span>
-              )}
-            </button>
-          ))}
-          {area === "Integrations" &&
-            pagePlugins.map((p) => {
-              const current = page === "Plugin" && pluginRoute?.id === p.id,
-                placed = pluginArea(p, available),
-                PlacedIcon = areaIcons[placed],
-                where = "Appears in " + areaTitle(placed);
-              return (
-                <button
-                  key={p.id}
-                  aria-current={current ? "page" : undefined}
-                  className={current ? "active" : ""}
-                  title={collapsed ? p.manifest.page!.title : undefined}
-                  onClick={() => openPlugin(p.id, "", "Integrations")}
-                >
-                  <Puzzle size={19} aria-hidden />
-                  <span className="nav-text">{p.manifest.page!.title}</span>
-                  {placed !== "Integrations" && (
-                    <span
-                      className="nav-area"
-                      role="img"
-                      aria-label={where}
-                      title={where}
-                    >
-                      <PlacedIcon size={16} aria-hidden />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-        </nav>
+        {area === "Work" ? (
+          <WorkNav
+            pages={areaNav}
+            page={page}
+            collapsed={collapsed}
+            go={go}
+            onCreate={(project) => {
+              setMobile(false);
+              setWorkCreate(project);
+            }}
+          />
+        ) : (
+          <nav aria-label="Main navigation">
+            {areaNav.map(([label, Icon]) => (
+              <button
+                key={label}
+                title={collapsed ? navTitle(label) : undefined}
+                aria-current={page === label ? "page" : undefined}
+                className={page === label ? "active" : ""}
+                onClick={() => openFromNav(label)}
+              >
+                <Icon size={19} aria-hidden />
+                <span className="nav-text">{navTitle(label)}</span>
+                {label === "Environments" && (
+                  <span className="nav-count">{environments.length}</span>
+                )}
+                {label === "Workspace home" && invitations.length > 0 && (
+                  <span
+                    className="nav-count"
+                    aria-label={invitations.length + " invitations"}
+                  >
+                    {invitations.length}
+                  </span>
+                )}
+              </button>
+            ))}
+            {area === "Integrations" &&
+              pagePlugins.map((p) => {
+                const current = page === "Plugin" && pluginRoute?.id === p.id,
+                  placed = pluginArea(p, available),
+                  PlacedIcon = areaIcons[placed],
+                  where = "Appears in " + areaTitle(placed);
+                return (
+                  <button
+                    key={p.id}
+                    aria-current={current ? "page" : undefined}
+                    className={current ? "active" : ""}
+                    title={collapsed ? p.manifest.page!.title : undefined}
+                    onClick={() => openPlugin(p.id, "", "Integrations")}
+                  >
+                    <Puzzle size={19} aria-hidden />
+                    <span className="nav-text">{p.manifest.page!.title}</span>
+                    {placed !== "Integrations" && (
+                      <span
+                        className="nav-area"
+                        role="img"
+                        aria-label={where}
+                        title={where}
+                      >
+                        <PlacedIcon size={16} aria-hidden />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </nav>
+        )}
         {areaPlugins.length > 0 && (
           <>
             <div className="nav-label lower">Plugins</div>
@@ -2735,6 +2992,7 @@ export default function App() {
             </nav>
           </>
         )}
+        <NavMap groups={navMap} />
         <div className="nav-label lower">
           {standalone ? "Administration" : "Workspace"}
         </div>
@@ -2761,6 +3019,14 @@ export default function App() {
         </nav>
         <ChecklistRing shown={offers} collapsed={collapsed} />
       </aside>
+      {workCreate !== null && (
+        <Suspense fallback={null}>
+          <WorkCreate
+            project={workCreate}
+            onClose={() => setWorkCreate(null)}
+          />
+        </Suspense>
+      )}
       {narrow && mobile && (
         // The dimmed page behind the open drawer: a click on it closes the
         // drawer. Keyboard users have Escape and the close button.
@@ -2771,124 +3037,77 @@ export default function App() {
         />
       )}
       <div className="main-shell" data-width={width} inert={narrow && mobile}>
-        <header className="topbar" ref={setTopbar}>
-          <button
-            ref={menuButton}
-            className="mobile-menu icon-button"
-            data-tour="menu"
-            aria-label="Open navigation"
-            aria-expanded={mobile}
-            aria-controls="app-navigation"
-            onClick={() => setMobile(true)}
-          >
-            <Menu />
-          </button>
-          <button
-            className="sidebar-toggle icon-button"
-            aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            aria-expanded={!collapsed}
-            aria-controls="app-navigation"
-            onClick={() => setSidebarCollapsed(!collapsed)}
-          >
-            {collapsed ? (
-              <PanelLeftOpen aria-hidden />
-            ) : (
-              <PanelLeftClose aria-hidden />
+        {classicHeader && (
+          <header className="topbar" ref={setTopbar}>
+            <button
+              ref={menuButton}
+              className="mobile-menu icon-button"
+              data-tour="menu"
+              aria-label="Open navigation"
+              aria-expanded={mobile}
+              aria-controls="app-navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu />
+            </button>
+            <button
+              className="sidebar-toggle icon-button"
+              aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              aria-expanded={!collapsed}
+              aria-controls="app-navigation"
+              onClick={() => setSidebarCollapsed(!collapsed)}
+            >
+              {collapsed ? (
+                <PanelLeftOpen aria-hidden />
+              ) : (
+                <PanelLeftClose aria-hidden />
+              )}
+            </button>
+            <WorkspaceSwitcher
+              area={navArea}
+              available={available}
+              onChange={changeArea}
+            />
+            <GlobalSearch {...search} />
+            {tenancy && (
+              <Suspense fallback={null}>
+                <TenantSwitcher me={tenancy} />
+              </Suspense>
             )}
-          </button>
-          <WorkspaceSwitcher
-            area={navArea}
-            available={available}
-            onChange={changeArea}
-          />
-          <GlobalSearch
-            pages={[...allNav.map(([p]) => p), "Settings"]}
-            admin={admin}
-            userId={user.id}
-            onOpen={open}
-            remote={serves(edition, "search")}
-            settingShown={settingShown}
-            local={
-              started
-                ? [
-                    {
-                      title: "Start Tour: The App",
-                      keywords: ["tour", "core", "guide", "walkthrough"],
-                      run: () => startTour(),
-                    },
-                    ...pageTours
-                      .filter((t) => offers(t.page!))
-                      .map((t) => ({
-                        title: "Start Tour: " + pageTitle(t.page!),
-                        keywords: ["tour", "guide", "walkthrough"],
-                        run: () => startTour(t.id),
-                      })),
-                    {
-                      title: "Open Welcome Page",
-                      keywords: ["onboarding", "getting started", "tour"],
-                      run: () => go("Welcome"),
-                    },
-                    ...(started.checklist.total
-                      ? [
-                          {
-                            title: "Show Setup Checklist",
-                            keywords: ["onboarding", "getting started"],
-                            run: () => {
-                              void changeOnboarding({
-                                checklistDismissed: false,
-                              }).catch(() => {});
-                              go("Welcome");
-                            },
-                          },
-                        ]
-                      : []),
-                    {
-                      title: "What's New",
-                      keywords: ["release notes", "changes", "changelog"],
-                      run: openWhatsNew,
-                    },
-                  ]
-                : undefined
-            }
-          />
-          {tenancy && (
-            <Suspense fallback={null}>
-              <TenantSwitcher me={tenancy} />
-            </Suspense>
-          )}
-          {admin && (
-            <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
-          )}
-          <AccountActions
-            quickAccess={<QuickAccessMenu userId={user.id} />}
-            help={<HelpMenu shown={offers} pageTour={pageTour} />}
-            user={user}
-            refreshSeconds={settings.refreshSeconds}
-            onAdd={
-              area === "Infrastructure" || area === "Overview"
-                ? () => setConnect(true)
-                : undefined
-            }
-            onSecurity={() => go("Security")}
-            onReading={() => openSettings("account", "reading")}
-            onAlerts={() => go("Alerts")}
-            onSettings={() => go("My notifications")}
-            onEvents={() => go("Notification events")}
-            onLogout={logout}
-            fileShare={fileSharing.shares > 0 || fileSharing.manage}
-            wikiOpen={!!wiki}
-            tenant={
-              tenancy && (
-                <Suspense fallback={null}>
-                  <TenantSwitcher me={tenancy} />
-                </Suspense>
-              )
-            }
-          />
-        </header>
+            {admin && (
+              <UpdateNotice
+                onOpen={() => openSettings("platform", "versions")}
+              />
+            )}
+            <AccountActions
+              quickAccess={<QuickAccessMenu userId={user.id} />}
+              help={<HelpMenu shown={offers} pageTour={pageTour} />}
+              user={user}
+              refreshSeconds={settings.refreshSeconds}
+              onAdd={addEnvironment}
+              onSecurity={() => openSettings("account", "sign-in")}
+              onReading={() => openSettings("account", "reading")}
+              onAlerts={() => go("Alerts")}
+              onSettings={() => go("My notifications")}
+              onEvents={() => go("Notification events")}
+              onExecutions={() => go("Executions")}
+              onLogout={logout}
+              fileShare={fileSharing.shares > 0 || fileSharing.manage}
+              wikiOpen={!!wiki}
+              tenant={
+                tenancy && (
+                  <Suspense fallback={null}>
+                    <TenantSwitcher me={tenancy} />
+                  </Suspense>
+                )
+              }
+            />
+          </header>
+        )}
         <TopProgress />
         <main id="main-content" tabIndex={-1}>
+          <DemoBanner demo={demo} />
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
@@ -3032,6 +3251,7 @@ export default function App() {
                   />
                 )}
                 {page === "Manage dashboards" && <ManageDashboards />}
+                {page === "Start" && <StartPage admin={admin} />}
                 {page === "Overview" && (
                   <Overview
                     user={user}
@@ -3073,6 +3293,10 @@ export default function App() {
                 )}
                 {page === "Service map" && <ServiceMap />}
                 {page === "Hardware" && <Hardware />}
+                {page === "Devices" && <Devices admin={admin} />}
+                {page === "Network inventory" && (
+                  <NetworkInventory admin={admin} />
+                )}
                 {page === "Readiness" && <Readiness admin={admin} />}
                 {page === "Environments" && (
                   <Environments
@@ -3238,6 +3462,15 @@ export default function App() {
                 {page === "Procedures" && admin && (
                   <Procedures workspace={workspaceId || undefined} />
                 )}
+                {page === "Delivery metrics" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Delivery Metrics…" />
+                    }
+                  >
+                    <DeliveryMetrics user={user} />
+                  </Suspense>
+                )}
                 {page === "Change calendar" && (
                   <Suspense
                     fallback={
@@ -3288,6 +3521,9 @@ export default function App() {
                 )}
                 {page === "Fleets" && (
                   <Fleets environments={environments} user={user} />
+                )}
+                {page === "App catalog" && admin && (
+                  <AppCatalog environments={environments} />
                 )}
                 {page === "App templates" && (
                   <AppTemplates environments={environments} user={user} />
@@ -3397,7 +3633,9 @@ export default function App() {
                   />
                 )}
                 {page === "Git webhooks" && admin && <Webhooks />}
-                {page === "Security" && <Security user={user} />}
+                {page === "Security" && (
+                  <SecurityOverview user={user} shown={offers} />
+                )}
                 {page === "API" && <APIExplorer />}
                 {page === "Servers" && (
                   <Servers
@@ -3597,18 +3835,15 @@ export default function App() {
                 {page === "Docs settings" && <DocsSettings />}
                 {page === "Your work" && <WorkYourWork />}
                 {page === "Work projects" && <WorkProjects />}
-                {page === "Issues" && <WorkIssues />}
-                {page === "Work boards" && <WorkBoards />}
-                {page === "Backlog" && <WorkBacklog />}
-                {page === "Work reports" && <WorkReports />}
+                {isProjectPage(page) && <WorkProject page={page} />}
                 {page === "Work filters" && <WorkFilters />}
                 {page === "Work dashboards" && <WorkDashboards />}
-                {page === "Work queues" && <WorkQueues />}
-                {page === "Work timeline" && <WorkTimeline />}
                 {page === "Work plans" && <WorkPlans />}
-                {page === "Work calendar" && <WorkCalendar />}
                 {page === "Work goals" && <WorkGoals />}
-                {page === "Work automation" && <WorkAutomation />}
+                {page === "Work teams" && <WorkTeams />}
+                {page === "Work automation" && (
+                  <WorkSettingsPage section="automation" />
+                )}
                 {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
@@ -3715,6 +3950,9 @@ export default function App() {
                   </>
                 )}
                 {page === "Image updates" && <ImageUpdates admin={admin} />}
+                {page === "Update proposals" && (
+                  <UpdateProposals admin={admin} />
+                )}
                 {page === "Azure containers" && <AzureContainers user={user} />}
                 {page === "Compliance" && (
                   <Compliance role={user.role} userId={user.id} />
@@ -3727,6 +3965,12 @@ export default function App() {
                   />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
+                {page === "Supply chain" && (
+                  <SupplyChain
+                    admin={admin}
+                    operator={user.role !== "viewer"}
+                  />
+                )}
                 {page === "Tenants" && <Tenants />}
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}
@@ -3734,6 +3978,12 @@ export default function App() {
                 {page === "Cases" && <CasesPage user={user} />}
                 {page === "Assessments" && <AssessmentsPage user={user} />}
                 {page === "Hunt" && <HuntPage user={user} />}
+                {page === "Secrets" && (
+                  <SecretsPage
+                    environments={environments}
+                    admin={user.role === "admin"}
+                  />
+                )}
                 {page === "Secret Scanning" && (
                   <SecretScanningPage user={user} />
                 )}
@@ -3849,6 +4099,11 @@ export default function App() {
                       <ObservePolicies user={user} />
                     )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
+                    {page === "Errors" && <Errors user={user} />}
+                    {page === "Web analytics" && <WebAnalytics user={user} />}
+                    {page === "Network quality" && (
+                      <NetworkQuality user={user} />
+                    )}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />
                     )}
@@ -3894,6 +4149,8 @@ export default function App() {
           <span>Self-hosted · AGPL-3.0 licensed</span>
         </footer>
       </div>
+      {/* Core lets administrators read executions. */}
+      {admin && <ExecutionWatch user={user} />}
       {connect && (
         <ErrorBoundary label="Dialog" compact>
           <Suspense fallback={null}>

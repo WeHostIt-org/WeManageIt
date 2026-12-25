@@ -2,7 +2,7 @@
 
 [Pangolin](https://docs.pangolin.net) owns routing, tunnels and network access. WeManageIt works with it in two ways:
 
-- **The Pangolin plugin** links a Pangolin organization's routing and access to the containers, Compose services and servers WeManageIt manages: inventory, publishing, sites and connectors, blueprints, changes, recoveries, containment, events and role alignment. Install it from **Integrations → Marketplace** (official catalog). Its documentation is in its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
+- **The Pangolin plugin** links a Pangolin organization's routing and access to the containers, Compose services and servers WeManageIt manages: inventory, publishing, sites and connectors, blueprints, changes, recoveries, containment, events and role alignment. Install it from **Integrations → Marketplace** (official catalog). Its documentation is in its README.
 - **Running WeManageIt behind Pangolin**, below, which needs no plugin.
 
 ## Upgrading from the built-in integration

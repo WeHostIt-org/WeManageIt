@@ -536,10 +536,31 @@ func (m *Module) event(ctx context.Context, q platform.Execer, t int64, runID, a
 
 // eventKey keys the hash of run events: derived from Core's signing key,
 // so only Core makes a hash that matches.
-func (m *Module) eventKey() []byte {
-	h := hmac.New(sha256.New, m.SignKey)
+func (m *Module) eventKey() []byte { return eventKeyOf(m.signKeys()[0]) }
+
+func eventKeyOf(sign []byte) []byte {
+	h := hmac.New(sha256.New, sign)
 	h.Write([]byte("wemanageit recovery run events v1"))
 	return h.Sum(nil)
+}
+
+// eventKeys are the keys an event's hash may be under: two while the master
+// key is being replaced.
+func (m *Module) eventKeys() [][]byte {
+	out := [][]byte{}
+	for _, k := range m.signKeys() {
+		out = append(out, eventKeyOf(k))
+	}
+	return out
+}
+
+func anyKey(keys [][]byte, mac string, of func(key []byte) string) bool {
+	for _, k := range keys {
+		if hmac.Equal([]byte(mac), []byte(of(k))) {
+			return true
+		}
+	}
+	return false
 }
 
 // eventBody is what an event's hash covers besides its number.
@@ -583,8 +604,12 @@ func (m *Module) seal(ctx context.Context, tx pgx.Tx, t int64, runID string) err
 	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET sealed_seq=$3,seal_mac=$4 WHERE tenant_id=$1 AND id::text=$2`, t, runID, n, s); err != nil {
 		return err
 	}
+	return m.sealAudit(ctx, tx, runID, n, mac, s)
+}
+
+func (m *Module) sealAudit(ctx context.Context, tx pgx.Tx, runID string, events int64, last, seal string) error {
 	return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: systemActor, Action: sealAction, Resource: "recovery-run:" + runID, Outcome: "success",
-		Category: "execution", Details: map[string]any{"events": n, "last": mac, "seal": s}})
+		Category: "execution", Details: map[string]any{"events": events, "last": last, "seal": seal}})
 }
 
 // verifyEvents checks a run's record: every event numbered 1 to the run's
@@ -598,6 +623,12 @@ func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string
 		return unread
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	return m.verifyIn(ctx, tx, t, runID)
+}
+
+// verifyIn is verifyEvents in a transaction.
+func (m *Module) verifyIn(ctx context.Context, tx pgx.Tx, t int64, runID string) string {
+	const unread = "The run's record could not be read"
 	var count, sealed int64
 	var sealMac string
 	if err := tx.QueryRow(ctx, `SELECT event_seq,sealed_seq,seal_mac FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count, &sealed, &sealMac); err != nil {
@@ -607,7 +638,7 @@ func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string
 	if err != nil {
 		return unread
 	}
-	key := m.eventKey()
+	keys := m.eventKeys()
 	macs := []string{""}
 	problem := ""
 	for rows.Next() {
@@ -625,7 +656,9 @@ func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string
 			problem = fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
 		case seq > want:
 			problem = fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
-		case !hmac.Equal([]byte(mac), []byte(eventMAC(key, seq, eventBody(t, runID, at, actor, actorID, kind, step, message)))):
+		case !anyKey(keys, mac, func(key []byte) string {
+			return eventMAC(key, seq, eventBody(t, runID, at, actor, actorID, kind, step, message))
+		}):
 			problem = fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
 		}
 		macs = append(macs, mac)
@@ -648,7 +681,7 @@ func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string
 	if sealed > count {
 		return fmt.Sprintf("The run's record ends at event %d, but it was sealed at event %d: events were removed in the database", count, sealed)
 	}
-	if sealed > 0 && !hmac.Equal([]byte(sealMac), []byte(sealMAC(key, t, runID, sealed, macs[sealed]))) {
+	if sealed > 0 && !anyKey(keys, sealMac, func(key []byte) string { return sealMAC(key, t, runID, sealed, macs[sealed]) }) {
 		return "The run's seal does not match its record: the run or its seal was changed in the database"
 	}
 	// The audit trail's copy of the newest seal, while retention keeps it.
@@ -1656,21 +1689,26 @@ func (m *Module) recoverStarting(ctx context.Context, t int64, run runRow, r *st
 // signVersion signs a published version's hash with Core's key, so a
 // version changed in the database is refused.
 func (m *Module) signVersion(planID string, version int, hash string) string {
-	mac := hmac.New(sha256.New, m.signKey())
+	return signVersionWith(m.signKeys()[0], planID, version, hash)
+}
+
+func signVersionWith(key []byte, planID string, version int, hash string) string {
+	mac := hmac.New(sha256.New, key)
 	fmt.Fprintf(mac, "recovery-plan-version|%s|%d|%s", planID, version, hash)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func (m *Module) verifyVersion(planID string, version int, hash, sig string) bool {
-	want := m.signVersion(planID, version, hash)
-	return sig != "" && hmac.Equal([]byte(want), []byte(sig))
+	return sig != "" && anyKey(m.signKeys(), sig, func(key []byte) string { return signVersionWith(key, planID, version, hash) })
 }
 
-func (m *Module) signKey() []byte {
-	if len(m.SignKey) > 0 {
-		return m.SignKey
+// signKeys are the keys signatures may be made with, the one to sign with
+// first.
+func (m *Module) signKeys() [][]byte {
+	if m.Vault != nil {
+		return m.Vault.DeriveAccepted("recovery-plan-versions")
 	}
-	return []byte("wemanageit-recovery-versions-unkeyed")
+	return [][]byte{[]byte("wemanageit-recovery-versions-unkeyed")}
 }
 
 // ApprovalOutcome is where an approval step stands for the state of its

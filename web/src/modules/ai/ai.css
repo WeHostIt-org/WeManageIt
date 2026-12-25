@@ -61,8 +61,11 @@
 }
 .ai-models {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: var(--space-12) var(--space-16);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(16rem, (100% - 2 * var(--gap)) / 3)), 1fr)
+  );
+  gap: var(--space-12) var(--gap);
 }
 .ai-models .form-actions {
   grid-column: 1 / -1;

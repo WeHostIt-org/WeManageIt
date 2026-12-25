@@ -42,7 +42,7 @@ func newPerfLayer(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, 
 		Data:     pool(*opts.Valkey, "perf"),
 		Seal:     vault.SealFor,
 		Open:     vault.OpenFor,
-		KeyMAC:   vault.Derive("perfcache.keys"),
+		Key:      func() []byte { return vault.Derive("perfcache.keys") },
 		Settings: settings,
 	}
 	l.Cache = l.Data

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -126,6 +127,8 @@ func PoolBusy(db *pgxpool.Pool) (busy bool, in, max int32) {
 	return s.AcquiredConns() >= s.MaxConns(), s.AcquiredConns(), s.MaxConns()
 }
 
+var databaseName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+
 // DatabaseURL reads DATABASE_URL, or builds the Docker Compose default from
 // DATABASE_PASSWORD_FILE and DATABASE_HOST. Core and the wmi CLI share it.
 //
@@ -134,7 +137,8 @@ func PoolBusy(db *pgxpool.Pool) (busy bool, in, max int32) {
 // DATABASE_SSLMODE (disable, allow, prefer, require, verify-ca or
 // verify-full) defaults to prefer over TCP, which uses TLS whenever the
 // server offers it, and to disable on a socket; DATABASE_SSLROOTCERT names
-// the CA file for verify-ca and verify-full.
+// the CA file for verify-ca and verify-full. DATABASE_NAME is the database,
+// wemanageit unless set.
 func DatabaseURL() (string, error) {
 	if v := os.Getenv("DATABASE_URL"); v != "" {
 		return v, nil
@@ -162,11 +166,17 @@ func DatabaseURL() (string, error) {
 	default:
 		return "", errors.New("DATABASE_SSLMODE must be disable, allow, prefer, require, verify-ca or verify-full")
 	}
+	name := os.Getenv("DATABASE_NAME")
+	if name == "" {
+		name = "wemanageit"
+	} else if !databaseName.MatchString(name) {
+		return "", errors.New("DATABASE_NAME may only hold lower-case letters, digits and underscores")
+	}
 	q := url.Values{"sslmode": {mode}}
 	if ca := os.Getenv("DATABASE_SSLROOTCERT"); ca != "" {
 		q.Set("sslrootcert", ca)
 	}
-	u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: host, Path: "/wemanageit"}
+	u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: host, Path: "/" + name}
 	if socket {
 		u.Host = ""
 		q.Set("host", host)
@@ -264,7 +274,11 @@ func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 	}
 	data := c.PgConn().CustomData()
 	currentRole, _ := data[roleKey].(string)
-	if current, ok := data[tenantKey].(tenant.ID); ok && current == id && currentRole == role {
+	// A demo's database is read-only (readonly.go); the session's setting is
+	// tracked like the tenant.
+	readOnly := DatabaseReadOnly(ctx)
+	currentReadOnly, _ := data[readOnlyKey].(bool)
+	if current, ok := data[tenantKey].(tenant.ID); ok && current == id && currentRole == role && currentReadOnly == readOnly {
 		return true, nil
 	}
 	// The ID is an integer and the role a checked name, so both are written
@@ -278,12 +292,20 @@ func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 			sql += `;SET ROLE ` + pgx.Identifier{role}.Sanitize()
 		}
 	}
+	if readOnly != currentReadOnly {
+		if readOnly {
+			sql += `;SET default_transaction_read_only=on`
+		} else {
+			sql += `;SET default_transaction_read_only=off`
+		}
+	}
 	if err := c.PgConn().Exec(ctx, sql).Close(); err != nil {
 		delete(data, tenantKey)
 		delete(data, roleKey)
+		delete(data, readOnlyKey)
 		return false, err
 	}
-	data[tenantKey], data[roleKey] = id, role
+	data[tenantKey], data[roleKey], data[readOnlyKey] = id, role, readOnly
 	return true, nil
 }
 
@@ -434,6 +456,14 @@ ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_owner uuid REFERENCES users(id) ON DELETE SET NULL;
 -- Where Relocate Stack moved a Stack, and the old directories still kept.
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS relocation jsonb NOT NULL DEFAULT '{}';
+-- Who last changed what a Stack runs.
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS saved_by text NOT NULL DEFAULT '';
+-- The Shared Configuration values Core made a container with, by the ID its
+-- engine gave it (containers/record.go).
+CREATE TABLE IF NOT EXISTS container_bindings (
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, container_id text NOT NULL,
+ name text NOT NULL, bindings jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(environment_id,container_id)
+);
 -- A Git Stack's deploys: commit, actor and a sealed record of its files,
 -- env keys and rendered configuration (the last ten are kept).
 CREATE TABLE IF NOT EXISTS stack_deployments (

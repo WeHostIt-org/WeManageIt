@@ -28,6 +28,7 @@ import {
   type MonitorSettings,
   type NodeFacts,
 } from "./model";
+import SettingsSection, { differs } from "../../components/SettingsSection";
 
 function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null),
@@ -331,13 +332,20 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
   const { data, error, setError } = useLoad<MonitorSettings>(path);
   const facts = useLoad<NodeFacts[]>(`/proxmox/${cluster}/node-facts`);
   const [s, setS] = useState<MonitorSettings | null>(null),
+    [base, setBase] = useState<MonitorSettings | null>(null),
     [saved, setSaved] = useState(false),
     [checking, setChecking] = useState(false);
   useEffect(() => {
-    if (data) setS(data);
+    if (data) {
+      setS(data);
+      setBase(data);
+    }
   }, [data]);
   if (!s) return <ErrorBox error={error} />;
-  const set = (p: Partial<MonitorSettings>) => setS({ ...s, ...p });
+  const set = (p: Partial<MonitorSettings>) => {
+    setS({ ...s, ...p });
+    setSaved(false);
+  };
   const num = (k: keyof MonitorSettings, label: string, step = 1) => (
     <Field label={label}>
       <input
@@ -352,7 +360,9 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      setS(await api<MonitorSettings>(path, "PUT", s));
+      const next = await api<MonitorSettings>(path, "PUT", s);
+      setS(next);
+      setBase(next);
       setSaved(true);
       setError("");
     } catch (err) {
@@ -457,8 +467,23 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
           </div>
         )}
       </Panel>
-      <Panel title="Monitoring Settings">
-        <form onSubmit={submit} className="px-form">
+      <form onSubmit={submit} className="settings-sections">
+        <SettingsSection
+          title="Checks and Alerts"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, [
+            "metrics",
+            "monitorMinutes",
+            "backupDays",
+            "backupSkipTag",
+            "updateDays",
+            "certDays",
+            "templateDays",
+            "stoppedAlert",
+            "diskAlert",
+          ])}
+        >
           <label className="check">
             <input
               type="checkbox"
@@ -494,6 +519,20 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
             />
             Alert on failing disks and degraded ZFS pools
           </label>
+        </SettingsSection>
+        <SettingsSection
+          title="Capacity"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, [
+            "cpuOvercommit",
+            "memoryOvercommit",
+            "diskOvercommit",
+            "forecastDays",
+            "rightSizing",
+            "rightSizePercent",
+          ])}
+        >
           {num("cpuOvercommit", "vCPUs Per Core", 0.1)}
           {num("memoryOvercommit", "Memory Overcommit", 0.1)}
           {num("diskOvercommit", "Thin Disk Overcommit", 0.1)}
@@ -507,6 +546,13 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
             Suggest right-sizing
           </label>
           {num("rightSizePercent", "Right-Size Below (Percent Used)")}
+        </SettingsSection>
+        <SettingsSection
+          title="Costs"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, ["costRule", "costGroupBy", "fixedShares"])}
+        >
           <Field label="Share Node Costs By">
             <select
               value={s.costRule}
@@ -549,15 +595,15 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
               />
             </Field>
           )}
-          {saved && <p className="px-note">Saved.</p>}
-          <ErrorBox error={error} />
-          <div className="form-actions">
-            <button type="submit" className="primary">
-              Save Settings
-            </button>
-          </div>
-        </form>
-      </Panel>
+        </SettingsSection>
+        {saved && <p role="status">Saved.</p>}
+        <ErrorBox error={error} />
+        <div className="form-actions">
+          <button type="submit" className="primary">
+            Save Settings
+          </button>
+        </div>
+      </form>
     </>
   );
 }

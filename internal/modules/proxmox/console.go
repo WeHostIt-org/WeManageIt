@@ -224,7 +224,7 @@ func (c *Client) termProxy(ctx context.Context, g Guest, cols, rows int) (termin
 	address := c.base + "/api2/json" + guestPath(g) + "/vncwebsocket?" + url.Values{"port": {strconv.Itoa(int(tp.Port))}, "vncticket": {tp.Ticket}}.Encode()
 	conn, res, err := websocket.Dial(ctx, address, &websocket.DialOptions{
 		// The same guarded, pinned transport as every API call.
-		HTTPClient: &http.Client{Transport: c.http.Transport},
+		HTTPClient: &http.Client{Transport: c.http.Transport, CheckRedirect: noRedirect},
 		HTTPHeader: http.Header{"Authorization": {c.token}},
 		// Proxmox's terminal speaks the "binary" subprotocol.
 		Subprotocols: []string{"binary"},

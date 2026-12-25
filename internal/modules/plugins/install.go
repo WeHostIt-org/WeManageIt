@@ -158,6 +158,9 @@ func (m *Module) ownedByOfficial(ctx context.Context, id string) error {
 		return fmt.Errorf("%s is an official plugin; update it from the Marketplace", id)
 	}
 	c, err := m.catalog(ctx, OfficialID)
+	if errors.Is(err, errNoCatalog) {
+		return nil // this installation has no official catalog
+	}
 	if err != nil || c.index == nil {
 		return err
 	}
@@ -346,6 +349,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = m.busy(ctx, tx, p.ID); err != nil {
+		return fmt.Errorf("%w; nothing was installed", err)
+	}
 	var previous, source string
 	_ = tx.QueryRow(ctx, `SELECT version,source FROM plugins WHERE id=$1 FOR UPDATE`, p.ID).Scan(&previous, &source)
 	replaced := previous != "" && !sameSource(source, p.Source)

@@ -18,6 +18,7 @@ import { useKube } from "./Dashboard";
 import type { ClusterSettings, Me } from "./Access";
 import { CodeOnlyPanel } from "./CodeOnly";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Level = "" | "privileged" | "baseline" | "restricted";
 const levels: { id: Level; label: string; does: string }[] = [
@@ -422,6 +423,11 @@ function AdmissionRules({
       title="Admission Rules"
       meta="Checked before WeManageIt applies anything"
     >
+      <SettingScope
+        scope="instance"
+        detail="for this cluster"
+        changed={dirty}
+      />
       <form onSubmit={save}>
         <Field
           label="Pod Security for new namespaces"

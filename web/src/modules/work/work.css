@@ -6,6 +6,135 @@
   gap: var(--gap);
   min-width: 0;
 }
+/* The gap alone stands between a page's title and what follows. */
+.work-page > .section-title {
+  margin-bottom: 0;
+}
+.work-page > .resource-head:has(+ .context-bar) {
+  margin-bottom: calc(-1 * var(--gap));
+}
+/* A project's tab: its heading and actions, then its sections, all one gap
+   apart. */
+.work-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  min-width: 0;
+}
+.work-tab-head h2 {
+  margin: 0;
+}
+/* Settings by section: links beside the open one, or a list to choose from
+   where there is no room for them. */
+.work-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.work-settings-nav {
+  display: grid;
+  gap: var(--space-4);
+}
+.work-settings-nav a {
+  padding: var(--space-8) var(--space-12);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+.work-settings-nav a:hover {
+  background: var(--selected);
+}
+.work-settings-nav a[aria-current="page"] {
+  border-left-color: var(--cyan);
+  background: var(--selected);
+  font-weight: 600;
+}
+.work-settings-pick {
+  display: none;
+}
+.work-settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .work-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .work-settings-nav {
+    display: none;
+  }
+  .work-settings-pick {
+    display: block;
+  }
+  .work-settings-pick .field {
+    margin-bottom: 0;
+  }
+}
+/* The project Summary */
+/* Six counts in rows of six, three or two, so none is left on its own. */
+.work-summary-counts .metric-strip {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: var(--space-16);
+}
+.work-summary-counts {
+  container-type: inline-size;
+}
+@container (max-width: 60rem) {
+  .work-summary-counts .metric-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .work-summary-counts .metric-strip > div:nth-child(3n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+@container (max-width: 34rem) {
+  .work-summary-counts .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-summary-counts .metric-strip > div:nth-child(n) {
+    border-left: 1px solid var(--divider);
+    padding-left: var(--space-20);
+  }
+  .work-summary-counts .metric-strip > div:nth-child(2n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+.work-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--gap);
+}
+.work-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+.work-rows li:last-child {
+  border-bottom: 0;
+}
+.work-rows-main {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .work-muted {
   color: var(--muted);
   margin: 0;
@@ -20,6 +149,9 @@
   flex-wrap: wrap;
   gap: var(--space-8);
   align-items: center;
+}
+.facts + .work-form {
+  margin-top: var(--space-16);
 }
 .work-form {
   display: grid;
@@ -71,6 +203,142 @@
 .work-summary {
   overflow-wrap: anywhere;
 }
+.work-keys {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+.work-keys > div {
+  display: flex;
+  gap: var(--space-16);
+  align-items: baseline;
+}
+.work-keys dt {
+  min-width: 2.5rem;
+}
+.work-keys dd {
+  margin: 0;
+}
+.work-rich {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.work-rich-label {
+  font-weight: 600;
+}
+.work-rich-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+.work-rich-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.work-rich-link input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.work-rich textarea,
+.work-rich .work-rich-page {
+  width: 100%;
+  min-height: 8rem;
+}
+.work-rich .work-rich-page {
+  max-height: 32rem;
+  background: var(--paper);
+}
+.work-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+.work-thumbs button {
+  display: block;
+  width: 6rem;
+  height: 4.5rem;
+  padding: 0;
+  overflow: hidden;
+}
+.work-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.work-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+}
+.work-flagged {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* A list's checkboxes, and cells that open a control in place. */
+.work-table .work-pick {
+  width: 1%;
+  white-space: nowrap;
+}
+.work-row-current {
+  background: var(--selected);
+}
+.work-cell-edit {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 0 var(--space-4);
+  margin-left: calc(-1 * var(--space-4));
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.work-cell-edit:hover,
+.work-cell-edit:focus-visible {
+  border-color: var(--edge);
+}
+.work-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+/* The chosen issue beside its list, each scrolling by itself. */
+.work-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.work-split > * {
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
+  min-width: 0;
+}
+.work-split-pane {
+  border-left: 1px solid var(--divider);
+  padding: var(--space-12) var(--space-16);
+}
+.work-split-pane .work-issue {
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-pane-title {
+  display: grid;
+  gap: var(--space-8);
+}
+.work-pane-title h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .work-link {
   background: none;
   border: 0;
@@ -97,14 +365,23 @@
 .work-card {
   display: grid;
   gap: var(--space-6);
+  align-content: start;
   padding: var(--space-14) var(--space-16);
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
   background: var(--panel);
   min-width: 0;
 }
+.work-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
 .work-card h3 {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .work-card p {
@@ -181,6 +458,17 @@
 }
 .work-history li {
   overflow-wrap: anywhere;
+}
+/* What a person could do, under the rules it is worked out from. */
+.work-preview {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--edge);
+}
+.work-preview > * {
+  margin: 0;
 }
 .work-check-grid {
   display: grid;
@@ -368,24 +656,26 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(16rem, 1fr);
-  gap: var(--space-12);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding-bottom: var(--space-8);
   min-width: 0;
 }
+/* Columns have no box: a line stands between two, and only cards are
+   boxed. */
 .work-column {
   display: grid;
   align-content: start;
-  gap: var(--space-8);
-  padding: var(--space-10);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-panel);
-  background: var(--canvas);
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
   min-width: 0;
 }
+.work-column + .work-column {
+  border-left: 1px solid var(--edge);
+}
 .work-column-target {
-  border-color: var(--cyan);
+  background: var(--selected);
+  box-shadow: inset 0 3px 0 var(--cyan);
 }
 .work-column-head {
   display: flex;
@@ -425,11 +715,47 @@
 .work-board-card.drop-before {
   box-shadow: 0 -3px 0 var(--cyan);
 }
+/* A card's colour is a rule's, whose name the card shows. */
+.work-tint-red {
+  --tint: var(--status-bad);
+}
+.work-tint-amber {
+  --tint: var(--status-warn);
+}
+.work-tint-green {
+  --tint: var(--status-good);
+}
+.work-tint-blue {
+  --tint: var(--cyan);
+}
+.work-tint-violet {
+  --tint: var(--pink);
+}
+.work-tint-grey {
+  --tint: var(--muted);
+}
+[class*="work-tint-"].work-board-card:not(.picked) {
+  border-color: var(--tint);
+}
+.work-tint-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.work-tint-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-tag);
+  background: var(--tint);
+}
 .work-board-card-top {
   display: flex;
   gap: var(--space-6);
   align-items: center;
   flex-wrap: wrap;
+}
+.work-board-card-top .check {
+  margin: 0;
 }
 .work-board-card-summary {
   margin: 0;
@@ -448,7 +774,32 @@
   border-radius: var(--radius-tag);
 }
 .work-move-to {
-  width: 100%;
+  justify-self: start;
+}
+/* Why a card went back, kept in sight under the bar that names the project
+   while a tall board is scrolled. */
+.work-refused {
+  position: sticky;
+  top: calc(2.75rem + var(--space-8));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--status-warn);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.work-refused ul {
+  flex: 1 1 16rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
 }
 .work-inline-create {
   display: grid;
@@ -494,6 +845,49 @@
   align-items: center;
   padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+/* The printed list stands beside the page and shows only on paper. */
+.work-print {
+  display: none;
+}
+@media print {
+  body:has(> .work-print) > :not(.work-print) {
+    display: none !important;
+  }
+  .work-print {
+    display: block;
+  }
+  .work-print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .work-print th,
+  .work-print td {
+    padding: var(--space-4) var(--space-6);
+    border-bottom: 1px solid var(--edge);
+    text-align: left;
+    vertical-align: top;
+  }
+  .work-print tr {
+    break-inside: avoid;
+  }
+}
+.work-release {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10) 0;
+  border-top: 1px solid var(--divider);
+}
+.work-drop {
+  outline: 2px dashed var(--cyan);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+.work-backlog-epics {
+  display: grid;
+  gap: var(--space-16);
+  align-content: start;
   min-width: 0;
 }
 .work-backlog-summary {
@@ -607,6 +1001,13 @@
   gap: var(--space-4);
 }
 .work-share-label {
+  overflow-wrap: anywhere;
+}
+.work-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
   overflow-wrap: anywhere;
 }
 .work-share-track {
@@ -730,6 +1131,29 @@
 }
 .work-tl-grid {
   display: grid;
+  position: relative;
+}
+/* Lines from an issue to the ones it blocks, over the rows and under the
+   issue names. */
+.work-tl-lines {
+  position: absolute;
+  left: var(--work-tl-label);
+  pointer-events: none;
+}
+.work-tl-lines > path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.work-tl-lines > path.late {
+  stroke: var(--status-bad);
+  stroke-dasharray: 4 3;
+}
+.work-tl-lines marker {
+  fill: var(--muted);
+}
+.work-tl-lines marker.late {
+  fill: var(--status-bad);
 }
 .work-tl-head,
 .work-tl-row {
@@ -922,4 +1346,18 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The select-all box is as large as the rows' and level with the names. */
+.work-table th.work-pick {
+  vertical-align: middle;
+}
+.work-table th.work-pick > input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  min-height: 1rem;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--cyan);
 }

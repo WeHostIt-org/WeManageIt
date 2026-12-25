@@ -102,7 +102,10 @@ type CreateInput struct {
 	CloudInit  string     `json:"cloudInit"`
 	Overrides  []Variable `json:"overrides"`
 	Start      bool       `json:"start"`
-	DryRun     bool       `json:"dryRun"`
+	// ConsoleLogin gives the guest a random password for its console, kept
+	// as its break-glass password (consolelogin.go).
+	ConsoleLogin bool `json:"consoleLogin,omitempty"`
+	DryRun       bool `json:"dryRun"`
 	// Confirm repeats the guest's name, as the plan gives it.
 	Confirm string `json:"confirm"`
 	// Expose publishes an app of the new guest through a proxy plugin once
@@ -170,7 +173,7 @@ func sealPlan(in CreateInput, p *CreatePlan) {
 		"Bridge: " + in.Bridge + ", VLAN " + vlan, fmt.Sprintf("Size: %d cores, %d MiB memory, disk %s", in.Cores, in.MemoryMiB, disk),
 		"Tags: " + none(strings.Join(tags, ", ")), "Start: " + yes[in.Start || in.Profile != ""], "Address: " + none(p.Address) + " (" + in.IPMode + ")",
 		"Gateway: " + none(p.Gateway), fmt.Sprintf("SSH keys: %d, overrides: %d, extra cloud-init: %s", len(in.SSHKeys), len(in.Overrides), cloudInit),
-		"Backup job: " + none(in.BackupJob),
+		"Backup job: " + none(in.BackupJob), "Console login: " + yes[in.ConsoleLogin],
 	}
 	h := sha256.New()
 	for _, l := range append(slices.Clone(p.Summary), p.Actions...) {
@@ -347,6 +350,9 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 		default:
 			p.Warnings = append(p.Warnings, "No agent on "+in.Node+": run the bootstrap in the container by hand")
 		}
+	}
+	if in.ConsoleLogin {
+		p.Actions = append(p.Actions, "Set a random password for the guest's console and keep it as its break-glass password")
 	}
 	if in.Start || in.Profile != "" {
 		p.Actions = append(p.Actions, "Start the guest")
@@ -655,7 +661,7 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	if err != nil && addressID != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
 	}
-	details := map[string]any{"name": p.Name, "node": in.Node, "address": p.Address, "fingerprint": p.Fingerprint}
+	details := map[string]any{"name": p.Name, "node": in.Node, "address": p.Address, "fingerprint": p.Fingerprint, "consoleLogin": in.ConsoleLogin}
 	if fromStep {
 		// A Flow's creation names who approved it.
 		details["approvedBy"], details["approvedById"] = step.By, step.ByID
@@ -677,6 +683,9 @@ type Provision struct {
 	RequestedBy string     `json:"requestedBy"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	FinishedAt  *time.Time `json:"finishedAt"`
+	// Bootstrap is how far the guest's script got, once the guest is made
+	// with a profile.
+	Bootstrap *BootstrapProgress `json:"bootstrap,omitempty"`
 }
 
 func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
@@ -685,8 +694,9 @@ func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT p.id::text,p.kind,p.node,p.vmid,p.name,
  CASE WHEN p.status IN ('queued','running') AND j.state IN ('failed','cancelled') THEN 'failed' ELSE p.status END,
- p.evidence,COALESCE(p.job_id::text,''),p.requested_by,p.created_at,p.finished_at
- FROM proxmox_provisions p LEFT JOIN jobs j ON j.id=p.job_id WHERE p.integration_id::text=$1 ORDER BY p.created_at DESC LIMIT 50`, r.PathValue("id"))
+ p.evidence,COALESCE(p.job_id::text,''),p.requested_by,p.created_at,p.finished_at,
+ t.id IS NOT NULL,COALESCE(t.fetch_error,''),t.fetched_at,t.finished_at
+ FROM proxmox_provisions p LEFT JOIN jobs j ON j.id=p.job_id LEFT JOIN proxmox_bootstrap_tokens t ON t.id=p.token_id WHERE p.integration_id::text=$1 ORDER BY p.created_at DESC LIMIT 50`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load the requests")
 		return
@@ -695,7 +705,14 @@ func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
 	out := []Provision{}
 	for rows.Next() {
 		var p Provision
-		if rows.Scan(&p.ID, &p.Kind, &p.Node, &p.VMID, &p.Name, &p.Status, &p.Evidence, &p.JobID, &p.RequestedBy, &p.CreatedAt, &p.FinishedAt) == nil {
+		var scripted bool
+		var fetchError string
+		var fetched, finished *time.Time
+		if rows.Scan(&p.ID, &p.Kind, &p.Node, &p.VMID, &p.Name, &p.Status, &p.Evidence, &p.JobID, &p.RequestedBy, &p.CreatedAt, &p.FinishedAt,
+			&scripted, &fetchError, &fetched, &finished) == nil {
+			if scripted && p.Status == "succeeded" && p.FinishedAt != nil {
+				p.Bootstrap = bootstrapProgress(m.now(), *p.FinishedAt, fetchError, fetched, finished)
+			}
 			out = append(out, p)
 		}
 	}
@@ -777,6 +794,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	// Everything the guest will run is rendered before anything is made, so
 	// a profile that cannot render fails here, with nothing to clean up.
 	fetch, tokenID, userData := "", "", ""
+	console, err := newConsoleLogin(in.ConsoleLogin)
+	if err != nil {
+		return err
+	}
 	var bindProfile func()
 	server := m.nodeServer(settings, cluster, in.Node)
 	if in.Profile != "" {
@@ -798,6 +819,9 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 					list = append(list, k)
 				}
 				base["ssh_authorized_keys"] = list
+			}
+			if err = console.userData(base); err != nil {
+				return err
 			}
 			if userData, _, err = m.cloudInit(res, fetch, in.CloudInit, base); err != nil {
 				return errors.New("Could not render the cloud-init user-data: " + err.Error())
@@ -822,12 +846,25 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	}
 	created := vmid
 	vmid = 0
+	// Kept before the guest has it, so it can never be on a guest and lost.
+	if err = m.keepConsoleLogin(ctx, console, cluster, created, in.Name); err != nil {
+		return err
+	}
+	// A guest can be made and still refuse the configuration that holds the
+	// password; then there is none to reveal.
+	consoleSet := false
+	defer func() {
+		if !consoleSet && err != nil {
+			m.dropConsoleLogin(context.WithoutCancel(ctx), console, cluster, created)
+		}
+	}()
 	defer func() {
 		if vmid == 0 && err != nil && tokenID != "" {
 			// Nothing was made: the token can never be used.
 			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_bootstrap_tokens SET expires_at=$2 WHERE id::text=$1`, tokenID, m.now())
 		}
 	}()
+	consoleAccount := "root"
 	ipconfig := "ip=dhcp"
 	if in.IPMode != "dhcp" {
 		ipconfig = fmt.Sprintf("ip=%s/%d", in.Address, prefixLen(in.CIDR))
@@ -896,6 +933,20 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet=$2,snippet_server=$3 WHERE id::text=$1`, j.Provision, dir+"/"+file, server)
 			note("Cloud-init user-data written to %s:snippets/%s; it runs the bootstrap on first boot.", settings.SnippetStorage, file)
 			fetch = ""
+		} else if console != nil {
+			// Without user-data of its own, Proxmox's cloud-init sets the
+			// password for the template's user.
+			var current struct {
+				User string `json:"ciuser"`
+			}
+			if err = c.Get(ctx, fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(in.Node), vmid), &current); err != nil {
+				return errors.New("Could not read the guest's configuration: " + err.Error())
+			}
+			config.Set("cipassword", console.password)
+			consoleAccount = clean(current.User, 64)
+			if err = m.setConsoleAccount(ctx, console, cluster, vmid, consoleAccount); err != nil {
+				return err
+			}
 		}
 		var cfgUpid string
 		if err = c.Post(ctx, fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(in.Node), vmid), config, &cfgUpid); err != nil {
@@ -906,6 +957,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 				return err
 			}
 		}
+		consoleSet = true
 		note("Configured %d cores, %d MiB, %s, %s.", in.Cores, in.MemoryMiB, netdev, ipconfig)
 		if in.DiskGiB > 0 {
 			if err = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {"scsi0"}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
@@ -920,6 +972,9 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			"rootfs": {fmt.Sprintf("%s:%d", in.Storage, max(in.DiskGiB, 4))}, "net0": {netcfg}, "unprivileged": {"1"}, "features": {"nesting=1"}}
 		if keys != "" {
 			form.Set("ssh-public-keys", keys)
+		}
+		if console != nil {
+			form.Set("password", console.password)
 		}
 		if len(in.Tags) > 0 {
 			form.Set("tags", strings.Join(in.Tags, ";"))
@@ -939,6 +994,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		}
 		vmid = created
 		made()
+		consoleSet = true
+	}
+	if console != nil {
+		note("Console login set for %s; reveal its password on the guest's Onboarding tab.", firstNonEmpty(consoleAccount, "the image's own user"))
 	}
 	if in.Start || in.Profile != "" {
 		var upid string

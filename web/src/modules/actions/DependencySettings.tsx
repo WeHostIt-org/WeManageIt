@@ -11,6 +11,7 @@ import {
 import type { Ecosystem } from "./DependenciesTab";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Registry = {
   url: string;
@@ -70,6 +71,7 @@ export default function DependencySettings({
   workspace?: string;
 }) {
   const [settings, setSettings] = useState<Settings | null>(null),
+    [stored, setStored] = useState<Settings | null>(null),
     [sets, setSets] = useState<DependencySet[]>([]),
     [editing, setEditing] = useState<DependencySet | null>(null),
     [caches, setCaches] = useState<Cache[]>([]),
@@ -86,6 +88,7 @@ export default function DependencySettings({
         api<{ name: string }[]>("/stack-values"),
       ]);
       setSettings(s);
+      setStored(s);
       setSets(list);
       setCaches(c);
       setSecrets(values.map((v) => v.name));
@@ -333,6 +336,7 @@ export default function DependencySettings({
             onSubmit={saveSettings}
             aria-label="Registries and cache"
           >
+            <SettingScope scope="instance" value={settings} saved={stored} />
             <h3>Private Registries</h3>
             <HelpTip
               doc="actions"

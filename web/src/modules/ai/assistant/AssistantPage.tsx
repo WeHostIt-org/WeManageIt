@@ -24,6 +24,7 @@ import {
 } from "./store";
 import "../ai.css";
 import "./assistant.css";
+import { SettingScope } from "../../../components/SettingsSection";
 
 export default function AssistantPage() {
   const [state, setState] = useState<AssistantState | null>(null);
@@ -413,6 +414,8 @@ function AdminSettings({
             void save();
           }}
         >
+          <SettingScope scope="workspace" value={s} saved={state.settings} />
+
           <HelpTip doc="ai.assistant" section="Settings">
             The button is off until you turn it on. People without Use AI never
             see it, and each person can hide it.

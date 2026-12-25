@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Pipelines against the real server and a real PostgreSQL database
 // (TEST_DATABASE_URL): creating a pipeline for a folder of SQL models,
@@ -72,10 +72,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-pl-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   // A data tables database with two source tables, and a folder of models.
   const pg = new URL(database);

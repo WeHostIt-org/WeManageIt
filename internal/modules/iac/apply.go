@@ -115,6 +115,10 @@ func (m *Module) clearSafe(ctx context.Context, project, environment string) {
 // the runner, network, proxy and limits. Keyed, so it says nothing about
 // the values.
 func (m *Module) fingerprint(env map[string]string, l loaded) string {
+	return m.fingerprintWith(m.Vault.Derive("iac.fingerprint"), env, l)
+}
+
+func (m *Module) fingerprintWith(key []byte, env map[string]string, l loaded) string {
 	keys := make([]string, 0, len(env))
 	for k := range env {
 		// wmi_tags names the project and environment; it is not what a
@@ -125,7 +129,7 @@ func (m *Module) fingerprint(env map[string]string, l loaded) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	mac := hmac.New(sha256.New, m.Vault.Derive("iac.fingerprint"))
+	mac := hmac.New(sha256.New, key)
 	for _, k := range keys {
 		fmt.Fprintf(mac, "%d:%s=%d:%s\n", len(k), k, len(env[k]), env[k])
 	}

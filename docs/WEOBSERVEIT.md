@@ -48,10 +48,21 @@ WeObserveIt opens on Dashboards. Settings → About says which app this is and w
 
 | Service | What it is |
 |---|---|
-| `app` | WeObserveIt: the `weobserveit` image, on port 9387. Telemetry arrives on the same port. It mounts the host's Docker socket only for in-app upgrades, which replace Core's container; remove that line to upgrade by hand. |
+| `app` | WeObserveIt: the `weobserveit` image, on port 9387. Telemetry arrives on the same port. It has no access to the host's Docker engine unless you add `compose.docker.yaml` ([below](#other-machines-and-the-docker-engine)), which only in-app upgrades need. |
 | `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. It holds the settings, users and every stored metric, log line and span, with 256 MiB of shared memory for queries over long ranges (`DB_SHM_SIZE` changes it). |
 
 Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeObserveIt runs neither.
+
+### Other machines and the Docker engine
+
+Only this host can open port 9387 until `.env` says otherwise:
+
+```sh
+WMI_BIND=192.0.2.10                                # this host's address, or 0.0.0.0 for all of them
+COMPOSE_FILE=compose.observe.yaml:compose.docker.yaml   # only to give it this host's Docker engine
+```
+
+The second line is as much as root on this host, for everyone who administers it. `compose.docker.yaml` says what it does. With `COMPOSE_FILE` set, leave `-f compose.observe.yaml` out of the commands here.
 
 ## Sending Telemetry
 
@@ -81,6 +92,18 @@ Keep agents at WeObserveIt's version; **Settings → Updates & Platform → Vers
 
 **Infrastructure → Databases** watches PostgreSQL, Valkey and Redis servers live, Core's own included. WeObserveIt does not read servers' containers, so add each database by address, directly or through a Server's agent ([Databases](DATABASES.md)).
 
+## Network Quality
+
+**Observe → Network Quality** measures latency, loss and jitter between the Servers whose agents run network probes, and to external targets ([Network Quality](NETWORK-QUALITY.md)). Start those agents with `-network-probes`.
+
+## Errors
+
+**Observe → Errors** groups the errors your applications report into issues, with the code, the release and what happened before ([Errors](ERROR-TRACKING.md)).
+
+## Web Analytics
+
+**Observe → Web Analytics** counts visits of your websites from a line in their pages or from a Server's access log, without cookies or identities ([Web Analytics](WEB-ANALYTICS.md)).
+
 ## What WeObserveIt Leaves Out
 
 WeObserveIt has every part of the full WeManageIt's Observe and Dashboards except those that need Core add-ons or parts it does not run. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):
@@ -89,7 +112,7 @@ WeObserveIt has every part of the full WeManageIt's Observe and Dashboards excep
 - **Collectors.** The Alloy Gateway is a Core add-on, so OTLP over gRPC and syslog are not received; send OTLP over HTTP, or run your own collector that sends OTLP over HTTP.
 - **Profiles.** Continuous profiles are kept by the Pyroscope add-on; the Profiles page is not shown.
 - **Discovery from a Server's containers** in scrape jobs; list targets or use HTTP service discovery instead.
-- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
+- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals, Delivery metrics and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
 - **Metrics read in place** from Server monitoring, Kubernetes and uptime history (`wmi_host_*`, `wmi_kube_*`, `wmi_uptime_*`), and muting alert rules during Status maintenance windows.
 
 ## Storage

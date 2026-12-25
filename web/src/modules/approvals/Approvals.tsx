@@ -23,6 +23,7 @@ import { serves, useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+import { SettingScope } from "../../components/SettingsSection";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -395,6 +396,7 @@ function SettingsPanel({ onAsked }: { onAsked: () => void }) {
         !error && <LoadingPlaceholder label="Loading the settings…" />
       ) : (
         <>
+          <SettingScope scope="instance" changed={!!changed} />
           <label className="check">
             <input
               type="checkbox"

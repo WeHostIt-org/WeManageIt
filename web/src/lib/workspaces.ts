@@ -1,3 +1,7 @@
+// Node reads this file as it is (scripts/search-static.mjs), so the import
+// names its extension.
+import { workRoute, workTabs } from "./workroute.ts";
+
 export const workspaceAreas = [
   "Dashboard",
   "Overview",
@@ -72,6 +76,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  Start: "Overview",
   // Getting started (docs/ONBOARDING.md), also at /welcome.
   Welcome: "Overview",
   // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
@@ -84,11 +89,14 @@ export const pageAreas = {
   // The Infrastructure workspace opens on its overview.
   "Infrastructure overview": "Infrastructure",
   Inventory: "Infrastructure",
+  "Network inventory": "Infrastructure",
+  Devices: "Infrastructure",
   "Service map": "Infrastructure",
   Hardware: "Infrastructure",
   Readiness: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
+  "App catalog": "Infrastructure",
   "App templates": "Infrastructure",
   Kubernetes: "Infrastructure",
   "Docker Swarm": "Infrastructure",
@@ -104,6 +112,7 @@ export const pageAreas = {
   Networks: "Infrastructure",
   Volumes: "Infrastructure",
   "Image updates": "Infrastructure",
+  "Update proposals": "Infrastructure",
   "Azure containers": "Infrastructure",
   "Compose stacks": "Infrastructure",
   Terminals: "Infrastructure",
@@ -116,6 +125,7 @@ export const pageAreas = {
   Procedures: "Automation",
   Runbooks: "Automation",
   "Change calendar": "Automation",
+  "Delivery metrics": "Automation",
   "Recent changes": "Automation",
   Actions: "Automation",
   Flows: "Automation",
@@ -149,6 +159,7 @@ export const pageAreas = {
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
+  "Supply chain": "Security & access",
   Compliance: "Security & access",
   "Deploy Policies": "Security & access",
   Fail2ban: "Security & access",
@@ -159,6 +170,7 @@ export const pageAreas = {
   Cases: "Security & access",
   Assessments: "Security & access",
   Hunt: "Security & access",
+  Secrets: "Security & access",
   "Secret Scanning": "Security & access",
   "Security Reports": "Security & access",
   CrowdSec: "Security & access",
@@ -231,6 +243,9 @@ export const pageAreas = {
   Silences: "Observe",
   "Notification policies": "Observe",
   SLOs: "Observe",
+  Errors: "Observe",
+  "Web analytics": "Observe",
+  "Network quality": "Observe",
   "Data sources": "Observe",
   Ingestion: "Observe",
   "Telemetry storage": "Observe",
@@ -273,9 +288,13 @@ export const pageAreas = {
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
   // Work (docs/WORK.md): projects of issues with custom fields and rights
-  // per project. An issue opens over Issues: #work/<KEY>.
+  // per project. A project's tabs are pages of their own, at
+  // #work-project/<KEY>/<tab> (lib/workroute.ts), and an issue opens over
+  // its project's list: #work/<KEY>.
   "Your work": "Work",
   "Work projects": "Work",
+  "Work summary": "Work",
+  "Work project settings": "Work",
   Issues: "Work",
   "Work boards": "Work",
   Backlog: "Work",
@@ -287,6 +306,7 @@ export const pageAreas = {
   "Work plans": "Work",
   "Work calendar": "Work",
   "Work goals": "Work",
+  "Work teams": "Work",
   "Work automation": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
@@ -330,6 +350,7 @@ export const pageTitle = (p: Page) => titleCase(p);
 const navNames: Partial<Record<Page, string>> = {
   Actions: "Scripts",
   "Infrastructure overview": "Overview",
+  Security: "Overview",
   "Notifications overview": "Overview",
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
@@ -355,7 +376,6 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC policies": "Policies",
   "IaC runners": "Runners",
   "Work projects": "Projects",
-  "Work settings": "Settings",
   "Work boards": "Boards",
   "Work reports": "Reports",
   "Work filters": "Filters",
@@ -365,12 +385,14 @@ const navNames: Partial<Record<Page, string>> = {
   "Work plans": "Plans",
   "Work calendar": "Calendar",
   "Work goals": "Goals",
+  "Work teams": "Teams",
   "Work automation": "Automation Rules",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
 /** A workspace area's name as the sidebar and the area menu show it. */
-export const areaTitle = (a: WorkspaceArea) => titleCase(a);
+export const areaTitle = (a: WorkspaceArea) =>
+  a === "Infrastructure as code" ? "Infrastructure As Code" : titleCase(a);
 
 // Pages only administrators open; others are sent to Overview, and search
 // leaves them out of everyone else's results.
@@ -378,6 +400,7 @@ export const adminPages: Page[] = [
   "Activity",
   "Access policies",
   "Access reviews",
+  "App catalog",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -420,6 +443,8 @@ export const adminPages: Page[] = [
 // Other words people search for a page by. scripts/search-static.mjs reads
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
+  "App catalog": ["self-hosted", "install", "app store", "marketplace"],
+  Start: ["launcher", "home page", "bookmarks", "links", "wall screen"],
   Dashboard: ["home", "widgets", "kiosk", "tv mode"],
   "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
@@ -525,6 +550,16 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Work plans": ["planning", "scenario", "capacity", "risks", "teams"],
   "Work calendar": ["due dates", "sprints", "releases", "ical", "subscribe"],
   "Work goals": ["objectives", "outcomes", "progress", "targets"],
+  "Work teams": ["members", "capacity", "absences", "time off", "hours"],
+  "Work summary": ["project overview", "project status", "recent activity"],
+  "Work project settings": [
+    "project rights",
+    "access",
+    "components",
+    "versions",
+    "releases",
+    "alert intake",
+  ],
   "Work automation": ["automation", "rules", "flows", "triggers", "webhooks"],
   "Work settings": [
     "issue types",
@@ -674,10 +709,41 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Recovery runs": ["disaster", "failover", "declare", "rollback"],
   "Recovery drills": ["drill", "rehearsal", "rto", "rpo", "test"],
   "Recovery reports": ["quarterly", "audit", "pdf", "evidence", "trend"],
-  Security: ["account", "password", "mfa", "passkeys", "2fa"],
+  Security: ["posture", "security overview", "findings"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
   Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
+  "Supply chain": [
+    "signature",
+    "provenance",
+    "licence",
+    "license",
+    "vex",
+    "purl",
+    "base image",
+  ],
+  Devices: [
+    "workstations",
+    "laptops",
+    "endpoints",
+    "enrolment",
+    "patching",
+    "remote assistance",
+    "warranty",
+    "device policies",
+  ],
+  "Network inventory": [
+    "ipam",
+    "dcim",
+    "prefixes",
+    "subnets",
+    "addresses",
+    "vlan",
+    "racks",
+    "cables",
+    "dhcp",
+    "topology",
+  ],
   Fail2ban: ["bans", "jails", "banned", "ip", "intrusion"],
   // Tenants' tabs: Tenants, Plans, Usage, Servers; a tenant's Overview, Members,
   // Invitations, Activity, Sections, Quota.
@@ -705,6 +771,34 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "servers",
     "dedicated",
     "shared nodes",
+  ],
+  Errors: [
+    "error tracking",
+    "exceptions",
+    "crashes",
+    "stack trace",
+    "source maps",
+    "releases",
+  ],
+  "Web analytics": [
+    "visitors",
+    "page views",
+    "website traffic",
+    "referrers",
+    "campaigns",
+    "goals",
+    "conversions",
+    "bounce rate",
+  ],
+  "Network quality": [
+    "latency",
+    "packet loss",
+    "jitter",
+    "ping",
+    "round trip time",
+    "mesh probes",
+    "traceroute",
+    "network path",
   ],
   Firewall: [
     "nftables",
@@ -903,6 +997,19 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "audit trail",
     "file changes",
   ],
+  Secrets: [
+    "secrets management",
+    "secret inventory",
+    "passwords",
+    "tokens",
+    "api keys",
+    "reveal secret",
+    "usage map",
+    "unused secrets",
+    "expiring secrets",
+    "rotate secrets",
+    "rotation",
+  ],
   "Secret Scanning": [
     "secrets",
     "secrets in logs",
@@ -997,6 +1104,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
   Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
+  "Delivery metrics": [
+    "deployment frequency",
+    "lead time",
+    "change failure rate",
+    "time to restore",
+    "mean time to recovery",
+    "dora",
+    "engineering metrics",
+  ],
   "Change calendar": [
     "freeze",
     "change freeze",
@@ -1027,6 +1143,9 @@ export const observeSlugs: Record<string, Page> = {
   silences: "Silences",
   policies: "Notification policies",
   slos: "SLOs",
+  errors: "Errors",
+  "web-analytics": "Web analytics",
+  "network-quality": "Network quality",
   datasources: "Data sources",
   ingestion: "Ingestion",
   storage: "Telemetry storage",
@@ -1046,6 +1165,9 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
+// The person's own sign-in settings (settingsHash("account", "sign-in"):
+// this file imports nothing from the settings catalogue).
+const signInSettings = "#settings/account?card=sign-in";
 /** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
@@ -1079,6 +1201,14 @@ export function friendlyHash(path: string): string | null {
 export function followFriendlyPath() {
   const hash = friendlyHash(location.pathname);
   if (hash) history.replaceState(null, "", "/" + hash);
+  // Linking a provider ends on the person's sign-in settings, which show
+  // the outcome from the address.
+  if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + signInSettings,
+    );
 }
 
 // pageFromLocation reads the page the address names; an address that names
@@ -1096,7 +1226,7 @@ export function unknownHash(): string | null {
 
 function routeFromLocation(): Page | null {
   if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
-    return "Security";
+    return "Settings";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
   // A dashboard's link: #dashboard/<slug>.
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";
@@ -1108,6 +1238,13 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#docs/")) return "Spaces";
   // A Work issue (#work/<KEY>) opens over Issues.
   if (location.hash.startsWith("#work/")) return "Issues";
+  // A Work project: the page of the tab its link names.
+  if (/^#work-project(\/|$)/.test(location.hash)) {
+    const route = workRoute(location.hash);
+    return route
+      ? workTabs.find((t) => t.id === route.tab)!.page
+      : "Work projects";
+  }
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

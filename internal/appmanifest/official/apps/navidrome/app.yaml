@@ -1,0 +1,30 @@
+schemaVersion: 1
+id: navidrome
+name: Navidrome
+version: "0.66.0"
+summary: Music server for your own collection
+categories: [music, media]
+icon: music
+links: {website: "https://www.navidrome.org", source: "https://github.com/navidrome/navidrome", docs: "https://www.navidrome.org/docs/"}
+licence: GPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 2}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "4533", required: true}
+  - {name: MUSIC, label: Music Directory, default: music, required: true, description: "A directory on the server such as /srv/music, or music for a new Docker volume"}
+web: {service: app, port: 4533, portVariable: HTTP_PORT, healthPath: /ping}
+backup: {volumes: [data]}
+notes: |
+  The first person to open the page creates the administrator account.
+compose: |
+  services:
+    app:
+      image: deluan/navidrome:0.66.0@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:4533"]
+      volumes:
+        - data:/data
+        - "${MUSIC}:/music:ro"
+  volumes:
+    data:
+    music:

@@ -10,11 +10,13 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
-import { Panel, Tabs } from "../../components/workspace";
+import { Panel } from "../../components/workspace";
+import { differs, SettingScope } from "../../components/SettingsSection";
 import {
   categoryLabels,
   fieldTypeLabels,
   levelLabel,
+  setWorkday,
   workApi,
   type Field as WorkField,
   type FieldType,
@@ -30,18 +32,43 @@ import {
   grantsText,
 } from "./model";
 import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
-import { AbsencesPanel, TeamsPanel } from "./Teams";
+import { WorkRules } from "./Automation";
+import { ChoiceSettings } from "./ChoiceSettings";
+import { useWorkHash } from "./store";
+import { SettingsNav } from "./ui";
 import { ImportsPanel } from "./Imports";
+import { Schemes } from "./Schemes";
 import { Workflows } from "./Workflows";
 import "./work.css";
 
-/** WorkSettings: the tenant's Work settings, issue types, statuses, link
- * types, custom fields and screens. Administrators change them; everyone
- * may read them. */
-export default function WorkSettings() {
+const sections = [
+  { id: "general", label: "General" },
+  { id: "types", label: "Issue Types" },
+  { id: "statuses", label: "Statuses" },
+  { id: "choices", label: "Priorities and Resolutions" },
+  { id: "links", label: "Link Types" },
+  { id: "fields", label: "Custom Fields" },
+  { id: "screens", label: "Screens" },
+  { id: "workflows", label: "Workflows" },
+  { id: "schemes", label: "Shared Schemes" },
+  { id: "automation", label: "Automation Rules" },
+  { id: "calendars", label: "SLA Calendars" },
+  { id: "customers", label: "Customers" },
+  { id: "canned", label: "Canned Responses" },
+  { id: "imports", label: "Imports" },
+];
+
+/** WorkSettings is what every project shares: the tenant's Work settings,
+ * issue types, statuses, link types, custom fields, screens, workflows and
+ * automation rules. Administrators change them; everyone may read them. One
+ * project's own settings are in its Project Settings. */
+export default function WorkSettings({ section }: { section?: string }) {
+  const asked =
+    new URLSearchParams(useWorkHash().split("?")[1] ?? "").get("section") ??
+    section;
+  const tab = sections.find((s) => s.id === asked)?.id ?? "general";
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("general");
   useEffect(() => {
     workApi
       .settings()
@@ -55,31 +82,17 @@ export default function WorkSettings() {
         helpDoc="work"
         eyebrow="WORK"
         title="Work Settings"
-        description="Issue types, statuses, link types, custom fields, screens and workflows every Work project uses."
+        description="Issue types, statuses, custom fields, screens, workflows and rules every project shares. A project's own settings are in its Project Settings."
       />
       <ErrorBox error={error} />
       {!settings ? (
         !error && <LoadingPlaceholder label="Loading settings" />
       ) : (
-        <Tabs
-          label="Work settings"
-          active={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "general", label: "General" },
-            { id: "types", label: "Issue Types" },
-            { id: "statuses", label: "Statuses" },
-            { id: "links", label: "Link Types" },
-            { id: "fields", label: "Custom Fields" },
-            { id: "screens", label: "Screens" },
-            { id: "workflows", label: "Workflows" },
-            { id: "calendars", label: "SLA Calendars" },
-            { id: "customers", label: "Customers" },
-            { id: "canned", label: "Canned Responses" },
-            { id: "teams", label: "Teams" },
-            { id: "absences", label: "Absences" },
-            { id: "imports", label: "Imports" },
-          ]}
+        <SettingsNav
+          label="Work Settings"
+          sections={sections}
+          current={tab}
+          hrefOf={(id) => "#Work settings?section=" + id}
         >
           {!admin && (
             <p className="help-text">
@@ -91,17 +104,18 @@ export default function WorkSettings() {
           )}
           {tab === "types" && <Types admin={admin} max={settings.maxLevel} />}
           {tab === "statuses" && <Statuses admin={admin} />}
+          {tab === "choices" && <ChoiceSettings admin={admin} />}
           {tab === "links" && <LinkTypes admin={admin} />}
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
           {tab === "workflows" && <Workflows admin={admin} />}
+          {tab === "schemes" && <Schemes admin={admin} />}
           {tab === "calendars" && <SLACalendars admin={admin} />}
           {tab === "customers" && <CustomersPanel admin={admin} />}
           {tab === "canned" && <CannedResponses />}
-          {tab === "teams" && <TeamsPanel admin={admin} />}
-          {tab === "absences" && <AbsencesPanel admin={admin} />}
+          {tab === "automation" && <WorkRules />}
           {tab === "imports" && <ImportsPanel admin={admin} />}
-        </Tabs>
+        </SettingsNav>
       )}
     </div>
   );
@@ -116,11 +130,12 @@ function General({
   admin: boolean;
   onSaved: (s: Settings) => void;
 }) {
-  const [form, setForm] = useState({
-    ...settings,
-    types: settings.attachmentTypes.join(" "),
-    panels: (settings.panelPlugins ?? []).join(" "),
+  const formOf = (s: Settings) => ({
+    ...s,
+    types: s.attachmentTypes.join(" "),
+    panels: (s.panelPlugins ?? []).join(" "),
   });
+  const [form, setForm] = useState(() => formOf(settings));
   const [grants, setGrants] = useState(grantsText(settings.pluginGrants));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -138,6 +153,8 @@ function General({
         maxLevel: Number(form.maxLevel),
         absenceVisibility: form.absenceVisibility,
         importKeepDays: Number(form.importKeepDays),
+        hoursPerDay: Number(form.hoursPerDay),
+        daysPerWeek: Number(form.daysPerWeek),
         aiInternalComments: form.aiInternalComments,
         panelPlugins: form.panels
           .toLowerCase()
@@ -147,12 +164,9 @@ function General({
         version: settings.version,
       });
       setGrants(grantsText(s.pluginGrants));
+      setWorkday({ hours: s.hoursPerDay, days: s.daysPerWeek });
       onSaved(s);
-      setForm({
-        ...s,
-        types: s.attachmentTypes.join(" "),
-        panels: (s.panelPlugins ?? []).join(" "),
-      });
+      setForm(formOf(s));
       setSaved("Settings saved.");
     } catch (e) {
       setError(message(e));
@@ -160,6 +174,14 @@ function General({
   }
   return (
     <Panel title="General">
+      <SettingScope
+        scope="workspace"
+        detail="in every Work project"
+        changed={
+          differs(form, formOf(settings)) ||
+          differs(grants, grantsText(settings.pluginGrants))
+        }
+      />
       <fieldset disabled={!admin}>
         <div className="work-form">
           <Field label="Who May Create Projects">
@@ -234,6 +256,28 @@ function General({
               }
             />
           </Field>
+          <Field label="Hours in a Working Day" hint="What 1d means, 1 to 24.">
+            <input
+              type="number"
+              min={1}
+              max={24}
+              value={form.hoursPerDay}
+              onChange={(e) =>
+                setForm({ ...form, hoursPerDay: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label="Days in a Working Week" hint="What 1w means, 1 to 7.">
+            <input
+              type="number"
+              min={1}
+              max={7}
+              value={form.daysPerWeek}
+              onChange={(e) =>
+                setForm({ ...form, daysPerWeek: Number(e.target.value) })
+              }
+            />
+          </Field>
         </div>
         <div className="work-form">
           <Field
@@ -295,7 +339,9 @@ function General({
         </Field>
       </fieldset>
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       {admin && (
         <div className="form-actions">
           <Button className="primary" onClick={save}>
@@ -1106,6 +1152,7 @@ function Screens({ admin }: { admin: boolean }) {
     const [x] = next.splice(i, 1);
     next.splice(i + d, 0, x);
     setList(next);
+    setSaved(`${name(x)} is now field ${i + d + 1} of ${next.length}.`);
   };
   async function save(fields: string[]) {
     setError("");
@@ -1135,6 +1182,17 @@ function Screens({ admin }: { admin: boolean }) {
         screen applies: a project and type's, then a project's, then a type's,
         then the one for all projects.
       </p>
+      <SettingScope
+        scope="workspace"
+        detail={
+          scope.project
+            ? "in " +
+              (projects.find((p) => p.id === scope.project)?.name ??
+                "one project")
+            : "in every Work project"
+        }
+        changed={!!screen && differs({ list }, { list: screen.fields })}
+      />
       <div className="work-filters">
         <Field label="Form">
           <select
@@ -1233,7 +1291,9 @@ function Screens({ admin }: { admin: boolean }) {
         </Field>
       )}
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       {admin && (
         <div className="form-actions">
           {screen?.explicit && (

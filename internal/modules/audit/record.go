@@ -65,6 +65,12 @@ func (m *Module) Outer(next http.Handler) http.Handler {
 // Inner records API operations by the authenticated user.
 func (m *Module) Inner(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A demo's database is read-only: it holds invented data, visitors
+		// have no account, and only reads reach this far (internal/demo).
+		if platform.DatabaseReadOnly(r.Context()) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		s, _ := r.Context().Value(stateKey{}).(*state)
 		u := platform.CurrentUser(r)
 		if s != nil {

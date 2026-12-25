@@ -232,6 +232,38 @@ func (m *Module) StackInfo(ctx context.Context, s stacks.Stack, reveal bool) (St
 	return info, nil
 }
 
+// CommitTime is when a Git Stack's commit was made, and its page on the Git
+// host. It fetches the commit, so callers ask once and keep the answer.
+func (m *Module) CommitTime(ctx context.Context, stackID, sha string) (time.Time, string, error) {
+	s, err := m.Stacks.WebhookTarget(ctx, stackID)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	if s.Configuration.Git == nil {
+		return time.Time{}, "", errors.New("This Stack does not deploy from Git")
+	}
+	repo, err := m.getRepo(ctx, s.Configuration.Git.RepositoryID)
+	if err != nil {
+		return time.Time{}, "", errors.New("The Stack's Git repository was deleted")
+	}
+	c, err := m.credential(ctx, repo)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	t, err := OpenTree(ctx, repo, c, sha)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	defer t.Close()
+	info, err := t.describe(repo)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	return info.Time, info.URL, nil
+}
+
 // describe reads the fetched commit's subject, author and time.
 func (t *Tree) describe(r Repo) (*CommitInfo, error) {
 	out, err := t.run(16384, "log", "-1", "--format=%H%x00%s%x00%an%x00%aI", t.commit)

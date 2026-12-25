@@ -3,7 +3,8 @@
 // page opens by itself once, the checklist ticks itself, the main tour runs
 // by keyboard alone with focus kept in its card, an invited viewer is told
 // only of pages they have, What's New opens once per version, the Help menu
-// has its entries, a page's tour banner stays away once dismissed, a
+// has its entries, a page's tour banner stays away once dismissed, the demo's
+// banner starts the tour of the main pages, the sample data switch works, a
 // plugin's tour says whose it is and starts nowhere but on its page, opening
 // a page's link changes nothing, and nothing scrolls sideways at 320 px.
 //
@@ -169,6 +170,7 @@ async function open(
     scheme = "dark",
     plugins = [],
     changes,
+    extra = {},
   } = {},
 ) {
   const context = await browser.newContext({
@@ -186,11 +188,18 @@ async function open(
     "/auth/status": { setupRequired: false },
     "/settings": { instanceName: "Example", refreshSeconds: 600 },
     "/environments": servers,
-    "/me/sections": { hidden: [], sidebarCollapsed: false, locks: {} },
+    // The classic header; workspace-switcher.mjs covers Help in the new one.
+    "/me/sections": {
+      hidden: [],
+      sidebarCollapsed: false,
+      locks: {},
+      switcher: "classic",
+    },
     "/onboarding/health": health,
     "/flows": [],
     "/plugins": plugins,
     ...Object.fromEntries(plugins.map((p) => ["/plugins/" + p.id, p])),
+    ...extra,
   };
   // Nothing may leave for another host.
   context.on("request", (r) => {
@@ -448,6 +457,76 @@ try {
     await page.context().close();
   });
 
+  await check("the tour of the main pages", async () => {
+    const titles = [
+      "Start Here",
+      "Your Servers",
+      "Stacks",
+      "Monitors",
+      "Metrics And Logs",
+      "Backups",
+      "Automation",
+      "Alerts",
+    ];
+    const person = core({ first: false });
+    const page = await open(person, {
+      at: "#Alerts",
+      extra: { "/auth/status": { setupRequired: false, demo: {} } },
+    });
+    // The banner of the demo starts it.
+    const start = page
+      .locator(".demo-banner")
+      .getByRole("button", { name: "Take The Tour" });
+    await start.click();
+    for (const [i, title] of titles.entries()) {
+      await card(page)
+        .getByText(`Step ${i + 1} of ${titles.length}`)
+        .waitFor();
+      await card(page).getByRole("heading", { name: title }).waitFor();
+      // Every step points at its own page's title.
+      await page.locator(".tour-spot").waitFor();
+      if (i === 1) await shoot(page, "tour-pages-dark");
+      if (i < titles.length - 1) await page.keyboard.press("ArrowRight");
+    }
+    await card(page).getByRole("button", { name: "Done" }).click();
+    await card(page).waitFor({ state: "detached" });
+    assert.equal(person.me.tours.pages.outcome, "completed");
+    await page.goto("http://wmi.test/tour/pages");
+    await card(page).getByText("Step 1 of 8").waitFor();
+    await page.keyboard.press("Escape");
+    await page.context().close();
+  });
+
+  await check("the sample data switch", async () => {
+    const sample = { state: "off" },
+      changes = [];
+    const page = await open(core({ first: false }), {
+      at: "#Welcome",
+      changes,
+      extra: { "/sample-data": sample },
+    });
+    const toggle = page.getByRole("switch", { name: /sample data/ });
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute("aria-checked"), "false");
+    // What Core answers next is what the switch then shows.
+    sample.state = "ready";
+    await toggle.click();
+    await page.getByRole("button", { name: "Open The Sample" }).waitFor();
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
+    sample.state = "off";
+    await toggle.click();
+    await page
+      .getByRole("button", { name: "Open The Sample" })
+      .waitFor({ state: "detached" });
+    assert.deepEqual(changes, ["POST /sample-data", "DELETE /sample-data"]);
+    sample.unavailable = "Not on this server";
+    await page.reload();
+    await page.getByRole("heading", { name: /^Welcome to/ }).waitFor();
+    await page.waitForTimeout(400);
+    assert.equal(await toggle.count(), 0);
+    await page.context().close();
+  });
+
   await check("a plugin's tour stays with its page", async () => {
     const id = "dev.example.panel",
       hash = "#plugin/" + id;
@@ -475,6 +554,7 @@ try {
         category: "other",
         license: "MIT",
         connection: { fields: [] },
+        handlers: { list: { export: "list", mode: "read" } },
         page: {
           title: "Servers",
           tabs: [],

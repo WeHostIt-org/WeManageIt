@@ -11,6 +11,7 @@ import { Button } from "../../components/Button";
 import { HelpTip } from "../../components/HelpTip";
 import { pageHash } from "../../lib/workspaces";
 import { AIClients, OAuthClients } from "./AIClients";
+import { AIPresets } from "./AIPresets";
 import {
   byDomain,
   tierText,
@@ -23,6 +24,7 @@ import {
   type ToolPreview,
 } from "./access";
 import "./ai.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 export default function AIToolsAccess({ admin }: { admin: boolean }) {
   const [tier, setTier] = useState<Tier>("read");
@@ -133,6 +135,9 @@ export default function AIToolsAccess({ admin }: { admin: boolean }) {
           </details>
         ))}
       </Panel>
+      {admin && preview && (
+        <AIPresets tools={preview.tools} onChange={() => void load()} />
+      )}
       <Panel title={admin ? "AI Requests" : "Your AI Requests"}>
         {requests.length === 0 ? (
           <p className="muted">
@@ -260,6 +265,7 @@ function AccessSettingsForm({
   }
   return (
     <Panel title="How Clients May Connect">
+      <SettingScope scope="workspace" value={s} saved={settings} />
       <form
         className="ai-policy"
         onSubmit={(e) => {

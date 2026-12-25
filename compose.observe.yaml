@@ -8,6 +8,8 @@
 #      environment or in a .env file beside this one:
 #        WMI_REGISTRY=registry.example.com/wemanageit
 #      Log in first if it is private: docker login <registry host>
+#      Other machines reach it only when WMI_BIND names this host's address
+#      too (0.0.0.0 for all of them); without it only this host can.
 #   2. Put a database password in ./.secrets/db_password (mode 0600).
 #      Put a Valkey password in ./.secrets/valkey_password the same way.
 #   3. docker compose -f compose.observe.yaml up -d
@@ -36,7 +38,7 @@ services:
     image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE:-weobserveit}:${WMI_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "9387:8080"
+      - "${WMI_BIND:-127.0.0.1}:${WMI_PORT:-9387}:8080"
     environment:
       # Empty runs the image's own edition: observe (WeObserveIt) for the
       # weobserveit image, full for server. See docs/EDITIONS.md.
@@ -72,10 +74,8 @@ services:
       - valkey_password
     volumes:
       - app-data:/data
-      # This host's Docker engine, only for in-app upgrades, which replace
-      # Core's container. Remove it to upgrade with docker compose pull
-      # instead.
-      - /var/run/docker.sock:/var/run/docker.sock
+      # In-app upgrades need this host's Docker engine: compose.docker.yaml
+      # gives it. Without it, upgrade with docker compose pull.
       - db-socket:/var/run/postgresql
     depends_on:
       db:

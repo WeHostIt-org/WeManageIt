@@ -4,6 +4,16 @@
 // palette's static index (scripts/search-static.mjs, which reads this file
 // with Node's type stripping, so it imports nothing) all read it.
 
+/** What a setting applies to. */
+export type SettingsScope = "browser" | "account" | "workspace" | "instance";
+
+export const scopeLabels: Record<SettingsScope, string> = {
+  browser: "This Browser",
+  account: "Your Account",
+  workspace: "This Workspace",
+  instance: "Everyone on This Instance",
+};
+
 export type SettingsCard = {
   id: string;
   title: string;
@@ -69,6 +79,7 @@ export const settingsCategories: SettingsCategory[] = [
       card("workspace", "Workspace", [
         "Workspace Name",
         "Refresh Interval (Seconds)",
+        "Workspace Switcher",
         "instance name",
       ]),
       card("workspaces", "Workspaces Across the Instance", [
@@ -171,6 +182,12 @@ export const settingsCategories: SettingsCategory[] = [
         false,
       ),
       card(
+        "switcher",
+        "Workspace Switcher",
+        ["New", "Classic", "workspace menu", "switch workspaces", "pinned"],
+        false,
+      ),
+      card(
         "my-onboarding",
         "Onboarding",
         [
@@ -191,13 +208,16 @@ export const settingsCategories: SettingsCategory[] = [
       ),
       card(
         "sign-in",
-        "Sign-In and Security",
+        "Sign-In And Security",
         [
           "Authenticator app",
           "Passkeys",
           "Recovery codes",
           "API keys",
           "Signed-in sessions",
+          "Linked login methods",
+          "Temporary access",
+          "account security",
           "two-factor",
           "mfa",
         ],
@@ -559,6 +579,15 @@ export const settingsCategories: SettingsCategory[] = [
         "agent upgrades",
       ]),
       card("replicas", "Core Replicas", ["high availability", "ha", "cluster"]),
+      card("starter-kits", "Starter Kits", [
+        "template",
+        "dashboard",
+        "alert rules",
+        "game",
+        "docker",
+      ]),
+      card("sample-data", "Sample Data", ["demo", "example", "try", "tour"]),
+      card("supporter", "Supporter Key", ["badge", "licence", "license"]),
       card("performance", "Performance", [
         "valkey",
         "cache",
@@ -595,6 +624,18 @@ export const settingsCategories: SettingsCategory[] = [
         ["auto-check", "interval"],
       ),
       away(
+        "Supply Chain",
+        "Supply chain",
+        "Trusted signers, deployment rules, licences and base images.",
+        ["signature", "licence", "vex"],
+      ),
+      away(
+        "Update Proposals",
+        "Update proposals",
+        "Public registries, notifications, sources and update rules.",
+        ["merge request", "version", "ignore"],
+      ),
+      away(
         "Host Package Plans",
         "Hosts",
         "Maintenance windows and reboot timing for package updates.",
@@ -612,6 +653,18 @@ export const settingsCategories: SettingsCategory[] = [
         "Collection interval, inference, DNS enrichment and ownership rules.",
         ["dns", "warranty", "owner"],
         "tab=settings",
+      ),
+      away(
+        "Devices",
+        "Devices",
+        "Self-service enrolment, reports, remote assistance and patch approval.",
+        ["workstations", "remote assistance", "install code", "warranty"],
+      ),
+      away(
+        "Network Discovery",
+        "Network inventory",
+        "What agents and cloud accounts report, how often, and who approves DNS changes.",
+        ["ipam", "dns", "prefixes", "neighbours"],
       ),
       away(
         "App Publishing",
@@ -651,9 +704,20 @@ export const settingsCategories: SettingsCategory[] = [
   },
 ];
 
+/** scopeOf is what a card's settings apply to: Your Account holds a
+ * person's own, except how pages read, which the browser keeps; every other
+ * category is the instance's. */
+export function scopeOf(card: string): SettingsScope {
+  if (card === "reading") return "browser";
+  const c = settingsCategories.find((x) => x.cards.some((y) => y.id === card));
+  return c?.slug === "account" ? "account" : "instance";
+}
+
 // The module a card needs (an edition's module ID, docs/EDITIONS.md): a
 // standalone app that does not serve it leaves the card out.
 const cardModules: Record<string, string> = {
+  "starter-kits": "templates",
+  "sample-data": "sampledata",
   workspaces: "workspaces",
   config: "instanceconfig",
   containers: "containers",

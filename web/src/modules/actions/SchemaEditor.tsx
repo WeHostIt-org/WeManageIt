@@ -343,7 +343,11 @@ export default function SchemaEditor({
           )}
         </>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {names(s).length > 0 && (
         <section className="schema-preview" aria-label="Form preview">
           <h4>Form Preview</h4>

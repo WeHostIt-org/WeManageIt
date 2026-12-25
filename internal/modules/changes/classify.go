@@ -15,7 +15,7 @@ const None = ""
 // with that prefix; exact kinds win over prefixes.
 var kinds = map[string]string{
 	// Deploys
-	"compose.":         Deploys, // create, deploy, start, stop, down, pull (Pull Images)
+	"compose.":         Deploys, // create, deploy, start, stop, restart, down, pull (Pull Images)
 	"compose.validate": None,
 	"compose.test":     None,
 	// Clears the directory a moved Stack left; nothing that runs changes.
@@ -25,8 +25,13 @@ var kinds = map[string]string{
 	"gitops.apply":                 Deploys,
 	"gitops.reconcile":             Deploys,
 	"iac.apply":                    Deploys, // applies an approved infrastructure plan
+	"appcatalog.install":           Deploys,
+	"appcatalog.repair":            Deploys,
+	"appcatalog.remove":            Deploys,
+	"appcatalog.update":            Updates,
 	"template.kubernetes":          Deploys,
 	"container.create":             Deploys,
+	"secret.rotate":                Deploys, // deploys what uses the secret again
 	"container.replace":            Deploys,
 	"app.build":                    Deploys,
 	"workload.move":                Deploys,
@@ -34,6 +39,8 @@ var kinds = map[string]string{
 	"plugin.import.apply":          Deploys,
 	// Updates
 	"updates.apply":        Updates,
+	"updatebot.apply":      Updates,
+	"updatebot.rollback":   Updates,
 	"host.packages":        Updates,
 	"proxmox.update":       Updates,
 	"proxmox.node-upgrade": Updates, // a node's packages, as an execution
@@ -122,6 +129,7 @@ var kinds = map[string]string{
 	"gitops.plan":         None,
 	"iac.plan":            None, // the plan run only reads; nothing is applied
 	"updates.check":       None,
+	"updatebot.scan":      None, // reads files and registries, opens proposals
 	"uptime.import":       None,
 	"plugin.import.scan":  None,
 	// Test kinds of the jobs module's own tests.

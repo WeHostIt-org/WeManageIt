@@ -92,6 +92,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	// Version 2: a variable's version keeps no hash, which would tell a
+	// guessed value.
+	if _, err = tx.Exec(ctx, `WITH first AS (INSERT INTO module_migrations VALUES('delivery',2) ON CONFLICT DO NOTHING RETURNING 1) UPDATE item_versions SET hash='' WHERE kind='variable' AND EXISTS(SELECT 1 FROM first)`); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, Interval: 10 * time.Second, pushes: map[string]*time.Timer{}, PushDelay: 2 * time.Second}, tx.Commit(ctx)
 }
 

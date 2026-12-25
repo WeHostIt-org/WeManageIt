@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Plugin API 4 against the real server with Deno (set DENO_BIN for the
 // server), using the example plugin in tests/fixtures/plugin-api4, which
@@ -126,10 +126,7 @@ try {
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("desk-admin");
   await page.getByLabel(fieldLabel("Password")).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   // Install the example from an uploaded bundle, with two connections.
   const up = await page.request.fetch(base + "/api/plugins/uploads", {
@@ -368,10 +365,7 @@ try {
   // The review lists events, alerts, webhooks and Flow steps as wider
   // access.
   await page.goto(`${base}/#Marketplace`);
-  await page
-    .getByRole("navigation", { name: "Marketplace sections" })
-    .getByRole("button", { name: /^Installed/ })
-    .click();
+  await page.getByRole("tab", { name: /^Installed/ }).click();
   await page
     .locator("main article", { hasText: "Fixture Desk" })
     .getByRole("button")

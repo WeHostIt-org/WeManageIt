@@ -18,19 +18,19 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/origin"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
 )
 
-// DefaultFeed is the project's latest-release API.
-const DefaultFeed = "https://git.wehostit.org/api/v4/projects/wehostit_staff%2FWeManageIt/releases/permalink/latest"
-
-const schema = `CREATE TABLE IF NOT EXISTS version_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),feed text NOT NULL DEFAULT '',
+// schema starts a new installation with the feed of whoever built it
+// (internal/origin); without one, update checks wait for an address.
+var schema = `CREATE TABLE IF NOT EXISTS version_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),feed text NOT NULL DEFAULT '',
  auto_check boolean NOT NULL DEFAULT false,latest text NOT NULL DEFAULT '',latest_url text NOT NULL DEFAULT '',released_at timestamptz,checked_at timestamptz,
  error text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1);
-INSERT INTO version_settings(singleton,feed) VALUES(true,'` + DefaultFeed + `') ON CONFLICT DO NOTHING;
+INSERT INTO version_settings(singleton,feed) VALUES(true,'` + strings.ReplaceAll(origin.Feed(), "'", "''") + `') ON CONFLICT DO NOTHING;
 ALTER TABLE version_settings ADD COLUMN IF NOT EXISTS feed_token text NOT NULL DEFAULT '';`
 
 // feedTokenPurpose binds the sealed release feed token to its column.
@@ -147,7 +147,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+telemetrySchema+upgradeSchema+ownSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema+supporterSchema+upgradeSchema+ownSchema+valkeyAckSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -164,8 +164,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/versions", m.overview)
 	mux.HandleFunc("PUT /api/versions/settings", m.save)
 	mux.HandleFunc("POST /api/versions/check", m.checkNow)
+	mux.HandleFunc("POST /api/versions/valkey-notice/acknowledge", m.acknowledgeValkey)
 	mux.HandleFunc("GET /api/desktop/release", m.desktopRelease)
 	mux.HandleFunc("GET /api/desktop/release/file", m.desktopDownload)
+	mux.HandleFunc("GET /api/supporter", m.getSupporter)
+	mux.HandleFunc("PUT /api/supporter", m.saveSupporter)
+	mux.HandleFunc("DELETE /api/supporter", m.removeSupporter)
 	mux.HandleFunc("GET /api/telemetry", m.getTelemetry)
 	mux.HandleFunc("PUT /api/telemetry", m.saveTelemetry)
 	mux.HandleFunc("GET /api/telemetry/preview", m.previewTelemetry)
@@ -235,7 +239,12 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	o.CoreUpgrade, _ = m.coreEligibility(r.Context(), false)
 	o.AgentUpgrade = m.agentsReady(r.Context(), o)
 	o.Database, _ = pgmaint.Status(r.Context(), m.DB, m.socket(), m.DB.Config().ConnConfig.Host)
-	o.ValkeyNotice = m.valkeyNotice(r.Context())
+	if o.ValkeyNotice = m.valkeyNotice(r.Context()); o.ValkeyNotice != nil {
+		if o.ValkeyNotice.AcknowledgedUntil, err = m.valkeyAcknowledged(r.Context(), platform.CurrentUser(r).ID); err != nil {
+			platform.Error(w, 500, "Could not load versions")
+			return
+		}
+	}
 	if err = m.recentUpgrades(r.Context(), &o); err != nil {
 		platform.Error(w, 500, "Could not load versions")
 		return

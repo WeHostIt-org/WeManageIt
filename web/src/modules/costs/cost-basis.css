@@ -1,0 +1,10 @@
+.cost-basis-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+}
+.cost-basis-row .link-button {
+  min-height: 0;
+  padding: 0;
+}

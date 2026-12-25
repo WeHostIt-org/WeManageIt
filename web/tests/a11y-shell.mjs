@@ -1,0 +1,331 @@
+// Names, focus and announcements in the app's shell, a tab strip, a dialog,
+// a table and the Accessibility panel, in a real browser against the built
+// app (npm run build), with Core's API mocked.
+//
+//   node tests/a11y-shell.mjs [dist]
+//
+// WMI_SHOTS names a folder for screenshots.
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dist = path.resolve(process.argv[2] || path.join(web, "dist"));
+if (!fs.existsSync(path.join(dist, "index.html")))
+  throw new Error("Build the app first (npm run build), or pass its folder");
+const shots = process.env.WMI_SHOTS || "";
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const types = {
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+  ".png": "image/png",
+};
+const now = Date.now();
+const iso = (ms) => new Date(ms).toISOString();
+
+const policy = {
+  id: "p1",
+  name: "Office Hours",
+  description: "",
+  enabled: true,
+  principals: [],
+  principalNames: {},
+  connections: [],
+  folders: [],
+  tags: [],
+  days: [1, 2, 3, 4, 5],
+  start: "08:00",
+  end: "18:00",
+  timeZone: "UTC",
+  protocols: ["ssh"],
+  clipboard: false,
+  clipboardKb: 0,
+  fileTransfer: false,
+  transferMb: 0,
+  recordingRequired: false,
+  stepUp: false,
+  approvalRequired: false,
+  breakGlass: false,
+  maxMinutes: 60,
+  idleMinutes: 15,
+  approverGroups: [],
+  updatedBy: "alex",
+  updatedAt: iso(now - 86400000),
+};
+const settings = {
+  approvalWorkspace: "",
+  requestMaxMinutes: 240,
+  requestWaitHours: 24,
+  breakGlassMinutes: 60,
+  reviewDays: 90,
+};
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.WMI_BROWSER || undefined,
+});
+async function session(role) {
+  const calls = [];
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  await context.route("http://wmi.test/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (!url.pathname.startsWith("/api/")) {
+      const file = path.join(
+        dist,
+        url.pathname === "/" ? "index.html" : url.pathname,
+      );
+      if (!fs.existsSync(file)) return route.fulfill({ status: 404 });
+      return route.fulfill({
+        body: fs.readFileSync(file),
+        contentType: types[path.extname(file)] || "application/octet-stream",
+      });
+    }
+    const p = url.pathname.slice(4);
+    calls.push({ method: req.method(), path: p, body: req.postData() });
+    const json = (body, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    if (p === "/me")
+      return json({ id: "u1", username: "alex", role, displayName: "Alex" });
+    if (p === "/events") return route.abort();
+    if (p === "/tenancy/me") return route.fulfill({ status: 404 });
+    if (p === "/auth/status") return json({ setupRequired: false });
+    if (p === "/settings")
+      return json({ instanceName: "WeManageIt", refreshSeconds: 60 });
+    if (p === "/remote/connections")
+      return json({ manage: true, folders: [], connections: [] });
+    if (p === "/remote/policies") return json([policy]);
+    if (p === "/remote/access-settings") {
+      // Saving takes a while, long enough to be told about.
+      if (req.method() === "PUT") await new Promise((r) => setTimeout(r, 1800));
+      return json(settings);
+    }
+    if (p === "/workspaces") return json([]);
+    if (p === "/iam/groups") return json([]);
+    if (p === "/users") return json([{ id: "u1", username: "alex" }]);
+    if (
+      req.method() === "GET" &&
+      /^\/(environments|invitations|plugins|websites\/sites)$/.test(p)
+    )
+      return json([]);
+    return route.fulfill({ status: 404, body: "{}" });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  return { context, page, calls, errors };
+}
+async function open(page, errors, hash, heading) {
+  await page.goto("http://wmi.test/" + hash);
+  await page
+    .getByRole("heading", { name: heading })
+    .waitFor({ timeout: 15000 })
+    .catch(async (e) => {
+      console.error(
+        errors,
+        (await page.locator("body").innerText()).slice(0, 800),
+      );
+      throw e;
+    });
+}
+async function shot(page, name) {
+  if (shots) await page.screenshot({ path: path.join(shots, name) });
+}
+const { context, page, errors } = await session("admin");
+const client = await context.newCDPSession(page);
+// What assistive technology reads: controls with a role but no name.
+const controls = new Set([
+  "button",
+  "link",
+  "textbox",
+  "searchbox",
+  "combobox",
+  "checkbox",
+  "radio",
+  "switch",
+  "tab",
+  "menuitem",
+  "slider",
+  "spinbutton",
+  "dialog",
+  "tablist",
+  "navigation",
+]);
+async function unnamed() {
+  const { nodes } = await client.send("Accessibility.getFullAXTree");
+  const seen = nodes.filter((n) => !n.ignored && controls.has(n.role?.value));
+  assert.ok(seen.length > 3, "the page has controls");
+  return seen.filter((n) => !n.name?.value?.trim()).map((n) => n.role.value);
+}
+// Where the focus is: the landmark or box that holds it, and its name.
+const focus = () =>
+  page.evaluate(() => {
+    const e = document.activeElement;
+    const place = e.closest("dialog, [role=dialog], main, nav, header, aside");
+    return {
+      tag: e.tagName,
+      text: (e.getAttribute("aria-label") || e.textContent || "").trim(),
+      skip: e.matches(".skip-link"),
+      place: place
+        ? place.getAttribute("role") || place.tagName.toLowerCase()
+        : "",
+      shown: (() => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      })(),
+    };
+  });
+
+await open(page, errors, "#Access%20policies", "Access Policies");
+await page.locator("tbody tr").first().waitFor();
+
+// Names: the shell, the page and its table.
+assert.deepEqual(await unnamed(), [], "every control in the shell has a name");
+assert.ok(
+  await page.evaluate(() =>
+    [...document.querySelectorAll("main table")].every(
+      (t) =>
+        t.querySelectorAll("thead th").length > 0 &&
+        // The scrolling region around a table carries its name.
+        !!t.closest("table[aria-label], [role=region][aria-label]"),
+    ),
+  ),
+  "tables have column headers and a name",
+);
+
+// Focus order: Skip To Content first, then the shell, then the page.
+await page.keyboard.press("Tab");
+assert.ok((await focus()).skip, "the first stop is Skip To Content");
+const places = [];
+for (let i = 0; i < 200; i++) {
+  await page.keyboard.press("Tab");
+  const f = await focus();
+  if (f.tag === "BODY") break;
+  assert.ok(f.shown, `a hidden control takes the focus: ${f.text}`);
+  places.push(f.place);
+  if (f.place === "main") break;
+}
+assert.equal(places.at(-1), "main", "Tab reaches the page after the shell");
+await page.evaluate(() => document.querySelector(".skip-link").focus());
+await page.keyboard.press("Enter");
+await page.waitForFunction(
+  () =>
+    document.activeElement?.matches("main") ||
+    !!document.activeElement?.closest("main"),
+);
+
+// A dialog takes the focus, keeps it, closes with Escape and gives it back.
+const opener = page.getByRole("button", { name: "Access Settings" });
+await opener.focus();
+await page.keyboard.press("Enter");
+const dialog = page.getByRole("dialog", { name: "Access Settings" });
+await dialog.getByRole("button", { name: "Save" }).waitFor();
+assert.deepEqual(await unnamed(), [], "every control in the dialog has a name");
+for (let i = 0; i < 25; i++) {
+  const inside = await page.evaluate(
+    () =>
+      document.activeElement === document.body ||
+      !!document.activeElement.closest("dialog"),
+  );
+  assert.ok(inside, "Tab stays in the dialog");
+  await page.keyboard.press(i % 5 === 4 ? "Shift+Tab" : "Tab");
+}
+await page.keyboard.press("Escape");
+await dialog.waitFor({ state: "detached" });
+assert.ok(
+  await opener.evaluate((e) => e === document.activeElement),
+  "the focus returns to what opened the dialog",
+);
+
+// Slow work is announced, and so is its end.
+await page.evaluate(() => {
+  window.said = [];
+  window.addEventListener("wmi-announced", (e) => window.said.push(e.detail));
+});
+await opener.click();
+await dialog.getByRole("button", { name: "Save" }).click();
+await page.waitForFunction(() => window.said.some((x) => /Loading/.test(x)));
+assert.ok(
+  await page.evaluate(
+    () => !!document.querySelector("dialog[open] [data-announcer]"),
+  ),
+  "announcements come from inside the open dialog",
+);
+await page.waitForFunction(() =>
+  window.said.some((x) => /Finished loading/.test(x)),
+);
+// So is a message that appears together with its box.
+await page.evaluate(() => {
+  const p = document.createElement("p");
+  p.className = "success";
+  p.textContent = "Policy saved.";
+  document.querySelector("main").append(p);
+});
+await page.waitForFunction(() =>
+  window.said.some((x) => /Policy saved/.test(x)),
+);
+
+// The Accessibility panel: bounded, with Close and Reset always in view.
+for (const [width, height] of [
+  [1440, 560],
+  [390, 640],
+]) {
+  await page.setViewportSize({ width, height });
+  await open(page, errors, "#Access%20policies", "Access Policies");
+  let button = page.getByRole("button", { name: "Accessibility", exact: true });
+  if (!(await button.isVisible().catch(() => false))) {
+    await page.getByRole("button", { name: /^More/ }).first().click();
+    button = page
+      .getByRole("menuitem", { name: "Accessibility" })
+      .or(page.getByRole("button", { name: "Accessibility", exact: true }))
+      .first();
+  }
+  await button.click();
+  const panel = page.getByRole("dialog", { name: "Accessibility" });
+  await panel.waitFor();
+  for (const where of ["top", "bottom"]) {
+    await panel.evaluate((e, w) => {
+      e.scrollTop = w === "top" ? 0 : e.scrollHeight;
+    }, where);
+    const m = await panel.evaluate((e) => {
+      const seen = (b) => {
+        const r = b.getBoundingClientRect();
+        const at = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return b === at || b.contains(at);
+      };
+      const r = e.getBoundingClientRect();
+      return {
+        scrolls: e.scrollHeight > e.clientHeight,
+        inside: r.top >= 0 && r.bottom <= innerHeight + 1,
+        close: seen(e.querySelector("header button")),
+        reset: seen(e.querySelector("footer button:last-child")),
+      };
+    });
+    assert.deepEqual(
+      m,
+      { scrolls: true, inside: true, close: true, reset: true },
+      `the panel at ${width}×${height}, scrolled to the ${where}`,
+    );
+  }
+  await shot(page, `a11y-panel-${width}.png`);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+}
+assert.deepEqual(errors, []);
+await browser.close();
+console.log("Accessibility of the shell: all checks passed");

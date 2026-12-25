@@ -104,8 +104,10 @@ func roleRank(role string) int {
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	t := tenantOf(ctx)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO docs_settings(id,tenant_id) VALUES($1,$2) ON CONFLICT(tenant_id) DO NOTHING`, platform.ID(), t); err != nil {
-		return Settings{}, err
+	if !platform.DatabaseReadOnly(ctx) {
+		if _, err := m.DB.Exec(ctx, `INSERT INTO docs_settings(id,tenant_id) VALUES($1,$2) ON CONFLICT(tenant_id) DO NOTHING`, platform.ID(), t); err != nil {
+			return Settings{}, err
+		}
 	}
 	var s Settings
 	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,max_page_images_mb,max_space_images_mb,autosave_seconds,version,updated_by,updated_at,

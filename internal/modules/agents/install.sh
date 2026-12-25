@@ -43,6 +43,11 @@
 #                       comma-separated users Host Scripts may run as
 #                       (default root); kept by --update-options unless given
 #   --uptime           uptime checks for Status (a vantage point)
+#   --network-probes   measure latency, loss and jitter to the other servers
+#                       of Network Quality groups
+#   --network-echo-port PORT
+#                       with --network-probes, also answer their signed UDP
+#                       echoes on PORT; kept by --update-options unless given
 #   --ssh-certificates  SSH Logins from Terminals: sshd trusts the SSH
 #                       certificates Core issues through step-ca (systemd only)
 #   --file-connector P  File Sharing LAN connector: this server may present
@@ -57,6 +62,18 @@
 #   --jump-networks NETS
 #                       comma-separated networks (CIDR) or addresses jumps
 #                       may reach (default: any the rules above allow)
+#   --profile workstation
+#                       a computer somebody works on: the agent checks in now
+#                       and then, shows Core only its hardware, system,
+#                       updates and security state (plus --share), and never
+#                       opens its files (implies --host-management; systemd
+#                       only); kept by --update-options unless given
+#   --share LIST        what a workstation also shows Core, comma-separated:
+#                       packages, services, sessions, network, compliance,
+#                       containers, or none (default packages,services); kept
+#                       by --update-options unless given
+#   --remote-assistance Core may ask the person at this computer to share
+#                       their screen; they are asked every time (systemd only)
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
@@ -71,7 +88,9 @@
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --host-scripts,
-#                       --uptime, --jump, --jump-ports, --jump-networks,
+#                       --uptime, --network-probes, --jump, --jump-ports,
+#                       --jump-networks,
+#                       --remote-assistance,
 #                       --system-roots, --ssh-certificates,
 #                       --file-connector), keeping its
 #                       identity and any other flags, and restart it;
@@ -86,6 +105,11 @@
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
+#   --uninstall         stop and remove the agent, with the config files and
+#                       the secrets in them that Core delivered into this
+#                       server's memory; no key and no --core. The agent's
+#                       data in /var/lib/wemanageit-agent is kept. Give
+#                       --method docker for a container
 #   --ca-file FILE      Core's certificate authority, when public authorities do
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
@@ -107,7 +131,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= jump= jump_ports= jump_networks= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= network_probes= network_echo_port= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= jump= jump_ports= jump_networks= profile= share= remote_assistance= mode=install
 # backup_commands, compliance_tools and plugin_relay are 1 (on), 0 (off) or
 # empty: --update-options keeps what the agent runs with unless given.
 backup_commands= compliance_tools= plugin_relay=
@@ -118,6 +142,10 @@ docker_restricted=
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
 unit=$root/etc/systemd/system/wemanageit-agent.service
+# The apt and rpm packages keep the unit where packages do.
+if [ ! -e "$unit" ] && [ -e "$root/usr/lib/systemd/system/wemanageit-agent.service" ]; then
+	unit=$root/usr/lib/systemd/system/wemanageit-agent.service
+fi
 dropins=$root/etc/systemd/system/wemanageit-agent.service.d
 identity=$root/var/lib/wemanageit-agent/identity.json
 binary=$root/usr/local/bin/wemanageit-agent
@@ -361,6 +389,8 @@ managed_flags() {
 	# go back to root only.
 	[ -z "$host_script_users" ] || f="$f -host-script-users $host_script_users"
 	[ -z "$uptime" ] || f="$f -uptime"
+	[ -z "$network_probes" ] || f="$f -network-probes"
+	[ -z "$network_probes" ] || [ -z "$network_echo_port" ] || f="$f -network-echo-port $network_echo_port"
 	[ -z "$jump" ] || f="$f -jump"
 	[ -z "$jump" ] || [ -z "$jump_ports" ] || f="$f -jump-ports $jump_ports"
 	[ -z "$jump" ] || [ -z "$jump_networks" ] || f="$f -jump-networks $jump_networks"
@@ -370,6 +400,9 @@ managed_flags() {
 	[ "$compliance_tools" != 1 ] || f="$f -compliance-tools"
 	[ "$plugin_relay" != 1 ] || f="$f -plugin-relay"
 	[ "$docker_restricted" != 1 ] || f="$f -docker-restricted"
+	[ "$profile" != workstation ] || f="$f -profile workstation"
+	[ -z "$share" ] || f="$f -share $share"
+	[ -z "$remote_assistance" ] || f="$f -remote-assistance"
 	printf '%s' "$f"
 }
 
@@ -452,6 +485,9 @@ keep_dirs() {
 		;;
 	-stack-dirs) [ -n "$stack_dirs" ] || stack_dirs=$2 ;;
 	-host-script-users) [ -n "$host_script_users" ] || host_script_users=$2 ;;
+	-profile) [ -n "$profile" ] || profile=$2 ;;
+	-share) [ -n "$share" ] || share=$2 ;;
+	-network-echo-port) [ -n "$network_echo_port" ] || network_echo_port=$2 ;;
 	esac
 }
 
@@ -480,11 +516,11 @@ update_options() {
 			continue
 		fi
 		case "$t" in
-		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector | -jump-ports | -jump-networks) skip=$t ;;
+		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector | -network-echo-port | -jump-ports | -jump-networks | -profile | -share) skip=$t ;;
 		-jump | -jump=* | -jump-ports=* | -jump-networks=*) ;;
 		-file-connector=*) ;;
-		-projects=* | -stack-dirs=* | -host-script-users=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
-		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -system-roots | -tunnel) ;;
+		-projects=* | -stack-dirs=* | -host-script-users=* | -network-echo-port=* | -profile=* | -share=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
+		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -network-probes | -system-roots | -tunnel | -remote-assistance) ;;
 		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
 		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
 		-backup-commands | -backup-commands=true) [ -n "$backup_commands" ] || backup_commands=1 ;;
@@ -555,6 +591,42 @@ restart_agent() {
 	say "The agent restarted. Logs: journalctl -u wemanageit-agent -f"
 }
 
+# remove_secret_files removes the folders the agent wrote config files into,
+# each of which holds its record, and nothing else there.
+remove_secret_files() {
+	{
+		echo /run/wemanageit-files
+		cat "$unit" "$dropins"/*.conf "$root/etc/wemanageit/agent.env" "$root/opt/wemanageit-agent/compose.yaml" 2>/dev/null |
+			sed -n 's/.*-secret-files[=", ]*\(\/[^", ]*\).*/\1/p; s/.*WMI_SECRET_FILES[=:" ]*\(\/[^" ]*\).*/\1/p'
+	} | sort -u | while IFS= read -r dir; do
+		for record in "$root$dir"/*/.wmi-files.json; do
+			[ -f "$record" ] || continue
+			[ -L "${record%/*}" ] && continue
+			rm -rf "${record%/*}"
+			say "Removed the config files in ${record%/*}"
+		done
+	done
+}
+
+# uninstall_agent stops the agent first, so that it writes nothing again.
+uninstall_agent() {
+	if [ "$method" = docker ]; then
+		compose=$root/opt/wemanageit-agent/compose.yaml
+		[ -f "$compose" ] || fail "there is no $compose here"
+		docker compose -f "$compose" down || fail "the agent's container could not be stopped, so nothing was removed"
+		remove_secret_files
+		say "The agent is stopped. Its settings and data are still in /opt/wemanageit-agent and its volumes"
+		return
+	fi
+	systemctl disable --now wemanageit-agent || fail "the wemanageit-agent service could not be stopped, so nothing was removed"
+	remove_secret_files
+	rm -f "$unit" "$dropins/install.conf" "$binary" "$binary.previous"
+	rmdir "$dropins" 2>/dev/null || true
+	systemctl daemon-reload || true
+	say "The agent is removed. Its identity and data are still in /var/lib/wemanageit-agent, its settings in /etc/wemanageit"
+	echo "    Revoke the server in Core too: Servers"
+}
+
 # upgrade_agent replaces the agent with Core's version: the current binary
 # is kept as wemanageit-agent.previous and put back when the new one does
 # not stay running.
@@ -582,7 +654,7 @@ upgrade_agent() {
 
 install_systemd() {
 	[ -d /run/systemd/system ] || fail "systemd is not running here; rerun the command with --method docker"
-	command -v docker >/dev/null 2>&1 || warn "Docker is not installed: containers and stacks on this server will not work until it is"
+	[ "$profile" = workstation ] || command -v docker >/dev/null 2>&1 || warn "Docker is not installed: containers and stacks on this server will not work until it is"
 	if [ -n "$backups" ] && ! command -v restic >/dev/null 2>&1; then
 		warn "restic 0.17 or later is needed on PATH for backup policies"
 	fi
@@ -606,7 +678,8 @@ install_systemd() {
 	} >/etc/wemanageit/agent.env
 	chmod 0600 /etc/wemanageit/agent.env
 
-	cat >/etc/systemd/system/wemanageit-agent.service <<'UNIT'
+	unit=/etc/systemd/system/wemanageit-agent.service
+	cat >"$unit" <<'UNIT'
 [Unit]
 Description=WeManageIt outbound server agent
 After=network-online.target docker.service
@@ -617,8 +690,15 @@ Type=simple
 User=root
 UMask=0077
 StateDirectory=wemanageit-agent
+# Memory for config files, used when agent.env sets
+# WMI_SECRET_FILES=/run/wemanageit-files. They go when the agent stops, unless Core says otherwise.
+RuntimeDirectory=wemanageit-files
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
 EnvironmentFile=/etc/wemanageit/agent.env
 ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}
+# An agent that was killed or crashed could not empty that folder itself.
+ExecStopPost=-/usr/local/bin/wemanageit-agent -drop-secret-files
 Restart=on-failure
 RestartSec=15
 TimeoutStopSec=40
@@ -741,6 +821,8 @@ install_docker() {
 		[ "$backup_commands" != 1 ] || echo "      - -backup-commands"
 		[ "$plugin_relay" != 1 ] || echo "      - -plugin-relay"
 		[ -z "$uptime" ] || echo "      - -uptime"
+		[ -z "$network_probes" ] || echo "      - -network-probes"
+		[ -z "$network_probes" ] || [ -z "$network_echo_port" ] || echo "      - -network-echo-port=$network_echo_port"
 		[ -z "$jump" ] || echo "      - -jump"
 		[ -z "$jump" ] || [ -z "$jump_ports" ] || echo "      - -jump-ports=$jump_ports"
 		[ -z "$jump" ] || [ -z "$jump_networks" ] || echo "      - -jump-networks=$jump_networks"
@@ -800,12 +882,17 @@ main() {
 		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
+		--network-probes) network_probes=1; shift ;;
+		--network-echo-port) network_echo_port=${2:-}; shift 2 ;;
 		--jump) jump=1; shift ;;
 		--jump-ports) jump_ports=${2:-}; shift 2 ;;
 		--jump-networks) jump_networks=${2:-}; shift 2 ;;
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--host-scripts) host_scripts=1; shift ;;
 		--host-script-users) host_script_users=${2:-}; shift 2 ;;
+		--profile) profile=${2:-}; shift 2 ;;
+		--share) share=${2:-}; shift 2 ;;
+		--remote-assistance) remote_assistance=1; shift ;;
 		--system-roots) system_roots=1; shift ;;
 		--ssh-certificates) ssh_certificates=1; shift ;;
 		--file-connector) file_connector=${2:-}; shift 2 ;;
@@ -813,6 +900,7 @@ main() {
 		--no-docker-restricted) docker_restricted=0; shift ;;
 		--update-options) mode=update; shift ;;
 		--upgrade) mode=upgrade; shift ;;
+		--uninstall) mode=uninstall; shift ;;
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
@@ -833,6 +921,30 @@ main() {
 	if [ -n "$host_script_users" ]; then
 		case ",$host_script_users," in *[!a-z0-9_.,-]* | *,[!a-z_]*) fail "--host-script-users takes user names separated by commas, such as root,deploy" ;; esac
 	fi
+	case "$profile" in
+	'' | server) ;;
+	workstation)
+		[ "$method" = systemd ] || fail "--profile workstation needs the systemd method"
+		host_management=1
+		;;
+	*) fail "--profile is server or workstation" ;;
+	esac
+	if [ -n "$share" ]; then
+		for s in $(printf '%s' "$share" | tr ',' ' '); do
+			case "$s" in packages | services | sessions | network | compliance | containers | none) ;; *) fail "--share takes packages, services, sessions, network, compliance, containers or none, separated by commas" ;; esac
+		done
+	fi
+	if [ -n "$remote_assistance" ]; then
+		[ "$method" = systemd ] || fail "--remote-assistance needs the systemd method"
+		host_management=1
+		command -v x11vnc >/dev/null 2>&1 || warn "remote assistance needs x11vnc; install it with this system's package manager"
+		command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1 || warn "remote assistance needs zenity or kdialog to ask the person at this computer; install one of them"
+	fi
+	if [ -n "$network_echo_port" ]; then
+		case "$network_echo_port" in *[!0-9]* | 0*) fail "--network-echo-port takes a port number, such as 8621" ;; esac
+		[ "$network_echo_port" -le 65535 ] || fail "--network-echo-port takes a port number, such as 8621"
+		[ -n "$network_probes" ] || fail "--network-echo-port needs --network-probes"
+	fi
 	if [ -n "$jump_ports" ]; then
 		case ",$jump_ports," in *[!0-9,]* | *,,*) fail "--jump-ports takes port numbers separated by commas, such as 22,2222" ;; esac
 	fi
@@ -847,6 +959,10 @@ main() {
 	smb | *smb*) fail "--file-connector: SMB is not available; use nfs (docs/FILE-SHARING.md#smb)" ;;
 	*) fail "--file-connector takes nfs" ;;
 	esac
+	if [ "$mode" = uninstall ]; then
+		uninstall_agent
+		return
+	fi
 	# Changing an enrolled agent needs no key; options need no download.
 	if [ "$mode" = update ]; then
 		[ "$method" = systemd ] || fail "--update-options is for the systemd service; for a container, edit /opt/wemanageit-agent/compose.yaml"

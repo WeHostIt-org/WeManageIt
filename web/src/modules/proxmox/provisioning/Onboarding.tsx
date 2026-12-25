@@ -10,6 +10,7 @@ import {
 import { Panel } from "../../../components/workspace";
 import { formatDateTime } from "../../../lib/datetime";
 import {
+  bootstrapWarning,
   checkTone,
   type AdoptResult,
   type Check,
@@ -73,6 +74,7 @@ export function GuestOnboarding({
   const checks: Check[] = result?.checks?.length
     ? result.checks
     : (state?.checks ?? []);
+  const warning = bootstrapWarning(state?.bootstrap);
   return (
     <Panel
       title="Onboarding"
@@ -83,6 +85,11 @@ export function GuestOnboarding({
       }
     >
       <ErrorBox error={error} />
+      {warning && (
+        <p className="notice" role="status">
+          {warning.text}
+        </p>
+      )}
       {state && !state.managed && (
         <p className="help-text">
           WeManageIt did not create this guest. Check it against a profile
@@ -188,19 +195,29 @@ export function GuestOnboarding({
 
 function BreakGlass({ path, onClose }: { path: string; onClose: () => void }) {
   const [reason, setReason] = useState(""),
-    [password, setPassword] = useState(""),
+    [revealed, setRevealed] = useState<{
+      account: string;
+      password: string;
+    } | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
     <Modal title="Reveal Break-Glass Password" onClose={onClose}>
       <ErrorBox error={error} />
-      {password ? (
+      {revealed ? (
         <>
           <p className="help-text">
             Shown once. The reveal is recorded in Activity with your reason.
+            Sign in on the console as{" "}
+            {revealed.account ? (
+              <code>{revealed.account}</code>
+            ) : (
+              "the image's own user, such as debian"
+            )}
+            .
           </p>
           <pre className="log-output" aria-label="Password" tabIndex={0}>
-            {password}
+            {revealed.password}
           </pre>
         </>
       ) : (
@@ -223,12 +240,13 @@ function BreakGlass({ path, onClose }: { path: string; onClose: () => void }) {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  const r = await api<{ password: string }>(
-                    `${path}/break-glass`,
-                    "POST",
-                    { reason },
+                  setRevealed(
+                    await api<{ account: string; password: string }>(
+                      `${path}/break-glass`,
+                      "POST",
+                      { reason },
+                    ),
                   );
-                  setPassword(r.password);
                   setError("");
                 } catch (e) {
                   setError(message(e));

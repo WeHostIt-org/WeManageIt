@@ -893,6 +893,7 @@ func (m *Module) notifyValues(ctx context.Context, env string, t crowdsecconf.Te
 			return nil, errors.New("Shared Value " + n + " is not allowed for CrowdSec notifications: an administrator turns it on under Notification Shared Values in the CrowdSec settings")
 		}
 	}
+	ctx = sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "notification", ID: env + "/" + t.Name, Name: t.Name, Print: sharedvalues.Print(env, t)})
 	vals, err := sharedvalues.Lookup(m.serverTenant(ctx, env), m.DB, m.Vault, names)
 	if err != nil {
 		return nil, errors.New("The Shared Values could not be read: " + err.Error())

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/origin"
 	"wemanageit/internal/platform"
 )
 
@@ -279,9 +280,6 @@ var (
 	image        = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,255}$`)
 )
 
-// DefaultAgentImage is the agent image instances run when none is set.
-const DefaultAgentImage = "registry.wehostit.org/wehostit_staff/wemanageit/agent:latest"
-
 func (m *Module) validate(ctx context.Context, b *Builder) error {
 	b.Name = strings.TrimSpace(b.Name)
 	if !namePattern.MatchString(b.Name) {
@@ -364,10 +362,10 @@ func (m *Module) validate(ctx context.Context, b *Builder) error {
 			return errors.New("Paste Core's CA as a PEM certificate")
 		}
 		if a.AgentImage == "" {
-			a.AgentImage = DefaultAgentImage
+			a.AgentImage = origin.Image("agent", "latest")
 		}
 		if !image.MatchString(a.AgentImage) {
-			return errors.New("Enter the agent image, such as " + DefaultAgentImage)
+			return errors.New("Enter the agent image, such as registry.example.com/wemanageit/agent:1.2.3")
 		}
 		if len(a.Setup) > 16<<10 || strings.ContainsRune(a.Setup, 0) {
 			return errors.New("The setup script is limited to 16 KiB")

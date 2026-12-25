@@ -6,7 +6,8 @@ package pluginkit
 // checks of who may see that place and with only the arguments Work
 // gives, the cutover handlers of API 12 (Recovery runs them for a
 // published plan's approved live run), the publish and mesh handlers of
-// API 14 and the siteRoute handlers of API 17 (CoreContribution), which
+// API 14, the siteRoute handlers of API 17 and the network handlers of API
+// 22 (CoreContribution), which
 // Core runs after its own checks (plugins/cutover.go, plugins/publish.go,
 // plugins/siteroute.go). The generic
 // handler call route refuses every one of them, so none can be reached
@@ -45,6 +46,16 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 	if m.API >= 17 && c.SiteRoute != nil {
 		add(c.SiteRoute.Apply)
 		add(c.SiteRoute.Remove)
+	}
+	if m.API >= 22 && c.Network != nil {
+		add(c.Network.Leases)
+		add(c.Network.Records)
+		add(c.Network.Apply)
+	}
+	for _, r := range m.SecretRotators() {
+		add(r.Check)
+		add(r.Create)
+		add(r.Revoke)
 	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)

@@ -580,13 +580,21 @@ func (r *mover) container() error {
 	}
 	config := createConfig(c)
 	name := strings.TrimPrefix(c.in.Name, "/")
-	var created struct {
-		ID string `json:"Id"`
-	}
+	// The deploy policies, then the supply chain rules, as for a new container.
 	if r.m.Rules != nil {
 		if err := r.m.Rules(r.ctx, environments.Environment{ID: r.in.Destination, Name: p.Destination.Name}, name, config, r.out); err != nil {
 			return err
 		}
+	}
+	content := ""
+	if r.m.Check != nil {
+		var err error
+		if content, err = r.m.Check(r.ctx, r.in.Destination, name, image, r.out); err != nil {
+			return err
+		}
+	}
+	var created struct {
+		ID string `json:"Id"`
 	}
 	r.step("Creating %s on %s.", name, p.Destination.Name)
 	if err := call(r.ctx, r.dst, "POST", "/containers/create?name="+url.QueryEscape(name), config, &created); err != nil {
@@ -595,6 +603,20 @@ func (r *mover) container() error {
 	r.undo = append(r.undo, func(ctx context.Context) {
 		_ = call(ctx, r.dst, "DELETE", "/containers/"+created.ID+"?force=true&v=true", nil, nil)
 	})
+	if content != "" {
+		var made struct{ Image string }
+		if err := call(r.ctx, r.dst, "GET", "/containers/"+created.ID+"/json", nil, &made); err != nil {
+			return err
+		}
+		if made.Image != content {
+			return containers.ErrOtherContent
+		}
+	}
+	if len(r.source.bindings) > 0 && r.m.Record != nil {
+		if err := r.m.Record(r.ctx, r.in.Destination, created.ID, name, r.source.bindings); err != nil {
+			return err
+		}
+	}
 	if err := r.copyData(map[string]string{c.in.ID: created.ID}); err != nil {
 		return err
 	}

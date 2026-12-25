@@ -6,6 +6,9 @@ resources:
   - postgres.yaml
   - valkey.yaml
   - wemanageit.yaml
+# The image of your release: put its registry and digest here.
 images:
-  - name: registry.wehostit.org/wehostit_staff/wemanageit/server
+  - name: registry.example.com/wemanageit/server
+    newName: registry.example.com/wemanageit/server
+    # digest: sha256:...  (from the release notes; it goes before newTag)
     newTag: "1"

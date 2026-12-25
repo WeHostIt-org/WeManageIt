@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, Status, type Tone } from "../../components/workspace";
 import type { IdentityProvider, WorkspaceRef } from "./identityTypes";
+import { AccessTrace } from "./AccessTrace";
 
 type Invitation = {
   id: string;
@@ -374,9 +375,11 @@ type ResourceAccess = {
 /** Who can do this, and why: the reverse of a user's access explanation. */
 export function AccessInspector({
   workspaces,
+  people,
   onOpenUser,
 }: {
   workspaces: WorkspaceRef[];
+  people: { id: string; username: string }[];
   onOpenUser: (id: string) => void;
 }) {
   const [ops, setOps] = useState<Operation[]>([]),
@@ -384,6 +387,7 @@ export function AccessInspector({
     [query, setQuery] = useState(""),
     [chosen, setChosen] = useState(""),
     [result, setResult] = useState<ResourceAccess | null>(null),
+    [picked, setPicked] = useState<Operation | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     void api<Operation[]>("/authentication/access")
@@ -419,6 +423,7 @@ export function AccessInspector({
               onChange={(e) => {
                 setMode(e.target.value as typeof mode);
                 setResult(null);
+                setPicked(null);
               }}
             >
               <option value="operation">An operation</option>
@@ -470,6 +475,7 @@ export function AccessInspector({
                   className="text-button"
                   onClick={() => {
                     setQuery("");
+                    setPicked(o);
                     void inspect(
                       "method=" +
                         o.method +
@@ -490,6 +496,7 @@ export function AccessInspector({
           </ul>
         )}
       </Panel>
+      {picked && <AccessTrace op={picked} ops={ops} people={people} />}
       {result && (
         <Panel
           title={result.resource}

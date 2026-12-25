@@ -47,6 +47,11 @@ func TestChangeTimeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Everything the fixture did itself is older than what is read below.
+	// Background collection may not have seen the Server yet, and would
+	// record it as added in the middle of the test.
+	if err := f.app.Inventory.CollectAll(ctx); err != nil {
+		t.Fatal(err)
+	}
 	exec(`UPDATE audit SET created_at=created_at-interval '3 days'`)
 	exec(`UPDATE inventory_changes SET at=at-interval '3 days'`)
 

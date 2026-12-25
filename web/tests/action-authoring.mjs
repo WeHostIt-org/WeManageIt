@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // The author, test, deploy loop against the real server with Deno (set
 // DENO_BIN for the server): inputs read from main() and customized, a
@@ -70,10 +70,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-authoring-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await post("/api/actions", {
     name: "probe",
     script:
@@ -85,11 +82,7 @@ try {
       'export function main() {\n  return { html: "<h1 id=\\"t\\">Weekly</h1><script>parent.document.title = \\"pwned\\"</script>" };\n}\n',
   });
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Scripts", exact: true })

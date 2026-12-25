@@ -525,7 +525,11 @@ export default function SchemaForm({
       ) : (
         <SchemaFields schema={schema!} value={value} onChange={onChange} />
       )}
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {!json && gaps.length > 0 && (
         <p className="muted small">Required: {gaps.join(", ")}</p>
       )}

@@ -380,6 +380,45 @@ func TestInstallUpgrade(t *testing.T) {
 	}
 }
 
+// TestInstallUninstall: removing the agent takes the secrets it wrote into
+// memory with it, wherever its options put them, and nothing else.
+func TestInstallUninstall(t *testing.T) {
+	h := newInstallHost(t)
+	put := func(dir string, record bool) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(h.root, dir), 0755); err != nil {
+			t.Fatal(err)
+		}
+		h.write(dir+"/app.conf", "password=x")
+		if record {
+			h.write(dir+"/.wmi-files.json", "{}")
+		}
+		return filepath.Join(h.root, dir)
+	}
+	gone := []string{put("run/wemanageit-files/shop", true), put("dev/shm/files/web", true), put("dev/shm/more/mail", true)}
+	kept := []string{put("run/wemanageit-files/mine", false), put("dev/shm/other/web", true)}
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", "[Service]\nExecStart=\nExecStart=/usr/local/bin/wemanageit-agent -core x -secret-files /dev/shm/files -jump\n")
+	h.write("etc/wemanageit/agent.env", "WMI_CORE=https://core.example.org\nWMI_SECRET_FILES=/dev/shm/more\n")
+	out, err := h.run(nil, "--uninstall")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, p := range gone {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s is still there\n%s", p, out)
+		}
+	}
+	for _, p := range kept {
+		if _, err := os.Stat(filepath.Join(p, "app.conf")); err != nil {
+			t.Errorf("%s was removed", p)
+		}
+	}
+	calls, _ := os.ReadFile(h.systemctl)
+	if !strings.HasPrefix(string(calls), "disable --now wemanageit-agent") || h.read("usr/local/bin/wemanageit-agent") != "" || h.read("etc/systemd/system/wemanageit-agent.service") != "" || h.read("var/lib/wemanageit-agent/identity.json") == "" {
+		t.Fatalf("not removed, or too much: %s\n%s", calls, out)
+	}
+}
+
 // TestInstallReleaseSignature: install.sh installs only the agent the
 // signed manifest of Core's release names, checked with the release key it
 // carries (or --release-key), and refuses, rather than falling back to
@@ -643,6 +682,29 @@ func TestInstallFileConnector(t *testing.T) {
 	}
 }
 
+// --network-probes with its echo port is set and taken away like the other
+// options; the port must be one, and needs the probes.
+func TestInstallNetworkProbes(t *testing.T) {
+	h := newInstallHost(t)
+	for _, bad := range [][]string{{"--network-probes", "--network-echo-port", "70000"}, {"--network-probes", "--network-echo-port", "8 -terminal"}, {"--network-echo-port", "8472"}} {
+		if out, err := h.run(nil, append([]string{"--update-options"}, bad...)...); err == nil {
+			t.Fatalf("%v accepted: %s", bad, out)
+		}
+	}
+	if out, err := h.run(nil, "--update-options", "--network-probes", "--network-echo-port", "8472"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); !strings.Contains(install, " -network-probes -network-echo-port 8472") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+	if out, err := h.run(nil, "--update-options", "--terminal"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "network-") {
+		t.Fatalf("install.conf keeps the probes:\n%s", install)
+	}
+}
+
 // TestInstallUpdateOptionsJump: --jump with its ports and networks is set
 // exactly like the other options, is removed when not given again, and
 // values that are not ports or networks are refused before anything
@@ -675,6 +737,32 @@ func TestInstallUpdateOptionsJump(t *testing.T) {
 		}
 		if got := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); got != install {
 			t.Fatalf("%v changed install.conf:\n%s", bad, got)
+		}
+	}
+}
+
+// A workstation's profile and what it shares are kept by an upgrade; the
+// remote assistance option is on only when it is named, as every option
+// that lets Core do something is.
+func TestInstallWorkstation(t *testing.T) {
+	h := newInstallHost(t)
+	conf := "etc/systemd/system/wemanageit-agent.service.d/install.conf"
+	step := func(want string, assist bool, args ...string) {
+		t.Helper()
+		out, err := h.run(nil, append([]string{"--update-options"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if got := h.read(conf); !strings.Contains(got, want) || strings.Contains(got, " -remote-assistance") != assist {
+			t.Fatalf("%v: install.conf:\n%s", args, got)
+		}
+	}
+	step(" -profile workstation -share packages,services", true, "--profile", "workstation", "--share", "packages,services", "--remote-assistance")
+	step(" -profile workstation -share packages,services", false, "--uptime")
+	step(" -profile workstation -share none", false, "--share", "none")
+	for _, bad := range [][]string{{"--profile", "phone"}, {"--share", "packages;id"}, {"--share", "screen"}, {"--share", "$(id)"}} {
+		if out, err := h.run(nil, append([]string{"--update-options"}, bad...)...); err == nil {
+			t.Fatalf("%v accepted:\n%s", bad, out)
 		}
 	}
 }

@@ -23,6 +23,8 @@ import { areaTitle, navTitle, type Page } from "../../lib/workspaces";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { HelpTip } from "../../components/HelpTip";
+import { SectionFilter } from "../../components/SectionFilter";
+import { filterSections } from "../../lib/sectionFilter";
 
 // The catalogue for the pages this person's navigation offers; every page
 // when App has not said (Settings opened before the app drew).
@@ -248,6 +250,23 @@ export function SectionPolicies({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState({
+    query: "",
+    workspace: "",
+    only: false,
+  });
+  const sections = useMemo(
+    () =>
+      catalogue.map((e) => ({
+        key: e.key,
+        title: areaTitle(e.area),
+        pages: e.pages.map((p) => ({
+          key: p.key,
+          title: navTitle(p.page as Page),
+        })),
+      })),
+    [catalogue],
+  );
   const saved = useMemo(() => {
     const out: Record<string, SectionMode> = {};
     for (const p of policies ?? [])
@@ -313,16 +332,35 @@ export function SectionPolicies({
       }}
     />
   );
-  const row = (key: string, label: string, page: boolean) => {
+  // Set here, saved or not: a row being changed stays while it is changed.
+  const isSet = (key: string) =>
+    (form[key] ?? "choice") !== "choice" || changed.includes(key);
+  const shown = filterSections(
+    sections,
+    filter.query,
+    filter.workspace,
+    filter.only ? isSet : undefined,
+  );
+  // A page is named with its workspace: several workspaces have a page of
+  // the same name.
+  const row = (key: string, label: string, workspace?: string) => {
     const value = form[key] ?? "choice";
     const sees = effective ? visible(effective, key) : undefined;
     const lock = effective ? lockOf(effective, key) : undefined;
     return (
-      <tr key={key} className={page ? "section-page-row" : "section-ws-row"}>
-        <th scope="row">{label}</th>
+      <tr
+        key={key}
+        className={workspace ? "section-page-row" : "section-ws-row"}
+      >
+        <th scope="row">
+          {label}
+          <small className="section-in">
+            {workspace ? "In " + workspace : "Whole workspace"}
+          </small>
+        </th>
         <td>
           <select
-            aria-label={label}
+            aria-label={workspace ? `${label} in ${workspace}` : label}
             value={value}
             onChange={(e) =>
               setForm({ ...form, [key]: e.target.value as SectionMode })
@@ -370,6 +408,13 @@ export function SectionPolicies({
         </div>
       )}
       {pick}
+      <SectionFilter
+        {...filter}
+        workspaces={sections}
+        onlyLabel="Only what is set"
+        shown={shown.reduce((n, e) => n + 1 + e.pages.length, 0)}
+        onChange={(next) => setFilter({ ...filter, ...next })}
+      />
       {policies === null ? (
         <p className="muted">Loading…</p>
       ) : (
@@ -383,14 +428,17 @@ export function SectionPolicies({
               </tr>
             </thead>
             <tbody>
-              {catalogue.map((e) => (
+              {shown.map((e) => (
                 <Fragment key={e.key}>
-                  {row(e.key, areaTitle(e.area), false)}
-                  {e.pages.map((p) =>
-                    row(p.key, navTitle(p.page as Page), true),
-                  )}
+                  {row(e.key, e.title)}
+                  {e.pages.map((p) => row(p.key, p.title, e.title))}
                 </Fragment>
               ))}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={effective ? 3 : 2}>No section matches.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </TableWrap>

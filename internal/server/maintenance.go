@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"wemanageit/internal/edition"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
@@ -41,6 +42,8 @@ func Maintenance(st *pgmaint.State, webDir string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		platform.JSON(w, code, out)
 	})
-	mux.HandleFunc("/", webFiles(webDir))
+	// An invalid edition stops Core after this; the page needs only its icon.
+	ed, _ := edition.FromEnv()
+	mux.HandleFunc("/", webFiles(webDir, ed.Normalize()))
 	return Requests(NoIndex(Security(mux), nil), nil)
 }

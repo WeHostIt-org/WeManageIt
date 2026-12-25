@@ -443,7 +443,7 @@ func (m *Module) hostApprovalResolved(ctx context.Context, a approvals.Approval)
 			state = "failed"
 		}
 		_, _ = m.DB.Exec(ctx, `UPDATE action_host_runs SET state=$2,error=$3,approved_by=$4,finished_at=now() WHERE id::text=$1 AND state='waiting'`, a.RunID, state, a.Failure(), a.Responder)
-		_, _ = m.DB.Exec(ctx, `UPDATE action_host_targets SET status='cancelled',reason='Not Approved',finished_at=now() WHERE run_id::text=$1 AND status='pending'`, a.RunID)
+		_, _ = m.DB.Exec(ctx, `UPDATE action_host_targets SET status='cancelled',reason=$2,finished_at=now() WHERE run_id::text=$1 AND status='pending'`, a.RunID, reasonNotApproved)
 		return
 	}
 	tx, err := m.DB.Begin(ctx)

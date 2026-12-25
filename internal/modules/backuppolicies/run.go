@@ -41,6 +41,7 @@ func (m *Module) destination(ctx context.Context, id string) (agentprotocol.Back
 		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled, &passwordSecret, &shared, &immutability); err != nil {
 		return agentprotocol.BackupDestination{}, false, errors.New("Could not load the repository")
 	}
+	ctx = toRepository(ctx, id, name, kind, config, url)
 	var secret string
 	var err error
 	if passwordSecret != "" {

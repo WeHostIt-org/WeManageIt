@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../observe/lib/testing";
 import { PolicyNotes } from "../gitops/ResourceSyncs";
-import { CheckResultView } from "./CheckPolicy";
+import { CheckResultView, CheckView } from "./CheckPolicy";
 import {
   DecisionTable,
   ExceptionTable,
@@ -12,12 +12,15 @@ import { RuleEditor, ScopeEditor } from "./PolicyDialog";
 import {
   blankPolicy,
   canOverride,
+  checkInput,
   counted,
+  fixHref,
   isDeployPolicies,
   listOf,
   modeName,
   policyInput,
   scopeWords,
+  subjectOf,
   viewFrom,
   viewHref,
   withRule,
@@ -83,6 +86,7 @@ const violation: Violation = {
   message: "runs privileged",
   fix: "Remove it",
   state: "open",
+  kind: "container",
   container: "shop-web-1",
   environmentId: "e1",
   environmentName: "web-01",
@@ -191,6 +195,64 @@ test("a violation links to where it is fixed", () => {
     />,
   );
   assert.match(alone, /href="#container\/e1\/lab\/overview">lab</);
+});
+
+test("what runs on a Swarm or a cluster links to its page", () => {
+  const service: Violation = {
+    ...violation,
+    kind: "swarm-service",
+    container: "shop_web",
+    stackId: "",
+    swarmId: "w1",
+  };
+  assert.equal(fixHref(service), "#Docker%20Swarm");
+  assert.equal(subjectOf(service), "swarm-stack shop");
+  assert.equal(subjectOf({ ...service, stack: "" }), "swarm-service shop_web");
+  const workload: Violation = {
+    ...violation,
+    kind: "workload",
+    workloadKind: "Deployment",
+    container: "shop/web",
+    stack: "",
+    stackId: "",
+  };
+  assert.equal(subjectOf(workload), "workload shop/web");
+  assert.equal(fixHref(workload), "#workload/e1/shop/Deployment/web/overview");
+  assert.equal(
+    fixHref({ ...workload, workloadKind: "Pod" }),
+    "#pod/e1/shop/web/overview",
+  );
+  assert.equal(
+    fixHref({ ...workload, workloadKind: "Service" }),
+    "#Kubernetes",
+  );
+  const page = html(<ViolationTable violations={[service, workload]} />);
+  assert.match(page, />shop_web<\/a>/);
+  assert.match(page, /Swarm service, web-01/);
+  assert.match(page, />shop\/web<\/a>/);
+  assert.match(page, /Deployment, web-01/);
+});
+
+test("Check Policy sends only what the type reads", () => {
+  const input = {
+    file: "x",
+    name: " shop ",
+    namespace: " lab ",
+    envFile: "A=1",
+    environmentId: "",
+    policyId: "",
+  };
+  const stack = checkInput({ type: "swarm", ...input });
+  assert.equal(stack.name, "shop");
+  assert.equal(stack.namespace, "");
+  assert.equal(stack.envFile, "A=1");
+  const manifest = checkInput({ type: "kubernetes", ...input });
+  assert.equal(manifest.name, "");
+  assert.equal(manifest.namespace, "lab");
+  assert.equal(manifest.envFile, "");
+  const form = html(<CheckView environments={[]} policies={[]} />);
+  assert.match(form, /Swarm Stack File/);
+  assert.match(form, /Kubernetes Manifest/);
 });
 
 test("policies and exceptions say what they cover", () => {

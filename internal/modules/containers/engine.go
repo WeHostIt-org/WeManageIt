@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform/timing"
 )
 
@@ -61,7 +62,7 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	if e.Kind == "kubernetes" {
 		return nil, fmt.Errorf("%s is a Kubernetes cluster; Docker operations are not available there", e.Name)
 	}
-	transport := &http.Transport{ResponseHeaderTimeout: 20 * time.Second}
+	transport := netguard.Transport(&http.Transport{ResponseHeaderTimeout: 20 * time.Second})
 	base := strings.TrimRight(e.Endpoint, "/")
 	var roundTripper http.RoundTripper = transport
 	if strings.HasPrefix(e.Endpoint, "agent://") {
@@ -82,7 +83,7 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	} else if strings.HasPrefix(e.Endpoint, "unix:") {
 		socket := strings.TrimPrefix(e.Endpoint, "unix://")
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
+			return netguard.Guard(&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
 		}
 		base = "http://docker"
 	} else {

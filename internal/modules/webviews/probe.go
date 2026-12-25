@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/probe"
 )
 
@@ -117,7 +118,7 @@ func (m *Module) client(p policy) *http.Client {
 			}
 			return nil
 		}
-		return (&net.Dialer{Timeout: 4 * time.Second, Control: check}).DialContext(ctx, network, address)
+		return netguard.Guard(&net.Dialer{Timeout: 4 * time.Second, Control: check}).DialContext(ctx, network, address)
 	}
 	transport := &http.Transport{
 		DialContext:            dial,

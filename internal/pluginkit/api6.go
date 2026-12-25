@@ -777,6 +777,11 @@ func (m *Manifest) coreRuns() map[string]string {
 		add(x.Apply, "siteRoute")
 		add(x.Remove, "siteRoute")
 	}
+	if x := c.Network; x != nil {
+		add(x.Leases, "network")
+		add(x.Records, "network")
+		add(x.Apply, "network")
+	}
 	if x := c.Cutover; x != nil {
 		add(x.Records, "cutover")
 		add(x.Apply, "cutover")

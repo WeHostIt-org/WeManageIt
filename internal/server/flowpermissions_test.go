@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/platform"
 )
@@ -121,9 +123,11 @@ func TestFlowPermissions(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	rootDB, err := platform.OpenDatabase(ctx, raw)
+	// Setup has no limit but go test's -timeout; the requests get theirs below.
+	ctx := context.Background()
+	// A plain pool: OpenDatabase would prepare the shared public schema too,
+	// and wait for every other test package that does.
+	rootDB, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +158,10 @@ func TestFlowPermissions(t *testing.T) {
 		jar, _ := cookiejar.New(nil)
 		return &http.Client{Jar: jar}
 	}
+	// One limit for the hundreds of requests together. Each had 20 seconds
+	// before, so a single slow one on a busy machine failed the test.
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
 	// send reads at most the response's start: the run stream stays open.
 	send := func(c *http.Client, method, path string, body any) (int, []byte) {
 		t.Helper()
@@ -162,7 +170,7 @@ func TestFlowPermissions(t *testing.T) {
 			b, _ := json.Marshal(body)
 			reader = bytes.NewReader(b)
 		}
-		rctx, done := context.WithTimeout(ctx, 20*time.Second)
+		rctx, done := context.WithCancel(ctx)
 		defer done()
 		req, _ := http.NewRequestWithContext(rctx, method, srv.URL+path, reader)
 		req.Header.Set("X-WMI-Request", "1")
@@ -398,7 +406,7 @@ func TestFlowPermissions(t *testing.T) {
 	}
 	wait := func(job string, states ...string) string {
 		t.Helper()
-		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(5 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			s := state(job)
 			for _, want := range states {
 				if s == want {

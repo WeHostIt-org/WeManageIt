@@ -51,7 +51,7 @@ func (m *Module) SaveDefinition(ctx context.Context, environmentID, name, defini
 	}
 	defer tx.Rollback(ctx)
 	var id string
-	if err = tx.QueryRow(ctx, `INSERT INTO stacks(id,environment_id,name,definition) VALUES($1,$2,$3,$4) ON CONFLICT(environment_id,name) DO UPDATE SET definition=EXCLUDED.definition,version=stacks.version+1,updated_at=now() RETURNING id`, platform.ID(), environmentID, name, m.Vault.Seal(definition)).Scan(&id); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO stacks(id,environment_id,name,definition,saved_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(environment_id,name) DO UPDATE SET definition=EXCLUDED.definition,saved_by=EXCLUDED.saved_by,version=stacks.version+1,updated_at=now() RETURNING id`, platform.ID(), environmentID, name, m.Vault.Seal(definition), actor.Username).Scan(&id); err != nil {
 		return errors.New("Could not save stack definition")
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack.save',$2,'success')`, actor.Username, id); err != nil {

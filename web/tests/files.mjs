@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Files in Flow items against the real server: the Files view in node
 // details with an image, CSV and JSON preview and downloads, file chips in
@@ -146,10 +146,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-files-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await call("/api/flows", { name: "files", kind: "graph", graph });
   const form = await call("/api/flows", {
     name: "upload",
@@ -157,11 +154,7 @@ try {
     graph: formGraph,
   });
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^files/ }).click();
 

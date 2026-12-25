@@ -3,6 +3,7 @@ import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { ErrorBox, Field } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { BreakDown } from "./Customers";
 import {
   aiApi,
   can,
@@ -18,6 +19,7 @@ const helperLabels: Record<AIHelper, string> = {
   suggest: "Suggest Assignee and Component",
   reply: "Draft Reply",
   explain: "Explain Alert",
+  breakdown: "Break Down",
 };
 
 const enc = encodeURIComponent;
@@ -35,11 +37,14 @@ export function draftText(
  * and change nothing until the person applies them. */
 export function AIHelpers({
   issue,
+  childTypes,
   writable,
   onDraft,
   onSaved,
 }: {
   issue: Issue;
+  /** The issue types a child of this issue may have. */
+  childTypes: { id: string; name: string }[];
   writable: boolean;
   onDraft: (text: string) => void;
   onSaved: (i: Issue) => void;
@@ -47,12 +52,17 @@ export function AIHelpers({
   const [helpers, setHelpers] = useState<AIHelper[]>([]);
   const [answer, setAnswer] = useState<AIHelperResult | null>(null);
   const [dups, setDups] = useState<Duplicate[] | null>(null);
+  const [parts, setParts] = useState<
+    { summary: string; description: string }[] | null
+  >(null);
+  const [said, setSaid] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     setAnswer(null);
     setDups(null);
+    setParts(null);
     aiApi
       .helpers(issue.key)
       .then((r) => live && setHelpers(r.helpers ?? []))
@@ -62,13 +72,24 @@ export function AIHelpers({
     };
   }, [issue.key]);
   const shown = helpers.filter(
-    (h) => writable || h === "summary" || h === "explain",
+    (h) =>
+      (writable || h === "summary" || h === "explain") &&
+      (h !== "breakdown" || childTypes.length > 0),
   );
   async function run(h: AIHelper) {
     setError("");
     setBusy(h);
     setAnswer(null);
+    setParts(null);
+    setSaid("");
     try {
+      if (h === "breakdown") {
+        const b = await api<{
+          items: { summary: string; description: string }[];
+        }>(`/work/issues/${enc(issue.key)}/ai/breakdown`, "POST");
+        setParts(b.items ?? []);
+        return;
+      }
       const a = await aiApi.run(issue.key, h);
       if (h === "reply") onDraft(a.text);
       setAnswer(a);
@@ -127,6 +148,23 @@ export function AIHelpers({
         </p>
       )}
       <ErrorBox error={error} />
+      <p className="work-note" role="status">
+        {said}
+      </p>
+      {parts && (
+        <BreakDown
+          issue={issue}
+          items={parts}
+          types={childTypes}
+          onDone={(n) => {
+            setParts(null);
+            setSaid(
+              n === 1 ? "Created 1 child issue." : `Created ${n} child issues.`,
+            );
+            onSaved(issue);
+          }}
+        />
+      )}
       {answer && (
         <div className="work-ai-answer" role="status">
           <p className="work-ai-text">{answer.text}</p>
@@ -172,6 +210,72 @@ export function AIHelpers({
           </ul>
         ))}
     </Panel>
+  );
+}
+
+/** AskSearch turns a sentence into a WQL query, when AI may be used here.
+ * The query goes to the editor; the person checks and runs it. */
+export function AskSearch({ onQuery }: { onQuery: (wql: string) => void }) {
+  const [allowed, setAllowed] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let live = true;
+    aiApi
+      .askAllowed()
+      .then((r) => live && setAllowed((r.helpers ?? []).includes("ask")))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!allowed) return null;
+  return (
+    <form
+      className="work-ask"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!text.trim() || busy) return;
+        setError("");
+        setSaid("");
+        setBusy(true);
+        try {
+          const a = await aiApi.ask(text);
+          onQuery(a.wql);
+          setSaid(
+            a.problem
+              ? `The query below needs a correction: ${a.problem}`
+              : "The query is below. Check it, then choose Search; AI answers can be wrong.",
+          );
+        } catch (x) {
+          setError(message(x));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="work-toolbar">
+        <Field
+          label="Search in Your Own Words"
+          hint="Your sentence and the names of your projects and statuses go to the AI provider your administrator set up. No issue does."
+        >
+          <input
+            value={text}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+        <Button type="submit" disabled={!text.trim() || busy}>
+          {busy ? "Asking…" : "Ask"}
+        </Button>
+      </div>
+      <ErrorBox error={error} />
+      <p className="work-note" role="status">
+        {said}
+      </p>
+    </form>
   );
 }
 

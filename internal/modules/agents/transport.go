@@ -88,6 +88,8 @@ type pending struct {
 	socket   bool
 	// artifact is a local file the agent may download for this task.
 	artifact string
+	// assist is set for the tunnel to a screen its person shares.
+	assist bool
 }
 
 // Transport says how an agent request reached Core: "mtls" (TLS with the
@@ -195,7 +197,7 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
  container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
- docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,
+ docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,profile=CASE WHEN $2='' OR $11::text[] IS NULL THEN profile WHEN 'workstation'=ANY($11::text[]) THEN 'workstation' ELSE 'server' END,
  peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END,
  tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked RETURNING `+returning,
 		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy).Scan(&owner)
@@ -485,6 +487,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// An agent that runs other collection settings than Core's gets
 		// them as a task, which this poll delivers.
 		m.observeCheck(id, in.Observe)
+		m.keepSecretRoot(r.Context(), id, in.SecretFiles)
 		// An agent holds at most a few long polls (its task slots).
 		if !m.limits().pollStart(id) {
 			w.Header().Set("Retry-After", "5")
@@ -605,7 +608,17 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 	}
 	m.polls[id] = time.Now()
 	m.open[id]++
+	started := in.Instance != "" && m.started[id] != in.Instance
+	if started {
+		if m.started == nil {
+			m.started = map[string]string{}
+		}
+		m.started[id] = in.Instance
+	}
 	m.mu.Unlock()
+	if started && m.Connected != nil {
+		m.Connected(id)
+	}
 	// slept is set when Core lets the agent sleep: it is asleep from then
 	// on, not for the grace after a poll, so work queued now wakes it at
 	// its next check-in instead of waiting for a poll that will not come.
@@ -632,6 +645,7 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 		m.mu.Lock()
 		queued := m.pollWake(id)
 		var task *agentprotocol.Task
+		var taken *pending
 		// A poll whose request is already gone (the agent gave up on it)
 		// takes nothing: its answer could not reach the agent.
 		for _, p := range m.tasks {
@@ -644,11 +658,18 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 				p.instance, p.capable = in.Instance, capable
 				t := p.task
 				agentprotocol.SignTask(id, &t, m.taskKey)
-				task = &t
+				task, taken = &t, p
 				break
 			}
 		}
 		m.mu.Unlock()
+		if task != nil {
+			// The device may have become somebody's own since it was queued.
+			if err := m.personalRefuses(r.Context(), id, taken.task, taken.assist); err != nil {
+				taken.fail(err)
+				continue
+			}
+		}
 		if task != nil {
 			m.busy(id)
 			platform.JSON(w, 200, task)
@@ -985,6 +1006,9 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	}
 }
 func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) (*pending, error) {
+	if m.Simulate != nil {
+		return nil, errors.New("This server is simulated and runs nothing")
+	}
 	// A tenant's task is prepared and checked against the workload policy
 	// (tenantwork.go), or refused before anything is queued. Core's own
 	// bookkeeping of it then runs as the platform; the task carries the
@@ -1025,6 +1049,10 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	if !approved && !readOnlyTask(task) {
 		return nil, errors.New("This server is waiting for approval: an administrator approves it under Infrastructure → Servers before it receives work")
 	}
+	assist := ctx.Value(assistTunnelKey{}) != nil
+	if err := m.personalRefuses(ctx, id, task, assist); err != nil {
+		return nil, err
+	}
 	// Backups of large volumes take longer than other operations; the
 	// execution timeout still bounds them.
 	limit := 2 * time.Hour
@@ -1040,7 +1068,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	cancel := func() { cancelCause(nil); stopDeadline() }
 	task.ID = platform.ID()
 	task.Deadline = deadline
-	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact}
+	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact, assist: assist}
 	p.fail = func(err error) { cancelCause(err); stopDeadline() }
 	if task.Kind == "terminal" {
 		p.terminal = make(chan terminalHandoff)
@@ -1143,6 +1171,9 @@ type streamBody struct {
 
 func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
 func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
+	if m.Simulate != nil {
+		return m.Simulate(ctx, id, task)
+	}
 	// Until the agent's first answer; a stream's body is not counted.
 	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	// A server not offered to a tenant is not woken for it either.

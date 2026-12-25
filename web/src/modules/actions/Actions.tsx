@@ -762,7 +762,9 @@ export default function Actions({
         )}
         <div className="studio-title">
           <div className="studio-heading">
-            <h1>{draft ? draft.name || "Untitled Script" : "Scripts"}</h1>
+            <h1 data-tour="page-title">
+              {draft ? draft.name || "Untitled Script" : "Scripts"}
+            </h1>
             <PageStar />
             {draft && option && (
               <span className="studio-lang">

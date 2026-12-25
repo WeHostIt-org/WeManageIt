@@ -77,6 +77,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 		me.Home = "/support/"
 	}
 	if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
+		e.SwitcherDefault = sections.InstanceSwitcher(r.Context(), m.DB)
 		me.Sections = &e
 	}
 	if me.Kind != "share" && me.Kind != "customer" {

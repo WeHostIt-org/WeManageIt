@@ -60,6 +60,42 @@ func CheckCompose(tenant int64, definition string) ([]HostPort, error) {
 	return v.ports, nil
 }
 
+// MapImages asks replace about the image of every service in a prepared
+// Compose file and returns the file with the images it answered. The file is
+// returned as it is when nothing changes.
+func MapImages(definition string, replace func(image string) string) (string, error) {
+	doc, err := parseCompose(definition)
+	if err != nil {
+		return "", err
+	}
+	services, err := pairs(get(doc, "services"), "services")
+	if err != nil {
+		return "", err
+	}
+	changed := false
+	for _, s := range services {
+		n := get(s[1], "image")
+		image, ok := scalar(n)
+		if !ok {
+			continue
+		}
+		if to := replace(image); to != image {
+			n.Value, n.Style, changed = to, yaml.DoubleQuotedStyle, true
+		}
+	}
+	if !changed {
+		return definition, nil
+	}
+	var b bytes.Buffer
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return "", err
+	}
+	_ = enc.Close()
+	return b.String(), nil
+}
+
 // parseCompose reads exactly one YAML document with no anchors, aliases,
 // merge keys, explicit tags, duplicate keys or variables.
 func parseCompose(definition string) (*yaml.Node, error) {

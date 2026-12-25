@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Executions against the real server with Deno (set DENO_BIN for the
 // server): the queue summary and its pause, why waiting work waits, the
@@ -84,10 +84,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-executions-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const action = (name, script) =>
     call("POST", "/api/actions", { name, script });
   const greet = await action(

@@ -22,7 +22,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/ ./
 # The Wiki is built from the documentation.
-COPY README.md /src/
+COPY README.md CHANGELOG.md /src/
 COPY docs/*.md /src/docs/
 COPY docs/flow-nodes/ /src/docs/flow-nodes/
 # tsc -b checks the unit tests too; this one shares its cases with the server.
@@ -35,14 +35,15 @@ FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
 # EDITION is the edition Core runs when WMI_EDITION is not set
 # (docs/EDITIONS.md): full here, the app's own for a standalone app's image
 # (scripts/image-args.sh). Every edition is the same binary otherwise.
-ARG TARGETOS TARGETARCH VERSION=dev EDITION=full
+# ORIGIN: where this build comes from (internal/origin, docs/RELEASES.md).
+ARG TARGETOS TARGETARCH VERSION=dev EDITION=full ORIGIN=
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 RUN export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
- && flags="-s -w -X wemanageit/internal/version.Version=$VERSION -X wemanageit/internal/edition.Default=$EDITION" \
+ && flags="-s -w -X wemanageit/internal/version.Version=$VERSION -X wemanageit/internal/edition.Default=$EDITION -X wemanageit/internal/origin.Settings=$ORIGIN" \
  && go build -trimpath -ldflags="$flags" -o /out/wemanageit ./cmd/server \
  && go build -trimpath -ldflags="$flags" -o /out/wmi ./cmd/wmi
 

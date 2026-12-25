@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
+import { ErrorBox, Field, Modal } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import {
   addDays,
@@ -18,6 +18,7 @@ import {
   type Project,
   type WorkCalendar as Calendar,
 } from "./model";
+import { TabHead } from "./ui";
 import "./work.css";
 
 const kindLabels: Record<CalendarEntry["kind"], string> = {
@@ -105,12 +106,14 @@ function WorkFeedDialog({
   );
 }
 
-export default function WorkCalendar() {
+/** WorkCalendar is a project's due dates, sprints and releases by month;
+ * Project widens it to every project the person may browse. */
+export default function WorkCalendar({ project: open }: { project: Project }) {
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
   });
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(open.key);
   const [projects, setProjects] = useState<Project[]>([]);
   const [data, setData] = useState<Calendar | null>(null);
   const [subscribing, setSubscribing] = useState(false);
@@ -143,13 +146,9 @@ export default function WorkCalendar() {
   const shift = (n: number) => setMonth(isoDate(new Date(y, m - 1 + n, 1)));
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Calendar"
-        description="Due dates, sprints and releases of the projects you may browse."
-        action={<Button onClick={() => setSubscribing(true)}>Subscribe</Button>}
-      />
+      <TabHead title="Calendar">
+        <Button onClick={() => setSubscribing(true)}>Subscribe</Button>
+      </TabHead>
       <div className="work-toolbar">
         <div className="work-actions">
           <button type="button" onClick={() => shift(-1)}>

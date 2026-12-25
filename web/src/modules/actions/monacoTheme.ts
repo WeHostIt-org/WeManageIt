@@ -10,7 +10,11 @@ function define() {
   monaco.editor.defineTheme("graphite-dark", {
     base: "vs-dark",
     inherit: true,
-    rules: [],
+    // Monaco's own comment green and error red are under 4.5 to 1 here.
+    rules: [
+      { token: "comment", foreground: "7fb069" },
+      { token: "invalid", foreground: "ff7b7b" },
+    ],
     colors: {
       "editor.background": "#171b1f",
       "editorGutter.background": "#171b1f",

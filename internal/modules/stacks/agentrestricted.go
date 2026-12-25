@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/sharedvalues"
 )
 
 // CheckAgentCompose is the check an agent with -docker-restricted runs on
@@ -139,7 +140,8 @@ func (m *Module) RestrictionFindings(ctx context.Context, environmentID string) 
 			var opts *ExecutionOptions
 			c := s.Configuration
 			if c.Source != "" || len(c.Files) > 0 || len(c.HostFiles) > 0 || c.EnvFile != "" || len(c.Bindings) > 0 {
-				values, err := m.resolve(ctx, c)
+				// Only looked at here, and thrown away.
+				values, err := m.resolve(sharedvalues.Checking(ctx), c)
 				if err != nil {
 					f.Unchecked = "Its Shared Values could not be read"
 				}

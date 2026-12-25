@@ -231,7 +231,7 @@ func (m *Module) runWebhook(ctx context.Context, env, ns, app, kind, action stri
 		// The image goes through the same checks as any change.
 		next := clean(o)
 		obj(list(templateOf(next)["containers"])[0])["image"] = image
-		if err := m.checkObjects(ctx, env, a, []map[string]any{next}); err != nil {
+		if err := m.checkWrite(platform.WithUser(ctx, u), env, a, []map[string]any{next}); err != nil {
 			return err
 		}
 		return m.operate(ctx, e, c, ns, kind, app, "image", 0, image)

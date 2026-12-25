@@ -12,6 +12,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -44,6 +45,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { DangerGroup } from "../../components/ActionGroup";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import RowMenu, { splitActions } from "../../components/RowMenu";
 import { Blocks, ViewBlocks, type Block } from "./Blocks";
 import {
@@ -82,6 +84,7 @@ import {
   type View,
 } from "./types";
 import AppearsIn from "./AppearsIn";
+import BeforeYouConnect from "./BeforeYouConnect";
 import {
   ConnectionDetails,
   ConnectionStatus,
@@ -247,10 +250,11 @@ export default function PluginWorkspace({
       String((chosen ?? plugin)?.testedAt ?? ""),
     );
   async function load() {
+    let list: NamedConnection[] = [];
     try {
       const p = await api<Installed>(`/plugins/${encodeURIComponent(id)}`);
       if (p.manifest.connection.multiple) {
-        const list = await api<NamedConnection[]>(
+        list = await api<NamedConnection[]>(
           `/plugins/${encodeURIComponent(id)}/connections`,
         );
         setConnections(list);
@@ -264,6 +268,7 @@ export default function PluginWorkspace({
     } catch (e) {
       setError(message(e));
     }
+    return list;
   }
   useEffect(() => {
     setPlugin(null);
@@ -389,36 +394,46 @@ export default function PluginWorkspace({
           plugin={plugin}
           connection={editing}
           onClose={() => setEditing(undefined)}
-          onSaved={async (saved) => {
-            setEditing(undefined);
+          onSaved={async (saved, close) => {
             if (editing) forgetReads(plugin.id, editing.id);
             if (saved) choose(saved);
-            await load();
+            const list = await load();
+            // Saving keeps the dialog on the saved connection, to test it.
+            setEditing(close ? undefined : list.find((c) => c.id === saved));
           }}
         />
       )}
       {multiple && connections && connections.length === 0 ? (
-        <Panel title={`Connect ${m.name}`} className="plugin-setup">
-          <p className="plugin-setup-intro">
-            {m.name} keeps several connections. Add one to start; secrets are
-            encrypted and never shown again.
-          </p>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setEditing(null)}
-          >
-            <Plus size={16} aria-hidden="true" />
-            Add Connection
-          </button>
-        </Panel>
+        <>
+          <BeforeYouConnect manifest={m} />
+          <Panel title={`Connect ${m.name}`} className="plugin-setup">
+            <p className="plugin-setup-intro">
+              {m.name} keeps several connections. Add one to start; secrets are
+              encrypted and never shown again.
+            </p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setEditing(null)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add Connection
+            </button>
+          </Panel>
+        </>
       ) : multiple && !connected && current ? (
         <Panel
           title={`${current.name}: Not Connected`}
           className="plugin-setup"
         >
           {current.testError && (
-            <Status tone="bad">Last test: {current.testError}</Status>
+            <>
+              <Status tone="bad">Last test failed</Status>
+              <ErrorSummary
+                text={current.testError}
+                explained={current.testExplained}
+              />
+            </>
           )}
           <button
             type="button"
@@ -433,12 +448,14 @@ export default function PluginWorkspace({
         <LoadingPlaceholder label="Reading what this connection offers…" />
       ) : !multiple && (!connected || !active) ? (
         <>
+          {!plugin.configured && <BeforeYouConnect manifest={m} />}
           <Setup
             plugin={plugin}
-            onSaved={async () => {
+            onSaved={async (connected) => {
               forgetReads(plugin.id, "");
+              // Saving keeps the panel open, to test what was saved.
+              setSetup(!connected);
               await load();
-              setSetup(false);
             }}
           />
           {m.page && <AppearsIn plugin={plugin} onSaved={setPlugin} />}
@@ -494,23 +511,26 @@ function Setup({
   onSaved,
 }: {
   plugin: Installed;
-  onSaved: () => Promise<void>;
+  /** connected: the test passed, so the page can open. */
+  onSaved: (connected: boolean) => Promise<void>;
 }) {
   const m = plugin.manifest,
     fields = m.connection.fields ?? [];
   const [values, setValues] = useState<Values>(() =>
       initial(fields, plugin.values),
     ),
-    [busy, setBusy] = useState(false),
+    [kept, setKept] = useState(() => JSON.stringify(values)),
+    [busy, setBusy] = useState<"" | "save" | "test">(""),
     [error, setError] = useState<unknown>(null),
     [result, setResult] = useState<string>(""),
     [confirmed, setConfirmed] = useState("");
   const guarded = changedGuarded(fields, values, plugin.values, m.api);
+  const unsaved = !plugin.configured || JSON.stringify(values) !== kept;
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, plugin.saved);
     if (gap) return setError(new Error(`${gap.label} is required`));
-    setBusy(true);
+    setBusy("save");
     setError(null);
     setResult("");
     try {
@@ -528,21 +548,31 @@ function Setup({
         setResult(`${held}.`);
         return;
       }
+      setKept(JSON.stringify(values));
+      setConfirmed("");
+      setResult(savedText);
+      await onSaved(false);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function test() {
+    setBusy("test");
+    setError(null);
+    setResult("");
+    try {
       const t = await api<{ ok: boolean; error?: string }>(
         `/plugins/${encodeURIComponent(plugin.id)}/connection/test`,
         "POST",
       );
-      if (!t.ok) {
-        setError(new Error(`Saved, but the test failed: ${t.error}`));
-        await onSaved();
-        return;
-      }
-      setResult("Connected.");
-      await onSaved();
+      if (!t.ok) setError(new Error(testFailedText(t.error)));
+      await onSaved(t.ok);
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   return (
@@ -553,7 +583,13 @@ function Setup({
           these settings. Secrets are encrypted and never shown again.
         </p>
         {plugin.testError && !error && (
-          <Status tone="bad">Last test: {plugin.testError}</Status>
+          <>
+            <Status tone="bad">Last test failed</Status>
+            <ErrorSummary
+              text={plugin.testError}
+              explained={plugin.testExplained}
+            />
+          </>
         )}
         <FieldInputs
           fields={fields}
@@ -573,10 +609,14 @@ function Setup({
         {error !== null && <Failure error={error} />}
         {result && <Status tone="good">{result}</Status>}
         <div className="plugin-setup-actions">
-          <button type="submit" className="primary" disabled={busy}>
-            <Plug size={16} aria-hidden="true" />
-            {busy ? "Testing…" : "Save and Test"}
+          <button type="submit" className="primary" disabled={!!busy}>
+            {busy === "save" ? "Saving…" : "Save"}
           </button>
+          <TestButton
+            unsaved={unsaved}
+            busy={busy}
+            onTest={() => void test()}
+          />
           {plugin.testedAt && (
             <span className="muted">
               Last tested <Ago at={plugin.testedAt} />
@@ -588,8 +628,47 @@ function Setup({
   );
 }
 
+const savedText = "Saved. Test the connection to check these settings.";
+
+/** testFailedText says why a test failed and that the settings are kept. */
+export function testFailedText(why?: string) {
+  const reason = (why || "The service gave no reason").replace(/\.$/, "");
+  return `The test failed: ${reason}. Your settings are saved and kept. Correct them and save, or test again.`;
+}
+
+// TestButton tests what is saved, so it waits until the form is.
+function TestButton({
+  unsaved,
+  busy,
+  onTest,
+}: {
+  unsaved: boolean;
+  busy: string;
+  onTest: () => void;
+}) {
+  const note = useId();
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!!busy || unsaved}
+        aria-describedby={unsaved ? note : undefined}
+        onClick={onTest}
+      >
+        <Plug size={16} aria-hidden="true" />
+        {busy === "test" ? "Testing…" : "Test Connection"}
+      </button>
+      {unsaved && (
+        <span id={note} className="muted">
+          Save first. The test uses the saved settings.
+        </span>
+      )}
+    </>
+  );
+}
+
 // NamedSetup adds or changes one of a plugin's named connections: its
-// name and fields, saved and then tested.
+// name and fields, saved and tested separately.
 function NamedSetup({
   plugin,
   connection,
@@ -599,7 +678,7 @@ function NamedSetup({
   plugin: Installed;
   connection: NamedConnection | null;
   onClose: () => void;
-  onSaved: (id: string) => Promise<void>;
+  onSaved: (id: string, close: boolean) => Promise<void>;
 }) {
   const m = plugin.manifest,
     fields = m.connection.fields ?? [],
@@ -608,17 +687,20 @@ function NamedSetup({
     [values, setValues] = useState<Values>(() =>
       initial(fields, connection?.values),
     ),
-    [busy, setBusy] = useState(false),
+    [kept, setKept] = useState(() => JSON.stringify([name, values])),
+    [busy, setBusy] = useState<"" | "save" | "test">(""),
     [error, setError] = useState<unknown>(null),
     [confirmed, setConfirmed] = useState(""),
     [held, setHeld] = useState("");
   const guarded = changedGuarded(fields, values, connection?.values, m.api);
+  const unsaved =
+    !connection?.configured || JSON.stringify([name, values]) !== kept;
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, connection?.saved);
     if (!name.trim()) return setError(new Error("Name the connection"));
     if (gap) return setError(new Error(`${gap.label} is required`));
-    setBusy(true);
+    setBusy("save");
     setError(null);
     setHeld("");
     try {
@@ -637,20 +719,32 @@ function NamedSetup({
         setHeld(`${wait}.`);
         return;
       }
-      const t = await api<{ ok: boolean; error?: string }>(
-        `${base}/${saved.id}/test`,
-        "POST",
-      );
-      if (!t.ok) {
-        setError(new Error(`Saved, but the test failed: ${t.error}`));
-        await onSaved(saved.id);
-        return;
-      }
-      await onSaved(saved.id);
+      setKept(JSON.stringify([name, values]));
+      setConfirmed("");
+      setHeld(savedText);
+      await onSaved(saved.id, false);
     } catch (err) {
       setError(err);
     } finally {
-      setBusy(false);
+      setBusy("");
+    }
+  }
+  async function test() {
+    if (!connection) return;
+    setBusy("test");
+    setError(null);
+    setHeld("");
+    try {
+      const t = await api<{ ok: boolean; error?: string }>(
+        `${base}/${connection.id}/test`,
+        "POST",
+      );
+      if (!t.ok) setError(new Error(testFailedText(t.error)));
+      await onSaved(connection.id, t.ok);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy("");
     }
   }
   async function remove() {
@@ -666,7 +760,7 @@ function NamedSetup({
       return;
     try {
       await api(`${base}/${connection.id}`, "DELETE");
-      await onSaved("");
+      await onSaved("", true);
     } catch (err) {
       setError(err);
     }
@@ -725,11 +819,15 @@ function NamedSetup({
             </Button>
           )}
           <button type="button" onClick={onClose}>
-            Cancel
+            {connection ? "Close" : "Cancel"}
           </button>
-          <button type="submit" className="primary" disabled={busy}>
-            <Plug size={16} aria-hidden="true" />
-            {busy ? "Testing…" : "Save and Test"}
+          <TestButton
+            unsaved={unsaved}
+            busy={busy}
+            onTest={() => void test()}
+          />
+          <button type="submit" className="primary" disabled={!!busy}>
+            {busy === "save" ? "Saving…" : "Save"}
           </button>
         </div>
       </form>

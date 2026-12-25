@@ -3,6 +3,8 @@ package flows
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // WeManageIt nodes call Core's own API in the coordinator, as the person
@@ -38,6 +41,10 @@ type WMI struct {
 	// CanRead reports whether a person may read a resource of a permission
 	// kind, for event triggers.
 	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// MayBan reports whether a person is active and may ban addresses in
+	// their own right, for CrowdSec: Ban Address without an Approval; nil
+	// allows nobody that.
+	MayBan func(ctx context.Context, userID string) bool
 }
 
 const wmiSchema = `
@@ -86,7 +93,7 @@ func orName(s, def string) string {
 // wmiContext is ctx as u alone: any delegation that let the run start is
 // dropped, and changes it makes are an automation's.
 func wmiContext(ctx context.Context, u platform.User) context.Context {
-	ctx = platform.WithoutDelegation(ctx)
+	ctx = sharedvalues.Own(platform.WithoutDelegation(ctx))
 	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
 	return platform.WithUser(ctx, u)
 }
@@ -178,6 +185,26 @@ type gateOp struct {
 	Method, Path string
 	// Change, when set, is previewed against the change calendar.
 	Change *changeCheck
+	// Exact, when set, is Core's fingerprint of what the operation does and
+	// where, by ID; the Approval is bound to it instead of the label.
+	Exact string
+}
+
+// gateBinding names exactly what a set of operations does, whatever their
+// order, for the Approval to be compared with when the run goes on.
+func gateBinding(ops []gateOp) string {
+	out := make([]string, 0, len(ops))
+	for _, op := range ops {
+		if op.Exact != "" {
+			out = append(out, op.Exact)
+			continue
+		}
+		b, _ := json.Marshal([]any{op.Method, op.Path, op.Label, op.Change})
+		sum := sha256.Sum256(b)
+		out = append(out, hex.EncodeToString(sum[:]))
+	}
+	slices.Sort(out)
+	return strings.Join(out, "\n")
 }
 
 // changeCheck is a POST /api/changes/check request.
@@ -220,7 +247,7 @@ var lockedStepUp = ParamSpec{Name: "requireRecentSignIn", Label: "Require Recent
 // things: their approvers always sign in recently, whatever the Flow
 // saved (Flows saved before the switch existed ask for it too).
 // SSH and SFTP run commands and change files on any host they reach.
-var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true,
+var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true, "wmi.crowdsec.ban": true,
 	"core.ssh": true, "core.sftp": true}
 
 // withForcedGate is withGate for a node in forcedStepUp.
@@ -367,14 +394,19 @@ func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, w
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
 		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: key, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: what, Description: desc, RequireAuth: true, DisallowSelf: notStarter,
-		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u, StepUp: rule.StepUp || wantsStepUp(c.Node),
+		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u, StepUp: rule.StepUp || wantsStepUp(c.Node), Binding: gateBinding(ops),
 	})
 	if err != nil {
 		return approved{}, err
 	}
 	// An approval is for exactly what it showed: if the node's targets
-	// came out differently since, it does not cover them.
-	if !strings.Contains(a.Description, strings.Join(lines, "\n")) {
+	// came out differently since, it does not cover them. One asked for
+	// before bindings were kept has only its text to compare.
+	same := a.Binding == gateBinding(ops)
+	if a.Binding == "" {
+		same = strings.Contains(a.Description, strings.Join(lines, "\n"))
+	}
+	if !same {
 		return approved{}, errors.New("what this node would do changed since it asked for approval; run it again")
 	}
 	switch a.State {

@@ -34,6 +34,8 @@ The registry is chosen by the image's host. `nginx` and `team/app` are Docker Hu
 - **Secret file:** a secret can instead be read from a file on Core, such as a Docker secret (`/run/secrets/ghcr_token`). The API shows only the path. The file is read each time the registry is used, so it can be rotated without visiting WeManageIt.
 - **Self-signed certificates:** for a registry with a private certificate authority, paste the CA certificate so that Core can test and browse it. Docker engines must trust that CA themselves (`/etc/docker/certs.d/HOST/ca.crt`) to pull.
 
+- **Sign-in hosts:** many registries send clients to another host to sign in, and name that host themselves. WeManageIt sends credentials only to the registry's own host and to the hosts allowed for it under **Sign-In Hosts** at the bottom of the page. Docker Hub, GitLab.com, DigitalOcean, Red Hat and LinuxServer are there from the start. A self-hosted GitLab usually signs in at its web address, so add a line such as `registry.example.com git.example.com`; until then, tests, browsing and version checks from Core fail and name the host to allow. Pulls by Docker engines are not affected.
+
 ## Testing and browsing
 
 - **Test Connection** signs in to the registry API from Core and reports whether the credentials were accepted.
@@ -50,6 +52,7 @@ The registry is chosen by the image's host. `nginx` and `team/app` are Docker Hu
 See the [OpenAPI contract](openapi.json):
 
 - `GET/POST /api/registries` and `PUT/DELETE /api/registries/{id}` (versioned);
+- `GET/PUT /api/registries/settings` (versioned): the sign-in hosts;
 - `POST /api/registries/{id}/test`;
 - `GET /api/registries/{id}/repositories`;
 - `GET /api/registries/{id}/tags?repository=team/app`.

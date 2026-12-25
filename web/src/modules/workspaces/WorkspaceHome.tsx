@@ -56,7 +56,7 @@ export function WorkspaceTitle({
               className={"ws-dot " + (workspace.color || "none")}
               aria-hidden
             />
-            {roles[workspace.role]}
+            {workspace.name} · {roles[workspace.role]}
           </span>
         )
       }
@@ -111,6 +111,29 @@ export function Invitations({
   );
 }
 
+/** recentFailures are the items whose last run failed, latest first. */
+export const recentFailures = (items: Item[]) =>
+  items
+    .filter((i) => i.lastRun?.state === "failed")
+    .sort((a, b) => Date.parse(b.lastRun!.at) - Date.parse(a.lastRun!.at));
+
+// Whether Recent Failures is open is kept in this browser.
+const failuresKey = "wmi.automation.failures";
+function keptOpen() {
+  try {
+    return localStorage.getItem(failuresKey) !== "closed";
+  } catch {
+    return true;
+  }
+}
+function keepOpen(open: boolean) {
+  try {
+    localStorage.setItem(failuresKey, open ? "open" : "closed");
+  } catch {
+    /* Then it opens again next time. */
+  }
+}
+
 // WorkspaceHome is a workspace's home: recent failures, content search and
 // every item in a filterable table, opening into a details inspector.
 export default function WorkspaceHome({
@@ -140,7 +163,8 @@ export default function WorkspaceHome({
     [selected, setSelected] = useState(""),
     [query, setQuery] = useState(""),
     [everywhere, setEverywhere] = useState(false),
-    [results, setResults] = useState<SearchResult[] | null>(null);
+    [results, setResults] = useState<SearchResult[] | null>(null),
+    [failuresOpen, setFailuresOpen] = useState(keptOpen);
   const id = workspace?.id;
   async function load() {
     if (!id) return;
@@ -178,7 +202,7 @@ export default function WorkspaceHome({
           .toLowerCase()
           .includes(text.toLowerCase())),
   );
-  const failures = (items ?? []).filter((i) => i.lastRun?.state === "failed");
+  const failures = recentFailures(items ?? []);
   async function search(e: FormEvent) {
     e.preventDefault();
     if (!id || query.trim().length < 2) return;
@@ -212,7 +236,7 @@ export default function WorkspaceHome({
     );
   return (
     <>
-      <WorkspaceTitle workspace={workspace} />
+      <WorkspaceTitle workspace={workspace} title="Automation Home" />
       <Invitations invitations={invitations} onAnswered={onAnswered} />
       <ErrorBox error={error} />
       <form className="workspace-search" onSubmit={search} role="search">
@@ -277,9 +301,25 @@ export default function WorkspaceHome({
         </section>
       )}
       {failures.length > 0 && (
-        <section className="panel" aria-label="Recent failures">
-          <h3>Recent Failures</h3>
-          <ul className="plain-list">
+        <details
+          className="panel recent-failures"
+          open={failuresOpen}
+          onToggle={(e) => {
+            setFailuresOpen(e.currentTarget.open);
+            keepOpen(e.currentTarget.open);
+          }}
+        >
+          <summary>
+            <h3>Recent Failures</h3>
+            <span className="tab-badge">{failures.length}</span>
+          </summary>
+          {/* A long list scrolls in its own box, which the keyboard
+              reaches, so the items stay in view below. */}
+          <ul
+            className="plain-list"
+            tabIndex={failures.length > 5 ? 0 : undefined}
+            aria-label="Recent failures"
+          >
             {failures.map((f) => (
               <li key={f.id}>
                 <button
@@ -294,7 +334,7 @@ export default function WorkspaceHome({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
       <div className="toolbar workspace-filters" aria-label="Filters">
         <Field label="Type">

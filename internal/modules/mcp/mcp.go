@@ -439,13 +439,14 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 		Domain      string `json:"domain"`
 		Tier        string `json:"tier"`
 		Node        string `json:"node"`
+		Capability  string `json:"capability"`
 		Allowed     bool   `json:"allowed"`
 		Reason      string `json:"reason,omitempty"`
 	}
 	out := []row{}
 	for _, s := range specs {
 		ok, why := m.permits(r, p, decide, s)
-		out = append(out, row{s.Name, s.Title, s.Description, s.Domain, s.Tier, s.Node, ok, why})
+		out = append(out, row{s.Name, s.Title, s.Description, s.Domain, s.Tier, s.Node, s.Cap, ok, why})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Domain != out[j].Domain {

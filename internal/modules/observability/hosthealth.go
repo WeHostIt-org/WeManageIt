@@ -877,6 +877,8 @@ type HostStarter struct {
 	op        string
 	threshold float64
 	wait      Duration
+	// group is the rule group it goes into, Host Health when empty.
+	group string
 }
 
 // starterLabel marks the rules made from a starter.
@@ -892,7 +894,14 @@ var hostStarterRules = []HostStarter{
 	{Key: "time-drift", Title: "Clock Not Synchronized", Description: "The server's clock has not been synchronized for 15 minutes.", Severity: "warning", Expression: `wmi_host_time_synchronized`, op: "lt", threshold: 1, wait: 900},
 	{Key: "service-failed", Title: "Service Failed", Description: "A systemd service has been failed for five minutes.", Severity: "warning", Expression: `wmi_host_unit_failed`, op: "gt", threshold: 0, wait: 300},
 	{Key: "restart-needed", Title: "Restart Needed", Description: "The server has needed a restart for a day.", Severity: "info", Expression: `wmi_host_reboot_required`, op: "gt", threshold: 0, wait: 86400},
+	{Key: "cpu-high", Title: "CPU Busy", Description: "A server has used 90% of its CPU for 15 minutes.", Severity: "warning", Expression: `wmi_host_cpu_percent`, op: "ge", threshold: 90, wait: 900},
+	{Key: "memory-high", Title: "Memory Almost Full", Description: "A server has used 90% of its memory for ten minutes.", Severity: "warning", Expression: `wmi_host_memory_used_percent`, op: "ge", threshold: 90, wait: 600},
+	{Key: "disk-full", Title: "Disk Space Almost Full", Description: "A server has used 90% of its disk space.", Severity: "critical", Expression: `wmi_host_disk_used_percent`, op: "ge", threshold: 90, wait: 600},
 	{Key: "certificate-expiring", Title: "Certificate File Expiring", Description: "A certificate file expires within 14 days.", Severity: "warning", Expression: `(wmi_host_certificate_expiry_timestamp_seconds - time()) / 86400`, op: "lt", threshold: 14},
+	{Key: "container-restarting", Title: "Container Keeps Restarting", Description: "Docker restarted a container more than three times in 15 minutes.", Severity: "critical", Expression: `increase(wmi_container_restarts_total[15m])`, op: "gt", threshold: 3, group: "Containers"},
+	{Key: "container-memory", Title: "Container Near Its Memory Limit", Description: "A container has used 90% of its memory limit for ten minutes.", Severity: "warning", Expression: `100 * container_memory_working_set_bytes / (container_spec_memory_limit_bytes > 0)`, op: "ge", threshold: 90, wait: 600, group: "Containers"},
+	{Key: "backup-failed", Title: "Backup Failed", Description: "The last run of a backup policy did not succeed.", Severity: "critical", Expression: `wmi_backup_last_run_succeeded`, op: "lt", threshold: 1, group: "Backup Policies"},
+	{Key: "backup-late", Title: "Backup Late", Description: "A backup policy has not succeeded for two days.", Severity: "critical", Expression: `(time() - wmi_backup_last_success_timestamp_seconds) / 3600`, op: "ge", threshold: 48, group: "Backup Policies"},
 }
 
 // starters returns the starter rules with the rules made from them.
@@ -958,7 +967,7 @@ func (m *Module) addHostStarters(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		q, _ := json.Marshal(map[string]any{"expr": s.Expression, "instant": true})
-		rule, err := thresholdInput(ThresholdRule{Title: s.Title, Query: q, Op: s.op, Threshold: s.threshold, For: s.wait, Group: "Host Health",
+		rule, err := thresholdInput(ThresholdRule{Title: s.Title, Query: q, Op: s.op, Threshold: s.threshold, For: s.wait, Group: cmp.Or(s.group, "Host Health"),
 			Labels: map[string]string{"severity": s.Severity, starterLabel: s.Key}, Annotations: map[string]string{"summary": s.Description}})
 		if err == nil {
 			// Servers without the collector have no data, which is not an alert.

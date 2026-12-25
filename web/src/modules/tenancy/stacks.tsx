@@ -7,6 +7,7 @@ import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { AppDialog, type TenantApp } from "./apps";
 import {
   RemoveDialog,
   removedNotice,
@@ -34,6 +35,7 @@ const stackActions = {
 
 type Dialog =
   | { kind: "new" }
+  | { kind: "app" }
   | { kind: "open"; stack: TenantStack }
   | { kind: "remove"; stack: TenantStack }
   | null;
@@ -43,6 +45,7 @@ type Dialog =
 export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
   const [stacks, setStacks] = useState<TenantStack[] | null>(null),
     [servers, setServers] = useState<TenantServer[]>([]),
+    [apps, setApps] = useState<TenantApp[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -63,6 +66,9 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
     api<TenantServer[]>("/tenant/servers")
       .then(setServers)
       .catch(() => setServers([]));
+    api<TenantApp[]>("/tenant/apps")
+      .then(setApps)
+      .catch(() => setApps([]));
   }, []);
   async function act(s: TenantStack, action: keyof typeof stackActions) {
     setBusy(true);
@@ -94,6 +100,15 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
               onClick={() => setDialog({ kind: "new" })}
             >
               <Plus size={15} aria-hidden="true" /> New Stack
+            </button>
+          )}
+          {canWrite && apps.length > 0 && (
+            <button
+              type="button"
+              disabled={ready.length === 0}
+              onClick={() => setDialog({ kind: "app" })}
+            >
+              Install App
             </button>
           )}
           <button type="button" disabled={busy} onClick={() => void load()}>
@@ -190,6 +205,18 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
         <StackDialog
           servers={ready}
           canWrite
+          onClose={() => setDialog(null)}
+          onDone={(text) => {
+            setDialog(null);
+            setNotice(text);
+            void load();
+          }}
+        />
+      )}
+      {dialog?.kind === "app" && (
+        <AppDialog
+          apps={apps}
+          servers={ready}
           onClose={() => setDialog(null)}
           onDone={(text) => {
             setDialog(null);

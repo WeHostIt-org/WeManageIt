@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Recovery orchestration (docs/RECOVERY.md): the Recovery and Recovery
 // Objectives pages, and the Recovery Plans builder: a plan drafted from
@@ -473,10 +473,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-plans-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await page.route(/\/api\/recovery\//, recoveryAPI);
 
   // --- Recovery and Recovery Objectives ---

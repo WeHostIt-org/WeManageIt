@@ -6,9 +6,13 @@
     "SECURITY-SCAN.md",
     "TENANCY.md"
   ],
+  "flowNodes": {
+    "description": "Reference pages for the nodes you can use in graph Flows."
+  },
   "sections": [
     {
       "title": "Getting started",
+      "description": "Install WeManageIt, connect your first servers and keep it up to date.",
       "entries": [
         {
           "file": "README.md",
@@ -27,8 +31,17 @@
           "label": "Help and accessibility"
         },
         {
+          "file": "COMMON-ERRORS.md",
+          "label": "Common errors"
+        },
+        {
           "file": "DATE-TIME.md",
           "label": "Date and time",
+          "pages": ["Settings"]
+        },
+        {
+          "file": "WORKSPACE-SWITCHER.md",
+          "label": "Header and workspace switcher",
           "pages": ["Settings"]
         },
         {
@@ -39,6 +52,11 @@
         {
           "file": "QUICK-ACCESS.md",
           "label": "Quick Access"
+        },
+        {
+          "file": "START-PAGE.md",
+          "label": "Start page",
+          "pages": ["Start"]
         },
         {
           "file": "ARCHITECTURE.md",
@@ -59,12 +77,46 @@
           "label": "Deploying Core"
         },
         {
+          "file": "INSTALL.md",
+          "label": "One-line installer and packages",
+          "published": false
+        },
+        {
+          "file": "DISTRIBUTION.md",
+          "label": "How WeManageIt is distributed",
+          "published": false
+        },
+        {
           "file": "NATIVE.md",
           "label": "Native installation"
         },
         {
           "file": "UPGRADES.md",
           "label": "Upgrades"
+        },
+        {
+          "file": "CHANGELOG.md",
+          "label": "Release notes",
+          "title": "Release Notes",
+          "summary": "What changed in each release, newest first.",
+          "published": false
+        },
+        {
+          "file": "SAMPLE-DATA.md",
+          "label": "Sample data",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "STARTER-KITS.md",
+          "label": "Starter kits",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "DEMO.md",
+          "label": "Read-only demo",
+          "published": false
         },
         {
           "file": "EDITIONS.md",
@@ -104,6 +156,32 @@
           "label": "Releases and images"
         },
         {
+          "file": "FAQ.md",
+          "label": "Questions and answers",
+          "published": false
+        },
+        {
+          "file": "SUPPORT.md",
+          "label": "Support and versions",
+          "published": false
+        },
+        {
+          "file": "SUPPORTER-KEY.md",
+          "label": "Supporter key",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "ROADMAP.md",
+          "label": "Roadmap",
+          "published": false
+        },
+        {
+          "file": "COMPARISON.md",
+          "label": "Comparison",
+          "published": false
+        },
+        {
           "file": "DESKTOP.md",
           "label": "WeManageIt Desktop"
         },
@@ -115,7 +193,59 @@
       ]
     },
     {
+      "title": "Moving to WeManageIt",
+      "description": "Bring stacks, monitors, scripts and dashboards over from other tools.",
+      "entries": [
+        {
+          "file": "MIGRATING.md",
+          "label": "Migrating to WeManageIt",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-KOMODO.md",
+          "label": "Migrating From Komodo",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PORTAINER.md",
+          "label": "Migrating From Portainer",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-UPTIME-KUMA.md",
+          "label": "Migrating From Uptime Kuma",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-WINDMILL.md",
+          "label": "Migrating From Windmill",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-GRAFANA.md",
+          "label": "Migrating From Grafana",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-NOVU.md",
+          "label": "Migrating From Novu",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PTERODACTYL.md",
+          "label": "Migrating From Pterodactyl",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-VAULTWARDEN.md",
+          "label": "Migrating From Vaultwarden",
+          "published": false
+        }
+      ]
+    },
+    {
       "title": "Dashboard",
+      "description": "Build dashboards from widgets, and share or export them.",
       "entries": [
         {
           "file": "DASHBOARDS.md",
@@ -126,6 +256,7 @@
     },
     {
       "title": "Overview",
+      "description": "Search everything, and follow alerts, costs, logs and the audit trail.",
       "entries": [
         {
           "file": "RESOURCES.md",
@@ -178,11 +309,22 @@
     },
     {
       "title": "Infrastructure",
+      "description": "Servers, containers, stacks, Kubernetes, Proxmox and databases.",
       "entries": [
         {
           "file": "INVENTORY.md",
           "label": "Inventory and service map",
           "pages": ["Inventory", "Service map", "Hardware"]
+        },
+        {
+          "file": "DEVICES.md",
+          "label": "Devices",
+          "pages": ["Devices"]
+        },
+        {
+          "file": "NETWORK-INVENTORY.md",
+          "label": "Network inventory",
+          "pages": ["Network inventory"]
         },
         {
           "file": "READINESS.md",
@@ -213,6 +355,11 @@
           "file": "IMAGE-UPDATES.md",
           "label": "Image updates",
           "pages": ["Image updates"]
+        },
+        {
+          "file": "UPDATE-PROPOSALS.md",
+          "label": "Update proposals",
+          "pages": ["Update proposals"]
         },
         {
           "file": "NETWORKS.md",
@@ -259,6 +406,9 @@
             "Work plans",
             "Work calendar",
             "Work goals",
+            "Work teams",
+            "Work summary",
+            "Work project settings",
             "Work automation",
             "Work settings"
           ]
@@ -313,6 +463,11 @@
           "pages": ["Fleets"]
         },
         {
+          "file": "APP-CATALOG.md",
+          "label": "App catalog",
+          "pages": ["App catalog"]
+        },
+        {
           "file": "TEMPLATES.md",
           "label": "App templates",
           "pages": ["App templates"]
@@ -362,6 +517,7 @@
     },
     {
       "title": "Automation",
+      "description": "Scripts, Flows, schedules, approvals, image builds and GitOps.",
       "entries": [
         {
           "file": "WORKSPACES.md",
@@ -428,6 +584,11 @@
           "file": "CHANGE-CALENDAR.md",
           "label": "Change Calendar",
           "pages": ["Change calendar"]
+        },
+        {
+          "file": "DELIVERY-METRICS.md",
+          "label": "Delivery Metrics",
+          "pages": ["Delivery metrics"]
         },
         {
           "file": "CHANGE-TIMELINE.md",
@@ -529,6 +690,7 @@
     },
     {
       "title": "Backup & recovery",
+      "description": "Back up servers, volumes and databases, and plan for recovery.",
       "entries": [
         {
           "file": "BACKUP-POLICIES.md",
@@ -566,6 +728,7 @@
     },
     {
       "title": "Security & access",
+      "description": "Sign-in, permissions, firewalls, detections and vulnerabilities.",
       "entries": [
         {
           "file": "AUTHENTICATION.md",
@@ -579,6 +742,19 @@
         {
           "file": "TLS.md",
           "label": "TLS and environment security"
+        },
+        {
+          "file": "SECRETS.md",
+          "label": "Secrets",
+          "pages": ["Secrets"]
+        },
+        {
+          "file": "CONFIG-FILES.md",
+          "label": "Config files"
+        },
+        {
+          "file": "MASTER-KEY.md",
+          "label": "The master key"
         },
         {
           "file": "TELEPORT.md",
@@ -673,11 +849,17 @@
           "file": "DEPLOY-POLICIES.md",
           "label": "Deploy policies",
           "pages": ["Deploy Policies"]
+        },
+        {
+          "file": "SUPPLY-CHAIN.md",
+          "label": "Supply chain",
+          "pages": ["Supply chain"]
         }
       ]
     },
     {
       "title": "Integrations",
+      "description": "Git, registries, reverse proxies, plugins, add-ons and imports.",
       "entries": [
         {
           "file": "REGISTRIES.md",
@@ -725,6 +907,7 @@
     },
     {
       "title": "Websites",
+      "description": "Edit the websites your team already runs, with previews and tests.",
       "entries": [
         {
           "file": "WEBSITES.md",
@@ -744,6 +927,7 @@
     },
     {
       "title": "Web views",
+      "description": "Keep other tools' web pages on boards beside WeManageIt.",
       "entries": [
         {
           "file": "WEB-VIEWS.md",
@@ -754,6 +938,7 @@
     },
     {
       "title": "File sharing",
+      "description": "Share folders with people in the browser, over SFTP or by link.",
       "entries": [
         {
           "file": "FILE-SHARING.md",
@@ -764,6 +949,7 @@
     },
     {
       "title": "Status",
+      "description": "Check that your services answer, and publish status pages.",
       "entries": [
         {
           "file": "STATUS.md",
@@ -790,6 +976,7 @@
     },
     {
       "title": "Incidents",
+      "description": "Turn alerts into incidents, page who is on call and review them.",
       "entries": [
         {
           "file": "INCIDENTS.md",
@@ -810,6 +997,7 @@
     },
     {
       "title": "Notifications",
+      "description": "Send events from any source to the people and tools that need them.",
       "entries": [
         {
           "file": "NOTIFICATIONS.md",
@@ -830,6 +1018,7 @@
     },
     {
       "title": "Observe",
+      "description": "Metrics, logs and traces, with alerting, SLOs and Grafana imports.",
       "entries": [
         {
           "file": "OBSERVABILITY.md",
@@ -853,6 +1042,21 @@
           ]
         },
         {
+          "file": "ERROR-TRACKING.md",
+          "label": "Errors",
+          "pages": ["Errors"]
+        },
+        {
+          "file": "WEB-ANALYTICS.md",
+          "label": "Web Analytics",
+          "pages": ["Web analytics"]
+        },
+        {
+          "file": "NETWORK-QUALITY.md",
+          "label": "Network Quality",
+          "pages": ["Network quality"]
+        },
+        {
           "file": "PANEL-OPTIONS.md",
           "label": "Panel options"
         },
@@ -868,6 +1072,7 @@
     },
     {
       "title": "Docs",
+      "description": "Write your team's own pages, with history, comments and public sites.",
       "entries": [
         {
           "file": "DOCS-WORKSPACE.md",
@@ -878,6 +1083,7 @@
     },
     {
       "title": "Artificial intelligence",
+      "description": "Choose AI providers and limits, and use the assistant.",
       "entries": [
         {
           "file": "AI.md",
@@ -909,6 +1115,7 @@
     },
     {
       "title": "API & tools",
+      "description": "Run WeManageIt from the API, command line, code or AI tools.",
       "entries": [
         {
           "file": "API-INTEGRATION.md",

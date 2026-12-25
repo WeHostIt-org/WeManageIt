@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // Env is what a check may use from the process running it.
@@ -83,7 +85,7 @@ func (e *Env) dial(ctx context.Context, network, address string) (net.Conn, erro
 		}
 		return g.checkConn(c)
 	}
-	d := net.Dialer{Control: g.control}
+	d := netguard.Guard(&net.Dialer{Control: g.control})
 	if e != nil && e.Resolver != nil {
 		d.Resolver = e.Resolver
 	}

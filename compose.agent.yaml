@@ -1,15 +1,16 @@
 # WeManageIt agent as a container on a Docker host. See docs/AGENT-SETUP.md.
 # Core (server and database) is in compose.yaml.
-#   1. Log in to the private GitLab registry with a token that has
-#      read_registry: docker login registry.wehostit.org
-#   2. Set your Core HTTPS address and a unique server name below. Keep the
-#      image at the same version as Core (change the image: line to pin one).
+#   1. In a .env file beside this one, set WMI_REGISTRY to the registry that
+#      publishes WeManageIt's images and WMI_TAG to Core's version. Log in
+#      first if it is private: docker login <registry host>
+#   2. Set your Core HTTPS address and a unique server name below. The
+#      agent uses this host's Docker engine, which is as much as root on it.
 #   3. Put an onboarding key from Infrastructure → Servers in ./secrets/enrollment.key (mode 0600).
 #   4. docker compose -f compose.agent.yaml up -d
 name: wemanageit-agent
 services:
   agent:
-    image: registry.wehostit.org/wehostit_staff/wemanageit/agent:latest
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY in .env}/agent:${WMI_TAG:-latest}
     restart: unless-stopped
     command:
       - -core=https://manage.example.org

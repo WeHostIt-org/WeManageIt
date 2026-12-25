@@ -703,7 +703,7 @@ func (m *Module) saveApplication(w http.ResponseWriter, r *http.Request) {
 	res := AppResult{Removed: []AppObject{}, Kept: []AppObject{}, DryRun: in.DryRun}
 	reveal := a.Can(VerbSecrets, ns)
 	if res.Changes, err = m.ApplyObjects(ctx, e.ID, objects, ApplyOptions{DryRun: in.DryRun, Show: true, Reveal: reveal}, nil); err != nil {
-		platform.Error(w, 502, err.Error())
+		platform.Error(w, writeStatus(err), err.Error())
 		return
 	}
 	if !create {
@@ -871,6 +871,11 @@ func (m *Module) operate(ctx context.Context, e environments.Environment, c *env
 			updated = append(updated, map[string]any{"name": str(obj(ci)["name"]), "image": str(obj(ci)["image"])})
 		}
 		updated[0].(map[string]any)["image"] = image
+		if m.AdmitImages != nil {
+			if err := m.AdmitImages(ctx, e.ID, ns+"/"+strings.ToLower(kind)+"/"+name, []string{image}); err != nil {
+				return err
+			}
+		}
 		// A strategic merge keyed by container name changes only the image.
 		patch = map[string]any{"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": updated}}}}
 		return m.request(ctx, e, c, "PATCH", path, "application/strategic-merge-patch+json", patch, nil)

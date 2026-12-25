@@ -1,0 +1,29 @@
+schemaVersion: 1
+id: home-assistant
+name: Home Assistant
+version: "2026.12.3"
+summary: Home automation that runs at home
+categories: [home, automation]
+icon: home
+links: {website: "https://www.home-assistant.io", source: "https://github.com/home-assistant/core", docs: "https://www.home-assistant.io/docs/"}
+licence: Apache-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 1024, cpus: 2, diskGb: 10}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8123", required: true}
+  - {name: TIME_ZONE, label: Time Zone, default: UTC, required: true}
+web: {service: app, port: 8123, portVariable: HTTP_PORT, healthPath: /manifest.json}
+backup: {volumes: [config]}
+notes: |
+  Finding devices by itself needs the server's own network, which this app does not use. Add devices by their address instead. Behind a proxy, add the proxy under http, trusted_proxies in configuration.yaml.
+compose: |
+  services:
+    app:
+      image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:8123"]
+      environment:
+        TZ: ${TIME_ZONE}
+      volumes: ["config:/config"]
+  volumes:
+    config:

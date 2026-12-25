@@ -315,7 +315,7 @@ func TestChainRevealsChangesAndRemovals(t *testing.T) {
 	other, _ := platform.NewVault(bytes.Repeat([]byte{6}, 32))
 	var e Event
 	e, _ = scanEvent(f.db.QueryRow(ctx, `SELECT `+eventColumns+` FROM audit WHERE seq=1`))
-	if digestOf(other.Derive("audit-chain"), "", 1, e) == e.Digest || digestOf(f.m.key, "", 1, e) != e.Digest {
+	if digestOf(other.Derive("audit-chain"), "", 1, e) == e.Digest || digestOf(f.m.Vault.Derive(chainPurpose), "", 1, e) != e.Digest {
 		t.Fatal("digest must depend on the key")
 	}
 	var out Verification
@@ -347,7 +347,7 @@ func TestRetentionKeepsTheChainVerifiable(t *testing.T) {
 	}
 	rows.Close()
 	for _, e := range list {
-		prev = digestOf(f.m.key, prev, *e.Seq, e)
+		prev = digestOf(f.m.Vault.Derive(chainPurpose), prev, *e.Seq, e)
 		_, _ = f.db.Exec(ctx, `UPDATE audit SET digest=$2 WHERE id=$1`, e.ID, prev)
 	}
 	_, _ = f.db.Exec(ctx, `UPDATE audit_settings SET retention_days=365`)

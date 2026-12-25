@@ -1,7 +1,8 @@
 // Package baotest is a fake OpenBao HTTP API for tests: seal status,
 // init, unseal, health, mounts, auth methods, audit devices, policies,
-// AppRole, token create (with an ID) and revoke-self, KV version 2 data
-// and metadata, and raft snapshots. It answers like OpenBao for what Core
+// AppRole, token create (with an ID), lookup, renew and revoke-self, KV
+// version 2 data and metadata, lent database accounts, transit, and raft
+// snapshots. It answers like OpenBao for what Core
 // uses and keeps everything in memory.
 package baotest
 
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,13 +43,31 @@ type Bao struct {
 	secretID string
 	// Requests counts requests by path, such as "kv:secret/web/db".
 	Requests map[string]int
+	// TokenTTL is what lookup-self says a token has left; 0 is for ever.
+	// Renewals counts renew-self.
+	TokenTTL time.Duration
+	Renewals int
+	// Roles are database roles, <mount>/<role>; Leases the accounts lent
+	// and not revoked, by lease ID.
+	Roles  []string
+	Leases map[string]string
+	// Children lets a token make tokens below it, which its policy must
+	// allow; under is whose each lease is. LoseLease lends an account and
+	// then breaks, so nobody hears of it.
+	Children  bool
+	LoseLease bool
+	under     map[string]string
+	// LeaseTTL is how long an account lasts; an hour when 0.
+	LeaseTTL time.Duration
+	// Transit is the newest version of each transit key, <mount>/<key>.
+	Transit map[string]int
 	// Down makes every request fail with 500 (a broken server).
 	Down bool
 }
 
 // New starts a fake that is not initialised.
 func New() *Bao {
-	b := &Bao{sealed: true, Tokens: map[string][]string{}, Secrets: map[string]map[string]any{}, versions: map[string]int{}, Policies: map[string]string{}, Requests: map[string]int{}}
+	b := &Bao{sealed: true, Tokens: map[string][]string{}, Secrets: map[string]map[string]any{}, versions: map[string]int{}, Policies: map[string]string{}, Requests: map[string]int{}, Leases: map[string]string{}, under: map[string]string{}, Transit: map[string]int{}}
 	b.Server = httptest.NewServer(http.HandlerFunc(b.serve))
 	return b
 }
@@ -135,6 +155,105 @@ func reply(w http.ResponseWriter, status int, v any) {
 
 func errorsOf(msg ...string) map[string][]string { return map[string][]string{"errors": msg} }
 
+func code(r *http.Request, name string, def int) int {
+	if n, err := strconv.Atoi(r.URL.Query().Get(name)); err == nil {
+		return n
+	}
+	return def
+}
+
+// Set changes the fake's state while it serves.
+func (b *Bao) Set(change func(b *Bao)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	change(b)
+}
+
+// more answers what Core does beyond KV version 2: its own token, lent
+// database accounts and transit. A ciphertext says which key and version
+// made it.
+func (b *Bao) more(w http.ResponseWriter, r *http.Request, path string, str func(string) string) bool {
+	mount, rest, _ := strings.Cut(path, "/")
+	kind, name, _ := strings.Cut(rest, "/")
+	switch {
+	case path == "auth/token/lookup-self":
+		data := map[string]any{"ttl": int(b.TokenTTL.Seconds()), "creation_ttl": int(b.TokenTTL.Seconds()) * 4, "renewable": b.TokenTTL > 0, "expire_time": nil}
+		if b.TokenTTL > 0 {
+			data["expire_time"] = time.Now().Add(b.TokenTTL).Format(time.RFC3339)
+		}
+		reply(w, 200, map[string]any{"data": data})
+	case path == "auth/token/create" && b.Children:
+		id := "s.child-" + random()
+		b.Tokens[id] = b.Tokens[r.Header.Get("X-Vault-Token")]
+		reply(w, 200, map[string]any{"auth": map[string]any{"client_token": id}})
+	case path == "auth/token/create":
+		reply(w, 403, errorsOf("1 error occurred:\n\t* permission denied"))
+	case path == "auth/token/renew-self":
+		b.Renewals++
+		reply(w, 200, map[string]any{"auth": map[string]any{}})
+	case kind == "creds" && slices.Contains(b.Roles, mount+"/"+name):
+		id, ttl := path+"/"+random(), b.LeaseTTL
+		if ttl == 0 {
+			ttl = time.Hour
+		}
+		user := "v-" + random()[:8]
+		b.Leases[id], b.under[id] = user, r.Header.Get("X-Vault-Token")
+		if b.LoseLease {
+			b.Down = true
+			reply(w, 502, errorsOf("gateway"))
+			return true
+		}
+		b.Requests["creds:"+mount+"/"+name]++
+		reply(w, 200, map[string]any{"lease_id": id, "lease_duration": int(ttl.Seconds()), "renewable": true, "data": map[string]string{"username": user, "password": "lent-" + random()}})
+	case path == "sys/leases/renew" || path == "sys/leases/revoke":
+		id := str("lease_id")
+		if _, ok := b.Leases[id]; !ok {
+			reply(w, 400, errorsOf("lease not found"))
+			return true
+		}
+		if path == "sys/leases/revoke" {
+			delete(b.Leases, id)
+			reply(w, 204, nil)
+			return true
+		}
+		b.Requests["renew"]++
+		reply(w, 200, map[string]any{"lease_id": id, "lease_duration": 3600})
+	case b.Transit[mount+"/"+strings.TrimSuffix(name, "/rotate")] > 0:
+		key := mount + "/" + strings.TrimSuffix(name, "/rotate")
+		version := "vault:v" + strconv.Itoa(b.Transit[key]) + ":"
+		inner := func() (string, bool) {
+			parts := strings.SplitN(str("ciphertext"), ":", 3)
+			if len(parts) != 3 {
+				return "", false
+			}
+			return strings.CutPrefix(parts[2], key+"~")
+		}
+		switch kind {
+		case "keys":
+			b.Transit[key]++
+			reply(w, 204, nil)
+		case "encrypt":
+			reply(w, 200, map[string]any{"data": map[string]string{"ciphertext": version + key + "~" + str("plaintext")}})
+		case "decrypt", "rewrap":
+			text, ok := inner()
+			if !ok {
+				reply(w, 400, errorsOf("invalid ciphertext"))
+				return true
+			}
+			if kind == "decrypt" {
+				reply(w, 200, map[string]any{"data": map[string]string{"plaintext": text}})
+			} else {
+				reply(w, 200, map[string]any{"data": map[string]string{"ciphertext": version + key + "~" + text}})
+			}
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
+}
+
 func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -182,11 +301,11 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "sys/health":
 		switch {
 		case !b.initialized:
-			reply(w, 501, map[string]any{"initialized": false})
+			reply(w, code(r, "uninitcode", 501), map[string]any{"initialized": false, "sealed": true})
 		case b.sealed:
-			reply(w, 503, map[string]any{"sealed": true})
+			reply(w, code(r, "sealedcode", 503), map[string]any{"initialized": true, "sealed": true, "version": "2.7.2"})
 		default:
-			reply(w, 200, map[string]any{"initialized": true, "sealed": false})
+			reply(w, 200, map[string]any{"initialized": true, "sealed": false, "version": "2.7.2"})
 		}
 		return
 	}
@@ -274,6 +393,12 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"auth": map[string]any{"client_token": id}})
 	case path == "auth/token/revoke-self":
 		delete(b.Tokens, token)
+		for id, t := range b.under {
+			if t == token {
+				delete(b.Leases, id)
+				delete(b.under, id)
+			}
+		}
 		reply(w, 204, nil)
 	case path == "sys/storage/raft/snapshot":
 		if !root && !slices.Contains(policies, "wmi-snapshot") {
@@ -281,6 +406,7 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Write([]byte("snapshot"))
+	case b.more(w, r, path, str):
 	default:
 		mount, rest, _ := strings.Cut(path, "/")
 		if !slices.Contains(b.Mounts, mount) {
@@ -303,8 +429,9 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 				deny()
 				return
 			}
-			if opts, ok := body["options"].(map[string]any); ok && opts["cas"] == float64(0) {
-				if _, exists := b.Secrets[location]; exists {
+			if opts, ok := body["options"].(map[string]any); ok && opts["cas"] != nil {
+				// Like the real one, a deleted secret keeps its version.
+				if opts["cas"] != float64(b.versions[location]) {
 					reply(w, 400, errorsOf("check-and-set parameter did not match the current version"))
 					return
 				}
@@ -313,6 +440,9 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 			b.Secrets[location] = data
 			b.versions[location]++
 			reply(w, 200, map[string]any{"data": map[string]any{"version": b.versions[location], "created_time": "2026-11-01T10:00:00Z"}})
+		case kind == "data" && r.Method == "DELETE":
+			delete(b.Secrets, location)
+			reply(w, 204, nil)
 		case kind == "metadata" && (r.Method == "LIST" || r.URL.Query().Get("list") == "true"):
 			prefix := strings.TrimSuffix(location, "/") + "/"
 			if location == mount+"/" || location == mount {

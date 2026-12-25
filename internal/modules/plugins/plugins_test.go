@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -285,6 +286,8 @@ func TestUploadInstall(t *testing.T) {
 	}
 }
 
+// deno is the Deno tests run handlers with, once it has said what it can
+// do: on a busy machine that alone may outlast a handler's time.
 func deno(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("WMI_TEST_DENO")
@@ -293,6 +296,14 @@ func deno(t *testing.T) string {
 	}
 	if path == "" {
 		t.Skip("Deno required (set WMI_TEST_DENO)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	for ctx.Err() == nil {
+		if ranges, _ := probeDeno(ctx, path); ranges != unsure {
+			break
+		}
+		time.Sleep(probeRetry)
 	}
 	return path
 }

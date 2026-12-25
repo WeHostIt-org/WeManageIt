@@ -649,7 +649,7 @@ func (m *Module) Describe(ctx context.Context, use credentials.Use) (credentials
 	if _, ai := llm.ProviderOf(s.Type); ai {
 		// A model provider's address is not secret; the node needs it.
 		u, _ := m.user(ctx, use.UserID)
-		if v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil); err == nil {
+		if v, _, err := m.resolve(connection(ctx, s), use.Workspace, u, use.Job, s.Name, nil); err == nil {
 			info.BaseURL = text(v, "baseUrl")
 		}
 	}

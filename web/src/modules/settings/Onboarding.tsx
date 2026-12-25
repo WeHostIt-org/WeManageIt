@@ -87,6 +87,9 @@ export function OnboardingPreferences() {
             <button type="button" onClick={() => startTour()}>
               Take The Tour
             </button>
+            <button type="button" onClick={() => startTour("pages")}>
+              Tour The Main Pages
+            </button>
             <button type="button" onClick={openWhatsNew}>
               What&apos;s New
             </button>

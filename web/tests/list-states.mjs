@@ -383,11 +383,10 @@ await check(
       "/addons": { version: 1, addons: [] },
     });
     await p.getByLabel("Loading the Marketplace…").waitFor();
-    const rail = p.getByLabel("Marketplace sections");
-    await rail.getByRole("button", { name: /^Installed/ }).click();
+    await p.getByRole("tab", { name: /^Installed/ }).click();
     await p.getByRole("button", { name: /Example Mail/ }).waitFor();
     await shot(p, "market-installed");
-    await rail.getByRole("button", { name: /^Updates/ }).click();
+    await p.getByRole("tab", { name: /^Updates/ }).click();
     await see(p, "Checking the catalogs for updates…");
     await see(p, "Example Mail");
     await absent(p, "Everything Is Up to Date");

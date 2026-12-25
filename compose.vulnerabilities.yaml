@@ -6,8 +6,8 @@
 #
 # Core makes every SBOM and runs every match itself, with Trivy and its
 # advisory database in app-data. Images are read from Docker engines: this
-# host's through the socket mounted below (add it under Servers as a Local
-# socket), other hosts through their agents. A server's own packages need
+# host's when compose.docker.yaml gives Core its socket (add it under Servers
+# as a Local socket), other hosts through their agents. A server's own packages need
 # its agent with -host-root.
 #
 #   1. Set WMI_REGISTRY to the registry that publishes WeManageIt's images
@@ -15,6 +15,8 @@
 #      environment or in a .env file beside this one:
 #        WMI_REGISTRY=registry.example.com/wemanageit
 #      Log in first if it is private: docker login <registry host>
+#      Other machines reach it only when WMI_BIND names this host's address
+#      too (0.0.0.0 for all of them); without it only this host can.
 #   2. Put a database password in ./.secrets/db_password (mode 0600).
 #      Put a Valkey password in ./.secrets/valkey_password the same way.
 #   3. docker compose -f compose.vulnerabilities.yaml up -d
@@ -50,7 +52,7 @@ services:
     image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE:-wesecureit}:${WMI_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "9387:8080"
+      - "${WMI_BIND:-127.0.0.1}:${WMI_PORT:-9387}:8080"
     environment:
       # Empty runs the image's own edition: vulnerabilities (WeSecureIt) for
       # the wesecureit image, full for server. See docs/EDITIONS.md.
@@ -90,11 +92,10 @@ services:
       # database (Backups › Core Database). Keep a copy of master.key apart
       # from this host.
       - app-data:/data
-      # This host's Docker engine: scans of its images and fixes that
-      # recreate its containers (a Local socket Server), and in-app upgrades,
-      # which replace Core's container. Remove it to scan only through
-      # agents and to upgrade with docker compose pull instead.
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Scans of this host's images, fixes that recreate its containers (a
+      # Local socket Server) and in-app upgrades need its Docker engine:
+      # compose.docker.yaml gives it. Without it, scan through agents and
+      # upgrade with docker compose pull.
       - db-socket:/var/run/postgresql
     networks:
       default:

@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Recovery drills (docs/RECOVERY.md#drills): adding a drill target, Start
 // Drill on a published plan with its isolation checks and backups, the drill
@@ -450,10 +450,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-drills-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await page.route(/\/api\/recovery\//, recoveryAPI);
 
   // --- Add a drill target ---

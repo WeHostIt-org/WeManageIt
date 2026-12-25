@@ -1196,6 +1196,8 @@ form
   max-width: calc(100vw - 30px);
   max-height: 90vh;
   color: var(--ink);
+  /* The browser's own dialog colour is another grey than the head and foot. */
+  background: var(--panel);
   box-shadow: 0 25px 100px var(--border-142c2b33);
   /* Dialogs opened from table cells must not inherit their nowrap. */
   white-space: normal;
@@ -1214,8 +1216,8 @@ form
 .modal .sticky-actions {
   position: sticky;
   bottom: -27px;
-  margin-bottom: -27px;
-  padding-bottom: 27px;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -1237,21 +1239,28 @@ form
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
+/* The foot runs from edge to edge, like the head: it takes back the
+   dialog's padding on three sides and brings its own. A hidden step after
+   it (a form kept while its review shows) does not count. */
 .modal > .form-actions:last-child,
-.modal > :is(form, .review-step):last-child > .form-actions:last-child {
+.modal
+  > :is(form, .review-step):not(:has(~ :not([hidden])))
+  > .form-actions:last-child {
   position: sticky;
   bottom: -27px;
   z-index: 1;
-  margin-bottom: -27px;
-  padding-bottom: 27px;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   background: var(--panel);
 }
 /* A medium modal holds a pick-list: the head and intro stay put while the
-   list scrolls. */
+   list scrolls. Without a part that scrolls on its own, the dialog does. */
 .modal.medium {
   width: min(90vw, 760px);
 }
-.modal.medium[open] {
+.modal.medium[open]:has(
+    > :is(.pick-list, .agent-options-dialog, .review-step, .modal-scroll, form)
+  ) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2721,8 +2730,7 @@ form
 .stack-top-actions,
 .stack-subheading,
 .stack-file-heading,
-.stack-file-tools,
-.stack-service-actions {
+.stack-file-tools {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2774,20 +2782,118 @@ form
   margin-top: 28px;
   padding-top: 8px;
 }
-.stack-service {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 20px;
-  margin-bottom: 20px;
+/* One line per service (StackServices.tsx): name, state, image, ports and
+   its actions. Where the panel is narrow, a line folds into two or three. */
+.stack-services {
+  container-type: inline-size;
 }
-.stack-container {
+.stack-services-find {
+  width: min(100%, 20rem);
+  margin-bottom: var(--space-8);
+}
+.stack-service-list,
+.stack-service-detail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stack-service {
+  border-top: 1px solid var(--line);
+}
+.stack-service:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.stack-service-line {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
-  padding: 10px 0;
+  grid-template-columns:
+    minmax(8rem, 1.2fr) minmax(8.5rem, auto) minmax(6rem, 1.6fr)
+    minmax(5rem, 0.9fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  padding: var(--space-4) 0;
+}
+.stack-service-name {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-weight: 600;
+  text-align: left;
+}
+.stack-service-name svg {
+  flex: none;
+}
+.stack-service-name span,
+.stack-service-image,
+.stack-service-ports {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stack-service-image,
+.stack-service-ports {
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.stack-service-line > .action-group {
+  justify-content: flex-end;
+}
+.stack-service-detail {
+  padding: 0 0 var(--space-8) 1.75rem;
+}
+.stack-service-detail li {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.6fr 0.9fr auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  min-height: 2.5rem;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-detail);
   overflow-wrap: anywhere;
 }
-.stack-service-actions {
-  margin-top: 14px;
+.stack-service-detail .mono {
+  font-weight: 400;
+}
+@container (max-width: 46rem) {
+  .stack-service-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .stack-service-line > .action-group {
+    grid-area: 1 / 2;
+  }
+  .stack-service-line
+    > :is(.stack-service-state, .stack-service-image, .stack-service-ports) {
+    grid-column: 1 / -1;
+    padding-left: 1.75rem;
+  }
+  .stack-service-name span,
+  .stack-service-image,
+  .stack-service-ports {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .stack-service-detail li {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+/* The .env box in the script editor: a few lines, taller when dragged. */
+.stack-env-editor .code-editor-host {
+  height: 11rem;
+  min-height: 6rem;
+  resize: vertical;
+}
+.stack-env-editor .code-editor-host:focus-within {
+  outline: 2px solid var(--focus, var(--cyan));
+  outline-offset: 2px;
 }
 /* Pull Images: the services to pull, each image's state while it pulls,
    and Compose's own output. */
@@ -2854,10 +2960,6 @@ form
 @media (max-width: 650px) {
   .stack-top-actions {
     justify-content: flex-start;
-  }
-  .stack-container {
-    grid-template-columns: 1fr;
-    gap: 5px;
   }
   .stack-value-list > div {
     flex-wrap: wrap;
@@ -3890,6 +3992,10 @@ td .resource-details {
 .stack-drift {
   color: var(--status-warn) !important;
 }
+.stack-drift svg {
+  margin-right: var(--space-4);
+  vertical-align: -2px;
+}
 /* Bulk selection on the Stacks list, as on Containers (.bulk-actions). */
 .stack-select {
   display: flex;
@@ -3951,14 +4057,6 @@ td .resource-details {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-  font-size: var(--text-detail);
-}
-/* Review Git Differences under a drifted Stack, in line with its name. */
-.stack-drift-fix {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
   font-size: var(--text-detail);
 }
 /* Relocate… under a Stack, and why it cannot run now. */
@@ -4104,6 +4202,54 @@ td .resource-details {
 .update-target .check {
   margin: 0;
 }
+/* Update proposals. */
+.update-versions {
+  display: block;
+  margin-bottom: var(--space-8);
+}
+.update-versions > small {
+  display: block;
+}
+/* Counts wrap inside a card on a phone. */
+@media (max-width: 600px) {
+  table[data-cards] .update-findings .badge {
+    white-space: normal;
+  }
+}
+.update-versions > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.update-window {
+  margin: var(--space-16) 0;
+  padding: var(--space-16);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.update-window legend {
+  padding: 0 var(--space-8);
+  font-weight: 600;
+}
+.update-days {
+  margin-bottom: var(--space-16);
+}
+.update-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-14);
+}
+.update-days .check {
+  margin: 0;
+}
+.update-proposal > .action-group,
+.update-proposal > .chips {
+  margin-bottom: var(--space-16);
+}
+.update-settings {
+  max-width: 46rem;
+}
 .update-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -4236,8 +4382,16 @@ td .resource-details {
   text-align: left;
   cursor: pointer;
 }
+/* In a table it stands on its row's line. */
+td > .link-button {
+  min-height: 1.5rem;
+}
 @media (hover: hover) {
-  .link-button:hover {
+  /* A button drawn as a link shows it under the pointer as a link does.
+     :not(:disabled) outranks the fill that every button gets on hover,
+     which would box the words. */
+  :is(.link-button, .text-button):hover:not(:disabled) {
+    background: none;
     text-decoration: underline;
   }
 }
@@ -5372,18 +5526,28 @@ pre.draft {
 .modal.medium > form {
   flex-shrink: 1;
   min-height: 0;
+  /* It scrolls between the dialog's edges, so its foot reaches them too. */
+  margin: 0 -27px -27px;
+  padding: 0 27px 27px;
   overflow-y: auto;
-  padding-right: 8px;
   scroll-padding-block: 1rem 6rem;
 }
-.modal.medium .modal-scroll > * > .form-actions:last-child,
-.modal.medium .modal-scroll > .form-actions:last-child,
-.modal.medium > :is(form, .review-step) > .form-actions:last-child {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+/* What still follows it keeps the dialog's own padding. */
+.modal.medium
+  > :is(.agent-options-dialog, .review-step, .modal-scroll, form):has(
+    ~ :not([hidden])
+  ) {
   margin-bottom: 0;
-  padding-bottom: 2px;
+  padding-bottom: 0;
+}
+.modal.medium > .agent-options-dialog > .form-actions:last-child,
+.modal.medium .modal-scroll > * > .form-actions:last-child,
+.modal.medium .modal-scroll > .form-actions:last-child {
+  position: sticky;
+  bottom: -27px;
+  z-index: 1;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   background: var(--panel);
 }
 .agent-block {

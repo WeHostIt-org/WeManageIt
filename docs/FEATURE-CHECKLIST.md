@@ -9,24 +9,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 ## Summary
 
-| Area | Implemented | Remaining |
-| --- | ---: | ---: |
-| Infrastructure | 457 | 34 |
-| Automation | 294 | 70 |
-| Git, GitOps and integrations | 238 | 37 |
-| Backup & recovery | 142 | 2 |
-| Security & access | 252 | 29 |
-| Websites | 22 | 0 |
-| Web views | 6 | 0 |
-| Status | 29 | 0 |
-| Dashboard | 3 | 0 |
-| Incidents | 20 | 3 |
-| Observe | 18 | 72 |
-| Platform | 298 | 90 |
-| Artificial intelligence | 84 | 1 |
-| **Total** | **1863** | **338** |
+The number of items in each area is counted, not written here: every branch that adds an item would change the same lines. To see the counts, run `npm run docs:health` in `web/`, or open the log of a pipeline's `web-checks` job.
 
-Also: 13 items [not planned](#not-planned).
+Some items are [not planned](#not-planned).
 
 ## Implemented
 
@@ -204,6 +189,12 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3127 — Relocate Stack preview: data size and free space, containers that stop, expected downtime, mounts that move or stay, and what is in the way, without changing anything.
 - [x] WMI-3128 — Relocate Stack options: checksum verification and keeping the Stack stopped after the move, and Relocate Stacks for one Server, one Stack after another.
 - [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
+- [x] WMI-4080 — Compose Stacks shows the saved list or an empty state first; an editor for a new Stack opens only from New Compose Stack.
+- [x] WMI-4081 — Colour a Stack's .env contents in the script editor (keys, values, quotes, comments, variables, references), at AA contrast in both themes, labelled for screen readers and with Tab moving on.
+- [x] WMI-4082 — One line per service of an open Stack (name, state in words, image, ports, Logs) with every other action in a menu and its containers when opened; a search on long lists; no sideways scrolling at 320px or 200% text.
+- [x] WMI-4083 — Restart a Stack or one of its services as a tracked execution, with the rights, change windows, locks, queue and audit of Stop and Deploy; services the Stack does not have are refused.
+- [x] WMI-4084 — One Review Git Differences link per drifted Stack, on the Stack; the list keeps a marker.
+- [x] WMI-4086 — A dialog's buttons sit in a foot that runs edge to edge in the dialog's own colour, in every kind of dialog, and an impact lists each running thing once (a Stack's service or a found database stands behind its container).
 
 #### Images
 
@@ -228,6 +219,30 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0055 — Exclude individual Compose services from automatic updates.
 - [x] WMI-0056 — Global scheduled automatic-update check is provided by default.
 - [x] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
+
+#### Update proposals
+
+[Update proposals](UPDATE-PROPOSALS.md)
+
+- [x] WMI-3500 — Find pinned images in the repositories you choose: Compose files, Dockerfiles, Kubernetes manifests and Helm values, with the file and line.
+- [x] WMI-3501 — Follow saved Compose Stacks and Servers' own containers the same way, without Git.
+- [x] WMI-3502 — Understand version tags with and without semantic versions, variants and digests, and never propose a pre-release for a release or follow a moving tag by default.
+- [x] WMI-3503 — Policy per source and rules per image: patch, minor, major or none, digest pinning and allowed tags.
+- [x] WMI-3504 — Ignore an image or one version, with a reason and an end date.
+- [x] WMI-3505 — Group updates per image, per file, together or by named group, with major updates kept apart.
+- [x] WMI-3506 — Limits on open and new proposals, and days and hours when new ones may open.
+- [x] WMI-3507 — Merge or pull requests at GitLab, GitHub, Gitea and Forgejo, with branch prefix, title and commit message templates, labels and reviewers.
+- [x] WMI-3508 — Evidence in each proposal: version change, source link, known vulnerabilities before and after, image policy, affected Stacks with open alerts, monitors, expected interruption and rollback steps.
+- [x] WMI-3509 — Requests stay current in place, and a branch someone else committed to is never written over.
+- [x] WMI-3510 — Apply an update to a Stack or container with a health check, and put the previous version back when it fails or on request.
+- [x] WMI-3511 — Automatic applying per source, off by default, limited by the size of the change, passed checks and a schedule window.
+- [x] WMI-3512 — Change freezes, image policies, the backup gate and open data decisions hold updates back, with the reason shown.
+- [x] WMI-3513 — Watch the affected Stacks after a merge, and propose a revert when one turns unhealthy.
+- [x] WMI-3514 — Numbers for images behind by size, age and severity, the backlog and the mean time to update.
+- [x] WMI-3515 — Alerts for opened, applied, held back and failed proposals, routed like every other alert.
+- [x] WMI-3516 — Only saved registries, and public ones on a list you control, are asked for versions.
+- [x] WMI-3517 — Update proposals through the API, `wmi updates` and a read-only MCP tool.
+- [x] WMI-3518 — Update proposals for Servers' containers in WeSecureIt.
 
 #### Networks
 
@@ -429,6 +444,38 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
 - [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
 
+#### App catalog
+
+[App catalog](APP-CATALOG.md)
+
+- [x] WMI-3760 — A versioned YAML app format with a strict validator: unknown settings, YAML anchors, tags and repeated keys refused, values put into the parsed Compose file so they cannot add settings.
+- [x] WMI-3761 — An official catalog of twenty self-hosted apps, built in, every image pinned by version and digest, none asking for a risk to accept.
+- [x] WMI-3762 — Catalogs from a Git repository or an https address, read every six hours, with invalid apps left out and named, and the last good apps kept when a read fails.
+- [x] WMI-3763 — Optional Ed25519 signatures for catalogs: with a public key, an unsigned or changed catalog is refused.
+- [x] WMI-3764 — An install form with a review before anything runs: name, settings, ports in use, free memory and disk, governance policies, image pinning and required apps.
+- [x] WMI-3765 — Risks accepted one by one: host paths, the engine socket, privileged mode, host networking, capabilities, devices and other tools' labels install only after an administrator accepts each, with a confirmed sign-in and an audit entry.
+- [x] WMI-3766 — A domain for an app through a proxy plugin's route or through Traefik labels, with host names used once.
+- [x] WMI-3767 — An uptime monitor and a backup policy, with database dumps, made for an app through the modules that own them.
+- [x] WMI-3768 — Generated and entered secrets kept sealed, redacted in the audit trail and executions, and shown only after a confirmed sign-in.
+- [x] WMI-3769 — Single sign-on instructions per app with the exact redirect addresses to register.
+- [x] WMI-3770 — A failed install takes its containers down and leaves no Stack, monitor or policy behind.
+- [x] WMI-3771 — An installed app's page with everything set up for it, drift found against what was made, and a repair that makes only what is missing.
+- [x] WMI-3772 — Updates to the catalog's version with its notes, an optional backup first, a health check and automatic return to the version before.
+- [x] WMI-3773 — Settings of an installed app changed in place, with its route and monitor following a new port or address.
+- [x] WMI-3774 — Uninstalling with choices for data, monitor and backup policy, reviewed first; deleting data needs the app's name and a confirmed sign-in.
+- [x] WMI-3775 — Export of an installed app without its secrets.
+- [x] WMI-3776 — Converting Portainer templates and CasaOS, Runtipi and Umbrel app definitions that you paste or give the address of, with a report of what was kept, changed and lost. Imported templates only come from public addresses.
+- [x] WMI-3777 — Apps for tenants: none, the official ones or a list, per tenant or for all, installed as the tenant's own Stacks inside its limits, never an app that needs a risk accepted.
+- [x] WMI-3778 — `wmi catalog` checks, indexes and signs a catalog and converts other formats without an instance, for a catalog's CI.
+- [x] WMI-3779 — App installs, updates, repairs and uninstalls follow the change calendar.
+- [x] WMI-3799 — An install or update runs only what was reviewed: the review's digests of the manifest and the plan go back with it, and a changed app is refused.
+- [x] WMI-3800 — Risks accepted with their content: every label, proxy host name and mount mode is listed, and a version that changes one asks again.
+- [x] WMI-3801 — Signed or not signed shown for every app, with a warning on the review, and unsigned apps kept from tenants unless the platform allows them.
+- [x] WMI-3802 — A serial and date inside a catalog's signed index, with older serials refused.
+- [x] WMI-3803 — Git catalogs over https only, with a limit on their files and size.
+- [x] WMI-3804 — Updates, repairs and uninstalls refuse a Stack or containers that do not carry the app's own label.
+- [x] WMI-3805 — A host name for an app is refused when anything WeManageIt knows of already answers to it.
+
 #### Kubernetes
 
 [Kubernetes](KUBERNETES.md)
@@ -622,6 +669,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1336 — Starter Observe dashboards for Postgres and Valkey.
 - [x] WMI-1337 — Starter alert rules: Postgres connections, idle-in-transaction and blocked sessions, replication lag and transaction ID age; Valkey memory at 80% and 90%, evictions or rejected writes, blocked clients and replication lag.
 - [x] WMI-1338 — Core's database health failures link to the live view.
+- [x] WMI-4087 — A name drawn as a link in a table or list shows an underline under the pointer, never a box behind the words.
 
 #### Cloud provisioning and autoscaling
 
@@ -631,16 +679,22 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
 - [x] WMI-1361 — Every scaling decision audited, including decisions not to act.
 - [x] WMI-2608 — Proxmox provisioning Step Library: typed, custom shell, cloud-init and integration steps with parameters (secret ones sealed), a check that makes each idempotent, operating system and role limits, and blank templates; a step whose module is not configured is disabled with the reason.
+- [x] WMI-4167 — CrowdSec agent step for new guests: a machine login registered on a central Local API beforehand, written and checked on the guest, with the guest's own Local API turned off and CrowdSec's log lines in the result when it does not start.
+- [x] WMI-4191 — CrowdSec agent step with an auto-registration token instead of a machine password: the guest registers itself on the central Local API once and keeps the login it was given.
 - [x] WMI-2609 — Proxmox provisioning profiles: ordered steps, includes, variables as {{name}} with built-ins and a naming pattern, secrets masked everywhere but the guest's own script, a version per save, a diff, a dry run, and YAML export and import without secrets; administrators only, with a recent sign-in.
 - [x] WMI-2610 — Bootstrap script per server with a one-time enrolment token (fetched once, 24 hours): checks before applies, a report per step, a checks-only mode, an address override for guests whose resolver does not work yet, and a one-line command for servers outside Proxmox.
+- [x] WMI-4168 — A new guest keeps trying to fetch its bootstrap script while its network comes up, runs only a complete script, says on its console and in its log why it gave up, and runs each step on its own so one failing step never ends the rest.
+- [x] WMI-4169 — A warning on a new Proxmox guest and in the list of creations when its bootstrap script was never fetched, could not be made (with the reason) or never finished.
 - [x] WMI-2611 — Proxmox template builder: a cloud image downloaded on the node with its checksum, imported into a new virtual machine with a cloud-init drive and made a template, with its age and a rebuild.
 - [x] WMI-2612 — Create wizard for Proxmox virtual machines and LXC containers: profile, template, node, storage, bridge and VLAN, size, tags, name from the pattern, DHCP, static or pool address, SSH keys and extra cloud-init, a dry-run plan and typed confirmation; first boot through a cloud-init snippet written by the node's agent, the QEMU guest agent, or pct exec.
 - [x] WMI-2613 — Guest address registry: networks with gateway, DNS, reserved ranges and pools, no overlaps, the next free address, and addresses recorded by the create wizard.
 - [x] WMI-2614 — Guest onboarding checklist from the bootstrap's reports; adopting an existing guest with a dry run, checks only, or applying the profile through its agent; unmanaged guests; drift and unmanaged-guest alerts, both off by default.
 - [x] WMI-2615 — Break-glass password reveal for a provisioned guest: administrators only, with a recent sign-in and a written reason, recorded in Activity.
+- [x] WMI-4192 — Console Login for a new Proxmox guest, off by default: a random password for its console, kept sealed as its break-glass password and shown only through the audited reveal, with the account it is for.
 - [x] WMI-2619 — Proxmox guest configuration edited against Proxmox's digest: CPU, memory, ballooning, disks (add, grow, move, detach), network cards, boot order, CD/ISO, cloud-init, tags, description, start on boot, agent and protection; for containers resources, mount points, features and DNS. Changes that wait for a restart are shown; secrets are never sent back.
 - [x] WMI-2620 — Clone a Proxmox guest (full or linked, to a node and storage), make a guest from a template, convert a stopped guest to a template, and create a virtual machine or container from scratch.
 - [x] WMI-2621 — Delete a Proxmox guest with its typed name, a recent sign-in, the Change Calendar, refused while protected or running, and an optional second administrator who approves it.
+- [x] WMI-4193 — Custom headers on a Proxmox cluster's connection, for one behind a reverse proxy that asks for its own token: up to 10, sent to the cluster's own address only, with values stored as secrets, never shown again, logged or written to Activity.
 - [x] WMI-2622 — Proxmox guest console through Core, never exposing the token, falling back to the node's host agent; a terminal session that is audited and cannot run commands sent from outside.
 - [x] WMI-2623 — Proxmox task list across nodes with each task's log.
 - [x] WMI-2624 — Proxmox snapshot retention by kind (before updates, taken by people, other tools) with names never removed, a cluster snapshot list with age, kind, owner and chain, a clean-up with a preview and a schedule, each deletion recorded, and alerts for old snapshots and long chains.
@@ -724,6 +778,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1009 — Inspect server and worker service logs in the UI.
 - [x] WMI-1010 — Search job and service-log content.
 - [x] WMI-1011 — Configure run-history retention with no edition limits; severity-based log retention is WMI-1102.
+- [x] WMI-4085 — A header button counts, lists and reopens a person's own running and just finished executions, and a polite notice on any page says when one whose window is closed succeeded or failed.
 
 #### Actions
 
@@ -901,8 +956,26 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0762 — Restrict approvals to specified groups.
 - [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 - [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
+- [x] WMI-4190 — A Flow step, CrowdSec: Ban Address, that bans an address or range for a while and with a reason on chosen Servers and connections after an Approval, with the right, protected addresses, requests and audit of the CrowdSec page.
+- [x] WMI-4194 — Ban Without an Approval on CrowdSec: Ban Address, off by default: turned on by an administrator after a recent sign-in, with limits on bans per hour, duration, types and ranges; bans outside them ask for an Approval, protected addresses and the CrowdSec approval policy still apply, and Activity names who allowed each ban.
 - [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice, once that is turned on under Approvals (off by default, and changing it is held the same way); a second administrator's approval stays required as soon as there is one.
 - [x] WMI-3628 — The only administrator's own approval is refused for a set number of days (7 by default) after another administrator was suspended, demoted, deleted or otherwise removed by any means, needs an Alerter whose test notice arrived, and does not happen unless its audit entry and notice are kept first.
+
+#### Delivery metrics
+
+[Delivery Metrics](DELIVERY-METRICS.md)
+
+- [x] WMI-3672 — Finished deployments of Stacks, GitOps syncs and containers taken from the change ledger, once each, with history from before the feature.
+- [x] WMI-3673 — Webhook sources for GitLab, GitHub and any other pipeline, each with a sealed secret shown once and rotated in one step, checked in constant time, with limits on size and rate.
+- [x] WMI-3674 — Deployment frequency, lead time for changes, change failure rate and time to restore, each against the same length of time before, by service, team and environment.
+- [x] WMI-3675 — Definitions in the settings: kinds of execution, production environments, what makes a failed change, the time window for incidents and unhealthy Stacks, severity and time zone. They apply to the past too.
+- [x] WMI-3676 — Rollbacks, hotfixes, incidents and unhealthy Stacks matched to the deployment before them, with late and repeated events counted correctly.
+- [x] WMI-3677 — Trends by day, week or month in the chosen time zone, and the spread of lead and restore times.
+- [x] WMI-3678 — Every number opens the deployments or incidents it is made of, with a CSV export.
+- [x] WMI-3679 — Services renamed, given a team and an environment, and counted as one when a pipeline and a Stack deploy the same thing.
+- [x] WMI-3680 — Reference ranges shown as guidance, only from five events on.
+- [x] WMI-3681 — A Delivery metrics dashboard widget and a weekly report to the Alerters.
+- [x] WMI-3682 — No person is stored or shown; numbers cover only services the caller may read, with a right to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
 
 #### Change Calendar
 
@@ -1290,6 +1363,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1223 — Plugin event triggers: a trigger of kind Plugin event starts an Action or Flow for an installed plugin's event, optionally for one connection, with the event as its input. See [TRIGGERS.md](TRIGGERS.md#plugin-events).
 - [x] WMI-1224 — Plugin Flow steps: a plugin's read and write handlers as Flow steps for one of its connections, with inputs checked against declared fields and results against declared outputs, run as the administrator running the Flow and recorded in Activity; chosen in the Flow editor with their inputs and outputs. See [FLOWS.md](FLOWS.md).
 - [x] WMI-1225 — Plugins reach services with self-signed certificates through a pinned SHA-256 fingerprint (`{url} pin {field}`, optionally with an agent route the connection chooses instead): Core makes the requests trusting only that certificate. Each plugin bundle is extracted once, so Deno's cache keeps compiled handlers.
+- [x] WMI-4164 — The check of what Core's Deno can do is repeated with a growing pause when a busy server gives no answer in time, so a slow start never blocks plugins until Core restarts.
 - [x] WMI-2050 — `optionsFrom` choices load everywhere a plugin's fields are drawn: table and chart filters, form sections, row details and action dialogs (with the row's bound values), and view blocks, for plugins of every API version.
 - [x] WMI-2051 — Plugin API 5 fields: selects taking several values (a checklist with search, the handler searching long lists as people type), repeatable groups of fields with a minimum and maximum, code fields with line numbers (Python, YAML, JSON and more; JSON checked before submit), file fields read in the browser (up to 1 MiB), fields shown only while others have some values, and action dialogs and forms that start at a row's values or what a read handler returns; Flow step inputs checked as lists and objects. See [PLUGINS.md](PLUGINS.md#richer-forms-and-large-directories-api-5).
 - [x] WMI-2052 — Plugin API 5 results and tables: table actions that open returned blocks (a typed "New …" flow picks the kind, then shows its form) or show text with Copy and Download, secrets shown once and recorded in Activity without their value, danger forms that confirm first, tables paged and searched by their source (pages or Load more), link columns, and a tab's forms and actions refreshing its other sections.
@@ -1692,6 +1766,21 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2056 — Fixes for servers' own packages through the agent: candidate versions from apt, dnf, apk, zypper and pacman compared with the fix by the distribution's rules, optional OSV notes, installs of the exact versions, restarts of services and containers still running replaced files, and server restarts in maintenance windows, with findings that wait for a restart verified after it (phase c).
 - [x] WMI-2057 — Patch plans before they run: what each plan clears, probably clears and leaves with why, risk and estimated downtime; dry runs of every step (registry, Compose and Git diffs, package simulations, predicted restarts, windows and backup gates); approval through Approvals by administrators (remediation kind), automatic rules for the next window, out-of-date steps skipped, and mitigation suggestions with recheck dates for findings without a fix; the Fixes section, fix-state filter and Patching policy in the UI (phase d).
 
+#### Software supply chain
+
+[Supply Chain](SUPPLY-CHAIN.md)
+
+- [x] WMI-3550 — CycloneDX and SPDX documents kept per image digest and per Stack, and taken in from CI through the API.
+- [x] WMI-3551 — Search components by name, version, licence and package URL, with the services that run them.
+- [x] WMI-3552 — Verify image signatures by key and by identity, with trust roots an administrator sets.
+- [x] WMI-3553 — Read build provenance and other attestations, with results kept per digest.
+- [x] WMI-3554 — Deploy rules for who signed an image and which repository built it.
+- [x] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
+- [x] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
+- [x] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
+- [x] WMI-3525 — Deploy rules checked for Stacks, containers, Swarm and Kubernetes against the content that then runs, with a decision for images no rule covers.
+- [x] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
+
 #### Docker security controls
 
 [TLS and environment security](TLS.md#environment-security-restrictions)
@@ -1845,6 +1934,69 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2653 — Network Paths mesh ranges from plugins count only once an administrator approves the exact set, public or over-wide ranges are refused as a finding, and the host firewall state shows its report time and a stale mark.
 - [x] WMI-2650 — A Network Paths layer on the Service Map: path nodes joined to each Server with ports and findings, filtered by path class, Server, network and finding, also as a table.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
+- [x] WMI-4160 — Threat feeds sync by themselves when their interval has passed, a failed one waiting for its next interval, without holding up the rest of the firewall's background work.
+
+#### Secrets management
+
+[Secrets](SECRETS.md)
+
+- [x] WMI-3130 — One inventory of every secret WeManageIt keeps or refers to: Shared Configuration, Credentials, backend references, API keys, webhook secrets, sign-in providers, registry, Git, cloud and backup passwords, and plugin secrets, with metadata only.
+- [x] WMI-3131 — Each secret has an owner, purpose, sensitivity and expiry people set, and its created, last changed and last used times; a secret that disappears keeps its history.
+- [x] WMI-3132 — Creating a secret in Shared Configuration from the Secrets page, with a generated value that is never shown.
+- [x] WMI-3133 — Usage map of the Stacks, containers, Flows, Procedures, Schedules, Actions, apps, triggers, Credentials, connections, infrastructure code and backups that use each secret, filtered by Server; a container counts by Core's own record, and one that only carries the label is marked as not confirmed and gets no value.
+- [x] WMI-3134 — Impact preview that scans again and says what needs a redeploy and what reads a new value on its next run.
+- [x] WMI-3135 — Deleting a secret that is in use is refused, on every page, unless another administrator approves a forced delete.
+- [x] WMI-3136 — Findings for unused, not rotated, expiring, expired, widely shared, weak and reused secrets, with reuse found by keyed fingerprints that never leave Core.
+- [x] WMI-3137 — Alerts for expiring, not rotated and unused secrets that name the secret and never its value.
+- [x] WMI-3138 — Revealing a secret needs an administrator in their own right, a recent sign-in and a written reason, is audited before the value is read, is rate limited and hides the value again after a set time.
+- [x] WMI-3139 — Optional second administrator for every reveal and rotation, which one administrator cannot turn off alone; an approved reveal opens once, only for the person who asked and within a set time.
+- [x] WMI-3140 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
+- [x] WMI-3141 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
+- [x] WMI-3142 — Usage map entries for GitOps repository files and plugin settings that name a secret.
+- [x] WMI-3143 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
+- [x] WMI-3145 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
+- [x] WMI-3146 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
+- [x] WMI-3147 — SSH key pair rotator that adds the new key with the old one's options, verifies it and removes the old one after the grace period.
+- [x] WMI-3148 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in over verified TLS, refusing any sign-in that would show the password.
+- [x] WMI-3149 — MySQL, MariaDB and Redis password rotators.
+- [x] WMI-3150 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
+- [x] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
+- [x] WMI-3152 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
+- [x] WMI-3153 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
+- [x] WMI-3154 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
+- [x] WMI-3155 — Rotation of every secret a Server uses after an incident, with a plan shown first.
+- [x] WMI-3156 — Rotation when the account of a secret's owner is disabled or deleted.
+- [x] WMI-3157 — Rotations respect freeze windows of the Change Calendar.
+- [x] WMI-3158 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
+- [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, repeated daily while one is stuck, a limit on how long it keeps its values, and a runbook with the actions that settle it.
+- [x] WMI-3160 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
+- [x] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
+- [x] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
+- [x] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
+- [x] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
+- [x] WMI-3165 — A second approver for production secrets only, also for each place a value is saved to (one approval, one save of one content) and each Action, Flow, app table or plugin it is given to; a Stack asks again when its content, repository or branch changes, and a notification to the owner of a secret when it is revealed.
+- [x] WMI-3166 — Access requests through Approvals that expire and do not tell whether a name exists, and a break-glass reveal with a loud audit entry and alert.
+- [x] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
+- [x] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
+- [x] WMI-3169 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
+- [x] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
+- [x] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
+- [x] WMI-3172 — Backend health, seal status and token expiry with alerts.
+- [x] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
+- [x] WMI-3174 — A warning on each container whose secrets are visible to Docker inspect.
+- [x] WMI-3175 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
+- [x] WMI-3176 — A warning before a secret is saved in Docs or Work text.
+- [x] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
+- [x] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
+- [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
+- [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
+- [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
+- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash, and a Stack's files go when their approval is revoked.
+- [x] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
+- [x] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
+- [x] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.
+- [x] WMI-3186 — Path allow-list, size limits and protection against symlinks and traversal for delivered files.
+- [x] WMI-3187 — The Config Files tab, its API and its `wmi secrets files` commands.
 
 #### Security analytics
 
@@ -1978,6 +2130,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1239 — Status is the ninth workspace area (Uptime monitors, maintenance and status), separate from host Monitoring: Status overview (verdict, counts, uptime over 24 hours, attention list, maintenance, skipped checks), Monitors (search, state, type and tag filters, groups as a tree, bulk pause, resume and delete), linkable monitor pages (`#monitor/<id>/<tab>`: state, uptime over 24 hours, 30 days and a year, response-time chart from 1 hour to 1 year, events, settings), Maintenance and Status settings. Beat bars draw each check by shape, not colour alone.
 - [x] WMI-1240 — Monitor types in a shared checker package (`internal/probe`) for Core and agents: HTTP(s), keyword, JSON query (JSONata), real browser (Chromium over a pipe, or a remote browser; screenshots), WebSocket upgrade, TCP port, ping, DNS, SMTP, SIP OPTIONS, SNMP v1/v2c/v3, RADIUS, NTP, SFTP, Globalping, PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, MongoDB, Redis, Kafka producer, MQTT, RabbitMQ, gRPC, GameDig (sandboxed in Deno), Steam, Docker container, push, group and manual.
+- [x] WMI-4161 — Real-browser checks reach the network only through the guarded proxy of browser journeys: the page, its redirects and all it loads are checked against the address really connected to, so a name that changes its address cannot lead a public page to a private or metadata address. See [STATUS.md](STATUS.md).
 - [x] WMI-1241 — HTTP monitor settings: method, headers and body (JSON, form, XML, raw), accepted status codes and ranges, redirect limit, IPv4/IPv6 only, cache busting, ignoring TLS errors, an expected TLS alert, saving response bodies, retrying only on status failures, upside-down mode, and authentication by basic, bearer, NTLM, OAuth 2 client credentials and client certificates; certificates recorded with the earliest expiry in the chain.
 - [x] WMI-1242 — Proxies for HTTP monitors (HTTP, HTTPS, SOCKS4, SOCKS5, SOCKS5h, with credentials), a default for new monitors and apply-to-all; tags with colours and per-monitor values.
 - [x] WMI-1243 — Monitors of WeManageIt resources picked from lists the person may read: containers on any Docker server (agents included), Compose stacks, servers (agent liveness, engine or cluster answering), Kubernetes workloads (ready replicas) and Swarm services (running tasks), stored by ID.
@@ -2008,6 +2161,26 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1274 — Customizable dashboards per person: several dashboards, a grid with drag, resize and a keyboard path, **Manage Dashboards**, dashboard settings, variables and versions.
 - [x] WMI-1275 — Widgets for every module and for plugins, read as the viewer, with one batched request per dashboard instead of one per widget.
 - [x] WMI-1276 — Sharing with people and teams, JSON import and export, templates, and import of Grafana dashboards (including from Grafana.com by ID).
+
+#### Start page
+
+[Start page](START-PAGE.md)
+
+- [x] WMI-3783 — Start pages of tiles in groups that open apps and links, with a built-in, uploaded or fetched icon and comfortable or compact density.
+- [x] WMI-3784 — Shared pages kept by administrators with Applies To for everyone, groups and people, and private pages of a person's own that administrators cannot read.
+- [x] WMI-3785 — Tiles found from installed apps, web interfaces of containers and proxy routes, web views and monitors, and installed apps added by themselves.
+- [x] WMI-3786 — The state of each tile from a monitor, chosen or matched by address, in words and an icon.
+- [x] WMI-3787 — Widgets for announcements, services, open alerts, upcoming changes and backups, read with the viewer's rights.
+- [x] WMI-3788 — Arranging tiles and groups by dragging and with the keyboard, with other people's changes never overwritten.
+- [x] WMI-3789 — Icons fetched by Core through the web view guard and checked by their bytes; SVG refused.
+- [x] WMI-3790 — Wall links that show a shared page without signing in: read-only, 1 to 90 days, addresses hidden unless allowed, removed at once.
+- [x] WMI-3791 — A link check that names addresses that do not answer.
+- [x] WMI-3792 — Start pages exported and imported as YAML.
+- [x] WMI-3793 — The Start page as the first page after signing in, chosen by a person or by an administrator for everyone else.
+- [x] WMI-3794 — Tiles in the global search.
+- [x] WMI-3795 — Links and announcements for a tenant's members, kept by its Owners and Admins.
+- [x] WMI-3796 — `wmi start` lists, shows, exports, imports and checks Start pages and makes wall links.
+- [x] WMI-3806 — Limits on wall link requests and wrong links per address, link tokens kept out of the request log, and site icons fetched only for people who may change the page.
 
 ### Incidents
 
@@ -2058,6 +2231,66 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1618 — Dashboard query cache never longer than the panel's refresh interval.
 
+#### Network quality
+
+[Network Quality](NETWORK-QUALITY.md)
+
+- [x] WMI-3660 — Agents measure latency, loss and jitter to each other with ICMP echo, TCP connect or a signed UDP echo, off until the agent's own option turns it on, with the interval, packets, size and timeout of each group.
+- [x] WMI-3661 — Limits the agent keeps whatever Core asks: 100 packets a second, 500 links, 1,400 bytes, and no loopback, link-local, multicast or cloud metadata address; it stops when Core no longer confirms its plan.
+- [x] WMI-3662 — Groups measured as a full mesh, hub and spoke or custom pairs, by Server or tag, with a preview of the links and traffic before saving.
+- [x] WMI-3663 — Large meshes are sampled to a limit, always the same way and with every Server in the sample.
+- [x] WMI-3664 — External targets by name or address, contacted only by agents.
+- [x] WMI-3665 — An address for each Server behind NAT, and links that answer in one direction only shown as that.
+- [x] WMI-3666 — Results from an agent are accepted only for its own links, limited in rate and size, and written to `wmi_netmesh_*` metrics and to a history by minute and hour with its own retention.
+- [x] WMI-3667 — Matrix, map and link list, each window compared with the one before it.
+- [x] WMI-3668 — Paths taken in both directions when a link degrades and recovers, compared hop by hop with a healthy path.
+- [x] WMI-3669 — Alerts with default limits, held back until several rounds agree, one for a Server when most of its links are in trouble.
+- [x] WMI-3670 — An SLO from a link in one step.
+- [x] WMI-3671 — Network quality right, links shown only between Servers the caller may read, audited changes, and the API, CLI, client library and read-only MCP operations.
+
+#### Errors
+
+[Errors](ERROR-TRACKING.md)
+
+- [x] WMI-3699 — Errors taken from standard open source error reporting client libraries by changing only the address they send to, as envelopes or single events, packed with gzip, deflate or zstd, for browsers, servers and apps.
+- [x] WMI-3700 — A key per application that can only send, kept sealed, added and removed without a restart, and a list of the websites whose pages may send.
+- [x] WMI-3701 — Events grouped into issues by error type and the calls in the application's own code, whatever the line, build or value, with rules and fingerprints for other groupings.
+- [x] WMI-3702 — Issues merged by hand, with their later events, and split off again.
+- [x] WMI-3703 — Stack traces with the code around each call, chained errors, folded library calls, what happened before, the request, tags and contexts, shown as text only.
+- [x] WMI-3704 — Source maps uploaded for a release or by debug ID, so built scripts show the written code; the maps are never handed out.
+- [x] WMI-3705 — Releases added by the first event, by hand or by a pipeline, with their commit, deployment, new issues and events.
+- [x] WMI-3706 — Issues resolved, resolved in a release or the next one, ignored for a time or a number of events, assigned and reopened, and marked when a resolved one is back.
+- [x] WMI-3707 — How often an issue happens and to how many people, over time and by environment, release and tag, without storing who they are.
+- [x] WMI-3708 — Passwords, tokens, cookies, card numbers, email and IP addresses, request bodies and variables removed before anything is stored, with settings to keep some and to remove more.
+- [x] WMI-3709 — Limits on size and rate, a share of events to keep, filters for local pages, crawlers, extensions, messages, releases and environments, and protection from sudden floods.
+- [x] WMI-3710 — Alerts for new and returning issues, issues that happen often and floods, chosen by project.
+- [x] WMI-3711 — An incident or a Work issue opened from an issue with its details, and a link to the trace of an event.
+- [x] WMI-3712 — Retention chosen by project, 30 days by default, and at most 100 whole events of an issue a day while all are counted.
+- [x] WMI-3713 — Open to tenants for their own applications, with a monthly event quota in plans.
+- [x] WMI-3714 — Rights to read and to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3719 — Limits on what applications send at once and on the source maps each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
+
+#### Web analytics
+
+[Web Analytics](WEB-ANALYTICS.md)
+
+- [x] WMI-3683 — A small script for a website's pages that counts page views, also in pages that change without loading, outbound links, downloads and named events, and sets no cookie and stores nothing in the browser.
+- [x] WMI-3684 — Visitors told apart for a day by a salted hash whose salt is deleted after the day; no address, full user agent or full referrer is stored, and Do Not Track and Global Privacy Control are respected.
+- [x] WMI-3685 — Query parameters, email addresses, long numbers and tokens removed from page addresses before anything is stored, and crawlers left out.
+- [x] WMI-3686 — Events sent by a site's own server with a sealed secret, shown once and rotated in one step.
+- [x] WMI-3687 — Page views read from a Server's Traefik access log by the agent, for the site's domains only, chosen by administrators.
+- [x] WMI-3688 — Visitors, visits, page views, bounce rate and visit duration against the period before, with a trend in the site's time zone.
+- [x] WMI-3689 — Breakdowns by page, entry and exit page, source, referrer, campaign, country, device, browser, system, event, outbound link and download, each of which filters the report.
+- [x] WMI-3690 — Goals by page or event, and saved views.
+- [x] WMI-3691 — Live visitors, page views by minute and the pages open now.
+- [x] WMI-3692 — Share links that show one site's report without signing in and expire, stored as a digest.
+- [x] WMI-3693 — CSV and JSON export, and CSV import of earlier numbers without counting a day twice.
+- [x] WMI-3694 — Weekly and monthly reports to Alerters, and a dashboard widget.
+- [x] WMI-3695 — Open to tenants for their own sites, with a monthly event quota in plans.
+- [x] WMI-3696 — Rights to read and to manage, limits on the size and rate of events, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3720 — Query parameters that may sign someone in, by a list administrators change, and the fragment of an address never leave the visitor's browser.
+- [x] WMI-3721 — Limits on events counted at once and on the imported rows each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
+
 ### Platform
 
 #### Search
@@ -2079,6 +2312,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Introduction](../README.md)
 
 - [x] WMI-1216 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
+
+#### The Wiki
+
+[The Wiki](ACCESSIBILITY.md#the-wiki)
+
+- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line about what it covers, and shortcuts to the guide of the page you came from and the last page you read.
+- [x] WMI-4141 — Wiki sections and pages open in a reader: the section list on the left with one section open at a time, the page at a comfortable line width, and On This Page beside it.
+- [x] WMI-4142 — Every Wiki section has its own page and link, listing its pages with their first sentence.
+- [x] WMI-4143 — A Wiki breadcrumb of links (Wiki, section, page) in place of the text above the page that led nowhere.
+- [x] WMI-4144 — The Wiki on a phone: the section list opens in a drawer that keeps and returns focus, and every page fits a 320 pixel screen without scrolling sideways.
+- [x] WMI-4145 — Wiki links are underlined inside articles and on hover, not across cards, lists and outlines.
+- [x] WMI-4146 — Wiki pages show no HTML tags as text: banners and comments are left out, folded sections read as headings, diagrams are drawn, and tables without headings have no empty bar.
+- [x] WMI-4147 — A browser test of the Wiki that opens every section and page at 320 pixels and checks search, the keyboard, the drawer, links, copying code and closing.
 
 #### Deployment
 
@@ -2153,7 +2399,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Docs health](RELEASES.md#docs-health)
 
 - [x] WMI-3444 — A pipeline check of the documentation: links, headings and pictures that exist, a title and a place in the Wiki for every document, and API routes, pages and Settings named in the text that exist in the app.
-- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and a Summary that no longer matches.
+- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and counts written by hand. It prints the items implemented and remaining in each area.
 - [x] WMI-3446 — A pipeline check that every page opens something and has a section of its own, and every section Core names is a page or a workspace.
 - [x] WMI-3447 — A pipeline check that every right is described, documented and names routes in the API contract, and that every add-on in the catalog is documented.
 - [x] WMI-3448 — The findings of the documentation checks shown on the merge request, each at its file and line.
@@ -2175,6 +2421,28 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1699 — Favourites listed first in the Ctrl+K palette.
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
+
+#### Header and workspace switcher
+
+[Header and workspace switcher](WORKSPACE-SWITCHER.md)
+
+- [x] WMI-4100 — A switcher that fills most of the screen over the blurred page, with the workspaces a person can open in seven groups, each with a line about it.
+- [x] WMI-4101 — Live lines under workspaces (servers offline, approvals waiting, backups failed, monitors down and more), as shape and text, read as the person and left out when there is no answer.
+- [x] WMI-4102 — One search in the switcher for workspaces, pages, servers and other resources, commands and documentation, opened by Ctrl+K, / or the header.
+- [x] WMI-4103 — Pinned workspaces, listed first and in their own group, saved to the account.
+- [x] WMI-4104 — Jump Back In: the last pages opened in this browser.
+- [x] WMI-4105 — Needs You, Running Now and Learn beside the workspaces.
+- [x] WMI-4106 — The switcher's footer: account, Accessibility, theme, Settings, Sign Out and key hints.
+- [x] WMI-4107 — Keyboard use of the switcher: arrow keys by row and column, Home, End, Enter, Esc in two steps, Tab kept inside and focus returned.
+- [x] WMI-4108 — A new header with the wordmark, a workspace button, where the person is, one Search Or Jump To box and the page's Add button.
+- [x] WMI-4109 — Running executions in the header with Running Now and Just Finished.
+- [x] WMI-4110 — A Needs You bell that counts approvals the person can answer and open incidents they may see, with the inbox below.
+- [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version And Updates with the update notice.
+- [x] WMI-4112 — An account menu with Account Settings, Sign-In And Security, Accessibility, theme, Use Classic Header and Sign Out.
+- [x] WMI-4113 — Take The Tour in Help plays the app's main tour, with the header's parts that are on screen, and can be left at any time.
+- [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
+- [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
+- [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.
 
 #### Welcome page and tours
 
@@ -2198,6 +2466,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4035 — In a tenant: a Welcome tab with the tenant's own message, links, tour and settings, apart from the platform's.
 - [x] WMI-4036 — A plugin may ship a tour of its own page (plugin API 21): words only, pointing at the page's title or tabs.
 - [x] WMI-4037 — Tours may carry translations by language and step, falling back to English.
+- [x] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox; it stays hidden on servers without the sandbox.
 
 #### Docs workspace
 
@@ -2334,6 +2603,67 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
 - [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
 - [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
+- [x] WMI-3920 — Work in two levels: a sidebar for what spans projects (Create Issue, Your Work, Projects, Starred Projects, Filters, Dashboards, Plans, Goals, Teams, Work Settings), and each project's pages as its own tabs.
+- [x] WMI-3921 — Project header with name, key and star over the tabs Summary, Timeline, Backlog, Board, List, Calendar, Reports, Queues (service projects only) and Project Settings, each with its own address, keyboard operable and scrolling inside its strip at 320 px.
+- [x] WMI-3922 — Project Summary: open, created, done, due soon, overdue and unassigned counts, breakdowns by status, priority, type and person that open the issues they count, due next and recent activity, for people who may browse the project.
+- [x] WMI-3923 — A List tab per project and a built-in All Issues filter over every project the person may browse, with their filters in the address.
+- [x] WMI-3924 — Settings split by level: Project Settings holds one project's details, access, components, versions, workflows, boards, notifications, service desk, automation and integrations, read-only or hidden for people who do not administer it; Work Settings holds what every project shares.
+- [x] WMI-3925 — Links from before the two levels open the project they name, else the project opened last, else the list of projects.
+- [x] WMI-3926 — Starred and recently opened projects, kept per person and tenant and dropped from view with the right to browse.
+- [x] WMI-3927 — Boards divide columns with lines and box only cards; a card dropped or sent where the workflow or the person's rights do not lead goes back, with the reason shown until dismissed.
+- [x] WMI-3928 — Automation rules listed for all of Work and per project, each naming the projects its triggers and nodes name.
+- [x] WMI-3929 — A Teams page in Work with the teams, their members' hours and capacity, and absences.
+- [x] WMI-3930 — Project icons one fixed size in the sidebar, headers and cards.
+- [x] WMI-3931 — Security levels: a project's named lists of people and groups; an issue with one is seen only by them, its reporter and assignee, the project lead and administrators, in every list, search, board, count, link, calendar, portal page and notice, with a default level for new issues.
+- [x] WMI-3932 — Bulk Change sets status, any field, dates, estimates, component, version, flag, watching, project, archive and trash, issue by issue with the person's rights.
+- [x] WMI-3933 — Clone an issue, with its files, links and child issues on request; links to issues the person may not see are not copied.
+- [x] WMI-3934 — Move an issue to another project with a plan first: new key, types and statuses mapped, what stays behind listed, old keys keep working, security levels never opened unasked.
+- [x] WMI-3935 — Flag an issue as stuck with a note, shown on its page, in lists and on its card, and searchable.
+- [x] WMI-3936 — Archive done issues: read-only, out of lists, boards and searches, still in reports, and brought back at any time.
+- [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Your Work with the ones opened lately; each person's own, and only what they may still open.
+- [x] WMI-3938 — Choose, order and sort the columns of issue lists and searches, custom fields included, kept per person
+- [x] WMI-3939 — Split View: the chosen issue beside its list on wide screens
+- [x] WMI-3940 — Change status, priority, assignee, labels, dates, points and size straight from a list, and tick rows for Bulk Change
+- [x] WMI-3941 — Development rules move issues when a branch is made, a merge request opens or merges, or a deployment succeeds
+- [x] WMI-3942 — GitHub Events webhook, also for Gitea and Forgejo, and Create Branch on an issue with a ready branch name
+- [x] WMI-3943 — Delivery report: deployments a week, lead time for changes, change failure rate and time to restore
+- [x] WMI-3946 — Change a work log's time, date and note
+- [x] WMI-3947 — Time Logged report: timesheets by person and day, by project and by issue against its estimate, with CSV export
+- [x] WMI-3948 — Set the hours of a working day and the days of a working week for estimates
+- [x] WMI-3949 — Boards across projects: a kanban board shows up to 20 other projects, each card with the person's rights in its own project
+- [x] WMI-3950 — Request participants, added on the portal or by staff, see a request, reply and hear of replies
+- [x] WMI-3951 — Single-key shortcuts in Work with a list of them and a switch to turn them off
+- [x] WMI-3952 — Limit an issue comment to a group, to people who may edit issues or to project administrators, with notices kept to those who may read it
+- [x] WMI-3953 — Issue templates per project: starting text, priority, labels, components and assignee picked when creating an issue
+- [x] WMI-3954 — Visual editor for issue descriptions and comments beside the Markdown source, with pasted images attached
+- [x] WMI-3955 — Image previews of issue attachments, with a full-size view
+- [x] WMI-3956 — Priorities and resolutions of your own: rename, order, archive and add
+- [x] WMI-3957 — WQL history clauses: WAS, WAS NOT, WAS IN and CHANGED, narrowed by person and time
+- [x] WMI-3958 — WQL functions for members of a team or group, linked, watched and voted issues, approvals, versions and future sprints
+- [x] WMI-3959 — Search issues in your own words: AI writes the WQL query to check and run
+- [x] WMI-3960 — Work search exports to a spreadsheet file and prints as a table
+- [x] WMI-3961 — Kanban backlog: statuses kept off the board in a ranked list
+- [x] WMI-3962 — Parallel sprints: up to 5 active sprints on a scrum board, with a choice of the one shown
+- [x] WMI-3963 — Card colours by query, with the rule's name on the card
+- [x] WMI-3964 — Versions panel in the backlog, and dragging issues to rank them or onto a sprint or version, with menus that do the same
+- [x] WMI-3965 — Epic and version reports with a forecast from the pace of the last six weeks
+- [x] WMI-3966 — Component lead as the default assignee of new issues
+- [x] WMI-3967 — Release a version: open issues, open merge requests and failed pipelines shown first, issues moved on, versions merged
+- [x] WMI-3968 — Releases across projects: versions of several projects with one date, released together
+- [x] WMI-3969 — Raise a request for a customer from the Queues tab, with the portal's form
+- [x] WMI-3970 — Customer approvals answered on the portal, and a workflow validator that requires them
+- [x] WMI-3971 — Portal announcements per desk, as information or a warning, until a chosen day
+- [x] WMI-3972 — Status names of their own for customers, on the portal and in notices
+- [x] WMI-3973 — Asset fields on request forms, offering only the assets the form lists
+- [x] WMI-3974 — Wording of a project's notices to staff and customers, with placeholders
+- [x] WMI-3976 — AI answers on the portal from the desk's published articles
+- [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
+- [x] WMI-3978 — Shared schemes: rights, notifications, workflows and screens applied to many projects at once
+- [x] WMI-3979 — Workflow conditions by group and by right in the workflow editor
+- [x] WMI-3980 — Workflow action that changes parent, child or linked issues within the person's rights
+- [x] WMI-3981 — Lines between blocking and blocked issues on the timeline and in plans
+- [x] WMI-3982 — Automatic schedule of a plan as a scenario, by dependencies, hours and absences
+- [x] WMI-3983 — Import straight from an issue tracker's address through its API, with attachments
 
 #### Performance
 
@@ -2363,6 +2693,67 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3625 — Guarded connection fields may name job handlers (plugin API 20), so a long action's settings need what the action needs.
 - [x] WMI-3627 — Consent for a plugin's folder names its extensions, prefix, right and settings, and that of a guarded setting its default, so an update that changes any asks again; the agent checks where a folder's path really leads, refuses key and credential stores, and follows no link swapped in later.
 - [x] WMI-3629 — Plugin tools: secrets masked in answers, errors and logs for every client, a limit of runs in any minute shared by every Core, and method overrides in headers or queries refused.
+
+#### Read-only demo
+
+[Read-only demo](DEMO.md)
+
+- [x] WMI-3840 — Demo mode: one command starts Core on a database of its own with invented servers, containers, alerts, backups, flows, documents and work.
+- [x] WMI-3841 — Every write is refused by the server and again by the database, so a visitor's request cannot change the demo even past the web app.
+- [x] WMI-3842 — A demo makes no outbound connection, because every connection Core can open passes one guard that a demo closes, and it answers only reviewed reads: no agents, notifications, webhooks, plugins, registries, probes or AI; programs are not started either.
+- [x] WMI-3843 — The demo starts afresh on a schedule that visitors cannot trigger, limits requests by address and holds no real secret; its encryption key lives only in memory.
+- [x] WMI-3844 — A demo refuses a database with other data, and an ordinary Core refuses a demo's database.
+- [x] WMI-3845 — A banner says that the data is invented and when the demo starts afresh.
+- [x] WMI-3846 — Sample data: an administrator opens the same invented installation inside their own WeManageIt, apart from their data with a database role of its own, and removes it again; it goes by itself when unused.
+
+#### Installer and upgrades
+
+[Installation](INSTALL.md)
+
+- [x] WMI-3847 — One installer script for Docker Compose, for everything or one standalone app, that names each image by digest and is checked by checksum and signature before use.
+- [x] WMI-3848 — Checks before installing (system, memory, disk, ports, Docker, time) that say what is wrong and how to put it right, also on their own.
+- [x] WMI-3849 — Generated secrets in files only their owner can read, no default passwords, a setup token shown only on the terminal, no port open to other machines and no Docker access unless asked for, and a run that can be repeated without changing them.
+- [x] WMI-3850 — Upgrade through the installer: checks, a trial on a copy of the database, a backup, and a `rollback` command that puts back the old version and its data.
+- [x] WMI-3851 — `check-upgrade` updates a copy of the database as the new version would, without starting a server or doing any work.
+- [x] WMI-3852 — `wmi admin self-check` looks at the database, key, disk, backups and Core and says what to do about each problem.
+- [x] WMI-3853 — Uninstall that keeps the data unless told otherwise, and then leaves no secret behind.
+- [x] WMI-3854 — Each release's pipeline makes checksums and signatures for the installer and agent packages, and a bill of materials and build provenance for the images.
+- [x] WMI-3855 — Supported upgrade paths and how long versions are supported are documented.
+
+#### Packages
+
+[Distribution](DISTRIBUTION.md)
+
+- [x] WMI-3856 — Agent packages for apt and yum systems that install the service without starting it unenrolled, keep its identity on upgrade and remove it on purge.
+- [x] WMI-3857 — A script that makes a signed package repository of your own from the agent packages, with a stable and a testing channel.
+- [x] WMI-3858 — Unraid templates for Core, its database and cache, and the agent.
+- [x] WMI-3859 — A Proxmox script that makes an unprivileged container and runs the checked installer in it.
+- [x] WMI-3860 — Helm chart values for the standalone apps, more variables, node choice and tolerations; the pods get no Kubernetes API token.
+
+#### Moving to WeManageIt
+
+[Migrating](MIGRATING.md)
+
+- [x] WMI-3861 — Guides for moving from other tools, each with what maps to what, the steps, what differs and what does not come along.
+- [x] WMI-3862 — A comparison page that also names what WeManageIt does not do.
+
+#### Getting to know WeManageIt
+
+[Tour of the main pages](ONBOARDING.md#the-main-pages) · [Starter kits](STARTER-KITS.md)
+
+- [x] WMI-3863 — A tour of the main pages, played by the tour engine, that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
+- [x] WMI-3864 — Starter kits for a Docker host, a game host and a small business: a dashboard, alert rules and a template to begin with.
+- [x] WMI-3865 — Ready-made alert rules for containers that keep restarting or near their memory limit, busy CPU, full memory and disks, and late or failed backups.
+- [x] WMI-3866 — Built-in templates for a Minecraft Java server and for Nextcloud with its database.
+- [x] WMI-3867 — Questions and answers, support and version policy, roadmap summary, security policy, code of conduct, and issue and merge request templates.
+
+#### Editions and supporters
+
+[Supporter key](SUPPORTER-KEY.md)
+
+- [x] WMI-3868 — Install profiles for every standalone app, and an upgrade from one to everything on the same database.
+- [x] WMI-3869 — An optional supporter key, checked offline, that shows a badge and unlocks nothing.
+- [x] WMI-3870 — No default telemetry address: usage reports go only to a collector an administrator enters.
 
 ### Artificial intelligence
 
@@ -2503,6 +2894,77 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
+
+#### Update proposals
+
+- [ ] WMI-3519 — The text of release notes inside a proposal, not only the link.
+- [ ] WMI-3520 — Reviewers chosen from who owns the affected Stacks.
+- [ ] WMI-3521 — Deploy policy results and a service readiness level in a proposal, once WeManageIt has them.
+- [ ] WMI-3522 — Newer versions shown to tenants for their own Stacks, once tenants may pull images.
+- [ ] WMI-3523 — A native Update Proposals page in the desktop app.
+
+#### Addresses, networks and racks
+
+**IPAM: IP1**
+
+- [x] WMI-3530 — Prefixes with hierarchy, roles and status, and addresses that are assigned, reserved, in a DHCP range or free, for IPv4 and IPv6.
+- [x] WMI-3531 — Routing domains, so tenants and networks may use overlapping prefixes.
+- [x] WMI-3532 — The next free address of a prefix as a reservation, through an idempotent API for Flows, cloud pools and templates.
+- [x] WMI-3533 — Rights per prefix and site, audited changes with before and after, and deletes that list what depends on them.
+
+**IPAM: IP2**
+
+- [x] WMI-3534 — Agents report interfaces, addresses, routes and neighbours, which fill the address records.
+- [x] WMI-3535 — Unknown addresses, duplicates, overlapping prefixes, stale records and assigned addresses nobody has seen are flagged.
+- [x] WMI-3536 — Cloud servers register their addresses, and DHCP leases import through a plugin.
+
+**IPAM: IP3**
+
+- [x] WMI-3537 — VLANs and VLAN groups.
+- [x] WMI-3538 — Sites, racks and devices with role, type, serial and asset tag, on top of Inventory.
+- [x] WMI-3539 — Interfaces, cables, links and power feeds.
+- [x] WMI-3540 — Rack elevation view, prefix tree with use bars and VLAN map.
+
+**IPAM: IP4**
+
+- [x] WMI-3541 — Forward and reverse DNS records through DNS plugins, with approvals and a drift report.
+- [x] WMI-3542 — CSV and JSON import and export, and importers for NetBox and phpIPAM.
+- [x] WMI-3543 — Topology map from discovered links and cables, and search by address, MAC and name.
+- [x] WMI-3544 — Network pages in Inventory under Sections, with API, CLI and MCP.
+
+#### Linux workstations and devices
+
+**Devices: EM1**
+
+- [x] WMI-3570 — Agent profiles for servers and workstations, chosen at enrolment, with time-limited codes and an approval queue.
+- [x] WMI-3571 — Device inventory: hardware, system, packages, services, sessions, disk encryption, secure boot and restart needed, in a schema that is not tied to Linux.
+- [x] WMI-3572 — Devices that are often offline catch up when they return.
+
+**Devices: EM2**
+
+- [x] WMI-3573 — Device groups with policies for scripts, baselines and software that must or must not be present.
+- [x] WMI-3574 — Patch state per device, and ordered patch runs in maintenance windows with restart handling.
+
+**Devices: EM3**
+
+- [x] WMI-3575 — Approved scripts on devices and groups, through Actions, Procedures and Approvals.
+- [x] WMI-3576 — Remote assistance for Linux desktops with a consent question, a visible session indicator, optional recording and audit.
+- [x] WMI-3577 — Privacy defaults for personal devices, and a guide to what the agent can see.
+
+**Devices: EM4**
+
+- [x] WMI-3578 — Asset lifecycle: owner, purchase, warranty, status, cost centre, notes and documents, with expiring warranty reports.
+
+**Devices: EM5**
+
+- [x] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
+- [x] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
+
+#### App catalog
+
+- [ ] WMI-3780 — Register an app with the identity provider automatically and fill in its single sign-on settings.
+- [ ] WMI-3781 — One database server shared by several apps, with a user and database for each.
+- [ ] WMI-3782 — The App catalog in the desktop app.
 
 #### Production readiness
 
@@ -2732,6 +3194,10 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-3239 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
 - [x] WMI-3240 — Audited break-glass override of a deploy policy with a recent sign-in.
 - [x] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
+- [x] WMI-4162 — Swarm stacks and services held to deploy policies, approvals, exceptions and blocking readiness rules before Docker is asked, whichever manager answers.
+- [x] WMI-4163 — Kubernetes workloads held to deploy policies, approvals, exceptions and blocking readiness rules on every way WeManageIt sends them: forms, YAML, templates, Helm, GitOps, webhooks and kubectl, patches included.
+- [x] WMI-4165 — Violations page lists the services of connected Swarms and the workloads of Kubernetes clusters that already run and break a deploy policy, each once, with a link and an exception that names it.
+- [x] WMI-4166 — Check Policy and `wmi policy check` read Swarm stack files and Kubernetes manifests, as deploying them would.
 
 #### WeManageIt as a deployment target
 
@@ -2807,6 +3273,12 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1560 — `wmi firewall` CLI, the desktop app and MCP read tools, with no rule-writing MCP tool unless the AI permission engine allows it.
 - [ ] WMI-1561 — Load test at realistic event rates, with retention and downsampling jobs.
 
+#### Secrets management
+
+**Secrets management: SM1**
+
+- [ ] WMI-3144 — The Secrets page in the desktop client.
+
 #### Security analytics
 
 **Security analytics: SA2**
@@ -2840,6 +3312,14 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
 
+#### Software supply chain
+
+**Supply chain: SC4**
+
+- [ ] WMI-3524 — Deploy rules on the agent, for edge deployments it repeats while Core is away and for restarts of what exists already.
+- [ ] WMI-3558 — Retention and scanning for the registry add-on.
+- [ ] WMI-3560 — A native Supply Chain page in the desktop app.
+
 ### Status
 
 #### Journey checks
@@ -2861,6 +3341,13 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3224 — Acknowledge, resolve and page on-call by chat command.
 - [ ] WMI-3225 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
 - [ ] WMI-3226 — Push notifications, unavailable, swaps and the policy editor in the desktop client.
+
+### Dashboard
+
+#### Start page
+
+- [ ] WMI-3797 — The Start page, wall links and its landing choice in the desktop app.
+- [ ] WMI-3798 — Start page widgets for gauges, a calendar and what is new in this version.
 
 ### Observe
 
@@ -2971,6 +3458,18 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1686 — Provisioning as code from files, Git and YAML checked complete, including read-only provisioned items.
 - [ ] WMI-1687 — In-place updates for the Alloy Gateway add-on.
 
+#### Errors
+
+- [ ] WMI-3715 — A dashboard widget of an application's latest issues.
+- [ ] WMI-3716 — Releases recorded by themselves when a Stack is deployed, and the configuration changes around an issue's start shown with it.
+- [ ] WMI-3717 — Source maps uploaded for a whole folder in one command.
+- [ ] WMI-3718 — A Flow trigger for an application's new or returning errors.
+
+#### Web analytics
+
+- [ ] WMI-3697 — Funnels: the share of visits that go through several steps in order.
+- [ ] WMI-3698 — A site's visits shown with the matching website in Websites.
+
 #### Service level objectives
 
 - [x] WMI-3247 — Service levels as good events out of valid events, from uptime monitors, two metric series or a query, Flow and Action results, backups and plugin metrics.
@@ -3007,7 +3506,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Welcome page and tours
 
-- [ ] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox: the switch is built and stays hidden on servers without the sandbox.
 - [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
 - [ ] WMI-4042 — Tour words in languages other than English.
 
@@ -3175,6 +3673,21 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
+- [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
+- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
+- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
+- [x] WMI-3984 — Files pasted into a comment are read only by the people who may read the comment, and by nobody else before it is posted
+
+#### App icons
+
+- [x] WMI-4130 — The web app's tab icon, Apple touch icon, installed-app icons and push notification icon are the product's own server-box icon, in every size.
+- [x] WMI-4131 — Each edition shows its own icon in the browser tab, the installed app and push notifications, and its own name on the installed app, chosen by Core before any script runs.
+- [x] WMI-4132 — A changed icon reaches browsers and installed apps' offline copy at the next visit, and `/favicon.ico` answers with the icon.
+- [x] WMI-4133 — WeManageIt Desktop's Windows program has the product icon.
+- [x] WMI-4134 — WeManageIt Desktop's window shows the icon of the connected server's edition.
+- [x] WMI-4136 — The edition's icon stands beside its name in the sidebar, on sign-in and in first-run setup, and alone in a collapsed sidebar.
+- [x] WMI-4137 — A standalone app's browser tab has the app's own name before sign-in.
+- [ ] WMI-4135 — WeManageIt Desktop's Windows installer, macOS app and Linux packages have the product icon, in every size the system asks for.
 
 #### User Experience
 
@@ -3249,73 +3762,73 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
-- [ ] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
-- [ ] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
-- [ ] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
-- [ ] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
-- [ ] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
-- [ ] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
-- [ ] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
-- [ ] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
-- [ ] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
+- [x] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
+- [x] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
+- [x] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
+- [x] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
+- [x] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
+- [x] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
+- [x] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
+- [x] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
+- [x] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
 
 **User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**
 
-- [ ] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
-- [ ] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
-- [ ] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
-- [ ] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
-- [ ] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
+- [x] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
+- [x] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
+- [x] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
+- [x] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
+- [x] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
 
 **User Experience: UX-P12 Notification Pipeline Trace and Audience Preview**
 
-- [ ] WMI-3097 — Notifications lists every event type with the routes that use it.
-- [ ] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
-- [ ] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
+- [x] WMI-3097 — Notifications lists every event type with the routes that use it.
+- [x] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
+- [x] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
 
 **User Experience: UX-P13 Readable Error Summaries With Expandable Detail**
 
-- [ ] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
-- [ ] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
-- [ ] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
+- [x] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
+- [x] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
+- [x] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
 
 **User Experience: UX-P14 Access and Permission Clarity**
 
-- [ ] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
-- [ ] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
-- [ ] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
+- [x] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
+- [x] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
+- [x] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
 
 **User Experience: UX-P15 Compact Tables, List Views and Filters**
 
-- [ ] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
-- [ ] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
-- [ ] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
-- [ ] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
-- [ ] WMI-3110 — Charts have a compact height option and show units and sample time.
-- [ ] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
+- [x] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
+- [x] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
+- [x] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
+- [x] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
+- [x] WMI-3110 — Charts have a compact height option and show units and sample time.
+- [x] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
 
 **User Experience: UX-P16 Score and Verification Explanations**
 
-- [ ] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
-- [ ] WMI-3113 — Activity chain verification states what was checked, when and the result.
-- [ ] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
+- [x] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
+- [x] WMI-3113 — Activity chain verification states what was checked, when and the result.
+- [x] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
 
 **User Experience: UX-P17 Settings Layout and Scope Labels**
 
-- [ ] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
-- [ ] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
+- [x] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
+- [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 
-- [ ] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
-- [ ] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
+- [x] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
+- [x] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
 
 **User Experience: UX-P19 Accessibility Verification Suite**
 
-- [ ] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
-- [ ] WMI-3120 — Loading, completion and errors are announced to screen readers.
-- [ ] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
-- [ ] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+- [x] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
+- [x] WMI-3120 — Loading, completion and errors are announced to screen readers.
+- [x] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
+- [x] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
 
 **User Experience: UX-P20 Adaptive Page Width**
 

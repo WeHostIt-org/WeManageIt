@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 type PreviewSettings = { domain: string; minutes: number };
 
@@ -9,12 +10,17 @@ type PreviewSettings = { domain: string; minutes: number };
 // run. Previews are off until a preview domain is set.
 export function PreviewSettingsPanel() {
   const [settings, setSettings] = useState<PreviewSettings | null>(null),
+    [stored, setStored] = useState<PreviewSettings | null>(null),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false),
     [busy, setBusy] = useState(false);
+  const show = (x: PreviewSettings) => {
+    setSettings(x);
+    setStored(x);
+  };
   useEffect(() => {
     api<PreviewSettings>("/websites/preview-settings")
-      .then(setSettings)
+      .then(show)
       .catch((e) => setError(message(e)));
   }, []);
   async function save(e: FormEvent) {
@@ -22,7 +28,7 @@ export function PreviewSettingsPanel() {
     if (!settings) return;
     setBusy(true);
     try {
-      setSettings(
+      show(
         await api<PreviewSettings>(
           "/websites/preview-settings",
           "PUT",
@@ -52,6 +58,8 @@ export function PreviewSettingsPanel() {
           <h2 id="preview-settings">Previews</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
+        <SettingScope scope="instance" changed={differs(settings, stored)} />
+
         <HelpTip doc="websites" section="Previews" className="muted small">
           Each preview gets its own address, such as <code>{example}</code>,
           apart from WeManageIt's, so a site's scripts can never act as someone

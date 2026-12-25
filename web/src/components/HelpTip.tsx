@@ -544,7 +544,9 @@ export function HelpTip({
       const p = pop.current;
       if (!b || !p) return;
       // The top bar, while on screen, is not covered.
-      const bar = document.querySelector(".topbar")?.getBoundingClientRect();
+      const bar = document
+        .querySelector(".topbar, .app-header")
+        ?.getBoundingClientRect();
       setPos(
         popupPlace(
           b,

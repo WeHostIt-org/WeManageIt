@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // The inventory against the real server: Resources opens Inventory, manual
 // assets and a CSV import, the asset page and its attributes, a manual
@@ -75,7 +75,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-inventory-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  await createWorkspace(page);
   await page.waitForURL(/#Overview|\/$/);
   // The session cookie is set once setup finishes.
   await expect

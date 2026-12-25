@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Moving a container between servers from the Containers page. The move
 // itself is covered by Go tests with two Docker engines; engine answers
@@ -66,10 +66,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-move-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const a = (
     await request("/environments", "POST", {
       name: "server-a",
@@ -198,8 +195,7 @@ try {
       }),
     });
   });
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page.getByRole("button", { name: /^Infrastructure/ }).click();
+  await openArea(page, "Infrastructure");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Containers", exact: true })

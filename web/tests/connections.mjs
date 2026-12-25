@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import http from "node:http";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Connection resources against the real server: creating a resource from a
 // built-in type with a secret that never comes back, editing it while the
@@ -74,10 +74,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-cn-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const res = await page.request.post(base + "/api/users", {
     headers,
     data: {

@@ -1,23 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  ChevronDown,
+  ChevronRight,
+  Clock3,
   FileText,
   ListTree,
   Search,
   X,
 } from "lucide-react";
-import { pageTitle, type Page } from "../../lib/workspaces";
-import { wikiHash, type WikiRoute } from "../../lib/wiki";
+import { type Page } from "../../lib/workspaces";
+import {
+  lastWikiPage,
+  rememberWikiPage,
+  wikiHash,
+  wikiSection,
+  wikiSectionHash,
+  type WikiRoute,
+} from "../../lib/wiki";
 import {
   docBySlug,
   docForPage,
   docs,
   plain,
+  readable,
+  sectionBySlug,
+  sectionOf,
   sections,
   type Doc,
+  type Section,
 } from "./catalog";
 import {
   Markdown,
@@ -28,16 +46,17 @@ import {
   type Block,
 } from "./markdown";
 import "./wiki.css";
-import { HelpTip } from "../../components/HelpTip";
 
 const parsed = new Map<string, Block[]>();
 function blocksOf(doc: Doc) {
   let b = parsed.get(doc.slug);
   if (!b) {
-    b = parse(doc.markdown, slugger());
-    // The page header shows the title; the body starts after it.
+    b = parse(readable(doc.markdown), slugger());
+    // The page header shows the title; the body starts after it, and after a
+    // rule that set it off from a banner (readable).
     const h1 = b.findIndex((x) => x.t === "heading" && x.level === 1);
     if (h1 >= 0) b = [...b.slice(0, h1), ...b.slice(h1 + 1)];
+    if (b[0]?.t === "hr") b = b.slice(1);
     parsed.set(doc.slug, b);
   }
   return b;
@@ -130,11 +149,12 @@ function Marked({ text, terms }: { text: string; terms: string[] }) {
   );
 }
 
-const minutes = (md: string) =>
-  Math.max(1, Math.round(md.split(/\s+/).length / 220));
+const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
-// Wiki is the built-in documentation: an index of every page by workspace
-// area, full-text search, and each page read with its outline beside it.
+// Wiki is the built-in documentation. Its home is a library: search, two
+// shortcuts and a card for each section. A section or a page opens in the
+// reader: the sections beside it with the open one's pages, and the page
+// with its outline.
 export default function Wiki({
   route,
   context,
@@ -145,37 +165,42 @@ export default function Wiki({
   context?: Page;
   onClose: () => void;
 }) {
-  const doc = route.slug ? docBySlug.get(route.slug) : undefined;
-  const missing = !!route.slug && !doc;
+  const inSection = route.slug === wikiSection;
+  const doc = inSection ? undefined : docBySlug.get(route.slug);
+  const section = inSection
+    ? sectionBySlug.get(route.anchor)
+    : doc && sectionOf(doc);
+  const missing = section ? "" : inSection ? route.anchor : route.slug;
+  const here = wikiHash(route.slug, route.anchor);
   const [query, setQuery] = useState(""),
-    [highlight, setHighlight] = useState<string[]>([]),
-    [contents, setContents] = useState(false);
+    // The words a chosen result is marked with, on that result's page only.
+    [marked, setMarked] = useState({ hash: "", terms: [] as string[] });
   const searchBox = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const fromResult = useRef(false);
-  const results = useMemo(() => search(query), [query]);
-  const terms = useMemo(() => termsOf(query), [query]);
-  const related = context ? docForPage(context) : undefined;
+  const searching = !!query.trim();
 
-  // A new page starts at its top, or at the heading its link names.
+  // A page starts at its top, or at the heading its link names, and so does
+  // the page a search is left for. Focus follows, for keyboards and screen
+  // readers, unless the search box is being typed in.
+  const chosen = useRef(false);
   useEffect(() => {
-    if (!fromResult.current) setHighlight([]);
-    fromResult.current = false;
-    setContents(false);
-    const target =
-      route.anchor && document.getElementById("wiki-" + route.anchor);
-    if (target) target.scrollIntoView({ block: "start" });
-    else {
+    if (searching) {
       window.scrollTo(0, 0);
-      title.current?.focus({ preventScroll: true });
+      return;
     }
-  }, [route.slug, route.anchor]);
-
-  // Results start at the top of the page.
-  const searching = !!query;
-  useEffect(() => {
-    if (searching) window.scrollTo(0, 0);
-  }, [searching]);
+    const typing =
+      !chosen.current && document.activeElement === searchBox.current;
+    chosen.current = false;
+    const target =
+      doc && route.anchor
+        ? document.getElementById("wiki-" + route.anchor)
+        : null;
+    if (target) {
+      target.tabIndex = -1;
+      target.scrollIntoView({ block: "start" });
+    } else window.scrollTo(0, 0);
+    if (!typing) (target ?? title.current)?.focus({ preventScroll: true });
+  }, [route.slug, route.anchor, searching]);
 
   // "/" searches the Wiki from anywhere on it.
   useEffect(() => {
@@ -185,7 +210,8 @@ export default function Wiki({
         e.key === "/" &&
         !e.ctrlKey &&
         !e.metaKey &&
-        !t.closest("input, textarea, select, [contenteditable]")
+        !e.altKey &&
+        !t.closest("input, textarea, select, [contenteditable], dialog")
       ) {
         e.preventDefault();
         searchBox.current?.focus();
@@ -196,237 +222,428 @@ export default function Wiki({
   }, []);
 
   const baseTitle = useRef(document.title);
+  const name = doc?.label ?? section?.title;
   useEffect(() => {
-    document.title =
-      (doc ? doc.label + " · " : "") + "Wiki · " + baseTitle.current;
-  }, [doc?.slug]);
+    document.title = (name ? name + " · " : "") + "Wiki · " + baseTitle.current;
+  }, [name]);
   useEffect(() => () => void (document.title = baseTitle.current), []);
 
-  const at = doc ? docs.indexOf(doc) : -1;
-  const prev = at > 0 ? docs[at - 1] : undefined,
-    next = at >= 0 && at < docs.length - 1 ? docs[at + 1] : undefined;
+  useEffect(() => {
+    if (doc) rememberWikiPage(doc.slug);
+  }, [doc]);
+
+  const choose = (hash: string, terms: string[]) => {
+    chosen.current = true;
+    setMarked({ hash, terms });
+    setQuery("");
+  };
+  // Enter opens the best match, the first in the list.
+  const openBest = () => {
+    const best = search(query)[0];
+    if (!best) return;
+    const hash = wikiHash(best.doc.slug, best.anchor);
+    choose(hash, termsOf(query));
+    location.hash = hash;
+  };
+  const box = (
+    <SearchBox
+      input={searchBox}
+      query={query}
+      onQuery={setQuery}
+      onEnter={openBest}
+    />
+  );
+  const results = searching && (
+    <Results query={query} home={!section} onChoose={choose} />
+  );
+  const close = (
+    <button type="button" className="wiki-close" onClick={onClose}>
+      <X size={17} aria-hidden="true" />
+      Close Wiki
+    </button>
+  );
 
   return (
     <div className="wiki">
-      <aside className="wiki-index" aria-label="Wiki">
-        <div className="wiki-index-head">
-          <a className="wiki-brand" href={wikiHash()}>
-            <BookOpen size={20} aria-hidden="true" />
-            Wiki
-          </a>
-          <button
-            type="button"
-            className="wiki-contents-toggle"
-            aria-expanded={contents}
-            aria-controls="wiki-index-nav"
-            onClick={() => setContents((o) => !o)}
-          >
-            <ListTree size={17} aria-hidden="true" />
-            Contents
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="wiki-search" role="search">
-          <Search size={17} aria-hidden="true" />
-          <input
-            ref={searchBox}
-            type="search"
-            value={query}
-            placeholder="Search the Wiki"
-            aria-label="Search the documentation"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setQuery("");
-              if (e.key === "Enter" && results[0]) {
-                fromResult.current = true;
-                setHighlight(terms);
-                setQuery("");
-                location.hash = wikiHash(
-                  results[0].doc.slug,
-                  results[0].anchor,
-                );
-              }
-            }}
-          />
-          {!query && (
-            <kbd aria-hidden="true" title="Press / to search">
-              /
-            </kbd>
-          )}
-        </div>
-        <nav
-          id="wiki-index-nav"
-          className={"wiki-nav" + (contents ? " open" : "")}
-          aria-label="Wiki pages"
-        >
-          {sections.map((s) => (
-            <section key={s.title}>
-              <h2>{s.title}</h2>
-              <ul>
-                {s.docs.map((d) => (
-                  <li key={d.slug}>
-                    <a
-                      href={wikiHash(d.slug)}
-                      aria-current={d === doc ? "page" : undefined}
-                    >
-                      {d.label}
+      {section ? (
+        <div className="wiki-reader">
+          <aside className="wiki-side" aria-label="Wiki">
+            {box}
+            <Contents section={section} doc={doc} here={here} />
+            <Tree section={section} doc={doc} />
+          </aside>
+          <div className="wiki-main">
+            <div className="wiki-bar">
+              <nav className="crumbs" aria-label="Breadcrumb">
+                <ol>
+                  <li>
+                    <a className="wiki-link" href={wikiHash()}>
+                      Wiki
                     </a>
                   </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
-      </aside>
-
-      <div className="wiki-main">
-        <div className="wiki-bar">
-          <nav className="crumbs" aria-label="Breadcrumb">
-            <ol>
-              <li>
-                {doc || query ? (
-                  <a href={wikiHash()}>Wiki</a>
-                ) : (
-                  <span aria-current="page">Wiki</span>
-                )}
-              </li>
-              {doc && !query && (
-                <>
-                  <li>{doc.section}</li>
-                  <li aria-current="page">{doc.label}</li>
-                </>
-              )}
-              {query && <li aria-current="page">Search</li>}
-            </ol>
-          </nav>
-          <button type="button" className="wiki-close" onClick={onClose}>
-            <X size={17} aria-hidden="true" />
-            Close Wiki
-          </button>
-        </div>
-
-        {query ? (
-          <section
-            className="wiki-results"
-            aria-labelledby="wiki-results-title"
-          >
-            <h1 id="wiki-results-title">Results for “{query.trim()}”</h1>
-            <p className="wiki-meta" role="status">
-              {results.length === 0
-                ? "No page mentions every word you typed. Try fewer or different words."
-                : results.length === 40
-                  ? "The 40 best matches"
-                  : `${results.length} ${results.length === 1 ? "match" : "matches"}`}
-            </p>
-            <ol>
-              {results.map((h) => (
-                <li key={h.doc.slug + "/" + h.anchor}>
-                  <a
-                    href={wikiHash(h.doc.slug, h.anchor)}
-                    onClick={() => {
-                      fromResult.current = true;
-                      setHighlight(terms);
-                      setQuery("");
-                    }}
-                  >
-                    <span className="wiki-result-where">
-                      <strong>
-                        <Marked text={h.doc.label} terms={terms} />
-                      </strong>
-                      {h.heading && (
-                        <>
-                          <span aria-hidden="true"> › </span>
-                          <Marked text={h.heading} terms={terms} />
-                        </>
-                      )}
-                    </span>
-                    <span className="wiki-result-text">
-                      <Marked text={snippet(h.text, terms)} terms={terms} />
-                    </span>
-                  </a>
-                </li>
+                  <li>
+                    {doc ? (
+                      <a
+                        className="wiki-link"
+                        href={wikiSectionHash(section.slug)}
+                      >
+                        {section.title}
+                      </a>
+                    ) : (
+                      <span aria-current="page">{section.title}</span>
+                    )}
+                  </li>
+                  {doc && (
+                    <li>
+                      <span aria-current="page">{doc.label}</span>
+                    </li>
+                  )}
+                </ol>
+              </nav>
+              {close}
+            </div>
+            {results ||
+              (doc ? (
+                <Article
+                  key={doc.slug}
+                  doc={doc}
+                  terms={marked.hash === here ? marked.terms : []}
+                  titleRef={title}
+                />
+              ) : (
+                <SectionPage section={section} titleRef={title} />
               ))}
-            </ol>
-          </section>
-        ) : doc ? (
-          <Article
-            doc={doc}
-            terms={highlight}
-            titleRef={title}
-            prev={prev}
-            next={next}
-          />
-        ) : (
-          <Home
-            titleRef={title}
-            missing={missing ? route.slug : ""}
-            related={related}
-            context={context}
-          />
-        )}
-      </div>
+          </div>
+        </div>
+      ) : (
+        <div className="wiki-home">
+          <div className="wiki-bar">{close}</div>
+          <header className="wiki-hero">
+            <h1 ref={title} tabIndex={-1}>
+              How Can We Help?
+            </h1>
+            <p>
+              {pages(docs.length)} in {sections.length} sections, matching the
+              version you run.
+            </p>
+            {box}
+          </header>
+          {results || <Library missing={missing} context={context} />}
+        </div>
+      )}
     </div>
   );
 }
 
-function Home({
-  titleRef,
-  missing,
-  related,
-  context,
+function SearchBox({
+  input,
+  query,
+  onQuery,
+  onEnter,
 }: {
-  titleRef: React.RefObject<HTMLHeadingElement | null>;
-  missing: string;
-  related?: Doc;
-  context?: Page;
+  input: RefObject<HTMLInputElement | null>;
+  query: string;
+  onQuery: (q: string) => void;
+  onEnter: () => void;
 }) {
   return (
-    <div className="wiki-home">
-      <header className="wiki-home-head">
-        <h1 ref={titleRef} tabIndex={-1}>
-          Wiki
-        </h1>
-        <p>
-          Documentation for this release: {docs.length} pages in{" "}
-          {sections.length} sections.
-        </p>
-      </header>
+    <div className="wiki-search" role="search">
+      <Search size={18} aria-hidden="true" />
+      <input
+        ref={input}
+        type="search"
+        value={query}
+        placeholder="Search the Wiki"
+        aria-label="Search the Wiki"
+        aria-keyshortcuts="/"
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onQuery("");
+          if (e.key === "Enter") onEnter();
+        }}
+      />
+      {!query && (
+        <kbd aria-hidden="true" title="Press / to search">
+          /
+        </kbd>
+      )}
+    </div>
+  );
+}
+
+function Results({
+  query,
+  home,
+  onChoose,
+}: {
+  query: string;
+  home: boolean;
+  onChoose: (hash: string, terms: string[]) => void;
+}) {
+  // Typing stays quick while the list catches up.
+  const q = useDeferredValue(query);
+  const terms = useMemo(() => termsOf(q), [q]);
+  const results = useMemo(() => search(q), [q]);
+  const H = home ? "h2" : "h1";
+  return (
+    <section className="wiki-results" aria-labelledby="wiki-results-title">
+      <H id="wiki-results-title">Results For “{q.trim()}”</H>
+      <p className="wiki-meta" role="status">
+        {!terms.length
+          ? "Type at least two letters."
+          : results.length === 0
+            ? "No page mentions every word you typed. Try fewer or different words."
+            : results.length === 40
+              ? "The 40 best matches"
+              : `${results.length} ${results.length === 1 ? "match" : "matches"}`}
+      </p>
+      <ol>
+        {results.map((h) => {
+          const hash = wikiHash(h.doc.slug, h.anchor);
+          return (
+            <li key={hash}>
+              <a
+                className="wiki-link"
+                href={hash}
+                onClick={() => onChoose(hash, terms)}
+              >
+                <span className="wiki-result-where">
+                  <strong>
+                    <Marked text={h.doc.label} terms={terms} />
+                  </strong>
+                  {h.heading && (
+                    <>
+                      <span aria-hidden="true"> › </span>
+                      <Marked text={h.heading} terms={terms} />
+                    </>
+                  )}
+                </span>
+                <span className="wiki-result-text">
+                  <Marked text={snippet(h.text, terms)} terms={terms} />
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// Tree lists the sections with the open one's pages under it. Choosing
+// another section opens it in its place.
+function Tree({ section, doc }: { section: Section; doc?: Doc }) {
+  const nav = useRef<HTMLElement>(null);
+  // The open page is in view in a list longer than the window, without
+  // moving the page itself.
+  useEffect(() => {
+    const list = nav.current;
+    const at = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !at) return;
+    const box = list.getBoundingClientRect(),
+      row = at.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom)
+      list.scrollTop += row.top - box.top - box.height / 3;
+  }, [section, doc]);
+  return (
+    <nav className="wiki-tree" aria-label="Wiki sections" ref={nav}>
+      <ul>
+        {sections.map((s) => {
+          const open = s === section;
+          return (
+            <li key={s.slug}>
+              <a
+                className="wiki-link wiki-tree-section"
+                href={wikiSectionHash(s.slug)}
+                aria-expanded={open}
+                aria-current={open && !doc ? "page" : undefined}
+              >
+                <ChevronRight size={15} aria-hidden="true" />
+                <span>{s.title}</span>
+                <small>
+                  {s.docs.length}
+                  <span className="sr-only">
+                    {s.docs.length === 1 ? " page" : " pages"}
+                  </span>
+                </small>
+              </a>
+              {open && (
+                <ul>
+                  {s.docs.map((d) => (
+                    <li key={d.slug}>
+                      <a
+                        className="wiki-link"
+                        href={wikiHash(d.slug)}
+                        aria-current={d === doc ? "page" : undefined}
+                      >
+                        {d.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+// Contents opens the tree in a drawer where there is no room beside the
+// page. The dialog keeps focus inside, closes on Escape and gives focus
+// back.
+function Contents({
+  section,
+  doc,
+  here,
+}: {
+  section: Section;
+  doc?: Doc;
+  here: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) drawer.current?.showModal();
+  }, [open]);
+  useEffect(() => setOpen(false), [here]);
+  return (
+    <>
+      <button
+        type="button"
+        className="wiki-contents"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <ListTree size={17} aria-hidden="true" />
+        Contents
+      </button>
+      {open && (
+        <dialog
+          ref={drawer}
+          className="wiki-drawer"
+          aria-label="Wiki contents"
+          onClose={() => setOpen(false)}
+          onClick={(e) => {
+            // The backdrop, or the page that is already open.
+            const t = e.target as HTMLElement;
+            if (t === e.currentTarget || t.closest("[aria-current]"))
+              drawer.current?.close();
+          }}
+        >
+          <div className="wiki-drawer-body">
+            <div className="wiki-drawer-head">
+              <h2>Contents</h2>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close contents"
+                onClick={() => drawer.current?.close()}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <Tree section={section} doc={doc} />
+          </div>
+        </dialog>
+      )}
+    </>
+  );
+}
+
+function Shortcut({
+  doc,
+  label,
+  recent,
+}: {
+  doc: Doc;
+  label: string;
+  recent?: boolean;
+}) {
+  const Icon = recent ? Clock3 : FileText;
+  return (
+    <a
+      className={"wiki-link wiki-shortcut" + (recent ? " recent" : "")}
+      href={wikiHash(doc.slug)}
+    >
+      <Icon size={20} aria-hidden="true" />
+      <span>
+        <small>{label}</small>
+        <strong>{doc.label}</strong>
+      </span>
+      <ArrowRight size={18} aria-hidden="true" />
+    </a>
+  );
+}
+
+// Library is the home below its search: the shortcuts and the sections.
+function Library({ missing, context }: { missing: string; context?: Page }) {
+  const related = context && docForPage(context);
+  const last = docBySlug.get(lastWikiPage());
+  const recent = last === related ? undefined : last;
+  return (
+    <>
       {missing && (
         <p className="wiki-notice" role="alert">
           There is no page called “{missing}” in this release’s Wiki. It may
           have been renamed; search for it instead.
         </p>
       )}
-      {related && (
-        <a className="wiki-related" href={wikiHash(related.slug)}>
-          <FileText size={20} aria-hidden="true" />
-          <span>
-            <small>About the {context && pageTitle(context)} page</small>
-            <strong>{related.label}</strong>
-          </span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </a>
+      {(related || recent) && (
+        <div className="wiki-shortcuts">
+          {related && (
+            <Shortcut doc={related} label="Help for the page you came from" />
+          )}
+          {recent && (
+            <Shortcut doc={recent} label="Pick up where you left off" recent />
+          )}
+        </div>
       )}
-      {sections.map((s) => (
-        <section
-          key={s.title}
-          className="wiki-home-section"
-          aria-labelledby={"wiki-s-" + s.title}
-        >
-          <h2 id={"wiki-s-" + s.title}>
-            {s.title}
-            <span>{s.docs.length}</span>
-          </h2>
-          <ul>
-            {s.docs.map((d) => (
-              <li key={d.slug}>
-                <a href={wikiHash(d.slug)}>{d.label}</a>
-                <p>{d.summary}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <section aria-labelledby="wiki-browse">
+        <h2 id="wiki-browse">Browse By Section</h2>
+        <ul className="wiki-cards">
+          {sections.map((s) => (
+            <li key={s.slug}>
+              <a className="wiki-link" href={wikiSectionHash(s.slug)}>
+                <span>
+                  <strong>{s.title}</strong>
+                  <small>{pages(s.docs.length)}</small>
+                </span>
+                {s.description && <p>{s.description}</p>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function SectionPage({
+  section,
+  titleRef,
+}: {
+  section: Section;
+  titleRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  return (
+    <div className="wiki-section">
+      <h1 ref={titleRef} tabIndex={-1}>
+        {section.title}
+      </h1>
+      <p className="wiki-meta">{pages(section.docs.length)}</p>
+      <ul>
+        {section.docs.map((d) => (
+          <li key={d.slug}>
+            <a className="wiki-link" href={wikiHash(d.slug)}>
+              <strong>{d.label}</strong>
+              <span>{d.summary}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -435,24 +652,19 @@ function Article({
   doc,
   terms,
   titleRef,
-  prev,
-  next,
 }: {
   doc: Doc;
   terms: string[];
-  titleRef: React.RefObject<HTMLHeadingElement | null>;
-  prev?: Doc;
-  next?: Doc;
+  titleRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const blocks = blocksOf(doc);
   const toc = useMemo(() => outline(blocks), [blocks]);
   const [current, setCurrent] = useState("");
-  const body = useRef<HTMLDivElement>(null);
+  const at = docs.indexOf(doc);
 
   // The outline follows the reader: the last heading above the upper third
-  // of the window is the current section.
+  // of the window is the current one.
   useEffect(() => {
-    setCurrent("");
     const heads = toc
       .map((t) => document.getElementById("wiki-" + t.id))
       .filter((h): h is HTMLElement => !!h);
@@ -485,6 +697,7 @@ function Article({
       {toc.map((t) => (
         <li key={t.id} className={t.level === 3 ? "sub" : undefined}>
           <a
+            className="wiki-link"
             href={wikiHash(doc.slug, t.id)}
             aria-current={t.id === current ? "location" : undefined}
           >
@@ -496,66 +709,60 @@ function Article({
   );
 
   return (
-    <div className="wiki-reader">
+    <div className="wiki-page">
       <article className="wiki-article" aria-labelledby="wiki-title">
-        <header className="wiki-article-head">
+        <header>
           <h1 id="wiki-title" ref={titleRef} tabIndex={-1}>
-            {doc.title}
+            {doc.label}
           </h1>
-          <p className="wiki-meta">
-            <span>{doc.section}</span>
-            <span>{minutes(doc.markdown)} min read</span>
-            <span>
-              <code>{doc.path}</code>
-            </span>
-          </p>
-          {toc.length > 2 && (
+          {toc.length > 1 && (
             <details className="wiki-toc-inline">
               <summary>
-                <ListTree size={17} aria-hidden="true" />
+                <ChevronRight size={16} aria-hidden="true" />
                 On This Page
-                <span>{toc.length}</span>
               </summary>
-              {outlineList}
+              <nav aria-label="On this page">{outlineList}</nav>
             </details>
           )}
         </header>
-        <div className="wiki-prose" ref={body}>
-          <Markdown blocks={blocks} ctx={{ doc, terms }} />
+        <div className="wiki-prose">
+          <Markdown blocks={blocks} ctx={{ doc, terms, diagrams: true }} />
         </div>
-        <footer className="wiki-article-foot">
-          <nav aria-label="Previous and next pages">
-            {prev ? (
-              <a className="prev" href={wikiHash(prev.slug)}>
-                <small>
-                  <ArrowLeft size={15} aria-hidden="true" /> Previous
-                </small>
-                <strong>{prev.label}</strong>
-              </a>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <a className="next" href={wikiHash(next.slug)}>
-                <small>
-                  Next <ArrowRight size={15} aria-hidden="true" />
-                </small>
-                <strong>{next.label}</strong>
-              </a>
-            )}
+        <footer>
+          <nav className="wiki-pager" aria-label="Previous and next pages">
+            <Step to={docs[at - 1]} from={doc} />
+            <Step to={docs[at + 1]} from={doc} next />
           </nav>
-          <HelpTip>
-            This page is <code>{doc.path}</code> as it was when this release was
-            built.
-          </HelpTip>
+          <p>
+            From <code>{doc.path}</code> in this release.
+          </p>
         </footer>
       </article>
-      {toc.length > 0 && (
-        <aside className="wiki-toc" aria-label="On this page">
+      {toc.length > 1 && (
+        <nav className="wiki-toc" aria-label="On this page">
           <h2>On This Page</h2>
           {outlineList}
-        </aside>
+        </nav>
       )}
     </div>
+  );
+}
+
+// Step is the page before or after, naming its section when that changes.
+function Step({ to, from, next }: { to?: Doc; from: Doc; next?: boolean }) {
+  if (!to) return null;
+  return (
+    <a
+      className={"wiki-link " + (next ? "next" : "prev")}
+      href={wikiHash(to.slug)}
+    >
+      <small>
+        {!next && <ArrowLeft size={15} aria-hidden="true" />}
+        {next ? "Next" : "Previous"}
+        {to.section !== from.section && ": " + to.section}
+        {next && <ArrowRight size={15} aria-hidden="true" />}
+      </small>
+      <strong>{to.label}</strong>
+    </a>
   );
 }

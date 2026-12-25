@@ -83,6 +83,7 @@ import {
   type Settings,
 } from "./model";
 import { PoolDetail, PoolDialog, PoolsTab } from "./Pools";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId =
   | "overview"
@@ -718,7 +719,7 @@ function ServersTab({
             ))}
           </select>
         </Field>
-        <Field label="Infrastructure as Code">
+        <Field label="Infrastructure As Code">
           <select
             value={filters.iac}
             onChange={(e) =>
@@ -1061,6 +1062,7 @@ function SettingsTab({
         )}
       </Panel>
       <Panel title="Approvals and Enrolment">
+        <SettingScope scope="instance" value={s} />
         <form
           onSubmit={(e) => {
             e.preventDefault();

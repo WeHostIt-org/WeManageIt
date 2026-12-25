@@ -2,7 +2,7 @@ import { chromium, expect as baseExpect } from "@playwright/test";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // AI Local Models and assistant evaluations against the real server, a fake
 // Ollama and a fake chat model (docs/AI-LOCAL-MODELS.md,
@@ -106,10 +106,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai5-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const call = async (method, path, data) => {
     const res = await page.request.fetch(base + path, {
       method,

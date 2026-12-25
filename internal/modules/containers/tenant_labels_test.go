@@ -17,8 +17,8 @@ func TestTenantLabelsIgnored(t *testing.T) {
 	for _, name := range []string{"/t7-web", "/web"} {
 		in := &inspection{Name: name, Config: map[string]any{"Labels": labels}}
 		out := CreateInput{Labels: map[string]string{bindingsLabel: "x", argsLabel: "y", buildLabel: "z", "keep": "1"}}
-		if err := readBindings(in, &out); err != nil {
-			t.Fatal(err)
+		if readBindings(in, &out); in.unconfirmed() != nil {
+			t.Fatal("shown to a person as Core's")
 		}
 		if err := readRunArgs(in, &out); err != nil {
 			t.Fatal(err)
@@ -33,7 +33,7 @@ func TestTenantLabelsIgnored(t *testing.T) {
 	// A name in a tenant's form without the label is untrusted too.
 	in := &inspection{Name: "/t7-web", Config: map[string]any{"Labels": map[string]any{bindingsLabel: `{"A":"b"}`}}}
 	out := CreateInput{Labels: map[string]string{}}
-	if err := readBindings(in, &out); err != nil || len(out.Bindings) != 0 {
-		t.Errorf("a tenant-named container's bindings were read: %v %v", out.Bindings, err)
+	if readBindings(in, &out); len(out.Bindings) != 0 || in.unconfirmed() != nil {
+		t.Errorf("a tenant-named container's bindings were read: %v", out.Bindings)
 	}
 }

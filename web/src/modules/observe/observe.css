@@ -767,6 +767,31 @@
   gap: var(--space-8);
   align-items: center;
 }
+.ox-starters {
+  display: grid;
+  gap: var(--space-10);
+}
+.ox-starters h3 {
+  margin: 0;
+}
+.ox-starters ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-16) var(--gap);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ox-starters li {
+  display: grid;
+  gap: var(--space-6);
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+}
+.ox-starters code {
+  overflow-wrap: anywhere;
+}
 a.button.ox-explore-link {
   white-space: nowrap;
 }

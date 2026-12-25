@@ -242,3 +242,40 @@ export function settingsProblem(s: NotifySettings) {
     return 'The sender name cannot hold line breaks, < > " or @.';
   return "";
 }
+
+/** Recipient is someone an audience reaches now, and how. */
+export type Recipient = {
+  subscriberId: string;
+  kind: "user" | "external";
+  name: string;
+  minLevel: "info" | "warning" | "critical";
+  inbox: boolean;
+  contacts: {
+    kind: string;
+    label: string;
+    off: "" | "preference" | "unsubscribed";
+  }[];
+  quietHours: {
+    timezone: string;
+    days: number[];
+    start: string;
+    end: string;
+  } | null;
+  quietUntil: string | null;
+  mutedUntil: string | null;
+  exceptions: number;
+};
+
+/** recipientNow says what happens to a message for a recipient now. */
+export function recipientNow(
+  r: Recipient,
+  time: (at: string) => string,
+): { text: string; tone: Tone } {
+  if (r.mutedUntil)
+    return { text: `Muted Until ${time(r.mutedUntil)}`, tone: "neutral" };
+  if (!r.inbox && !r.contacts.some((c) => !c.off))
+    return { text: "Unreachable", tone: "warn" };
+  if (r.quietUntil)
+    return { text: `Quiet Until ${time(r.quietUntil)}`, tone: "neutral" };
+  return { text: "Receiving", tone: "good" };
+}

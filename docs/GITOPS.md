@@ -1,6 +1,6 @@
 # Resource syncs — declarative configuration from Git
 
-Implemented on 2026-10-01. A **resource sync** reads TOML resource definitions from a Git repository, compares them with WeManageIt's current configuration, and applies the reviewed difference as a queued execution. Git becomes the source of truth for the resources it declares; everything else in the workspace is unaffected.
+A **resource sync** reads TOML resource definitions from a Git repository, compares them with WeManageIt's current configuration, and applies the reviewed difference as a queued execution. Git becomes the source of truth for the resources it declares; everything else in the workspace is unaffected.
 
 Every change follows the same path: **refresh** (fetch and plan, changes nothing) → **review** (per-resource actions and diffs) → **apply** (queued, ordered, stops at the first failure). Apply re-fetches exactly the commits that were reviewed and refuses to run if Git or the current configuration produce a different plan, so what you approve is what runs.
 
@@ -80,7 +80,7 @@ Decoding is strict: unknown keys, duplicate names (within a kind, across all fil
 |---|---|---|
 | `repository` | Saves the Git repository configuration (version-checked). Saving clears its previous snapshot, as an edit in the UI does. Webhook secrets are still generated in the UI. | Never. A repository's own Sync/Deploy actions are unchanged. |
 | `stack` | Deploys first, then saves the Compose definition for that environment/project. A failed deployment leaves the saved definition unchanged, so the next plan shows it again. | The definition differs from the saved one, or is new, and `deploy` is not `false`. Uses `docker compose up -d --remove-orphans`. |
-| `pangolin_blueprint` | With the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#blueprints-labels-and-configuration-owners) installed: applies the Pangolin blueprint through the Integration API and records the resources it declares as owned by it. Pangolin creates and updates resources by identifier and never deletes undeclared ones. A plan fails when the blueprint declares a resource that WeManageIt publishing or Compose labels manage. | The blueprint differs from the one this sync last applied, or Pangolin drifted from it. |
+| `pangolin_blueprint` | With the [Pangolin plugin](PANGOLIN.md) installed: applies the Pangolin blueprint through the Integration API and records the resources it declares as owned by it. Pangolin creates and updates resources by identifier and never deletes undeclared ones. A plan fails when the blueprint declares a resource that WeManageIt publishing or Compose labels manage. | The blueprint differs from the one this sync last applied, or Pangolin drifted from it. |
 | `deployment` | Creates the container, or replaces an existing container with that name using the staged replacement of [Container deployments](CONTAINERS.md): the old container is kept stopped as a backup, unmanaged settings and volumes are preserved, and handled failures attempt recovery. | The declaration differs from the one this sync last applied, or this sync has not applied it yet. |
 
 Resources are applied in dependency order. `after` lists resources that must finish first; a stack reading a file from a declared repository implicitly runs after that repository. Cycles and self-references are rejected. Without dependencies, the order is repositories, deployments, then stacks, in declaration order. Steps run one at a time and the apply stops at the first failure, reporting what completed.
@@ -146,7 +146,7 @@ Still to verify in your deployment:
 
 ### Shared deployment configuration
 
-Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. See [Shared configuration](SHARED-CONFIGURATION.md).
+Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. A container whose shared values only its label names, such as one from before Core recorded them, is not adopted or moved until someone saves it under **Edit** in Containers. See [Shared configuration](SHARED-CONFIGURATION.md).
 
 ## Desktop app
 

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dop251/goja"
 )
 
 func evalIn(t *testing.T, s *ExprScope, tmpl string) any {
@@ -176,9 +178,19 @@ func TestExpressionLimits(t *testing.T) {
 	if b.used.Load() <= 0 {
 		t.Error("the budget was not charged")
 	}
-	// Variables and results are capped.
+	// Variables and results are capped. Run without the one second an
+	// expression has: a busy machine can take that long to write 16 MiB of
+	// JSON, and would then say so instead.
+	limit, err := exprLimitProg()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := exprProgram(wrap("$json.s.length"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	big := strings.Repeat("x", exprMaxVars)
-	if _, err := graphExpressions.Eval(`{{ $json.s.length }}`, &ExprScope{Item: Item{JSON: map[string]any{"s": big}}}); err == nil || !strings.Contains(err.Error(), "over the 16 MiB") {
+	if _, err := runExpr(goja.New(), limit, prog, map[string]any{"$json": map[string]any{"s": big}}, exprEnv{}); err == nil || !strings.Contains(err.Error(), "over the 16 MiB") {
 		t.Errorf("large variables: %v", err)
 	}
 }

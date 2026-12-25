@@ -264,11 +264,43 @@ const (
 	// key iac-drift:<environment>), open until a run finds none or the
 	// drift is accepted. It names the project, environment and count only.
 	IacDrift = "iac_drift_detected"
-	Test     = "test"
+	// NetworkQuality is a measured link that got slow, lossy or silent
+	// (warning or critical, key network_quality:link:<link>), or most links to
+	// one server (network_quality:server:<group>:<server>); it resolves when
+	// they recover or are no longer measured.
+	NetworkQuality = "network_quality"
+	// DeliveryReport is the weekly Delivery Metrics report, sent once.
+	DeliveryReport = "delivery_report"
+	// AnalyticsReport is a site's weekly or monthly Web Analytics report,
+	// sent once.
+	AnalyticsReport = "analytics_report"
+	// ApplicationError is a new, returning or frequent error of an
+	// application whose errors are collected, sent once.
+	ApplicationError = "application_error"
+	// UpdateProposal is news of an image update proposal: opened or applied
+	// (information), held back (warning), or failed or rolled back
+	// (critical). It names the source, versions and request only.
+	UpdateProposal = "update_proposal"
+	// SecretExpiring is one secret that expires soon (warning) or has
+	// (critical, key secret_expiring:<secret>); SecretStale and SecretUnused
+	// are one alert each for all secrets not changed or not used for the
+	// days Secrets Management's settings give. They name secrets, never
+	// values.
+	SecretExpiring = "secret_expiring"
+	SecretStale    = "secret_stale"
+	SecretUnused   = "secret_unused"
+	// SecretRotation is a rotation that failed or was rolled back (warning)
+	// or needs a decision (critical, key secret_rotation:<secret>).
+	SecretRotation = "secret_rotation"
+	// SecretBreakGlass is a secret revealed at once although it needed a
+	// second administrator (critical, key secret_break_glass:<request>),
+	// open for a day.
+	SecretBreakGlass = "secret_break_glass"
+	Test             = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

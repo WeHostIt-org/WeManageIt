@@ -1,0 +1,43 @@
+/* An error in one line, its fix and the original text (ErrorSummary.tsx). */
+.error-summary {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 70ch;
+  margin-top: var(--space-4);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.error-summary p {
+  margin: 0;
+}
+.error-summary .error-summary-line {
+  color: var(--text-a55143);
+  font-weight: 600;
+}
+.error-summary a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.error-summary details {
+  width: 100%;
+  min-width: 0;
+}
+.error-summary summary {
+  width: fit-content;
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+.error-summary pre {
+  max-height: 16rem;
+  margin: var(--space-6) 0;
+  padding: var(--space-12);
+  overflow: auto;
+  border-radius: var(--radius-inset);
+  background: var(--canvas);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

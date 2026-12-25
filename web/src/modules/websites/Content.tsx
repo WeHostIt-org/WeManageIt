@@ -753,7 +753,11 @@ function Scalar({
         {dirty && <ChangedTag />}
       </label>
       {input}
-      {invalid && <small className="error-text">{invalid}</small>}
+      {invalid && (
+        <small className="error-text" role="alert">
+          {invalid}
+        </small>
+      )}
       {field.help && <small>{field.help}</small>}
       {dirty && (
         <small className="was">

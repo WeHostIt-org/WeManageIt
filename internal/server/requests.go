@@ -107,7 +107,7 @@ func requestAttrs(r *http.Request, route func(*http.Request) string, rec *reques
 // logPath is a request path fit for the log: public link tokens cut off,
 // no control characters, at most 200 bytes.
 func logPath(p string) string {
-	for _, prefix := range []string{"/s/", "/hooks/", "/files-api/s/"} {
+	for _, prefix := range []string{"/s/", "/hooks/", "/files-api/s/", "/start-links/"} {
 		if strings.HasPrefix(p, prefix) {
 			return prefix + "…"
 		}

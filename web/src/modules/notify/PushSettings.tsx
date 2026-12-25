@@ -5,6 +5,7 @@ import { HelpTip } from "../../components/HelpTip";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Panel } from "../../components/workspace";
 import { api, message } from "../../lib/api";
+import { SettingScope } from "../../components/SettingsSection";
 
 export type PushSettings = {
   enabled: boolean;
@@ -47,6 +48,8 @@ export function PushSettingsPanel() {
     (saved.enabled !== draft.enabled || saved.contact !== draft.contact);
   return (
     <Panel title="Push Notifications">
+      <SettingScope scope="instance" changed={dirty} />
+
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">

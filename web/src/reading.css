@@ -70,12 +70,15 @@ p {
 .muted {
   color: var(--secondary);
 }
-/* Links in text get the underline; anchors drawn as buttons, tabs, the
-   dashboard strip or whole cards keep their own look. */
+/* Links in text get the underline; the wordmark and anchors drawn as buttons,
+   rows of a menu (.menu-link), tabs, the dashboard strip, the Wiki's
+   navigation or whole cards keep their own look. */
 :root[data-underline-links="true"]
-  a:not(.primary):not(.icon-button):not(.button):not(.panel):not(
-    [role="tab"]
-  ):not([class*="card"]):not(.dg-strip a) {
+  a:not(.brand):not(.menu-link):not(.primary):not(.icon-button):not(
+    .button
+  ):not(.panel):not([role="tab"]):not([class*="card"]):not(.dg-strip a):not(
+    .wiki-link
+  ) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

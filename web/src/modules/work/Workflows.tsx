@@ -7,6 +7,8 @@ import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
 import {
   categoryLabels,
+  offered,
+  permissionLabels,
   priorities,
   priorityLabels,
   systemFieldLabels,
@@ -32,24 +34,34 @@ const stepLabels: Record<string, string> = {
   children: "Child Issues Done",
   freeze: "No Change Freeze",
   review: "Post-Implementation Review Recorded",
+  customer_approval: "Customer Approved",
   set_field: "Set a Field",
   assign: "Assign",
   clear_resolution: "Clear the Resolution",
   comment: "Add a Comment",
   create_linked: "Create a Linked Issue",
+  update_related: "Change Related Issues",
   notify: "Notify",
   webhook: "Call a Webhook",
   flow: "Run a Flow",
 };
 const kinds = {
   conditions: ["who", "field"],
-  validators: ["required", "links", "children", "freeze", "review"],
+  validators: [
+    "required",
+    "links",
+    "children",
+    "freeze",
+    "review",
+    "customer_approval",
+  ],
   actions: [
     "set_field",
     "assign",
     "clear_resolution",
     "comment",
     "create_linked",
+    "update_related",
     "notify",
     "webhook",
     "flow",
@@ -1088,10 +1100,29 @@ function StepEditor({
     ...fields.filter((f) => !f.archived).map((f) => ["cf:" + f.id, f.name]),
   ];
   const set = (p: Partial<Step>) => onChange({ ...s, ...p });
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [statuses, setStatuses] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (s.type === "who")
+      workApi
+        .principals()
+        .then((p) => setGroups(p.groups))
+        .catch(() => {});
+    if (s.type === "update_related")
+      workApi
+        .statuses()
+        .then((l) => setStatuses(l.filter((x) => !x.archived)))
+        .catch(() => {});
+  }, [s.type]);
+  const picked = (e: React.ChangeEvent<HTMLSelectElement>) =>
+    Array.from(e.target.selectedOptions, (o) => o.value);
   // Fields only project administrators see: others are never told why.
   const restricted = fields
     .filter((f) => f.viewAccess === "administer")
     .map((f) => "cf:" + f.id);
+  const setsField =
+    s.type === "set_field" ||
+    (s.type === "update_related" && s.statusId === undefined);
   const usesRestricted =
     (s.type === "field" && restricted.includes(s.field ?? "")) ||
     (s.type === "required" &&
@@ -1122,7 +1153,86 @@ function StepEditor({
           </select>
         </Field>
       )}
-      {(s.type === "field" || s.type === "set_field") && (
+      {s.type === "who" && (
+        <>
+          <Field label="Groups">
+            <select
+              multiple
+              value={s.groups ?? []}
+              onChange={(e) => set({ groups: picked(e) })}
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Rights in the Project">
+            <select
+              multiple
+              value={s.permissions ?? []}
+              onChange={(e) => set({ permissions: picked(e) })}
+            >
+              {Object.entries(permissionLabels).map(([id, l]) => (
+                <option key={id} value={id}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="help-text">
+            Anyone who fits one of the choices may use it; no choice lets
+            everyone.
+          </p>
+        </>
+      )}
+      {s.type === "update_related" && (
+        <>
+          <Field label="Which Issues">
+            <select
+              value={s.relation ?? ""}
+              onChange={(e) => set({ relation: e.target.value })}
+            >
+              <option value="">Choose which</option>
+              <option value="parent">The Parent</option>
+              <option value="children">The Children</option>
+              <option value="links">Linked Issues</option>
+            </select>
+          </Field>
+          <Field label="Change">
+            <select
+              value={s.statusId !== undefined ? "status" : "field"}
+              onChange={(e) =>
+                set(
+                  e.target.value === "status"
+                    ? { statusId: "", field: undefined, value: undefined }
+                    : { statusId: undefined, field: "" },
+                )
+              }
+            >
+              <option value="field">Set a Field</option>
+              <option value="status">Move to a Status</option>
+            </select>
+          </Field>
+          {s.statusId !== undefined && (
+            <Field label="Status">
+              <select
+                value={s.statusId}
+                onChange={(e) => set({ statusId: e.target.value })}
+              >
+                <option value="">Choose a status</option>
+                {statuses.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </>
+      )}
+      {(s.type === "field" || setsField) && (
         <Field label="Field">
           <select
             value={s.field ?? ""}
@@ -1164,7 +1274,7 @@ function StepEditor({
         </Field>
       )}
       {((s.type === "field" && (s.op === "eq" || s.op === "neq")) ||
-        (s.type === "set_field" && s.field !== "priority")) && (
+        (setsField && s.field !== "priority")) && (
         <Field label="Value">
           <input
             value={s.value ?? ""}
@@ -1173,14 +1283,14 @@ function StepEditor({
           />
         </Field>
       )}
-      {s.type === "set_field" && s.field === "priority" && (
+      {setsField && s.field === "priority" && (
         <Field label="Priority">
           <select
             value={s.value ?? ""}
             onChange={(e) => set({ value: e.target.value })}
           >
             <option value="">Choose a priority</option>
-            {priorities.map((p) => (
+            {offered(priorities, s.value).map((p) => (
               <option key={p} value={p}>
                 {priorityLabels[p]}
               </option>
@@ -1214,7 +1324,9 @@ function StepEditor({
           them.
         </p>
       )}
-      {(s.type === "links" || s.type === "create_linked") && (
+      {(s.type === "links" ||
+        s.type === "create_linked" ||
+        (s.type === "update_related" && s.relation === "links")) && (
         <Field label="Link Type">
           <select
             value={s.linkTypeId ?? ""}
@@ -1231,7 +1343,8 @@ function StepEditor({
           </select>
         </Field>
       )}
-      {s.type === "links" && (
+      {(s.type === "links" ||
+        (s.type === "update_related" && s.relation === "links")) && (
         <Field label="Direction">
           <select
             value={s.direction ?? ""}

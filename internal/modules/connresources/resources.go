@@ -255,6 +255,9 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	if err != nil {
 		return nil, "", err
 	}
+	if err = checkSignIn(in.Type, applied); err != nil {
+		return nil, "", err
+	}
 	key, print, err := m.key(ctx, in.WorkspaceID)
 	if err != nil {
 		return nil, "", err
@@ -495,6 +498,29 @@ func (m *Module) Exists(ctx context.Context, workspace, name string) bool {
 	return ok
 }
 
+// databaseTypes are the types that can borrow a short-lived account.
+var databaseTypes = []string{"postgresql", "mysql", "mssql"}
+
+// checkSignIn checks that a database resource says how it signs in: a
+// user, or for dynamic a backend and a role and a connection that checks
+// the server's certificate.
+func checkSignIn(kind string, v map[string]any) error {
+	switch {
+	case !slices.Contains(databaseTypes, kind):
+		return nil
+	case text(v, "auth") != "dynamic":
+		if text(v, "user") == "" {
+			return errors.New("User is required")
+		}
+		return nil
+	case text(v, "backend") == "" || !roleRe.MatchString(strings.Trim(text(v, "role"), "/")):
+		return errors.New("For a dynamic account, give the secrets backend and the database role as <mount>/<role>")
+	case !verified(kind, v):
+		return errVerified
+	}
+	return nil
+}
+
 // maxDepth bounds references between resources.
 const maxDepth = 5
 
@@ -534,6 +560,10 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	case level < 2:
 		return nil, "", fmt.Errorf("%s may read resource %s but not use it", u.Username, name)
 	}
+	ctx = given(ctx, s, len(seen) == 0)
+	if err = sharedvalues.Handover(ctx, handedOver(s)...); err != nil {
+		return nil, "", fmt.Errorf("Resource %s: %w", name, err)
+	}
 	key, _, err := m.key(ctx, workspace)
 	if err != nil {
 		return nil, "", err
@@ -561,10 +591,55 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 		}
 		out[k] = v
 	}
+	if text(out, "auth") == "dynamic" && slices.Contains(databaseTypes, s.Type) {
+		if out, err = m.borrow(ctx, s, job, out); err != nil {
+			return nil, "", fmt.Errorf("Resource %s: %w", name, err)
+		}
+		masks = append(masks, text(out, "password"))
+	}
 	if m.Jobs != nil {
 		m.Jobs.Mask(ctx, job, masks...)
 	}
 	return pluginValues(s.Type, out), s.Type, nil
+}
+
+// given says what a resource's secrets are for. Without a consumer that is
+// the connection the resource describes. Where the resource points to
+// decides where its secrets go, so that is part of what is agreed to, and
+// whoever wrote it cannot agree.
+func given(ctx context.Context, s stored, outer bool) context.Context {
+	if _, decided := sharedvalues.ConsumerOf(ctx); outer && !decided {
+		ctx = connection(ctx, s)
+	}
+	open := map[string]any{}
+	for k, v := range s.raw {
+		if _, sealed := sealedValue(v); sealed {
+			v = true
+		}
+		open[k] = v
+	}
+	return sharedvalues.Narrow(ctx, s.UpdatedBy, s.ID, s.Type, open)
+}
+
+// connection makes the connection a resource describes the consumer.
+func connection(ctx context.Context, s stored) context.Context {
+	return sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "connection", ID: s.ID, Name: s.Name})
+}
+
+// handedOver names what a resource holds, for sharedvalues.Handover: itself,
+// and the secrets it refers to.
+func handedOver(s stored) []string {
+	names := []string{sharedvalues.CredentialName(s.ID)}
+	for _, v := range s.raw {
+		text, _ := v.(string)
+		if name, ok := strings.CutPrefix(text, varPrefix); ok {
+			names = append(names, name)
+		} else if _, _, ok = splitSecret(text); ok || secretref.Is(text) {
+			names = append(names, text)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // reference follows $var: and $res: references; secret reports whether
@@ -580,12 +655,18 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 		if !m.backendAllowed(ctx, u, workspace, backend) {
 			return nil, false, fmt.Errorf("Secret backend %s does not serve this workspace", backend)
 		}
+		if err := sharedvalues.Handover(ctx, ref); err != nil {
+			return nil, false, err
+		}
 		v, err := m.fetch(ctx, backend, key)
 		return v, true, err
 	}
 	if secretref.Is(ref) {
 		// Checked for each run too, like $secret: references.
 		if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", workspace, ref); err != nil {
+			return nil, false, err
+		}
+		if err := sharedvalues.Handover(ctx, ref); err != nil {
 			return nil, false, err
 		}
 		values, err := secretref.Resolve(ctx, m.DB, m.Vault, []string{ref})
@@ -600,7 +681,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	if u.Role != "admin" {
 		var allowed bool
 		_ = m.DB.QueryRow(ctx, `SELECT $2=ANY(shared_values) FROM workspaces WHERE id::text=$1`, workspace, name).Scan(&allowed)
-		if !allowed {
+		if !allowed && len(sharedvalues.NotGranted(ctx, m.DB, u.ID, sharedvalues.Use, []string{name}, sharedvalues.Place{Workspace: workspace})) > 0 {
 			return nil, false, fmt.Errorf("Shared configuration value %s is not allowed in this workspace", name)
 		}
 	}
@@ -710,7 +791,12 @@ func (m *Module) value(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "A run resolves only its own workspace's resources")
 		return
 	}
-	value, kind, err := m.Resolve(r.Context(), workspace, workspaces.Caller(r.Context()), job, q.Get("name"))
+	// It is given to the run's code, whoever calls with its token.
+	c, ok := sharedvalues.RunConsumer(r.Context(), job)
+	if !ok {
+		c = sharedvalues.Consumer{Kind: "run", ID: job, Name: job, Job: job}
+	}
+	value, kind, err := m.Resolve(sharedvalues.WithConsumer(r.Context(), c), workspace, workspaces.Caller(r.Context()), job, q.Get("name"))
 	if err != nil {
 		platform.Error(w, 404, err.Error())
 		return

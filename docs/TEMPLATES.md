@@ -7,7 +7,7 @@
 | Source | What it is |
 |---|---|
 | Built-in | Shipped with WeManageIt (IDs `builtin:<name>`): NGINX, PostgreSQL, MariaDB, Redis, WordPress, Uptime Kuma, Gitea, Grafana, Prometheus, MinIO, Adminer, and Kubernetes web and Redis applications. Read-only; opening one starts a custom copy. |
-| Community | Imported from a template list in the Portainer App Templates format (versions 2 and 3), from an https URL or pasted JSON. Container templates become Compose templates named `community-<title>` with their environment variables as parameters; importing again updates them. Stack templates that keep their Compose file in Git are skipped with the reason: add the repository and create a custom template. |
+| Community | Imported from a template list in the Portainer App Templates format (versions 2 and 3), from an https URL (public addresses only) or pasted JSON. Container templates become Compose templates named `community-<title>` with their environment variables as parameters; importing again updates them. Stack templates that keep their Compose file in Git are skipped with the reason: add the repository and create a custom template. |
 | Custom | Written by administrators. |
 
 A template is a Compose file or a Kubernetes manifest (several documents separated by `---`) plus **parameters**: a name, label, description, type (text, number, yes/no, password or choice), default, required flag and options. Reference a parameter as `${NAME}`.

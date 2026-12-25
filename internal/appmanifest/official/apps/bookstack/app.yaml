@@ -1,0 +1,65 @@
+schemaVersion: 1
+id: bookstack
+name: BookStack
+version: "26.12.1"
+summary: Wiki organised in books, chapters and pages
+categories: [wiki, documents]
+icon: book
+links: {website: "https://www.bookstackapp.com", source: "https://github.com/BookStackApp/BookStack", docs: "https://www.bookstackapp.com/docs/"}
+licence: MIT
+maintainer: WeManageIt
+resources: {memoryMb: 512, cpus: 1, diskGb: 5}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "6875", required: true}
+  - {name: APP_KEY, label: Encryption Key, type: secret, generate: 16, advanced: true, description: "32 characters. Keep it: saved sign-ins need it"}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
+  - {name: DB_ROOT_PASSWORD, label: Database Root Password, type: secret, generate: 24, advanced: true}
+web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /status}
+backup:
+  volumes: [config]
+  dumps:
+    - service: db
+      command: [sh, -c, 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction bookstack > /var/lib/mysql/wmi-dump.sql']
+      cleanup: [rm, -f, /var/lib/mysql/wmi-dump.sql]
+sso:
+  protocol: oidc
+  redirectUris: ["${APP_URL}/oidc/callback"]
+  note: Set the OIDC settings in the .env file in its config volume, then restart it.
+notes: |
+  Sign in as admin@admin.com with the password "password", then change both at once.
+compose: |
+  services:
+    app:
+      image: linuxserver/bookstack:version-v26.12.1@sha256:cf3c407ddca8e1bdfac13d0ef46e9c8cc1ae9972ac4b417a153fc5c7e90b3b78
+      restart: unless-stopped
+      depends_on:
+        db: {condition: service_healthy}
+      ports: ["${HTTP_PORT}:80"]
+      environment:
+        PUID: "1000"
+        PGID: "1000"
+        APP_URL: ${APP_URL}
+        APP_KEY: ${APP_KEY}
+        DB_HOST: db
+        DB_PORT: "3306"
+        DB_USERNAME: bookstack
+        DB_PASSWORD: ${DB_PASSWORD}
+        DB_DATABASE: bookstack
+      volumes: ["config:/config"]
+    db:
+      image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+      restart: unless-stopped
+      environment:
+        MARIADB_DATABASE: bookstack
+        MARIADB_USER: bookstack
+        MARIADB_PASSWORD: ${DB_PASSWORD}
+        MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      volumes: ["db:/var/lib/mysql"]
+      healthcheck:
+        test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+  volumes:
+    config:
+    db:

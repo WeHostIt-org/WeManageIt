@@ -63,7 +63,8 @@ type Settings struct {
 	NextRun         time.Time  `json:"nextRun"`
 	LastRun         *time.Time `json:"lastRun"`
 	// HealthSeconds is how long updated containers must stay healthy
-	// before an update is kept; otherwise it is rolled back.
+	// before an update is kept; otherwise it is rolled back. 0 turns the
+	// health check off.
 	HealthSeconds int `json:"healthSeconds"`
 	Version       int `json:"version"`
 }

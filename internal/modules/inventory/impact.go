@@ -319,12 +319,17 @@ func (m *Module) computeImpact(ctx context.Context, s *snapshot, targets []strin
 		}
 	}
 	visible := func(id string) bool { return vis == nil || vis.has(id) }
+	folded, crit := s.foldSame(state, visible)
 	add := func(list *[]ImpactItem, id string) {
 		if !visible(id) {
 			imp.Hidden++
 			return
 		}
-		*list = append(*list, item(id))
+		i := item(id)
+		if c := crit[id]; c > 0 && (i.Criticality == 0 || c < i.Criticality) {
+			i.Criticality = c
+		}
+		*list = append(*list, i)
 	}
 	owners := map[string]bool{}
 	for id, st := range state {
@@ -333,6 +338,9 @@ func (m *Module) computeImpact(ctx context.Context, s *snapshot, targets []strin
 		}
 		if o := s.effOwner[id]; o != "" && visible(id) {
 			owners[o] = true
+		}
+		if folded[id] {
+			continue
 		}
 		switch st {
 		case "target":
@@ -430,6 +438,67 @@ func (m *Module) computeImpact(ctx context.Context, s *snapshot, targets []strin
 		}
 	}
 	return imp, nil
+}
+
+// foldSame finds the affected assets that are the same running thing as
+// another one, so an impact names and counts each once: a Stack's service
+// and its containers, and a found database that has the name of the
+// container it runs on. The container stands for them; when the person may
+// not read it, the one they may read does, and nothing is counted as
+// hidden. crit is the criticality a stand-in takes over.
+func (s *snapshot) foldSame(state map[string]string, visible func(string) bool) (folded map[string]bool, crit map[string]int) {
+	folded, crit = map[string]bool{}, map[string]int{}
+	var services, databases []string
+	for id, st := range state {
+		switch kind := s.nodes[id].kind; {
+		case st == "target":
+		case kind == "stack-service":
+			services = append(services, id)
+		case kind == "database":
+			databases = append(databases, id)
+		}
+	}
+	sort.Strings(services)
+	sort.Strings(databases)
+	for _, id := range append(services, databases...) {
+		links, typ := s.in[id], PartOf
+		if s.nodes[id].kind == "database" {
+			links, typ = s.out[id], RunsOn
+		}
+		var same, seen []string
+		for _, l := range links {
+			c := s.nodes[l.other]
+			if l.typ != typ || c.kind != "container" || (state[c.id] != state[id] && state[c.id] != "target") {
+				continue
+			}
+			if typ == RunsOn && c.name != s.nodes[id].name {
+				continue
+			}
+			same = append(same, c.id)
+			if visible(c.id) {
+				seen = append(seen, c.id)
+			}
+		}
+		if len(same) == 0 {
+			continue
+		}
+		if len(seen) == 0 && visible(id) && !folded[same[0]] {
+			for _, c := range same {
+				folded[c] = true
+			}
+			continue
+		}
+		folded[id] = true
+		if !visible(id) {
+			continue
+		}
+		for _, c := range seen {
+			if n := s.effCrit[id]; n > 0 && (crit[c] == 0 || n < crit[c]) {
+				crit[c] = n
+			}
+		}
+	}
+	return folded, crit
 }
 
 // workloadsOf lists the Kubernetes workloads of a cluster.

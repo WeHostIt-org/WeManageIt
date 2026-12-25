@@ -9,6 +9,8 @@ import { useList } from "../../lib/liststate";
 import { download } from "../inventory/shared";
 import { Empty, ErrorBox, Field } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import ScoreBasis, { plural } from "../../components/ScoreBasis";
+import { formatDateTime } from "../../lib/datetime";
 import { ListState, ReadStatus } from "../../components/ListState";
 import {
   Ago,
@@ -258,6 +260,28 @@ export function OverviewPanels({ o }: { o: Overview }) {
                 }
               : {}),
           },
+        ]}
+      />
+      <ScoreBasis
+        basis={{
+          source: "The inventory, and what WeManageIt knows of each service",
+          counted: `${count(o.services)} you can see`,
+          leftOut: "Checks that do not apply, and exempt checks",
+          period: o.collectedAt
+            ? `The evaluation of ${formatDateTime(o.collectedAt)}`
+            : "Not evaluated yet",
+          how: "Each service scores the weight of the checks it meets out of those that apply, and this is the average of the services. A check that is unknown counts as not met.",
+        }}
+        links={[
+          { label: "Show Services", href: viewHref("services") },
+          ...(o.below > 0
+            ? [
+                {
+                  label: `Show ${plural(o.below, "Service")} Below a Rule`,
+                  href: viewHref("services", { below: true }),
+                },
+              ]
+            : []),
         ]}
       />
       <Panel title="Average Score by Team and Tier" flush>

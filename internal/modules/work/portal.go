@@ -50,15 +50,19 @@ type PortalOrg struct {
 
 // PortalDesk is a desk as customers see it.
 type PortalDesk struct {
-	Key          string              `json:"key"`
-	Name         string              `json:"name"`
-	Intro        string              `json:"intro"`
-	Accent       string              `json:"accent"`
-	Footer       string              `json:"footer"`
-	Logo         bool                `json:"logo"`
-	Knowledge    bool                `json:"knowledge"`
-	CSAT         bool                `json:"csat"`
-	RequestTypes []PortalRequestType `json:"requestTypes"`
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	Intro     string `json:"intro"`
+	Accent    string `json:"accent"`
+	Footer    string `json:"footer"`
+	Logo      bool   `json:"logo"`
+	Knowledge bool   `json:"knowledge"`
+	CSAT      bool   `json:"csat"`
+	// Answers says questions are answered from the knowledge base by AI.
+	Answers           bool                `json:"answers"`
+	Announcement      string              `json:"announcement"`
+	AnnouncementLevel string              `json:"announcementLevel"`
+	RequestTypes      []PortalRequestType `json:"requestTypes"`
 }
 
 // PortalRequestType is a request type with its form, hidden fields left
@@ -124,6 +128,12 @@ type PortalRequest struct {
 	Rating      *int               `json:"rating"`
 	Comments    []PortalComment    `json:"comments"`
 	Files       []PortalAttachment `json:"files"`
+	// Approvals are the questions the caller was asked.
+	Approvals []PortalApproval `json:"approvals"`
+	// Participants also see the request and hear of replies.
+	Participants []Participant `json:"participants"`
+	// Me is the caller's ID, so they can leave.
+	Me string `json:"me"`
 }
 
 // PortalComment is a public comment.
@@ -166,6 +176,10 @@ func (m *Module) RegisterPortal(mux *http.ServeMux) {
 	mux.HandleFunc("GET /portal-api/requests/{key}/attachments/{id}", m.portalDownload)
 	mux.HandleFunc("POST /portal-api/requests/{key}/rating", m.portalRate)
 	mux.HandleFunc("PUT /portal-api/requests/{key}/share", m.portalShare)
+	mux.HandleFunc("POST /portal-api/desks/{desk}/ask", m.portalAsk)
+	mux.HandleFunc("POST /portal-api/requests/{key}/approvals/{id}", m.portalDecide)
+	mux.HandleFunc("POST /portal-api/requests/{key}/participants", m.portalParticipants)
+	mux.HandleFunc("DELETE /portal-api/requests/{key}/participants/{id}", m.portalParticipants)
 }
 
 var errNoDesk = refuse(404, "Not found")
@@ -232,14 +246,15 @@ type portalIssue struct {
 	desk                                  Desk
 }
 
-// portalRequest finds a request the caller may see: they raised it, it is
-// shared with one of their organisations, or they may browse its project;
-// and they may still use its desk.
+// portalRequest finds a request the caller may see: they raised it, they
+// take part in it, it is shared with one of their organisations, or they
+// may browse its project; and they may still use its desk.
 func (m *Module) portalRequest(ctx context.Context, v Viewer, key string) (portalIssue, error) {
 	var x portalIssue
 	var org *string
-	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,reporter_id,org_id::text FROM work_issues
- WHERE tenant_id=$1 AND key=upper($2) AND request_type_id IS NOT NULL AND deleted_at IS NULL`, tenantOf(ctx), key).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org) != nil {
+	var takes bool
+	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.reporter_id,i.org_id::text,`+takesPart("$3")+` FROM work_issues i
+ WHERE i.tenant_id=$1 AND i.key=upper($2) AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), key, v.UserID).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org, &takes) != nil {
 		return x, errNoDesk
 	}
 	if org != nil {
@@ -250,7 +265,7 @@ func (m *Module) portalRequest(ctx context.Context, v Viewer, key string) (porta
 		return x, errNoDesk
 	}
 	x.p, x.desk = p, d
-	if x.reporterID == v.UserID {
+	if x.reporterID == v.UserID || takes {
 		return x, nil
 	}
 	if x.orgID != "" && slices.ContainsFunc(m.orgsOf(ctx, v.UserID), func(o PortalOrg) bool { return o.ID == x.orgID }) {
@@ -289,7 +304,8 @@ func (m *Module) portalHome(w http.ResponseWriter, r *http.Request) {
 		ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 		for _, id := range ids {
 			if p, d, err := m.deskFor(ctx, v, id); err == nil {
-				out.Desks = append(out.Desks, PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}})
+				said, level := d.announcement(m.now())
+				out.Desks = append(out.Desks, PortalDesk{Announcement: said, AnnouncementLevel: level, Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}})
 			}
 		}
 	}
@@ -331,7 +347,8 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 	for _, f := range fields {
 		byID[f.ID] = f
 	}
-	out := PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}}
+	said, level := d.announcement(m.now())
+	out := PortalDesk{Announcement: said, AnnouncementLevel: level, Answers: d.Answers && d.KnowledgeSpace != "" && m.AI != nil, Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}}
 	for _, t := range types {
 		pt := PortalRequestType{ID: t.ID, Name: t.Name, Description: t.Description, Group: t.Group, Icon: t.Icon, Fields: []PortalField{}}
 		for _, x := range t.Fields {
@@ -343,7 +360,10 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 			if label == "" {
 				label = f.Name
 			}
-			opts := []Option{}
+			opts := slices.Clone(x.Assets)
+			if opts == nil {
+				opts = []Option{}
+			}
 			for _, o := range f.Options {
 				if !o.Disabled {
 					opts = append(opts, Option{ID: o.ID, Value: o.Value})
@@ -397,37 +417,50 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Request")
 		return
 	}
-	types, err := m.requestTypes(ctx, p.ID, false)
+	_, key, err := m.raise(ctx, r, v, v, p, desk, in)
 	if err != nil {
 		fail(w, err, "Request")
 		return
+	}
+	out, err := m.portalLoad(ctx, v, key)
+	if err != nil {
+		fail(w, err, "Request")
+		return
+	}
+	platform.JSON(w, 201, out)
+}
+
+// raise makes a request of a customer's (v): the customer themselves, or
+// an agent (actor) for them. It answers the issue's ID and key.
+func (m *Module) raise(ctx context.Context, r *http.Request, actor, v Viewer, p projectRow, desk Desk, in PortalRequestInput) (string, string, error) {
+	types, err := m.requestTypes(ctx, p.ID, false)
+	if err != nil {
+		return "", "", err
 	}
 	i := slices.IndexFunc(types, func(t RequestType) bool { return t.ID == in.RequestTypeID })
 	if i < 0 {
-		platform.Error(w, 400, "Choose a request type")
-		return
+		return "", "", refuse(400, "Choose a request type")
 	}
 	rt := types[i]
 	c := checked{portal: true}
+	if actor.UserID != v.UserID {
+		c.reporter = &v
+	}
 	if c.summary, err = line(in.Summary, 255, "Summary"); err != nil || c.summary == "" {
-		platform.Error(w, 400, "Say what you need in the summary (at most 255 characters)")
-		return
+		return "", "", refuse(400, "Say what you need in the summary (at most 255 characters)")
 	}
 	if c.description, err = clean(in.Description, 32768, "Description"); err != nil {
-		fail(w, err, "Request")
-		return
+		return "", "", err
 	}
 	ty, err := m.checkType(ctx, p, rt.TypeID)
 	if err != nil {
-		fail(w, err, "Request")
-		return
+		return "", "", err
 	}
-	c.typeID, c.typeName, c.level, c.priority = ty.ID, ty.Name, ty.Level, "medium"
+	c.typeID, c.typeName, c.level, c.priority = ty.ID, ty.Name, ty.Level, m.usualPriority(ctx)
 	c.labels, c.components, c.fixVersions, c.affectedVersions = []string{}, []string{}, []string{}, []string{}
 	fields, err := m.fields(ctx)
 	if err != nil {
-		fail(w, err, "Request")
-		return
+		return "", "", err
 	}
 	byID := map[string]Field{}
 	for _, f := range fields {
@@ -449,12 +482,13 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		s, err := f.normalize(raw)
 		if err != nil {
-			platform.Error(w, 400, Cut(labelOf(x, f)+": "+err.Error(), 300))
-			return
+			return "", "", refuse(400, Cut(labelOf(x, f)+": "+err.Error(), 300))
 		}
 		if s == nil && x.Required {
-			platform.Error(w, 400, labelOf(x, f)+" is required")
-			return
+			return "", "", refuse(400, labelOf(x, f)+" is required")
+		}
+		if id := rawText(raw); f.Type == "asset" && s != nil && !slices.ContainsFunc(x.Assets, func(o Option) bool { return o.ID == id }) {
+			return "", "", refuse(400, labelOf(x, f)+": choose one of the list")
 		}
 		given[x.FieldID] = raw
 		if s != nil {
@@ -463,22 +497,18 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if rt.PluginForm != "" {
 		if len(in.PluginValues) > 40 {
-			platform.Error(w, 400, "Too many form values")
-			return
+			return "", "", refuse(400, "Too many form values")
 		}
 		// A budget for the desk and a smaller one for each customer.
 		if err := m.allow(ctx, "desk:"+p.ID, "portal-plugin-form", pluginCallsPerMinute); err != nil {
-			fail(w, err, "Request")
-			return
+			return "", "", err
 		}
 		if err := m.allow(ctx, v.UserID, "portal-plugin-form", portalFormsPerMinute); err != nil {
-			fail(w, err, "Request")
-			return
+			return "", "", err
 		}
 		text, err := m.pluginFormText(ctx, p, rt, in.PluginValues)
 		if err != nil {
-			fail(w, err, "Request")
-			return
+			return "", "", err
 		}
 		if text != "" {
 			c.description = Cut(strings.TrimSpace(c.description+"\n\n"+text), 32768)
@@ -497,25 +527,14 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 	var org *string
 	if in.OrgID != "" {
 		if !slices.ContainsFunc(m.orgsOf(ctx, v.UserID), func(o PortalOrg) bool { return o.ID == in.OrgID }) {
-			platform.Error(w, 400, "Share with one of your organisations")
-			return
+			return "", "", refuse(400, "Share with one of your organisations")
 		}
 		org = &in.OrgID
 	}
-	_, key, err := m.insertIssue(ctx, r, v, p, c, values, func(tx pgx.Tx, id string) error {
+	return m.insertIssue(ctx, r, actor, p, c, values, func(tx pgx.Tx, id string) error {
 		_, err := tx.Exec(ctx, `UPDATE work_issues SET request_type_id=$3,org_id=$4 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id, rt.ID, org)
 		return err
 	})
-	if err != nil {
-		fail(w, err, "Request")
-		return
-	}
-	out, err := m.portalLoad(ctx, v, key)
-	if err != nil {
-		fail(w, err, "Request")
-		return
-	}
-	platform.JSON(w, 201, out)
 }
 
 func labelOf(x RequestField, f Field) string {
@@ -526,45 +545,45 @@ func labelOf(x RequestField, f Field) string {
 }
 
 // portalBriefs lists the requests the caller may see: scope mine (raised by
-// them), org (shared with their organisations) or all.
+// them), org (shared with their organisations), participant or all.
 func (m *Module) portalBriefs(ctx context.Context, v Viewer, scope string, limit int) ([]PortalBrief, error) {
 	orgs := []string{}
 	for _, o := range m.orgsOf(ctx, v.UserID) {
 		orgs = append(orgs, o.ID)
 	}
-	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,s.name,s.category,i.project_id::text,i.reporter_id=$2,i.created_at,i.updated_at FROM work_issues i
+	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,s.name,i.status_id::text,s.category,i.project_id::text,i.reporter_id=$2,i.created_at,i.updated_at FROM work_issues i
  JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND (
-  ($3<>'org' AND i.reporter_id=$2) OR ($3<>'mine' AND i.org_id::text=ANY($4)))
+ WHERE i.tenant_id=$1 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i")+` AND (
+  ($3 IN ('all','mine') AND i.reporter_id=$2) OR ($3 IN ('all','org') AND i.org_id::text=ANY($4)) OR ($3 IN ('all','participant') AND `+takesPart("$2")+`))
  ORDER BY i.updated_at DESC LIMIT 500`, tenantOf(ctx), v.UserID, scope, orgs)
 	if err != nil {
 		return nil, err
 	}
 	type row struct {
-		b   PortalBrief
-		pid string
+		b           PortalBrief
+		pid, status string
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.b.Key, &x.b.Summary, &x.b.Status, &x.b.StatusCategory, &x.pid, &x.b.Mine, &x.b.CreatedAt, &x.b.UpdatedAt)
+		return x, r.Scan(&x.b.Key, &x.b.Summary, &x.b.Status, &x.status, &x.b.StatusCategory, &x.pid, &x.b.Mine, &x.b.CreatedAt, &x.b.UpdatedAt)
 	})
 	if err != nil {
 		return nil, err
 	}
-	desks := map[string]string{}
+	desks, set := map[string]string{}, map[string]Desk{}
 	out := []PortalBrief{}
 	for _, x := range all {
 		name, seen := desks[x.pid]
 		if !seen {
 			if p, d, err := m.deskFor(ctx, v, x.pid); err == nil {
-				name = deskName(p, d)
+				name, set[x.pid] = deskName(p, d), d
 			}
 			desks[x.pid] = name
 		}
 		if name == "" {
 			continue
 		}
-		x.b.Desk = name
+		x.b.Desk, x.b.Status = name, set[x.pid].customerStatus(x.status, x.b.Status)
 		out = append(out, x.b)
 		if len(out) >= limit {
 			break
@@ -579,7 +598,7 @@ func (m *Module) portalList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := r.URL.Query().Get("scope")
-	if scope != "mine" && scope != "org" {
+	if scope != "mine" && scope != "org" && scope != "participant" {
 		scope = "all"
 	}
 	list, err := m.portalBriefs(r.Context(), v, scope, 200)
@@ -597,16 +616,18 @@ func (m *Module) portalLoad(ctx context.Context, v Viewer, key string) (PortalRe
 		return PortalRequest{}, err
 	}
 	var out PortalRequest
+	var status string
 	var resolved *time.Time
 	t := tenantOf(ctx)
-	if err := m.DB.QueryRow(ctx, `SELECT i.key,i.summary,s.name,s.category,i.reporter_id=$3,i.created_at,i.updated_at,i.description,COALESCE(rt.name,''),i.reporter_name,
+	if err := m.DB.QueryRow(ctx, `SELECT i.key,i.summary,s.name,s.id::text,s.category,i.reporter_id=$3,i.created_at,i.updated_at,i.description,COALESCE(rt.name,''),i.reporter_name,
  COALESCE(o.name,''),COALESCE(i.org_id::text,''),i.resolved_at FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  LEFT JOIN work_request_types rt ON rt.id=i.request_type_id AND rt.tenant_id=i.tenant_id LEFT JOIN work_orgs o ON o.id=i.org_id AND o.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id, v.UserID).Scan(&out.Key, &out.Summary, &out.Status, &out.StatusCategory, &out.Mine, &out.CreatedAt, &out.UpdatedAt,
+ WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id, v.UserID).Scan(&out.Key, &out.Summary, &out.Status, &status, &out.StatusCategory, &out.Mine, &out.CreatedAt, &out.UpdatedAt,
 		&out.Description, &out.RequestType, &out.Reporter, &out.Org, &out.OrgID, &resolved); err != nil {
 		return out, err
 	}
 	out.Desk, out.DeskKey, out.Resolved = deskName(x.p, x.desk), x.p.Key, resolved != nil
+	out.Status = x.desk.customerStatus(status, out.Status)
 	// Customers see a customer's name as written, and staff by their display
 	// name (never their username), or as Support when the desk hides names.
 	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.body,
@@ -635,6 +656,13 @@ func (m *Module) portalLoad(ctx context.Context, v Viewer, key string) (PortalRe
 	if err != nil {
 		return out, err
 	}
+	if out.Participants, err = m.participantsOf(ctx, x.id, true, x.desk.HideAgentNames); err != nil {
+		return out, err
+	}
+	if out.Approvals, err = m.portalApprovals(ctx, x.id, v.UserID); err != nil {
+		return out, err
+	}
+	out.Me = v.UserID
 	if out.Comments == nil {
 		out.Comments = []PortalComment{}
 	}
@@ -703,7 +731,7 @@ func (m *Module) portalComment(w http.ResponseWriter, r *http.Request) {
 	}
 	m.activity(ctx, x.p, x.id, "commented", v.UserID, v.Name)
 	if staffReply(x.reporterID, v) {
-		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+		m.tellCustomer(ctx, x.id, "reply", "New Reply", v.UserID)
 	}
 	out, err := m.portalLoad(ctx, v, x.key)
 	if err != nil {
@@ -993,6 +1021,10 @@ func (m *Module) setPortalFile(w http.ResponseWriter, r *http.Request) {
 		Portal bool `json:"portal"`
 	}
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Portal && m.guarded(ctx, a.ID) {
+		platform.Error(w, 409, "This file belongs to a comment only some people may read")
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {

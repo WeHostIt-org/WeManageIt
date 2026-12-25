@@ -1,0 +1,84 @@
+/* The setup checklist and the two empty states (SetupChecklist.tsx). */
+.setup-checklist,
+.setup-empty {
+  /* Narrow in a dialog or a list as on a phone. */
+  container-type: inline-size;
+}
+.setup-checklist {
+  margin-bottom: var(--space-20);
+}
+.setup-checklist > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 2rem;
+  cursor: pointer;
+}
+.setup-checklist > summary::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--secondary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.setup-checklist[open] > summary::before {
+  transform: rotate(45deg);
+}
+.setup-checklist h2,
+.setup-empty h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.setup-steps {
+  list-style: none;
+  margin: var(--space-12) 0 0;
+  padding: 0;
+  display: grid;
+}
+.setup-steps > li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-10) 0;
+  border-top: 1px solid var(--line);
+}
+.setup-step-text {
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.setup-step-text > .muted {
+  font-size: 0.875rem;
+}
+.setup-empty {
+  margin-bottom: var(--space-20);
+}
+.setup-empty > header {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+}
+.setup-empty > header p {
+  margin: 0;
+  color: var(--secondary);
+  max-width: 70ch;
+}
+.setup-found {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+  padding: var(--space-20) 0;
+}
+@container (max-width: 34rem) {
+  .setup-steps > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  .setup-steps > li > .button,
+  .setup-steps > li > button {
+    justify-self: start;
+  }
+}

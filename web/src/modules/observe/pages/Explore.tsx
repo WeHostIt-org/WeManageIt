@@ -63,7 +63,14 @@ import { LogPatterns, withFilter } from "./patterns";
 import { FrameTable, TimePicker, useLoad, Viz } from "./common";
 import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
 import { isFlameFrame } from "../profiles/flame";
-import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
+import {
+  objectsIn,
+  RelatedDialog,
+  RelatedStrip,
+  servicesIn,
+  useDeploys,
+} from "../Related";
+import { isBlank, StarterQueries } from "./starters";
 import { formatDateTime } from "../../../lib/datetime";
 import { poll } from "../../../lib/poll";
 import { RefreshPicker } from "../../dashboard/Toolbar";
@@ -632,6 +639,10 @@ function ExplorePane({
     () => objectsIn(kind === "logs" && tail && live ? [live] : frames),
     [res, live, kind, tail],
   );
+  const services = useMemo(
+    () => servicesIn(kind === "logs" && tail && live ? [live] : frames),
+    [res, live, kind, tail],
+  );
   const deploys = useDeploys(objects.slice(0, 5), range);
   const [related, setRelated] = useState<Record<string, string> | null>(null);
   const errors = errorsOf(res);
@@ -755,6 +766,15 @@ function ExplorePane({
             </Status>
           </p>
         ))}
+        {ds && !res && !busy && pane.queries.every(isBlank) && (
+          <StarterQueries
+            ds={ds}
+            onUse={(t) => {
+              onChange({ ...pane, queries: [t] });
+              setAgain((n) => n + 1);
+            }}
+          />
+        )}
         {res && !frames.length && !errors.length && (
           <p className="muted">No data in this time range.</p>
         )}
@@ -795,8 +815,12 @@ function ExplorePane({
             )}
           </div>
         )}
-        {res && objects.length > 0 && (
-          <RelatedStrip objects={objects} onOpen={setRelated} />
+        {res && objects.length + services.length > 0 && (
+          <RelatedStrip
+            objects={objects}
+            services={services}
+            onOpen={setRelated}
+          />
         )}
         {res &&
           frames.length > 0 &&

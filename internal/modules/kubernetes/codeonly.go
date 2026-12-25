@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -153,7 +154,7 @@ func (m *Module) fetchManifest(ctx context.Context, raw string) (string, error) 
 	}
 	client := m.ManifestHTTP
 	if client == nil {
-		dialer := &net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}
+		dialer := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly})
 		client = &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: nil, TLSHandshakeTimeout: 10 * time.Second},
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if req.URL.Scheme != "https" || len(via) > 3 {

@@ -149,6 +149,8 @@ export type CreateInput = {
   sshKeys: string[];
   cloudInit: string;
   start: boolean;
+  /** A random console password, kept as the break-glass password. */
+  consoleLogin: boolean;
   dryRun?: boolean;
   confirm?: string;
   expose?: ExposeInput;
@@ -167,7 +169,16 @@ export type CreatePlan = {
   missing: string[];
   warnings: string[];
 };
+// BootstrapProgress is how far a guest's bootstrap script got.
+export type BootstrapProgress = {
+  state:
+    "waiting" | "notFetched" | "failed" | "running" | "unfinished" | "finished";
+  error?: string;
+  fetchedAt?: string | null;
+  finishedAt?: string | null;
+};
 export type Provision = {
+  bootstrap?: BootstrapProgress | null;
   id: string;
   kind: string;
   node: string;
@@ -223,6 +234,7 @@ export type Onboarding = {
   checkedAt: string | null;
   server: { id: string; name: string } | null;
   breakGlass: boolean;
+  bootstrap?: BootstrapProgress | null;
 };
 export type AdoptResult = {
   script?: string;
@@ -271,7 +283,8 @@ export function placeholders(text: string): string[] {
 }
 
 // undefinedVariables lists what a profile's steps use that neither the
-// profile, the instance, a step value nor a built-in gives.
+// profile, the instance, a step value nor a built-in gives. An optional
+// parameter may be left blank.
 export function undefinedVariables(
   profile: Profile,
   steps: Step[],
@@ -288,7 +301,9 @@ export function undefinedVariables(
     if (!step) continue;
     const given = new Set([
       ...(ps.values ?? []).map((v) => v.name),
-      ...(step.params ?? []).filter((p) => p.default).map((p) => p.name),
+      ...(step.params ?? [])
+        .filter((p) => p.default || !p.required)
+        .map((p) => p.name),
     ]);
     for (const name of [
       ...placeholders(step.apply),
@@ -422,6 +437,32 @@ export const checkTone = (status: string) =>
     : status === "failed" || status === "missing"
       ? "bad"
       : "warn";
+
+// bootstrapWarning says what went wrong with a guest's bootstrap script, or
+// null when nothing did: a short label for a list and what to do about it.
+export function bootstrapWarning(
+  b: BootstrapProgress | null | undefined,
+): { label: string; text: string } | null {
+  switch (b?.state) {
+    case "notFetched":
+      return {
+        label: "Script Not Fetched",
+        text: "This guest never asked for its bootstrap script, so none of its profile's steps ran. Check on its console that it has a network and reaches the WeManageIt Address, then make a new command with Bootstrap and run it there.",
+      };
+    case "failed":
+      return {
+        label: "Script Failed",
+        text: `WeManageIt could not make this guest's bootstrap script: ${b.error || "no reason was given"}. Fix that, then run the bootstrap again.`,
+      };
+    case "unfinished":
+      return {
+        label: "Script Unfinished",
+        text: "This guest fetched its bootstrap script but never reported the end. Steps without a result below may not have run.",
+      };
+    default:
+      return null;
+  }
+}
 
 // statusTone colours a creation's or a template build's status.
 export const statusTone = (status: string) =>

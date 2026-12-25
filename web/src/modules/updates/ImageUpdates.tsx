@@ -12,6 +12,7 @@ import {
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Target = { kind: "container" | "stack"; id: string; name: string };
 type Status = {
@@ -181,6 +182,13 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
       },
     );
   }
+  const edited =
+    !!data &&
+    (form.enabled !== data.settings.enabled ||
+      form.intervalMinutes !== data.settings.intervalMinutes ||
+      form.healthSeconds !== data.settings.healthSeconds ||
+      form.notifyUrl !== "" ||
+      form.clearNotify);
   const queue = (path: string, body: unknown) =>
     act(
       () => api<Job>(path, "POST", body),
@@ -441,6 +449,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
           <div className="update-columns">
             <section className="panel">
               <h3>Schedule and Notifications</h3>
+              <SettingScope scope="instance" changed={edited} />
               <form onSubmit={save}>
                 <label className="check">
                   <input
@@ -506,7 +515,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 <Field
                   helpDoc="updates"
                   label="Health window (seconds)"
-                  hint="Updated containers must stay healthy this long, or the update is rolled back. 0 checks once."
+                  hint="Updated containers must stay healthy this long, or the update is rolled back. 0 turns the health check off, so nothing is rolled back."
                 >
                   <input
                     type="number"

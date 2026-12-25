@@ -6,6 +6,11 @@ import { ErrorBox, SectionTitle } from "../../components/ui";
 import { MetricStrip } from "../../components/workspace";
 import { loadOverview, type Overview } from "./api";
 import { RunTable } from "./RunTable";
+import SetupChecklist, {
+  NotSetUp,
+  NothingFound,
+} from "../../components/SetupChecklist";
+import { iacSteps } from "../../lib/setupsteps";
 import "./iac.css";
 
 /** IacOverview counts projects, environments and runs, and lists the
@@ -25,6 +30,9 @@ export default function IacOverview() {
     void load();
     return poll(load, 15000);
   }, []);
+  const steps = data
+    ? iacSteps({ ...data, runs: (data.recent ?? []).length })
+    : null;
   return (
     <section className="iac-page">
       <SectionTitle
@@ -40,7 +48,10 @@ export default function IacOverview() {
         }
       />
       <ErrorBox error={error} />
-      {data && (
+      {steps && data && data.projects > 0 && (
+        <SetupChecklist id="iac" steps={steps} hideWhenDone />
+      )}
+      {data && data.projects > 0 && (
         <MetricStrip
           label="Infrastructure as code"
           items={[
@@ -60,7 +71,12 @@ export default function IacOverview() {
           ]}
         />
       )}
-      {data && (
+      {steps && data?.projects === 0 && (
+        <NotSetUp title="No Projects Yet" steps={steps}>
+          A project plans the configuration in a folder of a Git repository.
+        </NotSetUp>
+      )}
+      {data && data.projects > 0 && (
         <div className="iac-section">
           <header>
             <h3>Recent Runs</h3>
@@ -68,10 +84,20 @@ export default function IacOverview() {
               All Runs
             </a>
           </header>
-          <RunTable
-            runs={data.recent ?? []}
-            empty="Plans appear here once a project's environment runs one."
-          />
+          {(data.recent ?? []).length === 0 && data.environments > 0 ? (
+            <NothingFound
+              title="No Runs Yet"
+              go="#IaC%20projects"
+              goLabel="Open Projects"
+            >
+              Projects and environments are ready. Nobody has run a plan.
+            </NothingFound>
+          ) : (
+            <RunTable
+              runs={data.recent ?? []}
+              empty="Plans appear here once a project's environment runs one."
+            />
+          )}
         </div>
       )}
       {!data && !error && <p className="muted">Loading…</p>}

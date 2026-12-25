@@ -1,0 +1,37 @@
+schemaVersion: 1
+id: vikunja
+name: Vikunja
+version: "2.9.1"
+summary: Tasks and projects as lists, boards and timelines
+categories: [tasks]
+icon: check
+links: {website: "https://vikunja.io", source: "https://github.com/go-vikunja/vikunja", docs: "https://vikunja.io/docs/"}
+licence: AGPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 1}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "3456", required: true}
+  - {name: ENABLE_REGISTRATION, label: Allow Sign-Ups, type: boolean, default: "true", description: Turn this off once your accounts exist}
+  - {name: SIGNING_SECRET, label: Session Secret, type: secret, generate: 32, advanced: true}
+web: {service: app, port: 3456, portVariable: HTTP_PORT, healthPath: /api/v1/info}
+backup: {volumes: [db, files]}
+compose: |
+  services:
+    app:
+      image: vikunja/vikunja:2.9.1@sha256:16a1048ae97df4a591b5f58e7481445c96a1fbc66bf63c0d76533259612f200a
+      restart: unless-stopped
+      user: "0:0"
+      ports: ["${HTTP_PORT}:3456"]
+      environment:
+        VIKUNJA_SERVICE_PUBLICURL: ${APP_URL}/
+        VIKUNJA_SERVICE_SECRET: ${SIGNING_SECRET}
+        VIKUNJA_SERVICE_JWTSECRET: ${SIGNING_SECRET}
+        VIKUNJA_SERVICE_ENABLEREGISTRATION: "${ENABLE_REGISTRATION}"
+        VIKUNJA_DATABASE_TYPE: sqlite
+        VIKUNJA_DATABASE_PATH: /db/vikunja.db
+      volumes:
+        - db:/db
+        - files:/app/vikunja/files
+  volumes:
+    db:
+    files:

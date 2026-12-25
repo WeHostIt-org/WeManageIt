@@ -195,8 +195,13 @@ func redactStored(raw string) (string, bool) {
 // reseal recomputes the digests of sealed entries from seq on, continuing
 // from the stored digest before it, and returns the new head.
 func (m *Module) reseal(ctx context.Context, tx pgx.Tx, from int64) (int64, string, error) {
+	c, err := m.chain(ctx, tx)
+	if err != nil {
+		return 0, "", err
+	}
+	digests := map[int64]string{}
 	var prev string
-	err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT digest FROM audit WHERE seq=$1),(SELECT anchor_digest FROM audit_settings WHERE anchor_seq=$1))`, from-1).Scan(&prev)
+	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT digest FROM audit WHERE seq=$1),(SELECT anchor_digest FROM audit_settings WHERE anchor_seq=$1))`, from-1).Scan(&prev)
 	if err != nil {
 		return 0, "", errors.New("the entry before #" + strconv.FormatInt(from, 10) + " is missing")
 	}
@@ -220,14 +225,19 @@ func (m *Module) reseal(ctx context.Context, tx pgx.Tx, from int64) (int64, stri
 			return 0, "", err
 		}
 		for _, e := range list {
-			prev = digestOf(m.key, prev, *e.Seq, e)
+			prev = digestOf(c.keyAt(*e.Seq), prev, *e.Seq, e)
+			for _, l := range c.links {
+				if l.Seq == *e.Seq {
+					digests[l.Seq] = prev
+				}
+			}
 			if _, err = tx.Exec(ctx, `UPDATE audit SET digest=$2 WHERE id=$1`, e.ID, prev); err != nil {
 				return 0, "", err
 			}
 			after, head = *e.Seq, *e.Seq
 		}
 		if len(list) < 5000 {
-			return head, prev, nil
+			return head, prev, c.relinkFrom(ctx, tx, digests)
 		}
 	}
 }
@@ -276,9 +286,13 @@ func (m *Module) Checkpoint(ctx context.Context) (Head, error) {
 	if err != nil {
 		return Head{}, err
 	}
+	c, err := m.chain(ctx, m.DB)
+	if err != nil {
+		return Head{}, err
+	}
 	h.At = time.Now().UTC()
-	h.PublicKey = base64.StdEncoding.EncodeToString(m.signer.Public().(ed25519.PublicKey))
-	h.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(m.signer, HeadMessage(h.Seq, h.Digest, h.At)))
+	h.PublicKey = public(c.signer)
+	h.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(c.signer, HeadMessage(h.Seq, h.Digest, h.At)))
 	if err = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "audit", Action: "audit.head", Resource: "audit", Outcome: "#" + strconv.FormatInt(h.Seq, 10), Category: "change", Details: h}); err != nil {
 		return Head{}, err
 	}

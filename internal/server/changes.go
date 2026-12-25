@@ -198,7 +198,7 @@ func (s changeSources) plannedAutomations(ctx context.Context, from, to time.Tim
 // plannedRunbooks are Runbook runs still open: spans from their start.
 func (s changeSources) plannedRunbooks(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
 	out := []changes.Planned{}
-	rows, err := s.db.Query(ctx, `SELECT r.id::text,r.number,r.title,r.subject_kind,r.subject_id,r.started_at FROM runbook_runs r WHERE r.state='running' AND NOT r.test AND r.started_at<$2`, from, to)
+	rows, err := s.db.Query(ctx, `SELECT r.id::text,r.number,r.title,r.subject_kind,r.subject_id,r.started_at FROM runbook_runs r WHERE r.state='running' AND NOT r.test AND r.started_at<$1`, to)
 	if err != nil {
 		return out, err
 	}

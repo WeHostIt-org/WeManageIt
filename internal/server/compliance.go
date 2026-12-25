@@ -33,6 +33,7 @@ import (
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/probe"
 )
 
@@ -43,6 +44,7 @@ type complianceSources struct {
 	env          *environments.Module
 	agents       *agents.Module
 	kubernetes   *kubernetes.Module
+	swarm        *swarm.Module
 	stacks       *stacks.Module
 	containers   *containers.Module
 	builds       *builds.Module
@@ -66,6 +68,21 @@ func (s complianceSources) wire(c *compliance.Module) {
 	c.Tool = s.agents.ComplianceTool
 	c.Cluster = clusterSource{s.kubernetes, s.db}
 	c.Stacks = stackSource{s.stacks, s.agents, s.db}
+	c.Swarms = func(ctx context.Context) ([]compliance.RunningSwarm, error) {
+		list, err := s.swarm.Running(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := []compliance.RunningSwarm{}
+		for _, r := range list {
+			x := compliance.RunningSwarm{ID: r.Swarm.ID, Name: r.Swarm.Name, Managers: r.Swarm.ManagerIDs(), Err: r.Err}
+			for _, v := range r.Services {
+				x.Services = append(x.Services, compliance.RunningService(v))
+			}
+			out = append(out, x)
+		}
+		return out, nil
+	}
 	c.GitOps = gitopsSource{s.gitops, s.kubernetes, s.db}
 	c.GitStacks = gitStackSource{s.git}
 	c.Fleets = compliance.FleetsSource(s.fleets)
@@ -159,8 +176,9 @@ func (s complianceSources) wire(c *compliance.Module) {
 		}, host, port, roots, time.Now())
 	}
 
-	// Deploy policies: every stack and container Core creates, a tenant's
-	// work where it is sent to a server, and Resource Sync plans.
+	// Deploy policies: every stack and container Core creates, what it
+	// deploys to Swarms and Kubernetes clusters, a tenant's work where it is
+	// sent to a server, and Resource Sync plans.
 	deployment := func(d stacks.Deployment) compliance.Deployment {
 		return compliance.Deployment{Project: d.Project, Source: deploypolicy.Source{Files: d.Files, Variables: d.Variables, Partial: d.Partial, Services: d.Services, Missing: d.Missing}}
 	}
@@ -169,6 +187,13 @@ func (s complianceSources) wire(c *compliance.Module) {
 	}
 	s.containers.Rules = c.ContainerAdmission
 	s.agents.TenantRules = c.TenantAdmission
+	s.swarm.Admit = func(ctx context.Context, d swarm.Deployment, out io.Writer) error {
+		if d.Service == "" {
+			return c.SwarmStackAdmission(ctx, d.Swarm.ManagerIDs(), d.Swarm.ID, compliance.Deployment{Project: d.Stack, Source: deploypolicy.Source{Files: []string{d.Compose}, Variables: d.Variables}}, out)
+		}
+		return c.SwarmServiceAdmission(ctx, d.Swarm.ManagerIDs(), d.Swarm.ID, d.Service, d.Spec, d.Networks, out)
+	}
+	s.kubernetes.Admit, s.kubernetes.Gated = c.WorkloadAdmission, c.DeployPoliciesOn
 	s.gitops.Rules = gitopsRules{c, deployment}
 
 	// Admission: after Fleets' rules and the vulnerability gate.
@@ -359,6 +384,10 @@ func (c clusterSource) Facts(ctx context.Context, environmentID string) (map[str
 
 func (c clusterSource) Objects(ctx context.Context, environmentID string) ([]map[string]any, error) {
 	return c.k.Objects(ctx, environmentID)
+}
+
+func (c clusterSource) Running(ctx context.Context, environmentID string) ([]map[string]any, error) {
+	return c.k.Running(ctx, environmentID)
 }
 
 func (c clusterSource) KubeBench(ctx context.Context, environmentID, image string, out io.Writer) ([]byte, error) {

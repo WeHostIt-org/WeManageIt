@@ -76,6 +76,8 @@ type NotifyRun struct {
 	Hosts []string
 	// Secrets are values scrubbed from any error the handler returns.
 	Secrets []string
+	// Digest, when set, is the SHA-256 the installed bundle must have.
+	Digest string
 }
 
 // errNotifyHost is an egress setting that does not name one host.
@@ -107,17 +109,28 @@ func NotifyHost(v string) (string, error) {
 // RunNotify runs a plugin's Notifications handler. Errors never carry the
 // run's secrets.
 func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage, error) {
+	return m.runForCore(ctx, run, "", 8)
+}
+
+// runForCore runs a handler for a part of Core, reaching only the run's
+// hosts. contribution names what the handler serves, when only that part
+// may run it.
+func (m *Module) runForCore(ctx context.Context, run NotifyRun, contribution string, api int) (json.RawMessage, error) {
 	var packed []byte
 	if err := m.DB.QueryRow(ctx, `SELECT bundle FROM plugins WHERE id=$1`, run.Plugin).Scan(&packed); err != nil {
 		return nil, errNotInstalled
+	}
+	// The bundle that runs is the one compared.
+	if run.Digest != "" && pluginkit.SHA256(packed) != run.Digest {
+		return nil, errors.New("The plugin changed since this rotation began")
 	}
 	b, err := pluginkit.Read(packed)
 	if err != nil {
 		return nil, err
 	}
 	mf := b.Manifest
-	if mf.API < 8 {
-		return nil, fmt.Errorf("%s does not add to Notifications", mf.Name)
+	if mf.API < api {
+		return nil, fmt.Errorf("%s needs plugin API %d for this", mf.Name, api)
 	}
 	h, ok := mf.Handlers[run.Handler]
 	if !ok {
@@ -133,7 +146,10 @@ func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage,
 	}
 	tier := TierLocal
 	_ = m.DB.QueryRow(ctx, `SELECT tier FROM plugins WHERE id=$1`, run.Plugin).Scan(&tier)
-	inv := invocation{Purpose: "notify", ForCore: true, Tier: tier, Mode: h.Mode, NotifyHosts: hosts}
+	inv := invocation{Purpose: "notify", ForCore: true, Tier: tier, Mode: h.Mode, NotifyHosts: hosts, Contribution: contribution}
+	if contribution != "" {
+		inv.Purpose = contribution
+	}
 	ctx = withInvocation(platform.WithUser(ctx, platform.User{}), inv)
 	timeout := m.ReadTimeout
 	if h.Mode != "read" {
@@ -149,10 +165,15 @@ func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage,
 		err = errors.New(res.Error)
 	}
 	if err != nil {
-		return nil, errors.New(scrubNotify(err.Error(), run.Secrets))
+		return nil, handlerError(scrubNotify(err.Error(), run.Secrets))
 	}
 	return res.Result, nil
 }
+
+// handlerError is what a handler, or running it, said went wrong.
+type handlerError string
+
+func (e handlerError) Error() string { return string(e) }
 
 // scrubNotify replaces secrets in a message.
 func scrubNotify(msg string, secrets []string) string {

@@ -2,13 +2,8 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  SectionTitle,
-  TableWrap,
-} from "../../components/ui";
+import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
+import { Panel } from "../../components/workspace";
 import "./work.css";
 
 type WorkRule = {
@@ -18,6 +13,7 @@ type WorkRule = {
   events: string[];
   scheduled: boolean;
   operations: string[];
+  projects: string[];
   disabled: boolean;
   updatedBy: string;
   updatedAt: string;
@@ -35,29 +31,50 @@ const eventLabels: Record<string, string> = {
   "work.sprint.ended": "Sprint Ended",
 };
 
-/** WorkAutomation lists the Flows that automate Work, each opening in the
- * Flow editor, with its own recent audit entries. */
-export default function WorkAutomation() {
-  const [rules, setRules] = useState<WorkRule[] | null>(null);
+/** WorkRules lists the Flows that automate Work, each opening in the Flow
+ * editor, with its own recent audit entries: every rule, or with a project
+ * those that name it and those that may act in any. For administrators. */
+export function WorkRules({ project }: { project?: string }) {
+  const [all, setRules] = useState<WorkRule[] | null>(null);
   const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
   useEffect(() => {
     api<WorkRule[]>("/flows/work-rules")
       .then(setRules)
-      .catch((e) => setError(message(e)));
+      .catch((e) => {
+        if ((e as { status?: number })?.status === 403) setForbidden(true);
+        else setError(message(e));
+      });
   }, []);
+  const rules =
+    all?.filter(
+      (r) =>
+        !project || r.projects.length === 0 || r.projects.includes(project),
+    ) ?? null;
+  if (forbidden)
+    return (
+      <Panel title="Automation Rules">
+        <p className="muted">
+          Only administrators see automation rules, which are Flows.
+        </p>
+      </Panel>
+    );
   return (
-    <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Work Automation"
-        description="Rules are Flows that start on Work events or a schedule and change issues as the person who saved them."
-        action={
-          <a className="button primary" href="#Flows">
-            New Rule From a Template
-          </a>
-        }
-      />
+    <Panel
+      title="Automation Rules"
+      meta={rules ? String(rules.length) : undefined}
+      action={
+        <a className="button" href="#Flows">
+          New Rule From a Template
+        </a>
+      }
+    >
+      <p className="help-text">
+        Rules are Flows that start on Work events or a schedule and change
+        issues as the person who saved them.
+        {project &&
+          " These name this project, or name none and may act in any."}
+      </p>
       <ErrorBox error={error} />
       {!rules ? (
         !error && <LoadingPlaceholder label="Loading automation rules" />
@@ -72,6 +89,7 @@ export default function WorkAutomation() {
             <thead>
               <tr>
                 <th scope="col">Rule</th>
+                <th scope="col">Projects</th>
                 <th scope="col">Starts On</th>
                 <th scope="col">Does</th>
                 <th scope="col">Recent Audit</th>
@@ -89,6 +107,7 @@ export default function WorkAutomation() {
                       <p className="work-muted">{r.description}</p>
                     )}
                   </td>
+                  <td>{r.projects.join(", ") || "Any"}</td>
                   <td>
                     {[
                       ...r.events.map((e) => eventLabels[e] ?? e),
@@ -116,6 +135,6 @@ export default function WorkAutomation() {
           </table>
         </TableWrap>
       )}
-    </div>
+    </Panel>
   );
 }

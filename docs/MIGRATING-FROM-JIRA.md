@@ -4,7 +4,7 @@ This guide moves a Jira project into a [Work](WORK.md) project. You need to be a
 
 ## Before You Start
 
-1. **Make the project in Work.** Choose a template close to the Jira project (Software, Kanban, Task Tracking, Incident or Service Desk) under **Work Projects**, **Create Project**. To keep Jira's issue numbers, leave the new project empty until the import has run.
+1. **Make the project in Work.** Choose a template close to the Jira project (Software, Kanban, Task Tracking, Incident or Service Desk) under **Projects**, **Create Project**. To keep Jira's issue numbers, leave the new project empty until the import has run.
 2. **Make the statuses and issue types you need.** Under **Work Settings**, add any Jira status or issue type you want to keep that Work does not have yet, and put the statuses in the project's workflows (**Work Settings**, **Workflows**). Statuses not in a workflow fall back to its first status, or its first done status for resolved issues.
 3. **Make custom fields** for Jira custom fields you want to keep as fields (text, long text, URL, number, date or label fields). Everything else can go into the description.
 4. **Add the people.** People are matched by username or email. Anyone not matched is named in the issue's text instead.

@@ -11,11 +11,13 @@
 #
 #   docker node update --label-add wemanageit.data=true <manager>
 #
-# Core manages the Swarm it runs on through the manager's Docker socket.
-# Leave the socket mount out to manage only remote engines and agents.
+# Core manages the Swarm it runs on only when you give it the manager's Docker
+# socket: uncomment that line below. WARNING: it makes Core, and whoever
+# administers it, as powerful as root on every node of the Swarm. Without it
+# Core manages remote engines and agents.
 services:
   app:
-    image: ${WEMANAGEIT_IMAGE:-registry.wehostit.org/wehostit_staff/wemanageit/server:1}
+    image: ${WEMANAGEIT_IMAGE:?set it to registry.example.com/wemanageit/server:VERSION@sha256:DIGEST of your release}
     environment:
       DATABASE_HOST: db:5432
       DATABASE_PASSWORD_FILE: /run/secrets/wemanageit_db_password
@@ -44,7 +46,7 @@ services:
         mode: host
     volumes:
       - app-data:/data
-      - /var/run/docker.sock:/var/run/docker.sock
+      # - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - backend
     healthcheck:

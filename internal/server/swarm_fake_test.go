@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // fakeSwarm is the shared state of a Docker Swarm; each manager engine
@@ -69,8 +70,9 @@ func (s *fakeSwarm) seen(prefix string) []string {
 type swarmManager struct {
 	s      *fakeSwarm
 	node   string
-	down   bool
 	worker bool
+	// down is set by a test while Core's own checks ask the engine.
+	down atomic.Bool
 	// cluster overrides the Swarm's ID (a manager of another Swarm).
 	cluster string
 }
@@ -96,7 +98,7 @@ func (m *swarmManager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s := m.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if m.down {
+	if m.down.Load() {
 		w.WriteHeader(500)
 		fmt.Fprint(w, `{"message":"engine down"}`)
 		return

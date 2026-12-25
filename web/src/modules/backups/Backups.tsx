@@ -26,6 +26,7 @@ import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Snapshot = {
   name: string;
@@ -81,6 +82,18 @@ const tabs: [Tab, string][] = [
   ["core", "Core Database"],
 ];
 
+/** linkedTab reads #Backups?tab=policies&server=<environment ID>, which the
+ * setup checklists open. */
+export function linkedTab(hash = location.hash): { tab?: Tab; server: string } {
+  const [page, query = ""] = hash.slice(1).split("?");
+  if (decodeURIComponent(page) !== "Backups") return { server: "" };
+  const q = new URLSearchParams(query);
+  return {
+    tab: tabs.find(([id]) => id === q.get("tab"))?.[0],
+    server: q.get("server") ?? "",
+  };
+}
+
 // Backups has the servers' backup policies, the repositories they save to,
 // and the snapshots of Core's own database.
 export default function Backups({
@@ -101,10 +114,23 @@ export default function Backups({
   const edition = useEdition(),
     policies = serves(edition, "backuppolicies"),
     shown = policies ? tabs : tabs.filter(([id]) => id === "core");
+  const [linked, setLinked] = useState(linkedTab);
   const [tab, setTab] = useState<Tab>(
-      policies ? (initial ?? "overview") : "core",
+      policies ? (linked.tab ?? initial ?? "overview") : "core",
     ),
     [snapshotPolicy, setSnapshotPolicy] = useState("");
+  useEffect(() => {
+    if (!policies) return;
+    const on = () => {
+      const to = linkedTab();
+      if (!to.tab) return;
+      setLinked(to);
+      setSnapshotPolicy("");
+      setTab(to.tab);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, [policies]);
   return (
     <div className="workspace-page">
       <ResourceHeader
@@ -144,6 +170,7 @@ export default function Backups({
         {tab === "policies" && (
           <Policies
             environments={environments}
+            forServer={linked.server}
             onRepositories={() => setTab("repositories")}
           />
         )}
@@ -365,6 +392,11 @@ function CoreDatabase() {
             <section className="panel">
               <h3>Retention</h3>
               <form onSubmit={save}>
+                <SettingScope
+                  scope="instance"
+                  changed={!!data && retention !== data.settings.retention}
+                />
+
                 <Field
                   label="Snapshots to keep"
                   keepHint

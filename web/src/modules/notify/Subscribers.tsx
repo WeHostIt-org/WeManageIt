@@ -22,6 +22,7 @@ import {
   QuietHoursField,
 } from "./MyNotifications";
 import { CellStack } from "../../components/StackedCell";
+import { ReachesNow } from "./AudiencePreview";
 import {
   digestLabels,
   formats,
@@ -42,7 +43,6 @@ import {
   deliveryTone,
   followsText,
   matches,
-  reachesText,
   refFor,
   subscriberKind,
   subscriberState,
@@ -655,7 +655,7 @@ function AudiencesTab({
                       <td className={a.kind === "list" ? "muted" : ""}>
                         {followsText(a)}
                       </td>
-                      <td>{trash ? "—" : reachesText(a)}</td>
+                      <td>{trash ? "—" : <ReachesNow audience={a} />}</td>
                       <td className={users.length ? "" : "muted"}>
                         {users.length
                           ? users.map((r, i) => (

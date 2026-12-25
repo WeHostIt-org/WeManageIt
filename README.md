@@ -1,20 +1,13 @@
 <div align="center">
 
-<a href="https://wemanageit.dev"><img src="docs/readme/banner.svg" alt="WeManageIt. Infrastructure, together. A WeHostIt Software House project." width="880"></a>
+<a href="https://wemanageit.dev"><img src="docs/readme/banner.svg" alt="WeManageIt. Infrastructure, together." width="880"></a>
 
 <br><br>
 
 <a href="https://wemanageit.dev"><img src="docs/readme/button-wemanageit.svg" alt="WeManageIt, Infrastructure Together: wemanageit.dev" height="54"></a>
-&nbsp;
-<a href="https://wehostit.dev"><img src="docs/readme/button-wehostit-dev.svg" alt="WeHostIt Software House: wehostit.dev" height="54"></a>
-&nbsp;
-<a href="https://wehostit.org"><img src="docs/readme/button-wehostit-org.svg" alt="WeHostIt Hosting Services: wehostit.org" height="54"></a>
 
 <br><br>
 
-[![Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/main/pipeline.svg?key_text=main)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=main)
-[![Staging Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/staging/pipeline.svg?key_text=staging)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=staging)
-[![Latest Release](https://git.wehostit.org/wehostit_staff/WeManageIt/-/badges/release.svg)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases)
 [![Status: Stable, Actively Maintained](docs/readme/badge-status.svg)](#project)
 [![License: AGPL-3.0](docs/readme/badge-license.svg)](LICENSE)
 [![Price: Free, No Paid Tiers](docs/readme/badge-price.svg)](#project)
@@ -36,13 +29,12 @@ WeManageIt runs your servers, containers, Compose stacks, clusters, automation, 
 
 | | |
 |---|---|
-| **Maintained By** | [WeHostIt Software House](https://wehostit.dev), where a hosting company builds its own tools. [WeHostIt Hosting Services](https://wehostit.org) runs on them. |
+| **Maintained By** | The WeManageIt project and its [contributors](CONTRIBUTING.md) |
 | **Status** | Stable and actively maintained: fixes and new features are released continuously, each as a signed, versioned release. |
 | **Website** | [wemanageit.dev](https://wemanageit.dev), with the [documentation](https://www.wemanageit.dev/docs) of the latest release |
-| **Trackers** | [Issues](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues) · [Merge Requests](https://git.wehostit.org/wehostit_staff/WeManageIt/-/merge_requests) · [Milestones](https://git.wehostit.org/wehostit_staff/WeManageIt/-/milestones) · [Pipelines](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines) |
-| **Releases** | [Releases](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases) · [Changelog](CHANGELOG.md) · [How Releases Work](docs/RELEASES.md) |
+| **Releases** | [Changelog](CHANGELOG.md) · [How Releases Work](docs/RELEASES.md) |
 | **Contributing** | [Contribution guide](CONTRIBUTING.md): changes go to the `staging` branch, which merges into `main` once it is stable. |
-| **Security** | Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true). Past reviews are in [docs/security](docs/security/README.md). |
+| **Security** | Report a vulnerability as a [confidential issue](SECURITY.md). Past reviews are in [docs/security](docs/security/README.md). |
 | **License** | [AGPL-3.0-only](LICENSE), with every feature included |
 
 ## At A Glance
@@ -51,7 +43,7 @@ WeManageIt runs your servers, containers, Compose stacks, clusters, automation, 
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | **83** | **1,860** | **115** | **14** | **4** | **amd64, arm64** |
 
-Counted at release 1.31.0. Live graphs on GitLab: [Contributors](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main) · [Commit Activity](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main/charts) · [Pipeline Analytics](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines/charts) · [Branch Graph](https://git.wehostit.org/wehostit_staff/WeManageIt/-/network/main).
+Counted at release 1.31.0.
 
 ```mermaid
 flowchart LR
@@ -86,11 +78,14 @@ Every app includes sign-in, users and security, the audit trail, settings, execu
 
 ## Quick Start
 
-Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. The images are in the private GitLab registry, so log in first with a token that has `read_registry`:
+Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
 
 ```sh
-docker login registry.wehostit.org
+echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
+docker login registry.example.com
 ```
+
+Only this machine can open WeManageIt then. Add `WMI_BIND=` and this host's address (or `0.0.0.0` for all of them) to let other machines and agents in.
 
 Linux / macOS:
 
@@ -104,7 +99,7 @@ Windows PowerShell:
 .\scripts\start.ps1
 ```
 
-The script generates a random database password locally (`.secrets/db_password`), pulls the images and starts Core, PostgreSQL and the runner (which runs scripts that need no Server; see [Workers](docs/WORKERS.md#the-bundled-runner)) from `compose.yaml`. Open **https://localhost:9387** (`http://` redirects there; Core listens on port 8080 inside the container). Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` with **Add Environment**. The setup token changes on restart until setup is complete.
+The script generates a random database password locally (`.secrets/db_password`), pulls the images and starts Core, PostgreSQL and the runner (which runs scripts that need no Server; see [Workers](docs/WORKERS.md#the-bundled-runner)) from `compose.yaml`. Open **https://localhost:9387** (`http://` redirects there; Core listens on port 8080 inside the container). Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect a server with **Add Environment**. Core does not touch this host's own Docker engine unless you add `COMPOSE_FILE=compose.yaml:compose.docker.yaml` to `.env`, which is as much as root on this host; `unix:///var/run/docker.sock` is its address then. The setup token changes on restart until setup is complete.
 
 Every connection is encrypted by default: Core serves HTTPS with a certificate from its own authority (trust it once per device from **Settings → Security → HTTPS Certificate**, add the names you use with `TLS_HOSTNAMES`, or get one from Let's Encrypt with `TLS_ACME_DOMAINS` or one switch in Settings), agents connect over mutual TLS, and Compose connects Core to PostgreSQL through a Unix socket. **Settings → Security → Encryption** shows each connection and flags anything that is not encrypted. Behind an HTTPS reverse proxy, point the proxy at `https://` on Core's port, or set `TLS=off` and `SECURE_COOKIES=true`. See [TLS and encryption](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
@@ -114,11 +109,11 @@ To manage other Docker hosts, run an agent on each with `compose.agent.yaml` and
 
 ### Upgrade
 
-`compose.yaml` runs `registry.wehostit.org/wehostit_staff/wemanageit/server:latest`, and `compose.agent.yaml` the matching `…/agent:latest`. On `:latest`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, change the `image:` line to a version tag such as `:1.4.0` or `:1`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
+`compose.yaml` runs `server:latest` from the registry in `WMI_REGISTRY`, and `compose.agent.yaml` the matching `agent:latest`. On `:latest`, and with `compose.docker.yaml`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, set `WMI_TAG=1.4.0` in `.env`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
 
 ### Install It As An App
 
-Served over HTTPS (or on localhost), WeManageIt can be installed as an app from the browser: **Install app** in Chrome or Edge, **Add to Home Screen** on iOS and Android. It opens in its own window with the same desktop and mobile layouts and the same sign-in. A service worker (`/sw.js`) keeps the page, scripts, styles and icons so the app starts even when Core cannot be reached, and then says so; it never stores API responses, sign-in pages, agent, webhook or app traffic, so nothing a signed-in person sees is kept on the device, and signing out still ends the session. The manifest is `/manifest.webmanifest`; `web/scripts/icons.mjs` renders the icons from `web/public/icons/icon.svg`.
+Served over HTTPS (or on localhost), WeManageIt can be installed as an app from the browser: **Install app** in Chrome or Edge, **Add to Home Screen** on iOS and Android. It opens in its own window with the same desktop and mobile layouts and the same sign-in. A service worker (`/sw.js`) keeps the page, scripts, styles and icons so the app starts even when Core cannot be reached, and then says so; it never stores API responses, sign-in pages, agent, webhook or app traffic, so nothing a signed-in person sees is kept on the device, and signing out still ends the session. The manifest is `/manifest.webmanifest`; each edition answers it and `/icons/` with its own name and icons ([Editions](docs/EDITIONS.md#in-the-web-app)). `web/scripts/icons.mjs` renders every size from the two drawings of each product in `web/public/icons/`. A device that installed the app before keeps its old icon until the browser refreshes it, or until you install the app again.
 
 ### Released Images
 
@@ -131,7 +126,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 <details>
 <summary><b>Everywhere</b>: The Wiki, search and settings, on every page</summary>
 
-- Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: an index by workspace area, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
+- Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: a card for each section, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
 - Search everything: one index of servers, containers, stacks and their services, workspace items, websites, monitors, people, plugins and settings, plus the audit trail, alerts, incidents, execution output and logs, with a query language, saved searches and commands. Every result is limited to what you may open. See [Search](docs/SEARCH.md).
 - Settings in eight categories (General, Your Account, People & Access, Security, Notifications, Observability, Search, and Updates & Platform), each with its own link, a filter that finds any setting, and links to the settings that live on other pages; reading preferences, dark and high-contrast themes.
 
@@ -172,6 +167,10 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Git Stacks: a saved Git repository as a Compose Stack's source, with a branch or pinned commit, a run directory and several Compose files, env files written for each deploy, pre-pull, pre-build and destroy-before-deploy steps, automatic image updates, Git polling with automatic deploys, and per-Stack GitHub or GitLab webhooks. **Convert to Git Stack** turns an existing Git repository deployment into one. See [Git Stacks](docs/STACKS.md#git-stacks).
 - Move a Compose stack, Git deployment or standalone container to another server with its configuration and data: stop, recreate, copy volumes and bind mounts, start, health check, with rollback. See [Moves](docs/MOVES.md).
 - Docker image management: per-environment image inventory with usage, sizes and dangling images, layers and inspection, removal and untagging, pruning as executions, and on-demand registry checks for newer images. See [Images](docs/IMAGES.md).
+- [Update proposals](docs/UPDATE-PROPOSALS.md): newer image versions as merge or pull requests in GitLab, GitHub, Gitea and Forgejo, or as changes to review for Stacks and containers, with known vulnerabilities before and after, freeze windows and rollback
+- [Network Inventory](docs/NETWORK-INVENTORY.md): prefixes and addresses with the next free one, VLANs, sites, racks, devices, cables and a map, compared with what agents see and with your DNS records
+- [Devices](docs/DEVICES.md): servers and workstations with their inventory, policies, patch runs in groups, remote assistance the person at the device agrees to, and warranties
+- [Supply Chain](docs/SUPPLY-CHAIN.md): search for a component across everything that runs, component lists from build pipelines, image signatures and build provenance with deployment rules, licence rules, VEX statements and base images that no longer get updates
 - Image updates: a scheduled check (on by default) of the images containers run against their registries, a notification webhook, automatic container and Compose stack redeploys with excluded services, update now and a Procedure step. See [Image updates](docs/IMAGE-UPDATES.md).
 - Docker volumes: list with the containers using them and sizes, inspect, create (driver options such as NFS, labels), remove and prune volumes, attach them to containers, and browse their files when host management is on. See [Volumes](docs/VOLUMES.md).
 - Docker networks: list, inspect, create (driver, subnets, options, labels), remove and prune networks, and connect or disconnect containers with aliases and fixed addresses. See [Networks](docs/NETWORKS.md).
@@ -246,7 +245,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 <details>
 <summary><b>Integrations</b>: Plugins, add-ons, the API, the CLI, registries and Git</summary>
 
-- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins), installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
+- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from the wemanageit-plugins repository, installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
 - Core add-ons: optional services WeManageIt deploys and uses itself, listed apart from plugins in the Marketplace: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, Alloy Gateway, Pyroscope and Alloy Profiler for Observe; ntfy and Apprise API for Alerters and on-call; OpenBao for secrets read by `bao://` reference; step-ca for agent certificates and SSH Logins; and Garage, PgBouncer, guacd, Ollama, CrowdSec and Meilisearch. Each is pinned by digest and shows its footprint, its status and the Core features that use it. The Valkey add-on is retired, since Valkey is built into Core. See [Core add-ons](docs/ADDONS.md).
 - Pangolin: the Pangolin plugin links a Pangolin organization's routing and access to the containers, services and servers WeManageIt manages, and WeManageIt runs behind Pangolin without a plugin. See [Pangolin](docs/PANGOLIN.md).
 - Traefik: the Traefik plugin shows where requests go and which workload answers, and changes middlewares, routers and services through plans that are checked and taken back when Traefik does not run them. See [Traefik](docs/TRAEFIK.md).
@@ -323,7 +322,7 @@ Each job captures an encrypted snapshot of its input and connection credentials.
 
 Pending work resumes on startup. Work that was running when the server stopped becomes failed/interrupted and is never automatically replayed. Cancellation and timeout stop local work but cannot guarantee that an engine-side operation has stopped. Container replacement attempts bounded recovery on handled failures; shared data changes cannot be undone, and a process crash requires manual reconciliation. Inspect the engine before retrying. Only one Core runs executions: a database advisory lock rejects a second dispatcher, and with `WMI_HA=on` further Cores are standbys that forward requests and take over when the active one stops ([High availability](docs/HIGH-AVAILABILITY.md)). This is not an exactly-once execution design. See [Jobs & Executions](docs/JOBS.md).
 
-The default installation mounts the Docker socket, and Core joins its group. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
+The default installation does not mount the Docker socket. With `compose.docker.yaml` it does, and Core joins its group. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
 
 </details>
 

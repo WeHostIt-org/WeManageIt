@@ -309,7 +309,7 @@ func (m *Module) moveIdentity(ctx context.Context, actor platform.User, provider
 		return res, "", err
 	}
 	res.Moved = true
-	m.notifyUser(ctx, to, "warning", "Sign-in moved to {user}", "The "+res.Provider+" sign-in of "+res.From+" now signs in to this account. If it was not you, unlink it under Account & security.")
+	m.notifyUser(ctx, to, "warning", "Sign-in moved to {user}", "The "+res.Provider+" sign-in of "+res.From+" now signs in to this account. If it was not you, unlink it under Settings, Your Account, Sign-In And Security.")
 	return res, "", nil
 }
 
@@ -455,7 +455,7 @@ func (m *Module) completeLink(w http.ResponseWriter, r *http.Request, ctx contex
 	m.recordHealth(r.Context(), p.ID, true, "")
 	r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: user, Username: "linked-user:" + user}))
 	platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
-	m.notifyUser(r.Context(), user, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Account & security.")
+	m.notifyUser(r.Context(), user, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Settings, Your Account, Sign-In And Security.")
 	http.Redirect(w, r, authRedirect("linked", p.ID), 303)
 }
 

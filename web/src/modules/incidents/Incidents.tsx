@@ -11,7 +11,7 @@ import {
 } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import {
-  duration,
+  metric,
   incidentHash,
   severityWord,
   stateTone,
@@ -23,7 +23,7 @@ import {
   type Schedule,
 } from "./model";
 import { poll } from "../../lib/poll";
-import { formatDateTime } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 
 // SeverityTag names a severity in words, never by colour alone.
@@ -85,6 +85,51 @@ function IncidentRows({ list }: { list: Incident[] }) {
         </tbody>
       </table>
     </TableWrap>
+  );
+}
+
+/** IncidentMetrics are the overview's figures, with their period and what
+ * each comes from. */
+export function IncidentMetrics({ report }: { report: Report }) {
+  const t = report.total;
+  const from = (n: number, what: string, median: number) =>
+    n
+      ? `median ${metric(median, n)}, from ${n} ${what}`
+      : `None ${what} in the period`;
+  return (
+    <>
+      <MetricStrip
+        label="Last 30 days"
+        items={[
+          {
+            label: "Incidents",
+            value: t.count,
+            detail: "opened in the last 30 days",
+          },
+          {
+            label: "Mean Time to Acknowledge",
+            value: metric(t.mtta, t.acknowledged),
+            detail: from(t.acknowledged, "acknowledged", t.medianTta),
+          },
+          {
+            label: "Mean Time to Resolve",
+            value: metric(t.mttr, t.resolved),
+            detail: from(t.resolved, "resolved", t.medianTtr),
+          },
+          {
+            label: "Acknowledged Within 5 Minutes",
+            value: t.acknowledged
+              ? Math.round(t.ackWithin5Minutes * 100) + "%"
+              : "No Data",
+            detail: "of those acknowledged",
+          },
+        ]}
+      />
+      <p className="help-text">
+        {formatDate(report.from)} to {formatDate(report.to)}, over the incidents
+        you can see. <a href="#Incident%20reports">Incident Reports</a>
+      </p>
+    </>
   );
 }
 
@@ -155,28 +200,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
           </button>
         </Panel>
       )}
-      {report && (
-        <MetricStrip
-          label="Last 30 days"
-          items={[
-            { label: "Incidents", value: report.total.count },
-            {
-              label: "MTTA",
-              value: duration(report.total.mtta),
-              detail: "median " + duration(report.total.medianTta),
-            },
-            {
-              label: "MTTR",
-              value: duration(report.total.mttr),
-              detail: "median " + duration(report.total.medianTtr),
-            },
-            {
-              label: "Acknowledged within 5 min",
-              value: Math.round(report.total.ackWithin5Minutes * 100) + "%",
-            },
-          ]}
-        />
-      )}
+      {report && <IncidentMetrics report={report} />}
       <Panel
         title="Open Incidents"
         meta={open ? String(open.length) : ""}

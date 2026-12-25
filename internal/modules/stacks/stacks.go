@@ -11,7 +11,9 @@ import (
 	"strings"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type Module struct {
@@ -22,11 +24,22 @@ type Module struct {
 	// RegistryConfig returns a Docker config.json with registry credentials for an environment.
 	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
 	// Guard refuses manual changes to stacks deployed only from Git.
-	Guard   platform.Guard
-	command func(context.Context, string, ...string) *exec.Cmd
+	Guard platform.Guard
+	// ValueInUse refuses deleting a Shared Configuration value something
+	// still uses (Secrets Management); nil allows it.
+	ValueInUse func(ctx context.Context, name string) error
+	command    func(context.Context, string, ...string) *exec.Cmd
+	// SecretFiles puts bound values into a Server's memory for a Stack, and
+	// tells whether one changed since its last deployment (Secrets
+	// Management).
+	SecretFiles func(ctx context.Context, in SecretFiles) (SecretFilesState, error)
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
+	// Admit, when set, checks the images of a deploy, create or start by the
+	// supply chain rules, after Gate. after, when not nil, compares what came
+	// up with what was checked.
+	Admit func(ctx context.Context, env environments.Environment, project, action string, compose func(action string, out io.Writer) error, out io.Writer) (after func(ctx context.Context, out io.Writer) error, err error)
 	// Ready, when set, refuses to deploy, create or start a project whose
 	// service is held back (docs/READINESS.md), before anything else runs.
 	Ready func(ctx context.Context, env environments.Environment, project string) error
@@ -53,6 +66,8 @@ type Module struct {
 	// Git Stack's repository when it is saved. The git module sets both.
 	GitFetch      GitFetch
 	GitRepository func(ctx context.Context, id string) error
+	// GitPlace is the address and the branch a Git Stack is deployed from.
+	GitPlace func(ctx context.Context, g GitSource) (url, branch string, err error)
 	// RefreshUpdates checks an environment's image updates again after a
 	// pull (online, asking registries) or a deploy (from the digests the
 	// last check found).
@@ -83,10 +98,12 @@ type Stack struct {
 	// KeptDirectories are the ones it was moved out of, still there.
 	Relocatable     bool            `json:"relocatable,omitempty"`
 	KeptDirectories []KeptDirectory `json:"keptDirectories,omitempty"`
+	// SavedBy last changed what it runs.
+	SavedBy string `json:"-"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
-	for _, action := range []string{"validate", "create", "start", "stop", "down"} {
+	for _, action := range []string{"validate", "create", "start", "stop", "restart", "down"} {
 		m.Jobs.Handle("compose."+action, m.execute)
 	}
 	m.Jobs.Handle("compose.deploy", m.deploy)
@@ -287,6 +304,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var oldConfig Configuration
 	if id != "" {
 		if old, err := m.load(r.Context(), id); err == nil {
+			if old.Version != in.Version {
+				platform.Error(w, 409, "Could not save stack. Reload stale edits and check the environment and unique project name.")
+				return
+			}
 			oldConfig = old.Configuration
 		}
 	}
@@ -298,7 +319,26 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Last of the checks: it uses up an approval.
+	place, created := sharedvalues.Place{Server: in.EnvironmentID, Stack: in.Name, StackID: id}, id == ""
+	saved := id
+	if created {
+		saved = platform.ID()
+	}
+	if len(c.References()) > 0 {
+		consumer, err := m.Consumer(r.Context(), Stack{ID: saved, EnvironmentID: in.EnvironmentID, Name: in.Name, Definition: in.Definition, Configuration: c})
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		place.For = &consumer
+	}
+	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.References(), c.References(), place); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	raw, _ := json.Marshal(c)
+
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Stack storage unavailable")
@@ -306,11 +346,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var version int
-	if id == "" {
-		id = platform.ID()
-		err = tx.QueryRow(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition,configuration) VALUES($1,$2,$3,$4,$5) RETURNING version", id, in.EnvironmentID, in.Name, m.Vault.Seal(in.Definition), m.Vault.Seal(string(raw))).Scan(&version)
+	if id = saved; created {
+		err = tx.QueryRow(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition,configuration,saved_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING version", id, in.EnvironmentID, in.Name, m.Vault.Seal(in.Definition), m.Vault.Seal(string(raw)), platform.CurrentUser(r).Username).Scan(&version)
 	} else {
-		err = tx.QueryRow(r.Context(), `UPDATE stacks SET definition=$1,configuration=$5,updated_at=now(),version=version+1 WHERE id=$2 AND environment_id=$3 AND name=$4 AND version=$6 RETURNING version`, m.Vault.Seal(in.Definition), id, in.EnvironmentID, in.Name, m.Vault.Seal(string(raw)), in.Version).Scan(&version)
+		err = tx.QueryRow(r.Context(), `UPDATE stacks SET definition=$1,configuration=$5,saved_by=$7,updated_at=now(),version=version+1 WHERE id=$2 AND environment_id=$3 AND name=$4 AND version=$6 RETURNING version`, m.Vault.Seal(in.Definition), id, in.EnvironmentID, in.Name, m.Vault.Seal(string(raw)), in.Version, platform.CurrentUser(r).Username).Scan(&version)
 	}
 	if err != nil {
 		platform.Error(w, 409, "Could not save stack. Reload stale edits and check the environment and unique project name.")

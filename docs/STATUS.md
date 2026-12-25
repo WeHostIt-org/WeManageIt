@@ -154,7 +154,16 @@ One Core runs the scheduler at a time, under a database lock, so a second Core r
 - **Skipped checks:** a check still running when its next one is due skips that turn. The overview counts these, so an overloaded scheduler is visible instead of silently late.
 - **Writes:** results are written in batches every second. A change of state is written at once, with its event.
 
-Real-browser checks start a local Chromium (**Status Settings**, or `UPTIME_CHROMIUM`) or use a remote browser such as browserless. The local browser is driven over a pipe, never a debugging port another local process could reach. On Windows Core, use a remote browser. GameDig runs in Deno with network access to the game server only: no files, environment or subprocesses.
+Real-browser checks start a local Chromium (**Status Settings**, or `UPTIME_CHROMIUM`) or use a remote browser such as browserless. The local browser is driven over a pipe, never a debugging port another local process could reach. On Windows Core, use a remote browser.
+
+What a real-browser check reaches is decided outside the browser, as for [browser journeys](JOURNEYS.md#browser-runner):
+
+- Every connection is checked against the address it really goes to, after its name is resolved: the page itself, its redirects, frames, scripts and WebSockets. Cloud metadata addresses are refused unless the monitor allows them. A page on a public address reaches no private one; a page on a private address may load from its own network.
+- The local Chromium goes through a proxy inside WeManageIt that lasts as long as the check.
+- With a remote browser, WeManageIt makes the page's requests itself. The address must therefore be reachable **from WeManageIt**, not from the browser's container, and WebSockets and event streams do not work there. The browser has to allow private windows with their own proxy, as Chromium does.
+- Some browsers change `http://` addresses to `https://` in a private window. The check then says so; start that browser with `--disable-features=HttpsUpgrades,HttpsFirstModeIncognito,HttpsFirstBalancedMode`.
+
+GameDig runs in Deno with network access to the game server only: no files, environment or subprocesses.
 
 ## History and retention
 

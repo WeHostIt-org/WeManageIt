@@ -1,6 +1,6 @@
 # Installing WeMonitorIt
 
-WeMonitorIt is the Status edition of WeManageIt: uptime monitors, status pages, vantage points, and [incidents and on-call](INCIDENTS.md), as an app of its own. It is the same Core as the full WeManageIt, started as the `status` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, in-app upgrades and database snapshots. It runs with Docker Compose: Core and its PostgreSQL database, and optionally agents on other hosts.
+WeMonitorIt is the Status edition of WeManageIt: uptime monitors, status pages, vantage points, and [incidents and on-call](INCIDENTS.md), as an app of its own, with a [Start page](START-PAGE.md) for your links. It is the same Core as the full WeManageIt, started as the `status` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, in-app upgrades and database snapshots. It runs with Docker Compose: Core and its PostgreSQL database, and optionally agents on other hosts.
 
 ## What You Need
 
@@ -47,10 +47,21 @@ WeMonitorIt opens on Monitors. Settings → About says which app this is and wha
 
 | Service | What it is |
 |---|---|
-| `app` | WeMonitorIt: the `wemonitorit` image, on port 9387. It mounts the host's Docker socket, for container monitors on this host (Status → Docker Sockets) and for in-app upgrades, which replace Core's container; remove that line to watch only other hosts' sockets and upgrade by hand. |
+| `app` | WeMonitorIt: the `wemonitorit` image, on port 9387. It has no access to the host's Docker engine unless you add `compose.docker.yaml` ([below](#other-machines-and-the-docker-engine)), which container monitors on this host (Status → Docker Sockets) and in-app upgrades need. |
 | `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. |
 
 Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeMonitorIt runs neither.
+
+### Other machines and the Docker engine
+
+Only this host can open port 9387 until `.env` says otherwise:
+
+```sh
+WMI_BIND=192.0.2.10                                # this host's address, or 0.0.0.0 for all of them
+COMPOSE_FILE=compose.status.yaml:compose.docker.yaml   # only to give it this host's Docker engine
+```
+
+The second line is as much as root on this host, for everyone who administers it. `compose.docker.yaml` says what it does. With `COMPOSE_FILE` set, leave `-f compose.status.yaml` out of the commands here.
 
 ## Agents (Optional)
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -42,6 +43,9 @@ func (m *Module) Run(ctx context.Context) {
 		}
 	}()
 	var daily, minute, paths time.Time
+	// A slow feed must not hold up the rest, so feeds sync beside this loop,
+	// one round at a time.
+	var syncing atomic.Bool
 	for {
 		m.readDue(ctx)
 		m.readProxyDue(ctx)
@@ -53,7 +57,12 @@ func (m *Module) Run(ctx context.Context) {
 		m.settleChanges(ctx)
 		m.readIDSDue(ctx)
 		m.settleIDSChanges(ctx)
-		m.syncFeedsDue(ctx)
+		if syncing.CompareAndSwap(false, true) {
+			go func() {
+				defer syncing.Store(false)
+				m.syncFeedsDue(ctx)
+			}()
+		}
 		m.matchThreats(ctx)
 		m.runResponses(ctx, false)
 		m.expireCloudflare(ctx)

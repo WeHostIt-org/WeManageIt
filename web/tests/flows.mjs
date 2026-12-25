@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Flows against the real server with Deno (set DENO_BIN for the server):
 // building a graph with the insert points, an inline script, an Action and
@@ -88,10 +88,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-flows-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await post("/api/actions", {
     name: "double",
     script: "export function main(n: number) {\n  return n * 2;\n}\n",
@@ -111,11 +108,7 @@ try {
     },
   });
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   // New Flow makes a Builder Flow; this test builds an Outline Flow.
   await page.getByRole("button", { name: "New Flow options" }).first().click();

@@ -193,6 +193,12 @@ func TestKubernetesApplications(t *testing.T) {
 	if len(appDetail.Hooks) != 1 || !strings.Contains(appDetail.Hooks[0].LastResult, "only rolls") {
 		t.Fatalf("hooks %+v", appDetail.Hooks)
 	}
+	// A roll is a deployment, so deploy policies hold it.
+	f.clusterPolicy("Pinned", "image-tag", "block", map[string]any{"environments": []string{cluster}}, "latest")
+	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_webhooks SET last_used_at=now()-interval '1 minute'`)
+	if msg := string(deliver(hook.Token, map[string]string{"image": "registry.example.com/shop/web:latest"}, 409)); !strings.Contains(msg, "Blocked by deploy policy") {
+		t.Fatal(msg)
+	}
 	f.call(dev, "DELETE", base+"/namespaces/shop/applications/web/webhooks/"+hook.ID, nil, 200)
 	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_webhooks SET last_used_at=NULL`)
 	deliver(hook.Token, map[string]string{}, 404)

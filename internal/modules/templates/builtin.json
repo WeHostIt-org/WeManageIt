@@ -7,7 +7,7 @@
       "web"
     ],
     "kind": "compose",
-    "definition": "services:\n  web:\n    image: nginx:${VERSION}\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:80\"\n    volumes:\n      - html:/usr/share/nginx/html:ro\nvolumes:\n  html:\n",
+    "definition": "services:\n  web:\n    image: nginx:${VERSION}\n    restart: unless-stopped\n    ports:\n      - \"${LISTEN}:${PORT}:80\"\n    volumes:\n      - html:/usr/share/nginx/html:ro\nvolumes:\n  html:\n",
     "parameters": [
       {
         "name": "PORT",
@@ -17,18 +17,25 @@
         "required": true
       },
       {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
+      },
+      {
         "name": "VERSION",
         "label": "NGINX version",
         "type": "select",
-        "default": "1.29-alpine",
+        "default": "1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
         "options": [
           {
             "label": "1.29 (Alpine)",
-            "value": "1.29-alpine"
+            "value": "1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
           },
           {
             "label": "1.28 stable (Alpine)",
-            "value": "1.28-alpine"
+            "value": "1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236"
           }
         ]
       }
@@ -43,25 +50,25 @@
       "database"
     ],
     "kind": "compose",
-    "definition": "services:\n  db:\n    image: postgres:${VERSION}\n    restart: unless-stopped\n    environment:\n      POSTGRES_USER: ${USER}\n      POSTGRES_PASSWORD: ${PASSWORD}\n      POSTGRES_DB: ${DATABASE}\n    ports:\n      - \"127.0.0.1:${PORT}:5432\"\n    volumes:\n      - data:/var/lib/postgresql\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U ${USER}\"]\n      interval: 10s\nvolumes:\n  data:\n",
+    "definition": "services:\n  db:\n    image: postgres:${VERSION}\n    restart: unless-stopped\n    environment:\n      POSTGRES_USER: \"${USER}\"\n      POSTGRES_PASSWORD: \"${PASSWORD}\"\n      POSTGRES_DB: \"${DATABASE}\"\n    ports:\n      - \"127.0.0.1:${PORT}:5432\"\n    volumes:\n      - data:/var/lib/postgresql\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U ${USER}\"]\n      interval: 10s\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "VERSION",
         "label": "Version",
         "type": "select",
-        "default": "18",
+        "default": "18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
         "options": [
           {
             "label": "18",
-            "value": "18"
+            "value": "18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
           },
           {
             "label": "17",
-            "value": "17"
+            "value": "17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57"
           },
           {
             "label": "16",
-            "value": "16"
+            "value": "16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084"
           }
         ]
       },
@@ -100,7 +107,7 @@
       "database"
     ],
     "kind": "compose",
-    "definition": "services:\n  db:\n    image: mariadb:11\n    restart: unless-stopped\n    environment:\n      MARIADB_ROOT_PASSWORD: ${ROOT_PASSWORD}\n      MARIADB_DATABASE: ${DATABASE}\n      MARIADB_USER: ${USER}\n      MARIADB_PASSWORD: ${PASSWORD}\n    ports:\n      - \"127.0.0.1:${PORT}:3306\"\n    volumes:\n      - data:/var/lib/mysql\nvolumes:\n  data:\n",
+    "definition": "services:\n  db:\n    image: mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8\n    restart: unless-stopped\n    environment:\n      MARIADB_ROOT_PASSWORD: \"${ROOT_PASSWORD}\"\n      MARIADB_DATABASE: \"${DATABASE}\"\n      MARIADB_USER: \"${USER}\"\n      MARIADB_PASSWORD: \"${PASSWORD}\"\n    ports:\n      - \"127.0.0.1:${PORT}:3306\"\n    volumes:\n      - data:/var/lib/mysql\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "ROOT_PASSWORD",
@@ -144,7 +151,7 @@
       "cache"
     ],
     "kind": "compose",
-    "definition": "services:\n  redis:\n    image: redis:8-alpine\n    restart: unless-stopped\n    command: [\"redis-server\", \"--appendonly\", \"yes\", \"--requirepass\", \"${PASSWORD}\"]\n    ports:\n      - \"127.0.0.1:${PORT}:6379\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "definition": "services:\n  redis:\n    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2\n    restart: unless-stopped\n    command: [\"redis-server\", \"--appendonly\", \"yes\", \"--requirepass\", \"${PASSWORD}\"]\n    ports:\n      - \"127.0.0.1:${PORT}:6379\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "PASSWORD",
@@ -170,7 +177,7 @@
       "web"
     ],
     "kind": "compose",
-    "definition": "services:\n  wordpress:\n    image: wordpress:6-apache\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:80\"\n    environment:\n      WORDPRESS_DB_HOST: db\n      WORDPRESS_DB_USER: wordpress\n      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}\n      WORDPRESS_DB_NAME: wordpress\n    volumes:\n      - site:/var/www/html\n    depends_on: [db]\n  db:\n    image: mariadb:11\n    restart: unless-stopped\n    environment:\n      MARIADB_DATABASE: wordpress\n      MARIADB_USER: wordpress\n      MARIADB_PASSWORD: ${DB_PASSWORD}\n      MARIADB_RANDOM_ROOT_PASSWORD: \"1\"\n    volumes:\n      - db:/var/lib/mysql\nvolumes:\n  site:\n  db:\n",
+    "definition": "services:\n  wordpress:\n    image: wordpress:6-apache@sha256:5d2c212561c4b5442ebc4d98933a9cbadcf3dee8888ed3fd9ed44667c27cc905\n    restart: unless-stopped\n    ports:\n      - \"${LISTEN}:${PORT}:80\"\n    environment:\n      WORDPRESS_DB_HOST: db\n      WORDPRESS_DB_USER: wordpress\n      WORDPRESS_DB_PASSWORD: \"${DB_PASSWORD}\"\n      WORDPRESS_DB_NAME: wordpress\n    volumes:\n      - site:/var/www/html\n    depends_on: [db]\n  db:\n    image: mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8\n    restart: unless-stopped\n    environment:\n      MARIADB_DATABASE: wordpress\n      MARIADB_USER: wordpress\n      MARIADB_PASSWORD: \"${DB_PASSWORD}\"\n      MARIADB_RANDOM_ROOT_PASSWORD: \"1\"\n    volumes:\n      - db:/var/lib/mysql\nvolumes:\n  site:\n  db:\n",
     "parameters": [
       {
         "name": "PORT",
@@ -180,13 +187,20 @@
         "required": true
       },
       {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
+      },
+      {
         "name": "DB_PASSWORD",
         "label": "Database password",
         "type": "password",
         "required": true
       }
     ],
-    "note": "Finish the installation in the browser at the host port."
+    "note": "Put an HTTPS proxy in front, then finish the installation in the browser."
   },
   {
     "name": "uptime-kuma",
@@ -196,7 +210,7 @@
       "monitoring"
     ],
     "kind": "compose",
-    "definition": "services:\n  kuma:\n    image: louislam/uptime-kuma:2\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:3001\"\n    volumes:\n      - data:/app/data\nvolumes:\n  data:\n",
+    "definition": "services:\n  kuma:\n    image: louislam/uptime-kuma:2@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e\n    restart: unless-stopped\n    ports:\n      - \"${LISTEN}:${PORT}:3001\"\n    volumes:\n      - data:/app/data\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "PORT",
@@ -204,6 +218,13 @@
         "type": "number",
         "default": "3001",
         "required": true
+      },
+      {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
       }
     ]
   },
@@ -215,12 +236,12 @@
       "development"
     ],
     "kind": "compose",
-    "definition": "services:\n  gitea:\n    image: gitea/gitea:1.24\n    restart: unless-stopped\n    environment:\n      GITEA__server__ROOT_URL: ${ROOT_URL}\n      GITEA__server__SSH_PORT: \"${SSH_PORT}\"\n    ports:\n      - \"${PORT}:3000\"\n      - \"${SSH_PORT}:22\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "definition": "services:\n  gitea:\n    image: gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8\n    restart: unless-stopped\n    environment:\n      GITEA__server__ROOT_URL: \"${ROOT_URL}\"\n      GITEA__server__SSH_PORT: \"${SSH_PORT}\"\n    ports:\n      - \"${LISTEN}:${PORT}:3000\"\n      - \"${SSH_PORT}:22\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "ROOT_URL",
         "label": "Public URL",
-        "default": "http://localhost:3000/",
+        "default": "https://git.example.com/",
         "required": true
       },
       {
@@ -229,6 +250,13 @@
         "type": "number",
         "default": "3000",
         "required": true
+      },
+      {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
       },
       {
         "name": "SSH_PORT",
@@ -247,7 +275,7 @@
       "monitoring"
     ],
     "kind": "compose",
-    "definition": "services:\n  grafana:\n    image: grafana/grafana:12.2.0\n    restart: unless-stopped\n    environment:\n      GF_SECURITY_ADMIN_USER: admin\n      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n    ports:\n      - \"${PORT}:3000\"\n    volumes:\n      - data:/var/lib/grafana\nvolumes:\n  data:\n",
+    "definition": "services:\n  grafana:\n    image: grafana/grafana:12.2.0@sha256:74144189b38447facf737dfd0f3906e42e0776212bf575dc3334c3609183adf7\n    restart: unless-stopped\n    environment:\n      GF_SECURITY_ADMIN_USER: admin\n      GF_SECURITY_ADMIN_PASSWORD: \"${ADMIN_PASSWORD}\"\n    ports:\n      - \"${LISTEN}:${PORT}:3000\"\n    volumes:\n      - data:/var/lib/grafana\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "PORT",
@@ -255,6 +283,13 @@
         "type": "number",
         "default": "3000",
         "required": true
+      },
+      {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
       },
       {
         "name": "ADMIN_PASSWORD",
@@ -272,7 +307,7 @@
       "monitoring"
     ],
     "kind": "compose",
-    "definition": "services:\n  prometheus:\n    image: prom/prometheus:v3.7.0\n    restart: unless-stopped\n    command: [\"--config.file=/etc/prometheus/prometheus.yml\", \"--storage.tsdb.retention.time=${RETENTION}\"]\n    ports:\n      - \"${PORT}:9090\"\n    volumes:\n      - data:/prometheus\nvolumes:\n  data:\n",
+    "definition": "services:\n  prometheus:\n    image: prom/prometheus:v3.7.0@sha256:29c1e0b48ad816750245dea3d65ac3ce57dda30547e67b1e9a5176e2953cc4dc\n    restart: unless-stopped\n    command: [\"--config.file=/etc/prometheus/prometheus.yml\", \"--storage.tsdb.retention.time=${RETENTION}\"]\n    ports:\n      - \"${LISTEN}:${PORT}:9090\"\n    volumes:\n      - data:/prometheus\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "PORT",
@@ -280,6 +315,13 @@
         "type": "number",
         "default": "9090",
         "required": true
+      },
+      {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
       },
       {
         "name": "RETENTION",
@@ -297,7 +339,7 @@
       "storage"
     ],
     "kind": "compose",
-    "definition": "services:\n  minio:\n    image: minio/minio:RELEASE.2025-09-07T16-13-09Z\n    restart: unless-stopped\n    command: [\"server\", \"/data\", \"--console-address\", \":9001\"]\n    environment:\n      MINIO_ROOT_USER: ${ROOT_USER}\n      MINIO_ROOT_PASSWORD: ${ROOT_PASSWORD}\n    ports:\n      - \"${API_PORT}:9000\"\n      - \"${CONSOLE_PORT}:9001\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "definition": "services:\n  minio:\n    image: minio/minio:RELEASE.2025-09-07T16-13-09Z\n    restart: unless-stopped\n    command: [\"server\", \"/data\", \"--console-address\", \":9001\"]\n    environment:\n      MINIO_ROOT_USER: \"${ROOT_USER}\"\n      MINIO_ROOT_PASSWORD: \"${ROOT_PASSWORD}\"\n    ports:\n      - \"${LISTEN}:${API_PORT}:9000\"\n      - \"${LISTEN}:${CONSOLE_PORT}:9001\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
     "parameters": [
       {
         "name": "ROOT_USER",
@@ -319,6 +361,13 @@
         "required": true
       },
       {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
+      },
+      {
         "name": "CONSOLE_PORT",
         "label": "Console port",
         "type": "number",
@@ -336,7 +385,7 @@
       "tools"
     ],
     "kind": "compose",
-    "definition": "services:\n  adminer:\n    image: adminer:5\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PORT}:8080\"\n",
+    "definition": "services:\n  adminer:\n    image: adminer:5@sha256:966e045e8896fc7046946c954a049e1da58debca1ccef4ac664d55a1f30fd062\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PORT}:8080\"\n",
     "parameters": [
       {
         "name": "PORT",
@@ -367,7 +416,7 @@
       {
         "name": "IMAGE",
         "label": "Image",
-        "default": "nginx:1.29-alpine",
+        "default": "nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
         "required": true
       },
       {
@@ -426,7 +475,7 @@
       "kubernetes"
     ],
     "kind": "kubernetes",
-    "definition": "apiVersion: v1\nkind: Service\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  selector:\n    app: redis\n  ports:\n    - port: 6379\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  serviceName: redis\n  replicas: 1\n  selector:\n    matchLabels:\n      app: redis\n  template:\n    metadata:\n      labels:\n        app: redis\n    spec:\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 999\n        fsGroup: 999\n      containers:\n        - name: redis\n          image: redis:8-alpine\n          args: [\"--appendonly\", \"yes\"]\n          ports:\n            - containerPort: 6379\n          resources:\n            limits:\n              cpu: 500m\n              memory: ${MEMORY}\n          volumeMounts:\n            - name: data\n              mountPath: /data\n  volumeClaimTemplates:\n    - metadata:\n        name: data\n      spec:\n        accessModes: [ReadWriteOnce]\n        resources:\n          requests:\n            storage: ${STORAGE}\n",
+    "definition": "apiVersion: v1\nkind: Service\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  selector:\n    app: redis\n  ports:\n    - port: 6379\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  serviceName: redis\n  replicas: 1\n  selector:\n    matchLabels:\n      app: redis\n  template:\n    metadata:\n      labels:\n        app: redis\n    spec:\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 999\n        fsGroup: 999\n      containers:\n        - name: redis\n          image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2\n          args: [\"--appendonly\", \"yes\"]\n          ports:\n            - containerPort: 6379\n          resources:\n            limits:\n              cpu: 500m\n              memory: ${MEMORY}\n          volumeMounts:\n            - name: data\n              mountPath: /data\n  volumeClaimTemplates:\n    - metadata:\n        name: data\n      spec:\n        accessModes: [ReadWriteOnce]\n        resources:\n          requests:\n            storage: ${STORAGE}\n",
     "parameters": [
       {
         "name": "MEMORY",
@@ -440,5 +489,94 @@
         "required": true
       }
     ]
+  },
+  {
+    "name": "minecraft-java",
+    "title": "Minecraft Java Server",
+    "description": "A Minecraft Java Edition server with its world in a named volume.",
+    "categories": [
+      "games"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  minecraft:\n    image: itzg/minecraft-server:java21@sha256:265739e85f443b765a174dfc6409d050500dbc8850d79e58e8b38efc348529ee\n    restart: unless-stopped\n    stop_grace_period: 1m\n    ports:\n      - \"${PORT}:25565\"\n    environment:\n      EULA: \"${EULA}\"\n      MEMORY: \"${MEMORY}\"\n      MOTD: \"${MOTD}\"\n      ONLINE_MODE: \"TRUE\"\n      ENFORCE_WHITELIST: \"TRUE\"\n      ENABLE_WHITELIST: \"TRUE\"\n      ENABLE_RCON: \"FALSE\"\n    volumes:\n      - world:/data\nvolumes:\n  world:\n",
+    "parameters": [
+      {
+        "name": "EULA",
+        "label": "I accept the Minecraft EULA (minecraft.net/eula)",
+        "type": "select",
+        "options": [
+          {
+            "value": "FALSE",
+            "label": "No"
+          },
+          {
+            "value": "TRUE",
+            "label": "Yes, I accept it"
+          }
+        ],
+        "default": "FALSE",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "25565",
+        "required": true
+      },
+      {
+        "name": "MEMORY",
+        "label": "Memory for the game",
+        "default": "4G",
+        "required": true
+      },
+      {
+        "name": "MOTD",
+        "label": "Name in the server list",
+        "default": "A Minecraft Server",
+        "required": true
+      }
+    ],
+    "note": "The server stops at once until the EULA is accepted. It starts with a whitelist: add players with the whitelist command in the container's console."
+  },
+  {
+    "name": "nextcloud",
+    "title": "Nextcloud",
+    "description": "Files, calendar and contacts for an office, with PostgreSQL and Redis, each with a named volume.",
+    "categories": [
+      "office",
+      "web"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  nextcloud:\n    image: nextcloud:32-apache@sha256:ceade7140fd249432f2bd4f28cb4a89cdd44ee3f42ef69516a4cac72f869db43\n    restart: unless-stopped\n    ports:\n      - \"${LISTEN}:${PORT}:80\"\n    environment: &nextcloud\n      POSTGRES_HOST: db\n      POSTGRES_DB: nextcloud\n      POSTGRES_USER: nextcloud\n      POSTGRES_PASSWORD: \"${DB_PASSWORD}\"\n      REDIS_HOST: redis\n      NEXTCLOUD_TRUSTED_DOMAINS: \"${DOMAIN}\"\n      OVERWRITEPROTOCOL: https\n    volumes:\n      - files:/var/www/html\n    depends_on: [db, redis]\n  cron:\n    image: nextcloud:32-apache@sha256:ceade7140fd249432f2bd4f28cb4a89cdd44ee3f42ef69516a4cac72f869db43\n    restart: unless-stopped\n    entrypoint: /cron.sh\n    environment: *nextcloud\n    volumes:\n      - files:/var/www/html\n    depends_on: [db, redis]\n  db:\n    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: nextcloud\n      POSTGRES_USER: nextcloud\n      POSTGRES_PASSWORD: \"${DB_PASSWORD}\"\n    volumes:\n      - db:/var/lib/postgresql\n  redis:\n    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2\n    restart: unless-stopped\nvolumes:\n  files:\n  db:\n",
+    "parameters": [
+      {
+        "name": "DOMAIN",
+        "label": "Name people open it with",
+        "default": "cloud.example.com",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "8081",
+        "required": true
+      },
+      {
+        "name": "LISTEN",
+        "label": "Host address it answers on",
+        "default": "127.0.0.1",
+        "required": true,
+        "description": "127.0.0.1 is this host only, for an HTTPS proxy on it. 0.0.0.0 lets everyone who reaches the host use it over plain HTTP."
+      },
+      {
+        "name": "DB_PASSWORD",
+        "label": "Database password",
+        "type": "password",
+        "required": true
+      }
+    ],
+    "note": "Put an HTTPS reverse proxy in front, then make the first account in the browser at once. Back up the files and db volumes together with a backup policy."
   }
 ]

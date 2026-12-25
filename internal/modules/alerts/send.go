@@ -23,6 +23,7 @@ import (
 
 	"time"
 	"wemanageit/internal/datetime"
+	"wemanageit/internal/netguard"
 
 	"wemanageit/internal/platform"
 )
@@ -448,7 +449,7 @@ func WithSMTPDialer(ctx context.Context, d *net.Dialer) context.Context {
 // any, as plain text.
 func (m *Module) emailWith(ctx context.Context, d Destination, subject, body string, files []Attachment) error {
 	address := net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
-	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 15 * time.Second})
 	if guarded, ok := ctx.Value(smtpDialerKey{}).(*net.Dialer); ok && guarded != nil {
 		dialer = guarded
 	}

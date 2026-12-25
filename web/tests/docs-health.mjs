@@ -12,10 +12,13 @@ import {
   appLinks,
   check,
   checklist,
+  countLines,
   links,
   report,
   scan,
   settingsPaths,
+  tableCounts,
+  tableInventory,
 } from "../scripts/docs-health.mjs";
 
 const repo = path.join(
@@ -99,7 +102,7 @@ test("page links and Settings paths are read", () => {
 
 test("the checklist's mistakes are found", () => {
   const found = [];
-  checklist(
+  const counts = checklist(
     [
       "## Summary",
       "| Area | Implemented | Remaining |",
@@ -122,14 +125,82 @@ test("the checklist's mistakes are found", () => {
     (_check, _file, line, message) => found.push(`${line} ${message}`),
   );
   assert.deepEqual(found, [
+    "3 Counts are not written here: npm run docs:health prints them",
+    "4 Counts are not written here: npm run docs:health prints them",
     "9 WMI-0001 is already on line 8",
     "10 WMI-0002 is under Implemented and not ticked",
     "11 An item starts with its id, as in WMI-0001 — Sentence.",
     "12 WMI-0009 is retired: use a new id",
     "7 Search links no document",
-    "3 Platform is 3 implemented and 2 remaining",
-    "4 The total is 3 implemented and 2 remaining",
   ]);
+  assert.deepEqual([...counts], [["Platform", [3, 2]]]);
+  assert.deepEqual(countLines(new Map([...counts, ["Status", [10, 1]]])), [
+    "Feature checklist  Implemented  Remaining",
+    "Platform                     3          2",
+    "Status                      10          1",
+    "Total                       13          3",
+  ]);
+});
+
+test("table counts written into the tenancy document are refused", () => {
+  const lines = (markdown) => {
+    const found = [];
+    tableInventory(markdown, (_c, _f, line) => found.push(line));
+    return found;
+  };
+  for (const bad of [
+    "A full Core creates 859 tables in its schema.",
+    "Work adds sixty-three tenant-owned tables.",
+    "| Tenant-owned | 575 | What a customer creates. |",
+    "| Tenant-owned | What a customer creates. | 575 |",
+    "**Platform-global (112):** settings",
+  ])
+    assert.deepEqual(lines("## Table inventory\n\n" + bad), [3], bad);
+  for (const fine of [
+    "## Table inventory\n| Platform-global | No tenant. |\n**Tenant-owned:** a",
+    "## Adoption\nTransactions of 50 tables, in 0.6 s.\n| Requests | 60 | a minute |",
+  ])
+    assert.deepEqual(lines(fine), []);
+});
+
+test("tables are counted from the registry, a later list winning", () => {
+  const registry = [
+    "const platformTables = `\na b\n`",
+    "const sharedTables = `c`",
+    "const tenantTables = `d e f`",
+    "const pendingTables = `g\nh`",
+    'var notAdopted = map[string]string{\n\t"f":  "Why.",\n\t"i": "Why.",\n}',
+  ].join("\n");
+  assert.deepEqual(Object.fromEntries(tableCounts(registry)), {
+    "Platform-global": 2,
+    "Shared-readable": 1,
+    "Tenant-owned": 2,
+    Pending: 2,
+    "Not adopted yet": 2,
+    Total: 9,
+  });
+  assert.throws(() => tableCounts(""), /platformTables/);
+});
+
+test("counts written by hand are refused wherever they are put back", () => {
+  const lines = (markdown) => {
+    const found = [];
+    checklist(markdown, (_c, _f, line) => found.push(line));
+    return found;
+  };
+  assert.deepEqual(
+    lines("## Summary\n\nIn all, 1,863 items are built.\n"),
+    [3],
+  );
+  assert.deepEqual(
+    lines("| Area | Built |\n| --- | ---: |\n| **Total** | **1,863** |\n"),
+    [3],
+  );
+  // Tables of ids are not counts.
+  assert.deepEqual(
+    lines("## Retired IDs\n\n| WMI-0009 | WMI-0001 |\n| --- | --- |\n"),
+    [],
+  );
 });
 
 test("broken places, routes and links in the app's own documents are found", async () => {

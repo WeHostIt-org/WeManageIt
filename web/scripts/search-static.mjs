@@ -55,6 +55,13 @@ for (const f of fs.readdirSync(path.join(repo, "docs", "flow-nodes")).sort())
       full: path.join(repo, "docs", "flow-nodes", f),
     });
 files.unshift({ file: "README.md", full: path.join(repo, "README.md") });
+// The release notes are found by their title; three headings for every
+// release would only crowd the rest out.
+files.push({
+  file: "CHANGELOG.md",
+  full: path.join(repo, "CHANGELOG.md"),
+  titleOnly: true,
+});
 // Titles the catalog gives a document that has no heading of its own.
 const titles = new Map(
   spec.sections.flatMap((s) =>
@@ -97,7 +104,7 @@ const fenceRe = /^( {0,3})(`{3,}|~{3,})/;
 const headingRe = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 
 const docs = [];
-for (const { file, full } of files) {
+for (const { file, full, titleOnly } of files) {
   if (!fs.existsSync(full)) continue;
   const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
   const id = slugger();
@@ -117,9 +124,9 @@ for (const { file, full } of files) {
     const text = h[2] ?? "",
       level = h[1].length,
       anchor = id(text),
-      title = plain(text).trim();
+      title = (titleOnly && titles.get(file)) || plain(text).trim();
     if (level === 1 && !doc) doc = title;
-    if (level > 3 || !title) continue;
+    if (level > (titleOnly ? 1 : 3) || !title) continue;
     docs.push({
       slug,
       doc: doc || title,

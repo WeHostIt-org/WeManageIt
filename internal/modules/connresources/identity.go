@@ -24,7 +24,7 @@ import (
 // The identity field names the aws or entra_id resource ($res:name).
 
 // Authentications are what database resources sign in with.
-var Authentications = []string{"password", "aws-iam", "entra-id"}
+var Authentications = []string{"password", "aws-iam", "entra-id", "dynamic"}
 
 // Connection is how to open a database: a connection string, and for SQL
 // Server signed in with Entra ID, the access token to pass to its driver.

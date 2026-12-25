@@ -21,8 +21,11 @@
     "host:backups.read",
     "host:files",
     "mesh",
+    "network:dns",
+    "network:leases",
     "operation:servers.read",
     "publish",
+    "secret-rotator:api-token",
     "site-route",
     "tool:explain",
     "unguarded:loose:change",
@@ -41,7 +44,7 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 20,
+    "api": 23,
     "permissions": {
       "operations": ["servers.read"]
     },
@@ -189,7 +192,22 @@
         "label": "Proxy Route",
         "apply": "power",
         "remove": "loose"
-      }
+      },
+      "network": {
+        "label": "Example DNS",
+        "leases": "view",
+        "records": "view",
+        "apply": "power"
+      },
+      "secretRotators": [
+        {
+          "id": "api-token",
+          "label": "API Token",
+          "check": "view",
+          "create": "power",
+          "revoke": "loose"
+        }
+      ]
     },
     "consoles": [
       {

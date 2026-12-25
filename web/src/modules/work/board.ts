@@ -6,6 +6,25 @@ import {
   type QuickFilter,
 } from "./model";
 
+/** neighbours are the cards a dropped card ranks beside: the nearest of its
+ * own project from index on, else the last before it. A card's rank is
+ * among its project's issues only. */
+export function neighbours(
+  key: string,
+  cards: { key: string }[],
+  index: number,
+) {
+  const project = (k: string) => k.slice(0, k.lastIndexOf("-"));
+  const mine = (c: { key: string }) => project(c.key) === project(key);
+  const before = cards.slice(index).find(mine)?.key ?? "";
+  return {
+    before,
+    after: before
+      ? ""
+      : (cards.slice(0, index).reverse().find(mine)?.key ?? ""),
+  };
+}
+
 /** passes says whether a card passes a quick filter. */
 export function passes(c: Card, f: QuickFilter, me: string) {
   switch (f.field) {

@@ -20,17 +20,17 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/deploypolicy"
 	"wemanageit/internal/modules/environments"
-	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy/workload"
 )
 
 // Deploy policies are rule sets (internal/deploypolicy) that stacks and
-// containers are checked against before they are deployed, and that what
-// already runs is reported on. They share the admission record, approvals,
-// waivers and alerts with the policies written in CEL, which are the way to
-// write a rule the sets do not have.
+// containers, and what clusters run (cluster.go), are checked against
+// before they are deployed, and that what already runs is reported on
+// (running.go). They share the admission record, approvals, waivers and
+// alerts with the policies written in CEL, which are the way to write a
+// rule the sets do not have.
 //
 // A tenant's work passes the tenant workload policy first
 // (internal/tenancy/workload). A deploy policy can only refuse more; there
@@ -179,9 +179,13 @@ func breachesOf(policies []DeployPolicy, a AssetInfo, t tenant.ID, items []deplo
 			out = append(out, Breach{Policy: deployPrefix + p.ID, Name: p.Name, Version: p.Version, Mode: modeNames[v.Mode], Severity: v.Severity, Message: v.String(), Rule: v.Rule, Item: v.Item, Fix: v.Fix})
 		}
 	}
-	strict := map[string]int{"enforce": 0, "approve": 1, "warn": 2}
-	sort.SliceStable(out, func(i, j int) bool { return strict[out[i].Mode] < strict[out[j].Mode] })
+	strictestFirst(out)
 	return out
+}
+
+func strictestFirst(list []Breach) {
+	strict := map[string]int{"enforce": 0, "approve": 1, "warn": 2}
+	sort.SliceStable(list, func(i, j int) bool { return strict[list[i].Mode] < strict[list[j].Mode] })
 }
 
 // deploySubject describes what a deployment changes, for a policy's scope:
@@ -410,105 +414,14 @@ func (m *Module) executeDeploy(ctx context.Context, raw json.RawMessage, out io.
 	return m.reportServers(ctx, in.Environment, policies, out)
 }
 
-// ReportRunning checks what one server runs now.
+// ReportRunning checks what one server or cluster runs now, or with no
+// server all of them and every connected Swarm.
 func (m *Module) ReportRunning(ctx context.Context, envID string, out io.Writer) error {
 	policies, err := m.deployPolicies(ctx, true)
 	if err != nil {
 		return err
 	}
 	return m.reportServers(ctx, envID, policies, out)
-}
-
-func (m *Module) reportServers(ctx context.Context, envID string, policies []DeployPolicy, out io.Writer) error {
-	servers, err := m.servers(ctx)
-	if err != nil {
-		return err
-	}
-	waivers, err := m.activeWaivers(ctx)
-	if err != nil {
-		return err
-	}
-	for _, s := range servers {
-		if envID != "" && s.ID != envID || s.Agent == "" || s.Kind == "kubernetes" || m.Stacks == nil {
-			continue
-		}
-		list, err := m.Stacks.Containers(ctx, s.ID)
-		if err != nil {
-			fmt.Fprintf(out, "%s: not checked, its containers could not be read.\n", s.Name)
-			continue
-		}
-		n, err := m.reportRunning(ctx, s.ID, policies, waivers, list, jobs.Current(ctx))
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "%s: %d containers checked, %d violations.\n", s.Name, len(list), n)
-	}
-	return nil
-}
-
-// reportRunning records what a server's containers break as findings and
-// resolves those that are gone.
-func (m *Module) reportRunning(ctx context.Context, envID string, policies []DeployPolicy, waivers waiverSet, containers []map[string]any, jobID string) (int, error) {
-	seen, assets, total := []string{}, map[string]bool{}, 0
-	for _, c := range containers {
-		if c["running"] != true {
-			continue
-		}
-		name, _ := c["name"].(string)
-		labels, _ := c["labels"].(map[string]any)
-		text := func(k string) string { s, _ := labels[k].(string); return s }
-		a := m.describe(ctx, ContainerKey(envID, name))
-		a.Environment = envID
-		owner := tenant.Platform
-		if id := workload.OwnerOf(text(workload.Label), "/"+name); id > 0 {
-			owner = tenant.ID(id)
-		}
-		byCheck := map[string]*Result{}
-		order := []string{}
-		for _, b := range breachesOf(policies, a, owner, []deploypolicy.Item{deploypolicy.FromFacts(c)}, nil) {
-			// An exception for the container, or for the stack it is part of.
-			if admissionWaiver(waivers, b, envID, "container "+name, "") != "" {
-				continue
-			}
-			if project := text("com.docker.compose.project"); project != "" && admissionWaiver(waivers, b, envID, "stack "+project, "") != "" {
-				continue
-			}
-			check := deployCheck + strings.TrimPrefix(b.Policy, deployPrefix) + "." + b.Rule
-			if r := byCheck[check]; r != nil {
-				ev := r.Evidence.(map[string]any)
-				ev["message"] = ev["message"].(string) + "; " + strings.TrimPrefix(b.Message, name+": ")
-				continue
-			}
-			info, _ := deploypolicy.Info(b.Rule)
-			byCheck[check] = &Result{Check: check, Title: b.Name + ": " + info.Name, Severity: b.Severity, Status: "fail",
-				Evidence: map[string]any{"message": strings.TrimPrefix(b.Message, name+": "), "policy": b.Name, "rule": b.Rule, "mode": b.Mode, "fix": b.Fix, "stack": text("com.docker.compose.project")}}
-			order = append(order, check)
-		}
-		results := []Result{}
-		for _, check := range order {
-			results = append(results, *byCheck[check])
-			seen = append(seen, check+"|"+a.Key)
-		}
-		total += len(results)
-		if len(results) == 0 {
-			continue
-		}
-		opened, err := m.record(ctx, "", "policy", a, "", results)
-		if err != nil {
-			return total, err
-		}
-		if len(opened) > 0 {
-			assets[a.Key] = true
-		}
-	}
-	gone, err := m.resolveDeploy(ctx, `environment_id::text=$1 AND NOT (check_id || '|' || asset)=ANY($2)`, "no longer broken", envID, seen)
-	for _, a := range gone {
-		assets[a] = true
-	}
-	for a := range assets {
-		m.syncAlert(ctx, a)
-	}
-	return total, err
 }
 
 // resolveDeploy resolves deploy policies' findings that match where, and

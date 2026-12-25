@@ -154,4 +154,9 @@ func TestUnknownCategoryInstalls(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &market); err != nil || w.Code != 200 || len(market.Categories) != len(pluginkit.CategoryList) {
 		t.Fatalf("marketplace: %d %v", w.Code, err)
 	}
+	// Uploads work without an official catalog, and the Marketplace says why
+	// there are no official plugins.
+	if m.OfficialURL != "" || !strings.Contains(strings.Join(market.Notes, " "), "WMI_OFFICIAL_CATALOG_URL") {
+		t.Fatalf("official catalog %q, notes %v", m.OfficialURL, market.Notes)
+	}
 }

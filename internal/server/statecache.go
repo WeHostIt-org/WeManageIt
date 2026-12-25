@@ -62,7 +62,7 @@ func stateWrites(c *statecache.Cache, next http.Handler) http.Handler {
 			c.Invalidate(context.WithoutCancel(r.Context()), m[1])
 			return
 		}
-		for _, p := range []string{"/api/stacks", "/api/apps", "/api/templates", "/api/swarm", "/api/addons", "/api/updates"} {
+		for _, p := range []string{"/api/stacks", "/api/apps", "/api/templates", "/api/swarm", "/api/addons", "/api/app-catalog", "/api/updates"} {
 			if strings.HasPrefix(r.URL.Path, p) {
 				c.RefreshLooked()
 				return

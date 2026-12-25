@@ -8,6 +8,7 @@ import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import type { Migration } from "../settings/AgentCertificates";
 import { formatDate } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Authority = { subject: string; fingerprint: string; notAfter: string };
 
@@ -238,6 +239,8 @@ export function StepCAPanel() {
               }, "Saved.");
             }}
           >
+            <SettingScope scope="instance" changed={draft !== null} />
+
             <fieldset>
               <legend>Use For</legend>
               <label className="check">

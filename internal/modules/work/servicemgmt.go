@@ -244,11 +244,12 @@ type PlannedChange struct {
 
 // PlannedChanges lists open change requests whose start date (or, without
 // one, due date) falls in [from, to), for the Change Calendar (where only
-// administrators see changes of no Server or Stack).
+// administrators see changes of no Server or Stack). The calendar has its
+// own readers, so requests with a security level stay out of it.
 func (m *Module) PlannedChanges(ctx context.Context, from, to time.Time) ([]PlannedChange, error) {
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,COALESCE(i.start_date,i.due_date)::timestamptz FROM work_issues i
  JOIN work_projects p ON p.id=i.project_id AND p.tenant_id=i.tenant_id JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.deleted_at IS NULL AND p.archived_at IS NULL AND st.category<>'done' AND `+changeIssue+`
+ WHERE i.tenant_id=$1 AND i.deleted_at IS NULL AND i.security_id IS NULL AND p.archived_at IS NULL AND st.category<>'done' AND `+changeIssue+`
  AND COALESCE(i.start_date,i.due_date)>=$2::date AND COALESCE(i.start_date,i.due_date)<$3::date ORDER BY 4 LIMIT 500`, tenantOf(ctx), from, to)
 	if err != nil {
 		return nil, err

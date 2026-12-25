@@ -2,6 +2,8 @@ package crowdsec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +45,9 @@ type ActionInput struct {
 	Servers     []string `json:"servers"`
 	Connections []string `json:"connections"`
 	Confirm     string   `json:"confirm"`
+	// Check answers what the request would do, every check included, and
+	// records nothing.
+	Check bool `json:"check,omitempty"`
 }
 
 // ChangeInput asks for a reviewed change on one Server: allowlist-add or
@@ -96,7 +101,10 @@ type Step struct {
 	Message string `json:"message,omitempty"`
 }
 
-// Request is a Ban, Unban or reviewed change someone asked for.
+// Request is a Ban, Unban or reviewed change someone asked for. State is
+// approval, queued, running, done, partial, failed or rejected; checked for
+// one that was only checked, whose Fingerprint names exactly what it would
+// do.
 type Request struct {
 	ID          string         `json:"id"`
 	Op          string         `json:"op"`
@@ -111,6 +119,7 @@ type Request struct {
 	CreatedAt   time.Time      `json:"createdAt"`
 	StartedAt   *time.Time     `json:"startedAt,omitempty"`
 	FinishedAt  *time.Time     `json:"finishedAt,omitempty"`
+	Fingerprint string         `json:"fingerprint,omitempty"`
 }
 
 // statusErr is a refusal with its HTTP status.
@@ -533,8 +542,30 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 		answer(w, err)
 		return
 	}
-	if fleet && sub.sources > 1 && sub.s.StepUpFleet && m.StepUp != nil && !m.StepUp(w, r) {
+	exact := sub.fingerprint()
+	if in.Check {
+		platform.JSON(w, 200, Request{Op: op, Scope: sub.in.Scope, Value: sub.in.Value, Steps: sub.steps, State: "checked", RequestedBy: sub.user.Username, CreatedAt: m.now(), Fingerprint: exact,
+			Params: map[string]any{"duration": sub.in.Duration, "type": sub.in.Type, "reason": sub.in.Reason}})
 		return
+	}
+	// A Flow's step runs once someone approved exactly this, with a recent
+	// sign-in: that stands in for the one a run cannot give, when whoever
+	// approved may ban too. Whoever let the step ban without an Approval
+	// stands in the same way.
+	step, fromStep := platform.ApprovedStep(r.Context())
+	if fromStep && step.Fingerprint != exact {
+		platform.Error(w, 409, "What this would do changed since it was approved; run the Flow again")
+		return
+	}
+	if fleet && sub.sources > 1 && sub.s.StepUpFleet && m.StepUp != nil {
+		if fromStep {
+			if !m.UserMayBlock(r.Context(), step.ByID) {
+				platform.Error(w, 403, "Banning in several places needs an approver who may ban addresses too")
+				return
+			}
+		} else if !m.StepUp(w, r) {
+			return
+		}
 	}
 	req, err := m.record(r.Context(), r, sub)
 	if err != nil {
@@ -542,6 +573,28 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 		return
 	}
 	platform.JSON(w, 202, req)
+}
+
+// UserMayBlock reports whether a person, such as whoever approved a Flow's
+// step, is still active and may ban addresses.
+func (m *Module) UserMayBlock(ctx context.Context, id string) bool {
+	if m.ActiveUser == nil {
+		return false
+	}
+	u, ok := m.ActiveUser(ctx, id)
+	return ok && m.mayBlock(ctx, u)
+}
+
+// fingerprint names exactly what a Ban or Unban would do, and where.
+func (sub *submission) fingerprint() string {
+	parts := []string{sub.op, sub.in.Scope, sub.in.Value, sub.in.Duration, sub.in.Type, sub.in.Reason, fmt.Sprint(sub.in.DecisionID)}
+	for _, s := range sub.steps {
+		parts = append(parts, s.Kind+":"+s.ID)
+	}
+	sort.Strings(parts[7:])
+	b, _ := json.Marshal(parts)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 var changeOps = map[string]bool{"allowlist-add": true, "allowlist-remove": true, "hub-upgrade": true, "bouncer-delete": true, "machine-delete": true}

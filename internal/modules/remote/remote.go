@@ -19,6 +19,7 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strconv"
@@ -69,6 +70,11 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Assist finds an active assistance session of the person (assist.go),
+	// with its password only as Open needs it; Tunnel reaches a port on an
+	// agent's own loopback: agents.Module.Tunnel.
+	Assist func(ctx context.Context, u platform.User, id string) (Assistance, bool, error)
+	Tunnel func(ctx context.Context, agentID string, port int) (net.Conn, error)
 	// Wake sends a Wake-on-LAN packet for a MAC address on a server's
 	// networks through its agent: agents.Module.WakeOnLAN.
 	Wake func(ctx context.Context, agentID, mac string) ([]string, error)
@@ -123,9 +129,9 @@ type Module struct {
 	// gates caches people's access for live checks (liveGate).
 	gateMu sync.Mutex
 	gates  map[string]cachedGate
-	// seal seals recordings (UseVault); nil when Core has no master key,
+	// vault seals recordings (UseVault); nil when Core has no master key,
 	// and then nothing is recorded.
-	seal *sealer
+	vault *platform.Vault
 	// tenantCols remembers other modules' tables that have tenant_id.
 	tenantCols sync.Map
 
@@ -148,11 +154,10 @@ func (m *Module) coreID() string {
 // UseVault lets the module seal recordings with keys derived from Core's
 // master key.
 func (m *Module) UseVault(v *platform.Vault) error {
-	s, err := newSealer(v)
-	if err != nil {
-		return err
+	if v == nil {
+		return errors.New("no master key")
 	}
-	m.seal = s
+	m.vault = v
 	return nil
 }
 
@@ -278,6 +283,7 @@ CREATE TABLE IF NOT EXISTS remote_recording_settings(id uuid PRIMARY KEY DEFAULT
  record_input boolean NOT NULL DEFAULT false,retention_days integer NOT NULL DEFAULT 90 CHECK(retention_days BETWEEN 1 AND 3650),
  max_size_mb integer NOT NULL DEFAULT 64 CHECK(max_size_mb BETWEEN 1 AND 1024),max_hours integer NOT NULL DEFAULT 12 CHECK(max_hours BETWEEN 1 AND 72),
  storage_gb integer NOT NULL DEFAULT 20 CHECK(storage_gb BETWEEN 1 AND 4096),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE remote_recordings ADD COLUMN IF NOT EXISTS key_id text NOT NULL DEFAULT '';
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS wake_mac text NOT NULL DEFAULT '';
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS woken_at timestamptz;
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS prev_woken_at timestamptz;

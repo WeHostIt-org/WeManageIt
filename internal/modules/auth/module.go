@@ -378,6 +378,7 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/iam/users/{id}/devops", m.setDevOps)
 	private.HandleFunc("GET /api/iam/users/{id}/effective", m.effectiveAccess)
 	private.HandleFunc("GET /api/iam/access", m.resourceHolders)
+	private.HandleFunc("GET /api/iam/users/{id}/trace", m.accessTrace)
 	private.HandleFunc("GET /api/iam/service-accounts", m.listServiceAccounts)
 	private.HandleFunc("POST /api/iam/service-accounts", m.saveServiceAccount)
 	private.HandleFunc("PUT /api/iam/service-accounts/{id}", m.saveServiceAccount)

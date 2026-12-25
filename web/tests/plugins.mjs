@@ -6,7 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // The Marketplace and an installed plugin's page, against the real server.
 // The test serves the official catalog itself, signed with a key made for
@@ -193,15 +193,8 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-plugin-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Integrations/ })
-    .click();
+  await createWorkspace(page);
+  await openArea(page, "Integrations");
   await nav().getByRole("button", { name: "Marketplace", exact: true }).click();
 
   // The official catalog needs its read token before it shows anything.
@@ -258,7 +251,9 @@ try {
   // Setup: a wrong key is reported; secrets are never shown again.
   await page.getByLabel(/Service address/).fill(serviceURL);
   await page.getByLabel(/API key/).fill("wrong-key");
-  await page.getByRole("button", { name: "Save and test" }).click();
+  await expect(page.getByText("Before You Connect")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Test Connection" }).click();
   await expect(page.getByText(/refused the API key/).first()).toBeVisible({
     timeout: 30000,
   });
@@ -266,8 +261,10 @@ try {
     "placeholder",
     "Saved. Leave blank to keep it.",
   );
+  await expect(page.getByText(/settings are saved and kept/)).toBeVisible();
   await page.getByLabel(/API key/).fill("browser-key");
-  await page.getByRole("button", { name: "Save and test" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Test Connection" }).click();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible({
     timeout: 30000,
   });

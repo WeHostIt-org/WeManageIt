@@ -46,6 +46,9 @@ type Poll struct {
 	Observe      string   `json:",omitempty"`
 	Instance     string   `json:",omitempty"`
 	Capabilities []string `json:",omitempty"`
+	// SecretFiles is the directory the agent keeps files with secrets in,
+	// so that Core gives it to no container (also in a Checkin).
+	SecretFiles string `json:",omitempty"`
 }
 
 // SafeReoffer is the capability of an agent that may be offered a task

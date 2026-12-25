@@ -14,7 +14,7 @@ func wireHostScripts(actionModule *actions.Module, agentModule *agents.Module, f
 	actionModule.HostAgents = actions.HostAgents{
 		State: func(ctx context.Context, id string) actions.HostAgentState {
 			s := agentModule.HostScriptState(ctx, id)
-			return actions.HostAgentState{Agent: s.Agent, Online: s.Online, Enabled: s.Enabled, Container: s.Container}
+			return actions.HostAgentState{Agent: s.Agent, Online: s.Online, Enabled: s.Enabled, Container: s.Container, Personal: s.Personal}
 		},
 		Run: agentModule.HostScript,
 	}

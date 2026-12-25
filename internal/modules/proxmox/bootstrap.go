@@ -78,7 +78,9 @@ CREATE TABLE IF NOT EXISTS proxmox_breakglass (
 );
 ALTER TABLE proxmox_bootstrap_tokens ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual',ADD COLUMN IF NOT EXISTS provision_id uuid,
  ADD COLUMN IF NOT EXISTS snapshot jsonb,ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]';
-ALTER TABLE proxmox_breakglass ADD COLUMN IF NOT EXISTS pending text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS pending_token uuid;
+ALTER TABLE proxmox_bootstrap_tokens ADD COLUMN IF NOT EXISTS fetch_error text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_breakglass ADD COLUMN IF NOT EXISTS pending text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS pending_token uuid,
+ ADD COLUMN IF NOT EXISTS account text NOT NULL DEFAULT 'root';
 `
 
 // tokenLife is how long a bootstrap token can be fetched and report.
@@ -128,6 +130,8 @@ func (m *Module) script(res Resolved, o bootstrapOptions, mask bool) (string, []
 	// The token goes in a header read from a file only root can read, never
 	// on a command line other users could see.
 	fmt.Fprintf(&b, "WMI_HEADER=$(umask 077; mktemp)\ntrap 'rm -f \"$WMI_HEADER\"' EXIT\nprintf 'X-WMI-Bootstrap: %%s\\n' %s > \"$WMI_HEADER\"\n", shellQuote(o.Token))
+	// Each check and apply runs in a shell of its own, outside a condition:
+	// a step's exit ends only that step, and its set -e works.
 	b.WriteString(`wmi_report() {
   command -v curl >/dev/null 2>&1 || return 0
   curl -fsS --retry 5 --retry-delay 3 -m 30` + resolve + ` -o /dev/null -H "@$WMI_HEADER" \
@@ -135,19 +139,20 @@ func (m *Module) script(res Resolved, o bootstrapOptions, mask bool) (string, []
 }
 wmi_step() {
   n=$1; name=$2; out=$(mktemp)
-  if [ "$3" = yes ] && "step_${n}_check" >"$out" 2>&1; then
+  if [ "$3" = yes ] && ( "step_${n}_check" ) >"$out" 2>&1; then
     echo "[$n] $name: already in place"; wmi_report "$n" "$name" pass "$out"
   elif [ "${WMI_CHECKS_ONLY:-0}" = 1 ]; then
     if [ "$3" = yes ]; then echo "[$n] $name: missing"; wmi_report "$n" "$name" missing "$out"
     else echo "[$n] $name: no check"; wmi_report "$n" "$name" unknown "$out"; fi
-  elif "step_${n}_apply" >"$out" 2>&1; then
-    if [ "$3" = yes ] && ! "step_${n}_check" >>"$out" 2>&1; then
+  else
+    ( "step_${n}_apply" ) >"$out" 2>&1
+    if [ $? -ne 0 ]; then
+      echo "[$n] $name: failed"; sed 's/^/    /' "$out" | tail -n 20; WMI_FAILED=1; wmi_report "$n" "$name" failed "$out"
+    elif [ "$3" = yes ] && ! ( "step_${n}_check" ) >>"$out" 2>&1; then
       echo "[$n] $name: applied, but its check still fails"; WMI_FAILED=1; wmi_report "$n" "$name" failed "$out"
     else
       echo "[$n] $name: applied"; wmi_report "$n" "$name" applied "$out"
     fi
-  else
-    echo "[$n] $name: failed"; sed 's/^/    /' "$out" | tail -n 20; WMI_FAILED=1; wmi_report "$n" "$name" failed "$out"
   fi
   rm -f "$out"
 }
@@ -166,8 +171,8 @@ wmi_step() {
 			d.Skip = "Runs in Core when the script is made"
 		}
 		if d.Skip == "" && rs.Step.Kind != "cloudinit" {
-			apply, miss1 := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
-			check, miss2 := render(rs.Step.Check, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
+			apply, miss1 := rs.render(rs.Step.Apply, res, mask)
+			check, miss2 := rs.render(rs.Step.Check, res, mask)
 			d.Missing = append(miss1, miss2...)
 			if len(d.Missing) > 0 {
 				d.Skip = "No value for " + strings.Join(d.Missing, ", ")
@@ -222,7 +227,7 @@ func (m *Module) cloudInit(res Resolved, fetch string, extra string, base map[st
 		if name := secretPlaceholder(rs.Step.Apply, rs.Values, res.Secrets, stepKey(rs.Index)); name != "" {
 			return "", nil, fmt.Errorf("Cloud-init step %s uses the secret %s; secrets go only through the bootstrap script", rs.Step.Name, name)
 		}
-		body, miss := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), false)
+		body, miss := rs.render(rs.Step.Apply, res, false)
 		missing = append(missing, miss...)
 		if err := add(body, "Step "+rs.Step.Name); err != nil {
 			return "", nil, err
@@ -419,8 +424,24 @@ func (m *Module) newBootstrap(ctx context.Context, u platform.User, in Bootstrap
 			resolve = " --resolve " + shellQuote(pu.Hostname()+":"+port+":"+settings.CoreAddress)
 		}
 	}
-	command := "curl -fsSL --retry 10 --retry-delay 5" + resolve + " " + shellQuote(address) + " | sh"
-	return Bootstrap{ID: id, URL: address, Command: command, ExpiresAt: expires}, nil
+	return Bootstrap{ID: id, URL: address, Command: fetchCommand(address, resolve), ExpiresAt: expires}, nil
+}
+
+// fetchCommand is the one line that fetches a guest's script and runs it.
+// It waits up to about five minutes for a network or a Core that is not up
+// yet, installs curl where it is missing, and runs only a whole script of
+// WeManageIt's: a proxy's page or a broken download is never given to the
+// shell. When it gives up it says why on the output, in the system log and
+// on the console, and fails, so whatever ran it knows.
+func fetchCommand(address, resolve string) string {
+	return "( umask 077; u=" + shellQuote(address) + `; s=$(mktemp) || exit 1; n=0; c=000; echo "Fetching the WeManageIt bootstrap script"; ` +
+		`command -v curl >/dev/null 2>&1 || { apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl ca-certificates; } >/dev/null 2>&1; ` +
+		`while [ $n -lt 60 ]; do n=$((n+1)); c=$(curl -sSL -m 30` + resolve + ` -o "$s" -w '%{http_code}' "$u" 2>"$s.err") || c=000; ` +
+		`case $c in 200|409|410) break;; 404) if grep -q 'bootstrap address is unknown' "$s"; then break; fi;; esac; sleep 5; done; ` +
+		`if [ "$c" = 200 ] && head -n 2 "$s" | grep -q '^# WeManageIt bootstrap: ' && [ "$(tail -n 1 "$s")" = "echo 'All steps done.'" ]; then sh "$s"; r=$?; rm -f "$s" "$s.err"; exit $r; fi; ` +
+		`case $c in 200) m="the answer was not its script; check the WeManageIt Address";; 404) m="its address is unknown or expired; make a new one";; 409) m="WeManageIt could not make the script; the Onboarding tab says why";; ` +
+		`410) m="its script was already fetched; make a new one";; *) m="WeManageIt did not answer: $(tail -n 1 "$s.err")";; esac; ` +
+		`m="The WeManageIt bootstrap did not run: $m"; echo "$m" >&2; logger -t wemanageit "$m" 2>/dev/null; { echo "$m" >/dev/console; } 2>/dev/null; rm -f "$s" "$s.err"; exit 1 )`
 }
 
 func (m *Module) makeBootstrap(w http.ResponseWriter, r *http.Request) {
@@ -509,7 +530,9 @@ func (m *Module) tokenByDigest(ctx context.Context, token string) (bootToken, er
 }
 
 // bootstrapScript serves a guest's script once. The answer holds the
-// guest's secrets, so a second fetch is refused: make a new script.
+// guest's secrets, so a second fetch is refused: make a new script. A
+// script that could not be made was not served: the reason is kept for the
+// guest's page, and the same address works again once it is fixed.
 func (m *Module) bootstrapScript(w http.ResponseWriter, r *http.Request) {
 	ctx, token := r.Context(), r.PathValue("token")
 	t, err := m.tokenByDigest(ctx, token)
@@ -518,14 +541,16 @@ func (m *Module) bootstrapScript(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "echo 'This bootstrap address is unknown or expired; make a new one in WeManageIt.' >&2; exit 1\n", 404)
 		return
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_bootstrap_tokens SET fetched_at=$2 WHERE id::text=$1 AND fetched_at IS NULL`, t.ID, m.now())
+	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_bootstrap_tokens SET fetched_at=$2,fetch_error='' WHERE id::text=$1 AND fetched_at IS NULL`, t.ID, m.now())
 	if err != nil || tag.RowsAffected() == 0 {
 		http.Error(w, "echo 'This bootstrap script was already fetched; make a new one in WeManageIt.' >&2; exit 1\n", 410)
 		return
 	}
 	script, err := m.scriptFor(ctx, t, token)
 	if err != nil {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_bootstrap_tokens SET fetched_at=NULL,fetch_error=$2 WHERE id::text=$1`, t.ID, truncate(err.Error(), 1000))
 		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: t.CreatedBy, Action: "proxmox.provisioning.bootstrap.fetch", Resource: t.ID, Outcome: "failure: " + err.Error()})
+		m.publishProvisioning(ctx)
 		http.Error(w, "echo "+shellQuote("WeManageIt could not make the script: "+err.Error())+" >&2; exit 1\n", 409)
 		return
 	}
@@ -680,7 +705,7 @@ func (m *Module) bootstrapReport(w http.ResponseWriter, r *http.Request) {
 	// A new break-glass password replaces the old one only once the guest
 	// says it applied it.
 	if breakGlass && status == "applied" && t.Integration != "" {
-		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_breakglass SET secret=pending,pending='',pending_token=NULL,created_at=$3 WHERE integration_id::text=$1 AND pending_token::text=$2 AND pending<>''`, t.Integration, t.ID, m.now())
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_breakglass SET secret=pending,account='root',pending='',pending_token=NULL,created_at=$3 WHERE integration_id::text=$1 AND pending_token::text=$2 AND pending<>''`, t.Integration, t.ID, m.now())
 	}
 	if t.Integration != "" && t.Guest.VMID > 0 {
 		checks, _ := m.tokenChecks(ctx, t.ID)
@@ -766,6 +791,46 @@ type Onboarding struct {
 	Terminal       bool           `json:"terminal"`
 	BreakGlass     bool           `json:"breakGlass"`
 	Exposure       map[string]any `json:"exposure"`
+	// Bootstrap is how far the guest's last script got, when one was made.
+	Bootstrap *BootstrapProgress `json:"bootstrap,omitempty"`
+}
+
+// BootstrapProgress is how far a guest's bootstrap script got. State is
+// waiting (not fetched yet), notFetched (nothing asked for it within
+// fetchGrace of the guest starting), failed (WeManageIt could not make it;
+// Error says why), running, unfinished (fetched, but no last report within
+// finishGrace) or finished.
+type BootstrapProgress struct {
+	State      string     `json:"state"`
+	Error      string     `json:"error,omitempty"`
+	FetchedAt  *time.Time `json:"fetchedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+const (
+	// fetchGrace is longer than a guest's first boot and its script's own
+	// five minutes of trying.
+	fetchGrace  = 15 * time.Minute
+	finishGrace = 2 * time.Hour
+)
+
+// bootstrapProgress reads a token's progress; since is when the guest could
+// first ask for its script (zero: not yet).
+func bootstrapProgress(now, since time.Time, fetchError string, fetched, finished *time.Time) *BootstrapProgress {
+	p := &BootstrapProgress{State: "waiting", Error: fetchError, FetchedAt: fetched, FinishedAt: finished}
+	switch {
+	case finished != nil:
+		p.State = "finished"
+	case fetched != nil && now.Sub(*fetched) > finishGrace:
+		p.State = "unfinished"
+	case fetched != nil:
+		p.State = "running"
+	case fetchError != "":
+		p.State = "failed"
+	case !since.IsZero() && now.Sub(since) > fetchGrace:
+		p.State = "notFetched"
+	}
+	return p
 }
 
 func (m *Module) onboardingFor(ctx context.Context, cluster string, vmid int) Onboarding {
@@ -778,6 +843,21 @@ func (m *Module) onboardingFor(ctx context.Context, cluster string, vmid int) On
 	if token != nil {
 		if checks, err := m.tokenChecks(ctx, *token); err == nil && len(checks) > 0 {
 			o.Checks = checks
+		}
+		var made time.Time
+		var fetched, finished, provisioned *time.Time
+		var provision, fetchError string
+		if m.DB.QueryRow(ctx, `SELECT t.created_at,t.fetched_at,t.finished_at,t.fetch_error,COALESCE(t.provision_id::text,''),p.finished_at
+ FROM proxmox_bootstrap_tokens t LEFT JOIN proxmox_provisions p ON p.id=t.provision_id WHERE t.id::text=$1`, *token).
+			Scan(&made, &fetched, &finished, &fetchError, &provision, &provisioned) == nil {
+			if provision != "" {
+				// A guest being made cannot ask before its creation ends.
+				made = time.Time{}
+				if provisioned != nil {
+					made = *provisioned
+				}
+			}
+			o.Bootstrap = bootstrapProgress(m.now(), made, fetchError, fetched, finished)
 		}
 	}
 	if l, ok := m.servers(ctx, cluster)[strconv.Itoa(vmid)]; ok {
@@ -1030,6 +1110,13 @@ type BreakGlassInput struct {
 	Reason string `json:"reason"`
 }
 
+// BreakGlass is a revealed password and the account it is for; Account is
+// empty for the image's own user.
+type BreakGlass struct {
+	Account  string `json:"account"`
+	Password string `json:"password"`
+}
+
 func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -1059,8 +1146,8 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, "You revealed 5 break-glass passwords in the last hour; wait before revealing another")
 		return
 	}
-	var sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT secret FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&sealed); err != nil {
+	var sealed, account string
+	if err := m.DB.QueryRow(ctx, `SELECT secret,account FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&sealed, &account); err != nil {
 		platform.Error(w, 404, "No break-glass password is stored for this guest")
 		return
 	}
@@ -1070,7 +1157,7 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.breakglass.reveal", fmt.Sprintf("%s/%d", cluster, vmid), "success", map[string]string{"reason": truncate(in.Reason, 500)}))
-	platform.JSON(w, 200, map[string]string{"password": secret})
+	platform.JSON(w, 200, BreakGlass{Account: account, Password: secret})
 }
 
 // BreakGlassHook makes a random local password for a guest and stores it
@@ -1078,11 +1165,10 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 func (m *Module) BreakGlassHook() StepHook {
 	return StepHook{Label: "Break-glass password", Module: "proxmox", Provides: []string{"breakglass.password"},
 		Run: func(ctx context.Context, actor platform.User, g GuestVars) (map[string]string, error) {
-			raw := make([]byte, 18)
-			if _, err := rand.Read(raw); err != nil {
+			pw, err := randomPassword()
+			if err != nil {
 				return nil, err
 			}
-			pw := base64.RawURLEncoding.EncodeToString(raw)
 			if g.Cluster != "" && g.VMID > 0 {
 				// The new password waits as pending: it replaces the stored one
 				// only when the guest reports the step applied it.

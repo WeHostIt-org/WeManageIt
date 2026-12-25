@@ -13,26 +13,48 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
+// listenBoth listens on one 127.0.0.1 port over UDP and TCP. A free port of
+// one is not always free for the other, and systems hand out neighbours one
+// after the other, so a run of ports taken over TCP refused every try that
+// began with UDP. It begins with each in turn, and keeps the ports that did
+// not work until it is done, so none is handed out twice.
+func listenBoth(t *testing.T) (net.PacketConn, net.Listener) {
+	t.Helper()
+	var last error
+	for i := range 200 {
+		if i%2 == 0 {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pc, err := net.ListenPacket("udp", ln.Addr().String())
+			if err == nil {
+				return pc, ln
+			}
+			last = err
+			defer ln.Close()
+			continue
+		}
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("tcp", pc.LocalAddr().String())
+		if err == nil {
+			return pc, ln
+		}
+		last = err
+		defer pc.Close()
+	}
+	t.Fatalf("no free port for UDP and TCP: %v", last)
+	return nil, nil
+}
+
 // dnsTestServer serves DNS over UDP and TCP on one 127.0.0.1 port; answer
 // returns the reply to a query.
 func dnsTestServer(t *testing.T, answer func(q dnsmessage.Message, tcp bool) dnsmessage.Message) int {
 	t.Helper()
-	var pc net.PacketConn
-	var ln net.Listener
-	for range 20 {
-		var err error
-		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
-			t.Fatal(err)
-		}
-		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
-			break
-		}
-		pc.Close()
-		pc = nil
-	}
-	if pc == nil {
-		t.Fatal("no free port for UDP and TCP")
-	}
+	pc, ln := listenBoth(t)
 	t.Cleanup(func() { pc.Close(); ln.Close() })
 	reply := func(b []byte, tcp bool) []byte {
 		var q dnsmessage.Message

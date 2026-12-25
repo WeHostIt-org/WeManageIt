@@ -1,6 +1,6 @@
 // Related: from a log line, series or span whose labels name a Server,
-// Stack or container, offer that object's page, logs, metrics, traces,
-// profiles and recent deploys.
+// Stack, container or service, offer that object's page, logs, metrics,
+// traces, profiles and recent deploys, over the same time range.
 import { useEffect, useMemo, useState } from "react";
 import { api, message, type Environment, type Stack } from "../../lib/api";
 import { detailHash } from "../../lib/workspaces";
@@ -8,14 +8,18 @@ import { Modal } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import {
   exploreFor,
+  exploreService,
   loadChanges,
   loadDeploys,
   refFromLabels,
   refKey,
+  serviceFromLabels,
+  serviceLabels,
   type ObjectRef,
+  type ServiceRef,
 } from "./inventory";
 import type { Annotation } from "./panels/types";
-import type { Frame, Range } from "./pages/api";
+import { describeRange, type Frame, type Range } from "./pages/api";
 import { useProfilesStatus } from "./profiles/api";
 import { objectFilters, profilesHash } from "./profiles/state";
 import { currentEdition, detailServed, serves } from "../../lib/edition";
@@ -144,9 +148,9 @@ export function refsOf(labelSets: (Record<string, unknown> | undefined)[]) {
   return [...out.values()];
 }
 
-// objectsIn lists the objects query results name: series labels, log
+// labelSetsIn lists the labels query results carry: series labels, log
 // line labels and span resources.
-export function objectsIn(frames: Frame[]) {
+function labelSetsIn(frames: Frame[]) {
   const sets: (Record<string, unknown> | undefined)[] = [];
   for (const f of frames) {
     for (const x of f.fields) {
@@ -168,7 +172,20 @@ export function objectsIn(frames: Frame[]) {
             );
     }
   }
-  return refsOf(sets);
+  return sets;
+}
+
+// objectsIn lists the objects query results name.
+export const objectsIn = (frames: Frame[]) => refsOf(labelSetsIn(frames));
+
+// servicesIn lists the services query results name.
+export function servicesIn(frames: Frame[]) {
+  const out = new Map<string, ServiceRef>();
+  for (const l of labelSetsIn(frames)) {
+    const s = serviceFromLabels(l);
+    if (s) out.set(JSON.stringify([s.service, s.environment]), s);
+  }
+  return [...out.values()];
 }
 
 // labelsOf is the label set that names a ref.
@@ -178,37 +195,49 @@ export const labelsOf = (r: ObjectRef): Record<string, string> => ({
   ...(r.container ? { container: r.container } : {}),
 });
 
-// RelatedStrip offers Related for each object the results name.
+// RelatedStrip offers Related for each object and service the results name.
 export function RelatedStrip({
   objects,
+  services = [],
   onOpen,
 }: {
   objects: ObjectRef[];
+  services?: ServiceRef[];
   onOpen: (labels: Record<string, string>) => void;
 }) {
   const n = useNames();
   const shown = objects.slice(0, 8);
+  const shownServices = services.slice(0, 8);
+  const hidden =
+    objects.length - shown.length + services.length - shownServices.length;
+  const server = (id: string) =>
+    n.environments.find((e) => e.id === id)?.name ?? "Server";
   return (
     <div className="ox-related-strip" role="group" aria-label="Related objects">
       <span className="muted ox-small">Related</span>
-      {shown.map((r) => {
-        const env =
-          n.environments.find((e) => e.id === r.environment)?.name ?? "Server";
-        return (
-          <button
-            key={refKey(r)}
-            type="button"
-            onClick={() => onOpen(labelsOf(r))}
-          >
-            {[env, r.stack, r.container].filter(Boolean).join(" · ")}
-          </button>
-        );
-      })}
-      {objects.length > shown.length && (
-        <span className="muted ox-small">
-          and {objects.length - shown.length} more
-        </span>
-      )}
+      {shown.map((r) => (
+        <button
+          key={refKey(r)}
+          type="button"
+          onClick={() => onOpen(labelsOf(r))}
+        >
+          {[server(r.environment), r.stack, r.container]
+            .filter(Boolean)
+            .join(" · ")}
+        </button>
+      ))}
+      {shownServices.map((s) => (
+        <button
+          key={"service " + s.service + (s.environment ?? "")}
+          type="button"
+          onClick={() => onOpen(serviceLabels(s))}
+        >
+          {[s.environment && server(s.environment), s.service]
+            .filter(Boolean)
+            .join(" · ")}
+        </button>
+      ))}
+      {hidden > 0 && <span className="muted ox-small">and {hidden} more</span>}
     </div>
   );
 }
@@ -351,6 +380,46 @@ export function RelatedLinks({
   );
 }
 
+// ServiceLinks opens a service's signals in Explore.
+export function ServiceLinks({
+  service,
+  range,
+  onFollow,
+}: {
+  service: ServiceRef;
+  range: Range;
+  onFollow?: () => void;
+}) {
+  return (
+    <ul className="ox-related">
+      <li>
+        <span>
+          <span className="muted">Service</span>{" "}
+          <strong>{service.service}</strong>
+        </span>
+        <span className="button-row">
+          {(
+            [
+              ["logs", "Logs"],
+              ["metrics", "Metrics"],
+              ["traces", "Traces"],
+            ] as const
+          ).map(([signal, label]) => (
+            <a
+              key={signal}
+              className="button ox-explore-link"
+              href={exploreService(service, signal, range)}
+              onClick={onFollow}
+            >
+              {label}
+            </a>
+          ))}
+        </span>
+      </li>
+    </ul>
+  );
+}
+
 // DeployList lists recent deploys, newest first.
 export function DeployList({
   items,
@@ -409,22 +478,36 @@ export function RelatedDialog({
   onClose: () => void;
 }) {
   const ref_ = useMemo(() => refFromLabels(labels), [labels]);
+  const service = useMemo(() => serviceFromLabels(labels), [labels]);
   const week = useMemo(() => ({ from: "now-7d", to: "now" }), []);
   const deploys = useDeploys(ref_ ? [ref_] : [], week);
   return (
     <Modal title="Related" onClose={onClose} medium>
-      {!ref_ ? (
+      {!ref_ && !service && (
         <p>
-          These labels do not name a Server, so there is nothing to relate them
-          to.
+          These labels do not name a Server or a service, so there is nothing to
+          relate them to.
         </p>
-      ) : (
+      )}
+      {(ref_ || service) && (
+        <p className="help-text">
+          Links open for {describeRange(range)}. Back returns to this query.
+        </p>
+      )}
+      {ref_ && (
         <>
           <HelpTip doc="observe" className="muted">
             {currentEdition().product} labels this data with the object it came
             from.
           </HelpTip>
           <RelatedLinks ref_={ref_} range={range} onFollow={onClose} />
+        </>
+      )}
+      {service && (
+        <ServiceLinks service={service} range={range} onFollow={onClose} />
+      )}
+      {ref_ && (
+        <>
           <h3>Recent Deploys</h3>
           <DeployList items={deploys.annotations} error={deploys.error} />
         </>

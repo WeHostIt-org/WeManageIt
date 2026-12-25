@@ -42,8 +42,9 @@ func (m *Module) BinaryS3Repositories(ctx context.Context) ([]flows.S3Repository
 // repository's own prefix.
 func (m *Module) BinaryS3Client(ctx context.Context, id string) (*s3.Client, string, error) {
 	var kind, sealed string
+	var name string
 	var raw, sharedRaw []byte
-	if m.DB.QueryRow(ctx, `SELECT kind,config,env,shared_env FROM backup_repositories WHERE id::text=$1`, id).Scan(&kind, &raw, &sealed, &sharedRaw) != nil {
+	if m.DB.QueryRow(ctx, `SELECT name,kind,config,env,shared_env FROM backup_repositories WHERE id::text=$1`, id).Scan(&name, &kind, &raw, &sealed, &sharedRaw) != nil {
 		return nil, "", errors.New("the Backup Repository was not found")
 	}
 	if kind != "s3" {
@@ -61,7 +62,7 @@ func (m *Module) BinaryS3Client(ctx context.Context, id string) (*s3.Client, str
 	}
 	shared := map[string]string{}
 	_ = json.Unmarshal(sharedRaw, &shared)
-	values, err := m.resolveShared(ctx, saved, shared)
+	values, err := m.resolveShared(toRepository(ctx, id, name, kind, c, ""), saved, shared)
 	if err != nil {
 		return nil, "", err
 	}

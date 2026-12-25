@@ -70,8 +70,8 @@ deny contains "big" if {
 }`
 	start := time.Now()
 	deny, _, err := evalRego(context.Background(), "t.rego", src, map[string]any{})
-	if err == nil {
-		t.Fatalf("a policy took unbounded memory: %q", deny)
+	if err == nil || !strings.Contains(err.Error(), "of memory") {
+		t.Fatalf("a policy took unbounded memory: %q %v", deny, err)
 	}
 	if time.Since(start) > policyTimeout+policyStart+5*time.Second {
 		t.Fatalf("the evaluation was not stopped in time: %s", time.Since(start))

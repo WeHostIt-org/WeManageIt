@@ -40,7 +40,7 @@ func TestProxmoxProvisioning(t *testing.T) {
 
 	var mu sync.Mutex
 	calls := []string{}
-	tasks := 0
+	tasks, refuseConfig := 0, false
 	data := func(w http.ResponseWriter, v any) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
 		p := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -59,9 +59,15 @@ func TestProxmoxProvisioning(t *testing.T) {
 			data(w, `{"id":"backup-all","all":1,"storage":"pbs"}`)
 		case p == "/cluster/backup/backup-nightly" && r.Method == "PUT":
 			data(w, `null`)
-		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start")):
+		case r.Method == "GET" && p == "/nodes/pve1/qemu/120/config":
+			data(w, `{"name":"web-console","ciuser":"ops"}`)
+		case r.Method == "POST" && p == "/nodes/pve1/lxc" && r.PostForm.Get("hostname") == "refused":
+			http.Error(w, `{"data":null,"message":"no space left"}`, 500)
+		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start") || p == "/nodes/pve1/lxc"):
 			tasks++
 			data(w, fmt.Sprintf(`"UPID:pve1:task%d:"`, tasks))
+		case r.Method == "POST" && strings.HasSuffix(p, "/config") && refuseConfig:
+			http.Error(w, `{"data":null,"message":"cannot set the network"}`, 500)
 		case r.Method == "POST" && strings.HasSuffix(p, "/config"):
 			data(w, `null`)
 		case r.Method == "PUT" && strings.HasSuffix(p, "/resize"):
@@ -323,9 +329,12 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if len(addresses.Addresses) != 1 || addresses.Addresses[0].VMID != 120 || addresses.NextFree != "10.0.0.101" {
 		t.Fatalf("addresses %+v", addresses)
 	}
-	var made []struct{ Status string }
+	var made []struct {
+		Status    string
+		Bootstrap struct{ State string }
+	}
 	f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/provisions", nil, 200), &made)
-	if len(made) != 1 || made[0].Status != "succeeded" {
+	if len(made) != 1 || made[0].Status != "succeeded" || made[0].Bootstrap.State != "" {
 		t.Fatalf("provisions %+v", made)
 	}
 	// A network with addresses cannot be removed.
@@ -342,6 +351,22 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if !strings.HasPrefix(b.URL, "https://wmi.example.org/hooks/proxmox-bootstrap/") || !strings.Contains(b.Command, b.URL) {
 		t.Fatalf("bootstrap %+v", b)
 	}
+	// As if that guest had been made with this script and never asked for it:
+	// after a while its page and the list of creations say so.
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_provisions SET token_id=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET provision_id=(SELECT id FROM proxmox_provisions LIMIT 1) WHERE id::text=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,profile_id,profile_version,token_id) VALUES($1::uuid,$2,100,$3,1,$1::uuid)`, b.ID, cluster, profile)
+	var onboard struct{ Bootstrap struct{ State string } }
+	for _, want := range []string{"waiting", "notFetched"} {
+		f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/guests/100/onboarding", nil, 200), &onboard)
+		f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/provisions", nil, 200), &made)
+		if onboard.Bootstrap.State != want || made[0].Bootstrap.State != want {
+			t.Fatalf("want %s: %+v %+v", want, onboard, made)
+		}
+		f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_provisions SET finished_at=now()-interval '20 minutes'`)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET provision_id=NULL WHERE id::text=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `DELETE FROM proxmox_guest_profiles`)
 	// The test server stands in for Core's public address.
 	hookURL := f.srv.URL + strings.TrimPrefix(b.URL, "https://wmi.example.org")
 	get := func(want int) string {
@@ -356,6 +381,18 @@ func TestProxmoxProvisioning(t *testing.T) {
 		}
 		return string(body)
 	}
+	// A script that could not be made was not given out: the reason is kept,
+	// and the same address works once it is fixed.
+	var snapshot string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT snapshot::text FROM proxmox_bootstrap_tokens WHERE id::text=$1`, b.ID).Scan(&snapshot)
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET snapshot=jsonb_set(snapshot,'{steps}','{}') WHERE id::text=$1`, b.ID)
+	get(409)
+	var fetchError string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT fetch_error FROM proxmox_bootstrap_tokens WHERE id::text=$1`, b.ID).Scan(&fetchError)
+	if !strings.Contains(fetchError, "step that is gone") {
+		t.Fatalf("fetch error %q", fetchError)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET snapshot=$2::jsonb WHERE id::text=$1`, b.ID, snapshot)
 	script := get(200)
 	if !strings.Contains(script, "tok-s3cret") || !strings.Contains(script, "wmi_step 1 'motd' yes") {
 		t.Fatalf("script %s", script)
@@ -447,4 +484,70 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if leaked != 0 || created != 1 {
 		t.Fatalf("audit: leaked %d, created %d", leaked, created)
 	}
+
+	// Console Login: a random password goes to Proxmox and into the guest's
+	// break-glass password, and nowhere else.
+	reveal := func(want int) (out struct{ Account, Password string }) {
+		body := f.call(admin, "POST", "/api/proxmox/"+cluster+"/guests/120/break-glass", map[string]any{"reason": "The network is down"}, want)
+		if want == 200 {
+			f.decode(body, &out)
+		}
+		return out
+	}
+	reveal(404)
+	if strings.Contains(joined, "password") {
+		t.Fatalf("a password nobody asked for:\n%s", joined)
+	}
+	makeGuest := func(body map[string]any, wantState string) string {
+		t.Helper()
+		for k, v := range map[string]any{"node": "pve1", "storage": "local-lvm", "cores": 1, "memoryMiB": 512, "ipMode": "dhcp", "consoleLogin": true, "confirm": body["name"]} {
+			body[k] = v
+		}
+		var p struct{ Actions, Summary []string }
+		f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision/plan", body, 200), &p)
+		if !strings.Contains(strings.Join(p.Actions, "\n"), "random password") || !strings.Contains(strings.Join(p.Summary, "\n"), "Console login: yes") {
+			t.Fatalf("plan %+v", p)
+		}
+		mu.Lock()
+		before := len(calls)
+		mu.Unlock()
+		f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", body, 202), &job)
+		if j := waitJob(t, f.call, admin, job.ID); j.State != wantState {
+			t.Fatalf("create %+v", j)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range calls[before:] {
+			form, _ := url.ParseQuery(c[strings.LastIndex(c, " ")+1:])
+			if pw := form.Get("cipassword") + form.Get("password"); pw != "" {
+				return pw
+			}
+		}
+		return ""
+	}
+	pw := makeGuest(map[string]any{"kind": "qemu", "template": 9000, "name": "web-console"}, "succeeded")
+	if got := reveal(200); len(pw) != 24 || got.Password != pw || got.Account != "ops" {
+		t.Fatalf("virtual machine: %d characters, account %q", len(pw), got.Account)
+	}
+	pw2 := makeGuest(map[string]any{"kind": "lxc", "osTemplate": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "name": "ct-console"}, "succeeded")
+	if got := reveal(200); pw2 == pw || got.Password != pw2 || got.Account != "root" {
+		t.Fatalf("container: account %q", got.Account)
+	}
+	var shownIn int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT (SELECT count(*) FROM audit a WHERE position($1 in a::text)>0)+(SELECT count(*) FROM jobs j WHERE position($1 in j::text)>0)
+ +(SELECT count(*) FROM proxmox_provisions p WHERE position($1 in p::text)>0)+(SELECT count(*) FROM proxmox_breakglass b WHERE position($1 in b::text)>0)`, pw2).Scan(&shownIn)
+	if shownIn != 0 {
+		t.Fatalf("the password is readable in %d records", shownIn)
+	}
+	// A guest Proxmox refused to make leaves no password behind.
+	makeGuest(map[string]any{"kind": "lxc", "osTemplate": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "name": "refused"}, "failed")
+	reveal(404)
+	// Neither does one that was made and then refused its configuration.
+	mu.Lock()
+	refuseConfig = true
+	mu.Unlock()
+	if pw := makeGuest(map[string]any{"kind": "qemu", "template": 9000, "name": "web-unset"}, "failed"); pw == "" {
+		t.Fatal("the configuration was never sent")
+	}
+	reveal(404)
 }

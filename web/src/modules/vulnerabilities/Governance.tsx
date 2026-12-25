@@ -56,6 +56,7 @@ import {
 } from "./shared";
 import { formatDate } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const kindLabels = {
   accept: "Risk acceptance",
@@ -1562,6 +1563,7 @@ export function PolicyTab({
             });
           }}
         >
+          <SettingScope scope="instance" value={policy} saved={data.policy} />
           <h4>Server Criticality</h4>
           <div className="form-grid">
             {environments

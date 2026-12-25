@@ -337,11 +337,18 @@ func TestInfrastructureStateGuards(t *testing.T) {
 		t.Fatal("the lock was freed after the Server dropped")
 	}
 	engine.SetOffline(false)
-	f.app.IaC.Reap(f.ctx)
+	// The run says how it ended a moment before its execution does, and Reap
+	// leaves a run alone while its execution is going. It also returns at
+	// once while the leader's own round is under way. So: until it is done.
 	var rescued string
-	db.QueryRow(f.ctx, `SELECT source FROM iac_state_versions WHERE environment_id=$1 ORDER BY created_at DESC LIMIT 1`, staging).Scan(&rescued)
-	if rescued != "interrupted" {
-		t.Fatalf("the state was not rescued once the Server was back: newest from %q", rescued)
+	for until := time.Now().Add(time.Minute); rescued != "interrupted"; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatalf("the state was not rescued once the Server was back: newest from %q", rescued)
+		}
+		f.app.IaC.Reap(f.ctx)
+		if err := db.QueryRow(f.ctx, `SELECT source FROM iac_state_versions WHERE environment_id=$1 ORDER BY created_at DESC LIMIT 1`, staging).Scan(&rescued); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state/unlock", map[string]any{}, 200)
 	// An apply that ended badly: its state is read back and kept, marked.

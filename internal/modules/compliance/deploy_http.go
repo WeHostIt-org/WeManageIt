@@ -250,14 +250,21 @@ func (m *Module) removeDeploy(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-// DeployCheckInput is a Compose file to check without deploying it.
+// DeployCheckInput is a file to check without deploying it.
 type DeployCheckInput struct {
-	// Name is the stack's name, for exceptions that name it.
+	// Type is what the files are: compose, which is also the default, swarm
+	// (a stack file for a Swarm) or kubernetes (manifests).
+	Type string `json:"type,omitempty"`
+	// Name is the stack's name, for exceptions that name it. Manifests name
+	// their own workloads.
 	Name    string   `json:"name"`
 	Files   []string `json:"files"`
 	EnvFile string   `json:"envFile,omitempty"`
-	// Environment is the server it would run on; without one the scopes
-	// that name servers, groups or tags do not match.
+	// Namespace is where objects of a manifest go that name none.
+	Namespace string `json:"namespace,omitempty"`
+	// Environment is the server or cluster it would run on, for a Swarm any
+	// of its managers; without one the scopes that name servers, groups or
+	// tags do not match.
 	Environment string `json:"environmentId,omitempty"`
 	// Policy checks one stored policy whatever its scope; Draft one that is
 	// not saved.
@@ -289,13 +296,21 @@ func (m *Module) checkDeploy(w http.ResponseWriter, r *http.Request) {
 		total += len(f)
 	}
 	if len(in.Files) == 0 || len(in.Files) > 16 || total > 1<<20 {
-		platform.Error(w, 400, "Send 1–16 Compose files of up to 1 MiB together")
+		platform.Error(w, 400, "Send 1–16 files of up to 1 MiB together")
+		return
+	}
+	if !slices.Contains([]string{"", deploypolicy.TypeCompose, deploypolicy.TypeSwarm, deploypolicy.TypeKubernetes}, in.Type) {
+		platform.Error(w, 400, "The type is compose, swarm or kubernetes")
 		return
 	}
 	if in.Environment != "" {
-		var ok bool
-		if m.DB.QueryRow(ctx, `SELECT true FROM environments WHERE id::text=$1`, in.Environment).Scan(&ok) != nil || !visible(reachOf(r), ServerKey(in.Environment), in.Environment) {
+		var kind string
+		if m.DB.QueryRow(ctx, `SELECT kind FROM environments WHERE id::text=$1`, in.Environment).Scan(&kind) != nil || !visible(reachOf(r), ServerKey(in.Environment), in.Environment) {
 			platform.Error(w, 404, "Server not found")
+			return
+		}
+		if (kind == "kubernetes") != (in.Type == deploypolicy.TypeKubernetes) {
+			platform.Error(w, 400, "Kubernetes manifests are checked for a cluster, and Compose and Swarm files for a server")
 			return
 		}
 	}
@@ -322,29 +337,99 @@ func (m *Module) checkDeploy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	d := Deployment{Project: in.Name, Source: deploypolicy.Source{Files: in.Files, Variables: deploypolicy.EnvFile(in.EnvFile)}}
-	items, missing, err := deploypolicy.FromCompose(d.Source)
+	out, err := m.checkFiles(ctx, in, policies)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	label := "stack " + in.Name
-	a := AssetInfo{Kind: "stack", Name: in.Name}
-	if in.Environment != "" {
-		a = m.deploySubject(ctx, in.Environment, label)
+	platform.JSON(w, 200, out)
+}
+
+// checkFiles says what files would run into, as deploying them would.
+func (m *Module) checkFiles(ctx context.Context, in DeployCheckInput, policies []DeployPolicy) (DeployCheckResult, error) {
+	out := DeployCheckResult{Outcome: "pass", Policies: []string{}, Violations: []Breach{}, NotChecked: []string{}}
+	order := []string{"pass", "warn", "approve", "block"}
+	covered := map[string]bool{}
+	// one adds what one subject breaks.
+	one := func(groups []clusterGroup, env, subject string, items []deploypolicy.Item, missing []string) {
+		for _, g := range groups {
+			for _, p := range g.policies {
+				covered[p.ID] = true
+			}
+		}
+		outcome, left := m.preview(ctx, env, subject, "", breachesIn(groups, tenant.Platform, items, missing))
+		if slices.Index(order, outcome) > slices.Index(order, out.Outcome) {
+			out.Outcome = outcome
+		}
+		out.Violations = append(out.Violations, left...)
 	}
-	out := DeployCheckResult{Policies: []string{}, NotChecked: missing}
-	if out.NotChecked == nil {
-		out.NotChecked = []string{}
+	// anywhere is what covers a subject when no server is named.
+	anywhere := func(kind, name string) []clusterGroup {
+		a := AssetInfo{Kind: kind, Name: name}
+		mine := slices.DeleteFunc(slices.Clone(policies), func(p DeployPolicy) bool { return !p.Scope.covers(a, tenant.Platform) })
+		return []clusterGroup{{a, mine}}
+	}
+	if in.Type == deploypolicy.TypeKubernetes {
+		list, err := deploypolicy.FromManifests(in.Files, in.Namespace)
+		if err != nil {
+			return out, err
+		}
+		if len(list) == 0 {
+			out.NotChecked = append(out.NotChecked, "the manifest runs nothing, so there is nothing to check")
+		}
+		for _, x := range list {
+			groups := anywhere("k8s-workload", x.Namespace+"/"+x.Name)
+			if in.Environment != "" {
+				groups = m.clusterGroups(ctx, ClusterChange{Environments: []string{in.Environment}, Asset: WorkloadKey(in.Environment, x.Namespace, x.Kind, x.Name), Subject: x.Subject()}, tenant.Platform, policies)
+			}
+			one(groups, in.Environment, x.Subject(), x.Items, nil)
+		}
+	} else {
+		source := deploypolicy.Source{Files: in.Files, Variables: deploypolicy.EnvFile(in.EnvFile), Swarm: in.Type == deploypolicy.TypeSwarm}
+		items, missing, err := deploypolicy.FromCompose(source)
+		if err != nil {
+			return out, err
+		}
+		out.NotChecked = append(out.NotChecked, missing...)
+		label, env := "stack "+in.Name, in.Environment
+		groups := anywhere("stack", in.Name)
+		if source.Swarm {
+			label, groups = "swarm-stack "+in.Name, anywhere("swarm-stack", in.Name)
+			if env != "" {
+				swarm, managers := m.swarmOf(ctx, env)
+				env = managers[0]
+				groups = m.clusterGroups(ctx, ClusterChange{Environments: managers, Asset: "swarm-stack:" + swarm + "/" + in.Name, Subject: label}, tenant.Platform, policies)
+			}
+		} else if env != "" {
+			groups = []clusterGroup{{asset: m.deploySubject(ctx, env, label)}}
+			for _, p := range policies {
+				if p.Scope.covers(groups[0].asset, tenant.Platform) {
+					groups[0].policies = append(groups[0].policies, p)
+				}
+			}
+		}
+		one(groups, env, label, items, missing)
 	}
 	for _, p := range policies {
-		if p.Scope.covers(a, tenant.Platform) {
+		if covered[p.ID] {
 			out.Policies = append(out.Policies, p.Name)
 		}
 	}
-	out.Outcome, out.Violations = m.preview(ctx, in.Environment, label, "", breachesOf(policies, a, tenant.Platform, items, missing))
+	strictestFirst(out.Violations)
 	out.Violations = shown(out.Violations)
-	platform.JSON(w, 200, out)
+	return out, nil
+}
+
+// swarmOf is the connected Swarm a server manages, with all its managers in
+// order; just the server when it manages none.
+func (m *Module) swarmOf(ctx context.Context, env string) (string, []string) {
+	var id string
+	var managers []string
+	if m.DB.QueryRow(ctx, `SELECT swarm_id::text,array_agg(environment_id::text ORDER BY position) FROM swarm_managers
+ WHERE swarm_id=(SELECT swarm_id FROM swarm_managers WHERE environment_id::text=$1 LIMIT 1) GROUP BY swarm_id`, env).Scan(&id, &managers) != nil || len(managers) == 0 {
+		return "", []string{env}
+	}
+	return id, managers
 }
 
 func (m *Module) runDeploy(w http.ResponseWriter, r *http.Request) {
@@ -361,17 +446,26 @@ func (m *Module) runDeploy(w http.ResponseWriter, r *http.Request) {
 
 // DeployViolation is a rule that something already running breaks.
 type DeployViolation struct {
-	ID              string    `json:"id"`
-	PolicyID        string    `json:"policyId"`
-	Policy          string    `json:"policy"`
-	Rule            string    `json:"rule"`
-	RuleName        string    `json:"ruleName"`
-	Mode            string    `json:"mode"`
-	Severity        string    `json:"severity"`
-	Message         string    `json:"message"`
-	Fix             string    `json:"fix"`
-	State           string    `json:"state"`
-	Container       string    `json:"container"`
+	ID       string `json:"id"`
+	PolicyID string `json:"policyId"`
+	Policy   string `json:"policy"`
+	Rule     string `json:"rule"`
+	RuleName string `json:"ruleName"`
+	Mode     string `json:"mode"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+	Fix      string `json:"fix"`
+	State    string `json:"state"`
+	// Kind is what breaks the rule: container, swarm-service or workload.
+	Kind string `json:"kind"`
+	// Container is its name: the container, the Swarm service, or the
+	// workload as NAMESPACE/NAME.
+	Container string `json:"container"`
+	// WorkloadKind is a workload's kind, such as Deployment, and SwarmID the
+	// Swarm of a service.
+	WorkloadKind string `json:"workloadKind,omitempty"`
+	SwarmID      string `json:"swarmId,omitempty"`
+	// Environment is the server or cluster, for a Swarm its first manager.
 	Environment     string    `json:"environmentId"`
 	EnvironmentName string    `json:"environmentName"`
 	Stack           string    `json:"stack,omitempty"`
@@ -384,7 +478,7 @@ type DeployViolation struct {
 func (m *Module) violationsFor(r *http.Request) ([]DeployViolation, error) {
 	rows, err := m.DB.Query(r.Context(), `SELECT f.id::text,f.check_id,f.asset,f.severity,f.state,COALESCE(f.evidence->>'policy',''),COALESCE(f.evidence->>'mode',''),COALESCE(f.evidence->>'message',''),COALESCE(f.evidence->>'fix',''),
  COALESCE(f.evidence->>'stack',''),COALESCE(f.environment_id::text,''),COALESCE(e.name,''),COALESCE(s.id::text,''),f.first_seen,f.last_seen
- FROM compliance_findings f LEFT JOIN environments e ON e.id=f.environment_id LEFT JOIN stacks s ON s.environment_id=f.environment_id AND s.name=f.evidence->>'stack'
+ FROM compliance_findings f LEFT JOIN environments e ON e.id=f.environment_id LEFT JOIN stacks s ON s.environment_id=f.environment_id AND s.name=f.evidence->>'stack' AND f.asset LIKE 'container:%'
  WHERE f.check_id LIKE 'deploy.%' AND f.state IN ('open','waived','muted') ORDER BY f.first_seen DESC,f.id LIMIT 5000`)
 	if err != nil {
 		return nil, err
@@ -407,7 +501,18 @@ func (m *Module) violationsFor(r *http.Request) ([]DeployViolation, error) {
 		if v.Mode == "enforce" {
 			v.Mode = deploypolicy.Block
 		}
-		_, v.Container, _ = strings.Cut(asset, "/")
+		kind, rest, _ := strings.Cut(asset, ":")
+		where, name, _ := strings.Cut(rest, "/")
+		v.Kind, v.Container = kind, name
+		switch kind {
+		case "swarm-service":
+			v.SwarmID = where
+		case "k8s-object":
+			v.Kind = "workload"
+			if parts := strings.SplitN(name, "/", 3); len(parts) == 3 {
+				v.WorkloadKind, v.Container = parts[1], parts[0]+"/"+parts[2]
+			}
+		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -608,7 +713,7 @@ func (m *Module) deployExceptions(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-var exceptionSubject = regexp.MustCompile(`^(stack|container) [A-Za-z0-9][A-Za-z0-9_.-]{0,254}$`)
+var exceptionSubject = regexp.MustCompile(`^((stack|container|swarm-stack|swarm-service) [A-Za-z0-9][A-Za-z0-9_.-]{0,254}|workload [a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9.-]{0,252})$`)
 
 func (m *Module) createException(w http.ResponseWriter, r *http.Request) {
 	var in DeployExceptionInput
@@ -617,12 +722,12 @@ func (m *Module) createException(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	if len(in.Environments) > 200 || len(in.Subjects) == 0 || len(in.Subjects) > 200 {
-		platform.Error(w, 400, "Name the stacks or containers the exception is for")
+		platform.Error(w, 400, "Name what the exception is for")
 		return
 	}
 	for _, s := range in.Subjects {
 		if !exceptionSubject.MatchString(s) {
-			platform.Error(w, 400, `Name each as "stack name" or "container name"`)
+			platform.Error(w, 400, `Name each as "stack NAME", "container NAME", "swarm-stack NAME", "swarm-service NAME" or "workload NAMESPACE/NAME"`)
 			return
 		}
 	}

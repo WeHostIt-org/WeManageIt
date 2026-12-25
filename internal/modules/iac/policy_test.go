@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,6 +95,48 @@ deny contains "slow" if {
 	start := time.Now()
 	if _, _, err = evalRego(ctx, "t.rego", slow, input); err == nil || !strings.Contains(err.Error(), "longer than 20ms") || time.Since(start) > policyStart+10*time.Second {
 		t.Fatalf("slow policy: %v after %s", err, time.Since(start))
+	}
+}
+
+// TestPolicyStopped: a check that gave no verdict says which limit it met,
+// and one that met none is not blamed on the policy.
+func TestPolicyStopped(t *testing.T) {
+	failed := errors.New("exit status 2")
+	for _, c := range []struct {
+		err          error
+		stderr, want string
+	}{
+		{failed, "runtime: out of memory: cannot allocate 67108864-byte block (503316480 in use)\nfatal error: out of memory\n", "more than 512 MB of memory"},
+		{failed, "runtime: VirtualAlloc of 8388608 bytes failed with errno=1455\nfatal error: out of memory\n", "more than 512 MB of memory"},
+		{failed, "fatal error: runtime: cannot allocate memory\n", "more than 512 MB of memory"},
+		{failed, "runtime: epollcreate failed with 24\nfatal error: runtime: netpollinit failed\n", "its evaluator failed"},
+		{errors.New("signal: killed"), "", "short of memory"},
+		{nil, "", "its evaluator failed"},
+	} {
+		if got := stoppedError(c.err, c.stderr).Error(); !strings.Contains(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.stderr, got, c.want)
+		}
+	}
+	for out, want := range map[string]bool{"": false, "{\"started\":true}\n": false, "{\"started\":true}\n{\"limited\":true}\n": true, "{\"error\":\"x\"}\n": true, "{\"started\":true}\n{\"den": false} {
+		if _, ok := readVerdict([]byte(out)); ok != want {
+			t.Errorf("%q: %v", out, ok)
+		}
+	}
+
+	// A host too busy to start the evaluator is not a slow policy.
+	old := policyStart
+	defer func() { policyStart = old }()
+	policyStart = time.Nanosecond
+	if err := checkRego("t.rego", "package wmi\n"); err == nil || !strings.Contains(err.Error(), "did not start within 1ns") {
+		t.Errorf("a late start: %v", err)
+	}
+	policyStart = maxPolicyTimeout
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 5 {
+		if _, _, err := evalRego(ctx, "t.rego", "package wmi\n", nil); err == nil || !strings.Contains(err.Error(), "the run ended") {
+			t.Errorf("an ended run: %v", err)
+		}
 	}
 }
 

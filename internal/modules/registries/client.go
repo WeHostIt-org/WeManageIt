@@ -30,19 +30,46 @@ import (
 
 const maxPages = 10
 
+// Limits on one list a registry answers with, over all its pages: what is
+// read, how many names are kept and their size, which is below what the
+// cache takes (perfcache.MaxAnswer).
+const (
+	maxListRead  = 8 << 20
+	maxNames     = 20000
+	maxNameBytes = 768 << 10
+)
+
+// names collects a registry's names within the limits; the rest is left out.
+type names struct {
+	list []string
+	size int
+}
+
+func (n *names) add(more []string, longest int) {
+	for _, s := range more {
+		if s == "" || len(s) > longest {
+			continue
+		}
+		if len(n.list) >= maxNames || n.size+len(s)+4 > maxNameBytes {
+			return
+		}
+		n.list, n.size = append(n.list, s), n.size+len(s)+4
+	}
+}
+
 // client talks to a registry. A registry configured under Registries is
-// reached as configured (an administrator may name a private address);
-// any other host, which an image name reported by an agent can choose, is
-// reached only through the probe guard: never a loopback, private,
+// reached as configured (an administrator may name a private address, but
+// never a cloud's metadata address); any other host, which an image name
+// reported by an agent can choose, is reached only through the probe guard: never a loopback, private,
 // link-local or metadata address (Security 18). Redirects never leave the
 // first request's scheme and host.
 func (m *Module) client(ca string, guarded bool) *http.Client {
 	transport := m.Transport
 	if transport == nil {
 		t := tracing.CloneDefault()
+		t.DialContext = probe.GuardedDialer(!guarded, 15*time.Second).DialContext
 		if guarded {
 			t.Proxy = nil
-			t.DialContext = probe.GuardedDialer(false, 15*time.Second).DialContext
 		}
 		if ca != "" {
 			pool, _ := x509.SystemCertPool()
@@ -75,6 +102,9 @@ type session struct {
 	base  string
 	c     *credential
 	token string
+	// signsInAt reports whether a host may receive the credentials besides
+	// the registry's own.
+	signsInAt func(ctx context.Context, host string) (bool, error)
 }
 
 func (m *Module) session(c *credential) *session {
@@ -82,7 +112,9 @@ func (m *Module) session(c *credential) *session {
 	if c.Address == dockerHub {
 		base = "https://registry-1.docker.io"
 	}
-	return &session{http: m.client(c.ca, !c.configured()), base: base, c: c}
+	return &session{http: m.client(c.ca, !c.configured()), base: base, c: c, signsInAt: func(ctx context.Context, host string) (bool, error) {
+		return m.tokenHost(ctx, c.Address, host)
+	}}
 }
 
 var challengeParam = regexp.MustCompile(`(\w+)="([^"]*)"`)
@@ -148,8 +180,20 @@ func (s *session) request(ctx context.Context, method, path, scope, accept strin
 
 func (s *session) authenticate(ctx context.Context, params map[string]string) error {
 	realm, err := url.Parse(params["realm"])
-	if err != nil || realm.Scheme != "https" {
+	if err != nil || realm.Scheme != "https" || realm.User != nil || !hostPattern.MatchString(strings.ToLower(realm.Host)) {
 		return fmt.Errorf("%s returned an invalid token service", s.c.Address)
+	}
+	// The registry names where to sign in, so a registry that was taken over
+	// could have the credentials sent anywhere. They go to its own host, or
+	// to one an administrator allowed for it.
+	if host := strings.TrimSuffix(strings.ToLower(realm.Host), ":443"); s.c.Username != "" && "https://"+host != strings.TrimSuffix(s.base, ":443") {
+		ok, err := s.signsInAt(ctx, host)
+		if err != nil {
+			return errors.New("The sign-in hosts allowed under Registries could not be read")
+		}
+		if !ok {
+			return fmt.Errorf("%s signs in at %s, which is not allowed to receive its credentials. Allow it under Registries, Sign-In Hosts, if that is right", s.c.Address, host)
+		}
 	}
 	q := realm.Query()
 	for _, k := range []string{"service", "scope"} {
@@ -207,13 +251,17 @@ var nextLink = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)
 
 // pages follows Link pagination, collecting one JSON list field per page.
 func (s *session) pages(ctx context.Context, path, scope string, collect func([]byte) error) error {
+	left := int64(maxListRead)
 	for page := 0; page < maxPages && path != ""; page++ {
 		res, err := s.get(ctx, path, scope)
 		if err != nil {
 			return err
 		}
-		data, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		data, _ := io.ReadAll(io.LimitReader(res.Body, left+1))
 		res.Body.Close()
+		if left -= int64(len(data)); left < 0 {
+			return fmt.Errorf("%s lists more than WeManageIt reads", s.c.Address)
+		}
 		if res.StatusCode != 200 {
 			return statusError(s.c, res)
 		}
@@ -290,16 +338,16 @@ func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
 		out.Repositories, err = m.ecrRepositories(r.Context(), match[2], c.accessKey, c.secretKey)
 	default:
 		err = m.remember(r.Context(), perfcache.Registry, c, []string{"catalog"}, &out.Repositories, func(ctx context.Context) (any, error) {
-			list := []string{}
+			var list names
 			err := m.session(c).pages(ctx, "/v2/_catalog?n=1000", "registry:catalog:*", func(b []byte) error {
 				var page struct {
 					Repositories []string `json:"repositories"`
 				}
 				err := json.Unmarshal(b, &page)
-				list = append(list, page.Repositories...)
+				list.add(page.Repositories, 255)
 				return err
 			})
-			return list, err
+			return append([]string{}, list.list...), err
 		})
 		// Many hosted registries (GHCR, GitLab.com, Quay) do not list repositories.
 		if err != nil && c.Provider != "custom" {
@@ -435,7 +483,7 @@ func (m *Module) credentialFor(ctx context.Context, environmentID, host string) 
 	if err != nil {
 		return nil, err
 	}
-	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
+	c, err := m.open(ctx, `(address=$2 OR address=$2||':443') AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &credential{Registry: Registry{Address: host, Name: host}}, nil
 	}
@@ -453,7 +501,7 @@ func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([
 	if err != nil {
 		return nil, err
 	}
-	c, err := m.credentialFor(ctx, environmentID, host)
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
 	if err != nil {
 		return nil, err
 	}
@@ -464,18 +512,19 @@ func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([
 	return out, err
 }
 
-// listTags lists a repository's tags: at most 10 pages of 1000.
+// listTags lists a repository's tags: at most 10 pages of 1000, within the
+// limits of names.
 func (m *Module) listTags(ctx context.Context, c *credential, repo string) ([]string, error) {
-	out := []string{}
+	var out names
 	err := m.session(c).pages(ctx, "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
 		var page struct {
 			Tags []string `json:"tags"`
 		}
 		err := json.Unmarshal(b, &page)
-		out = append(out, page.Tags...)
+		out.add(page.Tags, 128)
 		return err
 	})
-	return out, err
+	return append([]string{}, out.list...), err
 }
 
 // remember answers a read of a registry from the cache for pages, or with
@@ -507,7 +556,7 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 	if err != nil {
 		return "", err
 	}
-	c, err := m.credentialFor(ctx, environmentID, host)
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
 	if err != nil {
 		return "", err
 	}
@@ -537,6 +586,70 @@ func (m *Module) remoteDigest(ctx context.Context, c *credential, host, repo, ta
 		return "", fmt.Errorf("%s did not report a digest", host)
 	}
 	return digest, nil
+}
+
+// Configured reports whether a registry saved under Registries covers an
+// image's host in an environment (every environment when empty).
+func (m *Module) Configured(ctx context.Context, environmentID, image string) (bool, error) {
+	c, err := m.credentialFor(ctx, orAny(environmentID), ImageHost(image))
+	if err != nil {
+		return false, err
+	}
+	return c.configured(), nil
+}
+
+// orAny is the environment registries are chosen for: none in particular
+// takes only those saved for every environment.
+func orAny(environmentID string) string {
+	if environmentID == "" {
+		return "00000000-0000-0000-0000-000000000000"
+	}
+	return environmentID
+}
+
+// Annotations reads an image index's or manifest's own annotations (its
+// source address, for one), at most 1 MB of manifest. They are whatever the
+// image's publisher wrote.
+func (m *Module) Annotations(ctx context.Context, environmentID, image string) (map[string]string, error) {
+	host, repo, tag, err := splitReference(image)
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	err = m.remember(ctx, perfcache.Versions, c, []string{"annotations", repo, tag}, &out, func(ctx context.Context) (any, error) {
+		res, err := m.session(c).request(ctx, "GET", "/v2/"+repo+"/manifests/"+url.PathEscape(tag), "repository:"+repo+":pull", manifestTypes)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			return nil, statusError(c, res)
+		}
+		type annotated struct {
+			Annotations map[string]string `json:"annotations"`
+		}
+		var body struct {
+			annotated
+			Manifests []annotated `json:"manifests"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body) != nil {
+			return nil, fmt.Errorf("%s returned an unexpected response", c.Address)
+		}
+		found := map[string]string{}
+		for _, a := range append([]annotated{body.annotated}, body.Manifests...) {
+			for k, v := range a.Annotations {
+				if _, ok := found[k]; !ok && strings.HasPrefix(k, "org.opencontainers.image.") && len(v) <= 500 {
+					found[k] = v
+				}
+			}
+		}
+		return found, nil
+	})
+	return out, err
 }
 
 // cacheScope is the performance layer's scope of a credential's answers:

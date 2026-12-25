@@ -16,9 +16,9 @@ import (
 // attachments and leaves out the details that link to them; other kinds
 // send those links.
 func TestAttachments(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	m := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	m := setup(t, ctx)
 	var mu sync.Mutex
 	var hooks []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

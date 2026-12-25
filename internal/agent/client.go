@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -87,6 +88,9 @@ type Config struct {
 	// Checkouts is the directory repository checkouts are written to; empty
 	// disables checkouts and their scripts.
 	Checkouts string
+	// SecretFiles is a directory in memory (tmpfs) for configuration files
+	// with secrets; empty disables them.
+	SecretFiles string
 	// Projects is the directory Compose projects deployed with their
 	// repository's files are kept in; empty disables them.
 	Projects string
@@ -133,6 +137,12 @@ type Config struct {
 	// Uptime runs uptime checks from the plan Core sends (a vantage point
 	// for Status monitors), and lets Core make this server a watcher.
 	Uptime bool
+	// NetworkProbes measures the network to the links Core sends (Network
+	// Quality), within the agent's own bounds; NetworkEchoPort also answers
+	// other servers' signed UDP echoes on a port (0: it does not listen).
+	// Core cannot turn either on.
+	NetworkProbes   bool
+	NetworkEchoPort int
 	// HostScripts runs scripts Core sends on the host (Host Scripts), as
 	// one of HostScriptUsers (root when empty); Core cannot widen either.
 	HostScripts     bool
@@ -151,6 +161,16 @@ type Config struct {
 	// passive IDS, with the agent's automatic rollback (idsmanage.go). Core
 	// cannot turn it on.
 	IDSManage bool
+	// Profile is server (the default) or workstation: a computer somebody
+	// works on, whose agent refuses the work that would show Core their
+	// files, screen or habits (device.go). Shares is what a workstation
+	// tells Core beyond its hardware, system and security state. Core
+	// cannot change either.
+	Profile string
+	Shares  []string
+	// RemoteAssistance lets Core ask the person at this computer to share
+	// their screen (assist.go). They are asked every time.
+	RemoteAssistance bool
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -173,6 +193,7 @@ func (c Config) Options() []string {
 	add(c.Kubernetes, "kubernetes")
 	add(c.Checkouts != "", "checkouts")
 	add(c.Projects != "", "projects")
+	add(c.SecretFiles != "", "secret-files")
 	add(len(c.StackDirs) > 0, "stack-dirs")
 	add(c.Builds, "builds")
 	add(c.Backups, "backups")
@@ -184,11 +205,15 @@ func (c Config) Options() []string {
 	add(c.ComplianceTools, "compliance-tools")
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
+	add(c.NetworkProbes, "network-probes")
+	add(c.NetworkProbes && c.NetworkEchoPort > 0, "network-echo-port")
 	add(c.ExposureScanner, "exposure-scanner")
 	add(c.FirewallManage, "firewall-manage")
 	add(c.IDSManage, "ids-manage")
 	add(c.SystemRoots, "system-roots")
 	add(c.RequireSignedTasks, "require-signed-tasks")
+	add(c.Profile == agentprotocol.ProfileWorkstation, "workstation")
+	add(c.RemoteAssistance, "remote-assistance")
 	return out
 }
 
@@ -206,6 +231,12 @@ type Client struct {
 	mu       sync.RWMutex
 	identity agentprotocol.Identity
 	procRoot string // Host /proc parent; replaced in tests.
+	// secretMu holds the secret files (secretfiles.go) to one change at a
+	// time; secretMemory replaces the check for tmpfs in tests.
+	secretMu sync.Mutex
+	// secretStopped: the agent stops, and takes no files any more.
+	secretStopped bool
+	secretMemory  func(dir string) error
 	// reachDial dials for drill reach checks; replaced in tests.
 	reachDial func(ctx context.Context, network, address string) (net.Conn, error)
 	terminals chan struct{}
@@ -231,6 +262,11 @@ type Client struct {
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
+	// personal is set while Core says this is a personal device
+	// (personal.go).
+	personal atomic.Bool
+	// assist is the remote assistance session, if there is one.
+	assist assistState
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
 	fileChannels chan struct{}
 	// conns are the running LAN connectors (-file-connector).
@@ -255,6 +291,8 @@ type Client struct {
 	pinnedCA string
 	// uptime runs uptime checks (-uptime); nil otherwise.
 	uptime *uptimeRunner
+	// mesh measures the network with -network-probes; nil otherwise.
+	mesh *meshRunner
 	// coreOK is when a request to Core last got an answer; coreErr is the
 	// last failure. Watchers read them.
 	coreMu  sync.Mutex
@@ -338,10 +376,17 @@ func New(config Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("Core must be an HTTPS origin")
 	}
-	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) || (config.Projects != "" && !filepath.IsAbs(config.Projects)) {
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) || (config.SecretFiles != "" && !filepath.IsAbs(config.SecretFiles)) || (config.Projects != "" && !filepath.IsAbs(config.Projects)) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	switch config.Profile {
+	case "":
+		config.Profile = agentprotocol.ProfileServer
+	case agentprotocol.ProfileServer, agentprotocol.ProfileWorkstation:
+	default:
+		return nil, errors.New("The profile is server or workstation")
+	}
 	if config.HostScriptUsers, err = ParseHostScriptUsers(strings.Join(config.HostScriptUsers, ",")); err != nil {
 		return nil, err
 	}
@@ -365,9 +410,13 @@ func New(config Config) (*Client, error) {
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
+	c.loadPersonal()
 	c.instance = newInstance()
 	if config.Uptime {
 		c.uptime = newUptime(c)
+	}
+	if config.NetworkProbes {
+		c.mesh = newMesh(c)
 	}
 	if config.Kubernetes {
 		if err = c.configureKubernetes(); err != nil {
@@ -950,7 +999,18 @@ func (c *Client) Run(ctx context.Context) error {
 		go func() { defer close(done); c.uptime.run(uctx) }()
 		defer func() { stop(); <-done }()
 	}
+	if c.mesh != nil {
+		mctx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.mesh.run(mctx) }()
+		defer func() { stop(); <-done }()
+	}
 	defer c.stopObserving()
+	defer c.assistStop()
+	// An agent that was killed or crashed could not empty them.
+	c.dropSecretFiles(false)
+	go c.watchSecretFiles(ctx)
+	defer c.dropSecretFiles(true)
 	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -981,7 +1041,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest(), Instance: c.instance, Capabilities: []string{agentprotocol.SafeReoffer}}, &task, true)
+		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest(), Instance: c.instance, Capabilities: []string{agentprotocol.SafeReoffer}, SecretFiles: c.config.SecretFiles}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {
@@ -1285,6 +1345,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		return
 	}
 	task = checked
+	if err := c.workstationRefuses(task); err != nil {
+		c.refuse(life, task, err)
+		return
+	}
+	if err := c.personalRefuses(task); err != nil {
+		c.refuse(life, task, err)
+		return
+	}
 	if task.Tenant != "" {
 		// A network the task created is fenced before the next task can
 		// start anything on it (tenantnet.go).
@@ -1408,6 +1476,15 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		}
 	case "kubernetes":
 		err = c.kubernetes(ctx, task, out)
+	case agentprotocol.SecretFilesTask:
+		var body []byte
+		var state agentprotocol.SecretFilesState
+		if state, err = c.secretFiles(ctx, task); err == nil {
+			if body, err = json.Marshal(state); err == nil {
+				out.header.Set("Content-Type", "application/json")
+				_, err = out.Write(body)
+			}
+		}
 	case "checkout":
 		err = c.checkout(ctx, task, out)
 	// v3 is v2 from agents that check a working directory and moved bind
@@ -1568,6 +1645,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.NetworkFactsTask:
+		// Read-only: interfaces, routes and neighbours (internal/agent/network.go).
+		var body []byte
+		if body, err = json.Marshal(c.networkFacts()); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case agentprotocol.DrillReachTask:
 		// Whether a recovery drill's Server can reach production
 		// (internal/agent/drillreach.go).
@@ -1581,6 +1665,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		// (internal/agent/drillsandbox.go).
 		var body []byte
 		if body, err = json.Marshal(c.drillSandbox(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.DeviceTask:
+		// Typed device commands (internal/agent/device.go).
+		var body []byte
+		if body, err = json.Marshal(c.deviceTask(ctx, task)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
@@ -1631,6 +1722,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.NetMeshPlanTask, agentprotocol.NetMeshTraceTask:
+		err = c.meshTask(ctx, task, out)
 	case agentprotocol.NativeUpgradeTask:
 		err = c.nativeUpgrade(ctx, task, out)
 	case agentprotocol.ObserveConfigTask:

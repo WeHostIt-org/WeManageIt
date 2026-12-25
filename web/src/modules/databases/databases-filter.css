@@ -1,0 +1,13 @@
+/* The search and choices over the list of databases. */
+.database-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+.database-filters > [role="status"] {
+  min-height: 2.25rem;
+  display: flex;
+  align-items: center;
+}

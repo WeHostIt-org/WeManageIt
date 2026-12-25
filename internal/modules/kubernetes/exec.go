@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/terminal"
 )
@@ -219,7 +220,7 @@ func (m *Module) exec(w http.ResponseWriter, r *http.Request) {
 	}
 	details := map[string]any{"namespace": ns, "pod": pod, "container": container, "shell": firstOf(shell, "auto"), "impersonated": header.Get("Impersonate-User") != ""}
 	dialCtx, stopDial := context.WithTimeout(ctx, 30*time.Second)
-	session, err := terminal.KubeExec(dialCtx, &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}, execURL(e, ns, pod, container, command), header)
+	session, err := terminal.KubeExec(dialCtx, &http.Client{Transport: netguard.Transport(&http.Transport{TLSClientConfig: cfg})}, execURL(e, ns, pod, container, command), header)
 	stopDial()
 	if err != nil {
 		details["error"] = err.Error()

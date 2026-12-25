@@ -10,6 +10,7 @@ import (
 func TestBindingMetadataAndRemoval(t *testing.T) {
 	old := exampleInspection(t)
 	old.Config["Labels"] = map[string]any{bindingsLabel: `{"TOKEN":"SHARED_TOKEN"}`, "team": "ops"}
+	old.bound = map[string]string{"TOKEN": "SHARED_TOKEN"}
 	old.Config["Env"] = []string{"TOKEN=hidden\nmultiline-value", "PUBLIC=retained"}
 	in, err := inputFromInspection(old)
 	if err != nil {
@@ -48,8 +49,8 @@ func TestInvalidBindingMetadata(t *testing.T) {
 	for _, raw := range []string{"not-json", `{"BAD-KEY":"NAME"}`, `{"TOKEN":1}`} {
 		old := exampleInspection(t)
 		old.Config["Labels"] = map[string]any{bindingsLabel: raw}
-		if _, err := inputFromInspection(old); err == nil {
-			t.Fatal("invalid metadata accepted", raw)
+		if in, err := inputFromInspection(old); err != nil || len(in.Bindings) != 0 || old.unconfirmed() != nil {
+			t.Fatal("invalid metadata accepted", raw, err)
 		}
 	}
 	in := CreateInput{Name: "app", Image: "nginx", Restart: "no", Labels: map[string]string{bindingsLabel: `{"TOKEN":"INJECTED"}`}}

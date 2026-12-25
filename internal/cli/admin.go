@@ -23,6 +23,9 @@ func (c *CLI) admin(ctx context.Context, args []string) error {
 	if len(args) > 0 && args[0] == "database" {
 		return c.database(ctx, args[1:])
 	}
+	if len(args) > 0 && args[0] == "self-check" {
+		return c.selfCheck(ctx, args[1:])
+	}
 	fs := flag.NewFlagSet("admin", flag.ContinueOnError)
 	fromStdin := fs.Bool("password-stdin", false, "read the new password from stdin")
 	removeMFA := fs.Bool("remove-mfa", false, "also remove TOTP, passkeys and recovery codes")
@@ -31,7 +34,7 @@ func (c *CLI) admin(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) != 2 || (rest[0] != "reset-password" && rest[0] != "promote") {
-		return usageError("usage: wmi admin reset-password <username> [--password-stdin] [--remove-mfa] | wmi admin promote <username>")
+		return usageError("usage: wmi admin reset-password <username> [--password-stdin] [--remove-mfa] | wmi admin promote <username> | wmi admin self-check [--json]")
 	}
 	raw := c.Getenv("DATABASE_URL")
 	if raw == "" {

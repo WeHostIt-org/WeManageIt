@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Build With AI and Evaluations against the real server and a mock
 // Anthropic endpoint: a described Flow proposed on the canvas, accepted
@@ -216,10 +216,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-builder-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const workspaces = await call("/api/workspaces", undefined, "GET");
   const ws = (workspaces.workspaces ?? workspaces)[0].id;
   const cred = await call("/api/connection-resources", {
@@ -253,11 +250,7 @@ try {
   });
 
   // --- Build With AI: describe, review on the canvas, accept, save ---
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^Greeter/ }).click();
   await page.getByRole("button", { name: "Build With AI" }).click();

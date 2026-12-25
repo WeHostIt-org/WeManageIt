@@ -76,6 +76,10 @@ compensating control or false positive), an owner and an end date. An exception 
 on that Server, so Compliance's rules apply: at most a year (90 days for critical checks), and high and critical ones
 wait for an approval on the **Approvals** page by someone with **Compliance approval**. When it ends, the finding opens again.
 
+**What This Score Counts** stands beside every score, for one Server and for the average: the packs it comes from, how
+many Servers and checks counted, what was left out, and when the Servers were assessed. **Show Findings in Compliance**
+opens the findings behind it.
+
 ## Risk
 
 The **Risk** tab puts the Servers that most need someone first. Each gets a rank from 0 to 100, from:

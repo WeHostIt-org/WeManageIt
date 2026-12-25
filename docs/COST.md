@@ -24,6 +24,13 @@ month, the estimates it replaces are kept for comparison but no longer counted.
 A source that fails for 24 hours raises a **Cost budget or cost source** alert, so stale costs do not pass a budget
 check unnoticed. **Refresh** on the Overview's Sources panel reads a source at once.
 
+### What the figures stand on
+
+The Overview starts with **What These Figures Stand On**: how many provider plugins report and when they were last
+read, the currency, how much of the month is tied to a Server, what each provider reported, what was added by hand and
+what is an estimate. Each line links to where you change it. People who see only their own Servers' costs get the
+currency, coverage and estimate lines.
+
 ## How a cost finds its Server
 
 Each line names the resource it is for. WeManageIt ties it to a Server, first match wins:

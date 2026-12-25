@@ -28,6 +28,9 @@ import {
   type GadgetData,
   type SavedFilter,
 } from "./model";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { gadgetBasis, gadgetHref } from "./basis";
+import { useVisit } from "./store";
 import { IssueTable } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { ViewBlocks } from "../marketplace/Blocks";
@@ -78,6 +81,7 @@ export default function WorkDashboards() {
     if (id) history.replaceState(null, "", "#Work dashboards?dashboard=" + id);
   }, [id]);
   const current = list?.find((d) => d.id === id) ?? null;
+  useVisit("dashboard", current?.id);
 
   return (
     <div className="work-page">
@@ -105,14 +109,18 @@ export default function WorkDashboards() {
           <div className="work-toolbar">
             <Field label="Dashboard">
               <select value={id} onChange={(e) => setId(e.target.value)}>
-                {list.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {d.mine ? "" : ` (${d.ownerName})`}
-                  </option>
-                ))}
+                <MarkedOptions
+                  kind="dashboard"
+                  items={list.map((d) => ({
+                    id: d.id,
+                    label: d.name + (d.mine ? "" : ` (${d.ownerName})`),
+                  }))}
+                />
               </select>
             </Field>
+            {current && (
+              <ItemStar kind="dashboard" id={current.id} name={current.name} />
+            )}
             {current?.mine && (
               <Button onClick={() => setEditing(current)}>
                 Edit Dashboard
@@ -215,6 +223,15 @@ function GadgetView({
         <>
           <GadgetBody gadget={gadget} data={data} title={title} />
           {data.caveat && <p className="work-note">{data.caveat}</p>}
+          <p className="work-note">
+            {gadgetBasis(gadget, data)}
+            {gadgetHref(gadget) && (
+              <>
+                {" "}
+                <a href={gadgetHref(gadget)}>Show Issues</a>
+              </>
+            )}
+          </p>
         </>
       )}
     </Panel>
@@ -433,6 +450,8 @@ function EditDashboard({
   const [add, setAdd] = useState("stats");
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [moved, setMoved] = useState("");
+  const named = (g: Gadget) => g.title || (gadgetLabels[g.kind] ?? g.kind);
   useEffect(() => {
     void searchApi
       .filters()
@@ -453,6 +472,7 @@ function EditDashboard({
     const [x] = g.splice(i, 1);
     g.splice(i + by, 0, x);
     setForm({ ...form, gadgets: g });
+    setMoved(`${named(x)} is now gadget ${i + by + 1} of ${g.length}.`);
   };
   async function save() {
     setError("");
@@ -494,6 +514,9 @@ function EditDashboard({
         />
         <fieldset className="work-fieldset">
           <legend>Gadgets</legend>
+          <p className="sr-only" role="status">
+            {moved}
+          </p>
           {form.gadgets.map((g, i) => (
             <div key={i} className="work-gadget-edit">
               <p>
@@ -660,6 +683,7 @@ function EditDashboard({
                 <button
                   type="button"
                   disabled={i === 0}
+                  aria-label={`Move ${named(g)} Up`}
                   onClick={() => move(i, -1)}
                 >
                   Move Up
@@ -667,12 +691,14 @@ function EditDashboard({
                 <button
                   type="button"
                   disabled={i === form.gadgets.length - 1}
+                  aria-label={`Move ${named(g)} Down`}
                   onClick={() => move(i, 1)}
                 >
                   Move Down
                 </button>
                 <button
                   type="button"
+                  aria-label={`Remove Gadget ${named(g)}`}
                   onClick={() =>
                     setForm({
                       ...form,

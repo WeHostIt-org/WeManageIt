@@ -72,13 +72,14 @@ func TestSplitTargetsSkipReasons(t *testing.T) {
 		{ID: srvB, Name: "edge-ber-1", Kind: "docker", Agent: true, Enabled: true, Container: true},
 		{ID: srvD, Name: "k8s", Kind: "kubernetes", Agent: true, Enabled: true},
 		{ID: srvE, Name: "legacy", Kind: "docker"},
+		{ID: srvE + "a", Name: "laptop", Kind: "docker", Agent: true, Enabled: true, Personal: true},
 		{ID: srvC, Name: "web-02", Kind: "docker", Agent: true, Enabled: true},
 		{ID: srvE + "f", Name: "web-01", Kind: "docker", Agent: true, Enabled: true},
 	})
 	if got := targetNames(run); !reflect.DeepEqual(got, []string{"web-01", "web-02"}) {
 		t.Errorf("run on %v", got)
 	}
-	want := map[string]string{"media-02": reasonNotEnabled, "edge-ber-1": reasonContainer, "k8s": reasonCluster, "legacy": reasonNoAgent}
+	want := map[string]string{"media-02": reasonNotEnabled, "edge-ber-1": reasonContainer, "k8s": reasonCluster, "legacy": reasonNoAgent, "laptop": reasonPersonal}
 	if len(skipped) != len(want) {
 		t.Fatalf("skipped %+v", skipped)
 	}

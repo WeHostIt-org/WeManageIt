@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/search/query"
 )
 
@@ -22,7 +23,72 @@ import (
 // index and the caller's scope, then opens only those candidates to check
 // the real match and cut a snippet.
 
-const blindKeyVersion = 1
+// blindVersion tells the hashes of one master key from another's: 1 for the
+// installation's first.
+func (m *Module) blindVersion() int { return m.versionOf(0) }
+
+func (m *Module) versionOf(i int) int {
+	if m.Vault == nil {
+		return 1
+	}
+	id := m.Vault.AcceptedIDs()[i]
+	if id == m.Vault.FirstID() {
+		return 1
+	}
+	n, _ := strconv.ParseUint(id[:7], 16, 32)
+	return int(n) + 2
+}
+
+// blindKeys are the keys words may be hashed with, the one to hash with
+// first: two while the master key is being replaced.
+func (m *Module) blindKeys() [][]byte {
+	if m.Vault == nil {
+		return [][]byte{[]byte("search-blind")}
+	}
+	return m.Vault.DeriveAccepted("search-blind-v1")
+}
+
+// blindMatch is the condition that a document has all words, under any key.
+func (m *Module) blindMatch(b *sqlBuilder, words []string) string {
+	parts := []string{}
+	for _, key := range m.blindKeys() {
+		hashes := make([]int32, len(words))
+		for i, w := range words {
+			hashes[i] = blindHash(key, w)
+		}
+		parts = append(parts, "b.tokens @> "+b.arg(hashes))
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
+}
+
+// Rekey builds the index again with the master key in charge
+// (keyring.Module.Derived); it covers every tenant in one go.
+func (m *Module) Rekey(ctx context.Context, dry bool) (int, error) {
+	if m.Vault == nil || tenant.Of(ctx) != tenant.Platform {
+		return 0, nil
+	}
+	left := func() (n int, err error) {
+		err = m.DB.QueryRow(ctx, `SELECT count(*) FROM search_blind WHERE key_version<>$1`, m.blindVersion()).Scan(&n)
+		return n, err
+	}
+	n, err := left()
+	if dry || err != nil {
+		return n, err
+	}
+	for n > 0 && ctx.Err() == nil {
+		m.reindexBlind(ctx, false)
+		now, err := left()
+		if err != nil || now >= n {
+			// What is left has no source that can be read any more.
+			if err == nil {
+				_, err = m.DB.Exec(ctx, `DELETE FROM search_blind WHERE key_version<>$1`, m.blindVersion())
+			}
+			return 0, err
+		}
+		n = now
+	}
+	return n, ctx.Err()
+}
 
 // tokens splits text into lower-cased words of 2–64 characters. Letters,
 // digits and ._-/:@ stay inside a word, so nginx:1.27, 10.0.0.5 and
@@ -54,18 +120,18 @@ func tokens(s string) []string {
 
 // blindHash is a word's keyed hash, truncated to 4 bytes: collisions are
 // removed by the check after opening.
-func (m *Module) blindHash(word string) int32 {
-	mac := hmac.New(sha256.New, m.blindKey)
+func blindHash(key []byte, word string) int32 {
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(word))
 	return int32(binary.BigEndian.Uint32(mac.Sum(nil)[:4]))
 }
 
 func (m *Module) blindTokens(s string) []int32 {
-	words := tokens(s)
+	words, key := tokens(s), m.blindKeys()[0]
 	out := make([]int32, 0, len(words))
 	seen := map[int32]bool{}
 	for _, w := range words {
-		if h := m.blindHash(w); !seen[h] {
+		if h := blindHash(key, w); !seen[h] {
 			seen[h] = true
 			out = append(out, h)
 		}
@@ -105,7 +171,7 @@ func (m *Module) blindJobs(ctx context.Context) (int, error) {
 	rows, err := m.DB.Query(ctx, `SELECT j.id::text,j.output,COALESCE(j.finished_at,j.created_at),`+owner+` FROM jobs j
  WHERE j.state IN ('succeeded','failed','cancelled') AND j.output<>''
  AND NOT EXISTS(SELECT 1 FROM search_blind b WHERE b.type='execution' AND b.id=j.id::text AND b.key_version=$1)
- ORDER BY j.finished_at DESC NULLS LAST LIMIT 200`, blindKeyVersion)
+ ORDER BY j.finished_at DESC NULLS LAST LIMIT 200`, m.blindVersion())
 	if err != nil {
 		return 0, err
 	}
@@ -129,7 +195,7 @@ func (m *Module) blindJobs(ctx context.Context) (int, error) {
 		}
 		// Executions are read by administrators (GET /api/jobs/history).
 		if _, err := m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role,tenant_id) VALUES('execution',$1,$2,$3,$4,'{role/admin}','admin',$5)
- ON CONFLICT(type,id) DO UPDATE SET key_version=$2,tokens=$3,at=$4,tenant_id=$5`, j.id, blindKeyVersion, m.blindTokens(text), j.at, j.tenant); err != nil {
+ ON CONFLICT(type,id) DO UPDATE SET key_version=$2,tokens=$3,at=$4,tenant_id=$5`, j.id, m.blindVersion(), m.blindTokens(text), j.at, j.tenant); err != nil {
 			return 0, err
 		}
 	}
@@ -154,7 +220,7 @@ func (m *Module) blindScripts(ctx context.Context, full bool) {
 		if m.hasTenantColumn(ctx, it.table) {
 			owner = "i.tenant_id"
 		}
-		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,COALESCE(i.updated_at,now()),`+owner+` FROM `+it.table+` i WHERE `+cond+` LIMIT 2000`, "script:"+it.kind, blindKeyVersion)
+		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,COALESCE(i.updated_at,now()),`+owner+` FROM `+it.table+` i WHERE `+cond+` LIMIT 2000`, "script:"+it.kind, m.blindVersion())
 		if err != nil {
 			// Older tables without updated_at are re-read every pass.
 			rows, err = m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,now(),`+owner+` FROM `+it.table+` i LIMIT 2000`)
@@ -184,7 +250,7 @@ func (m *Module) blindScripts(ctx context.Context, full bool) {
 				}
 			}
 			_, _ = m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role,tenant_id) VALUES($1,$2,$3,$4,$5,$6,'viewer',$7)
- ON CONFLICT(type,id) DO UPDATE SET key_version=$3,tokens=$4,at=$5,acl_any=$6,tenant_id=$7`, "script:"+it.kind, x.id, blindKeyVersion, m.blindTokens(text), x.at, []string{"item/" + it.kind + "/" + x.id}, x.tenant)
+ ON CONFLICT(type,id) DO UPDATE SET key_version=$3,tokens=$4,at=$5,acl_any=$6,tenant_id=$7`, "script:"+it.kind, x.id, m.blindVersion(), m.blindTokens(text), x.at, []string{"item/" + it.kind + "/" + x.id}, x.tenant)
 		}
 		_, _ = m.DB.Exec(ctx, `DELETE FROM search_blind b WHERE b.type=$1 AND NOT EXISTS(SELECT 1 FROM `+it.table+` i WHERE i.id::text=b.id)`, "script:"+it.kind)
 	}
@@ -257,10 +323,6 @@ func (m *Module) executionSource() *TextSource {
 			if err != nil {
 				return nil, err
 			}
-			hashes := make([]int32, len(words))
-			for i, w := range words {
-				hashes[i] = m.blindHash(w)
-			}
 			b := &sqlBuilder{}
 			cond, args := s.predicateBlind(1)
 			b.args = args
@@ -274,7 +336,7 @@ func (m *Module) executionSource() *TextSource {
 				}
 			})
 			rows, err := m.read.Query(ctx, `SELECT b.id,b.at,j.output,j.label,j.state,j.kind FROM search_blind b JOIN jobs j ON j.id::text=b.id
- WHERE b.type='execution' AND b.tokens @> `+b.arg(hashes)+` AND `+cond+filters+` AND b.at>=`+b.arg(q.From)+` AND b.at<=`+b.arg(q.To)+` AND `+after(b, "b.at", "b.id", q.After)+
+ WHERE b.type='execution' AND `+m.blindMatch(b, words)+` AND `+cond+filters+` AND b.at>=`+b.arg(q.From)+` AND b.at<=`+b.arg(q.To)+` AND `+after(b, "b.at", "b.id", q.After)+
 				` ORDER BY b.at DESC,b.id DESC LIMIT 200`, b.args...)
 			if err != nil {
 				return nil, err
@@ -330,10 +392,6 @@ func (m *Module) scriptSource() *TextSource {
 				return nil, err
 			}
 			kinds := query.Fields(q.Node, "kind")
-			hashes := make([]int32, len(words))
-			for i, w := range words {
-				hashes[i] = m.blindHash(w)
-			}
 			var out []TextItem
 			for _, it := range sealedItems {
 				if len(kinds) > 0 && !contains(kinds, it.kind) || !hasTable(ctx, m.DB, it.table) {
@@ -343,7 +401,7 @@ func (m *Module) scriptSource() *TextSource {
 				cond, args := s.predicateBlind(1)
 				b.args = args
 				rows, err := m.read.Query(ctx, `SELECT b.id,b.at,i.`+it.column+`,i.name FROM search_blind b JOIN `+it.table+` i ON i.id::text=b.id
- WHERE b.type=`+b.arg("script:"+it.kind)+` AND b.tokens @> `+b.arg(hashes)+` AND `+cond+` AND `+after(b, "b.at", "b.id", q.After)+` ORDER BY b.at DESC,b.id DESC LIMIT 100`, b.args...)
+ WHERE b.type=`+b.arg("script:"+it.kind)+` AND `+m.blindMatch(b, words)+` AND `+cond+` AND `+after(b, "b.at", "b.id", q.After)+` ORDER BY b.at DESC,b.id DESC LIMIT 100`, b.args...)
 				if err != nil {
 					return nil, err
 				}

@@ -67,6 +67,83 @@ func fakeProxmox(t *testing.T, token string, extra ...func(w http.ResponseWriter
 	return srv, &seen
 }
 
+// TestProxmoxHeaders reaches a cluster behind a proxy that asks for its own
+// header. The value is never returned or audited, stays until it is
+// replaced, and has to be entered again for another address.
+func TestProxmoxHeaders(t *testing.T) {
+	f := newIncidentFixture(t)
+	const value, next = "proxy-token-0123456789", "proxy-token-9876543210"
+	want := value
+	var mu sync.Mutex
+	pve, _ := fakeProxmox(t, "wemanageit@pve!x=token-secret", func(w http.ResponseWriter, r *http.Request) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Header.Get("X-Proxy-Token") == want && r.Header.Get("X-Site") == "lab" {
+			return false
+		}
+		http.Error(w, "the proxy refused the request", 403)
+		return true
+	})
+	sum := sha256.Sum256(pve.Certificate().Raw)
+	body := func(headers any, more map[string]any) map[string]any {
+		b := map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!x", "tokenSecret": "token-secret", "fingerprint": hex.EncodeToString(sum[:])}
+		if headers != nil {
+			b["headers"] = headers
+		}
+		for k, v := range more {
+			b[k] = v
+		}
+		return b
+	}
+	header := func(name, value string) map[string]any { return map[string]any{"name": name, "value": value} }
+	for _, bad := range []map[string]any{header("Authorization", "x"), header("X-Proxy-Token", ""), header("X-Proxy-Token", "a\r\nHost: b")} {
+		f.call(f.admin, "POST", "/api/proxmox", body([]any{bad}, nil), 400)
+	}
+	id := idFrom(f.call(f.admin, "POST", "/api/proxmox", body([]any{header("x-proxy-token", value), header("X-Site", "lab")}, nil), 200))
+	f.call(f.admin, "POST", "/api/proxmox/"+id+"/discover", nil, 200)
+	version := func() int {
+		var list []struct {
+			Version     int
+			HeaderNames []string
+		}
+		raw := f.call(f.admin, "GET", "/api/proxmox", nil, 200)
+		json.Unmarshal(raw, &list)
+		if strings.Contains(string(raw), "proxy-token-") || strings.Join(list[0].HeaderNames, ",") != "X-Proxy-Token,X-Site" {
+			t.Fatalf("listed %s", raw)
+		}
+		return list[0].Version
+	}
+	// Saved without headers, as an older client does, and with empty values:
+	// both keep them.
+	f.call(f.admin, "PUT", "/api/proxmox/"+id, body(nil, map[string]any{"version": version()}), 200)
+	f.call(f.admin, "POST", "/api/proxmox/"+id+"/discover", nil, 200)
+	keep := []any{header("X-Proxy-Token", ""), header("X-Site", "")}
+	f.call(f.admin, "PUT", "/api/proxmox/"+id, body(keep, map[string]any{"version": version()}), 200)
+	f.call(f.admin, "POST", "/api/proxmox/"+id+"/discover", nil, 200)
+	// Another address or pin needs the values again.
+	for _, headers := range []any{nil, keep} {
+		msg := string(f.call(f.admin, "PUT", "/api/proxmox/"+id, body(headers, map[string]any{"version": version(), "url": "https://pve.example.com:8006"}), 400))
+		if !strings.Contains(msg, "again") {
+			t.Fatal(msg)
+		}
+	}
+	mu.Lock()
+	want = next
+	mu.Unlock()
+	if msg := string(f.call(f.admin, "POST", "/api/proxmox/"+id+"/discover", nil, 502)); strings.Contains(msg, "proxy-token-") {
+		t.Fatal(msg)
+	}
+	f.call(f.admin, "PUT", "/api/proxmox/"+id, body([]any{header("X-Proxy-Token", next), header("X-Site", "")}, map[string]any{"version": version()}), 200)
+	f.call(f.admin, "POST", "/api/proxmox/"+id+"/discover", nil, 200)
+	version()
+	var readable, named int
+	f.app.Proxmox.DB.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM audit a WHERE position('proxy-token-' in a::text)>0)+(SELECT count(*) FROM proxmox_integrations p WHERE position('proxy-token-' in p::text)>0),
+ (SELECT count(*) FROM audit a WHERE action='proxmox.save' AND position('X-Proxy-Token' in a::text)>0)`).Scan(&readable, &named)
+	if readable != 0 || named != 2 {
+		t.Fatalf("readable in %d records, named in %d audit entries", readable, named)
+	}
+}
+
 // TestProxmoxDiscovery discovers a cluster's nodes, guests and storage
 // through a scoped API token, trusting a self-signed certificate by its
 // pinned fingerprint.

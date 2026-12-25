@@ -64,7 +64,7 @@ So a Core or a connection that serves another agent cannot also serve a signatur
 
 ## Docker container
 
-The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, run `docker login registry.wehostit.org` with a token that has `read_registry`, set the Core address and server name (the file uses `registry.wehostit.org/wehostit_staff/wemanageit/agent:latest`, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
+The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, set `WMI_REGISTRY` in a `.env` file beside it to your release's registry, run `docker login` for that registry with a token that has `read_registry`, set the Core address and server name (the file uses the `agent:latest` image of that registry, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
 
 Differences from the systemd service:
 
@@ -192,6 +192,19 @@ Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on 
 - If an initial enrolment response is lost, inspect Servers before retrying; a server record may already exist. Revoke/forget it before fresh enrolment. Duplicate names and failed transactions do not consume key uses.
 - Hosts offline past certificate expiry need fresh enrolment, unless **Renewal Grace** (**Settings → Security → Agent Certificates**, off by default) lets them renew with the expired certificate for that many days. The signing CA lasts five years (authorities created by older versions keep their ten); root CA replacement requires an operator migration and re-enrolment. Automatic rotation covers agent leaf keys/certificates, not the root.
 
+### Uninstall
+
+```bash
+curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --uninstall
+```
+
+This stops the service, removes the [config files with secrets](#config-files-with-secrets) Core delivered into the server's
+memory, and then the service and the binary. Add `--method docker` for a container. `/etc/wemanageit` and
+`/var/lib/wemanageit-agent` stay, with the agent's identity and the files of your projects: delete them yourself when you do
+not need them. Revoke the server in Core too.
+
+If you remove the agent by hand, stop it and then empty `/run/wemanageit-files`, or restart the server.
+
 ## Protocol and limits
 
 Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. When the agent reaches Core directly, the connection is also **mutual TLS**: agents offer the protocol name `wmi-agent/1`, Core then asks for their identity certificate in the handshake and verifies it against the agent authority, and refuses a signed request whose agent differs from the connection's. Browsers never offer that name, so they are never asked for a certificate. Through a TLS-terminating proxy, the signatures alone authenticate agents. **Servers** shows how each server last connected, under **Reaches Core over** on its card: mutual TLS, TLS (an agent older than mutual TLS, still accepted), HTTPS to a reverse proxy, or plain HTTP. **Edit Server → Require mutual TLS once the Server has used it** then refuses that server's requests without its client certificate, against a proxy that strips it or a stolen key used through a TLS-terminating path. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
@@ -239,7 +252,7 @@ The agent's options are flags on its `ExecStart`. Systemd uses only the **last**
   curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --update-options --host-management --backups --os-updates
   ```
 
-  `--update-options` sets the options to exactly the ones given (`--host-management`, `--backups`, `--machine-backups`, `--builds`, `--terminal`, `--os-updates`, `--host-scripts`, `--uptime`, `--system-roots`, `--ssh-certificates`, `--file-connector`), so name every option the server should keep; `--host-script-users` replaces the users Host Scripts may run as, which are kept when not given, also while Host Scripts are off; `--projects` and `--stack-dirs` replace the agent's `-projects` and `-stack-dirs`, which are kept when not given (`--no-projects` turns projects off); `--backup-commands`, `--compliance-tools` and `--plugin-relay` turn those on, their `--no-` forms turn them off, and each is kept when neither is given; and `--docker-restricted` or `--no-docker-restricted` turns `-docker-restricted` on or off, which is kept when neither is given. It rewrites `install.conf` with one `ExecStart` and the sandbox changes each option needs, keeps any other flags (`-ca`, `-checkouts`, `-require-signed-tasks`…), prints the options before and after, and restarts the agent. On servers set up with older instructions, it moves the `ExecStart` of other drop-ins (`terminal.conf`, `os-updates.conf`, `override.conf`…) into `install.conf`: their `ExecStart` lines are commented out, a copy of each file is kept as `*.bak`, and their other settings still apply. An `ExecStart` that does not run `/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}` is left alone, and the installer says so.
+  `--update-options` sets the options to exactly the ones given (`--host-management`, `--backups`, `--machine-backups`, `--builds`, `--terminal`, `--os-updates`, `--host-scripts`, `--uptime`, `--network-probes`, `--system-roots`, `--ssh-certificates`, `--file-connector`), so name every option the server should keep; `--host-script-users` replaces the users Host Scripts may run as, which are kept when not given, also while Host Scripts are off; `--projects` and `--stack-dirs` replace the agent's `-projects` and `-stack-dirs`, which are kept when not given (`--no-projects` turns projects off); `--backup-commands`, `--compliance-tools` and `--plugin-relay` turn those on, their `--no-` forms turn them off, and each is kept when neither is given; and `--docker-restricted` or `--no-docker-restricted` turns `-docker-restricted` on or off, which is kept when neither is given. It rewrites `install.conf` with one `ExecStart` and the sandbox changes each option needs, keeps any other flags (`-ca`, `-checkouts`, `-require-signed-tasks`…), prints the options before and after, and restarts the agent. On servers set up with older instructions, it moves the `ExecStart` of other drop-ins (`terminal.conf`, `os-updates.conf`, `override.conf`…) into `install.conf`: their `ExecStart` lines are commented out, a copy of each file is kept as `*.bak`, and their other settings still apply. An `ExecStart` that does not run `/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}` is left alone, and the installer says so.
 - **By hand**: add the flag to the one `ExecStart` the agent uses, in `install.conf` when it exists or else in one drop-in of your own, with every other flag the agent needs. The `deploy/wemanageit-agent-*.conf` examples each replace `ExecStart`: use them only for the sandbox lines they add, and merge their flags into your one `ExecStart`.
 
 Run `systemctl cat wemanageit-agent` to see the unit, its drop-ins and the `ExecStart` that applies.
@@ -288,6 +301,16 @@ Each script has a timeout (10 minutes by default, at most 24 hours): when it pas
 
 Without systemd (an agent run by hand, or another init system), the script runs as a process group of the agent, as the user, and is killed the same way on timeout. Host Scripts are refused in a Docker container or Kubernetes, where they would run inside the agent's container. A user other than `root` must be able to reach `/var/lib/wemanageit-agent` (systemd creates it with mode 0755). See [security/22-host-scripts.md](security/22-host-scripts.md) for what this option trusts.
 
+## Workstations and remote assistance
+
+A computer somebody works on gets the **Workstation** profile: **Devices > Add Device** makes its command ([Devices](DEVICES.md)). On the device these options decide, and Core cannot change them:
+
+- `-profile workstation` (`--profile workstation`): the agent checks in now and then, and refuses every kind of work that is not fit for a workstation. Its files are never open to Core. It needs the systemd service and implies `-host-root /`. `-async=false` keeps it connected instead.
+- `-share LIST` (`--share LIST`): what it also shows, of `packages`, `services`, `sessions`, `network`, `compliance` and `containers`, or `none`. The default is `packages,services`.
+- `-remote-assistance` (`--remote-assistance`): Core may ask the person at the computer to share their screen. They are asked every time and see it while it lasts. It needs systemd, tasks signed by Core, `x11vnc`, `zenity` or `kdialog`, and an X11 session. A server's agent can have it too.
+
+`--update-options` keeps the profile and the shares unless they are given; `--profile server` turns a workstation back into a server.
+
 ## LAN connectors for File Sharing
 
 `-file-connector nfs` (`WMI_FILE_CONNECTOR=nfs`; the installer's `--file-connector nfs`, systemd only) lets this
@@ -328,6 +351,40 @@ With relays on, the agent makes the HTTP and HTTPS requests Core sends from inst
 With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the **scan vantage point** for [Firewall › Exposure](FIREWALL.md#external-scan): it makes TCP connections to your other Servers' public addresses to see which ports answer from outside. WeManageIt cannot turn this on. Add it to the agent's one `ExecStart` (`--update-options` keeps flags it does not list) or to the container's command, on a server outside the networks of the Servers it scans, such as a small VPS at another provider.
 
 Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
+
+## Network probes
+
+With `-network-probes` (or `WMI_NETWORK_PROBES=true`), the agent measures latency, loss and jitter to the other Servers and external targets of its [Network Quality](NETWORK-QUALITY.md) groups, and the path to them. Tick **Network Probes** in the install command or in **Change Agent Options**, or run the installer with `--network-probes`. WeManageIt cannot turn this on.
+
+Whatever Core asks, the agent refuses loopback, link-local, multicast and cloud metadata addresses, and keeps to 100 packets a second, 1,400 bytes a packet, 20 packets a round and 500 links. It stops when Core has not confirmed its plan for an hour. What it sends holds no data of yours.
+
+- **ICMP** probes and paths need unprivileged ping sockets (`net.ipv4.ping_group_range`) or `CAP_NET_RAW`. TCP probes need neither.
+- **UDP** probes need the target's agent to answer: start it with `-network-echo-port <port>` (`--network-echo-port` in the installer, **Network Echo Port** in the options) and open that UDP port to the group's Servers. All the Servers of a group use the same port, which the group names. It answers only requests signed for its own groups in the last 30 seconds, so the Servers' clocks must be right, with answers no larger than the requests.
+- In a container, use `network_mode: host`; otherwise the agent measures from the container's network.
+
+## Config files with secrets
+
+With `-secret-files /run/wemanageit-files` (or `WMI_SECRET_FILES`), Core may write [config files](CONFIG-FILES.md) that contain secrets
+into that folder. WeManageIt cannot turn this on. The folder must be in memory (`tmpfs`), like everything under `/run`; the agent
+refuses one on a disk. It writes nowhere else, follows no links, and removes the files when the assignment ends, when Core has
+not been heard for the time Core set, or when the agent is stopped: those that are sensitive, unless Core's settings say otherwise.
+
+- **systemd:** set `WMI_SECRET_FILES` in `/etc/wemanageit/agent.env`. The unit makes the folder with `RuntimeDirectory=`. When
+  the agent crashes or is killed, the unit's `ExecStopPost=` runs `wemanageit-agent -drop-secret-files`, which removes what the
+  agent would have. It reads the folder from `WMI_SECRET_FILES`, so one named only by the flag is emptied when the agent
+  starts again. A unit from an older installation has no such line: add it, or run the installer again.
+- **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with
+  `d /run/wemanageit-files 0711 root root` in `/etc/tmpfiles.d/wemanageit.conf`:
+
+  ```yaml
+      volumes:
+        - /run/wemanageit-files:/run/wemanageit-files
+  ```
+
+  A container that is killed empties the folder when it starts again, before it takes new files. Keep its
+  `restart: unless-stopped`, and empty the folder yourself when you remove the container with `docker rm -f`.
+
+Swap can move memory to a disk. Encrypt it or turn it off on servers that hold secrets.
 
 ## Host firewall changes
 
