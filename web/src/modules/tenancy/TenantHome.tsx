@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Building2, LogOut, ShieldCheck } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
+import { differs, SettingScope } from "../../components/SettingsSection";
 import { Brand, ErrorBox, Field, StateIcon } from "../../components/ui";
 import { Facts, Status, Tabs } from "../../components/workspace";
 import Security from "../auth/Security";
@@ -441,6 +442,7 @@ function PolicyPanel({ readOnly }: { readOnly: boolean }) {
   const [policy, setPolicy] = useState<TenantPolicy | null>(null),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false),
+    [changed, setChanged] = useState(false),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api<TenantPolicy>("/tenant/policy")
@@ -450,21 +452,18 @@ function PolicyPanel({ readOnly }: { readOnly: boolean }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!policy) return;
-    const f = new FormData(e.currentTarget);
+    const input = read(e.currentTarget);
     setBusy(true);
     setSaved(false);
     try {
       setPolicy(
         await api<TenantPolicy>("/tenant/policy", "PUT", {
-          mfaRequired: f.get("mfa") === "on",
-          sessionHours: Number(f.get("hours")),
-          ipAllow: String(f.get("ips") ?? "")
-            .split(/[\s,]+/)
-            .filter(Boolean),
+          ...input,
           version: policy.version,
         }),
       );
       setError("");
+      setChanged(false);
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -472,6 +471,17 @@ function PolicyPanel({ readOnly }: { readOnly: boolean }) {
       setBusy(false);
     }
   }
+  // The fields keep their own values: they are read when one changes.
+  const read = (form: HTMLFormElement) => {
+    const f = new FormData(form);
+    return {
+      mfaRequired: f.get("mfa") === "on",
+      sessionHours: Number(f.get("hours")),
+      ipAllow: String(f.get("ips") ?? "")
+        .split(/[\s,]+/)
+        .filter(Boolean),
+    };
+  };
   if (!policy)
     return error ? (
       <ErrorBox error={error} />
@@ -485,7 +495,24 @@ function PolicyPanel({ readOnly }: { readOnly: boolean }) {
         Applies to every member of this tenant on every click. Platform staff on
         support access are recorded in Activity instead.
       </p>
-      <form onSubmit={submit} key={policy.version}>
+      <SettingScope
+        scope="workspace"
+        detail="for every member of this tenant"
+        changed={changed}
+      />
+      <form
+        onSubmit={submit}
+        key={policy.version}
+        onChange={(e) =>
+          setChanged(
+            differs(read(e.currentTarget), policy, [
+              "mfaRequired",
+              "sessionHours",
+              "ipAllow",
+            ]),
+          )
+        }
+      >
         <ErrorBox error={error} />
         {saved && (
           <div className="success" role="status">
