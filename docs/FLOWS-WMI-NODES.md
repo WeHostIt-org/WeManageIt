@@ -45,7 +45,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | Not whoever started the run | on | When on, the person who started the run can't approve it. |
 | Require Recent Sign-In | on, locked | The approver signs in again within five minutes, or confirms it's them, before approving. These nodes change infrastructure, so it cannot be turned off; Flows saved before it existed ask for it too. |
 
-**There is no way to turn the Approval off:** test runs from the Builder ask too. Pinned data stands in for a node in test runs, so a pinned infrastructure node does nothing and asks nothing.
+**There is no way to turn the Approval off,** with one exception: [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md#ban-without-an-approval) can ban within limits that someone who may ban addresses has set. Test runs from the Builder ask too. Pinned data stands in for a node in test runs, so a pinned infrastructure node does nothing and asks nothing.
 
 **If Core restarts mid-run,** a resumed run does not repeat an operation. It follows a job it already queued, or keeps a result it already had. A command on a Server whose outcome was lost is not run again; the node fails and asks you to check the Server. A failed operation is retried when the node retries.
 

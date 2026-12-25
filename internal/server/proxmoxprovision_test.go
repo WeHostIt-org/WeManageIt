@@ -59,7 +59,11 @@ func TestProxmoxProvisioning(t *testing.T) {
 			data(w, `{"id":"backup-all","all":1,"storage":"pbs"}`)
 		case p == "/cluster/backup/backup-nightly" && r.Method == "PUT":
 			data(w, `null`)
-		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start")):
+		case r.Method == "GET" && p == "/nodes/pve1/qemu/120/config":
+			data(w, `{"name":"web-console","ciuser":"ops"}`)
+		case r.Method == "POST" && p == "/nodes/pve1/lxc" && r.PostForm.Get("hostname") == "refused":
+			http.Error(w, `{"data":null,"message":"no space left"}`, 500)
+		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start") || p == "/nodes/pve1/lxc"):
 			tasks++
 			data(w, fmt.Sprintf(`"UPID:pve1:task%d:"`, tasks))
 		case r.Method == "POST" && strings.HasSuffix(p, "/config"):
@@ -478,4 +482,62 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if leaked != 0 || created != 1 {
 		t.Fatalf("audit: leaked %d, created %d", leaked, created)
 	}
+
+	// Console Login: a random password goes to Proxmox and into the guest's
+	// break-glass password, and nowhere else.
+	reveal := func(want int) (out struct{ Account, Password string }) {
+		body := f.call(admin, "POST", "/api/proxmox/"+cluster+"/guests/120/break-glass", map[string]any{"reason": "The network is down"}, want)
+		if want == 200 {
+			f.decode(body, &out)
+		}
+		return out
+	}
+	reveal(404)
+	if strings.Contains(joined, "password") {
+		t.Fatalf("a password nobody asked for:\n%s", joined)
+	}
+	makeGuest := func(body map[string]any, wantState string) string {
+		t.Helper()
+		for k, v := range map[string]any{"node": "pve1", "storage": "local-lvm", "cores": 1, "memoryMiB": 512, "ipMode": "dhcp", "consoleLogin": true, "confirm": body["name"]} {
+			body[k] = v
+		}
+		var p struct{ Actions, Summary []string }
+		f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision/plan", body, 200), &p)
+		if !strings.Contains(strings.Join(p.Actions, "\n"), "random password") || !strings.Contains(strings.Join(p.Summary, "\n"), "Console login: yes") {
+			t.Fatalf("plan %+v", p)
+		}
+		mu.Lock()
+		before := len(calls)
+		mu.Unlock()
+		f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", body, 202), &job)
+		if j := waitJob(t, f.call, admin, job.ID); j.State != wantState {
+			t.Fatalf("create %+v", j)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range calls[before:] {
+			form, _ := url.ParseQuery(c[strings.LastIndex(c, " ")+1:])
+			if pw := form.Get("cipassword") + form.Get("password"); pw != "" {
+				return pw
+			}
+		}
+		return ""
+	}
+	pw := makeGuest(map[string]any{"kind": "qemu", "template": 9000, "name": "web-console"}, "succeeded")
+	if got := reveal(200); len(pw) != 24 || got.Password != pw || got.Account != "ops" {
+		t.Fatalf("virtual machine: %d characters, account %q", len(pw), got.Account)
+	}
+	pw2 := makeGuest(map[string]any{"kind": "lxc", "osTemplate": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "name": "ct-console"}, "succeeded")
+	if got := reveal(200); pw2 == pw || got.Password != pw2 || got.Account != "root" {
+		t.Fatalf("container: account %q", got.Account)
+	}
+	var shownIn int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT (SELECT count(*) FROM audit a WHERE position($1 in a::text)>0)+(SELECT count(*) FROM jobs j WHERE position($1 in j::text)>0)
+ +(SELECT count(*) FROM proxmox_provisions p WHERE position($1 in p::text)>0)+(SELECT count(*) FROM proxmox_breakglass b WHERE position($1 in b::text)>0)`, pw2).Scan(&shownIn)
+	if shownIn != 0 {
+		t.Fatalf("the password is readable in %d records", shownIn)
+	}
+	// A guest Proxmox refused to make leaves no password behind.
+	makeGuest(map[string]any{"kind": "lxc", "osTemplate": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "name": "refused"}, "failed")
+	reveal(404)
 }

@@ -76,6 +76,9 @@ Through a Local API, a ban is sent as CrowdSec's own manual decisions are (an al
 
 A Flow can ban too, after an Approval, with the same right, protection and audit:
 [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md), for example to answer an alert that names an attacker.
+Someone who may ban addresses can let it ban
+[without an Approval](flow-nodes/crowdsec-ban-address.md#ban-without-an-approval) within limits. The approval policy
+below still applies to those bans.
 
 ## Reviewed changes
 

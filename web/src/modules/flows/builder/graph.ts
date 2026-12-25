@@ -416,6 +416,17 @@ export function defaultParameters(spec: NodeSpec): Record<string, unknown> {
   return out;
 }
 
+// toggleOption adds or removes one of a parameter's choices, keeping the
+// choices' own order.
+export const toggleOption = (
+  choices: Choice[],
+  on: string[],
+  value: string,
+): string[] =>
+  choices
+    .map((c) => c.value)
+    .filter((v) => (v === value ? !on.includes(v) : on.includes(v)));
+
 // addNode adds a node of a type at a position, named after the type.
 export function addNode(
   g: Graph,

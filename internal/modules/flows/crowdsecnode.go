@@ -17,23 +17,24 @@ import (
 // crowdsecBanNode bans an address or range as Ban Address on the CrowdSec
 // page does: the same right, protected addresses, CrowdSec's own approval
 // setting, requests and audit. Core checks each ban before anyone is asked,
-// and the node's Approval covers exactly what that check answered.
+// and the node's Approval covers exactly what that check answered. Bans
+// within limits someone allowed need no Approval (unattendedban.go).
 type crowdsecBanNode struct{}
 
 func init() { registerNode(crowdsecBanNode{}) }
 
 func (crowdsecBanNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.crowdsec.ban", Version: 1, Title: "CrowdSec: Ban Address", Group: "wmi", Mode: "once", Docs: "flow-nodes/crowdsec-ban-address.md",
-		Description: "Bans an address or range with CrowdSec on chosen Servers and connections, for a while and with a reason; asks for an Approval on every run. Never bans protected addresses.",
-		Parameters: withForcedGate(
-			ParamSpec{Name: "address", Label: "Address", Type: "string", Required: true, Description: "An address, or a range such as 203.0.113.0/24."},
-			ParamSpec{Name: "servers", Label: "Servers", Type: "servers", Description: "Servers that run CrowdSec."},
-			ParamSpec{Name: "connections", Label: "Connections", Type: "list", Description: "CrowdSec connections with a machine login, by name or ID."},
-			ParamSpec{Name: "duration", Label: "Duration", Type: "string", Default: "4h", Description: "Such as 30m, 4h or 7d."},
-			ParamSpec{Name: "type", Label: "Type", Type: "options", Options: crowdsecBanTypes, Default: "ban"},
-			ParamSpec{Name: "reason", Label: "Reason", Type: "string", Description: "One line, kept with the ban."},
-			ParamSpec{Name: "wait", Label: "Wait until it finishes", Type: "boolean", Default: true},
-		)}
+		Description: "Bans an address or range with CrowdSec on chosen Servers and connections, for a while and with a reason; asks for an Approval on every run, unless Ban Without an Approval allows the ban. Never bans protected addresses.",
+		Parameters: withForcedGate(append([]ParamSpec{
+			{Name: "address", Label: "Address", Type: "string", Required: true, Description: "An address, or a range such as 203.0.113.0/24."},
+			{Name: "servers", Label: "Servers", Type: "servers", Description: "Servers that run CrowdSec."},
+			{Name: "connections", Label: "Connections", Type: "list", Description: "CrowdSec connections with a machine login, by name or ID."},
+			{Name: "duration", Label: "Duration", Type: "string", Default: "4h", Description: "Such as 30m, 4h or 7d."},
+			{Name: "type", Label: "Type", Type: "options", Options: crowdsecBanTypes, Default: "ban"},
+			{Name: "reason", Label: "Reason", Type: "string", Description: "One line, kept with the ban."},
+			{Name: "wait", Label: "Wait until it finishes", Type: "boolean", Default: true},
+		}, unattendedSpecs...)...)}
 }
 
 var crowdsecBanTypes = []string{"ban", "captcha", "throttle"}
@@ -47,6 +48,11 @@ func (crowdsecBanNode) Check(n *Node, problem func(string, ...any)) {
 	}
 	if s := n.Parameters["servers"]; len(strList(s)) == 0 && len(strList(n.Parameters["connections"])) == 0 {
 		problem("choose the Servers or connections to ban it on")
+	}
+	if _, _, bad := unattendedLimits(n); len(bad) > 0 {
+		for _, p := range bad {
+			problem("%s", p)
+		}
 	}
 	checkGate(n, problem)
 }
@@ -130,6 +136,7 @@ func (crowdsecBanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	bans := make([]ban, len(params))
 	seen := map[string]int{}
 	var ops []gateOp
+	var planned []plannedBan
 	for i, p := range params {
 		var on, through []string
 		for _, ref := range strList(p["servers"]) {
@@ -189,6 +196,7 @@ func (crowdsecBanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 			continue
 		}
 		seen[plan.Fingerprint] = i
+		planned = append(planned, plannedBan{i, plan})
 		ops = append(ops, gateOp{Label: plan.label(), Method: http.MethodPost, Path: "/api/crowdsec/ban"})
 	}
 	what := ""
@@ -197,7 +205,11 @@ func (crowdsecBanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	} else {
 		what = fmt.Sprintf("Ban %d addresses with CrowdSec", len(ops))
 	}
-	by, err := r.gate(ctx, c, u, what, ops)
+	// Whoever allowed the bans stands where an approver would.
+	by, unattended, err := r.unattended(ctx, c, planned)
+	if err == nil && !unattended {
+		by, err = r.gate(ctx, c, u, what, ops)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +234,11 @@ func (crowdsecBanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 				r.logf("%s: %s [%s].", c.Node.Name, b.plan.label(), q.ID)
 				return q.ID, q, nil
 			}, follow)
-			r.audit(ctx, c, u, "crowdsec.ban", b.plan.Value, outcomeOf(err), by, map[string]any{"address": b.plan.Value, "duration": b.plan.Params["duration"], "places": len(b.plan.Steps)})
+			details, approver := map[string]any{"address": b.plan.Value, "duration": b.plan.Params["duration"], "type": b.plan.Params["type"], "places": len(b.plan.Steps), "unattended": unattended}, by
+			if unattended {
+				details["allowedBy"], details["allowedById"], approver = by.By, by.ByID, approved{}
+			}
+			r.audit(ctx, c, u, "crowdsec.ban", b.plan.Value, outcomeOf(err), approver, details)
 			if err != nil {
 				return nil, err
 			}

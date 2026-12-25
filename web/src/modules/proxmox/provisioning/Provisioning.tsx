@@ -224,6 +224,7 @@ function CreateWizard({
       sshKeys: [],
       cloudInit: "",
       start: true,
+      consoleLogin: false,
     }),
     [tags, setTags] = useState(""),
     [keys, setKeys] = useState(""),
@@ -557,6 +558,21 @@ function CreateWizard({
           />
           Start the guest when it is made
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={input.consoleLogin}
+            aria-describedby="console-login-hint"
+            onChange={(e) => set({ consoleLogin: e.target.checked })}
+          />
+          Console Login
+        </label>
+        <p className="help-text" id="console-login-hint">
+          Sets a random password for the guest's console and keeps it as its
+          break-glass password. An administrator reveals it on the guest's
+          Onboarding tab, with a reason. It does not turn on password sign-in
+          over SSH.
+        </p>
         <fieldset>
           <legend>Expose</legend>
           <ExposeFields

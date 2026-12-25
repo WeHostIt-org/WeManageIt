@@ -155,11 +155,15 @@ type Integration struct {
 	Error        string     `json:"error"`
 	Nodes        int        `json:"nodes"`
 	Guests       int        `json:"guests"`
+	// HeaderNames are the custom headers sent to the cluster; their values
+	// are never returned.
+	HeaderNames []string `json:"headerNames"`
 }
 
 // IntegrationInput adds or changes an integration. TokenID is
 // user@realm!name; an empty TokenSecret keeps the saved one. Fingerprint
 // pins the cluster's TLS certificate (SHA-256) when it is self-signed.
+// Headers replaces the custom headers (headers.go); without it they stay.
 type IntegrationInput struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
@@ -167,6 +171,8 @@ type IntegrationInput struct {
 	TokenSecret string `json:"tokenSecret"`
 	Fingerprint string `json:"fingerprint"`
 	Version     int    `json:"version"`
+
+	Headers *[]HeaderInput `json:"headers,omitempty"`
 }
 
 // Inventory is what discovery found.
@@ -303,7 +309,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema+snapshotSpaceSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+headerSchema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema+snapshotSpaceSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -358,7 +364,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT id::text,name,url,token_id,fingerprint,version,discovered_at,last_error,
- COALESCE(jsonb_array_length(inventory->'nodes'),0),COALESCE(jsonb_array_length(inventory->'guests'),0) FROM proxmox_integrations ORDER BY name`)
+ COALESCE(jsonb_array_length(inventory->'nodes'),0),COALESCE(jsonb_array_length(inventory->'guests'),0),header_names FROM proxmox_integrations ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load Proxmox integrations")
 		return
@@ -367,7 +373,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []Integration{}
 	for rows.Next() {
 		var i Integration
-		if err := rows.Scan(&i.ID, &i.Name, &i.URL, &i.TokenID, &i.Fingerprint, &i.Version, &i.DiscoveredAt, &i.Error, &i.Nodes, &i.Guests); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.URL, &i.TokenID, &i.Fingerprint, &i.Version, &i.DiscoveredAt, &i.Error, &i.Nodes, &i.Guests, &i.HeaderNames); err != nil {
 			platform.Error(w, 500, "Could not load Proxmox integrations")
 			return
 		}
@@ -411,9 +417,19 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	// somewhere it was not entered for; it needs a recent sign-in and is
 	// audited with the old and new values.
 	changes := map[string]any{"url": address, "fingerprint": in.Fingerprint, "tokenId": in.TokenID}
+	headers, savedHeaders := []HeaderInput{}, ""
+	if id == "" && in.Headers != nil {
+		if headers, err = mergeHeaders(*in.Headers, nil, false); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if len(headers) > 0 {
+			changes["headerNames"] = headerNames(headers)
+		}
+	}
 	if id != "" {
 		var oldURL, oldPin, oldToken string
-		if m.DB.QueryRow(r.Context(), `SELECT url,fingerprint,token_id FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&oldURL, &oldPin, &oldToken) != nil {
+		if m.DB.QueryRow(r.Context(), `SELECT url,fingerprint,token_id,headers FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&oldURL, &oldPin, &oldToken, &savedHeaders) != nil {
 			platform.Error(w, 404, "Integration not found")
 			return
 		}
@@ -423,7 +439,30 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 				changes[c[0]] = map[string]string{"old": c[1], "new": c[2]}
 			}
 		}
-		if oldURL != address || oldPin != in.Fingerprint {
+		moved := oldURL != address || oldPin != in.Fingerprint
+		saved, err := m.openHeaders(savedHeaders)
+		if err != nil && (in.Headers == nil || moved) {
+			// Values that cannot be read any more can still be replaced.
+			platform.Error(w, 500, err.Error())
+			return
+		}
+		given := []HeaderInput{}
+		if in.Headers != nil {
+			given = *in.Headers
+		} else {
+			for _, n := range headerNames(saved) {
+				given = append(given, HeaderInput{Name: n})
+			}
+		}
+		if headers, err = mergeHeaders(given, saved, moved); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if !slices.Equal(saved, headers) {
+			// Names only: values are secrets.
+			changes["headerNames"] = map[string][]string{"old": headerNames(saved), "new": headerNames(headers)}
+		}
+		if moved {
 			if in.TokenSecret == "" {
 				platform.Error(w, 400, "The address or the fingerprint changed: enter the token's secret again")
 				return
@@ -439,15 +478,15 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO proxmox_integrations(id,name,url,token_id,token_secret,fingerprint) VALUES($1,$2,$3,$4,$5,$6)`,
-			id, in.Name, address, in.TokenID, m.Vault.Seal(in.TokenSecret), in.Fingerprint)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO proxmox_integrations(id,name,url,token_id,token_secret,fingerprint,headers,header_names) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			id, in.Name, address, in.TokenID, m.Vault.Seal(in.TokenSecret), in.Fingerprint, m.sealHeaders(headers), headerNames(headers))
 	} else {
 		secret := ""
 		if in.TokenSecret != "" {
 			secret = m.Vault.Seal(in.TokenSecret)
 		}
 		err = m.DB.QueryRow(r.Context(), `UPDATE proxmox_integrations SET name=$3,url=$4,token_id=$5,token_secret=CASE WHEN $6='' THEN token_secret ELSE $6 END,fingerprint=$7,
- version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`, id, in.Version, in.Name, address, in.TokenID, secret, in.Fingerprint).Scan(&version)
+ headers=$8,header_names=$9,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`, id, in.Version, in.Name, address, in.TokenID, secret, in.Fingerprint, m.sealHeaders(headers), headerNames(headers)).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This integration changed or was deleted; reload it")
 			return
@@ -511,20 +550,24 @@ func credentialVersion(parts ...string) string {
 
 // Connect makes a client for an integration.
 func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error) {
-	var name, address, tokenID, sealed, fingerprint string
-	if m.DB.QueryRow(ctx, `SELECT name,url,token_id,token_secret,fingerprint FROM proxmox_integrations WHERE id::text=$1`, id).
-		Scan(&name, &address, &tokenID, &sealed, &fingerprint) != nil {
+	var name, address, tokenID, sealed, fingerprint, sealedHeaders string
+	if m.DB.QueryRow(ctx, `SELECT name,url,token_id,token_secret,fingerprint,headers FROM proxmox_integrations WHERE id::text=$1`, id).
+		Scan(&name, &address, &tokenID, &sealed, &fingerprint, &sealedHeaders) != nil {
 		return nil, "", errors.New("Integration not found")
 	}
 	secret, err := m.Vault.Open(sealed)
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf, version: credentialVersion(address, tokenID, sealed, fingerprint),
+	headers, err := m.openHeaders(sealedHeaders)
+	if err != nil {
+		return nil, "", err
+	}
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf, version: credentialVersion(address, tokenID, sealed, fingerprint, sealedHeaders),
 		// Every connection passes the outbound address guard (transport.go):
 		// the address an administrator typed may be private, cloud
 		// metadata never.
-		http: &http.Client{Timeout: 30 * time.Second, Transport: sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint")}}, name, nil
+		http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint"), address, headers)}}, name, nil
 }
 
 // Delete removes something through an API path, reading the answer's

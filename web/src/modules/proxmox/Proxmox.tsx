@@ -59,6 +59,8 @@ type Integration = {
   name: string;
   url: string;
   tokenId: string;
+  /** Custom headers sent to the cluster; their values never come back. */
+  headerNames: string[];
   fingerprint: string;
   version: number;
   discoveredAt: string | null;
@@ -817,6 +819,73 @@ function NodesTable({
   );
 }
 
+type Header = { name: string; value: string };
+
+/** Headers a proxy in front of the cluster asks for. Saved values are hidden:
+ * an empty one keeps what is saved under that name. */
+function HeaderFields({
+  value,
+  onChange,
+  saved,
+}: {
+  value: Header[];
+  onChange: (v: Header[]) => void;
+  saved: string[];
+}) {
+  const update = (i: number, p: Partial<Header>) =>
+    onChange(value.map((h, j) => (j === i ? { ...h, ...p } : h)));
+  const kept = (name: string) =>
+    saved.some((s) => s.toLowerCase() === name.trim().toLowerCase());
+  return (
+    <fieldset>
+      <legend>Custom Headers</legend>
+      <p className="help-text">
+        Sent with every request to this cluster, for a reverse proxy that asks
+        for its own token. Values are stored as secrets and never shown again.
+      </p>
+      {value.map((h, i) => (
+        <div className="form-grid" key={i}>
+          <Field label={`Header ${i + 1} Name`}>
+            <input
+              className="mono"
+              value={h.name}
+              placeholder="X-Proxy-Token"
+              onChange={(e) => update(i, { name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label={`Header ${i + 1} Value`}>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={h.value}
+              placeholder={kept(h.name) ? "Saved · leave empty to keep" : ""}
+              onChange={(e) => update(i, { value: e.target.value })}
+              required={!kept(h.name)}
+            />
+          </Field>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Remove ${h.name || `header ${i + 1}`}`}
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={value.length >= 10}
+        onClick={() => onChange([...value, { name: "", value: "" }])}
+      >
+        <Plus size={16} />
+        Add Header
+      </button>
+    </fieldset>
+  );
+}
+
 function Editor({
   integration,
   onClose,
@@ -831,6 +900,9 @@ function Editor({
     [tokenId, setTokenId] = useState(integration?.tokenId ?? ""),
     [secret, setSecret] = useState(""),
     [fingerprint, setFingerprint] = useState(integration?.fingerprint ?? ""),
+    [headers, setHeaders] = useState<Header[]>(
+      (integration?.headerNames ?? []).map((name) => ({ name, value: "" })),
+    ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
@@ -843,6 +915,7 @@ function Editor({
         tokenId,
         tokenSecret: secret,
         fingerprint,
+        headers,
         version: integration?.version ?? 0,
       };
       const res = integration
@@ -912,6 +985,11 @@ function Editor({
             onChange={(e) => setFingerprint(e.target.value)}
           />
         </Field>
+        <HeaderFields
+          value={headers}
+          onChange={setHeaders}
+          saved={integration?.headerNames ?? []}
+        />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

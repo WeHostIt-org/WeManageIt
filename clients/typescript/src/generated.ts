@@ -1561,7 +1561,7 @@ export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; n
 export type ProxmoxBootstrap = { command: string; expiresAt: string; id: string; url: string; };
 export type ProxmoxBootstrapInput = { checksOnly?: boolean; guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; integration?: string; only?: number[] | null; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; };
 export type ProxmoxBootstrapState = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; expiresAt: string; fetchedAt: string | null; guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; id: string; };
-export type ProxmoxBreakGlass = { password: string; };
+export type ProxmoxBreakGlass = { account: string; password: string; };
 export type ProxmoxBreakGlassInput = { reason?: string; };
 export type ProxmoxCapacity = { nodes: ({ cpuRatio: number; cpuUsed: number; cpus: number; forecastDays: number | null; guests: number; memoryAllocated: number; memoryRatio: number; memoryTotal: number; memoryUsed: number; node: string; online: boolean; over: string[] | null; vcpus: number; })[] | null; rightSizing: ({ cpuAverage: number; cpus: number; memory: number; memoryAverage: number; name: string; node: string; samples: number; suggestCpus: number; suggestMemory: number; vmid: number; })[] | null; settings: { backupDays: number; backupSkipTag: string; certDays: number; costGroupBy: string; costRule: string; cpuOvercommit: number; diskAlert: boolean; diskOvercommit: number; fixedShares: Record<string, number> | null; forecastDays: number; memoryOvercommit: number; metrics: boolean; monitorMinutes: number; rightSizePercent: number; rightSizing: boolean; stoppedAlert: boolean; templateDays: number; updateDays: number; version: number; }; storage: ({ allocated: number; forecastDays: number | null; key: string; name: string; node: string; over: boolean; ratio: number; shared: boolean; total: number; used: number; })[] | null; };
 export type ProxmoxCertificateUpload = { certificates: string; confirm?: string; key?: string; };
@@ -1580,7 +1580,7 @@ export type ProxmoxContentItem = { content: string; created: string | null; form
 export type ProxmoxConvertInput = { confirm: string; };
 export type ProxmoxCosts = { currency: string; groupBy: string; groups: ({ cost: number; group: string; guests: number; })[] | null; guests: ({ cost: number; group: string; idle: boolean; name: string; node: string; oversized: boolean; share: number; vmid: number; })[] | null; missing: string[] | null; month: string; nodes: ({ allocated: number; cost: number; node: string; unallocated: number; })[] | null; note: string; rule: string; total: number; unallocated: number; };
 export type ProxmoxCreateGuestInput = { bridge?: string; confirm?: string; cores?: number; disk?: number; iso?: string; kind: string; memory?: number; name?: string; node: string; osType?: string; sshKeys?: string; start?: boolean; storage?: string; template?: string; vlan?: number; vmid?: number; };
-export type ProxmoxCreateInput = { address?: string; backupJob?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; expose?: { authProvider?: string; confirmNoGroups?: boolean; connection?: string; groups?: string[] | null; hostname?: string; mode?: string; note?: string; plugin?: string; port?: number; proto?: string; targetMode?: string; } | null; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
+export type ProxmoxCreateInput = { address?: string; backupJob?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; consoleLogin?: boolean; cores?: number; diskGiB?: number; dryRun?: boolean; expose?: { authProvider?: string; confirmNoGroups?: boolean; connection?: string; groups?: string[] | null; hostname?: string; mode?: string; note?: string; plugin?: string; port?: number; proto?: string; targetMode?: string; } | null; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
 export type ProxmoxCreatePlan = { actions: string[] | null; address: string; fingerprint: string; gateway: string; kind: string; missing: string[] | null; name: string; nameTaken: boolean; node: string; script: string; steps: ({ atCreate: boolean; index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; summary: string[] | null; warnings: string[] | null; };
 export type ProxmoxDecision = { approve?: boolean; note?: string; };
 export type ProxmoxDecommissionInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; remove?: string[] | null; };
@@ -1601,8 +1601,8 @@ export type ProxmoxGuestConfig = { created: string; digest: string; disks: ({ ke
 export type ProxmoxGuestNetwork = { bridge?: string; cidr?: string; dns?: string[] | null; free?: number; gateway?: string; id?: string; name?: string; pools?: string[] | null; reserved?: string[] | null; searchDomain?: string; updatedAt?: string; used?: number; version?: number; vlan?: number; };
 export type ProxmoxGuestSettings = { approverOffAt?: string | null; approverOffBy?: string; chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; exposeHours?: number; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; proxmoxConsole?: boolean; snapshotShare?: number; version?: number; };
 export type ProxmoxHostBackups = { backups: ({ changed: number; drillAt: string | null; drillMessage: string; drillOk: boolean | null; files: number; gitError: string; gitSha: string; id: string; node: string; reason: string; size: number; takenAt: string; })[] | null; drift: ({ added: string[] | null; changed: string[] | null; node: string; removed: string[] | null; })[] | null; notCovered: string[] | null; };
-export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
-export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
+export type ProxmoxInput = { fingerprint?: string; headers?: ({ name?: string; value?: string; })[] | null | null; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
+export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; headerNames: string[] | null; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
 export type ProxmoxInterfaceInput = { autostart?: boolean | null; bondMode?: string; cidr?: string; comments?: string | null; gateway?: string; iface?: string; mtu?: number; ports?: string[] | null; riskConfirm?: string; type?: string; vlanAware?: boolean | null; vlanDevice?: string; vlanId?: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ bridges: string[] | null; configOk: boolean; cpu: number; created: number; disk: number; diskRead: number; diskWrite: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; netIn: number; netOut: number; nicFirewall: boolean; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; localResources: string[] | null; nodes: ({ allowed: boolean; name: string; reason: string; })[] | null; running: boolean; };
@@ -5875,13 +5875,13 @@ export interface Operations {
   listProxmoxClusters(query?: Query): Promise<ProxmoxIntegration[]>;
   /**
    * Add a Proxmox cluster.
-   * url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+   * url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256). headers are up to 10 custom headers sent to that address only, such as a reverse proxy's token; their values are write-only and headerNames lists their names.
    * `POST /api/proxmox` · requires administrator.
    */
   addProxmoxCluster(body: ProxmoxInput): Promise<IDVersion>;
   /**
    * Update a Proxmox cluster.
-   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Without headers the custom headers stay; given, they replace the saved ones, and an empty value keeps the saved one of that name, except when url or fingerprint changes (400). Audited with old and new values, headers by name only; never raised by permissions or rights.
    * `PUT /api/proxmox/{id}` · requires administrator.
    */
   updateProxmoxCluster(id: string, body: ProxmoxInput): Promise<IDVersion>;
@@ -6383,7 +6383,7 @@ export interface Operations {
   releaseGuestAddress(network: string, address: string): Promise<OK>;
   /**
    * Create a Proxmox guest from a profile.
-   * dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+   * dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. consoleLogin true gives the guest a random console password, kept as its break-glass password and never in the plan, the log or the audit trail. A lost agent task ends as outcome unknown.
    * `POST /api/proxmox/{id}/provision` · requires administrator.
    */
   createProxmoxGuestFromProfile(id: string, body: ProxmoxCreateInput): Promise<Job>;
@@ -6905,7 +6905,7 @@ export interface Operations {
   listUnmanagedProxmoxGuests(id: string, query?: Query): Promise<ProxmoxUnmanagedGuest[]>;
   /**
    * Reveal a Proxmox guest's break-glass password.
-   * Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
+   * Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. account is who the password is for, empty for the image's own user. Never cached; 429 after 5 reveals an hour per person.
    * `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
    */
   revealProxmoxGuestSBreakGlassPassword(id: string, vmid: string, body: ProxmoxBreakGlassInput): Promise<ProxmoxBreakGlass>;
@@ -16487,7 +16487,7 @@ export interface Operations {
   listFlows(query?: Query): Promise<Flow[]>;
   /**
    * Create a Flow.
-   * kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).
+   * kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions). Saving a graph whose CrowdSec: Ban Address bans without an Approval needs the Block and Unblock Addresses right, and a recent sign-in when that is new or its settings change.
    * `POST /api/flows` · requires administrator.
    */
   createFlow(body: FlowInput): Promise<Flow>;

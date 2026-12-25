@@ -5361,7 +5361,7 @@ impl Client {
 
     /// Add a Proxmox cluster.
     ///
-    /// url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+    /// url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256). headers are up to 10 custom headers sent to that address only, such as a reverse proxy's token; their values are write-only and headerNames lists their names.
     ///
     /// `POST /api/proxmox` · requires administrator.
     ///
@@ -5372,7 +5372,7 @@ impl Client {
 
     /// Update a Proxmox cluster.
     ///
-    /// Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
+    /// Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Without headers the custom headers stay; given, they replace the saved ones, and an empty value keeps the saved one of that name, except when url or fingerprint changes (400). Audited with old and new values, headers by name only; never raised by permissions or rights.
     ///
     /// `PUT /api/proxmox/{id}` · requires administrator.
     ///
@@ -6235,7 +6235,7 @@ impl Client {
 
     /// Create a Proxmox guest from a profile.
     ///
-    /// dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+    /// dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. consoleLogin true gives the guest a random console password, kept as its break-glass password and never in the plan, the log or the audit trail. A lost agent task ends as outcome unknown.
     ///
     /// `POST /api/proxmox/{id}/provision` · requires administrator.
     ///
@@ -7111,7 +7111,7 @@ impl Client {
 
     /// Reveal a Proxmox guest's break-glass password.
     ///
-    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
+    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. account is who the password is for, empty for the image's own user. Never cached; 429 after 5 reveals an hour per person.
     ///
     /// `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
     ///
@@ -22866,7 +22866,7 @@ impl Client {
 
     /// Create a Flow.
     ///
-    /// kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).
+    /// kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions). Saving a graph whose CrowdSec: Ban Address bans without an Approval needs the Block and Unblock Addresses right, and a recent sign-in when that is new or its settings change.
     ///
     /// `POST /api/flows` · requires administrator.
     ///

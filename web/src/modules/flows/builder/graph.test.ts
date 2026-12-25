@@ -21,6 +21,7 @@ import {
   record,
   redo,
   removeItems,
+  toggleOption,
   toolName,
   toolsOf,
   resources,
@@ -30,6 +31,24 @@ import {
   type NodeSpec,
   handleLabel,
 } from "./graph";
+
+test("toggleOption keeps the choices' order", () => {
+  const choices = ["ban", "captcha", "throttle"].map((value) => ({
+    value,
+    label: value,
+  }));
+  assert.deepEqual(toggleOption(choices, ["throttle"], "ban"), [
+    "ban",
+    "throttle",
+  ]);
+  assert.deepEqual(toggleOption(choices, ["ban", "throttle"], "ban"), [
+    "throttle",
+  ]);
+  assert.deepEqual(toggleOption(choices, ["ban", "gone"], "captcha"), [
+    "ban",
+    "captcha",
+  ]);
+});
 
 const spec = (
   type: string,

@@ -264,6 +264,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.unattendedStepUp(w, r, id, in.Graph) {
+		return
+	}
 	f, err := m.saveFlow(r.Context(), in, id, platform.CurrentUser(r))
 	var se *SaveError
 	switch {
@@ -349,6 +352,11 @@ func (m *Module) saveFlow(ctx context.Context, in Input, id string, u platform.U
 	if err == nil {
 		synced := Flow{ID: id, WorkspaceID: workspace, Name: in.Name, Kind: saved.Kind, Graph: saved.Graph}
 		if err = m.syncRoutes(ctx, tx, synced, u.ID); err != nil {
+			return Flow{}, err
+		}
+		err = m.grantUnattended(ctx, tx, id, saved.Graph, u)
+		var refused *SaveError
+		if errors.As(err, &refused) {
 			return Flow{}, err
 		}
 	}

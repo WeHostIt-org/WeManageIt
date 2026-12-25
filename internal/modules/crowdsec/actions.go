@@ -550,7 +550,8 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 	}
 	// A Flow's step runs once someone approved exactly this, with a recent
 	// sign-in: that stands in for the one a run cannot give, when whoever
-	// approved may ban too.
+	// approved may ban too. Whoever let the step ban without an Approval
+	// stands in the same way.
 	step, fromStep := platform.ApprovedStep(r.Context())
 	if fromStep && step.Fingerprint != exact {
 		platform.Error(w, 409, "What this would do changed since it was approved; run the Flow again")
@@ -558,7 +559,7 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 	}
 	if fleet && sub.sources > 1 && sub.s.StepUpFleet && m.StepUp != nil {
 		if fromStep {
-			if !m.approverMayBlock(r.Context(), step.ByID) {
+			if !m.UserMayBlock(r.Context(), step.ByID) {
 				platform.Error(w, 403, "Banning in several places needs an approver who may ban addresses too")
 				return
 			}
@@ -574,9 +575,9 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 	platform.JSON(w, 202, req)
 }
 
-// approverMayBlock reports whether whoever approved a Flow's step is still
-// active and may ban addresses.
-func (m *Module) approverMayBlock(ctx context.Context, id string) bool {
+// UserMayBlock reports whether a person, such as whoever approved a Flow's
+// step, is still active and may ban addresses.
+func (m *Module) UserMayBlock(ctx context.Context, id string) bool {
 	if m.ActiveUser == nil {
 		return false
 	}

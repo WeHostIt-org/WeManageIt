@@ -18,14 +18,23 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 
 ### The CrowdSec agent step
 
-The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest:
+The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest. The guest gets its login in one of two ways.
+
+**Registered beforehand**, for a few guests or a strict list of machines:
 
 1. On the machine with the Local API, register the guest first, with a password you choose: `cscli machines add web-01 --password '<password>' -f /dev/null`. (`-f /dev/null` keeps that machine's own credentials file as it is.)
 2. In the profile, set the step's **Local API URL** and **Machine Password**. **Machine Name** is the guest's name unless you change it. To give each guest its own password, type it in the create wizard.
 
+**Auto-registration token**, for guests that come and go. Both sides need a CrowdSec release that knows it (`cscli lapi register --help` lists `--token`):
+
+1. On the machine with the Local API, turn on `api.server.auto_registration` in `/etc/crowdsec/config.yaml.local`: `enabled: true`, a `token` of at least 32 characters, and the `allowed_ranges` your guests register from, as narrow as you can. Restart CrowdSec there.
+2. In the profile, leave **Machine Password** blank and set **Auto-Registration Token**. The guest registers itself under **Machine Name** and is accepted at once.
+
+The token is sealed in the vault like any secret and is the same for every guest, so anyone who has it and an address in the allowed ranges can register a machine: change it on the Local API when it may have leaked. On the guest it is given to `cscli` once and written to no file. A machine name registers only once: when you make a guest again under the same name, delete the old machine first with `cscli machines delete`. When both a password and a token are set, the password is used.
+
 The step installs CrowdSec, writes the machine login to `/etc/crowdsec/local_api_credentials.yaml` (readable by root only; the file it replaces is kept beside it once as `local_api_credentials.yaml.before-wemanageit`), turns off the guest's own Local API in `/etc/crowdsec/config.yaml.local`, checks that the central Local API accepts the login, and restarts CrowdSec. If it cannot, the step's result says why: the login was refused, or CrowdSec's last log lines. A `config.yaml.local` with settings of your own is never overwritten; the step asks you to add the line. If CrowdSec's repository does not have the guest's release yet, the system's own package is installed.
 
-Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest: add the step again from the template and use it in your profiles.
+Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest or had no token: add the step again from the template and use it in your profiles.
 
 Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
 
@@ -125,7 +134,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 ## Creating a guest
 
-**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Console Login** (off by default, see [below](#console-login)), **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped (a step WeManageIt runs, such as the agent enrolment, shows **Runs At Create**: it makes its values, such as `agent.install`, when the guest fetches its script, so the dry run does not count them as missing), warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 
@@ -138,6 +147,18 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 7. With a **Backup Job**, add the guest's ID to that job's list of guests (passing the Change Calendar when the creation is asked for, audited as `proxmox.backupjob.save` with the list before and after). A job for every guest covers it already, and a job for a pool is left alone with a warning to add the guest to the pool in Proxmox. The plan says which; a job that cannot take the guest is reported in the execution and the guest is kept. To back up its files through WeManageIt too, add the Server to a backup policy as for any Server.
 
 Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
+
+### Console login
+
+A new guest has no password, so its console is of no use when the network or SSH fails. Tick **Console Login** when you create it, and WeManageIt makes a random password for it and keeps it, sealed, as the guest's break-glass password. Nobody sees it at creation: it is not in the plan, the execution's log or Activity. Read it with **Reveal Break-Glass Password** on the guest's **Onboarding** tab, which names the account to sign in with:
+
+| Guest                                            | Account                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Container                                        | `root`                                                                     |
+| Virtual machine with a profile and snippet storage | `root`, set by cloud-init 22.3 or newer; the snippet holds only its bcrypt hash |
+| Any other virtual machine                        | The template's cloud-init user, or the image's own user, such as `debian`  |
+
+It does not turn on password sign-in over SSH; the image's own setting stays. A profile with a break-glass step replaces the password with a new one for `root` once the guest reports the step applied it. The [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) step of a Flow does not offer it.
 
 ## The bootstrap script
 
@@ -167,7 +188,7 @@ Each guest has an **Onboarding** tab: its profile and version, and each step's l
 
 **Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
 
-**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
+**Reveal Break-Glass Password** appears when a profile or **Console Login** set one, and shows the account it is for. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
 
 ## Safety
 
