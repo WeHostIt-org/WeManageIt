@@ -251,6 +251,10 @@ type pollWatch struct {
 	// check-ins since the last poll ended; sleeps the sleep tasks; polls
 	// the polls started.
 	open, quiet, sleeps, polls int
+	// late is when the last held poll went to Core, and awake how long
+	// after that Core sent the last sleep task.
+	late  time.Time
+	awake time.Duration
 }
 
 func (w *pollWatch) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -269,6 +273,9 @@ func (w *pollWatch) RoundTrip(r *http.Request) (*http.Response, error) {
 	w.mu.Unlock()
 	if hold {
 		time.Sleep(w.hold)
+		w.mu.Lock()
+		w.late = time.Now()
+		w.mu.Unlock()
 	}
 	res, err := w.next.RoundTrip(r)
 	if !poll {
@@ -287,6 +294,7 @@ func (w *pollWatch) RoundTrip(r *http.Request) (*http.Response, error) {
 	w.quiet = 0
 	if sleep {
 		w.sleeps++
+		w.awake = time.Since(w.late)
 	}
 	w.mu.Unlock()
 	return res, err
@@ -329,23 +337,22 @@ func TestAsyncAgentLateWake(t *testing.T) {
 	// Asleep with no poll under way when Core wakes it: the next poll
 	// starts after the check-in that wakes it.
 	eventually(t, "the agent to sleep", func() bool { return late.settled() && core.Asleep(ctx, id) })
+	slept := late.slept()
 	if err := core.Wake(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	waitFor := func(what string, ok func() bool, limit time.Duration) {
-		t.Helper()
-		for deadline := time.Now().Add(limit); !ok(); time.Sleep(20 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("timed out waiting for %s", what)
-			}
+	for deadline := time.Now().Add(2 * time.Minute); late.slept() == slept; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the agent to wake and sleep again")
 		}
 	}
-	waitFor("the agent to wake", func() bool { return !core.Asleep(ctx, id) }, 30*time.Second)
-	// Awake for longer than the grace after a poll: the poll stays open.
-	for until := time.Now().Add(core.IdleSleep / 2); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
-		if core.Asleep(ctx, id) {
-			t.Fatal("the agent was sent back to sleep as soon as it polled")
-		}
+	// Measured at the agent, from its late poll to Core's sleep task: a busy
+	// machine only makes this longer, and no moment awake can be missed.
+	late.mu.Lock()
+	awake := late.awake
+	late.mu.Unlock()
+	if awake < core.IdleSleep {
+		t.Fatalf("the agent was sent back to sleep %v after it polled, before the idle time of %v", awake, core.IdleSleep)
 	}
 }
 
