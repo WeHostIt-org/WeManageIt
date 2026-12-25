@@ -203,7 +203,13 @@ export default function GlobalSearch({
           ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
       if (
         (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) ||
-        (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)
+        // A page with a search of its own (the Wiki) has already taken "/".
+        (e.key === "/" &&
+          !e.defaultPrevented &&
+          !typing &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey)
       ) {
         e.preventDefault();
         show();
