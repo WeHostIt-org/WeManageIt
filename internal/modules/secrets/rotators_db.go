@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"wemanageit/internal/netguard"
 )
 
 // The rotators of MySQL, MariaDB, Redis and Valkey never send a password.
@@ -81,6 +83,9 @@ func (p mysqlPassword) open(ctx context.Context, t Target) (*sql.DB, error) {
 	c.TLSConfig, c.TLS = "", &tls.Config{ServerName: host, RootCAs: p.roots, MinVersion: tls.VersionTLS12}
 	c.MultiStatements, c.Timeout, c.ReadTimeout, c.WriteTimeout = false, 15*time.Second, 30*time.Second, 30*time.Second
 	c.Logger = &mysql.NopLogger{}
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	connector, err := mysql.NewConnector(c)
 	if err != nil {
 		return nil, errors.New("the admin Credential is not a MySQL connection")
@@ -382,7 +387,7 @@ func (p redisPassword) open(ctx context.Context, t Target) (*respConn, error) {
 	if user == t.Config["user"] {
 		return nil, errors.New("the admin Credential signs in as this user; use another one to change it")
 	}
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 15 * time.Second}, Config: &tls.Config{ServerName: u.Hostname(), RootCAs: p.roots, MinVersion: tls.VersionTLS12}}
+	d := tls.Dialer{NetDialer: netguard.Guard(&net.Dialer{Timeout: 15 * time.Second}), Config: &tls.Config{ServerName: u.Hostname(), RootCAs: p.roots, MinVersion: tls.VersionTLS12}}
 	conn, err := d.DialContext(ctx, "tcp", u.Host)
 	if err != nil {
 		return nil, errors.New("the server did not answer, or its certificate is not valid for its name")

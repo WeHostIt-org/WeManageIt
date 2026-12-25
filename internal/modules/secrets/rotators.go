@@ -26,6 +26,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/netguard"
 )
 
 // RotatorField is one setting of a rotator. None of them is a secret: a
@@ -272,6 +274,9 @@ func (p postgresPassword) as(ctx context.Context, t Target, password string) (*p
 		c.BuildFrontend = func(r io.Reader, w io.Writer) *pgproto3.Frontend {
 			return pgproto3.NewFrontend(&scramOnly{r: r, refused: refused}, w)
 		}
+	}
+	if err := netguard.Refused(); err != nil {
+		return nil, err
 	}
 	conn, err := pgx.ConnectConfig(ctx, c)
 	if *refused != nil {
@@ -529,7 +534,7 @@ func (sshKey) run(ctx context.Context, t Target, value, command string) error {
 	if _, _, err := net.SplitHostPort(host); err != nil {
 		host = net.JoinHostPort(host, "22")
 	}
-	conn, err := (&net.Dialer{Timeout: 20 * time.Second}).DialContext(ctx, "tcp", host)
+	conn, err := netguard.Guard(&net.Dialer{Timeout: 20 * time.Second}).DialContext(ctx, "tcp", host)
 	if err != nil {
 		return errors.New("the SSH host did not answer")
 	}
