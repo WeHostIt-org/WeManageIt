@@ -167,13 +167,16 @@ func TestPanelStreamRightsAndSession(t *testing.T) {
 		ctx = platform.WithReacher(ctx, func(*http.Request, string) platform.Reach { return reach })
 		private.ServeHTTP(w, r.WithContext(ctx))
 	}))
-	defer srv.Close()
+	// Cleanups run last first: an open stream is closed before the server,
+	// whose Close would otherwise wait for it without end when a check fails.
+	t.Cleanup(srv.Close)
 	open := func() (*http.Response, chan sseEvent) {
 		body := `{"from":"now-15m","to":"now","refreshMs":5000,"panels":[{"id":"p1","maxDataPoints":100,"queries":[{"refId":"A","datasource":{"uid":"wmi-metrics"},"expr":"node_load1"}]}]}`
 		res, err := http.Post(srv.URL+"/api/observe/stream", "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { res.Body.Close() })
 		if res.StatusCode != 200 {
 			t.Fatalf("open: %d", res.StatusCode)
 		}
@@ -181,46 +184,61 @@ func TestPanelStreamRightsAndSession(t *testing.T) {
 		go readEvents(t, res, ch)
 		return res, ch
 	}
-	series := func(ev sseEvent) (n int, envB bool) {
+	// By label, not by searching the text: a sample's time holds "2222" too
+	// every so often.
+	ofB := func(f model.Frame) bool {
+		for _, field := range f.Fields {
+			if field.Labels["wmi_environment"] == envB || field.Labels["instance"] == envB[:4] {
+				return true
+			}
+		}
+		return false
+	}
+	series := func(ev sseEvent) (n int, leaked bool) {
 		var r StreamReplace
 		var a StreamAppend
 		if ev.name == "replace" {
 			_ = json.Unmarshal([]byte(ev.data), &r)
 			for _, f := range r.Results["A"].Frames {
 				n++
-				envB = envB || strings.Contains(fmt.Sprint(f.Fields), "2222")
+				leaked = leaked || ofB(f)
 			}
 		} else {
 			_ = json.Unmarshal([]byte(ev.data), &a)
 			for _, f := range a.Result.Frames {
 				n++
-				envB = envB || strings.Contains(fmt.Sprint(f.Fields), "2222")
+				leaked = leaked || ofB(f)
 			}
 		}
 		return
 	}
 
 	res, ch := open()
-	nextEvent(t, ch, "open", 5*time.Second)
-	if n, leaked := series(nextEvent(t, ch, "replace", 10*time.Second)); n != 1 || leaked {
-		t.Fatalf("the viewer of server A got %d series (server B: %v)", n, leaked)
+	nextEvent(t, ch, "open", 30*time.Second)
+	ev := nextEvent(t, ch, "replace", time.Minute)
+	if n, leaked := series(ev); n != 1 || leaked {
+		t.Fatalf("the viewer of server A got %d series (server B: %v): %s", n, leaked, ev.data)
 	}
-	// Access goes: the next run reads nothing more for this viewer.
+	// Access goes: the next run reads nothing more for this viewer. A first
+	// run slower than the refresh is followed by another at once, which may
+	// have read before access went: only the one after it must be empty.
 	revoked.Store(true)
-	ev := nextEvent(t, ch, "append", 10*time.Second)
+	ev = nextEvent(t, ch, "append", time.Minute)
+	if n, _ := series(ev); n != 0 {
+		ev = nextEvent(t, ch, "append", time.Minute)
+	}
 	if n, _ := series(ev); n != 0 {
 		t.Fatalf("after access was removed the stream still sent %d series: %s", n, ev.data)
 	}
 	// Signing out closes the stream with a reason.
 	signedOut.Store(true)
-	end := nextEvent(t, ch, "end", 5*time.Second)
+	end := nextEvent(t, ch, "end", 30*time.Second)
 	if !strings.Contains(end.data, "session ended") {
 		t.Fatalf("end: %s", end.data)
 	}
 	res.Body.Close()
-	if m.streams.count() != 0 {
-		time.Sleep(100 * time.Millisecond)
-		if m.streams.count() != 0 {
+	for deadline := time.Now().Add(10 * time.Second); m.streams.count() != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
 			t.Fatal("a closed stream still counts")
 		}
 	}

@@ -239,7 +239,7 @@ func TestKubernetesNodesAndOmni(t *testing.T) {
 		`{"apiVersion":"v1","kind":"Pod","metadata":{"name":"db-0","namespace":"shop"},"spec":{"nodeName":"node-1"},"status":{"phase":"Running"}}`,
 		`{"apiVersion":"v1","kind":"Pod","metadata":{"name":"logs-x","namespace":"kube-system","ownerReferences":[{"kind":"DaemonSet","name":"logs"}]},"spec":{"nodeName":"node-1"},"status":{"phase":"Running"}}`,
 	)
-	k.Handle = func(w http.ResponseWriter, r *http.Request) bool {
+	k.Handle(func(w http.ResponseWriter, r *http.Request) bool {
 		if !strings.HasSuffix(r.URL.Path, "/eviction") {
 			return false
 		}
@@ -251,7 +251,7 @@ func TestKubernetesNodesAndOmni(t *testing.T) {
 		w.WriteHeader(201)
 		w.Write([]byte(`{"kind":"Status","status":"Success"}`))
 		return true
-	}
+	})
 	cluster := f.addCluster("nodes", k)
 	base := "/api/environments/" + cluster + "/kubernetes"
 	viewer := f.user("node-viewer", "viewer")

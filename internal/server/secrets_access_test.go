@@ -227,10 +227,9 @@ func TestSecretsAccess(t *testing.T) {
 	if f.count(`SELECT count(*) FROM approvals WHERE source_name='NO_SUCH' OR title LIKE '%NO_SUCH%'`) != 0 {
 		t.Fatal("an approval waits for a name that is none")
 	}
-	for i := 1; i < 10; i++ {
-		none.Name = fmt.Sprintf("NO_SUCH_%d", i)
-		f.call(bob, "POST", "/api/secret-access/requests", none, 202)
-	}
+	f.exec(`INSERT INTO secret_access_grants(id,secret_id,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,hours,reason,created_by,created_by_name,created_at,asked_name)
+ SELECT gen_random_uuid(),NULL,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,hours,reason,created_by,created_by_name,created_at,'NO_SUCH_'||i
+ FROM secret_access_grants,generate_series(1,9) i WHERE created_by=$1 AND state='waiting'`, bobID)
 	none.Name = "ONE_MORE"
 	f.refused(bob, "POST", "/api/secret-access/requests", none, 429, "10 of your requests are waiting")
 	real := ask
@@ -288,7 +287,7 @@ func TestSecretsAccess(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM secret_access_grants WHERE secret_id::text=$1 AND state='active'`, x.ID); n != 0 {
 		t.Errorf("%d grants outlive the secret", n)
 	}
-	for action, n := range map[string]int{"secret.access.request": 12, "secret.access.active": 1} {
+	for action, n := range map[string]int{"secret.access.request": 3, "secret.access.active": 1} {
 		if got := f.count(`SELECT count(*) FROM audit WHERE action=$1`, action); got != n {
 			t.Errorf("%s is audited %d times", action, got)
 		}

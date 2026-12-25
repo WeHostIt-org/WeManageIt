@@ -60,7 +60,9 @@ func startAgent(t *testing.T, configure ...func(*Client, *agents.Module)) (conte
 		t.Skip("TEST_DATABASE_URL required")
 	}
 	engine := dockertest.New(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// Only a guard against a hang: a busy machine may need a minute for the
+	// fresh schema alone.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
