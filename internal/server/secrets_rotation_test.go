@@ -624,6 +624,16 @@ func TestSecretsRotationStarts(t *testing.T) {
 	if r = f.settle(r.ID); r.State != "succeeded" || f.value("BY_HAND") != supplied {
 		t.Fatalf("supplied: %+v", r)
 	}
+	// Whoever asked is gone: nobody can be asked for them, and nothing
+	// changes.
+	by["value"] = "Pw4eRt6yUi8oPa2sDf3g"
+	f.planted = append(f.planted, by["value"])
+	f.decode(f.call(f.admin, "POST", rotate, by, 202), &r)
+	f.exec(`UPDATE secret_rotation_runs SET requested_by='nobody' WHERE id::text=$1`, r.ID)
+	f.approve(f.other, "approve", 200)
+	if r = f.settle(r.ID); r.State != "failed" || !strings.Contains(r.Message, "has no account any more") || f.value("BY_HAND") != supplied {
+		t.Fatalf("asked for by nobody: %+v", r)
+	}
 	f.sweep()
 	var output string
 	rows, err := db.Query(f.ctx, `SELECT to_jsonb(j)::text FROM jobs j WHERE kind='secret.rotate'`)

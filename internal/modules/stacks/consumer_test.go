@@ -102,6 +102,19 @@ func TestStackConsumer(t *testing.T) {
 	if s.Definition = "services: {b: {}}"; of(s).Print != first.Print {
 		t.Error("a new commit of the branch asks again")
 	}
+	// Nor what was deployed last, nor the same pinned commit again. Another
+	// pin does: it can be a commit no branch has.
+	if s.GitCommit, s.GitLatest, s.Version = "c1", "c2", 9; of(s).Print != first.Print {
+		t.Error("a deployment asks again")
+	}
+	pin := func(commit, deployed string) string {
+		s := git()
+		s.Configuration.Git.Commit, s.GitCommit = commit, deployed
+		return of(s).Print
+	}
+	if pin("c1", "c1") != pin("c1", "c0") || pin("c1", "") == pin("c2", "") {
+		t.Error("a pinned commit")
+	}
 	if s.Configuration.Git.RepositoryID = "r2"; of(s).Print == first.Print {
 		t.Error("another repository does not ask")
 	}

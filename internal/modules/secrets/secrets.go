@@ -100,6 +100,8 @@ type Module struct {
 	Remind func(ctx context.Context, e alerts.Event) error
 	// ApprovalOpen is the approvals module's.
 	ApprovalOpen func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	// ApprovalRehearse does the same work and leaves nothing behind.
+	ApprovalRehearse func(ctx context.Context, q approvals.Request) error
 	// Jobs runs rotations as executions.
 	Jobs *jobs.Module
 	// Redeploy deploys a consumer again with the value now in Shared

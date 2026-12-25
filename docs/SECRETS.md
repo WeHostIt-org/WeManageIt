@@ -85,7 +85,7 @@ hours and why. An administrator answers under [Approvals](APPROVALS.md), never t
 itself; the longest time is 720 hours unless an administrator changes it under **Settings**.
 
 You are not told whether there is a secret of the name you typed: a wrong name waits for a day like one nobody answers.
-Check the spelling when that happens. Guests and service accounts cannot ask.
+Check the spelling when that happens. Guests and service accounts cannot ask, and a person can have 10 requests waiting.
 
 ### Broader than needed
 
@@ -203,6 +203,8 @@ Secrets that need no second administrator are checked for the place only, as bef
   decides what gets the values, now and later, and so counts as somebody who has them. The approval says so. Protect the
   branch.
 - **Files on the Server**: WeManageIt does not see when they change. Whoever may change them counts the same way.
+- **Pinned commits**: a Git Stack pinned to a commit is agreed to for that commit, and asked about again only when the pin
+  changes. Deploying, or a new commit on the branch, does not ask again.
 - **Rotations** check first that every Stack to deploy again is agreed to. If one is not, the rotation ends before
   anything has changed.
 - **After an update** to the version that keeps these approvals, a Stack that has such a secret already waits once, at

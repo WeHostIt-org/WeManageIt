@@ -12,6 +12,7 @@ import (
 
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/sharedvalues"
 )
 
 // TestDeliveriesHelper stands in for Compose: it answers with its last
@@ -73,7 +74,7 @@ func TestDeliveries(t *testing.T) {
 	}
 	run := func(m *Module, action string) string {
 		t.Helper()
-		raw, _ := json.Marshal(execution{Action: action, Name: "shop", Definition: "services: {}", StackID: "s1", Environment: environments.Environment{ID: "e1", Endpoint: "unix:///var/run/docker.sock"}, Options: &ExecutionOptions{Configuration: c, Variables: values}})
+		raw, _ := json.Marshal(execution{Action: action, Name: "shop", Definition: "services: {}", StackID: "s1", Environment: environments.Environment{ID: "e1", Endpoint: "unix:///var/run/docker.sock"}, Options: &ExecutionOptions{Configuration: c, Variables: values, Consumer: &sharedvalues.Consumer{Kind: "stack", ID: "s1"}}})
 		var out jobs.Output
 		if err := m.execute(context.Background(), raw, &out); err != nil {
 			t.Fatal(err, out.String())
@@ -101,9 +102,15 @@ func TestDeliveries(t *testing.T) {
 	if out = run(m, "stop"); !strings.Contains(out, "WMI_SECRET_ON_DISK") || asked.Deploy || done != 2 {
 		t.Errorf("stop: %s", out)
 	}
+	// Without who gets them, nothing is asked for and nothing runs.
+	asked = SecretFiles{}
+	raw, _ := json.Marshal(execution{Action: "deploy", Name: "shop", Definition: "services: {}", StackID: "s1", Environment: environments.Environment{ID: "e1", Endpoint: "unix:///var/run/docker.sock"}, Options: &ExecutionOptions{Configuration: c, Variables: values}})
+	if err := m.execute(context.Background(), raw, &jobs.Output{}); err == nil || !strings.Contains(err.Error(), "does not say which Stack") || asked.StackID != "" {
+		t.Error("secrets were delivered without a consumer", err)
+	}
 	// An agent gets the directory from Core, or refuses.
 	agent := &Module{command: m.command}
-	raw, _ := json.Marshal(execution{Action: "deploy", Name: "shop", Definition: "services: {}", Environment: environments.Environment{Endpoint: "unix:///var/run/docker.sock"}, Options: &ExecutionOptions{Configuration: c, Variables: values}})
+	raw, _ = json.Marshal(execution{Action: "deploy", Name: "shop", Definition: "services: {}", Environment: environments.Environment{Endpoint: "unix:///var/run/docker.sock"}, Options: &ExecutionOptions{Configuration: c, Variables: values}})
 	if agent.execute(context.Background(), raw, &jobs.Output{}) == nil {
 		t.Error("a Stack was deployed without its files in memory")
 	}

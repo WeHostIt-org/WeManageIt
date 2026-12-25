@@ -222,6 +222,21 @@ func TestSecretsAccess(t *testing.T) {
 			t.Fatal("administrators are shown a request for nothing")
 		}
 	}
+	// Names that are none count like others, up to what one person may have
+	// waiting.
+	if f.count(`SELECT count(*) FROM approvals WHERE source_name='NO_SUCH' OR title LIKE '%NO_SUCH%'`) != 0 {
+		t.Fatal("an approval waits for a name that is none")
+	}
+	for i := 1; i < 10; i++ {
+		none.Name = fmt.Sprintf("NO_SUCH_%d", i)
+		f.call(bob, "POST", "/api/secret-access/requests", none, 202)
+	}
+	none.Name = "ONE_MORE"
+	f.refused(bob, "POST", "/api/secret-access/requests", none, 429, "10 of your requests are waiting")
+	real := ask
+	real.Name = "SHOP_TOKEN"
+	f.refused(bob, "POST", "/api/secret-access/requests", real, 429, "10 of your requests are waiting")
+	f.exec(`DELETE FROM secret_access_grants WHERE asked_name LIKE 'NO_SUCH%'`)
 	// Service accounts and guests ask for nothing.
 	f.exec(`UPDATE users SET kind='service' WHERE id::text=$1`, bobID)
 	f.call(bob, "GET", "/api/secret-access/mine", nil, 403)
@@ -273,7 +288,7 @@ func TestSecretsAccess(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM secret_access_grants WHERE secret_id::text=$1 AND state='active'`, x.ID); n != 0 {
 		t.Errorf("%d grants outlive the secret", n)
 	}
-	for action, n := range map[string]int{"secret.access.request": 3, "secret.access.active": 1} {
+	for action, n := range map[string]int{"secret.access.request": 12, "secret.access.active": 1} {
 		if got := f.count(`SELECT count(*) FROM audit WHERE action=$1`, action); got != n {
 			t.Errorf("%s is audited %d times", action, got)
 		}

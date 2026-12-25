@@ -196,14 +196,26 @@ func TestBindingRecords(t *testing.T) {
 	if in, err := m.inspectBound(ctx, e, platform.ID(), id("a")); err != nil || in.bound != nil {
 		t.Error("the record of another Server counts", err)
 	}
-	// A container that is gone takes its record with it, after a while.
-	m.forgetBindings(ctx, server, []map[string]any{{"Id": id("d")}})
-	if known, _ = m.recorded(ctx, server); len(known) != 1 {
+	// A container that is gone takes its record with it, after a while and
+	// only when the engine says so now.
+	row := func(c string) []map[string]any { return []map[string]any{{"Id": id(c)}} }
+	asked := 0
+	forget := func(cached, live []map[string]any, err error) int {
+		m.forgetBindings(ctx, server, cached, known, func(context.Context, string) ([]map[string]any, error) { asked++; return live, err })
+		left, _ := m.recorded(ctx, server)
+		return len(left)
+	}
+	if forget(row("d"), row("d"), nil) != 1 {
 		t.Error("forgotten at once")
 	}
 	exec(`UPDATE container_bindings SET created_at=now()-interval '2 days'`)
-	m.forgetBindings(ctx, server, []map[string]any{{"Id": id("d")}})
-	if known, _ = m.recorded(ctx, server); len(known) != 0 {
+	if forget(row("d"), row("a"), nil) != 1 || forget(row("d"), nil, errors.New("offline")) != 1 || forget(row("d"), nil, nil) != 1 {
+		t.Error("forgotten by an old list")
+	}
+	if n := asked; forget(row("a"), row("d"), nil) != 1 || asked != n {
+		t.Error("the engine is asked although nothing is missing")
+	}
+	if forget(row("d"), row("d"), nil) != 0 {
 		t.Error("kept")
 	}
 }

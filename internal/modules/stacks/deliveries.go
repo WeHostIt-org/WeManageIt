@@ -156,6 +156,13 @@ func (m *Module) placeSecrets(ctx context.Context, in *execution) (done func(con
 	to := sharedvalues.Settled(ctx)
 	if in.Options.Consumer != nil {
 		to = sharedvalues.WithConsumer(ctx, *in.Options.Consumer)
+	} else {
+		// Nobody was asked whether this Stack may have them.
+		for k := range c.Deliveries {
+			if c.Bindings[k] != "" {
+				return done, errors.New("This execution does not say which Stack gets the secrets it delivers. Run it again")
+			}
+		}
 	}
 	state, err := m.SecretFiles(to, SecretFiles{StackID: in.StackID, Server: in.Environment.ID, Bindings: c.Bindings, Deliveries: c.Deliveries, UID: uid, GID: gid, Deploy: in.Action == "deploy"})
 	if err != nil {

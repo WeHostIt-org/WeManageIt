@@ -615,14 +615,15 @@ type chosenBind struct {
 }
 
 // chosenBinds are those of a connection. Only paths CheckFolders takes
-// count: none of the system's, whatever the connection was saved with.
+// count, none of the system's and none inside another the plugin may write
+// to, whatever the connection was saved with.
 func chosenBinds(p *pluginkit.Manifest, values map[string]string) []chosenBind {
 	out := []chosenBind{}
 	if p.API < 20 {
 		return out
 	}
 	for _, f := range p.Connection.Folders {
-		if clean, err := pluginkit.CleanFolderPath(f, values[f.Path]); err == nil && values[f.Server] != "" {
+		if clean, err := pluginkit.CleanFolderPath(f, values[f.Path]); err == nil && values[f.Server] != "" && p.Nested(f, values) == "" {
 			out = append(out, chosenBind{values[f.Server], clean, f.Write == ""})
 		}
 	}

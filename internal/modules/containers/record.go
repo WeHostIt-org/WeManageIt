@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -174,9 +175,7 @@ func (m *Module) SharedBindings(ctx context.Context, environmentID string) ([]Bo
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) > 0 && len(known) > 0 {
-		m.forgetBindings(ctx, environmentID, rows)
-	}
+	m.forgetBindings(ctx, environmentID, rows, known, m.ListLive)
 	return sharedBindings(rows, known), nil
 }
 
@@ -292,13 +291,23 @@ func (m *Module) RecordDeployed(ctx context.Context) error {
 }
 
 // forgetBindings removes the records of containers a Server no longer has.
-func (m *Module) forgetBindings(ctx context.Context, server string, rows []map[string]any) {
-	if m.DB == nil {
+// rows can be old: only when a container is missing there, live is asked,
+// and only what it does not list goes.
+func (m *Module) forgetBindings(ctx context.Context, server string, rows []map[string]any, known map[string]map[string]string, live func(context.Context, string) ([]map[string]any, error)) {
+	ids := func(rows []map[string]any) []string {
+		out := make([]string, len(rows))
+		for i, row := range rows {
+			out[i] = stringValue(row["Id"])
+		}
+		return out
+	}
+	listed := ids(rows)
+	if m.DB == nil || !slices.ContainsFunc(slices.Collect(maps.Keys(known)), func(id string) bool { return !slices.Contains(listed, id) }) {
 		return
 	}
-	ids := []string{}
-	for _, row := range rows {
-		ids = append(ids, stringValue(row["Id"]))
+	now, err := live(ctx, server)
+	if err != nil || len(now) == 0 {
+		return
 	}
-	_, _ = m.DB.Exec(tenant.AsPlatform(ctx), `DELETE FROM container_bindings WHERE environment_id::text=$1 AND created_at<now()-interval '1 day' AND NOT (container_id=ANY($2))`, server, ids)
+	_, _ = m.DB.Exec(tenant.AsPlatform(ctx), `DELETE FROM container_bindings WHERE environment_id::text=$1 AND created_at<now()-interval '1 day' AND NOT (container_id=ANY($2))`, server, ids(now))
 }

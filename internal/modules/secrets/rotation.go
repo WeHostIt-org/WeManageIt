@@ -600,9 +600,15 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 		// It is asked in the name of who wanted the rotation, not of who
 		// approved it, so that the first cannot answer.
 		asking := ctx
-		var by platform.User
-		if x.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=$1`, x.r.RequestedBy).Scan(&by.ID, &by.Username, &by.Role) == nil {
-			asking = platform.WithUser(ctx, by)
+		// A schedule was wanted by whoever saved the policy.
+		if err == nil && x.MayDeploy != nil {
+			var by platform.User
+			s, failed := x.settings(ctx, x.DB)
+			if x.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=COALESCE(NULLIF($1,''),(SELECT updated_by_name FROM secret_rotation_policies WHERE secret_id::text=$2))`, x.r.RequestedBy, x.r.SecretID).Scan(&by.ID, &by.Username, &by.Role) == nil {
+				asking = platform.WithUser(ctx, by)
+			} else if failed != nil || strictness(s) != 0 {
+				err = errors.New("whoever asked for this rotation has no account any more, so nobody can be asked for them. Save the rotation policy again, or start it yourself")
+			}
 		}
 		for i := 0; err == nil && x.MayDeploy != nil && i < len(impact.Usages); i++ {
 			if u := impact.Usages[i]; u.Redeploy {

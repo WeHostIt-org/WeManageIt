@@ -12,7 +12,9 @@ import (
 	"strings"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Volume is one Docker volume on an engine.
@@ -404,7 +406,13 @@ func (m *Module) attachVolume(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	input.Mounts = append(input.Mounts, Mount{Type: "volume", Source: volume, Target: in.Target, ReadOnly: in.ReadOnly})
-	// With the shared values it gets: the new container is made with them.
+	// With the shared values it gets: the new container is made with them,
+	// and another mount can decide where they go.
+	place := sharedvalues.Place{Server: env.ID, Container: input.Name, Content: sharedvalues.Print(input), Changed: true}
+	if err = workspaces.NewBindings(r.Context(), m.DB, input.Bindings, input.Bindings, place); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	resolved, err := m.resolveInput(r.Context(), input)
 	if err != nil {
 		platform.Error(w, 400, err.Error())

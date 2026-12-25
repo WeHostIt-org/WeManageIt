@@ -80,6 +80,19 @@ func TestCheckContainer(t *testing.T) {
 	if got := chosenBinds(m, values); !slices.Equal(got, []chosenBind{{"s1", "/srv/app", false}, {"s1", "/srv/read", true}}) || len(chosenOn(got, "s2")) != 0 || len(chosenOn(got, "s1")) != 2 {
 		t.Fatalf("%+v", got)
 	}
+	// One inside another that the plugin may change could become a link; one
+	// inside a folder that is only read, or on another server, could not.
+	m.Connection.Folders = []pluginkit.Folder{folder("on", "a", "edit"), folder("on", "in", ""), folder("on", "b", ""), folder("on", "inb", "edit"), folder("off", "in", "")}
+	values = map[string]string{"on": "s1", "off": "s2", "a": "/srv/app", "in": "/srv/app/data", "b": "/srv/read", "inb": "/srv/read/data"}
+	if got := chosenBinds(m, values); !slices.Equal(got, []chosenBind{{"s1", "/srv/app", false}, {"s1", "/srv/read", true}, {"s1", "/srv/read/data", false}, {"s2", "/srv/app/data", true}}) {
+		t.Fatalf("%+v", got)
+	}
+	if err = m.CheckFolders(values); err == nil || !strings.Contains(err.Error(), "is inside") {
+		t.Fatal(err)
+	}
+	if values["in"] = "/srv/application"; m.CheckFolders(values) != nil {
+		t.Fatal(m.CheckFolders(values))
+	}
 	for name, s := range map[string]string{
 		"privileged":                   `{"args":["--privileged"]}`,
 		"capabilities":                 `{"args":["--cap-add","SYS_ADMIN"]}`,

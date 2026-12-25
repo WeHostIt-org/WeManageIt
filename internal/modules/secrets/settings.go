@@ -164,6 +164,9 @@ func turnsOff(before, after Settings) turnedOff {
 		granted: !before.GrantedReveals && after.GrantedReveals, aiFiles: !before.AIFiles && after.AIFiles}
 }
 
+// errAsked ends a request of a person who has too many waiting.
+var errAsked = errors.New("too many requests wait")
+
 var errPending = errors.New("Another administrator was already asked about this. Wait for the answer.")
 
 func lockSettings(ctx context.Context, tx pgx.Tx) error {

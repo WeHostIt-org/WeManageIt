@@ -45,6 +45,9 @@ INSERT INTO module_migrations VALUES('secrets',4);`
 
 const (
 	accessWait = 24 * time.Hour
+	// maxAsked is how many requests of one person wait at a time, also
+	// those for a name that is none.
+	maxAsked = 10
 	// breakGlassOpen is how long the alert of a break-glass reveal stays.
 	breakGlassOpen = 24 * time.Hour
 )
@@ -572,7 +575,7 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	s, err := m.settings(ctx, m.DB)
-	if err != nil || m.ApprovalOpen == nil {
+	if err != nil || m.ApprovalOpen == nil || m.ApprovalRehearse == nil {
 		platform.Error(w, 500, "Could not ask for access")
 		return
 	}
@@ -611,6 +614,13 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 	// the same, and nobody is asked for a name that is none.
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var waiting int
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || $1))`, ":wmi.secrets.ask:"+u.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM secret_access_grants WHERE created_by=$1 AND state='waiting' AND created_at>$2::timestamptz-interval '24 hours'`, u.ID, m.now()).Scan(&waiting); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `INSERT INTO secret_access_grants(id,secret_id,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,hours,reason,created_by,created_by_name,created_at,asked_name)
  SELECT $1,NULLIF($2,'')::uuid,'user',$3,$4,$5,$6,$7,$8,'waiting',$9,$10,$3,$4,$11,$12 WHERE NOT EXISTS(SELECT 1 FROM secret_access_grants WHERE (secret_id=NULLIF($2,'')::uuid OR asked_name=$12) AND created_by=$3 AND state='waiting' AND created_at>$11::timestamptz-interval '24 hours')`,
 			id, x.ID, u.ID, u.Username, rights, in.AppliesKind, in.AppliesRef, place, in.Hours, reason, m.now(), name)
@@ -619,6 +629,9 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 		}
 		if tag.RowsAffected() != 1 {
 			return errPending
+		}
+		if waiting >= maxAsked {
+			return errAsked
 		}
 		resource, outcome := x.Source+"/"+x.Name, "success"
 		if missing {
@@ -630,14 +643,24 @@ func (m *Module) askAccess(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "You already asked for access to this secret. Wait for the answer.")
 		return
 	}
-	if err == nil && !missing {
+	if errors.Is(err, errAsked) {
+		platform.Error(w, 429, fmt.Sprintf("%d of your requests are waiting. Wait for the answers, or withdraw one.", maxAsked))
+		return
+	}
+	if err == nil {
 		where := "anywhere"
 		if place != "" {
 			where = "on " + place
 		}
-		_, err = m.ApprovalOpen(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: id, Key: "access", SourceID: x.ID, SourceName: x.Name, Title: "Access to the secret " + x.Name + " for " + u.Username,
+		q := approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: id, Key: "access", SourceID: x.ID, SourceName: x.Name, Title: "Access to the secret " + x.Name + " for " + u.Username,
 			Description: fmt.Sprintf("%s may then %s it %s for %d hours.\n\nReason: %s", u.Username, strings.Join(rights, ", "), where, in.Hours, reason),
-			RequireAuth: true, DisallowSelf: true, Roles: []string{"admin"}, Timeout: accessWait, StartedBy: u, StepUp: true})
+			RequireAuth: true, DisallowSelf: true, Roles: []string{"admin"}, Timeout: accessWait, StartedBy: u, StepUp: true}
+		// The answer takes as long for a name that is none.
+		if missing {
+			err = m.ApprovalRehearse(ctx, q)
+		} else {
+			_, err = m.ApprovalOpen(ctx, q)
+		}
 		if err != nil {
 			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE secret_access_grants SET state='expired',ended_at=now() WHERE id::text=$1`, id)
 		}
