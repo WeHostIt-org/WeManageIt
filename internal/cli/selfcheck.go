@@ -40,7 +40,11 @@ func (c *CLI) selfCheck(ctx context.Context, args []string) error {
 	if len(rest) != 0 {
 		return usageError("usage: wmi admin self-check [--json]")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	limit := c.CheckTimeout
+	if limit <= 0 {
+		limit = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	list := c.findings(ctx)
 	problems := 0
@@ -150,6 +154,10 @@ func (c *CLI) findings(ctx context.Context) []Finding {
 		}
 	}
 	db, err := connectDatabase(ctx, raw)
+	if ctx.Err() != nil {
+		add("Database", "problem", "did not answer in time", "Look at PostgreSQL's log and at how busy its host is, and check that its address is right")
+		return out
+	}
 	if err != nil {
 		add("Database", "problem", "does not answer", "Check that PostgreSQL runs and that its password file matches")
 		return out

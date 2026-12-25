@@ -35,6 +35,8 @@ type CLI struct {
 	ReadSecret   func(prompt string) (string, error)
 	HTTP         *http.Client
 	PollInterval time.Duration
+	// CheckTimeout bounds self-check; 30 seconds when zero.
+	CheckTimeout time.Duration
 	// tokened is set once HTTP carries WMI_PANGOLIN_TOKEN.
 	tokened bool
 }
