@@ -192,8 +192,30 @@ const cdpMessageMax = 64 << 20
 // wsTransport is a remote browser's DevTools WebSocket.
 type wsTransport struct{ ws *websocket.Conn }
 
+// cdpSendGrace is how long a message being written may take once the check's
+// time is up.
+const cdpSendGrace = time.Second
+
+// send finishes a message it began when ctx ends meanwhile: the WebSocket
+// drops the whole connection for a write cut short, and the page and its
+// private window could then not be closed.
 func (t *wsTransport) send(ctx context.Context, msg []byte) error {
-	return t.ws.Write(ctx, websocket.MessageText, msg)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	wctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() {
+		late := time.NewTimer(cdpSendGrace)
+		defer late.Stop()
+		select {
+		case <-late.C:
+			cancel()
+		case <-wctx.Done():
+		}
+	})
+	defer stop()
+	return t.ws.Write(wctx, websocket.MessageText, msg)
 }
 
 func (t *wsTransport) recv() ([]byte, error) {

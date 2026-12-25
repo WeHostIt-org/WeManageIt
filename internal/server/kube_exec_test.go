@@ -22,7 +22,7 @@ func TestKubernetesExec(t *testing.T) {
 	var mu sync.Mutex
 	seen := []http.Header{}
 	queries := []string{}
-	k.Handle = func(w http.ResponseWriter, r *http.Request) bool {
+	k.Handle(func(w http.ResponseWriter, r *http.Request) bool {
 		if !strings.HasSuffix(r.URL.Path, "/exec") {
 			return false
 		}
@@ -56,7 +56,7 @@ func TestKubernetesExec(t *testing.T) {
 				conn.Write(ctx, websocket.MessageBinary, append([]byte{1}, []byte("resized "+strconv.Itoa(size.Width)+"x"+strconv.Itoa(size.Height))...))
 			}
 		}
-	}
+	})
 	cluster := f.addCluster("exec", k)
 	base := "/api/environments/" + cluster + "/kubernetes"
 	dev := f.user("exec-dev", "viewer")
