@@ -828,7 +828,7 @@ func TestBackupRepositoryVerifyModes(t *testing.T) {
 	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "not cron", "mode": "full", "environmentId": f.server}, 400)
 	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "0 4 * * 0", "timezone": "UTC", "mode": "sampled", "sample": 100, "environmentId": f.server}, 200)
 	s := get().VerifySchedule
-	if s == nil || s.Schedule != "0 4 * * 0" || s.Mode != "sampled" || s.Sample != 100 || s.EnvironmentID != f.server || s.NextRun == nil || s.NextRun.Weekday() != time.Sunday {
+	if s == nil || s.Schedule != "0 4 * * 0" || s.Mode != "sampled" || s.Sample != 100 || s.EnvironmentID != f.server || s.NextRun == nil || s.NextRun.UTC().Weekday() != time.Sunday {
 		t.Fatalf("schedule %+v", s)
 	}
 	var procs []struct {
