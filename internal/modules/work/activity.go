@@ -40,6 +40,9 @@ type Comment struct {
 	CanEdit    bool       `json:"canEdit"`
 	// Customer marks a comment a customer wrote (portal or email).
 	Customer bool `json:"customer"`
+	// Limit is who alone reads an internal comment, beside its author, the
+	// project's lead and administrators.
+	Limit CommentLimit `json:"limit"`
 }
 
 // Reaction counts one emoji on a comment.
@@ -53,6 +56,9 @@ type Reaction struct {
 type CommentInput struct {
 	Body       string `json:"body"`
 	Visibility string `json:"visibility"`
+	// Limit narrows an internal comment to a group or a right. An edit
+	// without it keeps the comment's limit; an empty kind removes it.
+	Limit *CommentLimit `json:"limit,omitempty"`
 }
 
 // ReactionInput toggles the caller's reaction.
@@ -95,6 +101,9 @@ type Attachment struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	// Portal files are shown to the request's customers on the portal.
 	Portal bool `json:"portal"`
+	// CommentID is the comment the file was pasted into: who may read that
+	// comment may read the file.
+	CommentID string `json:"commentId"`
 }
 
 // Link is a link between two issues, as the issue it is listed on reads it.
@@ -146,6 +155,9 @@ type RefInput struct {
 	Ref   string `json:"ref"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	// State is how a merge request (open, merged or closed) or a pipeline
+	// (running, succeeded or failed) stands; empty keeps what is known.
+	State string `json:"state"`
 }
 
 // Infrastructure is the live state of what an issue names, read as the
@@ -268,6 +280,13 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
+		// An issue with a security level tells only those it lets in.
+		if key, ok := strings.CutPrefix(n.Link, "#work/"); ok {
+			var seen bool
+			if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues i WHERE i.tenant_id=$1 AND i.key=$2 AND `+pv.sees("i")+`)`, tenantOf(ctx), key).Scan(&seen) != nil || !seen {
+				continue
+			}
+		}
 		if err := m.notify(ctx, n); err != nil {
 			slog.Warn("work: notice not sent", "error", err)
 		}
@@ -289,15 +308,16 @@ func (m *Module) notify(ctx context.Context, n Notice) error {
 
 func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Comment, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at,
- EXISTS(SELECT 1 FROM users u WHERE u.id::text=work_comments.author_id AND to_jsonb(u)->>'kind'='customer') FROM work_comments
- WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND ($3='' OR id::text=$3) ORDER BY created_at,id LIMIT 2000`, t, issueID, only)
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.issue_id::text,c.body,c.visibility,c.author_id,c.author_name,c.created_at,c.edited_at,
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=c.author_id AND to_jsonb(u)->>'kind'='customer'),c.limit_kind,c.limit_id,c.limit_name FROM work_comments c
+ WHERE c.tenant_id=$1 AND c.issue_id::text=$2 AND c.deleted_at IS NULL AND ($3='' OR c.id::text=$3) AND `+hears+` ORDER BY c.created_at,c.id LIMIT 2000`,
+		append([]any{t, issueID, only}, hearsArgs(v, can)...)...)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Comment, error) {
 		var c Comment
-		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer)
+		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer, &c.Limit.Kind, &c.Limit.ID, &c.Limit.Name)
 		c.Reactions = []Reaction{}
 		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
 		return c, err
@@ -384,11 +404,16 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
+	limit, err := m.checkLimit(ctx, v, can, in.Visibility, in.Limit)
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
 	id := platform.ID()
 	var summary string
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			tenantOf(ctx), id, x.id, in.Body, in.Visibility, v.UserID, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name,limit_kind,limit_id,limit_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			tenantOf(ctx), id, x.id, in.Body, in.Visibility, v.UserID, v.Name, limit.Kind, limit.ID, limit.Name); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
@@ -399,16 +424,26 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": in.Visibility})
+		if err := claimFilesTx(ctx, tx, v, x.id, id, in.Body, limit); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]any{"comment": id, "visibility": in.Visibility, "limit": limit})
 	})
 	if err != nil {
 		fail(w, err, "Comment")
 		return
 	}
-	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
-	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	told := noticesOf(m.mentions(ctx, in.Body, v, x.key, summary))
+	if limit.Kind != "" {
+		// Only the people named who may read it hear of a limited comment:
+		// no watchers, rules, chat rooms or webhooks.
+		m.send(ctx, p, m.hearing(ctx, x.id, id, told))
+	} else {
+		m.send(ctx, p, told)
+		m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	}
 	if in.Visibility == "public" && staffReply(x.reporterID, v) {
-		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+		m.tellCustomer(ctx, x.id, "reply", "New Reply", v.UserID)
 	}
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {
@@ -427,7 +462,19 @@ func (m *Module) comment(r *http.Request) (Comment, issueRef, projectRow, Can, e
 		tenantOf(ctx), id).Scan(&c.ID, &c.IssueID, &c.AuthorID, &c.Body) != nil {
 		return c, issueRef{}, projectRow{}, nil, errNotFound
 	}
-	x, p, can, err := m.issue(ctx, m.viewer(r), c.IssueID)
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, c.IssueID)
+	if err != nil {
+		return c, x, p, can, err
+	}
+	// A comment limited to others is not found.
+	list, err := m.comments(ctx, v, can, x.id, c.ID)
+	if err == nil && len(list) == 0 {
+		err = errNotFound
+	}
+	if err == nil {
+		c = list[0]
+	}
 	return c, x, p, can, err
 }
 
@@ -455,23 +502,38 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
+	limit := c.Limit
+	if in.Limit != nil && (in.Limit.Kind != c.Limit.Kind || in.Limit.ID != c.Limit.ID) {
+		if limit, err = m.checkLimit(ctx, v, can, in.Visibility, in.Limit); err != nil {
+			fail(w, err, "Comment")
+			return
+		}
+	}
+	if limit.Kind != "" && in.Visibility != "internal" {
+		platform.Error(w, 400, "Only an internal comment can be limited to a group or role")
+		return
+	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// What customers have not seen never becomes visible to them by an
 		// edit: a public answer on a request is a new reply, which stamps
 		// the first response and tells the customer.
 		var was string
+		var old CommentLimit
 		var request bool
-		if err := tx.QueryRow(ctx, `SELECT c.visibility,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
-			tenantOf(ctx), c.ID).Scan(&was, &request); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT c.visibility,c.limit_kind,c.limit_id,c.limit_name,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
+			tenantOf(ctx), c.ID).Scan(&was, &old.Kind, &old.ID, &old.Name, &request); err != nil {
 			return err
 		}
 		if request && was != "public" && in.Visibility == "public" {
 			return refuse(409, "An internal note stays internal; post a new public reply to the customer instead")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,limit_kind=$5,limit_id=$6,limit_name=$7,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility, limit.Kind, limit.ID, limit.Name); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", nil, map[string]string{"comment": c.ID, "visibility": in.Visibility})
+		if err := claimFilesTx(ctx, tx, v, x.id, c.ID, in.Body, limit); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", map[string]any{"visibility": was, "limit": old}, map[string]any{"comment": c.ID, "visibility": in.Visibility, "limit": limit})
 	})
 	if err != nil {
 		fail(w, err, "Comment")
@@ -712,20 +774,119 @@ func cleanName(name string) string {
 	return name
 }
 
+const (
+	// maxFiles is how many files an issue holds. Drafts do not count until
+	// their comment is posted; a person has at most maxDrafts waiting.
+	maxFiles  = 100
+	maxDrafts = 50
+	// freshDraft is the SQL condition for a draft, under the alias a, that
+	// can still be posted: one lasts a day.
+	freshDraft = `(a.draft AND a.created_at>now()-interval '1 day')`
+)
+
+// roomTx refuses more files than an issue holds. The issue's row is locked
+// before it is called.
+func roomTx(ctx context.Context, tx pgx.Tx, issueID string, adding int) error {
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND NOT draft`, tenantOf(ctx), issueID).Scan(&n); err != nil {
+		return err
+	}
+	if n+adding > maxFiles {
+		return refuse(409, "An issue holds at most 100 files")
+	}
+	return nil
+}
+
+// SweepDrafts removes the files of comments nobody posted within a day, in
+// every tenant. Like other removed files they are hidden, not erased.
+func (m *Module) SweepDrafts(ctx context.Context) {
+	if _, err := m.DB.Exec(ctx, `UPDATE work_attachments a SET deleted_at=now(),deleted_by='WeManageIt' WHERE a.draft AND a.deleted_at IS NULL AND NOT `+freshDraft); err != nil {
+		slog.Warn("work: removing unposted files failed", "error", err)
+	}
+}
+
+// files lists an issue's files the person may read, or the one named: a file
+// pasted into a comment follows the comment, and a draft is its author's.
+func (m *Module) files(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Attachment, error) {
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.issue_id::text,a.name,a.content_type,a.size,a.sha256,a.created_by,a.created_by_name,a.created_at,a.portal,COALESCE(a.comment_id::text,'') FROM work_attachments a
+ WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.deleted_at IS NULL AND ($3='' OR a.id::text=$3) AND CASE WHEN a.draft THEN a.created_by=$5 AND `+freshDraft+` WHEN a.comment_id IS NULL THEN true
+  ELSE EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND `+hears+`) END ORDER BY a.created_at,a.id`,
+		append([]any{tenantOf(ctx), issueID, only}, hearsArgs(v, can)...)...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+}
+
+var filePattern = regexp.MustCompile(`/api/work/attachments/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})`)
+
+// claimFilesTx ties the person's drafts that a comment shows to it. The
+// history names a file only when everyone may read the comment, and a file
+// of a limited comment is never on the portal.
+func claimFilesTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, commentID, body string, limit CommentLimit) error {
+	ids := []string{}
+	for _, f := range filePattern.FindAllStringSubmatch(body, -1) {
+		ids = append(ids, f[1])
+	}
+	if len(ids) > 0 {
+		// Counted under the issue's lock, as uploads are. This lock lets the
+		// comments being added at the same time finish.
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR NO KEY UPDATE`, tenantOf(ctx), issueID).Scan(&one); err != nil {
+			return err
+		}
+		var fresh, old int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE a.deleted_at IS NULL AND `+freshDraft+`),count(*) FILTER (WHERE NOT `+freshDraft+`) FROM work_attachments a
+ WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.draft AND a.created_by=$3 AND a.id::text=ANY($4)`, tenantOf(ctx), issueID, v.UserID, ids).Scan(&fresh, &old); err != nil {
+			return err
+		}
+		if old > 0 {
+			return refuse(409, "An image in this comment was added more than a day ago and is gone; add it again")
+		}
+		if fresh > 0 {
+			if err := roomTx(ctx, tx, issueID, fresh); err != nil {
+				return err
+			}
+		}
+	}
+	rows, err := tx.Query(ctx, `UPDATE work_attachments a SET comment_id=$3::uuid,draft=false WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND `+freshDraft+` AND a.created_by=$4 AND a.deleted_at IS NULL AND a.id::text=ANY($5) RETURNING a.name`,
+		tenantOf(ctx), issueID, commentID, v.UserID, ids)
+	if err != nil {
+		return err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if limit.Kind != "" {
+		_, err := tx.Exec(ctx, `UPDATE work_attachments SET portal=false WHERE tenant_id=$1 AND comment_id::text=$2 AND portal`, tenantOf(ctx), commentID)
+		return err
+	}
+	for _, n := range names {
+		if err := historyTx(ctx, tx, issueID, v, "attachment", "", n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// guarded says whether a file is not for everyone who sees its issue: a
+// draft, or one of a limited comment.
+func (m *Module) guarded(ctx context.Context, id string) bool {
+	yes := true
+	_ = m.DB.QueryRow(ctx, `SELECT a.draft OR EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND c.limit_kind<>'') FROM work_attachments a WHERE a.tenant_id=$1 AND a.id::text=$2`, tenantOf(ctx), id).Scan(&yes)
+	return yes
+}
+
 func (m *Module) listAttachments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at,portal FROM work_attachments
- WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, tenantOf(ctx), x.id)
-	if err != nil {
-		fail(w, err, "Attachments")
-		return
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+	list, err := m.files(ctx, v, can, x.id, "")
 	if err != nil {
 		fail(w, err, "Attachments")
 		return
@@ -779,6 +940,8 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		return
 	}
 	defer release()
+	// A file for a comment waits for it, unseen by others.
+	draft := !portal && r.URL.Query().Get("draft") == "true"
 	max := int64(s.MaxAttachmentMb) << 20
 	body := http.MaxBytesReader(w, r.Body, max)
 	id := platform.ID()
@@ -820,26 +983,33 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		if err := lockIssue(ctx, tx, x.id); err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL`, t, x.id).Scan(&n); err != nil {
+		if err := roomTx(ctx, tx, x.id, 1); err != nil {
 			return err
 		}
-		if n >= 100 {
-			return refuse(409, "An issue holds at most 100 files")
+		if draft {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments a WHERE a.tenant_id=$1 AND a.created_by=$2 AND a.deleted_at IS NULL AND `+freshDraft, t, v.UserID).Scan(&n); err != nil {
+				return err
+			}
+			if n >= maxDrafts {
+				return refuse(409, "You have 50 files in comments you have not posted; post them or remove the files first")
+			}
 		}
 		if portal {
 			if err := m.portalQuota(ctx, tx, x.projectID, v.UserID, size); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal,draft) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal, draft); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
-			return err
+		if !draft {
+			if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
+				return err
+			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"name": name, "size": size})
+		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"attachment": id, "name": name, "size": size})
 	})
 	if err != nil {
 		fail(w, err, "Attachment")
@@ -910,13 +1080,20 @@ func (t *transfers) take(who string) (func(), bool) {
 func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRow, Can, error) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	var a Attachment
-	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT id::text,issue_id::text,name,content_type,size,created_by FROM work_attachments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
-		tenantOf(ctx), id).Scan(&a.ID, &a.IssueID, &a.Name, &a.ContentType, &a.Size, &a.CreatedBy) != nil {
-		return a, issueRef{}, projectRow{}, nil, errNotFound
+	var issueID string
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT issue_id::text FROM work_attachments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), id).Scan(&issueID) != nil {
+		return Attachment{}, issueRef{}, projectRow{}, nil, errNotFound
 	}
-	x, p, can, err := m.issue(ctx, m.viewer(r), a.IssueID)
-	return a, x, p, can, err
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, issueID)
+	if err != nil {
+		return Attachment{}, x, p, can, err
+	}
+	list, err := m.files(ctx, v, can, x.id, strings.ToLower(id))
+	if err != nil || len(list) == 0 {
+		return Attachment{}, x, p, can, errNotFound
+	}
+	return list[0], x, p, can, nil
 }
 
 // download sends a file as a download, never as a page: the type is the
@@ -980,12 +1157,15 @@ func (m *Module) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only the person who attached it or a project administrator removes a file")
 		return
 	}
+	guarded := m.guarded(ctx, a.ID)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE work_attachments SET deleted_at=now(),deleted_by=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID, v.Name); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "attachment", a.Name, ""); err != nil {
-			return err
+		if !guarded {
+			if err := historyTx(ctx, tx, x.id, v, "attachment", a.Name, ""); err != nil {
+				return err
+			}
 		}
 		return platform.AuditTx(ctx, tx, r, "work.attachment.delete", x.key, "success", nil, map[string]string{"attachment": a.ID})
 	})
@@ -1022,7 +1202,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
  CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY 4,i.key`, t, x.id, ids)
 	if err != nil {
 		fail(w, err, "Links")
 		return
@@ -1032,7 +1212,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
 		var is IssueRow
 		err := row.Scan(&l.ID, &l.TypeID, &l.Direction, &l.Label, &is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel,
 			&is.StatusID, &is.StatusName, &is.StatusCategory, &is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID,
-			&is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
+			&is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.Flagged, &is.Revision, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
 		if is.Labels == nil {
 			is.Labels = []string{}
 		}
@@ -1378,6 +1558,10 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if !slices.Contains(refStates, in.State) {
+		platform.Error(w, 400, "state is open, merged, closed, running, succeeded or failed")
+		return
+	}
 	in.Ref = strings.TrimSpace(in.Ref)
 	if !refPattern.MatchString(in.Ref) {
 		platform.Error(w, 400, "ref is an ID of at most 300 letters, digits and _ . : / @ # + = -")
@@ -1420,8 +1604,9 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		if n >= 200 {
 			return refuse(409, "An issue has at most 200 references")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url`,
-			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url,
+ state=CASE WHEN EXCLUDED.state='' THEN work_refs.state ELSE EXCLUDED.state END`,
+			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name, in.State); err != nil {
 			return err
 		}
 		if err := historyTx(ctx, tx, x.id, v, in.Kind, "", in.Ref); err != nil {

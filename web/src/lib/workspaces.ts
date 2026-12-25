@@ -1,3 +1,7 @@
+// Node reads this file as it is (scripts/search-static.mjs), so the import
+// names its extension.
+import { workRoute, workTabs } from "./workroute.ts";
+
 export const workspaceAreas = [
   "Dashboard",
   "Overview",
@@ -283,9 +287,13 @@ export const pageAreas = {
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
   // Work (docs/WORK.md): projects of issues with custom fields and rights
-  // per project. An issue opens over Issues: #work/<KEY>.
+  // per project. A project's tabs are pages of their own, at
+  // #work-project/<KEY>/<tab> (lib/workroute.ts), and an issue opens over
+  // its project's list: #work/<KEY>.
   "Your work": "Work",
   "Work projects": "Work",
+  "Work summary": "Work",
+  "Work project settings": "Work",
   Issues: "Work",
   "Work boards": "Work",
   Backlog: "Work",
@@ -297,6 +305,7 @@ export const pageAreas = {
   "Work plans": "Work",
   "Work calendar": "Work",
   "Work goals": "Work",
+  "Work teams": "Work",
   "Work automation": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
@@ -365,7 +374,6 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC policies": "Policies",
   "IaC runners": "Runners",
   "Work projects": "Projects",
-  "Work settings": "Settings",
   "Work boards": "Boards",
   "Work reports": "Reports",
   "Work filters": "Filters",
@@ -375,6 +383,7 @@ const navNames: Partial<Record<Page, string>> = {
   "Work plans": "Plans",
   "Work calendar": "Calendar",
   "Work goals": "Goals",
+  "Work teams": "Teams",
   "Work automation": "Automation Rules",
 };
 /** A page's name in the sidebar. */
@@ -539,6 +548,16 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Work plans": ["planning", "scenario", "capacity", "risks", "teams"],
   "Work calendar": ["due dates", "sprints", "releases", "ical", "subscribe"],
   "Work goals": ["objectives", "outcomes", "progress", "targets"],
+  "Work teams": ["members", "capacity", "absences", "time off", "hours"],
+  "Work summary": ["project overview", "project status", "recent activity"],
+  "Work project settings": [
+    "project rights",
+    "access",
+    "components",
+    "versions",
+    "releases",
+    "alert intake",
+  ],
   "Work automation": ["automation", "rules", "flows", "triggers", "webhooks"],
   "Work settings": [
     "issue types",
@@ -1193,6 +1212,13 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#docs/")) return "Spaces";
   // A Work issue (#work/<KEY>) opens over Issues.
   if (location.hash.startsWith("#work/")) return "Issues";
+  // A Work project: the page of the tab its link names.
+  if (/^#work-project(\/|$)/.test(location.hash)) {
+    const route = workRoute(location.hash);
+    return route
+      ? workTabs.find((t) => t.id === route.tab)!.page
+      : "Work projects";
+  }
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

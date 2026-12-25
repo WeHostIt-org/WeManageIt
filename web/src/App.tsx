@@ -94,6 +94,7 @@ import {
   Store,
   Puzzle,
   UserCog,
+  Users,
   SquareTerminal,
   Package,
   Disc3,
@@ -308,6 +309,9 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
+import { isProjectPage, routeEvent } from "./lib/workroute";
+import { WorkNav } from "./modules/work/WorkNav";
+import { withChoices } from "./modules/work/choices";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -456,21 +460,22 @@ const TenantSwitcher = lazy(() =>
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 // Work workspace (docs/WORK.md).
-const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
-const WorkProjects = lazy(() => import("./modules/work/Projects"));
-const WorkIssues = lazy(() => import("./modules/work/Issues"));
-const WorkBoards = lazy(() => import("./modules/work/Boards"));
-const WorkBacklog = lazy(() => import("./modules/work/Backlog"));
-const WorkReports = lazy(() => import("./modules/work/Reports"));
-const WorkFilters = lazy(() => import("./modules/work/Filters"));
-const WorkAutomation = lazy(() => import("./modules/work/Automation"));
-const WorkDashboards = lazy(() => import("./modules/work/Dashboards"));
-const WorkQueues = lazy(() => import("./modules/work/ServiceDesk"));
-const WorkTimeline = lazy(() => import("./modules/work/Timeline"));
-const WorkPlans = lazy(() => import("./modules/work/Plans"));
-const WorkCalendar = lazy(() => import("./modules/work/WorkCalendar"));
-const WorkGoals = lazy(() => import("./modules/work/Goals"));
-const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
+const WorkYourWork = lazy(() => withChoices(import("./modules/work/YourWork")));
+const WorkProjects = lazy(() => withChoices(import("./modules/work/Projects")));
+const WorkFilters = lazy(() => withChoices(import("./modules/work/Filters")));
+const WorkDashboards = lazy(() =>
+  withChoices(import("./modules/work/Dashboards")),
+);
+const WorkPlans = lazy(() => withChoices(import("./modules/work/Plans")));
+const WorkProject = lazy(() =>
+  withChoices(import("./modules/work/ProjectShell")),
+);
+const WorkTeams = lazy(() => withChoices(import("./modules/work/TeamsPage")));
+const WorkCreate = lazy(() => withChoices(import("./modules/work/Create")));
+const WorkGoals = lazy(() => withChoices(import("./modules/work/Goals")));
+const WorkSettingsPage = lazy(() =>
+  withChoices(import("./modules/work/WorkSettings")),
+);
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
 const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
@@ -959,7 +964,10 @@ export default function App() {
   });
   // The open page's title gets the Quick Access star; a resource page, the
   // Wiki and Page Not Found have none.
-  useStarPage(user && !detail && !wiki && !missing ? page : null);
+  // A Work project has its own star.
+  useStarPage(
+    user && !detail && !wiki && !missing && !isProjectPage(page) ? page : null,
+  );
   // How long each page takes to show its data, kept in this browser
   // (lib/pagetiming.ts; Settings, Performance).
   usePageTiming(
@@ -1657,6 +1665,8 @@ export default function App() {
     if (to === "Settings") return openSettings();
     guarded(() => goNow(to));
   }
+  // Create Issue in Work's sidebar: the project it starts in, or closed.
+  const [workCreate, setWorkCreate] = useState<string | null>(null);
   function goNow(p: Exclude<Page, "Settings">) {
     setWiki(null);
     setDetail(null);
@@ -1669,6 +1679,7 @@ export default function App() {
     const hash = pageHash(p);
     if (location.hash.split("?")[0] !== hash) history.pushState(null, "", hash);
     shownHash.current = location.hash;
+    window.dispatchEvent(new Event(routeEvent));
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -2333,18 +2344,22 @@ export default function App() {
     ["Docs settings", Settings2],
     // Work: everyone sees the projects shared with them (docs/WORK.md).
     ["Your work", ListTodo],
+    // A project's own pages are its tabs, not in the sidebar (WorkNav).
     ["Work projects", FolderKanban],
-    ["Issues", CircleDot],
-    ["Work boards", Columns3],
+    ["Work summary", LayoutDashboard],
+    ["Work timeline", ChartGantt],
     ["Backlog", ListOrdered],
+    ["Work boards", Columns3],
+    ["Issues", CircleDot],
+    ["Work calendar", CalendarDays],
     ["Work reports", ChartLine],
+    ["Work queues", Inbox],
+    ["Work project settings", SlidersHorizontal],
     ["Work filters", ListFilter],
     ["Work dashboards", LayoutDashboard],
-    ["Work queues", Inbox],
-    ["Work timeline", ChartGantt],
     ["Work plans", Milestone],
-    ["Work calendar", CalendarDays],
     ["Work goals", Target],
+    ["Work teams", Users],
     ["Work automation", Workflow],
     ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
@@ -2829,67 +2844,80 @@ export default function App() {
             </select>
           </label>
         )}
-        <nav aria-label="Main navigation">
-          {areaNav.map(([label, Icon]) => (
-            <button
-              key={label}
-              title={collapsed ? navTitle(label) : undefined}
-              aria-current={page === label ? "page" : undefined}
-              className={page === label ? "active" : ""}
-              onClick={() => {
-                setStackFocus(undefined);
-                setContainerQuery("");
-                setFindingFocus(undefined);
-                setBackupServer(undefined);
-                setBackupTab(undefined);
-                go(label);
-              }}
-            >
-              <Icon size={19} aria-hidden />
-              <span className="nav-text">{navTitle(label)}</span>
-              {label === "Environments" && (
-                <span className="nav-count">{environments.length}</span>
-              )}
-              {label === "Workspace home" && invitations.length > 0 && (
-                <span
-                  className="nav-count"
-                  aria-label={invitations.length + " invitations"}
-                >
-                  {invitations.length}
-                </span>
-              )}
-            </button>
-          ))}
-          {area === "Integrations" &&
-            pagePlugins.map((p) => {
-              const current = page === "Plugin" && pluginRoute?.id === p.id,
-                placed = pluginArea(p, available),
-                PlacedIcon = areaIcons[placed],
-                where = "Appears in " + areaTitle(placed);
-              return (
-                <button
-                  key={p.id}
-                  aria-current={current ? "page" : undefined}
-                  className={current ? "active" : ""}
-                  title={collapsed ? p.manifest.page!.title : undefined}
-                  onClick={() => openPlugin(p.id, "", "Integrations")}
-                >
-                  <Puzzle size={19} aria-hidden />
-                  <span className="nav-text">{p.manifest.page!.title}</span>
-                  {placed !== "Integrations" && (
-                    <span
-                      className="nav-area"
-                      role="img"
-                      aria-label={where}
-                      title={where}
-                    >
-                      <PlacedIcon size={16} aria-hidden />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-        </nav>
+        {area === "Work" ? (
+          <WorkNav
+            pages={areaNav}
+            page={page}
+            collapsed={collapsed}
+            go={go}
+            onCreate={(project) => {
+              setMobile(false);
+              setWorkCreate(project);
+            }}
+          />
+        ) : (
+          <nav aria-label="Main navigation">
+            {areaNav.map(([label, Icon]) => (
+              <button
+                key={label}
+                title={collapsed ? navTitle(label) : undefined}
+                aria-current={page === label ? "page" : undefined}
+                className={page === label ? "active" : ""}
+                onClick={() => {
+                  setStackFocus(undefined);
+                  setContainerQuery("");
+                  setFindingFocus(undefined);
+                  setBackupServer(undefined);
+                  setBackupTab(undefined);
+                  go(label);
+                }}
+              >
+                <Icon size={19} aria-hidden />
+                <span className="nav-text">{navTitle(label)}</span>
+                {label === "Environments" && (
+                  <span className="nav-count">{environments.length}</span>
+                )}
+                {label === "Workspace home" && invitations.length > 0 && (
+                  <span
+                    className="nav-count"
+                    aria-label={invitations.length + " invitations"}
+                  >
+                    {invitations.length}
+                  </span>
+                )}
+              </button>
+            ))}
+            {area === "Integrations" &&
+              pagePlugins.map((p) => {
+                const current = page === "Plugin" && pluginRoute?.id === p.id,
+                  placed = pluginArea(p, available),
+                  PlacedIcon = areaIcons[placed],
+                  where = "Appears in " + areaTitle(placed);
+                return (
+                  <button
+                    key={p.id}
+                    aria-current={current ? "page" : undefined}
+                    className={current ? "active" : ""}
+                    title={collapsed ? p.manifest.page!.title : undefined}
+                    onClick={() => openPlugin(p.id, "", "Integrations")}
+                  >
+                    <Puzzle size={19} aria-hidden />
+                    <span className="nav-text">{p.manifest.page!.title}</span>
+                    {placed !== "Integrations" && (
+                      <span
+                        className="nav-area"
+                        role="img"
+                        aria-label={where}
+                        title={where}
+                      >
+                        <PlacedIcon size={16} aria-hidden />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </nav>
+        )}
         {areaPlugins.length > 0 && (
           <>
             <div className="nav-label lower">Plugins</div>
@@ -2938,6 +2966,14 @@ export default function App() {
         </nav>
         <ChecklistRing shown={offers} collapsed={collapsed} />
       </aside>
+      {workCreate !== null && (
+        <Suspense fallback={null}>
+          <WorkCreate
+            project={workCreate}
+            onClose={() => setWorkCreate(null)}
+          />
+        </Suspense>
+      )}
       {narrow && mobile && (
         // The dimmed page behind the open drawer: a click on it closes the
         // drawer. Keyboard users have Escape and the close button.
@@ -3745,18 +3781,15 @@ export default function App() {
                 {page === "Docs settings" && <DocsSettings />}
                 {page === "Your work" && <WorkYourWork />}
                 {page === "Work projects" && <WorkProjects />}
-                {page === "Issues" && <WorkIssues />}
-                {page === "Work boards" && <WorkBoards />}
-                {page === "Backlog" && <WorkBacklog />}
-                {page === "Work reports" && <WorkReports />}
+                {isProjectPage(page) && <WorkProject page={page} />}
                 {page === "Work filters" && <WorkFilters />}
                 {page === "Work dashboards" && <WorkDashboards />}
-                {page === "Work queues" && <WorkQueues />}
-                {page === "Work timeline" && <WorkTimeline />}
                 {page === "Work plans" && <WorkPlans />}
-                {page === "Work calendar" && <WorkCalendar />}
                 {page === "Work goals" && <WorkGoals />}
-                {page === "Work automation" && <WorkAutomation />}
+                {page === "Work teams" && <WorkTeams />}
+                {page === "Work automation" && (
+                  <WorkSettingsPage section="automation" />
+                )}
                 {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}

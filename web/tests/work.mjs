@@ -81,6 +81,17 @@ const key =
   Array.from(crypto.randomBytes(3), (b) =>
     String.fromCharCode(65 + (b % 26)),
   ).join("");
+const tab = (name) => page.getByRole("tab", { name, exact: true });
+// Moves a card or an issue with its Move To menu.
+async function moveTo(name, to) {
+  await page.getByRole("button", { name: "Move To: " + name }).click();
+  await page.getByRole("menuitem", { name: to, exact: true }).click();
+}
+// Opens a section of Project Settings or Work Settings, as its links do.
+const projectSettings = (section) =>
+  page.goto(`${base}/#work-project/${key}/settings/${section}`);
+const workSettings = (section) =>
+  page.goto(base + "/#Work%20settings?section=" + section);
 try {
   if (!again) {
     await request("/auth/setup", "POST", { setupToken: token, ...login });
@@ -88,7 +99,7 @@ try {
   }
   await request("/auth/login", "POST", login);
 
-  // A project, created on Work Projects.
+  // A project, created on Projects, opens on its Summary.
   await page.goto(base + "/#Work%20projects");
   await page.getByRole("button", { name: "Create Project" }).first().click();
   await page.getByLabel(/^Name/).fill("Operations");
@@ -96,9 +107,11 @@ try {
   await page.getByLabel(/^Key/).fill(key);
   await page.getByRole("button", { name: "Create Project" }).last().click();
   await expect(
-    page.getByRole("heading", { name: new RegExp(key + " · Operations") }),
+    page.getByRole("heading", { name: "Operations", level: 1 }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Rights" }).click();
+  await expect(tab("Summary")).toHaveAttribute("aria-selected", "true");
+  await tab("Project Settings").click();
+  await page.getByRole("link", { name: "People and Access" }).click();
   await expect(page.getByRole("button", { name: "Add Rule" })).toBeVisible();
   await shot("work-project-1440");
 
@@ -122,8 +135,8 @@ try {
       summary: s,
     });
 
-  // Issues lists them; the hostile summary stays text.
-  await page.goto(base + "/#Issues");
+  // The project's list shows them; the hostile summary stays text.
+  await tab("List").click();
   await expect(page.getByRole("link", { name: key + "-1" })).toBeVisible();
   await expect(page.getByText(/Disk full on db1 <script>/)).toBeVisible();
   await shot("work-issues-1440");
@@ -137,7 +150,9 @@ try {
   await expect(prose.getByText("rotate logs")).toBeVisible();
   assert.equal(await prose.locator("img").count(), 0);
   assert.equal(await prose.locator('a[href^="javascript"]').count(), 0);
-  await page.getByLabel(/^Add a Comment/).fill("Looking at it now.");
+  await page
+    .getByRole("textbox", { name: /^Add a Comment/ })
+    .fill("Looking at it now.");
   await page.getByRole("button", { name: "Add Comment" }).click();
   await expect(page.getByText("Looking at it now.")).toBeVisible();
   await page.getByRole("tab", { name: "Work Log" }).click();
@@ -172,16 +187,17 @@ try {
   });
   await page.goto(base + "/#Your%20work");
   await expect(
-    page.getByRole("region", { name: "Assigned to You" }).getByRole("link", {
-      name: key + "-2",
-    }),
+    page.getByRole("tabpanel").getByRole("link", { name: key + "-2" }),
   ).toBeVisible();
   await shot("work-your-work-1440");
   await page.goto(base + "/#Work%20settings");
-  await page.getByRole("tab", { name: "Custom Fields" }).click();
+  await page.getByRole("link", { name: "Custom Fields" }).click();
   await page.getByRole("button", { name: "Add Field" }).click();
   await page.getByLabel(/^Name/).fill("Severity " + key);
-  await page.getByLabel(/^Type/).selectOption("select");
+  await page
+    .getByRole("dialog", { name: "Add Field" })
+    .getByLabel(/^Type/)
+    .selectOption("select");
   await page.getByLabel(/^Options/).fill("Minor\nMajor");
   await page.getByRole("button", { name: "Save Field" }).click();
   await expect(
@@ -191,7 +207,7 @@ try {
 
   // A workflow of our own, copied from Simple, published and chosen for
   // the project; then a transition that waits for an approval.
-  await page.getByRole("tab", { name: "Workflows" }).click();
+  await page.getByRole("link", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Create Workflow" }).click();
   await page.getByLabel(/^Name/).fill("Gate " + key);
   await page
@@ -236,13 +252,7 @@ try {
   await request(`/work/workflows/${gate.id}/publish`, "POST", {
     version: drafted.version,
   });
-  await page.goto(base + "/#Work%20projects");
-  await page
-    .locator(".work-card")
-    .filter({ hasText: key })
-    .getByRole("button", { name: "Manage" })
-    .click();
-  await page.getByRole("tab", { name: "Workflows" }).click();
+  await projectSettings("workflows");
   await page
     .getByLabel("Default Workflow")
     .selectOption({ label: "Gate " + key });
@@ -258,12 +268,11 @@ try {
   await shot("work-issue-approval-1440");
   await page.getByRole("button", { name: "Withdraw" }).click();
   await expect(page.getByLabel("Change Status")).toBeVisible();
-  // Boards: a kanban board made on Work Boards; cards move by the Move To
+  // Boards: a kanban board made on the project's Board tab; cards move by the Move To
   // menu and by keyboard.
-  await page.goto(base + "/#Work%20boards");
+  await page.goto(`${base}/#work-project/${key}/board`);
   await page.getByRole("button", { name: "Create Board" }).first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel(/^Project/).selectOption(key);
   await dialog.getByLabel(/^Name/).fill("Flow " + key);
   await dialog.getByRole("button", { name: "Create Board" }).click();
   await expect(dialog).toBeHidden();
@@ -275,7 +284,7 @@ try {
     columns.first().getByRole("link", { name: key + "-4" }),
   ).toBeVisible();
   const second = kanban.config.columns[1].name;
-  await page.getByLabel(`Move ${key}-4 To`).selectOption({ label: second });
+  await moveTo(key + "-4", second);
   await expect(
     columns.nth(1).getByRole("link", { name: key + "-4" }),
   ).toBeVisible();
@@ -374,23 +383,12 @@ try {
 
   // WK5: notification rules, alert intake, webhooks with a secret shown
   // once, release notes and the Automation page.
-  const manage = async () => {
-    // The same address keeps an open project open: leave it first.
-    await page.goto(base + "/#Your%20work");
-    await page.goto(base + "/#Work%20projects");
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: key })
-      .getByRole("button", { name: "Manage" })
-      .click();
-  };
-  await manage();
-  await page.getByRole("tab", { name: "Notifications" }).click();
+  await projectSettings("notifications");
   await page.getByLabel("Created: Watchers").check();
   await page.getByRole("button", { name: "Save Rules" }).click();
   await expect(page.getByText("Saved the notification rules.")).toBeVisible();
   await shot("work-notifications-1440");
-  await page.getByRole("tab", { name: "Alert Intake" }).click();
+  await projectSettings("automation");
   await expect(page.getByLabel("Lowest Alert Level")).toBeVisible();
   await expect(
     page.getByText("Only instance administrators set up alert intake."),
@@ -399,7 +397,7 @@ try {
     page.getByRole("combobox", { name: "Act As" }).first(),
   ).toBeVisible();
   await shot("work-alert-intake-1440");
-  await page.getByRole("tab", { name: "Integrations" }).click();
+  await projectSettings("integrations");
   await expect(page.getByLabel(/^Trusted Mail Servers/)).toBeVisible();
   await page.getByLabel(/^Name/).fill("GitLab " + key);
   await page.getByRole("button", { name: "Add Webhook" }).click();
@@ -409,7 +407,7 @@ try {
   await secret.getByRole("button", { name: /close/i }).click();
   await expect(page.getByRole("cell", { name: "GitLab " + key })).toBeVisible();
   await shot("work-integrations-1440");
-  await page.getByRole("tab", { name: "Versions" }).click();
+  await projectSettings("versions");
   await page.getByLabel("New Version").fill("1.0");
   await page.getByRole("button", { name: "Add Version" }).click();
   await page.getByRole("button", { name: "Release Notes" }).click();
@@ -420,7 +418,7 @@ try {
   await page.keyboard.press("Escape");
   await page.goto(base + "/#Work%20automation");
   await expect(
-    page.getByRole("heading", { name: "Work Automation" }),
+    page.getByRole("heading", { name: "Automation Rules" }),
   ).toBeVisible();
   await shot("work-automation-1440");
 
@@ -476,8 +474,7 @@ try {
     `portal request: ${portal.status()} ${await portal.text()}`,
   );
   const raised = await portal.json();
-  await manage();
-  await page.getByRole("tab", { name: "Service Desk" }).click();
+  await projectSettings("desk");
   await expect(page.getByLabel("Open the Desk on the Portal")).toBeChecked();
   await shot("work-service-desk-1440");
   await page.getByRole("tab", { name: "Request Types" }).click();
@@ -488,11 +485,14 @@ try {
   ).toBeVisible();
   await page.goto(base + "/#Work%20queues?project=" + key);
   await expect(page.getByRole("heading", { name: "Queues" })).toBeVisible();
+  await expect(tab("Queues")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("printer down")).toBeVisible();
   await shot("work-queues-1440");
   await page.goto(base + "/#work/" + raised.key);
   await expect(page.getByText("Customer Request")).toBeVisible();
-  await page.getByLabel(/^Add a Comment/).fill("We are on it.");
+  await page
+    .getByRole("textbox", { name: /^Add a Comment/ })
+    .fill("We are on it.");
   await page.getByLabel(/^Visible To/).selectOption("public");
   await expect(
     page.getByText("Customers will see this comment."),
@@ -534,7 +534,7 @@ try {
     dueDate: day(6),
   });
   const project = (await request("/work/projects")).find((p) => p.key === key);
-  await page.goto(base + "/#Work%20timeline");
+  await page.goto(`${base}/#work-project/${key}/timeline`);
   await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
   await page.getByLabel(/^Level/).selectOption("-1");
   const bar = page.getByRole("button", {
@@ -595,7 +595,7 @@ try {
   await page.goto(base + "/#Work%20goals");
   await expect(page.getByText("Quieter Pager " + key)).toBeVisible();
   await shot("work-goals-1440");
-  await page.goto(base + "/#Work%20calendar");
+  await page.goto(`${base}/#work-project/${key}/calendar`);
   await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
   await page.getByRole("button", { name: "Subscribe" }).click();
   await expect(
@@ -603,8 +603,7 @@ try {
   ).toBeVisible();
   await shot("work-calendar-1440");
   await page.keyboard.press("Escape");
-  await page.goto(base + "/#Work%20settings");
-  await page.getByRole("tab", { name: "Teams" }).click();
+  await page.goto(base + "/#Work%20teams");
   await page.getByRole("button", { name: "Add Team" }).click();
   await page
     .getByRole("dialog")
@@ -613,7 +612,6 @@ try {
   await page.getByRole("button", { name: "Save Team" }).click();
   await expect(page.getByText("Platform Team " + key)).toBeVisible();
   await shot("work-teams-1440");
-  await page.getByRole("tab", { name: "Absences" }).click();
   await page.getByLabel(/^Note/).fill("Conference");
   await page.getByRole("button", { name: "Add Absence" }).click();
   await expect(page.getByText(/Conference/).first()).toBeVisible();
@@ -625,7 +623,7 @@ try {
     name: "Imported " + impKey,
     template: "kanban",
   });
-  await page.getByRole("tab", { name: "Imports" }).click();
+  await workSettings("imports");
   await page.getByRole("button", { name: "New Import" }).click();
   const importDialog = page.getByRole("dialog");
   await importDialog.getByLabel(/^From/).selectOption("jira_csv");
@@ -662,7 +660,10 @@ try {
     for (const [hash, name] of [
       ["#Your%20work", "your-work"],
       ["#Work%20projects", "projects"],
-      ["#Issues", "issues"],
+      [`#work-project/${key}/summary`, "summary"],
+      [`#work-project/${key}/list`, "list"],
+      ["#Work%20filters?filter=all", "all-issues"],
+      ["#Work%20teams", "teams"],
       ["#work/" + key + "-1", "issue"],
       ["#Work%20settings", "settings"],
       ["#Work%20boards?board=" + kanban.id, "board"],
@@ -674,10 +675,10 @@ try {
       ],
       ["#Work%20dashboards", "dashboards"],
       ["#Work%20queues?project=" + key, "queues"],
-      ["#Work%20timeline", "timeline"],
+      [`#work-project/${key}/timeline`, "timeline"],
       ["#Work%20plans?plan=" + plan.id, "plan"],
       ["#Work%20goals", "goals"],
-      ["#Work%20calendar", "calendar"],
+      [`#work-project/${key}/calendar`, "calendar"],
       ["support/", "support-home"],
       ["support/#/desks/" + key, "support-desk"],
       ["support/#/desks/" + key + "/new/" + reqType.id, "support-form"],
@@ -692,8 +693,7 @@ try {
       if (width === 320 && (name === "issue" || name === "board"))
         await shot(`work-${name}-320`);
     }
-    await page.goto(base + "/#Work%20settings");
-    await page.getByRole("tab", { name: "Workflows" }).click();
+    await workSettings("workflows");
     await page
       .getByRole("listitem")
       .filter({ hasText: "Gate " + key })
@@ -708,26 +708,27 @@ try {
     await page.waitForLoadState("networkidle");
     await noSidewaysScroll(`automation at ${width}px`);
     if (width === 390) await shot("work-automation-390");
-    for (const tab of [
-      "Notifications",
-      "Alert Intake",
-      "Integrations",
-      "Service Desk",
+    for (const section of [
+      "details",
+      "access",
+      "components",
+      "versions",
+      "workflows",
+      "boards",
+      "notifications",
+      "desk",
+      "automation",
+      "integrations",
     ]) {
-      await manage();
-      await page.getByRole("tab", { name: tab }).click();
+      await projectSettings(section);
       await page.waitForLoadState("networkidle");
-      await noSidewaysScroll(`${tab} at ${width}px`);
-      if (width === 390)
-        await shot(`work-${tab.toLowerCase().replace(" ", "-")}-390`);
+      await noSidewaysScroll(`project ${section} at ${width}px`);
+      if (width === 390) await shot(`work-project-${section}-390`);
     }
-    for (const tab of ["Teams", "Absences", "Imports"]) {
-      await page.goto(base + "/#Work%20settings");
-      await page.getByRole("tab", { name: tab }).click();
-      await page.waitForLoadState("networkidle");
-      await noSidewaysScroll(`${tab} at ${width}px`);
-      if (width === 390) await shot(`work-${tab.toLowerCase()}-390`);
-    }
+    await workSettings("imports");
+    await page.waitForLoadState("networkidle");
+    await noSidewaysScroll(`imports at ${width}px`);
+    if (width === 390) await shot("work-imports-390");
   }
   assert.deepEqual(errors, []);
   console.log("work: ok");

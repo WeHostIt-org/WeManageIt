@@ -32,6 +32,12 @@ type Project struct {
 	// Open and Total count the project's issues (not in the trash).
 	Open  int `json:"open"`
 	Total int `json:"total"`
+	// Desk marks a service project: one whose service desk is on.
+	Desk bool `json:"desk"`
+	// Starred and ViewedAt are the caller's own: whether they starred the
+	// project, and when they last opened it.
+	Starred  bool       `json:"starred"`
+	ViewedAt *time.Time `json:"viewedAt"`
 }
 
 // ProjectInput creates or changes a project. key and template are set
@@ -83,6 +89,8 @@ type Component struct {
 	Archived    bool   `json:"archived"`
 	// TeamID names the team that owns the component; empty for none.
 	TeamID string `json:"teamId"`
+	// AssignLead gives the lead new issues that nobody was chosen for.
+	AssignLead bool `json:"assignLead"`
 }
 
 // ComponentInput creates or changes a component.
@@ -92,6 +100,8 @@ type ComponentInput struct {
 	LeadID      string `json:"leadId"`
 	TeamID      string `json:"teamId"`
 	Archived    bool   `json:"archived"`
+	// AssignLead stays as it is when left out.
+	AssignLead *bool `json:"assignLead"`
 }
 
 // Version is a release of a project: issues name it as the version that
@@ -127,10 +137,10 @@ func (m *Module) person(ctx context.Context, id string) (string, bool) {
 	return name, err == nil
 }
 
-func (m *Module) counts(ctx context.Context, ids []string) (map[string][2]int, error) {
+func (m *Module) counts(ctx context.Context, v Viewer, ids []string) (map[string][2]int, error) {
 	out := map[string][2]int{}
 	rows, err := m.DB.Query(ctx, `SELECT i.project_id::text,count(*) FILTER (WHERE s.category<>'done'),count(*) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+v.sees("i")+` GROUP BY 1`, tenantOf(ctx), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +162,8 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Projects")
 		return
 	}
-	cans, list, err := m.browsable(ctx, m.viewer(r))
+	v := m.viewer(r)
+	cans, list, err := m.browsable(ctx, v)
 	if err != nil {
 		fail(w, err, "Projects")
 		return
@@ -168,13 +179,19 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 		out = append(out, p.Project)
 		ids = append(ids, p.ID)
 	}
-	n, err := m.counts(ctx, ids)
+	n, err := m.counts(ctx, v, ids)
+	if err != nil {
+		fail(w, err, "Projects")
+		return
+	}
+	marks, err := m.marks(ctx, platform.CurrentUser(r).ID)
 	if err != nil {
 		fail(w, err, "Projects")
 		return
 	}
 	for i := range out {
 		out[i].Open, out[i].Total = n[out[i].ID][0], n[out[i].ID][1]
+		out[i].Starred, out[i].ViewedAt = marks[out[i].ID].Starred, marks[out[i].ID].ViewedAt
 	}
 	platform.JSON(w, 200, out)
 }
@@ -185,18 +202,20 @@ func (m *Module) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, can, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
 	p.Can = can.List()
-	n, err := m.counts(ctx, []string{p.ID})
+	n, err := m.counts(ctx, v, []string{p.ID})
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
 	p.Open, p.Total = n[p.ID][0], n[p.ID][1]
+	m.marked(ctx, platform.CurrentUser(r).ID, &p.Project)
 	platform.JSON(w, 200, p.Project)
 }
 
@@ -387,6 +406,7 @@ func (m *Module) getProjectByID(w http.ResponseWriter, r *http.Request, v Viewer
 		return
 	}
 	p.Can = can.List()
+	m.marked(r.Context(), platform.CurrentUser(r).ID, &p.Project)
 	platform.JSON(w, 200, p.Project)
 }
 
@@ -544,7 +564,7 @@ func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
 // Components and versions.
 
 func (m *Module) components(ctx context.Context, projectID string) ([]Component, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,description,lead_id,lead_name,archived,COALESCE(team_id::text,'') FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 ORDER BY lower(name)`, tenantOf(ctx), projectID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,description,lead_id,lead_name,archived,COALESCE(team_id::text,''),assign_lead FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 ORDER BY lower(name)`, tenantOf(ctx), projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -614,8 +634,8 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_components(tenant_id,id,project_id,name,description,lead_id,lead_name,archived,team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid)`,
-			tenantOf(ctx), id, p.ID, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_components(tenant_id,id,project_id,name,description,lead_id,lead_name,archived,team_id,assign_lead) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,COALESCE($10::boolean,false))`,
+			tenantOf(ctx), id, p.ID, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID, in.AssignLead); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.component.create", id, "success", nil, in)
@@ -624,7 +644,7 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Component")
 		return
 	}
-	platform.JSON(w, 201, Component{ID: id, ProjectID: p.ID, Name: in.Name, Description: in.Description, LeadID: in.LeadID, LeadName: lead, Archived: in.Archived, TeamID: in.TeamID})
+	platform.JSON(w, 201, Component{ID: id, ProjectID: p.ID, Name: in.Name, Description: in.Description, LeadID: in.LeadID, LeadName: lead, Archived: in.Archived, TeamID: in.TeamID, AssignLead: in.AssignLead != nil && *in.AssignLead})
 }
 
 // owning finds the project that owns a row of table by its ID and checks
@@ -665,8 +685,8 @@ func (m *Module) updateComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE work_components SET name=$3,description=$4,lead_id=$5,lead_name=$6,archived=$7,team_id=NULLIF($8,'')::uuid WHERE tenant_id=$1 AND id::text=$2`,
-			tenantOf(ctx), id, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_components SET name=$3,description=$4,lead_id=$5,lead_name=$6,archived=$7,team_id=NULLIF($8,'')::uuid,assign_lead=COALESCE($9::boolean,assign_lead) WHERE tenant_id=$1 AND id::text=$2`,
+			tenantOf(ctx), id, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID, in.AssignLead); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.component.update", id, "success", nil, in)

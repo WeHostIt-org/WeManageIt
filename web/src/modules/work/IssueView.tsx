@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
+import ActionGroup from "../../components/ActionGroup";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
@@ -34,11 +35,14 @@ import {
   emojiNames,
   emojis,
   issueHash,
+  branchName,
   openIssue,
   parseDuration,
+  offered,
   priorities,
   priorityLabels,
   resolutionLabels,
+  resolutions,
   sizeLabels,
   systemFieldLabels,
   workApi,
@@ -48,6 +52,7 @@ import {
   type Attachment,
   type Change,
   type Comment,
+  type CommentLimit,
   type Field as WorkField,
   type Infrastructure,
   type Issue,
@@ -59,8 +64,15 @@ import {
   type Status,
   type Worklog,
 } from "./model";
+import { allIssuesHash, workHash } from "../../lib/workroute";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
+import { AssignIssue, CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
+import { useShortcuts } from "./shortcuts";
+import { RichText } from "./RichText";
+import { attachedImage, issueView } from "./markdownEdit";
+import { SecurityField } from "./Security";
+import { usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import {
@@ -74,9 +86,54 @@ import "./work.css";
 
 const enc = encodeURIComponent;
 
+/** attachImage attaches an image to an issue, for its text to show. One for
+ * a comment is seen by nobody else until the comment is saved, and then by
+ * the people who may read the comment. */
+async function attachImage(issue: Issue, file: File, comment = false) {
+  const a = await api<Attachment>(
+    `/work/issues/${enc(issue.key)}/attachments?name=${enc(file.name || "image.png")}${comment ? "&draft=true" : ""}`,
+    "POST",
+    file,
+  );
+  return attachedImage(a.id, a.name);
+}
+
+/** PaneTitle is an issue's heading beside a list. */
+function PaneTitle({
+  eyebrow,
+  title,
+  description,
+  action,
+}: Parameters<typeof SectionTitle>[0]) {
+  const key = eyebrow.split(" · ").pop() ?? "";
+  return (
+    <div className="work-pane-title">
+      <p className="work-muted">
+        <a className="work-key" href={issueHash(key)}>
+          {key}
+        </a>{" "}
+        {description}
+      </p>
+      <h3>{title}</h3>
+      {action}
+    </div>
+  );
+}
+
 /** IssueView shows one issue: its fields, description, comments, history,
  * work log, links, files and the infrastructure it names. */
-export default function IssueView({ issueKey }: { issueKey: string }) {
+export default function IssueView({
+  issueKey,
+  pane,
+  onChanged,
+}: {
+  issueKey: string;
+  /** pane shows the issue beside a list, under the page's own title. */
+  pane?: boolean;
+  /** onChanged says the open issue has a new revision. */
+  onChanged?: () => void;
+}) {
+  usePreferences(); // the working day durations are written in
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -86,7 +143,33 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [editing, setEditing] = useState(false);
   const [child, setChild] = useState(false);
+  const [dialog, setDialog] = useState<
+    "" | "assign" | "clone" | "move" | "flag"
+  >("");
   const [tab, setTab] = useState("comments");
+  const live = !!issue && !issue.archived && !issue.deletedAt;
+  useShortcuts({
+    a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
+    e: live && can(issue, "edit") ? () => setEditing(true) : undefined,
+    m:
+      live && can(issue, "comment")
+        ? () => {
+            setTab("comments");
+            // The box is there once the tab is.
+            setTimeout(() =>
+              document
+                .querySelector<HTMLElement>(".work-new-comment textarea")
+                ?.focus(),
+            );
+          }
+        : undefined,
+    ".": () =>
+      document
+        .querySelector<HTMLElement>(
+          '.work-issue-actions [aria-haspopup="menu"]',
+        )
+        ?.click(),
+  });
   // draft is an AI reply draft for the comment box, with a counter so the
   // same text can be placed twice.
   const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
@@ -96,6 +179,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       .then((i) => {
         setIssue(i);
         setNotFound(false);
+        // A key the issue had in another project opens it under its new one.
+        if (i.key !== issueKey.toUpperCase())
+          location.replace(issueHash(i.key));
       })
       .catch((e) => {
         if ((e as { status?: number })?.status === 404) setNotFound(true);
@@ -126,6 +212,13 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       .catch(() => {});
   }, [issue?.projectKey]);
   const people = usePeople(issue?.projectKey ?? "");
+  const seen = useRef({ id: "", revision: 0 });
+  useEffect(() => {
+    if (!issue) return;
+    if (seen.current.id === issue.id && seen.current.revision < issue.revision)
+      onChanged?.();
+    seen.current = { id: issue.id, revision: issue.revision };
+  }, [issue?.id, issue?.revision]);
   async function act(run: () => Promise<unknown>) {
     setError("");
     try {
@@ -136,12 +229,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
     }
   }
   const crumbs = [
-    { label: "Issues", href: "#Issues" },
+    { label: "Projects", href: "#Work projects" },
     ...(issue
       ? [
           {
-            label: issue.projectKey,
-            href: "#Issues?project=" + issue.projectKey,
+            label: project?.name ?? issue.projectKey,
+            href: workHash(issue.projectKey, "list"),
           },
         ]
       : []),
@@ -150,11 +243,11 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   if (notFound)
     return (
       <div className="work-page">
-        <Breadcrumbs items={crumbs} />
+        {!pane && <Breadcrumbs items={crumbs} />}
         <Empty
           title="Issue Not Found"
           action={
-            <a className="button" href="#Issues">
+            <a className="button" href={allIssuesHash()}>
               All Issues
             </a>
           }
@@ -166,7 +259,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   if (!issue)
     return (
       <div className="work-page">
-        <Breadcrumbs items={crumbs} />
+        {!pane && <Breadcrumbs items={crumbs} />}
         <ErrorBox error={error} />
         {!error && <LoadingPlaceholder label="Loading the issue" />}
       </div>
@@ -176,17 +269,18 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
     (f) => issue.fields && issue.fields[f.id] !== undefined,
   );
   const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
+  const Title = pane ? PaneTitle : SectionTitle;
   return (
     <div className="work-page">
-      <Breadcrumbs items={crumbs} />
-      <SectionTitle
+      {!pane && <Breadcrumbs items={crumbs} />}
+      <Title
         helpDoc="work"
         eyebrow={`${issue.typeName.toUpperCase()} · ${issue.key}`}
         title={issue.summary}
         keepDescription
         description={`Reported by ${issue.reporterName || "someone"}, updated ${formatDateTime(issue.updatedAt)}`}
         action={
-          <div className="work-actions">
+          <div className="work-actions work-issue-actions">
             {writable && can(issue, "transition") && (
               <Transition
                 issue={issue}
@@ -196,44 +290,106 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 onError={setError}
               />
             )}
-            {writable && can(issue, "edit") && (
-              <button type="button" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            )}
-            <Button
-              onClick={() =>
-                act(() =>
-                  api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
-                )
-              }
-            >
-              {issue.watching ? "Stop Watching" : "Watch"}
-            </Button>
-            {writable && (
-              <Button
-                aria-pressed={issue.voted}
-                onClick={() =>
-                  act(() =>
-                    api(path + "/vote", issue.voted ? "DELETE" : "POST"),
-                  )
-                }
-              >
-                {issue.voted ? "Take Back Vote" : "Vote"} ({issue.votes})
-              </Button>
-            )}
-            {can(issue, "delete") &&
-              (issue.deletedAt ? (
-                <Button
-                  onClick={() => act(() => api(path + "/restore", "POST"))}
-                >
-                  Restore
-                </Button>
-              ) : (
-                <Button onClick={() => act(() => api(path, "DELETE"))}>
-                  Move to Trash
-                </Button>
-              ))}
+            <ActionGroup
+              target={issue.key}
+              variant="header"
+              main={[
+                ...(issue.deletedAt && can(issue, "delete")
+                  ? [
+                      {
+                        label: "Restore",
+                        onSelect: () =>
+                          act(() => api(path + "/restore", "POST")),
+                      },
+                    ]
+                  : issue.archivedAt && can(issue, "delete")
+                    ? [
+                        {
+                          label: "Bring Back",
+                          onSelect: () =>
+                            act(() => api(path + "/archive", "DELETE")),
+                        },
+                      ]
+                    : []),
+                ...(writable && can(issue, "edit")
+                  ? [{ label: "Edit", onSelect: () => setEditing(true) }]
+                  : []),
+                {
+                  label: issue.watching ? "Stop Watching" : "Watch",
+                  onSelect: () =>
+                    act(() =>
+                      api(
+                        path + "/watchers",
+                        issue.watching ? "DELETE" : "POST",
+                      ),
+                    ),
+                },
+              ]}
+              more={[
+                ...(writable
+                  ? [
+                      {
+                        label: `${issue.voted ? "Take Back Vote" : "Vote"} (${issue.votes})`,
+                        onSelect: () =>
+                          act(() =>
+                            api(
+                              path + "/vote",
+                              issue.voted ? "DELETE" : "POST",
+                            ),
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(writable && can(issue, "assign")
+                  ? [{ label: "Assign", onSelect: () => setDialog("assign") }]
+                  : []),
+                ...(writable && can(issue, "edit")
+                  ? [
+                      issue.flagged
+                        ? {
+                            label: "Remove Flag",
+                            onSelect: () =>
+                              act(() =>
+                                api(path + "/flag", "PUT", { flagged: false }),
+                              ),
+                          }
+                        : {
+                            label: "Add Flag",
+                            onSelect: () => setDialog("flag"),
+                          },
+                    ]
+                  : []),
+                ...(writable && can(issue, "create")
+                  ? [{ label: "Clone", onSelect: () => setDialog("clone") }]
+                  : []),
+                ...(writable && can(issue, "delete")
+                  ? [
+                      {
+                        label: "Move to Project",
+                        onSelect: () => setDialog("move"),
+                      },
+                      ...(issue.statusCategory === "done"
+                        ? [
+                            {
+                              label: "Archive",
+                              onSelect: () =>
+                                act(() => api(path + "/archive", "POST")),
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []),
+                ...(can(issue, "delete") && !issue.deletedAt
+                  ? [
+                      {
+                        label: "Move to Trash",
+                        danger: true,
+                        onSelect: () => act(() => api(path, "DELETE")),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         }
       />
@@ -245,17 +401,21 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       )}
       {issue.archived && (
         <p className="help-text">
-          Its project is archived, so the issue is read-only.
+          {issue.archivedAt
+            ? "This issue is archived: it is read-only and left out of lists, boards and searches."
+            : "Its project is archived, so the issue is read-only."}
+        </p>
+      )}
+      {issue.flagged && (
+        <p className="work-flagged">
+          <Badge tone="warn">Flagged</Badge> {issue.flagNote}
         </p>
       )}
       <div className="work-issue">
         <div className="work-issue-main">
           <Panel title="Description">
             {issue.description ? (
-              <DocsMarkdown
-                source={issue.description}
-                view={{ space: "", path: "" }}
-              />
+              <DocsMarkdown source={issue.description} view={issueView} />
             ) : (
               <p className="muted">No description.</p>
             )}
@@ -362,6 +522,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 ["Estimate", duration(issue.originalEstimate)],
                 ["Remaining", duration(issue.remainingEstimate)],
                 ["Logged", duration(issue.timeSpent)],
+                ["Security Level", issue.securityName ?? ""],
                 ["Created", <Ago at={issue.createdAt} />],
               ]}
             />
@@ -374,6 +535,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           <InfrastructurePanel issue={issue} writable={writable} />
           <AIHelpers
             issue={issue}
+            childTypes={types.filter(
+              (t) =>
+                !t.archived &&
+                (t.level === level - 1 || (level === 0 && t.level === -1)) &&
+                !!project?.issueTypeIds.includes(t.id),
+            )}
             writable={writable}
             onDraft={(text) => {
               setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 }));
@@ -392,7 +559,49 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           onClose={() => setEditing(false)}
           onSaved={(i) => {
             setEditing(false);
-            setIssue(i);
+            if (i.hidden) setNotFound(true);
+            else setIssue(i);
+          }}
+        />
+      )}
+      {dialog === "assign" && (
+        <AssignIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={() => {
+            setDialog("");
+            void load();
+          }}
+        />
+      )}
+      {dialog === "clone" && (
+        <CloneIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={(i) => {
+            setDialog("");
+            openIssue(i.key);
+          }}
+        />
+      )}
+      {dialog === "move" && (
+        <MoveIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={(i) => {
+            setDialog("");
+            if (i.hidden) setNotFound(true);
+            else openIssue(i.key);
+          }}
+        />
+      )}
+      {dialog === "flag" && (
+        <FlagIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={() => {
+            setDialog("");
+            void load();
           }}
         />
       )}
@@ -549,9 +758,9 @@ function Transition({
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value)}
                   >
-                    {Object.entries(resolutionLabels).map(([id, l]) => (
+                    {resolutions.map((id) => (
                       <option key={id} value={id}>
-                        {l}
+                        {resolutionLabels[id]}
                       </option>
                     ))}
                   </select>
@@ -617,6 +826,7 @@ function EditIssue({
     parentId: issue.parent?.key ?? "",
     points: issue.storyPoints == null ? "" : String(issue.storyPoints),
     size: issue.size ?? "",
+    securityId: issue.securityId ?? "",
   });
   const [values, setValues] = useState<Record<string, unknown>>({
     ...(issue.fields ?? {}),
@@ -668,6 +878,8 @@ function EditIssue({
       body.storyPoints = n;
     }
     if (form.size !== (issue.size ?? "")) body.size = form.size;
+    if (form.securityId !== (issue.securityId ?? ""))
+      body.securityId = form.securityId;
     const changed: Record<string, unknown> = {};
     for (const f of editable)
       if (
@@ -702,7 +914,7 @@ function EditIssue({
             value={form.priority}
             onChange={(e) => setForm({ ...form, priority: e.target.value })}
           >
-            {priorities.map((x) => (
+            {offered(priorities, issue.priority).map((x) => (
               <option key={x} value={x}>
                 {priorityLabels[x]}
               </option>
@@ -800,6 +1012,15 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, remaining: e.target.value })}
           />
         </Field>
+        <SecurityField
+          project={issue.projectKey}
+          value={form.securityId}
+          current={{
+            id: issue.securityId ?? "",
+            name: issue.securityName ?? "",
+          }}
+          onChange={(securityId) => setForm({ ...form, securityId })}
+        />
         {editable.map((f) => (
           <Field
             key={f.id}
@@ -816,13 +1037,12 @@ function EditIssue({
           </Field>
         ))}
       </div>
-      <Field label="Description" hint="Markdown.">
-        <textarea
-          value={form.description}
-          maxLength={65536}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-      </Field>
+      <RichText
+        label="Description"
+        value={form.description}
+        onChange={(description) => setForm((f) => ({ ...f, description }))}
+        onImage={(f) => attachImage(issue, f)}
+      />
       <ErrorBox error={error} />
       <div className="form-actions">
         <button type="button" onClick={onClose}>
@@ -861,7 +1081,21 @@ function Comments({
       onDraftUsed?.();
     }
   }, [draft]);
+  // visibility is internal, public or a limit ("kind:id") on an internal one.
   const [visibility, setVisibility] = useState("internal");
+  const [limits, setLimits] = useState<CommentLimit[]>([]);
+  useEffect(() => {
+    if (!can(issue, "comment")) return;
+    api<CommentLimit[]>(
+      `/work/projects/${enc(issue.projectKey)}/comment-limits`,
+    )
+      .then(setLimits)
+      .catch(() => setLimits([]));
+  }, [issue.projectKey]);
+  const [kind, limitId = ""] = visibility.split(":");
+  const posted = visibility.includes(":")
+    ? { body, visibility: "internal", limit: { kind, id: limitId } }
+    : { body, visibility };
   const [editing, setEditing] = useState<Comment | null>(null);
   // confirming asks before a public comment reaches a request's customer.
   const [confirming, setConfirming] = useState(false);
@@ -901,15 +1135,18 @@ function Comments({
               <Ago at={c.createdAt} />
               {c.editedAt && <span className="work-muted">(edited)</span>}
               {c.visibility === "public" && <Badge>Public</Badge>}
+              {c.limit.kind && <Badge>Only {c.limit.name}</Badge>}
             </div>
             {editing?.id === c.id ? (
               <>
-                <textarea
-                  aria-label="Comment"
+                <RichText
+                  label="Comment"
                   value={editing.body}
-                  maxLength={65536}
-                  onChange={(e) =>
-                    setEditing({ ...editing, body: e.target.value })
+                  onChange={(body) => setEditing((x) => x && { ...x, body })}
+                  onImage={
+                    can(issue, "edit")
+                      ? (f) => attachImage(issue, f, true)
+                      : undefined
                   }
                 />
                 <div className="work-actions">
@@ -935,7 +1172,7 @@ function Comments({
                 </div>
               </>
             ) : (
-              <DocsMarkdown source={c.body} view={{ space: "", path: "" }} />
+              <DocsMarkdown source={c.body} view={issueView} />
             )}
             <div className="work-reactions">
               {Object.keys(emojis).map((e) => {
@@ -981,18 +1218,20 @@ function Comments({
         ))
       )}
       {writable && can(issue, "comment") && (
-        <div className="work-form">
-          <Field
-            label="Add a Comment"
-            hint="Markdown. Mention someone with @username."
-          >
-            <textarea
-              className="work-wide"
+        <div className="work-form work-new-comment">
+          <div className="work-wide">
+            <RichText
+              label="Add a Comment"
+              hint="Mention someone with @username."
               value={body}
-              maxLength={65536}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={setBody}
+              onImage={
+                can(issue, "edit")
+                  ? (f) => attachImage(issue, f, true)
+                  : undefined
+              }
             />
-          </Field>
+          </div>
           {request && (
             <CannedPicker
               project={issue.projectKey}
@@ -1012,6 +1251,15 @@ function Comments({
               onChange={(e) => setVisibility(e.target.value)}
             >
               <option value="internal">Your Team (Internal)</option>
+              {limits.length > 0 && (
+                <optgroup label="Only Some of Your Team">
+                  {limits.map((l) => (
+                    <option key={l.kind + l.id} value={l.kind + ":" + l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <option value="public">
                 {request
                   ? "The Customer Too (Public)"
@@ -1031,8 +1279,7 @@ function Comments({
                   setConfirming(true);
                   return;
                 }
-                if (await run(() => api(path, "POST", { body, visibility })))
-                  setBody("");
+                if (await run(() => api(path, "POST", posted))) setBody("");
               }}
             >
               {request && visibility === "public"
@@ -1059,8 +1306,7 @@ function Comments({
               className="primary"
               onClick={async () => {
                 setConfirming(false);
-                if (await run(() => api(path, "POST", { body, visibility })))
-                  setBody("");
+                if (await run(() => api(path, "POST", posted))) setBody("");
               }}
             >
               Send Reply
@@ -1091,11 +1337,16 @@ const fieldNames: Record<string, string> = {
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
   parent: "Parent",
+  security: "Security level",
+  customerApproval: "Customer approval",
   created: "Created",
   worklog: "Work logged",
   attachment: "File",
   link: "Link",
   trash: "Trash",
+  flag: "Flag",
+  project: "Project",
+  moveLost: "Values left behind by the move",
   asset: "Asset",
   alert: "Alert",
   runbook: "Runbook",
@@ -1111,7 +1362,7 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
   }, [issue.key, issue.revision]);
   const name = (f: string) =>
     f.startsWith("cf:")
-      ? (fields.find((x) => x.id === f.slice(3))?.name ?? "A field")
+      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
       : (fieldNames[f] ?? f);
   if (error) return <ErrorBox error={error} />;
   if (!list) return <LoadingPlaceholder label="Loading the history" />;
@@ -1124,10 +1375,29 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
             "moved the issue to the trash"
           ) : c.field === "restored" ? (
             "restored the issue"
+          ) : c.field === "archived" ? (
+            "archived the issue"
+          ) : c.field === "unarchived" ? (
+            "brought the issue back from the archive"
+          ) : c.field === "clone" ? (
+            <>cloned it from {c.to}</>
+          ) : c.field === "flag" ? (
+            c.to ? (
+              <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
+            ) : (
+              "took the flag off"
+            )
           ) : c.field === "created" ? (
             "created the issue"
           ) : c.field === "worklog" ? (
-            <>logged {duration(Number(c.to))}</>
+            c.from ? (
+              <>
+                changed logged work from {duration(Number(c.from))} to{" "}
+                {duration(Number(c.to))}
+              </>
+            ) : (
+              <>logged {duration(Number(c.to))}</>
+            )
           ) : (
             <>
               changed {name(c.field)}
@@ -1154,6 +1424,33 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
   );
 }
 
+/** BranchName offers a branch named after the issue: a pushed branch with
+ * the key in its name links itself through the project's Git webhook. */
+function BranchName({ issue }: { issue: Issue }) {
+  const [open, setOpen] = useState(false);
+  const name = branchName(issue.key, issue.summary);
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        Create Branch
+      </button>
+    );
+  return (
+    <Field
+      label="Create Branch"
+      hint="Run this where the code is checked out. The branch shows here once it is pushed."
+    >
+      <input
+        readOnly
+        autoFocus
+        className="work-mono"
+        value={"git switch -c " + name}
+        onFocus={(e) => e.target.select()}
+      />
+    </Field>
+  );
+}
+
 const show = (field: string, v: string) =>
   field === "resolution"
     ? (resolutionLabels[v] ?? v)
@@ -1177,6 +1474,9 @@ function WorkLog({
   const [list, setList] = useState<Worklog[] | null>(null);
   const [spent, setSpent] = useState("");
   const [note, setNote] = useState("");
+  const [date, setDate] = useState("");
+  // editing is the log the form changes; without one it adds.
+  const [editing, setEditing] = useState<Worklog | null>(null);
   const [error, setError] = useState("");
   const path = `/work/issues/${enc(issue.key)}/worklogs`;
   const load = () =>
@@ -1194,14 +1494,30 @@ function WorkLog({
       return;
     }
     try {
-      await api(path, "POST", { minutes, note });
-      setSpent("");
-      setNote("");
+      // A day without a time counts from its noon.
+      const startedAt =
+        date && date !== editing?.startedAt.slice(0, 10)
+          ? date + "T12:00:00Z"
+          : editing?.startedAt;
+      if (editing)
+        await api("/work/worklogs/" + editing.id, "PUT", {
+          minutes,
+          note,
+          startedAt,
+        });
+      else await api(path, "POST", { minutes, note, startedAt });
+      edit(null);
       await load();
       onChange();
     } catch (e) {
       setError(message(e));
     }
+  }
+  function edit(w: Worklog | null) {
+    setEditing(w);
+    setSpent(w ? duration(w.minutes) : "");
+    setNote(w?.note ?? "");
+    setDate(w?.startedAt.slice(0, 10) ?? "");
   }
   async function remove(w: Worklog) {
     setError("");
@@ -1230,7 +1546,16 @@ function WorkLog({
               </span>
               {w.note && <span className="work-summary">{w.note}</span>}
               {writable && (can(issue, "administer") || can(issue, "edit")) && (
-                <Button onClick={() => remove(w)}>Remove</Button>
+                <>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${duration(w.minutes)} by ${w.userName}`}
+                    onClick={() => edit(w)}
+                  >
+                    Edit
+                  </button>
+                  <Button onClick={() => remove(w)}>Remove</Button>
+                </>
               )}
             </li>
           ))}
@@ -1245,6 +1570,13 @@ function WorkLog({
               onChange={(e) => setSpent(e.target.value)}
             />
           </Field>
+          <Field label="Date">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </Field>
           <Field label="Note">
             <input
               value={note}
@@ -1252,10 +1584,15 @@ function WorkLog({
               onChange={(e) => setNote(e.target.value)}
             />
           </Field>
-          <div>
+          <div className="work-actions">
             <Button disabled={!spent.trim()} onClick={log}>
-              Log Work
+              {editing ? "Save Work Log" : "Log Work"}
             </Button>
+            {editing && (
+              <button type="button" onClick={() => edit(null)}>
+                Cancel
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1377,6 +1714,11 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<Attachment | null>(null);
+  const inline = (a: Attachment) => `/api/work/attachments/${a.id}?inline=true`;
+  const pictures = (list ?? []).filter((a) =>
+    a.contentType.startsWith("image/"),
+  );
   const path = `/work/issues/${enc(issue.key)}/attachments`;
   const load = () =>
     api<Attachment[]>(path)
@@ -1412,6 +1754,43 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
   }
   return (
     <Panel title="Files" meta={list ? String(list.length) : undefined}>
+      {pictures.length > 0 && (
+        <ul className="work-thumbs">
+          {pictures.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                aria-label={"Show " + a.name}
+                title={a.name}
+                onClick={() => setViewing(a)}
+              >
+                <img src={inline(a)} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {viewing && (
+        <Modal title={viewing.name} onClose={() => setViewing(null)} wide>
+          <img
+            className="work-picture"
+            src={inline(viewing)}
+            alt={viewing.name}
+          />
+          <div className="form-actions">
+            <a
+              className="button"
+              href={`/api/work/attachments/${viewing.id}`}
+              download={viewing.name}
+            >
+              Download
+            </a>
+            <button type="button" onClick={() => setViewing(null)}>
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
       {list && list.length > 0 ? (
         <ul className="work-list">
           {list.map((a) => (
@@ -1626,6 +2005,7 @@ function InfrastructurePanel({
           {infra.development.map(refItem)}
         </ul>
       )}
+      {editable && <BranchName issue={issue} />}
       {editable && (
         <div className="work-filters">
           <Field label="Kind">

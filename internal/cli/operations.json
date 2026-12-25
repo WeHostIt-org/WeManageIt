@@ -26167,7 +26167,7 @@
     "Method": "GET",
     "Path": "/api/work/projects",
     "Title": "List Work projects",
-    "Note": "Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.",
+    "Note": "Projects the caller may browse, with what they may do (can), issue counts, whether the service desk is on (desk) and the caller's own star and last visit. archived=true lists archived projects instead.",
     "Access": "user",
     "Input": "",
     "Output": "WorkProject[]",
@@ -26213,6 +26213,62 @@
       "project"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readProjectSSummary",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/summary",
+    "Title": "Read a project's summary",
+    "Note": "Browse permission. Counts of the project's issues, open work by priority, type and person, what is due within days, and recent changes to plain fields. Links and custom fields stay on each issue's history.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProjectOverview",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "starWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/star",
+    "Title": "Star a Work project",
+    "Note": "Browse permission. The caller's own: it puts the project in their Work sidebar and changes nothing for anyone else.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "takeBackYourStar",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/star",
+    "Title": "Take back your star",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "recordVisitToWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/visit",
+    "Title": "Record a visit to a Work project",
+    "Note": "Browse permission. The caller's own: Work opens on the project they last opened.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
   },
   {
     "Name": "archiveWorkProject",
@@ -26289,7 +26345,7 @@
     "Method": "POST",
     "Path": "/api/work/projects/{project}/components",
     "Title": "Add a component",
-    "Note": "Administer permission. Audited.",
+    "Note": "Administer permission. assignLead gives the lead new issues of the component that nobody was chosen for. Audited.",
     "Access": "user",
     "Input": "WorkComponentInput",
     "Output": "WorkComponent",
@@ -26307,6 +26363,48 @@
     "Access": "user",
     "Input": "WorkComponentInput",
     "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSSecurityLevels",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/security-levels",
+    "Title": "List a project's security levels",
+    "Note": "Browse permission. Project administrators see every level with the people and groups it lets in and how many issues have it; others only the levels that let them in, without who else. usable says whether the caller may choose the level.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSecurityLevel[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addSecurityLevel",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/security-levels",
+    "Title": "Add a security level",
+    "Note": "Administer permission. An issue with a level is seen only by the level's people and groups, the issue's reporter and assignee, the project lead and administrators; to everyone else it does not exist. members name a user or a group. default gives the level to new issues; a project has one default. Audited.",
+    "Access": "user",
+    "Input": "WorkSecurityLevelInput",
+    "Output": "WorkSecurityLevel",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeSecurityLevel",
+    "Method": "PUT",
+    "Path": "/api/work/security-levels/{id}",
+    "Title": "Change a security level",
+    "Note": "Administer permission in its project. Archive instead of removing: issues with an archived level stay restricted, and nobody can choose it. Current version required. Audited.",
+    "Access": "user",
+    "Input": "WorkSecurityLevelInput",
+    "Output": "WorkSecurityLevel",
     "Params": [
       "id"
     ],
@@ -26507,6 +26605,58 @@
     "Status": 200
   },
   {
+    "Name": "listSharedSchemes",
+    "Method": "GET",
+    "Path": "/api/work/schemes",
+    "Title": "List shared schemes",
+    "Note": "Administrators. Named sets of project settings (rights, notifications with their wording, workflows, screens), and the projects each was applied to; behind says the scheme changed since.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkScheme[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSharedScheme",
+    "Method": "POST",
+    "Path": "/api/work/schemes",
+    "Title": "Create a shared scheme",
+    "Note": "Administrators. Takes the parts named in include (rights, notifications, workflows, screens) from the settings of fromProject. At most 50 schemes not archived (409). Audited.",
+    "Access": "user",
+    "Input": "WorkSchemeInput",
+    "Output": "WorkScheme",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSharedScheme",
+    "Method": "PUT",
+    "Path": "/api/work/schemes/{id}",
+    "Title": "Change a shared scheme",
+    "Note": "Administrators. revision must be the scheme's (409 otherwise). With fromProject its parts are taken again and its revision goes up; projects using it keep their settings until it is applied. Archived schemes stay listed and cannot be applied. Audited.",
+    "Access": "user",
+    "Input": "WorkSchemeInput",
+    "Output": "WorkScheme",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applySharedSchemeToProjects",
+    "Method": "POST",
+    "Path": "/api/work/schemes/{id}/apply",
+    "Title": "Apply a shared scheme to projects",
+    "Note": "Administrators; confirm must be true. 1 to 50 projects, one after another, through each project's own settings as the caller, so the same checks hold; a new workflow moves issues as choosing it in the project does. Each project answers what it could not take, and only a project that took everything is recorded as using the scheme. At most 10 a minute. Audited per project.",
+    "Access": "user",
+    "Input": "WorkSchemeApplyInput",
+    "Output": "WorkSchemeApplied[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readScreen",
     "Method": "GET",
     "Path": "/api/work/screens",
@@ -26535,7 +26685,7 @@
     "Method": "GET",
     "Path": "/api/work/issues",
     "Title": "List and search issues",
-    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
+    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssuePage",
@@ -26547,7 +26697,7 @@
     "Method": "POST",
     "Path": "/api/work/issues",
     "Title": "Create an issue",
-    "Note": "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.",
+    "Note": "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.",
     "Access": "user",
     "Input": "WorkIssueInput",
     "Output": "WorkIssue",
@@ -26573,7 +26723,7 @@
     "Method": "PUT",
     "Path": "/api/work/issues/{issue}",
     "Title": "Change an issue",
-    "Note": "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.",
+    "Note": "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.",
     "Access": "user",
     "Input": "WorkIssueUpdate",
     "Output": "WorkIssue",
@@ -26625,6 +26775,90 @@
     "Status": 200
   },
   {
+    "Name": "cloneIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/clone",
+    "Title": "Clone an issue",
+    "Note": "Create permission. Copies the fields the caller sees into a new issue of the same project, in its workflow's first status, reported by the caller and linked to the original; on request its files, its links (to issues the caller may see) and its child issues, at most 100. Comments, votes, work logs and history stay with the original. 20 a minute per person (429).",
+    "Access": "user",
+    "Input": "WorkCloneInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "seeWhatMovingIssueToProjectWouldDo",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/move",
+    "Title": "See what moving an issue to a project would do",
+    "Note": "project (key or ID) and type. Changes nothing. Answers the types and statuses to choose from, what the issue would lose there, the fields it needs and the security levels the caller may choose.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMovePlan",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveIssueToAnotherProject",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/move",
+    "Title": "Move an issue to another project",
+    "Note": "Delete Issues in its project and Create Issues in the other. The issue takes the project's next number, its sub-tasks move with it, and its old keys keep opening it. It keeps its status when the new workflow has it, and starts in the first one otherwise. Components and versions follow by name. An issue with a security level needs securityId: a level of the new project, or none. 409 for portal requests, sub-tasks, issues with child issues or a waiting approval, and when the revision is not current. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueMoveInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "flagIssueAsStuckOrTakeFlagOff",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}/flag",
+    "Title": "Flag an issue as stuck, or take the flag off",
+    "Note": "Edit permission. note says why. The status does not change. Audited.",
+    "Access": "user",
+    "Input": "WorkFlagInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/archive",
+    "Title": "Archive an issue",
+    "Note": "Delete permission. Only issues in a done status without open child issues. An archived issue is read-only and left out of lists, boards and searches; its key still opens it and reports still count it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "bringArchivedIssueBack",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/archive",
+    "Title": "Bring an archived issue back",
+    "Note": "Delete permission. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readIssueSHistory",
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/history",
@@ -26657,7 +26891,7 @@
     "Method": "POST",
     "Path": "/api/work/issues/{issue}/comments",
     "Title": "Comment on an issue",
-    "Note": "Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.",
+    "Note": "Comment permission. visibility internal (the default) or public. limit narrows an internal comment to a group the caller is in or a right they hold (GET /api/work/projects/{project}/comment-limits); to everyone else it does not exist. @mentions tell the people named who may read the comment. Audited.",
     "Access": "user",
     "Input": "WorkCommentInput",
     "Output": "WorkComment",
@@ -26667,11 +26901,67 @@
     "Status": 201
   },
   {
+    "Name": "listCommentLimits",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/comment-limits",
+    "Title": "List comment limits",
+    "Note": "Browse. The groups and rights the caller may limit a comment to.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCommentLimit[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueTemplates",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/templates",
+    "Title": "List issue templates",
+    "Note": "Browse. What a new issue of the project may start with.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssueTemplate[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addIssueTemplate",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/templates",
+    "Title": "Add an issue template",
+    "Note": "Project administrators; at most 100. typeId empty offers it for every type. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTemplateInput",
+    "Output": "WorkIssueTemplate",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeIssueTemplate",
+    "Method": "PUT",
+    "Path": "/api/work/templates/{id}",
+    "Title": "Change an issue template",
+    "Note": "Project administrators. version guards against crossed edits (409). archived hides it from new issues. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTemplateInput",
+    "Output": "WorkIssueTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "editComment2",
     "Method": "PUT",
     "Path": "/api/work/comments/{id}",
     "Title": "Edit a comment",
-    "Note": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.",
+    "Note": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Without limit the comment keeps the one it has. Audited.",
     "Access": "user",
     "Input": "WorkCommentInput",
     "Output": "WorkComment",
@@ -26755,7 +27045,7 @@
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/attachments",
     "Title": "List an issue's files",
-    "Note": "Browse permission.",
+    "Note": "Browse permission. A file pasted into a comment (commentId) is listed only for people who may read that comment.",
     "Access": "user",
     "Input": "",
     "Output": "WorkAttachment[]",
@@ -26769,7 +27059,7 @@
     "Method": "POST",
     "Path": "/api/work/issues/{issue}/attachments",
     "Title": "Attach a file",
-    "Note": "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.",
+    "Note": "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. A draft counts towards the 100 files only then (409 when the issue is full), a person has at most 50 waiting, and one not posted within a day is removed. Audited.",
     "Access": "user",
     "Input": "WebsiteImage",
     "Output": "WorkAttachment",
@@ -26783,7 +27073,7 @@
     "Method": "GET",
     "Path": "/api/work/attachments/{id}",
     "Title": "Download an issue's file",
-    "Note": "Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.",
+    "Note": "Browse permission, and to read the comment the file was pasted into. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.",
     "Access": "user",
     "Input": "",
     "Output": "WebsiteImageFile",
@@ -26847,6 +27137,148 @@
       "id"
     ],
     "Status": 204
+  },
+  {
+    "Name": "raiseRequestForCustomer",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/requests",
+    "Title": "Raise a request for a customer",
+    "Note": "Create permission on a project with an open desk. customer is a whole username or email address of someone who may use the desk; anyone else answers the same 400. The form is the request type's, as on the portal. The customer is the reporter and is told; the history names the caller. 30 a minute. Audited.",
+    "Access": "user",
+    "Input": "WorkCustomerRequestInput",
+    "Output": "WorkCreatedRequest",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readProjectSNoticeWording",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/notice-texts",
+    "Title": "Read a project's notice wording",
+    "Note": "Browse permission. The title and text a project gives each kind of notice; kinds lists them. Missing ones keep the usual words.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkNoticeTexts",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSNoticeWording",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/notice-texts",
+    "Title": "Change a project's notice wording",
+    "Note": "Project administrators. Replaces the wording. Both texts may hold {key}, {summary}, {actor}, {project} and {status}. Audited.",
+    "Access": "user",
+    "Input": "WorkNoticeTexts",
+    "Output": "WorkNoticeTexts",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRequestSCustomerApprovals",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/customer-approvals",
+    "Title": "List a request's customer approvals",
+    "Note": "Browse permission. What customers were asked to approve, and their answers, newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askCustomerToApprove",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/customer-approvals",
+    "Title": "Ask a customer to approve",
+    "Note": "Edit permission, customer requests only. person is a whole username or email address of someone who sees the request on the portal; empty asks whoever raised it. They answer on the portal. Audited.",
+    "Access": "user",
+    "Input": "WorkCustomerApprovalInput",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "withdrawCustomerApproval",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/customer-approvals/{id}",
+    "Title": "Withdraw a customer approval",
+    "Note": "Edit permission. Only a question still waiting. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suggestChildIssues",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/ai/breakdown",
+    "Title": "Suggest child issues",
+    "Note": "Create permission, and AI propose for Work issues. At most 10 suggestions as plain text; nothing is created. Audited as work.ai.breakdown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAIBreakdown",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRequestSParticipants",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/participants",
+    "Title": "List a request's participants",
+    "Note": "Browse permission. The people beside the reporter who see the request on the portal, reply to it and hear of replies.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkParticipant[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRequestParticipant",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/participants",
+    "Title": "Add a request participant",
+    "Note": "Edit permission, customer requests only. person is a whole username or email address of someone who may use the project's desk; anyone else answers the same 400. At most 50. Audited.",
+    "Access": "user",
+    "Input": "WorkParticipantInput",
+    "Output": "WorkParticipant[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRequestParticipant",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/participants/{user}",
+    "Title": "Remove a request participant",
+    "Note": "Edit permission. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkParticipant[]",
+    "Params": [
+      "issue",
+      "user"
+    ],
+    "Status": 200
   },
   {
     "Name": "listIssueSWatchers",
@@ -27455,7 +27887,7 @@
     "Method": "PUT",
     "Path": "/api/work/boards/{id}",
     "Title": "Change a board",
-    "Note": "Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.",
+    "Note": "Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. backlog names the statuses a kanban board keeps in its backlog; parallelSprints lets a scrum board run up to 5 sprints at once; colours (name, WQL and colour: red, amber, green, blue, violet or grey; at most 10) colour the cards they match. version required, 409 when it changed.",
     "Access": "user",
     "Input": "WorkBoardInput",
     "Output": "WorkBoard",
@@ -27469,7 +27901,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/cards",
     "Title": "Read a board's cards",
-    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
+    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
     "Access": "user",
     "Input": "",
     "Output": "WorkBoardView",
@@ -27483,7 +27915,7 @@
     "Method": "POST",
     "Path": "/api/work/boards/{id}/move",
     "Title": "Move a card",
-    "Note": "Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.",
+    "Note": "Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.",
     "Access": "user",
     "Input": "WorkMoveInput",
     "Output": "",
@@ -27525,7 +27957,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/backlog",
     "Title": "Read a board's backlog",
-    "Note": "Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.",
+    "Note": "Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics and unreleased versions with progress. A kanban board's backlog holds the statuses it keeps off the board. epic, version (IDs) and q filter.",
     "Access": "user",
     "Input": "",
     "Output": "WorkBacklog",
@@ -27539,7 +27971,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/reports/{kind}",
     "Title": "Read a board report",
-    "Note": "Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).",
+    "Note": "Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload, release-burndown, epic or version. epic (a key or ID) picks the epic; an epic or version report has a forecast from the pace of the last six weeks. sprint picks a sprint (the active or last closed by default), version a version for release-burndown and version (the next unreleased one by default), days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).",
     "Access": "user",
     "Input": "",
     "Output": "WorkReport",
@@ -27648,11 +28080,139 @@
     "Status": 204
   },
   {
+    "Name": "checkVersionBeforeItsRelease",
+    "Method": "GET",
+    "Path": "/api/work/versions/{id}/release",
+    "Title": "Check a version before its release",
+    "Note": "Administer permission in its project. The issues not done (at most 50 listed), linked merge requests still open, and issues whose latest pipeline failed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkReleaseCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseVersion",
+    "Method": "POST",
+    "Path": "/api/work/versions/{id}/release",
+    "Title": "Release a version",
+    "Note": "Administer permission. date is today by default. moveTo is where the issues not done go: another unreleased version, none (out of the version) or empty (they stay). 409 when it is released already. Audited as work.version.release.",
+    "Access": "user",
+    "Input": "WorkReleaseInput",
+    "Output": "WorkVersionMoved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeVersionIntoAnother",
+    "Method": "POST",
+    "Path": "/api/work/versions/{id}/merge",
+    "Title": "Merge a version into another",
+    "Note": "Administer permission. Every issue that names the version names into instead, and the version is archived. Neither may be released. Audited as work.version.merge.",
+    "Access": "user",
+    "Input": "WorkMergeVersionInput",
+    "Output": "WorkVersionMoved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReleasesAcrossProjects",
+    "Method": "GET",
+    "Path": "/api/work/releases",
+    "Title": "List releases across projects",
+    "Note": "Releases with a version of a project the caller may browse, with those versions only and the progress of the issues they may see. canEdit says whether they administer every project in it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSharedRelease[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createReleaseAcrossProjects",
+    "Method": "POST",
+    "Path": "/api/work/releases",
+    "Title": "Create a release across projects",
+    "Note": "Administer permission in the project of every version (1 to 50). release marks it and its versions released today. Audited.",
+    "Access": "user",
+    "Input": "WorkSharedReleaseInput",
+    "Output": "WorkSharedRelease",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeReleaseAcrossProjects",
+    "Method": "PUT",
+    "Path": "/api/work/releases/{id}",
+    "Title": "Change a release across projects",
+    "Note": "Administer permission in every project it holds, before and after. version required, 409 when it changed. Audited.",
+    "Access": "user",
+    "Input": "WorkSharedReleaseInput",
+    "Output": "WorkSharedRelease",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPrioritiesAndResolutions",
+    "Method": "GET",
+    "Path": "/api/work/choices",
+    "Title": "Read the priorities and resolutions",
+    "Note": "Everyone signed in who uses Work. Priorities are highest first. Issues, queries and rules hold the id, which never changes; archived ones stay where they are used and are no longer offered.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changePrioritiesAndResolutions",
+    "Method": "PUT",
+    "Path": "/api/work/choices",
+    "Title": "Change the priorities and resolutions",
+    "Note": "Administrators. The whole lists in order, at most 20 each, with the version read; leave the id of a new one empty. None can be removed (409): archive it instead. At least one of each stays offered. Audited as work.choices.update.",
+    "Access": "user",
+    "Input": "WorkChoices",
+    "Output": "WorkChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhetherSearchingInYourOwnWordsIsOffered",
+    "Method": "GET",
+    "Path": "/api/work/ai/search",
+    "Title": "Say whether searching in your own words is offered",
+    "Note": "helpers holds ask when the AI permission engine allows the caller to explain Work issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAIHelpers",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "turnSentenceIntoWQLQuery",
+    "Method": "POST",
+    "Path": "/api/work/ai/search",
+    "Title": "Turn a sentence into a WQL query",
+    "Note": "Sends the sentence (at most 500 characters) with the names of the projects the caller may browse, statuses, types, priorities and resolutions to the AI assistant's provider under its permissions, redaction and budgets; no issue is sent. Answers the query without running it; problem says why it does not parse. Limited per person. Audited as work.ai.ask.",
+    "Access": "user",
+    "Input": "WorkAskSearchInput",
+    "Output": "WorkAskSearchResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "searchIssuesWithWQL",
     "Method": "GET",
     "Path": "/api/work/search",
     "Title": "Search issues with WQL",
-    "Note": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
+    "Note": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssuePage",
@@ -27676,7 +28236,7 @@
     "Method": "GET",
     "Path": "/api/work/search/export",
     "Title": "Export a search",
-    "Note": "format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).",
+    "Note": "format csv, json or xlsx, wql. At most 10,000 issues, audited. CSV cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssueRow[]",
@@ -27712,7 +28272,7 @@
     "Method": "POST",
     "Path": "/api/work/bulk",
     "Title": "Change issues in bulk",
-    "Note": "keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).",
+    "Note": "keys, or wql (its results). Fields, dates, estimates, parent, components, fix versions, security level, status (through each issue's workflow), flag, watch or unwatch, moveTo another project, and end: archive or trash. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).",
     "Access": "user",
     "Input": "WorkBulkInput",
     "Output": "WorkBulkResult",
@@ -27780,7 +28340,7 @@
     "Method": "GET",
     "Path": "/api/work/projects/{project}/hooks",
     "Title": "List a project's webhooks",
-    "Note": "Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.",
+    "Note": "Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.",
     "Access": "user",
     "Input": "",
     "Output": "WorkHook[]",
@@ -27794,7 +28354,7 @@
     "Method": "POST",
     "Path": "/api/work/projects/{project}/hooks",
     "Title": "Add a webhook",
-    "Note": "Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:\u003cid\u003e in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
+    "Note": "Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:\u003cid\u003e in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
     "Access": "user",
     "Input": "WorkHookInput",
     "Output": "WorkHook",
@@ -28194,7 +28754,7 @@
     "Method": "PUT",
     "Path": "/api/work/attachments/{id}/portal",
     "Title": "Show a file on the portal",
-    "Note": "Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.",
+    "Note": "Edit permission. portal shows the file to the request's customers, or stops. 409 for a file of a comment limited to some people. Audited as work.attachment.portal.",
     "Access": "user",
     "Input": "WorkPortalFileInput",
     "Output": "WorkAttachment",
@@ -28626,6 +29186,20 @@
     "Status": 200
   },
   {
+    "Name": "schedulePlanSIssues",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/schedule",
+    "Title": "Schedule a plan's issues",
+    "Note": "Its owner, or an instance administrator when the plan is shared. Makes a scenario with dates for the plan's open issues from start (today when empty): after what blocks them, on working days, within the hours of the plan's teams and around the absences the caller may see. The issues are not changed. unplaced lists keys that did not fit in three years. 409 when there is nothing to move, for archived plans and past 20 scenarios. Audited.",
+    "Access": "user",
+    "Input": "WorkAutoScheduleInput",
+    "Output": "WorkAutoSchedule",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
     "Name": "addScenario",
     "Method": "POST",
     "Path": "/api/work/plans/{id}/scenarios",
@@ -28736,6 +29310,18 @@
     "Note": "Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.",
     "Access": "user",
     "Input": "WorkImportFile",
+    "Output": "WorkImportJob",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "importFromJiraSite",
+    "Method": "POST",
+    "Path": "/api/work/imports/jira",
+    "Title": "Import from a Jira site",
+    "Note": "Work administrators. Reads a Jira project's versions, issues, comments, work logs, links and attachments through its API in the background: with an email and API token on Jira Cloud, or a personal access token alone on your own server. Both are sealed while the import needs them and never shown. https only, unless allowPrivate is set; addresses, redirects and replies are handled as for GitLab. Attachments are fetched only from the same site. Audited.",
+    "Access": "user",
+    "Input": "WorkImportJiraInput",
     "Output": "WorkImportJob",
     "Params": [],
     "Status": 202
@@ -28976,6 +29562,155 @@
       "project"
     ],
     "Status": 200
+  },
+  {
+    "Name": "changeWorkLog",
+    "Method": "PUT",
+    "Path": "/api/work/worklogs/{id}",
+    "Title": "Change a work log",
+    "Note": "The person who logged it with edit permission, or a project administrator. The issue's logged time follows; its remaining estimate stays. Audited.",
+    "Access": "user",
+    "Input": "WorkWorklogInput",
+    "Output": "WorkWorklog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportLoggedTime",
+    "Method": "GET",
+    "Path": "/api/work/time",
+    "Title": "Report logged time",
+    "Note": "Time logged from and to (dates in UTC, this week by default, at most a year), by person and day, project and issue, on issues the caller may see. project, person (me or an ID); format=csv answers the entries as CSV, audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTimeReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDevelopmentRules",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/dev-rules",
+    "Title": "Read the development rules",
+    "Note": "Project administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDevRule[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDevelopmentRules",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/dev-rules",
+    "Title": "Change the development rules",
+    "Note": "Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.",
+    "Access": "user",
+    "Input": "WorkDevRules",
+    "Output": "WorkDevRule[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeliveryMeasures",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/delivery",
+    "Title": "Read delivery measures",
+    "Note": "Browse. days (7 to 365, 90 by default) and environment. Deployment frequency, lead time for changes, failures and time to restore, from the deployments the project's Git webhooks reported.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDeliveryReport",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHowYouLikeWork",
+    "Method": "GET",
+    "Path": "/api/work/preferences",
+    "Title": "Read how you like Work",
+    "Note": "The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeHowYouLikeWork",
+    "Method": "PUT",
+    "Path": "/api/work/preferences",
+    "Title": "Change how you like Work",
+    "Note": "The caller's own. At most 30 columns; a custom field is cf: and its ID.",
+    "Access": "user",
+    "Input": "WorkPreferences",
+    "Output": "WorkPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listBoardsFiltersAndDashboardsYouStarredOrOpened",
+    "Method": "GET",
+    "Path": "/api/work/marks",
+    "Title": "List the boards, filters and dashboards you starred or opened",
+    "Note": "The caller's own marks, starred ones first, then the last opened; at most 100. What the caller may no longer open is left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMark[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "starBoardFilterOrDashboard",
+    "Method": "POST",
+    "Path": "/api/work/marks/{kind}/{id}/star",
+    "Title": "Star a board, filter or dashboard",
+    "Note": "kind is board, filter or dashboard; one the caller may open. Theirs alone. At most 50 of each kind (409).",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "unstarBoardFilterOrDashboard",
+    "Method": "DELETE",
+    "Path": "/api/work/marks/{kind}/{id}/star",
+    "Title": "Unstar a board, filter or dashboard",
+    "Note": "The caller's own mark.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "recordThatYouOpenedBoardFilterOrDashboard",
+    "Method": "POST",
+    "Path": "/api/work/marks/{kind}/{id}/visit",
+    "Title": "Record that you opened a board, filter or dashboard",
+    "Note": "The caller's own mark, for the recent list on Your Work.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
   },
   {
     "Name": "listSavedFilters",
@@ -29606,7 +30341,7 @@
     "Method": "GET",
     "Path": "/api/flows/work-rules",
     "Title": "List Work automation rules",
-    "Note": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.",
+    "Note": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowWorkRule[]",

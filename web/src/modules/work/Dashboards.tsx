@@ -28,6 +28,8 @@ import {
   type GadgetData,
   type SavedFilter,
 } from "./model";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { useVisit } from "./store";
 import { IssueTable } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { ViewBlocks } from "../marketplace/Blocks";
@@ -78,6 +80,7 @@ export default function WorkDashboards() {
     if (id) history.replaceState(null, "", "#Work dashboards?dashboard=" + id);
   }, [id]);
   const current = list?.find((d) => d.id === id) ?? null;
+  useVisit("dashboard", current?.id);
 
   return (
     <div className="work-page">
@@ -105,14 +108,18 @@ export default function WorkDashboards() {
           <div className="work-toolbar">
             <Field label="Dashboard">
               <select value={id} onChange={(e) => setId(e.target.value)}>
-                {list.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {d.mine ? "" : ` (${d.ownerName})`}
-                  </option>
-                ))}
+                <MarkedOptions
+                  kind="dashboard"
+                  items={list.map((d) => ({
+                    id: d.id,
+                    label: d.name + (d.mine ? "" : ` (${d.ownerName})`),
+                  }))}
+                />
               </select>
             </Field>
+            {current && (
+              <ItemStar kind="dashboard" id={current.id} name={current.name} />
+            )}
             {current?.mine && (
               <Button onClick={() => setEditing(current)}>
                 Edit Dashboard

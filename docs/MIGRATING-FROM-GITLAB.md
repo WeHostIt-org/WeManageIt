@@ -4,7 +4,7 @@ This guide moves a GitLab project's issues into a [Work](WORK.md) project. You n
 
 ## Before You Start
 
-1. **Make the project in Work** under **Work Projects**, **Create Project**. To keep GitLab's issue numbers (group/project#12 becomes KEY-12), leave it empty until the import has run.
+1. **Make the project in Work** under **Projects**, **Create Project**. To keep GitLab's issue numbers (group/project#12 becomes KEY-12), leave it empty until the import has run.
 2. **Plan the statuses.** GitLab issues are opened or closed. Open issues get the workflow's first status, closed ones its first done status, unless you map them to others.
 3. **Choose what milestones become**: versions (the default), sprints on a scrum board of the project, labels, or nothing.
 4. **Add the people.** A GitLab person is suggested when their public email matches a person's email here; you confirm each suggestion. Usernames alone are never matched.

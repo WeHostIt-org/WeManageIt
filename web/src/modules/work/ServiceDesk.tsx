@@ -1,19 +1,13 @@
-// The service desk's staff side (WK6): a project's Service Desk tab
-// (settings, who may use it, request types, SLAs, queues and reports), the
-// Work Queues page, the request panel on an issue, canned responses, and
+// The service desk's staff side (WK6): the Service Desk section
+// of Project Settings (settings, who may use it, request types, SLAs, queues
+// and reports), a project's Queues tab, the request panel on an issue, canned responses, and
 // the SLA calendars, organisations and customers of Work Settings.
+import { workHash } from "../../lib/workroute";
 import { useEffect, useMemo, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
 import {
   can,
@@ -46,6 +40,14 @@ import {
   type SLAState,
   type Status,
 } from "./model";
+import {
+  AssetOptions,
+  CustomerApprovals,
+  DeskExtras,
+  RaiseRequest,
+} from "./Customers";
+import { Participants } from "./Participants";
+import { TabHead } from "./ui";
 import "./work.css";
 
 const formFieldTypes = [
@@ -57,6 +59,7 @@ const formFieldTypes = [
   "select",
   "multiselect",
   "checkbox",
+  "asset",
 ];
 const enc = encodeURIComponent;
 
@@ -89,9 +92,11 @@ export function SLAChips({ states }: { states: SLAState[] }) {
 export function ServiceDeskPanel({
   project,
   types,
+  onChange,
 }: {
   project: Project;
   types: IssueType[];
+  onChange?: () => void;
 }) {
   const [tab, setTab] = useState("settings");
   const admin = can(project, "administer");
@@ -110,7 +115,7 @@ export function ServiceDeskPanel({
     >
       {tab === "settings" && (
         <>
-          <DeskSettings project={project} admin={admin} />
+          <DeskSettings project={project} admin={admin} onChange={onChange} />
           {admin && <DeskAccessPanel project={project} />}
         </>
       )}
@@ -127,9 +132,11 @@ export function ServiceDeskPanel({
 function DeskSettings({
   project,
   admin,
+  onChange,
 }: {
   project: Project;
   admin: boolean;
+  onChange?: () => void;
 }) {
   const [d, setD] = useState<Desk | null>(null);
   const [error, setError] = useState("");
@@ -137,7 +144,12 @@ function DeskSettings({
   const [schedules, setSchedules] = useState<{ id: string; name: string }[]>(
     [],
   );
+  const [statuses, setStatuses] = useState<Status[]>([]);
   useEffect(() => {
+    workApi
+      .statuses()
+      .then((l) => setStatuses(l.filter((s) => !s.archived)))
+      .catch(() => setStatuses([]));
     deskApi
       .desk(project.key)
       .then(setD)
@@ -198,6 +210,8 @@ function DeskSettings({
     try {
       setD(await deskApi.saveDesk(project.key, d!));
       setSaid("Saved the service desk.");
+      // The project's Queues tab comes and goes with its desk.
+      onChange?.();
     } catch (e) {
       setError(message(e));
     }
@@ -234,6 +248,15 @@ function DeskSettings({
             onChange={(e) => set({ csat: e.target.checked })}
           />
           Ask Customers to Rate Resolved Requests
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!d.answers}
+            disabled={!d.knowledgeSpace && !d.answers}
+            onChange={(e) => set({ answers: e.target.checked })}
+          />
+          Answer Questions From the Knowledge Base
         </label>
         <label className="check">
           <input
@@ -393,6 +416,7 @@ function DeskSettings({
           {admin && d.logo && <Button onClick={clearLogo}>Remove Logo</Button>}
         </div>
       </Field>
+      <DeskExtras desk={d} admin={admin} statuses={statuses} onChange={set} />
       {admin && (
         <div>
           <Button className="primary" onClick={save}>
@@ -821,6 +845,12 @@ function RequestTypeEditor({
                 </Field>
               )}
             </div>
+            {f?.type === "asset" && (
+              <AssetOptions
+                value={x.assets ?? []}
+                onChange={(assets) => setField(i, { assets })}
+              />
+            )}
             <label className="check">
               <input
                 type="checkbox"
@@ -1221,9 +1251,9 @@ function QueuesEditor({
       }
     >
       <p className="help-text">
-        Saved views of the desk's requests, worked from the{" "}
-        <a href={"#Work%20queues?project=" + enc(project.key)}>Work Queues</a>{" "}
-        page. Each is a WQL filter within this project.
+        Saved views of the desk's requests, worked from the project's{" "}
+        <a href={workHash(project.key, "queues")}>Queues</a> tab. Each is a WQL
+        filter within this project.
       </p>
       {list && list.length > 0 ? (
         <ul className="work-list">
@@ -1426,6 +1456,8 @@ export function RequestPanel({ issue }: { issue: Issue }) {
         </div>
       )}
       <SLAChips states={sla} />
+      <Participants issue={issue} />
+      <CustomerApprovals issue={issue} />
       {c && c.requests.length > 0 && (
         <>
           <h3 className="work-small-title">Other Requests</h3>
@@ -1500,41 +1532,24 @@ export function CannedPicker({
   );
 }
 
-/** WorkQueues is the agents' page: a desk's queues with counts, and the
- * chosen queue's requests with their SLAs. */
-export default function WorkQueues() {
-  const [desks, setDesks] = useState<Project[] | null>(null);
-  const [project, setProject] = useState(
-    () =>
-      new URLSearchParams(location.hash.split("?")[1] || "").get("project") ||
-      "",
-  );
+/** WorkQueues is a service project's Queues tab, for its agents: the
+ * desk's queues with counts, and the chosen queue's requests with their
+ * SLAs. */
+export default function WorkQueues({ project: open }: { project: Project }) {
+  const project = open.key;
   const [queues, setQueues] = useState<Queue[]>([]);
   const [queue, setQueue] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [rows, setRows] = useState<IssueRow[] | null>(null);
   const [sla, setSla] = useState<Record<string, SLAState[]>>({});
   const [error, setError] = useState("");
-  useEffect(() => {
-    workApi
-      .projects()
-      .then(async (list) => {
-        const out: Project[] = [];
-        for (const p of list) {
-          const d = await deskApi.desk(p.key).catch(() => null);
-          if (d?.enabled) out.push(p);
-        }
-        setDesks(out);
-        setProject((cur) => cur || out[0]?.key || "");
-      })
-      .catch((e) => setError(message(e)));
-  }, []);
+  const [raising, setRaising] = useState(false);
   const wqlOf = (q?: Queue) =>
     `project = ${project}` +
     (q?.wql ? ` AND (${q.wql})` : "") +
     " ORDER BY created DESC";
   useEffect(() => {
-    if (!project) return;
+    if (!open.desk) return;
     setQueues([]);
     setCounts({});
     deskApi
@@ -1555,13 +1570,13 @@ export default function WorkQueues() {
         setCounts(c);
       })
       .catch((e) => setError(message(e)));
-  }, [project]);
+  }, [project, open.desk]);
   const current = useMemo(
     () => queues.find((q) => q.id === queue),
     [queues, queue],
   );
   useEffect(() => {
-    if (!project) return;
+    if (!open.desk) return;
     setRows(null);
     api<{ items: IssueRow[] }>("/work/search", "POST", {
       wql: wqlOf(current),
@@ -1580,42 +1595,30 @@ export default function WorkQueues() {
           );
       })
       .catch((e) => setError(message(e)));
-  }, [project, current?.id]);
+  }, [project, open.desk, current?.id]);
   const columns = current?.columns?.length
     ? current.columns
     : ["key", "summary", "status", "assignee", "sla"];
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Queues"
-        description="The service desk's requests, by queue, with their SLAs."
-      />
+      <TabHead title="Queues">
+        {open.desk && can(open, "create") && !open.archivedAt && (
+          <button type="button" onClick={() => setRaising(true)}>
+            Raise a Request
+          </button>
+        )}
+      </TabHead>
+      {raising && (
+        <RaiseRequest project={open} onClose={() => setRaising(false)} />
+      )}
       <ErrorBox error={error} />
-      {!desks ? (
-        <LoadingPlaceholder label="Loading desks" />
-      ) : desks.length === 0 ? (
-        <Empty title="No Service Desks">
-          No service desk is open to you. A project administrator turns one on
-          in the project's Service Desk tab.
+      {!open.desk ? (
+        <Empty title="No Service Desk">
+          This project has no service desk. A project administrator turns one on
+          in Project Settings, Service Desk.
         </Empty>
       ) : (
         <>
-          <div className="work-filters">
-            <Field label="Desk">
-              <select
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-              >
-                {desks.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
           {queues.length > 0 && (
             <nav className="work-queue-list" aria-label="Queues">
               {queues.map((q) => (

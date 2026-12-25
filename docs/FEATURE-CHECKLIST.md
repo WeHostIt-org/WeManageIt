@@ -2530,6 +2530,67 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
 - [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
 - [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
+- [x] WMI-3920 — Work in two levels: a sidebar for what spans projects (Create Issue, Your Work, Projects, Starred Projects, Filters, Dashboards, Plans, Goals, Teams, Work Settings), and each project's pages as its own tabs.
+- [x] WMI-3921 — Project header with name, key and star over the tabs Summary, Timeline, Backlog, Board, List, Calendar, Reports, Queues (service projects only) and Project Settings, each with its own address, keyboard operable and scrolling inside its strip at 320 px.
+- [x] WMI-3922 — Project Summary: open, created, done, due soon, overdue and unassigned counts, breakdowns by status, priority, type and person that open the issues they count, due next and recent activity, for people who may browse the project.
+- [x] WMI-3923 — A List tab per project and a built-in All Issues filter over every project the person may browse, with their filters in the address.
+- [x] WMI-3924 — Settings split by level: Project Settings holds one project's details, access, components, versions, workflows, boards, notifications, service desk, automation and integrations, read-only or hidden for people who do not administer it; Work Settings holds what every project shares.
+- [x] WMI-3925 — Links from before the two levels open the project they name, else the project opened last, else the list of projects.
+- [x] WMI-3926 — Starred and recently opened projects, kept per person and tenant and dropped from view with the right to browse.
+- [x] WMI-3927 — Boards divide columns with lines and box only cards; a card dropped or sent where the workflow or the person's rights do not lead goes back, with the reason shown until dismissed.
+- [x] WMI-3928 — Automation rules listed for all of Work and per project, each naming the projects its triggers and nodes name.
+- [x] WMI-3929 — A Teams page in Work with the teams, their members' hours and capacity, and absences.
+- [x] WMI-3930 — Project icons one fixed size in the sidebar, headers and cards.
+- [x] WMI-3931 — Security levels: a project's named lists of people and groups; an issue with one is seen only by them, its reporter and assignee, the project lead and administrators, in every list, search, board, count, link, calendar, portal page and notice, with a default level for new issues.
+- [x] WMI-3932 — Bulk Change sets status, any field, dates, estimates, component, version, flag, watching, project, archive and trash, issue by issue with the person's rights.
+- [x] WMI-3933 — Clone an issue, with its files, links and child issues on request; links to issues the person may not see are not copied.
+- [x] WMI-3934 — Move an issue to another project with a plan first: new key, types and statuses mapped, what stays behind listed, old keys keep working, security levels never opened unasked.
+- [x] WMI-3935 — Flag an issue as stuck with a note, shown on its page, in lists and on its card, and searchable.
+- [x] WMI-3936 — Archive done issues: read-only, out of lists, boards and searches, still in reports, and brought back at any time.
+- [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Your Work with the ones opened lately; each person's own, and only what they may still open.
+- [x] WMI-3938 — Choose, order and sort the columns of issue lists and searches, custom fields included, kept per person
+- [x] WMI-3939 — Split View: the chosen issue beside its list on wide screens
+- [x] WMI-3940 — Change status, priority, assignee, labels, dates, points and size straight from a list, and tick rows for Bulk Change
+- [x] WMI-3941 — Development rules move issues when a branch is made, a merge request opens or merges, or a deployment succeeds
+- [x] WMI-3942 — GitHub Events webhook, also for Gitea and Forgejo, and Create Branch on an issue with a ready branch name
+- [x] WMI-3943 — Delivery report: deployments a week, lead time for changes, change failure rate and time to restore
+- [x] WMI-3946 — Change a work log's time, date and note
+- [x] WMI-3947 — Time Logged report: timesheets by person and day, by project and by issue against its estimate, with CSV export
+- [x] WMI-3948 — Set the hours of a working day and the days of a working week for estimates
+- [x] WMI-3949 — Boards across projects: a kanban board shows up to 20 other projects, each card with the person's rights in its own project
+- [x] WMI-3950 — Request participants, added on the portal or by staff, see a request, reply and hear of replies
+- [x] WMI-3951 — Single-key shortcuts in Work with a list of them and a switch to turn them off
+- [x] WMI-3952 — Limit an issue comment to a group, to people who may edit issues or to project administrators, with notices kept to those who may read it
+- [x] WMI-3953 — Issue templates per project: starting text, priority, labels, components and assignee picked when creating an issue
+- [x] WMI-3954 — Visual editor for issue descriptions and comments beside the Markdown source, with pasted images attached
+- [x] WMI-3955 — Image previews of issue attachments, with a full-size view
+- [x] WMI-3956 — Priorities and resolutions of your own: rename, order, archive and add
+- [x] WMI-3957 — WQL history clauses: WAS, WAS NOT, WAS IN and CHANGED, narrowed by person and time
+- [x] WMI-3958 — WQL functions for members of a team or group, linked, watched and voted issues, approvals, versions and future sprints
+- [x] WMI-3959 — Search issues in your own words: AI writes the WQL query to check and run
+- [x] WMI-3960 — Work search exports to a spreadsheet file and prints as a table
+- [x] WMI-3961 — Kanban backlog: statuses kept off the board in a ranked list
+- [x] WMI-3962 — Parallel sprints: up to 5 active sprints on a scrum board, with a choice of the one shown
+- [x] WMI-3963 — Card colours by query, with the rule's name on the card
+- [x] WMI-3964 — Versions panel in the backlog, and dragging issues to rank them or onto a sprint or version, with menus that do the same
+- [x] WMI-3965 — Epic and version reports with a forecast from the pace of the last six weeks
+- [x] WMI-3966 — Component lead as the default assignee of new issues
+- [x] WMI-3967 — Release a version: open issues, open merge requests and failed pipelines shown first, issues moved on, versions merged
+- [x] WMI-3968 — Releases across projects: versions of several projects with one date, released together
+- [x] WMI-3969 — Raise a request for a customer from the Queues tab, with the portal's form
+- [x] WMI-3970 — Customer approvals answered on the portal, and a workflow validator that requires them
+- [x] WMI-3971 — Portal announcements per desk, as information or a warning, until a chosen day
+- [x] WMI-3972 — Status names of their own for customers, on the portal and in notices
+- [x] WMI-3973 — Asset fields on request forms, offering only the assets the form lists
+- [x] WMI-3974 — Wording of a project's notices to staff and customers, with placeholders
+- [x] WMI-3976 — AI answers on the portal from the desk's published articles
+- [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
+- [x] WMI-3978 — Shared schemes: rights, notifications, workflows and screens applied to many projects at once
+- [x] WMI-3979 — Workflow conditions by group and by right in the workflow editor
+- [x] WMI-3980 — Workflow action that changes parent, child or linked issues within the person's rights
+- [x] WMI-3981 — Lines between blocking and blocked issues on the timeline and in plans
+- [x] WMI-3982 — Automatic schedule of a plan as a scenario, by dependencies, hours and absences
+- [x] WMI-3983 — Import straight from an issue tracker's address through its API, with attachments
 
 #### Performance
 
@@ -3530,6 +3591,10 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
+- [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
+- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
+- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
+- [x] WMI-3984 — Files pasted into a comment are read only by the people who may read the comment, and by nobody else before it is posted
 
 #### App icons
 

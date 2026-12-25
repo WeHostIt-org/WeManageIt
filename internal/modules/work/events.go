@@ -24,6 +24,11 @@ func (m *Module) emitIssue(ctx context.Context, issueID, event, actor string) {
 	if m.Event != nil {
 		m.Event(ctx, "work.issue."+event, "work_issue", issueID, data)
 	}
+	// Chat rooms and webhooks have readers of their own, so an issue with a
+	// security level stays out of them. Flows check their owner.
+	if m.restricted(ctx, issueID) {
+		return
+	}
 	if event != "sla_breached" {
 		m.postHooks(ctx, projectID, event, data)
 	}

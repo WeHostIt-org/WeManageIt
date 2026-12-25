@@ -58,6 +58,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 // node a guest runs on.
 export function ResourceHeader({
   crumbs,
+  mark,
   title,
   kind,
   meta,
@@ -65,6 +66,8 @@ export function ResourceHeader({
   context,
 }: {
   crumbs?: Crumb[];
+  /** mark is a small badge before the name, such as a project's key. */
+  mark?: ReactNode;
   title: string;
   kind?: string;
   meta?: ReactNode;
@@ -79,6 +82,7 @@ export function ResourceHeader({
         <div className="resource-head-row">
           <div className="resource-identity">
             <div className="resource-title" data-tour="page-title">
+              {mark}
               <h1>{title}</h1>
               {kind && <span className="kind-tag">{kind}</span>}
               <PageStar />
@@ -222,8 +226,16 @@ export function TabStrip({
       end = start + tab.offsetWidth;
     if (start - room < list.scrollLeft)
       list.scrollLeft = Math.max(0, start - room);
-    else if (end + room > list.scrollLeft + list.clientWidth)
-      list.scrollLeft = end + room - list.clientWidth;
+    else if (end + room > list.scrollLeft + list.clientWidth) {
+      // Rest on a tab's start, as the row does by itself: any other place
+      // would snap back and leave the chosen tab cut off.
+      const least = end - list.clientWidth;
+      const rest = Array.from(
+        list.querySelectorAll<HTMLElement>('[role="tab"]'),
+        (t) => t.offsetLeft - 2 * room,
+      ).find((left) => left >= least);
+      list.scrollLeft = (rest ?? least) + room;
+    }
   }, [active]);
   const step = (direction: number) => {
     const list = listOf();

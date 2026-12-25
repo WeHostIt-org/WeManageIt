@@ -157,6 +157,15 @@ func (m *Module) aiHelperList(w http.ResponseWriter, r *http.Request) {
 			out.Helpers = append(out.Helpers, name)
 		}
 	}
+	if can["create"] {
+		ok, seen := allowed["propose"]
+		if !seen {
+			ok = m.AIAllowed(ctx, u, "propose", "work_issue", x.id)
+		}
+		if ok {
+			out.Helpers = append(out.Helpers, "breakdown")
+		}
+	}
 	platform.JSON(w, 200, out)
 }
 
@@ -226,7 +235,7 @@ func (m *Module) aiHelper(w http.ResponseWriter, r *http.Request) {
 	var people []choice
 	var comps []choice
 	if in.Helper == "suggest" {
-		if people, comps, err = m.suggestChoices(ctx, p); err != nil {
+		if people, comps, err = m.suggestChoices(ctx, v, p); err != nil {
 			fail(w, err, "Issue")
 			return
 		}
@@ -263,9 +272,9 @@ type choice struct{ id, name string }
 
 // suggestChoices are the people who were assigned issues in the project
 // lately and the project's components.
-func (m *Module) suggestChoices(ctx context.Context, p projectRow) ([]choice, []choice, error) {
-	rows, err := m.DB.Query(ctx, `SELECT assignee_id,max(assignee_name) FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND assignee_id<>'' AND deleted_at IS NULL
- AND updated_at>now()-interval '180 days' GROUP BY assignee_id ORDER BY count(*) DESC LIMIT 25`, tenantOf(ctx), p.ID)
+func (m *Module) suggestChoices(ctx context.Context, v Viewer, p projectRow) ([]choice, []choice, error) {
+	rows, err := m.DB.Query(ctx, `SELECT i.assignee_id,max(i.assignee_name) FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.assignee_id<>'' AND i.deleted_at IS NULL
+ AND i.updated_at>now()-interval '180 days' AND `+v.sees("i")+` GROUP BY i.assignee_id ORDER BY count(*) DESC LIMIT 25`, tenantOf(ctx), p.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -433,7 +442,7 @@ func (m *Module) duplicates(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT i.key,i.summary,s.name,ts_rank(i.search,q) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id,
- to_tsquery('simple',$4) q WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.id<>$3::uuid AND i.deleted_at IS NULL AND s.category<>'done' AND i.search @@ q
+ to_tsquery('simple',$4) q WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.id<>$3::uuid AND i.deleted_at IS NULL AND s.category<>'done' AND i.search @@ q AND `+v.sees("i")+`
  ORDER BY 4 DESC, i.updated_at DESC LIMIT 10`, tenantOf(ctx), ids, x.id, strings.Join(quoteTerms(words), " | "))
 		if err != nil {
 			return err

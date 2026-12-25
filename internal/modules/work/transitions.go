@@ -331,9 +331,11 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.Resolution != "" && !slices.Contains(Resolutions, in.Resolution) {
-		platform.Error(w, 400, "resolution must be one of "+strings.Join(Resolutions, ", "))
-		return
+	if in.Resolution != "" {
+		if err := m.checkResolution(ctx, in.Resolution); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
 	}
 	if in.Comment, err = clean(in.Comment, 65536, "Comment"); err != nil {
 		fail(w, err, "Issue")
@@ -559,6 +561,10 @@ func relations(ctx context.Context, tx pgx.Tx, tr Transition, issueID string) er
 			if !reviewed {
 				return refuse(409, "Record the post-implementation review first")
 			}
+		case "customer_approval":
+			if err := customersApproved(ctx, tx, issueID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -748,6 +754,12 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 				}
 			}
 		}
+	case "update_related":
+		// A change that came from a related issue goes no further.
+		if slices.Contains(after.chain, relatedMark) {
+			return nil
+		}
+		return queueAction(ctx, tx, x, v, a, after)
 	case "webhook", "flow":
 		// They run after the response, from a bounded queue.
 		return queueAction(ctx, tx, x, v, a, after)

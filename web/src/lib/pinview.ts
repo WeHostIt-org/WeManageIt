@@ -22,9 +22,9 @@
 //   #Compose%20stacks?…               the Compose stacks list, filtered
 //   #Executions?…                     an execution or log line chosen
 //   #work/<KEY>                       one Work issue
-//   #Issues?…, #Work%20boards?board=…, #Backlog?board=…, #Work%20reports?…,
+//   #work-project/<KEY>/<tab>?…       one tab of a Work project
 //   #Work%20filters?filter=… or ?wql=…, #Work%20dashboards?dashboard=…
-//                                     Work lists, boards and views
+//                                     Work filters and dashboards
 // Other pages either keep their state out of the link (the Inventory and
 // Containers lists keep filters in the page; Flows, Apps and Scripts open
 // an item once from ?flow=, ?app= or ?script= and then drop it), or have
@@ -32,6 +32,7 @@
 // Wiki their own links), so they show only the star.
 import { safeHref } from "./quickaccess";
 import { pageSection } from "./sections";
+import { workRoute, workTabs } from "./workroute";
 import { detailParents, pageTitle, type Page } from "./workspaces";
 
 export type PinCandidate = {
@@ -67,16 +68,9 @@ const decode = (s: string) => {
 const filteredLists: Partial<Record<string, Page>> = {
   "Compose stacks": "Compose stacks",
   Executions: "Executions",
-  Issues: "Issues",
-  "Work boards": "Work boards",
-  Backlog: "Backlog",
-  "Work reports": "Work reports",
   "Work filters": "Work filters",
   "Work dashboards": "Work dashboards",
-  "Work queues": "Work queues",
-  "Work timeline": "Work timeline",
   "Work plans": "Work plans",
-  "Work calendar": "Work calendar",
   "Work goals": "Work goals",
   "Work automation": "Work automation",
 };
@@ -160,6 +154,11 @@ export function pinCandidate(
   }
   if (parts[0] === "inventory" && parts[1] === "asset" && parts[2])
     return make("Inventory", names.detailName || names.heading || parts[2]);
+  const project = workRoute(hash);
+  if (project) {
+    const tab = workTabs.find((t) => t.id === project.tab)!;
+    return make(tab.page, `${names.heading || project.key}: ${tab.label}`);
+  }
   const resource = resourcePages[parts[0]];
   if (resource && parts[1]) {
     const name = resourceName(parts[0], parts);

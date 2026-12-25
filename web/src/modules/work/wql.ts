@@ -47,17 +47,18 @@ export type BasicQuery = {
   text: string;
 };
 
-const quote = (s: string) =>
+/** quoteWQL writes a value as WQL reads it. */
+export const quoteWQL = (s: string) =>
   /^[A-Za-z0-9_.-]+$/.test(s) ? s : `"${s.replace(/["\\]/g, "\\$&")}"`;
 
 /** basicToWQL writes a basic query as WQL. */
 export function basicToWQL(b: BasicQuery) {
   const parts: string[] = [];
-  if (b.project) parts.push(`project = ${quote(b.project)}`);
-  if (b.status) parts.push(`statusCategory = ${quote(b.status)}`);
+  if (b.project) parts.push(`project = ${quoteWQL(b.project)}`);
+  if (b.status) parts.push(`statusCategory = ${quoteWQL(b.status)}`);
   if (b.assignee === "me") parts.push("assignee = currentUser()");
   else if (b.assignee === "none") parts.push("assignee IS EMPTY");
-  if (b.priority) parts.push(`priority = ${quote(b.priority)}`);
-  if (b.text.trim()) parts.push(`text ~ ${quote(b.text.trim())}`);
+  if (b.priority) parts.push(`priority = ${quoteWQL(b.priority)}`);
+  if (b.text.trim()) parts.push(`text ~ ${quoteWQL(b.text.trim())}`);
   return parts.join(" AND ") + " ORDER BY updated DESC";
 }

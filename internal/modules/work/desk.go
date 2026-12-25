@@ -68,6 +68,20 @@ type Desk struct {
 	Footer string `json:"footer"`
 	// Logo says the desk has a logo (set through its own route).
 	Logo bool `json:"logo"`
+	// Announcement is a notice over the desk's portal pages, until a date
+	// (AnnouncementUntil, included) when one is set; its level is info or
+	// warning.
+	Announcement      string `json:"announcement"`
+	AnnouncementLevel string `json:"announcementLevel"`
+	AnnouncementUntil string `json:"announcementUntil"`
+	// StatusNames are the names customers read for statuses, by status ID;
+	// others keep their own name.
+	StatusNames map[string]string `json:"statusNames"`
+	// Answers lets customers ask a question that AI answers from the
+	// knowledge base's articles; AnswersAs is who turned it on, whose AI
+	// rights it uses.
+	Answers   bool   `json:"answers"`
+	AnswersAs string `json:"answersAs,omitempty"`
 	// OnCallNow names who is on call now (read only).
 	OnCallNow string `json:"onCallNow,omitempty"`
 }
@@ -89,6 +103,12 @@ func (d Desk) withDefaults() Desk {
 	}
 	if d.RequestsPerMinute <= 0 {
 		d.RequestsPerMinute = defaultRequestsPerMinute
+	}
+	if d.AnnouncementLevel == "" {
+		d.AnnouncementLevel = "info"
+	}
+	if d.StatusNames == nil {
+		d.StatusNames = map[string]string{}
 	}
 	return d
 }
@@ -133,6 +153,9 @@ type RequestField struct {
 	Hidden   bool            `json:"hidden"`
 	Default  json.RawMessage `json:"default,omitempty"`
 	ShowWhen *ShowWhen       `json:"showWhen,omitempty"`
+	// Assets are what an asset field offers: assets by ID, under names
+	// customers know. Customers see no others.
+	Assets []Option `json:"assets,omitempty"`
 }
 
 // ShowWhen names the field and the value (an option ID, or text) that show
@@ -230,8 +253,9 @@ type Knowledge interface {
 }
 
 // requestFieldTypes are the custom field types a request form may hold:
-// none of them names people, assets or other records.
-var requestFieldTypes = []string{"text", "longtext", "url", "number", "date", "select", "multiselect", "checkbox"}
+// none of them names people or other records, and an asset field offers
+// only the assets its form lists.
+var requestFieldTypes = []string{"text", "longtext", "url", "number", "date", "select", "multiselect", "checkbox", "asset"}
 
 // deskOf reads a project's desk settings.
 func (m *Module) deskOf(ctx context.Context, q querier, projectID string) Desk {
@@ -259,6 +283,7 @@ func (m *Module) getDesk(w http.ResponseWriter, r *http.Request) {
 			d.OnCallNow, _ = m.person(ctx, people[0])
 		}
 	}
+	d.AnswersAs = ""
 	platform.JSON(w, 200, d)
 }
 
@@ -296,7 +321,11 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 			err = refuse(400, "Choose an on-call schedule")
 		}
 	}
-	in.Logo = m.deskOf(ctx, m.DB, p.ID).Logo
+	was := m.deskOf(ctx, m.DB, p.ID)
+	if err == nil {
+		in, err = m.checkDeskExtras(ctx, m.viewer(r), platform.CurrentUser(r), p, in, was)
+	}
+	in.Logo = was.Logo
 	in.OnCallNow = ""
 	in = in.withDefaults()
 	if err == nil && (in.CustomerQuotaMb > 102400 || in.DeskQuotaMb > 1048576 || in.RequestsPerMinute > 10000) {
@@ -328,6 +357,7 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Service desk")
 		return
 	}
+	in.AnswersAs = ""
 	platform.JSON(w, 200, in)
 }
 
@@ -374,7 +404,7 @@ func (m *Module) listRequestTypes(w http.ResponseWriter, r *http.Request) {
 // checkRequestType checks a request type against the project: its issue
 // type is the project's, and its fields are custom fields of the allowed
 // types that apply to it.
-func (m *Module) checkRequestType(ctx context.Context, p projectRow, in RequestType) (RequestType, error) {
+func (m *Module) checkRequestType(ctx context.Context, r *http.Request, p projectRow, in RequestType, id string) (RequestType, error) {
 	var err error
 	if in.Name, err = line(in.Name, 80, "Name"); err != nil {
 		return in, err
@@ -408,13 +438,35 @@ func (m *Module) checkRequestType(ctx context.Context, p projectRow, in RequestT
 	for _, f := range fields {
 		byID[f.ID] = f
 	}
+	offered := map[string][]Option{}
+	if id != "" {
+		if list, err := m.requestTypes(ctx, p.ID, true); err == nil {
+			for _, t := range list {
+				for _, x := range t.Fields {
+					if t.ID == id {
+						offered[x.FieldID] = x.Assets
+					}
+				}
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for i, x := range in.Fields {
 		f, ok := byID[x.FieldID]
 		if !ok || f.Archived || !f.appliesTo(p.ID, in.TypeID) || !slices.Contains(requestFieldTypes, f.Type) || seen[x.FieldID] {
-			return in, refuse(400, "Each form field is a text, number, date, choice or checkbox field of the issue type, once")
+			return in, refuse(400, "Each form field is a text, number, date, choice, checkbox or asset field of the issue type, once")
 		}
 		seen[x.FieldID] = true
+		if f.Type == "asset" {
+			if x.Assets, err = m.checkAssetOptions(ctx, r, x.Assets, offered[x.FieldID]); err != nil {
+				return in, err
+			}
+			if x.Hidden || (len(x.Default) > 0 && string(x.Default) != "null") {
+				return in, refuse(400, "An asset field is shown, without a default")
+			}
+		} else {
+			x.Assets = nil
+		}
 		if x.Label, err = line(x.Label, 80, "Label"); err != nil {
 			return in, err
 		}
@@ -476,7 +528,7 @@ func (m *Module) saveRequestType(w http.ResponseWriter, r *http.Request, id stri
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in, err = m.checkRequestType(ctx, p, in); err != nil {
+	if in, err = m.checkRequestType(ctx, r, p, in, id); err != nil {
 		fail(w, err, "Request type")
 		return
 	}
