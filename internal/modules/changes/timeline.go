@@ -397,13 +397,15 @@ func (m *Module) fromAudit(ctx context.Context, from, to time.Time, id tenant.ID
 	})
 }
 
-var assetWords = map[string]string{"created": "%s added", "removed": "%s removed", "returned": "%s is back"}
+var assetWords = map[string]string{"created": "%s added", "removed": "%s removed", "restored": "%s is back"}
 
 func (m *Module) fromInventory(ctx context.Context, from, to time.Time, id tenant.ID, limit int) (batch, error) {
 	// People's inventory changes are in the audit trail; these are what
-	// collection saw appear and go.
+	// collection saw appear, go and come back. It also records "restored"
+	// for an asset one collection missed: that one never went.
 	return m.rows(ctx, limit, `SELECT c.id::text,c.at,c.change,c.actor,a.id::text,a.key,a.kind,a.name FROM inventory_changes c JOIN inventory_assets a ON a.id=c.asset_id
- WHERE c.at>=$1 AND c.at<=$2 AND c.tenant_id=$3 AND c.actor_kind<>'user' AND c.change IN ('created','removed','returned') ORDER BY c.at DESC,c.id DESC LIMIT $4`,
+ WHERE c.at>=$1 AND c.at<=$2 AND c.tenant_id=$3 AND c.actor_kind<>'user' AND (c.change IN ('created','removed') OR c.change='restored' AND
+  (SELECT p.change FROM inventory_changes p WHERE p.asset_id=c.asset_id AND p.id<c.id AND p.change IN ('created','removed','restored') ORDER BY p.id DESC LIMIT 1)='removed') ORDER BY c.at DESC,c.id DESC LIMIT $4`,
 		[]any{from, to, int64(id)}, func(rows pgx.Rows) (record, error) {
 			var c record
 			var change, key, kind, name string
