@@ -1486,7 +1486,7 @@ export type ProxmoxNodeSystem = { dns?: string[] | null; search?: string; time?:
 export type ProxmoxNodeUpdates = { packages: ({ new: string; old: string; origin: string; package: string; })[] | null; rebootPackages: string[] | null; rebootRequired: boolean | null; };
 export type ProxmoxNotificationInput = { kinds: string[] | null; };
 export type ProxmoxNotificationStatus = { available: string[] | null; delivered: number; deliveredAt: string | null; error: string; installed: boolean; installedAt: string | null; kinds: string[] | null; recent: ({ at: string | null; fields: Record<string, unknown> | null; id: number; kind: string; known: boolean; message: string; receivedAt: string; severity: string; subject: string; title: string; })[] | null; rejected: number; unknown: number; };
-export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
+export type ProxmoxOnboarding = { adopted: boolean; bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
 export type ProxmoxOrphans = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
@@ -1507,7 +1507,7 @@ export type ProxmoxProfile = { description?: string; egress?: string; id?: strin
 export type ProxmoxProfileDiff = { lines: ({ op: string; text: string; })[] | null; };
 export type ProxmoxProfileImport = { preview?: boolean; replace?: boolean; versions?: Record<string, number> | null; yaml?: string; };
 export type ProxmoxProfileVersion = { profile: { description: string; egress: string; id: string; includes: string[] | null; name: string; steps: ({ step: string; values: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; })[] | null; updatedAt: string; updatedBy: string; variables: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
-export type ProxmoxProvision = { createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
+export type ProxmoxProvision = { bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
 export type ProxmoxProvisionSettings = { coreAddress?: string; coreUrl?: string; driftAlerts?: boolean; namingPattern?: string; nodeServers?: Record<string, string> | null; privateDownloads?: boolean; snippetDir?: string; snippetStorage?: string; unmanagedAlerts?: boolean; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
 export type ProxmoxPublishOptions = { authProviders: ({ id: string; label: string; })[] | null; groups: ({ id: string; label: string; })[] | null; note: string; targetModes: ({ id: string; label: string; })[] | null; };
 export type ProxmoxPublisher = { connections: ({ id: string; name: string; })[] | null; label: string; name: string; plugin: string; right: string; };
@@ -5155,7 +5155,7 @@ export interface Operations {
   planProxmoxGuest(id: string, body: ProxmoxCreateInput): Promise<ProxmoxCreatePlan>;
   /**
    * List Proxmox guest creations.
-   * The 50 latest, newest first, with each step's result.
+   * The 50 latest, newest first, with each step's result, and for a guest made with a profile how far its bootstrap script got (bootstrap.state: waiting, notFetched after 15 minutes, failed with error, running, unfinished after 2 hours, or finished).
    * `GET /api/proxmox/{id}/provisions` · requires administrator.
    */
   listProxmoxGuestCreations(id: string, query?: Query): Promise<ProxmoxProvision[]>;
@@ -5173,7 +5173,7 @@ export interface Operations {
   buildProxmoxTemplate(id: string, body: ProxmoxTemplateInput): Promise<Job>;
   /**
    * Read a Proxmox guest's onboarding checklist.
-   * Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
+   * Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
    * `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
    */
   readProxmoxGuestSOnboardingChecklist(id: string, vmid: string, query?: Query): Promise<ProxmoxOnboarding>;

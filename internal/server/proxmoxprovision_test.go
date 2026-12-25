@@ -323,9 +323,12 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if len(addresses.Addresses) != 1 || addresses.Addresses[0].VMID != 120 || addresses.NextFree != "10.0.0.101" {
 		t.Fatalf("addresses %+v", addresses)
 	}
-	var made []struct{ Status string }
+	var made []struct {
+		Status    string
+		Bootstrap struct{ State string }
+	}
 	f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/provisions", nil, 200), &made)
-	if len(made) != 1 || made[0].Status != "succeeded" {
+	if len(made) != 1 || made[0].Status != "succeeded" || made[0].Bootstrap.State != "" {
 		t.Fatalf("provisions %+v", made)
 	}
 	// A network with addresses cannot be removed.
@@ -342,6 +345,22 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if !strings.HasPrefix(b.URL, "https://wmi.example.org/hooks/proxmox-bootstrap/") || !strings.Contains(b.Command, b.URL) {
 		t.Fatalf("bootstrap %+v", b)
 	}
+	// As if that guest had been made with this script and never asked for it:
+	// after a while its page and the list of creations say so.
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_provisions SET token_id=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET provision_id=(SELECT id FROM proxmox_provisions LIMIT 1) WHERE id::text=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,profile_id,profile_version,token_id) VALUES($1::uuid,$2,100,$3,1,$1::uuid)`, b.ID, cluster, profile)
+	var onboard struct{ Bootstrap struct{ State string } }
+	for _, want := range []string{"waiting", "notFetched"} {
+		f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/guests/100/onboarding", nil, 200), &onboard)
+		f.decode(f.call(admin, "GET", "/api/proxmox/"+cluster+"/provisions", nil, 200), &made)
+		if onboard.Bootstrap.State != want || made[0].Bootstrap.State != want {
+			t.Fatalf("want %s: %+v %+v", want, onboard, made)
+		}
+		f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_provisions SET finished_at=now()-interval '20 minutes'`)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET provision_id=NULL WHERE id::text=$1`, b.ID)
+	f.app.Proxmox.DB.Exec(f.ctx, `DELETE FROM proxmox_guest_profiles`)
 	// The test server stands in for Core's public address.
 	hookURL := f.srv.URL + strings.TrimPrefix(b.URL, "https://wmi.example.org")
 	get := func(want int) string {
@@ -356,6 +375,18 @@ func TestProxmoxProvisioning(t *testing.T) {
 		}
 		return string(body)
 	}
+	// A script that could not be made was not given out: the reason is kept,
+	// and the same address works once it is fixed.
+	var snapshot string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT snapshot::text FROM proxmox_bootstrap_tokens WHERE id::text=$1`, b.ID).Scan(&snapshot)
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET snapshot=jsonb_set(snapshot,'{steps}','{}') WHERE id::text=$1`, b.ID)
+	get(409)
+	var fetchError string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT fetch_error FROM proxmox_bootstrap_tokens WHERE id::text=$1`, b.ID).Scan(&fetchError)
+	if !strings.Contains(fetchError, "step that is gone") {
+		t.Fatalf("fetch error %q", fetchError)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_bootstrap_tokens SET snapshot=$2::jsonb WHERE id::text=$1`, b.ID, snapshot)
 	script := get(200)
 	if !strings.Contains(script, "tok-s3cret") || !strings.Contains(script, "wmi_step 1 'motd' yes") {
 		t.Fatalf("script %s", script)

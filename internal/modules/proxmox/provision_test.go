@@ -7,8 +7,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 	"wemanageit/internal/platform"
@@ -412,4 +414,105 @@ func testVault(t *testing.T) *platform.Vault {
 		t.Fatal(err)
 	}
 	return v
+}
+
+// TestBootstrapStepsRunAlone: a step that exits, or fails under set -e,
+// ends only itself and is reported as failed; the next steps still run.
+func TestBootstrapStepsRunAlone(t *testing.T) {
+	step := func(i int, name, apply, check string) ResolvedStep {
+		return ResolvedStep{Index: i, Step: Step{Name: name, Kind: "custom", RunsOn: "guest", Apply: apply, Check: check}}
+	}
+	res := Resolved{Profile: Profile{Name: "base", Version: 1}, Values: map[string]string{"guest.name": "web-01"}, Secrets: map[string]bool{}, Steps: []ResolvedStep{
+		step(1, "exits", "echo no tun; exit 1", ""),
+		step(2, "stops at once", "set -e\nfalse\ntouch went-on", ""),
+		step(3, "check exits", "touch never", "exit 0"),
+		step(4, "last", "touch done", "[ -f done ]"),
+	}}
+	script, _, _ := (&Module{}).script(res, bootstrapOptions{CoreURL: "https://wmi.example.org", Token: "tok"}, false)
+	dir := t.TempDir()
+	tools(t, dir, map[string]string{"curl": `for a in "$@"; do case $a in step=*|status=*) printf '%s ' "$a" >> reports;; esac; done; echo >> reports`})
+	if err := os.WriteFile(filepath.Join(dir, "script"), []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runShell(t, dir, "bin", "sh ./script")
+	if err == nil {
+		t.Fatalf("a failed step passed:\n%s", out)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "reports"))
+	if got := strings.Join(strings.Fields(string(raw)), " "); got != "step=1 status=failed step=2 status=failed step=3 status=pass step=4 status=applied step=0 status=failed" {
+		t.Fatalf("reports %q\n%s", got, out)
+	}
+	for name, want := range map[string]bool{"done": true, "went-on": false, "never": false} {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestFetchCommand: the command keeps trying until WeManageIt answers, runs
+// only a whole script, and says why when it gives up.
+func TestFetchCommand(t *testing.T) {
+	whole := "#!/bin/sh\n# WeManageIt bootstrap: profile base, version 1, for web-01.\ntouch ran\necho 'All steps done.'\n"
+	for name, c := range map[string]struct {
+		code, body string
+		after      int
+		ran        bool
+		say        string
+	}{
+		"first time":      {code: "200", body: whole, ran: true},
+		"after a while":   {code: "200", body: whole, after: 3, ran: true},
+		"cut short":       {code: "200", body: strings.TrimSuffix(whole, "echo 'All steps done.'\n"), say: "not its script"},
+		"a sign-in page":  {code: "200", body: "touch ran\n", say: "not its script"},
+		"already fetched": {code: "410", body: "touch ran\n", say: "already fetched"},
+		"could not make":  {code: "409", body: "touch ran\n", say: "Onboarding tab"},
+		"expired":         {code: "404", body: "echo 'This bootstrap address is unknown or expired'\n", say: "unknown or expired"},
+		"never up":        {code: "502", body: "touch ran\n", say: "did not answer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if c.code == "502" && runtime.GOOS == "windows" {
+				t.Skip("sixty tries take minutes where starting a process is slow")
+			}
+			dir := t.TempDir()
+			tools(t, dir, map[string]string{"sleep": "exit 0", "logger": "exit 0", "curl": fmt.Sprintf(`echo x >> tries
+[ "$(wc -l < tries)" -gt %d ] || { echo "curl: (6) Could not resolve host" >&2; exit 6; }
+while [ $# -gt 0 ]; do [ "$1" = -o ] && cp body "$2"; shift; done
+printf %s`, c.after, c.code)})
+			if err := os.WriteFile(filepath.Join(dir, "body"), []byte(c.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runShell(t, dir, "bin", fetchCommand("https://wmi.example.org/hooks/proxmox-bootstrap/tok", " --resolve 'wmi.example.org:443:10.0.0.5'"))
+			_, stat := os.Stat(filepath.Join(dir, "ran"))
+			if (stat == nil) != c.ran || (err == nil) != c.ran || !strings.Contains(out, c.say) {
+				t.Fatalf("ran %v, %v: %s", stat == nil, err, out)
+			}
+		})
+	}
+	if strings.Contains(fetchCommand("https://wmi.example.org/x", ""), "\n") {
+		t.Fatal("the command is more than one line")
+	}
+}
+
+// TestBootstrapProgress: a script nobody fetched is flagged only once the
+// guest had time to ask for it.
+func TestBootstrapProgress(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) *time.Time { v := now.Add(-d); return &v }
+	for _, c := range []struct {
+		want              string
+		since             time.Time
+		err               string
+		fetched, finished *time.Time
+	}{
+		{want: "waiting"},
+		{want: "waiting", since: *ago(5 * time.Minute)},
+		{want: "notFetched", since: *ago(20 * time.Minute)},
+		{want: "failed", since: *ago(time.Minute), err: "no value for x"},
+		{want: "running", since: *ago(time.Hour), fetched: ago(30 * time.Minute)},
+		{want: "unfinished", since: *ago(4 * time.Hour), fetched: ago(3 * time.Hour)},
+		{want: "finished", since: *ago(4 * time.Hour), fetched: ago(3 * time.Hour), finished: ago(time.Hour)},
+	} {
+		if got := bootstrapProgress(now, c.since, c.err, c.fetched, c.finished); got.State != c.want {
+			t.Errorf("%+v: %s", c, got.State)
+		}
+	}
 }

@@ -2,6 +2,7 @@ import { assert, test } from "../../observe/lib/testing";
 import {
   blankNetwork,
   blankProfile,
+  bootstrapWarning,
   createProblem,
   inCIDR,
   moveStep,
@@ -136,4 +137,24 @@ test("moveStep reorders a profile's steps within bounds", () => {
     ["b", "a"],
   );
   assert.equal(moveStep(s, 0, -1), s);
+});
+
+test("bootstrapWarning speaks only when a guest's script went wrong", () => {
+  for (const state of ["waiting", "running", "finished"] as const)
+    assert.equal(bootstrapWarning({ state }), null);
+  assert.equal(bootstrapWarning(undefined), null);
+  assert.equal(
+    bootstrapWarning({ state: "notFetched" })?.label,
+    "Script Not Fetched",
+  );
+  assert.ok(
+    bootstrapWarning({
+      state: "failed",
+      error: "no value for token",
+    })?.text.includes("no value for token"),
+  );
+  assert.equal(
+    bootstrapWarning({ state: "unfinished" })?.label,
+    "Script Unfinished",
+  );
 });

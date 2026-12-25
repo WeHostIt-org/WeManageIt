@@ -4506,7 +4506,7 @@ class Operations:
     def list_proxmox_guest_creations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox guest creations.
 
-        The 50 latest, newest first, with each step's result.
+        The 50 latest, newest first, with each step's result, and for a guest made with a profile how far its bootstrap script got (bootstrap.state: waiting, notFetched after 15 minutes, failed with error, running, unfinished after 2 hours, or finished).
 
         ``GET /api/proxmox/{id}/provisions`` · requires administrator.
         """
@@ -4535,7 +4535,7 @@ class Operations:
     def read_proxmox_guest_s_onboarding_checklist(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Proxmox guest's onboarding checklist.
 
-        Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
+        Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
 
         ``GET /api/proxmox/{id}/guests/{vmid}/onboarding`` · requires administrator.
         """

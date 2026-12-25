@@ -10,6 +10,7 @@ import {
 import { Panel } from "../../../components/workspace";
 import { formatDateTime } from "../../../lib/datetime";
 import {
+  bootstrapWarning,
   checkTone,
   type AdoptResult,
   type Check,
@@ -73,6 +74,7 @@ export function GuestOnboarding({
   const checks: Check[] = result?.checks?.length
     ? result.checks
     : (state?.checks ?? []);
+  const warning = bootstrapWarning(state?.bootstrap);
   return (
     <Panel
       title="Onboarding"
@@ -83,6 +85,11 @@ export function GuestOnboarding({
       }
     >
       <ErrorBox error={error} />
+      {warning && (
+        <p className="notice" role="status">
+          {warning.text}
+        </p>
+      )}
       {state && !state.managed && (
         <p className="help-text">
           WeManageIt did not create this guest. Check it against a profile

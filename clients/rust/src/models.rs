@@ -75267,6 +75267,8 @@ pub struct ProxmoxNotificationStatusRecentItem {
 pub struct ProxmoxOnboarding {
     #[serde(rename = "adopted")]
     pub adopted: bool,
+    #[serde(rename = "bootstrap", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bootstrap: ::std::option::Option<ProxmoxOnboardingBootstrap>,
     #[serde(rename = "breakGlass")]
     pub break_glass: bool,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75287,6 +75289,19 @@ pub struct ProxmoxOnboarding {
     pub server: ::std::option::Option<ProxmoxOnboardingServer>,
     #[serde(rename = "terminal")]
     pub terminal: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxOnboardingBootstrap {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "fetchedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fetched_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -75934,6 +75949,8 @@ pub struct ProxmoxProfileVersionProfileVariablesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxProvision {
+    #[serde(rename = "bootstrap", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bootstrap: ::std::option::Option<ProxmoxProvisionBootstrap>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "evidence")]
@@ -75956,6 +75973,19 @@ pub struct ProxmoxProvision {
     pub status: ::std::string::String,
     #[serde(rename = "vmid")]
     pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxProvisionBootstrap {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "fetchedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fetched_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
 }
 
 /// `ProxmoxProvisionSettings` in the OpenAPI contract.

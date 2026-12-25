@@ -143,6 +143,18 @@ Template builds and creates on a cluster run one at a time, so two never take th
 
 The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. Reports carry the token in a header read from a file only root can read, never on a command line; the step names come from the script WeManageIt rendered, and the script's last report spends the token, so later reports are refused.
 
+Each step runs in a shell of its own: `exit` ends only that step, `set -e` stops it at its first failing command, and a failed step is reported while the rest carry on. A variable or directory a step sets is not there for the next one; use the profile's variables for that.
+
+The command that fetches the script is careful, because a guest runs it unattended on its first boot. It keeps trying for about five minutes while the network, the resolver or WeManageIt is not up yet, installs `curl` on Debian when it is missing, and runs only a complete script made by WeManageIt, never a proxy's error or sign-in page. When it gives up, it says why on its output (for a virtual machine, `/var/log/cloud-init-output.log`), in the system log under `wemanageit` and on the guest's console.
+
+**When a guest's steps never ran**, **Recent Creations** and the guest's **Onboarding** tab say so:
+
+| Shown                  | Means                                                                           | Do                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Script Not Fetched** | The guest did not ask for its script within 15 minutes of its creation.         | Look at the guest's console: it has no network, or cannot reach the **WeManageIt Address**. Then make a new command with **Bootstrap** and run it in the guest. |
+| **Script Failed**      | The guest asked, but WeManageIt could not make the script; the reason is shown. | Fix the reason. The guest's own command still works, as nothing was given out.                                                                                  |
+| **Script Unfinished**  | The guest fetched its script but did not report the end within 2 hours.         | Read the results that did arrive, and the guest's log.                                                                                                          |
+
 **Bootstrap** makes the one-line command to run as root on a guest of a cluster: it needs a recent sign-in, the guest must be in the cluster's inventory, and its node and kind come from the cluster. Steps that run in WeManageIt (a break-glass password, an agent enrolment) are skipped by such a command unless WeManageIt is creating that guest. **Checks only** reports what is in place and changes nothing.
 
 ## Onboarding, adoption and drift

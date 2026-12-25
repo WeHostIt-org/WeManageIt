@@ -150988,6 +150988,47 @@
           "adopted": {
             "type": "boolean"
           },
+          "bootstrap": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "error": {
+                    "type": "string"
+                  },
+                  "fetchedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finishedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "breakGlass": {
             "type": "boolean"
           },
@@ -152187,6 +152228,47 @@
       "ProxmoxProvision": {
         "additionalProperties": false,
         "properties": {
+          "bootstrap": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "error": {
+                    "type": "string"
+                  },
+                  "fetchedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finishedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -497739,7 +497821,7 @@
     },
     "/api/proxmox/{id}/guests/{vmid}/onboarding": {
       "get": {
-        "description": "Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).",
+        "description": "Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).",
         "operationId": "get_api_proxmox_id_guests_vmid_onboarding",
         "parameters": [
           {
@@ -505998,7 +506080,7 @@
     },
     "/api/proxmox/{id}/provisions": {
       "get": {
-        "description": "The 50 latest, newest first, with each step's result.",
+        "description": "The 50 latest, newest first, with each step's result, and for a guest made with a profile how far its bootstrap script got (bootstrap.state: waiting, notFetched after 15 minutes, failed with error, running, unfinished after 2 hours, or finished).",
         "operationId": "get_api_proxmox_id_provisions",
         "parameters": [
           {

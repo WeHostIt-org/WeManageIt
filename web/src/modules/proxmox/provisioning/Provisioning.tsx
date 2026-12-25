@@ -23,6 +23,7 @@ import {
 import {
   blankNetwork,
   blankProfile,
+  bootstrapWarning,
   builtins,
   createProblem,
   lines,
@@ -670,6 +671,17 @@ function CreateWizard({
                   <td>{p.node}</td>
                   <td>
                     <Badge tone={statusTone(p.status)}>{p.status}</Badge>
+                    {bootstrapWarning(p.bootstrap) && (
+                      <>
+                        {" "}
+                        <Badge tone="bad">
+                          {bootstrapWarning(p.bootstrap)?.label}
+                        </Badge>
+                        <div className="help-text">
+                          {bootstrapWarning(p.bootstrap)?.text}
+                        </div>
+                      </>
+                    )}
                     {p.jobId && (
                       <button
                         className="link-button"
