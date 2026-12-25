@@ -516,3 +516,64 @@ func TestBootstrapProgress(t *testing.T) {
 		}
 	}
 }
+
+// TestOptionalParameters: a shipped step whose optional parameter is left
+// blank still runs, without it; a required one still skips the step. A
+// profile variable of the same name fills it.
+func TestOptionalParameters(t *testing.T) {
+	m := &Module{Vault: testVault(t)}
+	run := func(template string, values, vars []Variable) (string, []DryRunStep, []string) {
+		t.Helper()
+		var step Step
+		for _, s := range stepCatalog {
+			if s.Template == template {
+				step = s
+			}
+		}
+		step.RunsOn = "guest"
+		snap := ProfileSnapshot{Root: "p", Steps: map[string]Step{"s": step}, Profiles: map[string]Profile{"p": {ID: "p", Name: "base", Variables: vars, Steps: []ProfileStep{{Step: "s", Values: values}}}}}
+		res, err := m.resolveSnapshot(context.Background(), snap, GuestVars{Name: "web-01"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.script(res, bootstrapOptions{CoreURL: "https://wmi.example.org", Token: "tok"}, false)
+	}
+	servers := Variable{Name: "servers", Value: "192.0.2.1 192.0.2.2"}
+	key := Variable{Name: "authKey", Secret: true, Sealed: m.Vault.Seal("tskey-example")}
+	for name, c := range map[string]struct {
+		template     string
+		values, vars []Variable
+		skip, want   string
+	}{
+		"dns, not given":         {"dns", []Variable{servers}, nil, "", "[ -n '' ]"},
+		"dns, blank":             {"dns", []Variable{servers, {Name: "search"}}, nil, "", "[ -n '' ]"},
+		"dns, given":             {"dns", []Variable{servers, {Name: "search", Value: "example.org"}}, nil, "", "[ -n 'example.org' ]"},
+		"dns, from the profile":  {"dns", []Variable{servers}, []Variable{{Name: "search", Value: "example.net"}}, "", "[ -n 'example.net' ]"},
+		"dns, no servers":        {"dns", nil, nil, "No value for servers", ""},
+		"tailscale, not given":   {"tailscale", []Variable{key}, nil, "", "if [ -n '' ]"},
+		"tailscale, given":       {"tailscale", []Variable{key, {Name: "loginServer", Value: "https://mesh.example.org"}}, nil, "", "--login-server 'https://mesh.example.org'"},
+		"tailscale, no auth key": {"tailscale", nil, nil, "No value for authKey", ""},
+	} {
+		script, steps, missing := run(c.template, c.values, c.vars)
+		if len(steps) != 1 || !strings.HasPrefix(steps[0].Skip, c.skip) || (c.skip == "") != (steps[0].Skip == "" && len(missing) == 0) || !strings.Contains(script, c.want) {
+			t.Errorf("%s: %+v missing %v\n%s", name, steps, missing, script)
+		}
+	}
+
+	// The DNS step's file, with and without a search domain.
+	for search, want := range map[string]string{"": "nameserver 192.0.2.1\nnameserver 192.0.2.2\n", "example.org": "nameserver 192.0.2.1\nnameserver 192.0.2.2\nsearch example.org\n"} {
+		values := []Variable{servers}
+		if search != "" {
+			values = append(values, Variable{Name: "search", Value: search})
+		}
+		script, _, _ := run("dns", values, nil)
+		_, body, _ := strings.Cut(script, "step_1_apply() {\n")
+		body, _, _ = strings.Cut(body, "\n}\n")
+		dir := t.TempDir()
+		out, err := runShell(t, dir, "bin", strings.ReplaceAll(body, "/etc/", "./"))
+		got, _ := os.ReadFile(filepath.Join(dir, "resolv.conf"))
+		if err != nil || string(got) != want {
+			t.Errorf("search %q: %v %q\n%s", search, err, got, out)
+		}
+	}
+}

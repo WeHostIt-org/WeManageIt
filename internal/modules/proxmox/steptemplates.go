@@ -66,7 +66,7 @@ nft -f /etc/nftables.conf`,
 			{Name: "search", Label: "Search Domain", Type: "text"},
 		},
 		Apply: `set -e
-{ for s in {{servers}}; do echo "nameserver $s"; done; [ -n {{search|q}} ] && echo "search "{{search|q}}; } > /etc/resolv.conf.wmi
+{ for s in {{servers}}; do echo "nameserver $s"; done; if [ -n {{search|q}} ]; then echo "search "{{search|q}}; fi; } > /etc/resolv.conf.wmi
 mv /etc/resolv.conf.wmi /etc/resolv.conf`,
 		Check: `for s in {{servers}}; do grep -q "^nameserver $s$" /etc/resolv.conf || exit 1; done`},
 	{Name: "Time zone", Kind: "typed", Template: "timezone", OS: []string{"debian"},

@@ -39,7 +39,7 @@ Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. 
 4. the shared variables in **Settings**,
 5. the step's parameter defaults, which may use the built-in names, such as `{{guest.name}}`.
 
-Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
+Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A step parameter that is not **Required** may be left blank: the step then runs without it, such as the DNS step without a search domain. A profile whose steps use a variable nothing gives shows **No value** in the list.
 
 Built-in names cannot be given in the wizard. Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them. A name that holds a secret at any level stays masked, whatever a later level or the wizard gives it, and an empty secret in the wizard keeps the profile's value.
 

@@ -170,8 +170,8 @@ wmi_step() {
 			d.Skip = "Runs in Core when the script is made"
 		}
 		if d.Skip == "" && rs.Step.Kind != "cloudinit" {
-			apply, miss1 := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
-			check, miss2 := render(rs.Step.Check, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
+			apply, miss1 := rs.render(rs.Step.Apply, res, mask)
+			check, miss2 := rs.render(rs.Step.Check, res, mask)
 			d.Missing = append(miss1, miss2...)
 			if len(d.Missing) > 0 {
 				d.Skip = "No value for " + strings.Join(d.Missing, ", ")
@@ -226,7 +226,7 @@ func (m *Module) cloudInit(res Resolved, fetch string, extra string, base map[st
 		if name := secretPlaceholder(rs.Step.Apply, rs.Values, res.Secrets, stepKey(rs.Index)); name != "" {
 			return "", nil, fmt.Errorf("Cloud-init step %s uses the secret %s; secrets go only through the bootstrap script", rs.Step.Name, name)
 		}
-		body, miss := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), false)
+		body, miss := rs.render(rs.Step.Apply, res, false)
 		missing = append(missing, miss...)
 		if err := add(body, "Step "+rs.Step.Name); err != nil {
 			return "", nil, err

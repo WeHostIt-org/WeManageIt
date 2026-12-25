@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1518,6 +1519,22 @@ func render(text string, own map[string]string, vars map[string]string, secrets 
 	})
 	sort.Strings(missing)
 	return out, slices.Compact(missing)
+}
+
+// render fills one of the step's templates. An optional parameter that
+// nothing gives a value is blank; a required one is missing.
+func (rs ResolvedStep) render(text string, res Resolved, mask bool) (string, []string) {
+	own := maps.Clone(rs.Values)
+	if own == nil {
+		own = map[string]string{}
+	}
+	for _, prm := range rs.Step.Params {
+		_, set := own[prm.Name]
+		if _, shared := res.Values[prm.Name]; !set && !shared && !prm.Required {
+			own[prm.Name] = ""
+		}
+	}
+	return render(text, own, res.Values, res.Secrets, stepKey(rs.Index), mask)
 }
 
 // shellQuote quotes a value for POSIX sh.

@@ -158,3 +158,17 @@ test("bootstrapWarning speaks only when a guest's script went wrong", () => {
     "Script Unfinished",
   );
 });
+
+test("undefinedVariables names required parameters only", () => {
+  const step = {
+    id: "s1",
+    params: [
+      { name: "servers", label: "Servers", type: "list", required: true },
+      { name: "search", label: "Search Domain", type: "text" },
+    ],
+    apply: "dns {{servers}} {{search|q}}",
+    check: "",
+  } as Step;
+  const profile = { ...blankProfile(), steps: [{ step: "s1", values: [] }] };
+  assert.deepEqual(undefinedVariables(profile, [step]), ["servers"]);
+});

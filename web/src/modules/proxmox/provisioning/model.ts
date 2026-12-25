@@ -281,7 +281,8 @@ export function placeholders(text: string): string[] {
 }
 
 // undefinedVariables lists what a profile's steps use that neither the
-// profile, the instance, a step value nor a built-in gives.
+// profile, the instance, a step value nor a built-in gives. An optional
+// parameter may be left blank.
 export function undefinedVariables(
   profile: Profile,
   steps: Step[],
@@ -298,7 +299,9 @@ export function undefinedVariables(
     if (!step) continue;
     const given = new Set([
       ...(ps.values ?? []).map((v) => v.name),
-      ...(step.params ?? []).filter((p) => p.default).map((p) => p.name),
+      ...(step.params ?? [])
+        .filter((p) => p.default || !p.required)
+        .map((p) => p.name),
     ]);
     for (const name of [
       ...placeholders(step.apply),
