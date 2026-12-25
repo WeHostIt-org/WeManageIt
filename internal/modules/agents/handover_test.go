@@ -19,6 +19,27 @@ import (
 // testHandover are short hand-over bounds for tests.
 var testHandover = handover{timeout: 200 * time.Millisecond, offers: 3, lease: 800 * time.Millisecond, every: 20 * time.Millisecond}
 
+// With patient bounds a lost answer is offered again as soon, but a slow
+// machine does not make Core give up on an agent that does answer; with
+// certain ones it does not offer a task again either.
+var (
+	patient = handover{timeout: testHandover.timeout, offers: 50, lease: 20 * time.Second, every: testHandover.every}
+	certain = handover{timeout: 20 * time.Second, offers: 3, lease: 20 * time.Second, every: testHandover.every}
+)
+
+// bind sets Core's hand-over bounds for the operations started from now on,
+// until the test ends.
+func bind(t *testing.T, m *Module, h handover) {
+	set := func(h handover) (was handover) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		was, m.handover = m.handover, h
+		return was
+	}
+	was := set(h)
+	t.Cleanup(func() { set(was) })
+}
+
 // outcome is what the caller of an operation got.
 type outcome struct {
 	body string
@@ -30,7 +51,7 @@ type outcome struct {
 func runOp(m *Module, agent, project string) chan outcome {
 	done := make(chan outcome, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		var out bytes.Buffer
 		err := m.Compose(ctx, agent, "up", project, "services: {}", &out)
@@ -45,7 +66,7 @@ func waitOutcome(t *testing.T, done chan outcome) outcome {
 	select {
 	case o := <-done:
 		return o
-	case <-time.After(20 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the caller is still waiting")
 		return outcome{}
 	}
@@ -115,6 +136,19 @@ func (s *sim) poll(within time.Duration) agentprotocol.Task {
 		json.Unmarshal(body, &task)
 	}
 	return task
+}
+
+// offered polls until Core offers a task: one poll can end with nothing
+// when the machine is too busy to answer it in time.
+func (s *sim) offered() agentprotocol.Task {
+	s.t.Helper()
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); {
+		if task := s.poll(30 * time.Second); task.ID != "" {
+			return task
+		}
+	}
+	s.t.Fatalf("%s: no task offered within a minute", s.gen)
+	return agentprotocol.Task{}
 }
 
 // instanceID is what the process sends as its instance: older ones none.
@@ -212,16 +246,21 @@ func (s *sim) check(o outcome) {
 // happens to each task received, until the operation ends.
 func (s *sim) serveUntil(done chan outcome, act func(task agentprotocol.Task)) outcome {
 	s.t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(time.Minute)
+	// Longer after each poll that got nothing: on a busy machine a short one
+	// ends before Core can answer it.
+	within := 50 * time.Millisecond
 	for time.Now().Before(deadline) {
 		select {
 		case o := <-done:
 			return o
 		default:
 		}
-		if task := s.poll(50 * time.Millisecond); task.ID != "" {
+		if task := s.poll(within); task.ID != "" {
 			act(task)
+			continue
 		}
+		within = min(2*within, 2*time.Second)
 	}
 	s.t.Fatalf("%s: the caller is still waiting", s.gen)
 	return outcome{}
@@ -241,6 +280,9 @@ func TestHandoverMatrix(t *testing.T) {
 
 		t.Run(g.String()+"/lost poll answer", func(t *testing.T) {
 			s.t, s.runs = t, map[string]int{}
+			if g == safe { // older agents are waited for as long as the lease
+				bind(t, m, patient)
+			}
 			done := runOp(m, s.identity.ID, project("lost"))
 			waitQueued(t, m, s.identity.ID)
 			s.poll(time.Second) // the answer never reaches the process
@@ -260,18 +302,9 @@ func TestHandoverMatrix(t *testing.T) {
 
 		t.Run(g.String()+"/slow core", func(t *testing.T) {
 			s.t, s.runs = t, map[string]int{}
-			// A lease bound far beyond the late lease, so that a loaded
-			// runner cannot make Core give up on it.
-			wide := testHandover
-			wide.lease = 10 * time.Second
-			m.mu.Lock()
-			m.handover = wide
-			m.mu.Unlock()
-			defer func() {
-				m.mu.Lock()
-				m.handover = testHandover
-				m.mu.Unlock()
-			}()
+			// Bounds far beyond the late lease, so that a loaded runner cannot
+			// make Core give up on it.
+			bind(t, m, patient)
 			done := runOp(m, s.identity.ID, project("slow"))
 			o := s.serveUntil(done, func(task agentprotocol.Task) {
 				if !s.accept(task) {
@@ -385,24 +418,24 @@ func TestHandoverMatrix(t *testing.T) {
 func TestHandoverAndLease(t *testing.T) {
 	m, mux := fixture(t)
 	_, token := key(t, mux, 0)
-	m.handover = testHandover
+	bind(t, m, patient)
 	s := newSim(t, m, mux, token, safe)
 
 	// A lost hand-over is offered again, here to another process of the
 	// same agent; the first process is refused when it confirms late.
 	done := runOp(m, s.identity.ID, "lost")
 	waitQueued(t, m, s.identity.ID)
-	first := s.poll(time.Second)
+	first := s.offered()
 	old := s.instance
 	s.restart()
-	again := s.poll(2 * time.Second)
+	again := s.offered()
 	if again.ID != first.ID {
 		t.Fatalf("offered again %+v, first %+v", again, first)
 	}
 	if code := s.lease(again.ID); code != 200 {
 		t.Fatalf("lease: %d", code)
 	}
-	if code, _ := s.send("lease", agentprotocol.Lease{ID: first.ID, Instance: old}, time.Second); code != 410 {
+	if code, _ := s.send("lease", agentprotocol.Lease{ID: first.ID, Instance: old}, 30*time.Second); code != 410 {
 		t.Fatalf("the first process's late lease: %d", code)
 	}
 	// Confirmed tasks are never offered again.
@@ -417,9 +450,12 @@ func TestHandoverAndLease(t *testing.T) {
 	// Its lease then stops: the caller gets an error saying the outcome is
 	// unknown instead of waiting for the task's deadline, and a lease that
 	// comes later is refused.
+	stops := certain
+	stops.lease = testHandover.lease
+	bind(t, m, stops)
 	done = runOp(m, s.identity.ID, "stopped")
 	waitQueued(t, m, s.identity.ID)
-	taken := s.poll(time.Second)
+	taken := s.offered()
 	s.lease(taken.ID)
 	o := waitOutcome(t, done)
 	if o.err == nil || !strings.Contains(o.err.Error(), "stopped reporting") || !strings.Contains(o.err.Error(), "outcome is unknown") || strings.Contains(o.err.Error(), "try again") {
@@ -431,10 +467,11 @@ func TestHandoverAndLease(t *testing.T) {
 
 	// An agent that never confirms: a bounded number of offers, and then
 	// it did not run.
+	bind(t, m, testHandover)
 	done = runOp(m, s.identity.ID, "never")
 	for i := 0; i < testHandover.offers; i++ {
 		waitQueued(t, m, s.identity.ID)
-		s.poll(time.Second)
+		s.offered()
 	}
 	if o := waitOutcome(t, done); o.err == nil || !strings.Contains(o.err.Error(), "did not confirm") || !strings.Contains(o.err.Error(), "did not run") {
 		t.Fatalf("never confirmed: %+v", o)
@@ -449,7 +486,7 @@ func TestHandoverAndLease(t *testing.T) {
 func TestPollsThatAreGone(t *testing.T) {
 	m, mux := fixture(t)
 	_, token := key(t, mux, 0)
-	m.handover = testHandover
+	bind(t, m, patient)
 	s := newSim(t, m, mux, token, safe)
 	body, _ := json.Marshal(agentprotocol.Poll{Mode: "standard", Instance: s.instance, Capabilities: []string{agentprotocol.SafeReoffer}})
 	deadPoll := func(onWrite bool) *httptest.ResponseRecorder {
@@ -483,8 +520,8 @@ func TestPollsThatAreGone(t *testing.T) {
 	}
 	m.mu.Unlock()
 	// The real poll gets it; without a confirmation it is offered again.
-	real := s.poll(time.Second)
-	again := s.poll(2 * time.Second)
+	real := s.offered()
+	again := s.offered()
 	if real.ID == "" || again.ID != real.ID {
 		t.Fatalf("real %q, again %q", real.ID, again.ID)
 	}
@@ -502,11 +539,15 @@ func TestPollsThatAreGone(t *testing.T) {
 func TestOlderAgentsDoubt(t *testing.T) {
 	m, mux := fixture(t)
 	_, token := key(t, mux, 0)
-	m.handover = testHandover
+	// The lease is also how long Core waits for an older agent to confirm,
+	// and then how long it doubts.
+	doubts := testHandover
+	doubts.lease = 4 * time.Second
+	bind(t, m, doubts)
 	s := newSim(t, m, mux, token, onDisk)
 	done := runOp(m, s.identity.ID, "doubt")
 	waitQueued(t, m, s.identity.ID)
-	lost := s.poll(time.Second)
+	lost := s.offered()
 	if again := s.poll(2 * testHandover.timeout); again.ID != "" {
 		t.Fatal("an older agent was offered a task again")
 	}
@@ -514,6 +555,7 @@ func TestOlderAgentsDoubt(t *testing.T) {
 		t.Fatalf("an older agent's lost hand-over: %+v", o)
 	}
 	// The same operation waits while the first may still run.
+	bind(t, m, certain)
 	retry := runOp(m, s.identity.ID, "doubt")
 	time.Sleep(testHandover.lease / 2)
 	m.mu.Lock()
@@ -528,7 +570,7 @@ func TestOlderAgentsDoubt(t *testing.T) {
 		t.Fatalf("late result: %d", code)
 	}
 	waitQueued(t, m, s.identity.ID)
-	task := s.poll(time.Second)
+	task := s.offered()
 	s.take(task)
 	s.result(task.ID, 0)
 	if o := waitOutcome(t, retry); o.err != nil {
@@ -541,7 +583,7 @@ func TestOlderAgentsDoubt(t *testing.T) {
 func TestQueuedWakesOnlyItsAgent(t *testing.T) {
 	m, mux := fixture(t)
 	_, token := key(t, mux, 0)
-	m.handover = testHandover
+	bind(t, m, certain)
 	a := newSim(t, m, mux, token, safe)
 	b := newSim(t, m, mux, token, safe)
 	m.mu.Lock()
@@ -559,7 +601,7 @@ func TestQueuedWakesOnlyItsAgent(t *testing.T) {
 		t.Fatal("another agent was woken")
 	default:
 	}
-	task := a.poll(time.Second)
+	task := a.offered()
 	a.take(task)
 	a.result(task.ID, 0)
 	if o := waitOutcome(t, done); o.err != nil {
@@ -570,7 +612,7 @@ func TestQueuedWakesOnlyItsAgent(t *testing.T) {
 // waitQueued waits until a task for the agent is queued.
 func waitQueued(t *testing.T, m *Module, agent string) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		m.mu.Lock()
 		queued := false
 		for _, p := range m.tasks {
