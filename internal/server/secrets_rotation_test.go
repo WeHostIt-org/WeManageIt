@@ -606,7 +606,17 @@ func TestSecretsRotationStarts(t *testing.T) {
 	f.call(f.admin, "POST", rotate, map[string]string{"reason": "No value given"}, 400)
 	const supplied = "Zx5cVb8nMq2wEr7tYu4i"
 	f.planted = append(f.planted, supplied)
-	b := f.call(f.admin, "POST", rotate, map[string]string{"reason": "Changed at the provider", "value": supplied}, 202)
+	// The Stack has the secret from before the rule: nothing changes until
+	// another administrator agrees to it as well.
+	by := map[string]string{"reason": "Changed at the provider", "value": supplied}
+	f.decode(f.call(f.admin, "POST", rotate, by, 202), &r)
+	f.approve(f.other, "approve", 200)
+	if r = f.settle(r.ID); r.State != "failed" || !strings.Contains(r.Message, "agree that the Stack other") || f.value("BY_HAND") == supplied {
+		t.Fatalf("a Stack nobody agreed to: %+v", r)
+	}
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "approve", 200)
+	b := f.call(f.admin, "POST", rotate, by, 202)
 	f.clean("start", b)
 	f.approve(f.admin, "approve", 403)
 	f.approve(f.other, "approve", 200)

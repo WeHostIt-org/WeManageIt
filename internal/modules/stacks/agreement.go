@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
@@ -65,6 +66,9 @@ func (m *Module) Consumer(ctx context.Context, s Stack) (sharedvalues.Consumer, 
 	}
 	if s.SavedBy != "" {
 		out.Editors = []string{s.SavedBy}
+	} else {
+		// Saved before that was kept.
+		out.Note = strings.TrimSpace(out.Note + " WeManageIt does not know who last changed it: do not agree to a change of your own.")
 	}
 	out.Print = sharedvalues.Print(s.EnvironmentID, s.Name, definition, c, from)
 	return out, nil

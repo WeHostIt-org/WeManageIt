@@ -206,7 +206,8 @@ Secrets that need no second administrator are checked for the place only, as bef
 - **Rotations** check first that every Stack to deploy again is agreed to. If one is not, the rotation ends before
   anything has changed.
 - **After an update** to the version that keeps these approvals, a Stack that has such a secret already waits once, at
-  its next deployment. Deploy those Stacks yourself once, before the next scheduled rotation.
+  its next deployment. Deploy those Stacks yourself once, before the next scheduled rotation. WeManageIt does not know
+  who last changed such a Stack, and the approval says so.
 
 What runs code or sends a value on could give it to whoever wrote the code. So another administrator also agrees to each
 consumer before it gets such a secret. The run fails and says so, and the administrator is asked in the name of the

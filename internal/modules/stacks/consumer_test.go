@@ -58,6 +58,10 @@ func TestStackConsumer(t *testing.T) {
 	if first.Kind != "stack" || first.ID != "1" || first.Name != "shop" || first.Note != "" || len(first.Editors) != 1 {
 		t.Fatalf("%+v", first)
 	}
+	old := base()
+	if old.SavedBy = ""; !strings.Contains(of(old).Note, "does not know who last changed it") || of(old).Print != first.Print {
+		t.Error("nobody is told that the editor is not known")
+	}
 	for what, change := range map[string]func(*Stack){
 		"another definition": func(s *Stack) { s.Definition = "services: {a: {}}" },
 		"another server":     func(s *Stack) { s.EnvironmentID = "s2" },

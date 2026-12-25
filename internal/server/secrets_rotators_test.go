@@ -90,6 +90,13 @@ func TestSecretsPluginRotation(t *testing.T) {
 	f.decode(f.call(f.admin, "GET", "/api/secrets/settings", nil, 200), &s)
 	s.SecondApprover = true
 	f.call(f.admin, "PUT", "/api/secrets/settings", s.Settings, 200)
+	// The Stack has the secret from before the rule and is agreed to first.
+	f.decode(f.call(f.admin, "POST", path+"/rotate", map[string]string{"reason": "Quarterly rotation"}, 202), &r)
+	f.approve(f.other, "approve", 200)
+	if r = f.settle(r.ID); r.State != "failed" || !strings.Contains(r.Message, "agree that the Stack web") || !valid[second] {
+		t.Fatalf("a Stack nobody agreed to: %+v", r)
+	}
+	f.approve(f.other, "approve", 200)
 	var waiting secrets.Run
 	f.decode(f.call(f.admin, "POST", path+"/rotate", map[string]string{"reason": "Quarterly rotation"}, 202), &waiting)
 	var text string

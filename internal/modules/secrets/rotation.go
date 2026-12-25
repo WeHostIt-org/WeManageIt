@@ -597,9 +597,16 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 		}
 		// Found out now rather than halfway: a Stack that changed since
 		// somebody agreed to it does not get the new value.
+		// It is asked in the name of who wanted the rotation, not of who
+		// approved it, so that the first cannot answer.
+		asking := ctx
+		var by platform.User
+		if x.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=$1`, x.r.RequestedBy).Scan(&by.ID, &by.Username, &by.Role) == nil {
+			asking = platform.WithUser(ctx, by)
+		}
 		for i := 0; err == nil && x.MayDeploy != nil && i < len(impact.Usages); i++ {
 			if u := impact.Usages[i]; u.Redeploy {
-				if err = x.MayDeploy(ctx, u); err != nil {
+				if err = x.MayDeploy(asking, u); err != nil {
 					err = fmt.Errorf("%s cannot be deployed again: %w", u.Name, err)
 				}
 			}
