@@ -44,8 +44,13 @@ func TestSecretsPluginRotation(t *testing.T) {
 				t.Errorf("%s", b)
 			}
 			next := fmt.Sprintf("tok-Next%dKq7vTz4mRk9wXc2p", made)
+			f.plantedMu.Lock()
 			f.planted = append(f.planted, next)
-			valid[next], f.source.valid[next] = true, true
+			f.plantedMu.Unlock()
+			valid[next] = true
+			f.source.mu.Lock()
+			f.source.valid[next] = true
+			f.source.mu.Unlock()
 			return json.Marshal(map[string]string{"value": next})
 		case "revoke":
 			delete(valid, value)

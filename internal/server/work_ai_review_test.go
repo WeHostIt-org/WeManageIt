@@ -138,7 +138,7 @@ func TestWorkAIHelperReview(t *testing.T) {
 	f.call(f.admin, "GET", "/api/work/issues/"+k.issue+"/duplicates", nil, 429)
 
 	// 6: no usable provider, no helpers offered.
-	if got := k.offered(t); got != "summary,suggest,reply,explain" {
+	if got := k.offered(t); got != "summary,suggest,reply,explain,breakdown" {
 		t.Fatalf("offered: %s", got)
 	}
 	k.provider("ai_ollama", map[string]any{"cloudMode": "none", "keyMode": "disabled", "endpoint": k.fake.srv.URL + "/v1"})

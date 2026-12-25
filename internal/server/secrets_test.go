@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,8 @@ type secretsFixture struct {
 	vault   *platform.Vault
 	other   *http.Client
 	planted []string
+	// plantedMu guards planted where a job adds to it while a test reads.
+	plantedMu sync.Mutex
 }
 
 func newSecretsFixture(t *testing.T, name string) *secretsFixture {
@@ -60,6 +63,8 @@ func (f *secretsFixture) stack(name string, bindings map[string]string) string {
 // clean fails when a planted value is in b.
 func (f *secretsFixture) clean(what string, b []byte) {
 	f.t.Helper()
+	f.plantedMu.Lock()
+	defer f.plantedMu.Unlock()
 	for i, v := range f.planted {
 		if bytes.Contains(b, []byte(v)) {
 			f.t.Errorf("%s contains planted value %d", what, i)

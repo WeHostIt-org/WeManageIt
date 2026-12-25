@@ -86,14 +86,25 @@ func TestVersions(t *testing.T) {
 	}
 }
 
-// TestVersionChecksDefaultOn checks for releases daily unless an
-// administrator turned it off.
+// TestVersionChecksDefaultOn checks for releases daily, once there is a
+// feed, unless an administrator turned it off.
 func TestVersionChecksDefaultOn(t *testing.T) {
 	f := newBackupFixture(t)
 	var o struct {
 		AutoCheck bool
 		Version   int
 		Feed      string
+	}
+	// A build without a release feed of its own has nothing to check.
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	if o.AutoCheck != (o.Feed != "") {
+		t.Fatalf("daily checks without a feed, or none with one: %+v", o)
+	}
+	if _, err := f.db.Exec(f.ctx, `UPDATE version_settings SET feed='https://releases.invalid/latest'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := versions.New(f.ctx, f.db); err != nil {
+		t.Fatal(err)
 	}
 	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
 	if !o.AutoCheck {

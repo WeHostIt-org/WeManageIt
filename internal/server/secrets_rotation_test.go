@@ -115,7 +115,11 @@ type rotationFixture struct {
 
 func newRotationFixture(t *testing.T, name string) *rotationFixture {
 	f := &rotationFixture{secretsFixture: newSecretsFixture(t, name), holds: map[string]string{}, broken: map[string]bool{}, stopped: map[string]bool{}}
-	f.source = &scripted{valid: map[string]bool{}, fail: map[string]bool{}, later: map[string]int{}, saw: func(v string) { f.planted = append(f.planted, v) }}
+	f.source = &scripted{valid: map[string]bool{}, fail: map[string]bool{}, later: map[string]int{}, saw: func(v string) {
+		f.plantedMu.Lock()
+		defer f.plantedMu.Unlock()
+		f.planted = append(f.planted, v)
+	}}
 	f.app.Secrets.AddRotator(f.source)
 	f.app.Secrets.Redeploy = func(ctx context.Context, u secrets.Usage, out io.Writer) (bool, error) {
 		f.mu.Lock()

@@ -334,9 +334,10 @@ func TestKubernetesDeployPolicies(t *testing.T) {
 		if n := len(k.Writes()); c.want == 403 && n != 0 {
 			t.Errorf("%s: %d writes reached the cluster", c.what, n)
 		}
-		// The dry run asks as the person, like the change itself.
+		// The dry run asks as the person, like the change itself. Core's own
+		// sweeps list every namespace meanwhile, as Core.
 		for _, r := range k.Requests() {
-			if r.Header.Get("Impersonate-User") == "" && strings.Contains(r.Path, "/deployments") {
+			if r.Header.Get("Impersonate-User") == "" && strings.Contains(r.Path, "/namespaces/shop/deployments") {
 				t.Errorf("%s: asked without impersonation: %s %s", c.what, r.Method, r.Path)
 			}
 		}
