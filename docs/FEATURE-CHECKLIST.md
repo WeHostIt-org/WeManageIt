@@ -9,24 +9,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 ## Summary
 
-| Area | Implemented | Remaining |
-| --- | ---: | ---: |
-| Infrastructure | 464 | 34 |
-| Automation | 295 | 70 |
-| Git, GitOps and integrations | 238 | 37 |
-| Backup & recovery | 142 | 2 |
-| Security & access | 252 | 29 |
-| Websites | 22 | 0 |
-| Web views | 6 | 0 |
-| Status | 29 | 0 |
-| Dashboard | 3 | 0 |
-| Incidents | 20 | 3 |
-| Observe | 18 | 72 |
-| Platform | 298 | 90 |
-| Artificial intelligence | 84 | 1 |
-| **Total** | **1871** | **338** |
+The number of items in each area is counted, not written here: every branch that adds an item would change the same lines. To see the counts, run `npm run docs:health` in `web/`, or open the log of a pipeline's `web-checks` job.
 
-Also: 13 items [not planned](#not-planned).
+Some items are [not planned](#not-planned).
 
 ## Implemented
 
@@ -2088,6 +2073,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1216 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
 
+#### The Wiki
+
+[The Wiki](ACCESSIBILITY.md#the-wiki)
+
+- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line about what it covers, and shortcuts to the guide of the page you came from and the last page you read.
+- [x] WMI-4141 — Wiki sections and pages open in a reader: the section list on the left with one section open at a time, the page at a comfortable line width, and On This Page beside it.
+- [x] WMI-4142 — Every Wiki section has its own page and link, listing its pages with their first sentence.
+- [x] WMI-4143 — A Wiki breadcrumb of links (Wiki, section, page) in place of the text above the page that led nowhere.
+- [x] WMI-4144 — The Wiki on a phone: the section list opens in a drawer that keeps and returns focus, and every page fits a 320 pixel screen without scrolling sideways.
+- [x] WMI-4145 — Wiki links are underlined inside articles and on hover, not across cards, lists and outlines.
+- [x] WMI-4146 — Wiki pages show no HTML tags as text: banners and comments are left out, folded sections read as headings, diagrams are drawn, and tables without headings have no empty bar.
+- [x] WMI-4147 — A browser test of the Wiki that opens every section and page at 320 pixels and checks search, the keyboard, the drawer, links, copying code and closing.
+
 #### Deployment
 
 [Backup administration](BACKUP-ADMINISTRATION.md)
@@ -2161,7 +2159,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Docs health](RELEASES.md#docs-health)
 
 - [x] WMI-3444 — A pipeline check of the documentation: links, headings and pictures that exist, a title and a place in the Wiki for every document, and API routes, pages and Settings named in the text that exist in the app.
-- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and a Summary that no longer matches.
+- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and counts written by hand. It prints the items implemented and remaining in each area.
 - [x] WMI-3446 — A pipeline check that every page opens something and has a section of its own, and every section Core names is a page or a workspace.
 - [x] WMI-3447 — A pipeline check that every right is described, documented and names routes in the API contract, and that every add-on in the catalog is documented.
 - [x] WMI-3448 — The findings of the documentation checks shown on the merge request, each at its file and line.
