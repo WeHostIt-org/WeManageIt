@@ -452,7 +452,7 @@ func (m *Module) installGatekeeper(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := m.ApplyObjects(r.Context(), e.ID, objects, ApplyOptions{}, nil); err != nil {
 		m.auditOutcome(r, "kubernetes.gatekeeper.install", e.ID, "failure", map[string]any{"version": GatekeeperVersion, "error": err.Error()})
-		platform.Error(w, 502, "Installing Gatekeeper failed: "+err.Error())
+		platform.Error(w, writeStatus(err), "Installing Gatekeeper failed: "+err.Error())
 		return
 	}
 	raw, _ := json.Marshal(refs)

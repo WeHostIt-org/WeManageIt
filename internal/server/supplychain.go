@@ -118,7 +118,7 @@ func (s supplyChainSources) wire(m *supplychain.Module) {
 	// A Swarm service is then held to the digest; Kubernetes keeps what
 	// people wrote, so they have to write it.
 	s.swarm.Enforced = m.Enforced
-	s.swarm.Admit = func(ctx context.Context, managerID, swarmID, subject string, images []string, out io.Writer) (map[string]string, error) {
+	s.swarm.AdmitImages = func(ctx context.Context, managerID, swarmID, subject string, images []string, out io.Writer) (map[string]string, error) {
 		env, _, err := s.environments.Get(ctx, managerID)
 		if err != nil {
 			return nil, err
@@ -134,7 +134,7 @@ func (s supplyChainSources) wire(m *supplychain.Module) {
 		}
 		return m.GateRemote(ctx, env, ids, subject, images, false, out)
 	}
-	s.kubernetes.Admit = func(ctx context.Context, id, subject string, images []string) error {
+	s.kubernetes.AdmitImages = func(ctx context.Context, id, subject string, images []string) error {
 		env, _, err := s.environments.Get(ctx, id)
 		if err != nil {
 			return err

@@ -23,7 +23,7 @@ const checkedDigest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddd
 func ruled(asked *[]string) *Module {
 	return &Module{
 		Enforced: func(context.Context) (bool, error) { return true, nil },
-		Admit: func(_ context.Context, _, _, _ string, images []string, _ io.Writer) (map[string]string, error) {
+		AdmitImages: func(_ context.Context, _, _, _ string, images []string, _ io.Writer) (map[string]string, error) {
 			held := map[string]string{}
 			for _, i := range images {
 				*asked = append(*asked, i)
@@ -62,7 +62,7 @@ func TestServiceAdmission(t *testing.T) {
 	if err == nil || engineStatus(err) != 409 || len(sent) != 1 {
 		t.Fatalf("%v %v", err, sent)
 	}
-	if err = m.admit(ctx, c, spec("registry.example.com/other:1"), ""); err == nil {
+	if err = m.admitImages(ctx, c, spec("registry.example.com/other:1"), ""); err == nil {
 		t.Fatal("a new service ran an image the rules refuse")
 	}
 	// Scaling what runs asks nobody; a tag without a digest could move.
@@ -99,7 +99,7 @@ func TestStackAdmission(t *testing.T) {
 		if err := os.WriteFile(file, []byte("services: {web: {image: '"+image+"'}}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return m.admitStack(context.Background(), &Conn{}, "shop", file, dir, append(os.Environ(), "WMI_HELPER_FILE="+file), &bytes.Buffer{})
+		return m.admitStackImages(context.Background(), &Conn{}, "shop", file, dir, append(os.Environ(), "WMI_HELPER_FILE="+file), &bytes.Buffer{})
 	}
 	checked, err := deploy()
 	if err != nil {

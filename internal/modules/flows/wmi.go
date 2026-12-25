@@ -220,7 +220,7 @@ var lockedStepUp = ParamSpec{Name: "requireRecentSignIn", Label: "Require Recent
 // things: their approvers always sign in recently, whatever the Flow
 // saved (Flows saved before the switch existed ask for it too).
 // SSH and SFTP run commands and change files on any host they reach.
-var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true,
+var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true, "wmi.crowdsec.ban": true,
 	"core.ssh": true, "core.sftp": true}
 
 // withForcedGate is withGate for a node in forcedStepUp.

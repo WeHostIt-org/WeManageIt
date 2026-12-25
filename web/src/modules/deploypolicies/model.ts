@@ -84,7 +84,10 @@ export type Violation = {
   message: string;
   fix: string;
   state: string;
+  kind: "container" | "swarm-service" | "workload";
   container: string;
+  workloadKind?: string;
+  swarmId?: string;
   environmentId: string;
   environmentName: string;
   stack?: string;
@@ -260,11 +263,101 @@ export const policyInput = (p: Policy) => ({
   version: p.version,
 });
 
-/** fixHref is where a violation is fixed: its stack, or the container. */
-export const fixHref = (v: Violation) =>
-  v.stackId
-    ? `#stack/${encodeURIComponent(v.stackId)}/configuration`
-    : `#container/${encodeURIComponent(v.environmentId)}/${encodeURIComponent(v.container)}/overview`;
+/** The kinds with a page of their own, besides Pods; the others are on the
+ * cluster's. */
+const workloadPages = ["Deployment", "StatefulSet", "DaemonSet"];
 
-export const subjectOf = (v: Violation) =>
-  v.stack ? "stack " + v.stack : "container " + v.container;
+/** fixHref is where a violation is fixed: its stack, the container, the
+ * workload, or the page of Swarms or clusters. */
+export function fixHref(v: Violation): string {
+  const link = (...parts: string[]) =>
+    "#" + parts.map(encodeURIComponent).join("/");
+  if (v.kind === "swarm-service") return link("Docker Swarm");
+  if (v.kind === "workload") {
+    const [namespace, name = ""] = v.container.split("/");
+    if (v.workloadKind === "Pod")
+      return link("pod", v.environmentId, namespace, name, "overview");
+    if (v.workloadKind && workloadPages.includes(v.workloadKind))
+      return link(
+        "workload",
+        v.environmentId,
+        namespace,
+        v.workloadKind,
+        name,
+        "overview",
+      );
+    return link("Kubernetes");
+  }
+  return v.stackId
+    ? link("stack", v.stackId, "configuration")
+    : link("container", v.environmentId, v.container, "overview");
+}
+
+/** subjectOf is what an exception for a violation names. */
+export function subjectOf(v: Violation): string {
+  if (v.kind === "workload") return "workload " + v.container;
+  if (v.kind === "swarm-service")
+    return v.stack ? "swarm-stack " + v.stack : "swarm-service " + v.container;
+  return v.stack ? "stack " + v.stack : "container " + v.container;
+}
+
+/** titleOf names what breaks a rule, and placeOf says what and where it
+ * is. */
+export const titleOf = (v: Violation) =>
+  v.kind === "container" ? v.stack || v.container : v.container;
+export function placeOf(v: Violation): string {
+  const what =
+    v.kind === "workload"
+      ? (v.workloadKind ?? "Workload")
+      : v.kind === "swarm-service"
+        ? "Swarm service"
+        : v.stack && v.stack !== v.container
+          ? v.container
+          : "";
+  return [what, v.environmentName].filter(Boolean).join(", ");
+}
+
+export type FileType = "compose" | "swarm" | "kubernetes";
+/** What Check Policy reads, with the words for its form. */
+export const fileTypes: Record<
+  FileType,
+  { name: string; file: string; where: string; any: string }
+> = {
+  compose: {
+    name: "Compose File",
+    file: "Compose File",
+    where: "Server",
+    any: "Any Server",
+  },
+  swarm: {
+    name: "Swarm Stack File",
+    file: "Stack File",
+    where: "Swarm Manager",
+    any: "Any Swarm",
+  },
+  kubernetes: {
+    name: "Kubernetes Manifest",
+    file: "Manifest",
+    where: "Cluster",
+    any: "Any Cluster",
+  },
+};
+
+/** checkInput is what Core takes; what a type does not read is left out. */
+export const checkInput = (i: {
+  type: FileType;
+  file: string;
+  name: string;
+  namespace: string;
+  envFile: string;
+  environmentId: string;
+  policyId: string;
+}) => ({
+  type: i.type,
+  files: [i.file],
+  name: i.type === "kubernetes" ? "" : i.name.trim(),
+  namespace: i.type === "kubernetes" ? i.namespace.trim() : "",
+  envFile: i.type === "kubernetes" ? "" : i.envFile,
+  environmentId: i.environmentId,
+  policyId: i.policyId,
+});

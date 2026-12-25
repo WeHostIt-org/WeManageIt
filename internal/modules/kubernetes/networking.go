@@ -403,7 +403,7 @@ func (m *Module) saveForm(w http.ResponseWriter, r *http.Request, e environments
 		return
 	}
 	if _, err := m.ApplyObjects(r.Context(), e.ID, []map[string]any{o}, ApplyOptions{}, io.Discard); err != nil {
-		platform.Error(w, 502, err.Error())
+		platform.Error(w, writeStatus(err), err.Error())
 		return
 	}
 	action := "update"

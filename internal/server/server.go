@@ -2717,7 +2717,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
+	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, swarm: swarmModule, stacks: stackModule, containers: containerModule, builds: buildModule,
 		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
 	complianceModule.HasRight, complianceModule.StepUp = a.HasRight, a.Recent
@@ -2926,7 +2926,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	crowdsecModule.Config, crowdsecModule.Apply, crowdsecModule.Backup = agentModule.CrowdSecConfig, agentModule.CrowdSecApply, agentModule.CrowdSecBackup
 	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
 	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
-	crowdsecModule.PublicURL = actionModule.PublicURL
+	crowdsecModule.PublicURL, crowdsecModule.ActiveUser = actionModule.PublicURL, a.ActiveUser
 	// Copies of CrowdSec backups go to the S3 Backup Repositories.
 	if policyModule != nil {
 		crowdsecModule.ExternalClient = policyModule.BinaryS3Client
@@ -3738,7 +3738,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule,
+	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule, swarm: swarmModule, kubernetes: kubernetesModule,
 		stacks: stackModule, containers: containerModule, moves: moveModule, has: has}.wire(readinessModule)
 	readinessModule.Register(route("readiness", private))
 	lead("readiness", func(ctx context.Context) error { readinessModule.Start(ctx); return nil })

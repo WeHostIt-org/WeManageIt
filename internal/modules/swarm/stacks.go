@@ -445,6 +445,9 @@ func (m *Module) executeStack(ctx context.Context, raw json.RawMessage, out io.W
 	if err = c.Security.CheckComposeProject(c.Swarm.Name, in.Name, []string{in.Compose}, in.Variables); err != nil {
 		return err
 	}
+	if err = m.admitStack(ctx, c, in.StackInput, out); err != nil {
+		return err
+	}
 	env, creds, err := m.Environments.Get(ctx, c.Manager.EnvironmentID)
 	if err != nil {
 		return err
@@ -513,7 +516,7 @@ func (m *Module) executeStack(ctx context.Context, raw json.RawMessage, out io.W
 	for _, k := range keys {
 		vars = append(vars, k+"="+in.Variables[k])
 	}
-	if file, err = m.admitStack(ctx, c, in.Name, file, dir, vars, out); err != nil {
+	if file, err = m.admitStackImages(ctx, c, in.Name, file, dir, vars, out); err != nil {
 		return err
 	}
 	args := []string{"stack", "deploy", "--compose-file", file, "--with-registry-auth", "--resolve-image", in.ResolveImage}

@@ -435,7 +435,7 @@ export type CreateUser = { password: string; role: "viewer" | "operator" | "admi
 export type Credential = { access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type CredentialList = { credentials: ({ access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; })[] | null; redirectUrl: string; };
 export type Credentials = { password: string; tenant?: string; username: string; };
-export type CrowdSecActionInput = { confirm: string; connections?: string[] | null; decisionId?: number; duration?: string; reason?: string; scope?: string; servers?: string[] | null; type?: string; value: string; };
+export type CrowdSecActionInput = { check?: boolean; confirm: string; connections?: string[] | null; decisionId?: number; duration?: string; reason?: string; scope?: string; servers?: string[] | null; type?: string; value: string; };
 export type CrowdSecAlert = { asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; };
 export type CrowdSecBackup = { createdAt: string; createdBy: string; engine: string; external: string; externalError: string; files: number; id: string; includes: Record<string, unknown> | null; manifest: ({ class: string; path: string; sensitive: boolean; size: number; })[] | null; note: string; reason: string; size: number; };
 export type CrowdSecBouncerInput = { name: string; replaceSharedValue?: boolean; sharedValue?: string; };
@@ -456,8 +456,8 @@ export type CrowdSecPlanApply = { confirm: string; forceTainted?: boolean; hash:
 export type CrowdSecPlanInput = { allowSuperuser?: boolean; backupId?: string; database?: boolean; hub?: ({ action?: string; kind?: string; name?: string; })[] | null; hubUpdate?: boolean; kind: string; removeReturning?: boolean; template?: { containers?: string[] | null; headerValue?: string; kind?: string; name?: string; paths?: string[] | null; secretValue?: string; type?: string; unit?: string; } | null; };
 export type CrowdSecRegistration = { kind: string; lastSeen: string; name: string; present: boolean; };
 export type CrowdSecRepository = { bucket: string; id: string; name: string; provider: string; };
-export type CrowdSecRequest = { approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; };
-export type CrowdSecServer = { alerts: ({ asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; })[] | null; allowlists: ({ description: string; items: ({ comment: string; expiration: string; value: string; })[] | null; name: string; })[] | null; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; checkedAt: string | null; counts: ({ action: string; count: number; origin: string; reason: string; })[] | null; decisions: ({ asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; })[] | null; hostManagement: boolean; hub: ({ kind: string; latestVersion: string; localVersion: string; name: string; status: string; tainted: boolean; updateAvailable: boolean; })[] | null; lapi: boolean; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; })[] | null; state: string; truncated: boolean; version: string; };
+export type CrowdSecRequest = { approvalId: string; createdAt: string; fingerprint: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; };
+export type CrowdSecServer = { alerts: ({ asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; })[] | null; allowlists: ({ description: string; items: ({ comment: string; expiration: string; value: string; })[] | null; name: string; })[] | null; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; checkedAt: string | null; counts: ({ action: string; count: number; origin: string; reason: string; })[] | null; decisions: ({ asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; })[] | null; hostManagement: boolean; hub: ({ kind: string; latestVersion: string; localVersion: string; name: string; status: string; tainted: boolean; updateAvailable: boolean; })[] | null; lapi: boolean; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ approvalId: string; createdAt: string; fingerprint: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; })[] | null; state: string; truncated: boolean; version: string; };
 export type CrowdSecSettings = { approval?: { expiresHours?: number; groups?: string[] | null; mode?: string; noSelfApproval?: boolean; workspace?: string; }; backupDatabase?: boolean; backupFailAlert?: number; backupHours?: number; backupKeep?: number; backupLists?: boolean; backupRepository?: string; backupSchedule?: boolean; beforeChangeKeep?: number; bouncerStaleMinutes?: number; configApproval?: boolean; eventDays?: number; externalKeep?: number; holdDays?: number; hubAlerts?: boolean; machineStaleMinutes?: number; notifyValues?: string[] | null; planHours?: number; pollMinutes?: number; reviewChanges?: boolean; spikeFactor?: number; spikeMinimum?: number; stepUpFleet?: boolean; version: number; };
 export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
@@ -511,7 +511,7 @@ export type DeliverySettingsView = { definitions: { failedDeploys: boolean; hotf
 export type DeliverySource = { createdAt: string; deployments: number; enabled: boolean; id: string; kind: string; lastAt: string | null; lastResult: string; name: string; path: string; revision: number; };
 export type DeliverySourceInput = { enabled?: boolean; kind: string; name: string; revision?: number; };
 export type DeliverySourceSecret = { id: string; path: string; secret: string; };
-export type DeployCheckInput = { draft?: { description?: string; name?: string; rules?: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; } | null; envFile?: string; environmentId?: string; files: string[] | null; name?: string; policyId?: string; };
+export type DeployCheckInput = { draft?: { description?: string; name?: string; rules?: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; } | null; envFile?: string; environmentId?: string; files: string[] | null; name?: string; namespace?: string; policyId?: string; type?: string; };
 export type DeployCheckResult = { notChecked: string[] | null; outcome: string; policies: string[] | null; violations: ({ error: string; fix: string; item: string; message: string; mode: string; name: string; policyId: string; rule: string; severity: string; version: number; })[] | null; };
 export type DeployException = { createdAt: string; createdBy: string; environmentIds: string[] | null; expiresAt: string; id: string; ownerId: string; ownerName: string; policy: string; policyId: string; reason: string; rule: string; ruleName: string; status: string; subjects: string[] | null; };
 export type DeployExceptionInput = { environmentIds?: string[] | null; expiresAt: string; ownerId?: string; policyId: string; reason: string; rule?: string; subjects: string[] | null; };
@@ -519,7 +519,7 @@ export type DeployOverride = { reason: string; };
 export type DeployPolicy = { description: string; enabled: boolean; id: string; name: string; openViolations: number; pack: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; scope: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; labels: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; tenantIds: number[] | null; tenants: string; }; updatedAt: string; updatedBy: string; version: number; };
 export type DeployPolicyInput = { description?: string; enabled?: boolean | null; name: string; pack?: string; rules: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; scope?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; labels?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; tenantIds?: number[] | null; tenants?: string; }; version?: number; };
 export type DeployPolicyRules = { manage: boolean; override: boolean; packs: ({ description: string; id: string; name: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; })[] | null; rules: ({ defaultMax: number; defaults: string[] | null; description: string; fix: string; id: string; max: string; name: string; required: boolean; running: boolean; severity: string; values: string; })[] | null; };
-export type DeployViolation = { container: string; environmentId: string; environmentName: string; firstSeen: string; fix: string; id: string; lastSeen: string; message: string; mode: string; policy: string; policyId: string; rule: string; ruleName: string; severity: string; stack: string; stackId: string; state: string; };
+export type DeployViolation = { container: string; environmentId: string; environmentName: string; firstSeen: string; fix: string; id: string; kind: string; lastSeen: string; message: string; mode: string; policy: string; policyId: string; rule: string; ruleName: string; severity: string; stack: string; stackId: string; state: string; swarmId: string; workloadKind: string; };
 export type DesktopApproval = { codeChallenge?: string; codeChallengeMethod?: string; device?: string; os?: string; redirectUri?: string; state?: string; };
 export type DesktopHandoff = { handoff: string; path: string; };
 export type DesktopHandoffApproval = { handoff?: string; };
@@ -1610,7 +1610,7 @@ export type ProxmoxNodeSystem = { dns?: string[] | null; search?: string; time?:
 export type ProxmoxNodeUpdates = { packages: ({ new: string; old: string; origin: string; package: string; })[] | null; rebootPackages: string[] | null; rebootRequired: boolean | null; };
 export type ProxmoxNotificationInput = { kinds: string[] | null; };
 export type ProxmoxNotificationStatus = { available: string[] | null; delivered: number; deliveredAt: string | null; error: string; installed: boolean; installedAt: string | null; kinds: string[] | null; recent: ({ at: string | null; fields: Record<string, unknown> | null; id: number; kind: string; known: boolean; message: string; receivedAt: string; severity: string; subject: string; title: string; })[] | null; rejected: number; unknown: number; };
-export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
+export type ProxmoxOnboarding = { adopted: boolean; bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
 export type ProxmoxOrphans = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
@@ -1631,7 +1631,7 @@ export type ProxmoxProfile = { description?: string; egress?: string; id?: strin
 export type ProxmoxProfileDiff = { lines: ({ op: string; text: string; })[] | null; };
 export type ProxmoxProfileImport = { preview?: boolean; replace?: boolean; versions?: Record<string, number> | null; yaml?: string; };
 export type ProxmoxProfileVersion = { profile: { description: string; egress: string; id: string; includes: string[] | null; name: string; steps: ({ step: string; values: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; })[] | null; updatedAt: string; updatedBy: string; variables: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
-export type ProxmoxProvision = { createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
+export type ProxmoxProvision = { bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
 export type ProxmoxProvisionSettings = { coreAddress?: string; coreUrl?: string; driftAlerts?: boolean; namingPattern?: string; nodeServers?: Record<string, string> | null; privateDownloads?: boolean; snippetDir?: string; snippetStorage?: string; unmanagedAlerts?: boolean; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
 export type ProxmoxPublishOptions = { authProviders: ({ id: string; label: string; })[] | null; groups: ({ id: string; label: string; })[] | null; note: string; targetModes: ({ id: string; label: string; })[] | null; };
 export type ProxmoxPublisher = { connections: ({ id: string; name: string; })[] | null; label: string; name: string; plugin: string; right: string; };
@@ -6332,7 +6332,7 @@ export interface Operations {
   planProxmoxGuest(id: string, body: ProxmoxCreateInput): Promise<ProxmoxCreatePlan>;
   /**
    * List Proxmox guest creations.
-   * The 50 latest, newest first, with each step's result.
+   * The 50 latest, newest first, with each step's result, and for a guest made with a profile how far its bootstrap script got (bootstrap.state: waiting, notFetched after 15 minutes, failed with error, running, unfinished after 2 hours, or finished).
    * `GET /api/proxmox/{id}/provisions` · requires administrator.
    */
   listProxmoxGuestCreations(id: string, query?: Query): Promise<ProxmoxProvision[]>;
@@ -6350,7 +6350,7 @@ export interface Operations {
   buildProxmoxTemplate(id: string, body: ProxmoxTemplateInput): Promise<Job>;
   /**
    * Read a Proxmox guest's onboarding checklist.
-   * Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
+   * Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
    * `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
    */
   readProxmoxGuestSOnboardingChecklist(id: string, vmid: string, query?: Query): Promise<ProxmoxOnboarding>;
@@ -8042,7 +8042,7 @@ export interface Operations {
   readServerSCrowdSecNow(id: string): Promise<CrowdSecServer>;
   /**
    * Ban an address with CrowdSec.
-   * Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+   * Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). With check, answers what it would do (200, state checked) and records nothing. Audited.
    * `POST /api/environments/{id}/crowdsec/ban` · requires operator or administrator.
    */
   banAddressWithCrowdSec(id: string, body: CrowdSecActionInput): Promise<Job>;
@@ -8162,7 +8162,7 @@ export interface Operations {
   listCrowdSecRequests(query?: Query): Promise<CrowdSecRequest[]>;
   /**
    * Ban an address in several places.
-   * Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+   * Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals, check and audit as on one Server.
    * `POST /api/crowdsec/ban` · requires operator or administrator.
    */
   banAddressInSeveralPlaces(body: CrowdSecActionInput): Promise<Job>;
@@ -18749,7 +18749,7 @@ export interface Operations {
   readFinding2(id: string, query?: Query): Promise<ComplianceFinding>;
   /**
    * List deploy policies.
-   * Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+   * Rule sets that stacks, containers, Swarm services and Kubernetes workloads are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
    * `GET /api/deploy-policies` · requires any role.
    */
   listDeployPolicies(query?: Query): Promise<DeployPolicy[]>;
@@ -18766,20 +18766,20 @@ export interface Operations {
    */
   listDeployPolicyRulesAndPacks(query?: Query): Promise<DeployPolicyRules>;
   /**
-   * Check a Compose file.
-   * Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+   * Check files against deploy policies.
+   * Checks 1 to 16 files, as type says: compose (the default) or swarm stack files, later ones over earlier ones, or kubernetes manifests, against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. environmentId is the server, a manager of the Swarm or the cluster it would run on. Objects of a manifest that name no namespace are in namespace. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
    * `POST /api/deploy-policies/check` · requires any role.
    */
-  checkComposeFile(body: DeployCheckInput): Promise<DeployCheckResult>;
+  checkFilesAgainstDeployPolicies(body: DeployCheckInput): Promise<DeployCheckResult>;
   /**
    * Check what runs.
-   * Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+   * Queues a check of the containers on every server with an agent, the services of every connected Swarm and the workloads of every Kubernetes cluster. It only reports. Also runs every six hours and after a stack is deployed.
    * `POST /api/deploy-policies/run` · requires operator or administrator.
    */
   checkWhatRuns(): Promise<Job>;
   /**
    * List deploy policy violations.
-   * What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+   * What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. kind is container, swarm-service or workload; container is its name (NAMESPACE/NAME for a workload). policy, rule and environment filter.
    * `GET /api/deploy-policies/violations` · requires any role.
    */
   listDeployPolicyViolations(query?: Query): Promise<DeployViolation[]>;
@@ -18803,7 +18803,7 @@ export interface Operations {
   listDeployPolicyExceptions(query?: Query): Promise<DeployException[]>;
   /**
    * Create a deploy policy exception.
-   * Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+   * Lets subjects (stack NAME, container NAME, swarm-stack NAME, swarm-service NAME or workload NAMESPACE/NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
    * `POST /api/deploy-policies/exceptions` · requires administrator.
    */
   createDeployPolicyException(body: DeployExceptionInput): Promise<DeployException>;
@@ -21597,7 +21597,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
-  checkComposeFile: ["POST","/api/deploy-policies/check",[],true],
+  checkFilesAgainstDeployPolicies: ["POST","/api/deploy-policies/check",[],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],

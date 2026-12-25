@@ -274,7 +274,7 @@ function RuleDialog({
               checked={r.block}
               onChange={(e) => setR({ ...r, block: e.target.checked })}
             />
-            Block deployments of its stacks and containers
+            Block deployments of its stacks, containers, services and workloads
           </label>
           {r.block && (
             <p role="note">

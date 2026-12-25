@@ -56,11 +56,15 @@ type Module struct {
 	// ContainerDefinition reads a container's settings as the container
 	// editor's form, by ID or name.
 	ContainerDefinition func(ctx context.Context, environmentID, container string) (containers.CreateInput, error)
-	// Admit checks images by the supply chain rules before a service runs
-	// them. It answers the digest of each one the service is held to.
-	Admit func(ctx context.Context, managerID, swarmID, subject string, images []string, out io.Writer) (map[string]string, error)
-	// Enforced reports whether there is any rule to check.
+	// AdmitImages checks images by the supply chain rules before a service
+	// runs them, after Admit (images.go). It answers the digest of each one
+	// the service is held to.
+	AdmitImages func(ctx context.Context, managerID, swarmID, subject string, images []string, out io.Writer) (map[string]string, error)
+	// Enforced reports whether there is any supply chain rule to check.
 	Enforced func(ctx context.Context) (bool, error)
+	// Admit decides whether a stack or service may be deployed (readiness
+	// rules and deploy policies); what it warns about goes to out.
+	Admit func(ctx context.Context, d Deployment, out io.Writer) error
 	// Vault seals saved stack variables.
 	Vault *platform.Vault
 	// Now is replaced in tests.
@@ -424,9 +428,9 @@ func (m *Module) conn(w http.ResponseWriter, r *http.Request) *Conn {
 func engineStatus(err error) int {
 	var e *containers.EngineError
 	var restricted *environments.Restricted
-	var no refused
+	var refused *held
 	switch {
-	case errors.As(err, &no):
+	case errors.As(err, &refused):
 		return 409
 	case errors.As(err, &restricted):
 		return 403

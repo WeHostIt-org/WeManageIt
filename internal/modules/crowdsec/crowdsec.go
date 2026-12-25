@@ -151,6 +151,9 @@ type Module struct {
 	// StepUp asks for a recent sign-in, answering the request when there
 	// is none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// ActiveUser is a person as they are now (false when not active), for
+	// checking who approved a Flow's ban.
+	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
 	// PublicURL is WeManageIt's own address, which is never banned.
 	PublicURL func(ctx context.Context) string
 	// NeverBan reads the Never Ban list shared with Fail2ban and the

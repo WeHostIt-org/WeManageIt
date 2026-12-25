@@ -1,12 +1,13 @@
 // Checks that the documentation still matches the app (docs/RELEASES.md,
 // "Docs health"): links, headings and pictures that exist, the pages,
 // settings and API routes a document names, every document's place in the
-// Wiki, the feature checklist, and the registries behind pages, sections
+// Wiki, the feature checklist, the tenancy table inventory, and the registries behind pages, sections
 // and rights. It reads files only, needs no build, browser or server, and
 // takes a few seconds.
 //
 //   npm run docs:health                     prints what is wrong, and how
 //                                           much of the checklist is built
+//                                           and how many tables are whose
 //   npm run docs:health -- --report <file>  also writes a Code Quality
 //                                           report for the merge request
 //
@@ -361,6 +362,11 @@ export async function check(options = {}) {
       fs.readFileSync(path.join(root, "docs", "FEATURE-CHECKLIST.md"), "utf8"),
     add,
   );
+  tableInventory(
+    options.tenancy ??
+      fs.readFileSync(path.join(root, "docs", "TENANCY.md"), "utf8"),
+    add,
+  );
   await registries(root, add, openapi);
   return problems.sort(
     (a, b) =>
@@ -456,6 +462,61 @@ export function countLines(counts) {
     ([area, done, left]) =>
       `${area.padEnd(wide)}  ${String(done).padStart(11)}  ${String(left).padStart(9)}`,
   );
+}
+
+// tableInventory: docs/TENANCY.md says what each class of table means and
+// never how many there are, in figures or in words, for the same reason.
+// A figure that is a limit ("transactions of 50 tables") is not a count.
+export function tableInventory(markdown, add) {
+  const count =
+    /(?<!transactions of )\b(?:\d[\d,]*|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\w+)?|\w+ hundred)\*{0,2} (?:[\w-]+ ){0,2}tables\b/i;
+  let inventory = false;
+  markdown.split(/\r?\n/).forEach((text, i) => {
+    if (/^## /.test(text)) inventory = text === "## Table inventory";
+    if (
+      count.test(text) ||
+      (inventory &&
+        (/^\|.*\|[\s*]*\d[\d,]*[\s*]*\|/.test(text) ||
+          /\*\*[^*]*\(\d[\d,]*\)[^*]*\*\*/.test(text)))
+    )
+      add(
+        "Tables",
+        "docs/TENANCY.md",
+        i + 1,
+        "Table counts are not written here: npm run docs:health prints them",
+      );
+  });
+}
+
+const tableLists = [
+  ["platformTables", "Platform-global"],
+  ["sharedTables", "Shared-readable"],
+  ["tenantTables", "Tenant-owned"],
+  ["pendingTables", "Pending"],
+];
+
+// tableCounts counts the tables of internal/tenancy/registry.go by class.
+// TestTenancyInventory holds that registry to the schema Core creates.
+export function tableCounts(registry) {
+  // As buildRegistry does, a later list wins over an earlier one.
+  const classes = new Map();
+  for (const [list, label] of tableLists) {
+    const names = registry
+      .split("const " + list + " = `")[1]
+      ?.split("`")[0]
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!names) throw new Error("registry.go has no " + list);
+    for (const name of names) classes.set(name, label);
+  }
+  const held = registry.match(/^var notAdopted = .*\{\r?\n([\s\S]*?)^\}/m);
+  if (!held) throw new Error("registry.go has no notAdopted");
+  for (const [, name] of held[1].matchAll(/^\s*"(\w+)":/gm))
+    classes.set(name, "Not adopted yet");
+  const counts = new Map(tableLists.map(([, label]) => [label, 0]));
+  for (const label of classes.values())
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  return counts.set("Total", classes.size);
 }
 
 // registries: every page opens something and has a section of its own;
@@ -594,6 +655,11 @@ if (
     () => {},
   );
   console.log((problems.length ? "\n" : "") + countLines(counts).join("\n"));
+  console.log("\nTenancy table inventory");
+  for (const [label, n] of tableCounts(
+    fs.readFileSync(path.join(repo, "internal/tenancy/registry.go"), "utf8"),
+  ))
+    console.log(label.padEnd(15) + String(n).padStart(6));
   console.log(
     `\nDocs health: ${problems.length || "no"} problem${problems.length === 1 ? "" : "s"} (${Date.now() - started} ms).`,
   );

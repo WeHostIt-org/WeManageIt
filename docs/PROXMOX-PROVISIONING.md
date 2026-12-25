@@ -16,6 +16,17 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 
 **Start From a Template** fills a new step from a blank pattern with placeholders and nothing filled in: SSH hardening, firewall (nftables), packages, DNS, time zone, unattended upgrades, QEMU guest agent, users and keys, break-glass password, the WeManageIt agent, NetBird, Tailscale, the CrowdSec agent, Fail2ban, custom shell, cloud-init and an Ansible playbook.
 
+### The CrowdSec agent step
+
+The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest:
+
+1. On the machine with the Local API, register the guest first, with a password you choose: `cscli machines add web-01 --password '<password>' -f /dev/null`. (`-f /dev/null` keeps that machine's own credentials file as it is.)
+2. In the profile, set the step's **Local API URL** and **Machine Password**. **Machine Name** is the guest's name unless you change it. To give each guest its own password, type it in the create wizard.
+
+The step installs CrowdSec, writes the machine login to `/etc/crowdsec/local_api_credentials.yaml` (readable by root only; the file it replaces is kept beside it once as `local_api_credentials.yaml.before-wemanageit`), turns off the guest's own Local API in `/etc/crowdsec/config.yaml.local`, checks that the central Local API accepts the login, and restarts CrowdSec. If it cannot, the step's result says why: the login was refused, or CrowdSec's last log lines. A `config.yaml.local` with settings of your own is never overwritten; the step asks you to add the line. If CrowdSec's repository does not have the guest's release yet, the system's own package is installed.
+
+Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest: add the step again from the template and use it in your profiles.
+
 Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
 
 ## Variables
@@ -26,9 +37,9 @@ Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. 
 2. the step's values in the profile,
 3. the profile's variables,
 4. the shared variables in **Settings**,
-5. the step's parameter defaults.
+5. the step's parameter defaults, which may use the built-in names, such as `{{guest.name}}`.
 
-Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
+Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A step parameter that is not **Required** may be left blank: the step then runs without it, such as the DNS step without a search domain. A profile whose steps use a variable nothing gives shows **No value** in the list.
 
 Built-in names cannot be given in the wizard. Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them. A name that holds a secret at any level stays masked, whatever a later level or the wizard gives it, and an empty secret in the wizard keeps the profile's value.
 
@@ -131,6 +142,18 @@ Template builds and creates on a cluster run one at a time, so two never take th
 ## The bootstrap script
 
 The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. Reports carry the token in a header read from a file only root can read, never on a command line; the step names come from the script WeManageIt rendered, and the script's last report spends the token, so later reports are refused.
+
+Each step runs in a shell of its own: `exit` ends only that step, `set -e` stops it at its first failing command, and a failed step is reported while the rest carry on. A variable or directory a step sets is not there for the next one; use the profile's variables for that.
+
+The command that fetches the script is careful, because a guest runs it unattended on its first boot. It keeps trying for about five minutes while the network, the resolver or WeManageIt is not up yet, installs `curl` on Debian when it is missing, and runs only a complete script made by WeManageIt, never a proxy's error or sign-in page. When it gives up, it says why on its output (for a virtual machine, `/var/log/cloud-init-output.log`), in the system log under `wemanageit` and on the guest's console.
+
+**When a guest's steps never ran**, **Recent Creations** and the guest's **Onboarding** tab say so:
+
+| Shown                  | Means                                                                           | Do                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Script Not Fetched** | The guest did not ask for its script within 15 minutes of its creation.         | Look at the guest's console: it has no network, or cannot reach the **WeManageIt Address**. Then make a new command with **Bootstrap** and run it in the guest. |
+| **Script Failed**      | The guest asked, but WeManageIt could not make the script; the reason is shown. | Fix the reason. The guest's own command still works, as nothing was given out.                                                                                  |
+| **Script Unfinished**  | The guest fetched its script but did not report the end within 2 hours.         | Read the results that did arrive, and the guest's log.                                                                                                          |
 
 **Bootstrap** makes the one-line command to run as root on a guest of a cluster: it needs a recent sign-in, the guest must be in the cluster's inventory, and its node and kind come from the cluster. Steps that run in WeManageIt (a break-glass password, an agent enrolment) are skipped by such a command unless WeManageIt is creating that guest. **Checks only** reports what is in place and changes nothing.
 

@@ -1,7 +1,7 @@
-// Deploy Policies (#deploy-policies): rules every stack and container is
-// checked against before it is deployed, what already runs and breaks them,
-// what was held, and exceptions. The policy form is in PolicyDialog.tsx and
-// Check Policy in CheckPolicy.tsx.
+// Deploy Policies (#deploy-policies): rules every stack, container and
+// cluster workload is checked against before it is deployed, what already
+// runs and breaks them, what was held, and exceptions. The policy form is in
+// PolicyDialog.tsx and Check Policy in CheckPolicy.tsx.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Pencil, Plus, RefreshCw, ShieldOff, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -31,10 +31,12 @@ import {
   listOf,
   modeName,
   modeTone,
+  placeOf,
   scopeWords,
   severityName,
   severityTone,
   subjectOf,
+  titleOf,
   viewFrom,
   viewHref,
   type Catalog,
@@ -113,8 +115,9 @@ export default function DeployPolicies({
         }
       />
       <HelpTip className="help-text" doc="deploy-policies">
-        Stacks and containers are checked against these rules before they are
-        deployed. A rule warns, asks for an approval or blocks.
+        Stacks, containers, Swarm services and Kubernetes workloads are checked
+        against these rules before they are deployed. A rule warns, asks for an
+        approval or blocks.
       </HelpTip>
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
@@ -391,7 +394,7 @@ function ViolationsView({ manage, catalog, environments, policies }: Pages) {
   const shown = list.filter(
     (v) =>
       (!policy || v.policyId === policy) &&
-      `${v.container} ${v.stack ?? ""} ${v.environmentName} ${v.ruleName} ${v.message}`
+      `${v.container} ${v.workloadKind ?? ""} ${v.stack ?? ""} ${v.environmentName} ${v.ruleName} ${v.message}`
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
@@ -484,7 +487,7 @@ export function ViolationTable({
     <Table
       label="Deploy policy violations"
       heads={[
-        "Container",
+        "What Runs",
         "Violation",
         "Severity",
         "On a New Deployment",
@@ -495,11 +498,8 @@ export function ViolationTable({
       {violations.map((v) => (
         <tr key={v.id}>
           <th scope="row">
-            <a href={fixHref(v)}>{v.stack || v.container}</a>
-            <span className="dp-detail">
-              {v.stack && v.stack !== v.container && `${v.container}, `}
-              {v.environmentName}
-            </span>
+            <a href={fixHref(v)}>{titleOf(v)}</a>
+            <span className="dp-detail">{placeOf(v)}</span>
           </th>
           <td>
             {v.message}
@@ -749,8 +749,8 @@ function ExceptionsView({
         loading="Loading exceptions…"
         empty={
           <Empty title="No Exceptions" action={add}>
-            An exception lets one stack or container break a rule until a day
-            you choose.
+            An exception lets one stack, container, service or workload break a
+            rule until a day you choose.
           </Empty>
         }
       >
@@ -895,9 +895,9 @@ export function ExceptionDialog({
     <Modal title="New Exception" onClose={onClose}>
       <form onSubmit={submit}>
         <Field
-          label="Stacks or Containers"
+          label="What It Is For"
           required
-          hint="One per line, as “stack NAME” or “container NAME”"
+          hint="One per line: stack NAME, container NAME, swarm-stack NAME, swarm-service NAME or workload NAMESPACE/NAME"
           keepHint
         >
           <textarea

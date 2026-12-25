@@ -258,7 +258,10 @@ func (m *Module) ApplyObjects(ctx context.Context, envID string, objects []map[s
 		}
 	}
 	if !opt.DryRun {
-		if err := m.admit(ctx, envID, ordered); err != nil {
+		if err := m.admit(ctx, envID, ordered, out); err != nil {
+			return nil, err
+		}
+		if err := m.admitImages(ctx, envID, ordered); err != nil {
 			return nil, err
 		}
 	}
@@ -393,7 +396,7 @@ func (m *Module) applyManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	changes, err := m.ApplyObjects(r.Context(), e.ID, objects, ApplyOptions{DryRun: in.DryRun, Show: true, Reveal: reveal}, nil)
 	if err != nil {
-		platform.Error(w, 502, err.Error())
+		platform.Error(w, writeStatus(err), err.Error())
 		return
 	}
 	if !in.DryRun {

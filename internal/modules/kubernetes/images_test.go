@@ -39,7 +39,7 @@ func TestImagesOfWrites(t *testing.T) {
 // TestProxyPatchAdmission: kubectl set image cannot go around the rules.
 func TestProxyPatchAdmission(t *testing.T) {
 	var asked []string
-	m := &Module{Admit: func(_ context.Context, _, subject string, images []string) error {
+	m := &Module{AdmitImages: func(_ context.Context, _, subject string, images []string) error {
 		asked = append(asked, subject)
 		if slices.Contains(images, "registry.example.com/team/web:1") {
 			return errors.New("Blocked by the supply chain rules")
@@ -67,7 +67,7 @@ func TestProxyPatchAdmission(t *testing.T) {
 	if err := patch("application/merge-patch+json", `{"spec":{"replicas":2}}`); err != nil || len(asked) != 2 {
 		t.Errorf("a scale: %v %v", err, asked)
 	}
-	if err := m.admit(context.Background(), "e1", []map[string]any{{"kind": "Pod", "metadata": map[string]any{"name": "x", "namespace": "shop"}, "spec": map[string]any{"containers": []any{map[string]any{"image": "registry.example.com/team/web:1"}}}}}); err == nil || asked[2] != "shop/pod/x" {
+	if err := m.admitImages(context.Background(), "e1", []map[string]any{{"kind": "Pod", "metadata": map[string]any{"name": "x", "namespace": "shop"}, "spec": map[string]any{"containers": []any{map[string]any{"image": "registry.example.com/team/web:1"}}}}}); err == nil || asked[2] != "shop/pod/x" {
 		t.Errorf("an applied object went around the rules: %v", asked)
 	}
 }

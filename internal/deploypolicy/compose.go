@@ -34,6 +34,8 @@ type Source struct {
 	Services []string
 	// Missing says, in words, what of the deployment is not in Files.
 	Missing []string
+	// Swarm says docker stack deploy reads the files, not Compose.
+	Swarm bool
 }
 
 // EnvFile reads KEY=value lines.
@@ -457,7 +459,12 @@ func FromCompose(src Source) ([]Item, []string, error) {
 	sort.Strings(names)
 	out := make([]Item, 0, len(names))
 	for _, n := range names {
-		out = append(out, composeItem(n, extended(services, n, nil, &missing), doc))
+		svc := extended(services, n, nil, &missing)
+		it := composeItem(n, svc, doc)
+		if src.Swarm {
+			swarmItem(&it, svc)
+		}
+		out = append(out, it)
 	}
 	return out, missing, nil
 }

@@ -677,6 +677,9 @@ type Provision struct {
 	RequestedBy string     `json:"requestedBy"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	FinishedAt  *time.Time `json:"finishedAt"`
+	// Bootstrap is how far the guest's script got, once the guest is made
+	// with a profile.
+	Bootstrap *BootstrapProgress `json:"bootstrap,omitempty"`
 }
 
 func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
@@ -685,8 +688,9 @@ func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT p.id::text,p.kind,p.node,p.vmid,p.name,
  CASE WHEN p.status IN ('queued','running') AND j.state IN ('failed','cancelled') THEN 'failed' ELSE p.status END,
- p.evidence,COALESCE(p.job_id::text,''),p.requested_by,p.created_at,p.finished_at
- FROM proxmox_provisions p LEFT JOIN jobs j ON j.id=p.job_id WHERE p.integration_id::text=$1 ORDER BY p.created_at DESC LIMIT 50`, r.PathValue("id"))
+ p.evidence,COALESCE(p.job_id::text,''),p.requested_by,p.created_at,p.finished_at,
+ t.id IS NOT NULL,COALESCE(t.fetch_error,''),t.fetched_at,t.finished_at
+ FROM proxmox_provisions p LEFT JOIN jobs j ON j.id=p.job_id LEFT JOIN proxmox_bootstrap_tokens t ON t.id=p.token_id WHERE p.integration_id::text=$1 ORDER BY p.created_at DESC LIMIT 50`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load the requests")
 		return
@@ -695,7 +699,14 @@ func (m *Module) listProvisions(w http.ResponseWriter, r *http.Request) {
 	out := []Provision{}
 	for rows.Next() {
 		var p Provision
-		if rows.Scan(&p.ID, &p.Kind, &p.Node, &p.VMID, &p.Name, &p.Status, &p.Evidence, &p.JobID, &p.RequestedBy, &p.CreatedAt, &p.FinishedAt) == nil {
+		var scripted bool
+		var fetchError string
+		var fetched, finished *time.Time
+		if rows.Scan(&p.ID, &p.Kind, &p.Node, &p.VMID, &p.Name, &p.Status, &p.Evidence, &p.JobID, &p.RequestedBy, &p.CreatedAt, &p.FinishedAt,
+			&scripted, &fetchError, &fetched, &finished) == nil {
+			if scripted && p.Status == "succeeded" && p.FinishedAt != nil {
+				p.Bootstrap = bootstrapProgress(m.now(), *p.FinishedAt, fetchError, fetched, finished)
+			}
 			out = append(out, p)
 		}
 	}

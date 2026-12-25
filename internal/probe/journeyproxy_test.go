@@ -106,7 +106,7 @@ func TestPageProxy(t *testing.T) {
 	if got := refused(); !slices.Contains(got, "cdn.example.com") || !slices.Contains(got, "meta.example.com") || !slices.Contains(got, "shop.example.com") {
 		t.Errorf("%q", got)
 	}
-	if got := way.reason("shop.example.com"); got != "the host leads to an address this journey may not reach" {
+	if got := way.reason("shop.example.com"); got != "the host leads to an address this check may not reach" {
 		t.Error(got)
 	}
 	// Nothing answers once the run is over.
@@ -114,5 +114,44 @@ func TestPageProxy(t *testing.T) {
 	if c, err := net.DialTimeout("tcp", proxy.Host, time.Second); err == nil {
 		c.Close()
 		t.Error("the proxy outlived the run")
+	}
+}
+
+// TestPageProxyAnyHost is a real-browser check's proxy: no list of hosts,
+// the same guard.
+func TestPageProxyAnyHost(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/away" {
+			http.Redirect(w, r, "http://in.example.com/", 302)
+			return
+		}
+		fmt.Fprint(w, "hello")
+	}))
+	defer srv.Close()
+	for start, inside := range map[string]bool{"www.example.com": false, "203.0.113.9": false, "in.example.com": true, "10.0.0.5": true} {
+		n := &names{srv: srv.Listener.Addr().String(), hosts: map[string][]string{"www.example.com": {"203.0.113.9"}, "cdn.example.com": {"203.0.113.10"},
+			"in.example.com": {"10.0.0.5"}, "meta.example.com": {"169.254.169.254"}}}
+		way, _ := pageNetFor(t, true, n)
+		way.any = true
+		way.open(start)
+		proxy, _ := url.Parse(way.proxy)
+		client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}, Timeout: 10 * time.Second}
+		reached := func(raw string) bool {
+			resp, err := client.Get(raw)
+			if err != nil {
+				return false
+			}
+			resp.Body.Close()
+			return resp.StatusCode == 200
+		}
+		for _, x := range []struct {
+			url string
+			ok  bool
+		}{{"http://" + start + "/", true}, {"http://cdn.example.com/x.js", true}, {"http://" + start + "/away", inside}, {"http://in.example.com/", inside},
+			{"http://10.0.0.5/", inside}, {"http://127.0.0.1/", inside}, {"http://meta.example.com/", false}, {"http://169.254.169.254/", false}} {
+			if got := reached(x.url); got != x.ok {
+				t.Errorf("from %s, %s: %v", start, x.url, got)
+			}
+		}
 	}
 }

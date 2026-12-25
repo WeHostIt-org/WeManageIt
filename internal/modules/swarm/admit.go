@@ -1,106 +1,127 @@
 package swarm
 
 import (
-	"bytes"
 	"context"
-	"errors"
-	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"slices"
-	"time"
-
-	"gopkg.in/yaml.v3"
-
-	"wemanageit/internal/imageref"
-	"wemanageit/internal/platform"
+	"strings"
 )
 
-// refused is what a rule said no to.
-type refused struct{ error }
-
-// specImage is the image a service specification runs.
-func specImage(spec map[string]any) string {
-	tt, _ := spec["TaskTemplate"].(map[string]any)
-	cs, _ := tt["ContainerSpec"].(map[string]any)
-	return str(cs["Image"])
+// Deployment is a stack or a service about to be deployed.
+type Deployment struct {
+	Swarm Swarm
+	// Stack is the stack, or the stack a service belongs to.
+	Stack string
+	// Compose and Variables are a stack's file and what fills it in.
+	Compose   string
+	Variables map[string]string
+	// Service and Spec are a service's name and Docker specification, and
+	// Networks the shared networks it joins, by name.
+	Service  string
+	Spec     map[string]any
+	Networks []string
 }
 
-// admit asks the supply chain rules about the image of a service and pins
-// the digest they checked, which every node then pulls. was is the image the
-// service has: exactly that content may stay as it is, so that a registry
-// that is down does not stand in the way of scaling.
-func (m *Module) admit(ctx context.Context, c *Conn, spec map[string]any, was string) error {
-	image := specImage(spec)
-	if m.Admit == nil || image == "" {
+// ManagerIDs are the servers of a Swarm's managers, in order.
+func (s Swarm) ManagerIDs() []string {
+	out := []string{}
+	for _, m := range s.Managers {
+		out = append(out, m.EnvironmentID)
+	}
+	return out
+}
+
+// held is a change that a readiness rule or a deploy policy holds back.
+type held struct{ error }
+
+func (h *held) Unwrap() error { return h.error }
+
+func (m *Module) admitStack(ctx context.Context, c *Conn, in StackInput, out io.Writer) error {
+	if m.Admit == nil {
 		return nil
 	}
-	name, tag, digest := imageref.Split(image)
-	if digest != "" && image == was {
-		return nil
-	}
-	held, err := m.Admit(ctx, c.Manager.EnvironmentID, c.Swarm.ID, "service "+str(spec["Name"]), []string{image}, io.Discard)
-	if err != nil {
-		return refused{err}
-	}
-	if d := held[image]; d != "" {
-		obj(obj(spec, "TaskTemplate"), "ContainerSpec")["Image"] = imageref.Join(name, tag, d)
+	if err := m.Admit(ctx, Deployment{Swarm: c.Swarm, Stack: in.Name, Compose: in.Compose, Variables: in.Variables}, out); err != nil {
+		return &held{err}
 	}
 	return nil
 }
 
-// admitStack asks the rules about a stack's images, in the definition
-// Docker resolves from its file and variables, and returns the file to
-// deploy: with each checked image pinned, or the one given.
-func (m *Module) admitStack(ctx context.Context, c *Conn, stack, file, dir string, env []string, out io.Writer) (string, error) {
-	if m.Admit == nil || m.Enforced == nil {
-		return file, nil
+// admitService asks whether a service may be created or changed to spec,
+// and returns what was warned about.
+func (m *Module) admitService(ctx context.Context, c *Conn, name string, spec map[string]any) ([]string, error) {
+	notes := []string{}
+	if m.Admit == nil {
+		return notes, nil
 	}
-	if on, err := m.Enforced(ctx); err != nil || !on {
-		return file, err
+	stack := ""
+	switch l := spec["Labels"].(type) {
+	case map[string]string:
+		stack = l[StackLabel]
+	case map[string]any:
+		stack = str(l[StackLabel])
 	}
-	command := m.Command
-	if command == nil {
-		command = exec.CommandContext
-	}
-	var resolved, problems bytes.Buffer
-	cmd := command(ctx, "docker", "stack", "config", "--compose-file", file)
-	platform.IsolateCommand(cmd)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, &resolved, &problems
-	cmd.WaitDelay = 5 * time.Second
-	if err := cmd.Run(); err != nil {
-		_, _ = io.Copy(out, &problems)
-		return "", fmt.Errorf("the stack's images could not be listed for the supply chain rules: %w", err)
-	}
-	var doc map[string]any
-	if err := yaml.Unmarshal(resolved.Bytes(), &doc); err != nil {
-		return "", errors.New("the stack's images could not be read for the supply chain rules")
-	}
-	services, _ := doc["services"].(map[string]any)
-	refs := []string{}
-	for _, v := range services {
-		if s, ok := v.(map[string]any); ok && str(s["image"]) != "" && !slices.Contains(refs, str(s["image"])) {
-			refs = append(refs, str(s["image"]))
-		}
-	}
-	slices.Sort(refs)
-	held, err := m.Admit(ctx, c.Manager.EnvironmentID, c.Swarm.ID, "stack "+stack, refs, out)
-	if err != nil || len(held) == 0 {
-		return file, err
-	}
-	for _, v := range services {
-		s, _ := v.(map[string]any)
-		image := str(s["image"])
-		if d := held[image]; d != "" {
-			name, tag, _ := imageref.Split(image)
-			s["image"] = imageref.Join(name, tag, d)
-		}
-	}
-	pinned, err := yaml.Marshal(doc)
+	networks, err := m.sharedNetworks(ctx, c, spec, stack)
 	if err != nil {
-		return "", err
+		return notes, err
 	}
-	file += ".checked.yaml"
-	return file, os.WriteFile(file, pinned, 0o600)
+	var out strings.Builder
+	if err := m.Admit(ctx, Deployment{Swarm: c.Swarm, Stack: stack, Service: name, Spec: spec, Networks: networks}, &out); err != nil {
+		return notes, &held{err}
+	}
+	for _, line := range strings.Split(out.String(), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			notes = append(notes, line)
+		}
+	}
+	return notes, nil
+}
+
+// sharedNetworks names the networks a service joins, except those of its
+// own stack. Docker keeps them by ID once a service exists.
+func (m *Module) sharedNetworks(ctx context.Context, c *Conn, spec map[string]any, stack string) ([]string, error) {
+	if len(networkRefs(spec)) == 0 {
+		return []string{}, nil
+	}
+	known, err := knownNetworks(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return sharedOf(known, spec, stack), nil
+}
+
+type knownNetwork struct {
+	ID     string `json:"Id"`
+	Name   string
+	Labels map[string]string
+}
+
+func knownNetworks(ctx context.Context, c *Conn) ([]knownNetwork, error) {
+	var known []knownNetwork
+	err := call(ctx, c.Engine, "GET", "/networks", nil, &known)
+	return known, err
+}
+
+func networkRefs(spec map[string]any) []map[string]any {
+	tt, _ := spec["TaskTemplate"].(map[string]any)
+	if refs := anyList(tt["Networks"]); len(refs) > 0 {
+		return refs
+	}
+	return anyList(spec["Networks"])
+}
+
+func sharedOf(known []knownNetwork, spec map[string]any, stack string) []string {
+	out := []string{}
+	for _, ref := range networkRefs(spec) {
+		name, own := str(ref["Target"]), false
+		for _, n := range known {
+			if n.ID == name || n.Name == name {
+				name, own = n.Name, stack != "" && n.Labels[StackLabel] == stack
+				break
+			}
+		}
+		if !own && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }

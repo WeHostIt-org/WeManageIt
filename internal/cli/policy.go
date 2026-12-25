@@ -14,7 +14,7 @@ import (
 	"wemanageit/internal/deploypolicy"
 )
 
-const policyUsage = "usage: wmi policy check FILE... [--server SERVER] [--name STACK] [--env-file FILE] [--policy FILE|ID] [--fail-on block|approve|warn] [--json] | wmi policy list [--json] | wmi policy violations [--json] | wmi policy decisions [--json]"
+const policyUsage = "usage: wmi policy check FILE... [--type compose|swarm|kubernetes] [--server SERVER] [--name STACK] [--namespace NAMESPACE] [--env-file FILE] [--policy FILE|ID] [--fail-on block|approve|warn] [--json] | wmi policy list [--json] | wmi policy violations [--json] | wmi policy decisions [--json]"
 
 // policyResult is a check's outcome, from Core or worked out here.
 type policyResult struct {
@@ -92,7 +92,9 @@ func (c *CLI) deployPolicy(ctx context.Context, args []string) error {
 
 func (c *CLI) policyCheck(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("policy check", flag.ContinueOnError)
-	server := fs.String("server", "", "the server it would run on (name or ID)")
+	kind := fs.String("type", deploypolicy.TypeCompose, "what the files are: compose, swarm or kubernetes")
+	namespace := fs.String("namespace", "", "the namespace of Kubernetes objects that name none")
+	server := fs.String("server", "", "the server or cluster it would run on (name or ID)")
 	name := fs.String("name", "", "the stack's name, for exceptions that name it")
 	envPath := fs.String("env-file", "", "values for the file's variables")
 	policy := fs.String("policy", "", "a policy file, which needs no Core, or the ID of one policy")
@@ -103,7 +105,7 @@ func (c *CLI) policyCheck(ctx context.Context, args []string) error {
 		return err
 	}
 	order := []string{"pass", "warn", "approve", "block"}
-	if len(files) == 0 || slices.Index(order, *failOn) < 1 {
+	if len(files) == 0 || slices.Index(order, *failOn) < 1 || !slices.Contains([]string{deploypolicy.TypeCompose, deploypolicy.TypeSwarm, deploypolicy.TypeKubernetes}, *kind) {
 		return usageError(policyUsage)
 	}
 	contents := []string{}
@@ -127,11 +129,11 @@ func (c *CLI) policyCheck(ctx context.Context, args []string) error {
 		if *server != "" {
 			return errors.New("A policy file is checked here, without a Core: leave --server out")
 		}
-		if out, err = checkLocally(*policy, contents, env); err != nil {
+		if out, err = checkLocally(*policy, *kind, *namespace, contents, env); err != nil {
 			return err
 		}
 	} else {
-		body := map[string]any{"name": *name, "files": contents, "envFile": env, "policyId": *policy}
+		body := map[string]any{"type": *kind, "namespace": *namespace, "name": *name, "files": contents, "envFile": env, "policyId": *policy}
 		if *server != "" {
 			e, err := c.environment(ctx, *server)
 			if err != nil {
@@ -186,9 +188,8 @@ func readPolicyInput(path string) ([]byte, error) {
 	return b, err
 }
 
-// checkLocally runs a policy file on Compose files with the same engine
-// Core uses.
-func checkLocally(policy string, files []string, env string) (policyResult, error) {
+// checkLocally runs a policy file on files with the same engine Core uses.
+func checkLocally(policy, kind, namespace string, files []string, env string) (policyResult, error) {
 	out := policyResult{Outcome: "pass", Violations: []policyBreaches{}, NotChecked: []string{}}
 	b, err := readPolicyInput(policy)
 	if err != nil {
@@ -202,8 +203,20 @@ func checkLocally(policy string, files []string, env string) (policyResult, erro
 		set.Name = policy
 	}
 	out.Policies = []string{set.Name}
-	items, missing, err := deploypolicy.FromCompose(deploypolicy.Source{Files: files, Variables: deploypolicy.EnvFile(env)})
-	if err != nil {
+	var items []deploypolicy.Item
+	var missing []string
+	if kind == deploypolicy.TypeKubernetes {
+		list, err := deploypolicy.FromManifests(files, namespace)
+		if err != nil {
+			return out, err
+		}
+		for _, w := range list {
+			items = append(items, w.Items...)
+		}
+		if len(items) == 0 {
+			out.NotChecked = append(out.NotChecked, "the manifest runs nothing, so there is nothing to check")
+		}
+	} else if items, missing, err = deploypolicy.FromCompose(deploypolicy.Source{Files: files, Variables: deploypolicy.EnvFile(env), Swarm: kind == deploypolicy.TypeSwarm}); err != nil {
 		return out, err
 	}
 	out.NotChecked = append(out.NotChecked, missing...)

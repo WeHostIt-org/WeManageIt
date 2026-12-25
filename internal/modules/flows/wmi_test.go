@@ -26,6 +26,9 @@ func TestWMINodeChecks(t *testing.T) {
 		{stackNode{}, map[string]any{"operation": "status"}, "choose the Stack"},
 		{commandNode{}, map[string]any{"servers": "a", "command": "ls\nrm"}, "one line"},
 		{commandNode{}, map[string]any{"servers": "a", "command": "ls", "timeout": 0}, "1 to 600 seconds"},
+		{crowdsecBanNode{}, map[string]any{"servers": "web"}, "give the address"},
+		{crowdsecBanNode{}, map[string]any{"address": "203.0.113.9"}, "choose the Servers or connections"},
+		{crowdsecBanNode{}, map[string]any{"address": "203.0.113.9", "servers": "web", "type": "drop"}, "choose a type"},
 		{incidentNode{}, map[string]any{"operation": "create"}, "give the incident a title"},
 		{incidentNode{}, map[string]any{"operation": "resolve"}, "say which incident"},
 		{incidentNode{}, map[string]any{"operation": "create", "title": "x", "severity": 9}, "severity is 1 to 4"},
@@ -60,6 +63,7 @@ func TestWMINodeChecks(t *testing.T) {
 		{procedureNode{}, map[string]any{"procedure": "p"}},
 		{stackNode{}, map[string]any{"operation": "status", "stack": "web", "approvalTimeout": 1}},
 		{commandNode{}, map[string]any{"servers": []any{"a", "b"}, "command": "uptime"}},
+		{crowdsecBanNode{}, map[string]any{"address": "{{ $json.fields.srcip }}", "connections": "Edge"}},
 		{incidentNode{}, map[string]any{"operation": "list"}},
 		{alertNode{}, map[string]any{"mode": "resolve", "key": "k"}},
 		{eventTrigger{}, map[string]any{"events": "incident.triggered, alert.opened"}},
@@ -75,9 +79,9 @@ func TestWMINodeChecks(t *testing.T) {
 func TestWMINodeRegistry(t *testing.T) {
 	// The infrastructure nodes run once for all their items, so one
 	// Approval covers a run; the others may run per item.
-	for _, typ := range []string{"wmi.procedure", "wmi.stack", "wmi.server.command"} {
+	for _, typ := range []string{"wmi.procedure", "wmi.stack", "wmi.server.command", "wmi.crowdsec.ban"} {
 		s := nodeTypes[typ].Spec()
-		if s.PerItem || s.Mode != "once" || !strings.Contains(paramNames(s), "approvers") {
+		if s.PerItem || s.Mode != "once" || !strings.Contains(paramNames(s), "approvers") || !wantsStepUp(&Node{Type: typ}) {
 			t.Errorf("%s: %+v", typ, s)
 		}
 	}

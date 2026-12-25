@@ -112,7 +112,7 @@ A service without an answer is **Unknown**. Details are cut to 200 characters. E
 A rule says that the services of some tiers must reach a level. A service that does not is marked everywhere it is listed. Two more things happen only when you turn them on:
 
 - **Raise an alert** opens a **Service below its readiness rule** alert for administrators. It resolves by itself when the service reaches the level. To get a task instead, let a [Work](WORK.md) project take in alerts of this type.
-- **Block deployments** refuses to deploy, create, start or restart the stacks, to create or replace the containers, and to move either to another server, when such a service is made of them. It does not matter who or what started the deployment, and an approved deployment is refused too. The error names the rule and the level.
+- **Block deployments** refuses to deploy, create, start or restart the stacks, to create or replace the containers, to move either to another server, and to deploy to a Swarm or a Kubernetes cluster, when such a service is made of them. It does not matter who or what started the deployment, and an approved deployment is refused too. The error names the rule and the level.
 
 Nothing is blocked before the first evaluation. A blocked service cannot deploy an update that would fix it, either. To deploy one, exempt the service from a check, or turn the rule off.
 
@@ -126,7 +126,8 @@ What a blocking rule covers:
 | Containers: create and replace, also by a GitOps sync, a plugin, an import, an automatic image update or a vulnerability fix | Starting or restarting a container that exists already: nothing new is deployed |
 | Moves to another server, before anything stops | Moving a stack to another directory on the same server, and restoring a backup: they bring back what ran before |
 | Work an agent does for WeManageIt: it is checked before it is sent, and agents deploy nothing by themselves | What someone runs on the server by hand |
-| | Docker Swarm services and Kubernetes workloads. Their schedulers and other clients change them without WeManageIt, so refusing here would not hold them. Kubernetes has its own [admission policies](KUBERNETES.md) |
+| Docker Swarm: deploying a stack, and creating, changing or rolling back a service of a stack that belongs to the service | Scaling and restarting, and what other clients of the Swarm do |
+| Kubernetes: workloads sent from the application form, YAML, a template, Helm, a GitOps deployment, an image webhook and kubectl through WeManageIt | Scaling and restarting, previews, and what other clients of the cluster do. To hold those, add an [admission policy](KUBERNETES.md#admission-policies) |
 | | A Compose project that a Git repository deploys without a saved stack: the inventory has no stack to connect to the service |
 | | WeManageIt's own upgrade |
 

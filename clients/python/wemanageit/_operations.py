@@ -5996,7 +5996,7 @@ class Operations:
     def list_proxmox_guest_creations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox guest creations.
 
-        The 50 latest, newest first, with each step's result.
+        The 50 latest, newest first, with each step's result, and for a guest made with a profile how far its bootstrap script got (bootstrap.state: waiting, notFetched after 15 minutes, failed with error, running, unfinished after 2 hours, or finished).
 
         ``GET /api/proxmox/{id}/provisions`` · requires administrator.
         """
@@ -6025,7 +6025,7 @@ class Operations:
     def read_proxmox_guest_s_onboarding_checklist(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Proxmox guest's onboarding checklist.
 
-        Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
+        Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
 
         ``GET /api/proxmox/{id}/guests/{vmid}/onboarding`` · requires administrator.
         """
@@ -8695,7 +8695,7 @@ class Operations:
     def ban_address_with_crowd_sec(self, id: str, body: Any) -> Any:
         """Ban an address with CrowdSec.
 
-        Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+        Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). With check, answers what it would do (200, state checked) and records nothing. Audited.
 
         ``POST /api/environments/{id}/crowdsec/ban`` · requires operator or administrator.
         Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
@@ -8887,7 +8887,7 @@ class Operations:
     def ban_address_in_several_places(self, body: Any) -> Any:
         """Ban an address in several places.
 
-        Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+        Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals, check and audit as on one Server.
 
         ``POST /api/crowdsec/ban`` · requires operator or administrator.
         Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
@@ -25570,7 +25570,7 @@ class Operations:
     def list_deploy_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List deploy policies.
 
-        Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+        Rule sets that stacks, containers, Swarm services and Kubernetes workloads are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
 
         ``GET /api/deploy-policies`` · requires any role.
         """
@@ -25595,10 +25595,10 @@ class Operations:
         """
         return self.call("GET", "/api/deploy-policies/rules", query, None)
 
-    def check_compose_file(self, body: Any) -> Any:
-        """Check a Compose file.
+    def check_files_against_deploy_policies(self, body: Any) -> Any:
+        """Check files against deploy policies.
 
-        Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+        Checks 1 to 16 files, as type says: compose (the default) or swarm stack files, later ones over earlier ones, or kubernetes manifests, against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. environmentId is the server, a manager of the Swarm or the cluster it would run on. Objects of a manifest that name no namespace are in namespace. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
 
         ``POST /api/deploy-policies/check`` · requires any role.
         Body schema: ``DeployCheckInput`` in the OpenAPI contract.
@@ -25608,7 +25608,7 @@ class Operations:
     def check_what_runs(self) -> Any:
         """Check what runs.
 
-        Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+        Queues a check of the containers on every server with an agent, the services of every connected Swarm and the workloads of every Kubernetes cluster. It only reports. Also runs every six hours and after a stack is deployed.
 
         ``POST /api/deploy-policies/run`` · requires operator or administrator.
         Returns the queued execution; see ``Client.wait_for_job``.
@@ -25618,7 +25618,7 @@ class Operations:
     def list_deploy_policy_violations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List deploy policy violations.
 
-        What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+        What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. kind is container, swarm-service or workload; container is its name (NAMESPACE/NAME for a workload). policy, rule and environment filter.
 
         ``GET /api/deploy-policies/violations`` · requires any role.
         """
@@ -25655,7 +25655,7 @@ class Operations:
     def create_deploy_policy_exception(self, body: Any) -> Any:
         """Create a deploy policy exception.
 
-        Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+        Lets subjects (stack NAME, container NAME, swarm-stack NAME, swarm-service NAME or workload NAMESPACE/NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
 
         ``POST /api/deploy-policies/exceptions`` · requires administrator.
         Body schema: ``DeployExceptionInput`` in the OpenAPI contract.

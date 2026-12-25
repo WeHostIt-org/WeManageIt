@@ -63,8 +63,21 @@ func TestDeployPolicy(t *testing.T) {
 	if code, _, errs := run("", "policy", "check", good, "--policy", broken); code == 0 || !strings.Contains(errs, "Unknown rule") {
 		t.Fatalf("%d %q", code, errs)
 	}
+	// Swarm reads limits only under deploy, and manifests are read as such.
+	limits := file("limits.yaml", "name: Limits\nrules:\n  - rule: memory-limit\n    mode: block\n")
+	stack := file("stack.yaml", "services:\n  web:\n    image: example/app:1\n    mem_limit: 1g\n")
+	manifest := file("pod.yaml", "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\nspec: {containers: [{name: app, image: 'example/app:1'}]}\n")
+	if code, _, errs := run("", "policy", "check", stack, "--policy", limits); code != 0 {
+		t.Fatalf("compose: %d %q", code, errs)
+	}
+	if code, out, _ := run("", "policy", "check", stack, "--policy", limits, "--type", "swarm"); code != 1 || !strings.Contains(out, "web: has no memory limit") {
+		t.Fatalf("swarm: %d %q", code, out)
+	}
+	if code, out, _ := run("", "policy", "check", manifest, "--policy", limits, "--type", "kubernetes", "--namespace", "shop"); code != 1 || !strings.Contains(out, "Pod shop/web (app): has no memory limit") {
+		t.Fatalf("kubernetes: %d %q", code, out)
+	}
 	// Against Core's own policies.
-	if code, out, errs := run(srv.URL, "policy", "check", good, "--name", "shop", "--json"); code != 0 || !strings.Contains(out, `"warn"`) || !strings.Contains(sent, `"name":"shop"`) {
+	if code, out, errs := run(srv.URL, "policy", "check", good, "--name", "shop", "--json"); code != 0 || !strings.Contains(out, `"warn"`) || !strings.Contains(sent, `"name":"shop"`) || !strings.Contains(sent, `"type":"compose"`) {
 		t.Fatalf("%d %q %q %q", code, out, errs, sent)
 	}
 	if code, out, _ := run(srv.URL, "policy", "list"); code != 0 || !strings.Contains(out, "p1\tBaseline\ton\t1 rules\t2 open") {
@@ -73,7 +86,7 @@ func TestDeployPolicy(t *testing.T) {
 	if code, out, _ := run(srv.URL, "policy", "violations"); code != 0 || !strings.Contains(out, "critical\tweb-01\tlab\tBaseline\truns privileged\tRemove it") {
 		t.Fatalf("%d %q", code, out)
 	}
-	for _, args := range [][]string{{"policy"}, {"policy", "nope"}, {"policy", "check"}, {"policy", "check", good, "--fail-on", "never"}} {
+	for _, args := range [][]string{{"policy"}, {"policy", "nope"}, {"policy", "check"}, {"policy", "check", good, "--fail-on", "never"}, {"policy", "check", good, "--type", "helm"}} {
 		if code, _, _ := run(srv.URL, args...); code == 0 {
 			t.Fatalf("%v passed", args)
 		}

@@ -3,6 +3,7 @@ package probe
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -17,9 +18,9 @@ import (
 	"syscall"
 )
 
-// A browser journey's page never connects to anything itself. What a page
-// may reach is decided here, outside the browser, where its scripts cannot
-// get at it:
+// The page of a browser journey or a real-browser check never connects to
+// anything itself. What a page may reach is decided here, outside the
+// browser, where its scripts cannot get at it:
 //
 //   - A local Chromium knows one way out: a proxy of this process, which
 //     lives as long as the run. It takes requests, tunnels (HTTPS and
@@ -29,22 +30,25 @@ import (
 //     place (Fetch.fulfillRequest). WebSockets and event streams do not
 //     work there.
 //
-// Either way the host has to be on the journey's list, and every connection
-// is checked against the address it really goes to, after the name is
-// resolved, so a name that changes its address between two lookups gains
-// nothing.
+// Either way a journey's host has to be on its list (a real-browser check has
+// none and may load what any public page may), and every connection is
+// checked against the address it really goes to, after the name is resolved,
+// so a name that changes its address between two lookups gains nothing.
 
 // journeyNowhere is a proxy no window can reach anything through.
 const journeyNowhere = "http://127.0.0.1:1"
 
 // journeyBrowserFlags keep a local Chromium on its proxy: loopback
 // addresses included, no names resolved by itself, no QUIC, no peer
-// connections around the proxy, and no traffic of its own.
+// connections around the proxy, and no traffic of its own. An http:// address
+// is loaded as it is written: a private window would ask for https:// instead
+// and stop there.
 func journeyBrowserFlags(proxy string) []string {
 	return []string{"--proxy-server=" + proxy, "--proxy-bypass-list=<-loopback>",
 		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--dns-prefetch-disable", "--disable-quic",
 		"--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps"}
+		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
+		"--disable-features=HttpsUpgrades,HttpsFirstModeIncognito,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable"}
 }
 
 // pageNet is a page's way to the network.
@@ -52,6 +56,8 @@ type pageNet struct {
 	spec  *Spec
 	env   *Env
 	hosts []string
+	// any says there is no list of hosts.
+	any bool
 	// proxy is the address windows are given.
 	proxy string
 	// local says the browser goes through the proxy; otherwise Core makes
@@ -121,10 +127,11 @@ func (n *pageNet) open(host string) {
 
 // guard is what connections to host are checked by. A host a step opens
 // stays public once it was; one only the page asks for may be private only
-// when the journey began at a private address or lists that very address.
+// when the run began at a private address or a journey lists that very
+// address.
 func (n *pageNet) guard(host string) *dialGuard {
 	host = strings.ToLower(strings.Trim(host, "[]"))
-	if _, err := netip.ParseAddr(host); err == nil {
+	if _, err := netip.ParseAddr(host); err == nil && !n.any {
 		return &dialGuard{allowMetadata: n.spec.AllowMetadata}
 	}
 	n.mu.Lock()
@@ -179,7 +186,7 @@ func (n *pageNet) reason(host string) string {
 	case err == nil:
 		return ""
 	case blockedDial(err):
-		return "the host leads to an address this journey may not reach"
+		return "the host leads to an address this check may not reach"
 	}
 	return httpErrMessage(err)
 }
@@ -272,6 +279,35 @@ func (n *pageNet) answer(ctx context.Context, ev *pausedRequest) (reply map[stri
 	return reply, resp, ""
 }
 
+// fulfil makes a request the browser holds and hands it the answer, or the
+// reason there is none. met hears first of the connection it came over, when
+// that was TLS.
+func (n *pageNet) fulfil(ctx context.Context, c *cdpConn, sess string, ev *pausedRequest, met func(*tls.ConnectionState)) {
+	var reply map[string]any
+	var resp *http.Response
+	reason := ""
+	if q := &ev.Request; q.HasPostData && q.PostData == "" && len(q.Entries) == 0 {
+		var v struct {
+			PostData string `json:"postData"`
+		}
+		if c.call(ctx, sess, "Network.getRequestPostData", map[string]any{"requestId": ev.NetworkID}, &v) != nil {
+			reason = "Failed"
+		}
+		q.PostData = v.PostData
+	}
+	if reason == "" {
+		reply, resp, reason = n.answer(ctx, ev)
+	}
+	if reason != "" {
+		_ = c.call(ctx, sess, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": reason}, nil)
+		return
+	}
+	if resp.TLS != nil {
+		met(resp.TLS)
+	}
+	_ = c.call(ctx, sess, "Fetch.fulfillRequest", reply, nil)
+}
+
 var errPageTooLarge = errors.New("the page is too large")
 
 // countedReader stops at what a page may load in one run.
@@ -327,27 +363,12 @@ func (p *journeyPage) paused(ctx context.Context, sess string, params json.RawMe
 		_ = p.c.call(ctx, sess, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID}, nil)
 		return
 	}
-	if q := &ev.Request; q.HasPostData && q.PostData == "" && len(q.Entries) == 0 {
-		var v struct {
-			PostData string `json:"postData"`
-		}
-		if p.c.call(ctx, sess, "Network.getRequestPostData", map[string]any{"requestId": ev.NetworkID}, &v) != nil {
-			fail("Failed")
-			return
-		}
-		q.PostData = v.PostData
-	}
-	reply, resp, reason := p.net.answer(ctx, &ev)
-	if reason != "" {
-		fail(reason)
-		return
-	}
-	if resp.TLS != nil {
+	p.net.fulfil(ctx, p.c, sess, &ev, func(cs *tls.ConnectionState) {
+		u, _ := url.Parse(ev.Request.URL)
 		p.mu.Lock()
 		if p.cert == nil {
-			p.cert = certOf(resp.TLS, p.net.transport.TLSClientConfig, resp.Request.URL.Hostname())
+			p.cert = certOf(cs, p.net.transport.TLSClientConfig, u.Hostname())
 		}
 		p.mu.Unlock()
-	}
-	_ = p.c.call(ctx, sess, "Fetch.fulfillRequest", reply, nil)
+	})
 }

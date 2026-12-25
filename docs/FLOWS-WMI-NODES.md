@@ -21,6 +21,7 @@ The **infrastructure nodes** are:
 - Run Command on Server
 - Run Action, for an Action that makes changes
 - Create Proxmox Guest
+- CrowdSec: Ban Address
 
 Actions make changes unless the change calendar's Action settings mark them otherwise.
 
@@ -55,6 +56,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Run Action](flow-nodes/run-action.md) | Runs an Action with inputs. | What the Action returns. |
 | [Run Procedure](flow-nodes/run-procedure.md) | Runs a Procedure, by name or ID, and by default waits for it to finish. | `{job, state, label, log, seconds, procedure}` |
 | [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) | Plans a Proxmox virtual machine or container from a profile or template, then creates it, internal only, and by default waits for it. | `{job, state, label, log, seconds, guest}` |
+| [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md) | Bans an address or range with CrowdSec on chosen Servers and connections, for a while and with a reason. Never bans protected addresses. | `{ban}`: the request, with each place's result |
 | [Stack](flow-nodes/stack.md) | Deploys (optionally pulling images first), pulls, starts, stops or takes down a Stack, or some of its services, and waits for it. Status reads its state, health and services without an Approval. | `{job, state, log, stack, operation}`, or the status |
 | [Run Command on Server](flow-nodes/run-command-on-server.md) | Runs a one-line command (up to 4096 bytes, 1 to 600 seconds) on agent-managed Servers, in a terminal session of its own that closes afterwards. Fails on a non-zero exit code or a timeout unless told not to. At most 64 Servers at once. | One per Server: `{server, command, exitCode, output, timedOut}` |
 | [Page On-Call](flow-nodes/page-on-call.md) | Page an escalation policy, whoever is on call on a schedule, or a person, with a key that keeps a lasting problem to one page. | The incident, and whether it was open already |
@@ -80,6 +82,7 @@ The nodes use these endpoints:
 - `POST /api/procedures/{id}/run`
 - `POST /api/stacks/{id}/{action}` and `GET /api/stacks/status`
 - `/api/terminals`
+- `POST /api/crowdsec/ban`, `GET /api/crowdsec/connections` and `GET /api/crowdsec/requests`
 - `/api/incidents`
 - `POST /api/alerts/send`
 - `POST /api/runbooks/{id}/runs`

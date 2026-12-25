@@ -78,6 +78,9 @@ type Cluster interface {
 	Facts(ctx context.Context, environmentID string) (map[string]any, error)
 	// Objects are the cluster's workload objects for manifest policies.
 	Objects(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// Running are the objects that run something or open ports now, also
+	// Jobs and Pods that no other object made.
+	Running(ctx context.Context, environmentID string) ([]map[string]any, error)
 	// KubeBench runs kube-bench as a Job with image and returns its JSON;
 	// ErrNoJobs means the connection cannot create Jobs (agent clusters).
 	KubeBench(ctx context.Context, environmentID, image string, out io.Writer) ([]byte, error)
