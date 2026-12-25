@@ -58,7 +58,7 @@ func alertTitles(p AlertTriage) string {
 // grouped by rule and resource, counted and paged by the server.
 func TestTriage(t *testing.T) {
 	ctx := context.Background()
-	m := setup(t, ctx)
+	m := setup(t)
 	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 	m.Now = func() time.Time { return now }
 	s1, s2 := platform.ID(), platform.ID()
@@ -200,7 +200,7 @@ func TestTriage(t *testing.T) {
 // TestTriageManyOpen: 148 open alerts are counted exactly and paged.
 func TestTriageManyOpen(t *testing.T) {
 	ctx := context.Background()
-	m := setup(t, ctx)
+	m := setup(t)
 	if _, err := m.DB.Exec(ctx, `INSERT INTO alerts(key,type,level,resource_kind,resource_id,resource_name,title) SELECT 'k'||i,'compliance',CASE WHEN i%4=0 THEN 'critical' ELSE 'warning' END,'stack','s'||(i%60),'s'||(i%60),'t'||i FROM generate_series(1,148) i`); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestTriageManyOpen(t *testing.T) {
 // needs attention is apart from the rest.
 func TestInboxCountsAndFilters(t *testing.T) {
 	ctx := context.Background()
-	m := setup(t, ctx)
+	m := setup(t)
 	id := platform.ID()
 	if _, err := m.DB.Exec(ctx, `INSERT INTO users(id,username,password_hash,role) VALUES($1,'ada','x','operator')`, id); err != nil {
 		t.Fatal(err)

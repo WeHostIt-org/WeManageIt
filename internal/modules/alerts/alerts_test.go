@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/platform"
 )
@@ -64,13 +66,19 @@ func TestRules(t *testing.T) {
 	}
 }
 
-func setup(t *testing.T, ctx context.Context) *Module {
+// setup makes the module on a schema of its own. It has no time limit, so a
+// test starts its own after it: on a busy machine making the tables alone
+// took a test's minute. go test's -timeout ends one that hangs.
+func setup(t *testing.T) *Module {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	root, err := platform.OpenDatabase(ctx, raw)
+	ctx := context.Background()
+	// A plain pool: OpenDatabase would prepare the shared public schema too,
+	// and wait for every other test package that does.
+	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,9 +207,9 @@ func smtpServer(t *testing.T) (string, int, func() []string) {
 }
 
 func TestDelivery(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	m := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	m := setup(t, ctx)
 	var mu sync.Mutex
 	got := map[string][]received{}
 	fail := 0
@@ -380,9 +388,9 @@ type roundTrip func(*http.Request) (*http.Response, error)
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestPoll(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	m := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	m := setup(t, ctx)
 	direct, agent := platform.ID(), platform.ID()
 	if _, err := m.DB.Exec(ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'direct','unix:///var/run/docker.sock'),($2,'edge',$3)`, direct, agent, "agent://"+agent); err != nil {
 		t.Fatal(err)

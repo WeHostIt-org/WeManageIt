@@ -17,9 +17,9 @@ import (
 // names past its minimum level, other Alerters by their rules, and every
 // administrator's inbox whatever they chose.
 func TestMust(t *testing.T) {
+	m := setup(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	m := setup(t, ctx)
 	var mu sync.Mutex
 	got := []string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

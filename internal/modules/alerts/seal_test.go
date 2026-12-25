@@ -10,7 +10,7 @@ import (
 // and a bound destination copied into another Alerter no longer opens.
 func TestDestinationsBoundToRow(t *testing.T) {
 	ctx := context.Background()
-	m := setup(t, ctx)
+	m := setup(t)
 	first := m.addAlerter(t, ctx, Alerter{Name: "first", Kind: "webhook", Destination: Destination{URL: "https://hooks.example.org/a"}})
 	second := m.addAlerter(t, ctx, Alerter{Name: "second", Kind: "webhook", Destination: Destination{URL: "https://hooks.example.org/b"}})
 	sealed := func(id string) (s string) {
