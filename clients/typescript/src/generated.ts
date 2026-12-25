@@ -1466,8 +1466,8 @@ export type ProxmoxGuestConfig = { created: string; digest: string; disks: ({ ke
 export type ProxmoxGuestNetwork = { bridge?: string; cidr?: string; dns?: string[] | null; free?: number; gateway?: string; id?: string; name?: string; pools?: string[] | null; reserved?: string[] | null; searchDomain?: string; updatedAt?: string; used?: number; version?: number; vlan?: number; };
 export type ProxmoxGuestSettings = { approverOffAt?: string | null; approverOffBy?: string; chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; exposeHours?: number; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; proxmoxConsole?: boolean; snapshotShare?: number; version?: number; };
 export type ProxmoxHostBackups = { backups: ({ changed: number; drillAt: string | null; drillMessage: string; drillOk: boolean | null; files: number; gitError: string; gitSha: string; id: string; node: string; reason: string; size: number; takenAt: string; })[] | null; drift: ({ added: string[] | null; changed: string[] | null; node: string; removed: string[] | null; })[] | null; notCovered: string[] | null; };
-export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
-export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
+export type ProxmoxInput = { fingerprint?: string; headers?: ({ name?: string; value?: string; })[] | null | null; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
+export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; headerNames: string[] | null; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
 export type ProxmoxInterfaceInput = { autostart?: boolean | null; bondMode?: string; cidr?: string; comments?: string | null; gateway?: string; iface?: string; mtu?: number; ports?: string[] | null; riskConfirm?: string; type?: string; vlanAware?: boolean | null; vlanDevice?: string; vlanId?: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ bridges: string[] | null; configOk: boolean; cpu: number; created: number; disk: number; diskRead: number; diskWrite: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; netIn: number; netOut: number; nicFirewall: boolean; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; localResources: string[] | null; nodes: ({ allowed: boolean; name: string; reason: string; })[] | null; running: boolean; };
@@ -4635,13 +4635,13 @@ export interface Operations {
   listProxmoxClusters(query?: Query): Promise<ProxmoxIntegration[]>;
   /**
    * Add a Proxmox cluster.
-   * url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+   * url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256). headers are up to 10 custom headers sent to that address only, such as a reverse proxy's token; their values are write-only and headerNames lists their names.
    * `POST /api/proxmox` · requires administrator.
    */
   addProxmoxCluster(body: ProxmoxInput): Promise<IDVersion>;
   /**
    * Update a Proxmox cluster.
-   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Without headers the custom headers stay; given, they replace the saved ones, and an empty value keeps the saved one of that name, except when url or fingerprint changes (400). Audited with old and new values, headers by name only; never raised by permissions or rights.
    * `PUT /api/proxmox/{id}` · requires administrator.
    */
   updateProxmoxCluster(id: string, body: ProxmoxInput): Promise<IDVersion>;

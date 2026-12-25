@@ -74645,6 +74645,8 @@ pub struct ProxmoxHostBackupsDriftItem {
 pub struct ProxmoxInput {
     #[serde(rename = "fingerprint", skip_serializing_if = "::std::option::Option::is_none")]
     pub fingerprint: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headers: ::std::option::Option<::std::vec::Vec<ProxmoxInputHeadersItem>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "tokenId")]
@@ -74655,6 +74657,15 @@ pub struct ProxmoxInput {
     pub url: ::std::string::String,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxInputHeadersItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
 }
 
 /// `ProxmoxIntegration` in the OpenAPI contract.
@@ -74669,6 +74680,8 @@ pub struct ProxmoxIntegration {
     pub fingerprint: ::std::string::String,
     #[serde(rename = "guests")]
     pub guests: i64,
+    #[serde(rename = "headerNames", skip_serializing_if = "::std::option::Option::is_none")]
+    pub header_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "name")]

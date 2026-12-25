@@ -24,6 +24,16 @@ In **Infrastructure → Proxmox**, **Add Cluster**:
 
 The desktop app has the same **Add Cluster** form, on the Proxmox page.
 
+### Custom headers
+
+A cluster behind a reverse proxy may need a header of the proxy's own on every request, such as an access token. **Custom Headers** in the cluster's form adds up to 10. WeManageIt sends them with everything it asks of that cluster: polling, changes, uploads and consoles. They go to the cluster's own address only, so a redirect to another address never carries them.
+
+Values are treated as secrets. They are sealed like the token's secret, never shown again, and never written to a log or Activity, which records only the names. When you edit the cluster, leave a value empty to keep it. When its address or fingerprint changes, enter each value again or remove the header.
+
+Headers that WeManageIt, HTTP or Proxmox uses itself are refused: `Authorization`, `Host`, `Cookie`, `Origin`, `CSRFPreventionToken`, `Connection` and the like, and everything that begins with `Content-`, `Proxy-` or `Sec-WebSocket-`. Backup servers have no custom headers.
+
+### Connection safety
+
 Every connection to the cluster passes WeManageIt's outbound address guard: the address you typed may be on a private network, a cloud metadata address never. Each cluster keeps one set of connections, closed when its address or fingerprint changes or it is removed.
 
 Changing a cluster's address or fingerprint drops its saved token secret, so enter the secret again; the change needs a recent sign-in and an administrator (permissions and rights never raise someone to it), and Activity records the old and new values.
