@@ -37,6 +37,7 @@ var reviewed = map[string]string{
 	"internal/modules/plugins/consoles.go: consoleSocket": "the plugin's guarded client",
 	"internal/modules/plugins/sockets.go: socket":         "the plugin's guarded client",
 	"internal/modules/proxmox/console.go: termProxy":      "the cluster's guarded client",
+	"internal/netmesh/echo.go: Listen":                    "asks Refused first; the agent's echo responder",
 	"internal/modules/search/search.go: New":              "Core's own database",
 	"internal/platform/database.go: OpenDatabase":         "Core's own database", "internal/platform/database.go: LockConn": "Core's own database",
 	"internal/telemetry/sources/files/sqlite.go: conn":         "a file, not a network address",

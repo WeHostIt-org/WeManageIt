@@ -16,6 +16,7 @@ import (
 	"golang.org/x/net/ipv6"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/netguard"
 )
 
 // errICMP says what the agent needs to send ICMP.
@@ -28,6 +29,9 @@ var errTrace = errors.New("Path capture needs CAP_NET_RAW or root")
 // raw one; raw asks for a raw one only, which path capture needs to see
 // the routers' answers.
 func listenICMP(v6, raw bool) (pc *icmp.PacketConn, unprivileged bool, err error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, false, err
+	}
 	dgram, rawNet, any := "udp4", "ip4:icmp", "0.0.0.0"
 	if v6 {
 		dgram, rawNet, any = "udp6", "ip6:ipv6-icmp", "::"

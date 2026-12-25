@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"wemanageit/internal/netguard"
 )
 
 // UDP echo: a fixed header, padded to the round's size.
@@ -81,7 +83,7 @@ func measureUDP(ctx context.Context, s Spec) ([]time.Duration, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(s.Address, uint16(s.Port))))
+	conn, err := netguard.Guard(&net.Dialer{}).DialContext(ctx, "udp", netip.AddrPortFrom(s.Address, uint16(s.Port)).String())
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +155,9 @@ type Responder struct {
 
 // Listen opens a responder on a port (0 picks one, for tests).
 func Listen(port int) (*Responder, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
 	if err != nil {
 		return nil, err

@@ -80,7 +80,7 @@ func measureTCP(ctx context.Context, s Spec) ([]time.Duration, error) {
 		if i > 0 && !pause(ctx, s.Gap) {
 			return out, ctx.Err()
 		}
-		d := net.Dialer{Timeout: s.Timeout, KeepAlive: -1}
+		d := netguard.Guard(&net.Dialer{Timeout: s.Timeout, KeepAlive: -1})
 		start := time.Now()
 		conn, err := d.DialContext(ctx, "tcp", target)
 		took := time.Since(start)
