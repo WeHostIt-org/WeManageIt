@@ -10717,6 +10717,8 @@ pub struct BackupRepository {
     pub snapshots: i64,
     #[serde(rename = "syncError")]
     pub sync_error: ::std::string::String,
+    #[serde(rename = "syncExplained", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sync_explained: ::std::option::Option<BackupRepositorySyncExplained>,
     #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub synced_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "url")]
@@ -10906,6 +10908,19 @@ pub struct BackupRepositorySize {
     pub snapshots: i64,
     #[serde(rename = "uncompressed")]
     pub uncompressed: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BackupRepositorySyncExplained {
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "fix")]
+    pub fix: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
 }
 
 /// `BackupRepositoryTest` in the OpenAPI contract.
@@ -58403,6 +58418,8 @@ pub struct MarketplaceInstalledItem {
     pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
+    #[serde(rename = "testExplained", skip_serializing_if = "::std::option::Option::is_none")]
+    pub test_explained: ::std::option::Option<MarketplaceInstalledItemTestExplained>,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
     pub test_ok: ::std::option::Option<bool>,
     #[serde(rename = "testedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -60430,6 +60447,19 @@ pub struct MarketplaceInstalledItemReadsItem {
     pub handler: ::std::string::String,
     #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub ok_at: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemTestExplained {
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "fix")]
+    pub fix: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -74002,6 +74032,8 @@ pub struct Plugin {
     pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
+    #[serde(rename = "testExplained", skip_serializing_if = "::std::option::Option::is_none")]
+    pub test_explained: ::std::option::Option<PluginTestExplained>,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
     pub test_ok: ::std::option::Option<bool>,
     #[serde(rename = "testedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -76710,6 +76742,19 @@ pub struct PluginTest {
     pub ok: bool,
     #[serde(rename = "result")]
     pub result: ::serde_json::Value,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginTestExplained {
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "fix")]
+    pub fix: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
 }
 
 /// `PluginTokenInput` in the OpenAPI contract.
@@ -116703,6 +116748,54 @@ pub struct WorkRulesInputRulesItem {
     pub principal_kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "principalName", skip_serializing_if = "::std::option::Option::is_none")]
     pub principal_name: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkRulesPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkRulesPreview {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<WorkRulesPreviewRightsItem>>,
+}
+
+/// `WorkRulesPreviewInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkRulesPreviewInput {
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<WorkRulesPreviewInputRulesItem>>,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkRulesPreviewInputRulesItem {
+    #[serde(rename = "deny", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deny: ::std::option::Option<bool>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub permissions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "principalId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub principal_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "principalKind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub principal_kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "principalName", skip_serializing_if = "::std::option::Option::is_none")]
+    pub principal_name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkRulesPreviewRightsItem {
+    #[serde(rename = "allowed")]
+    pub allowed: bool,
+    #[serde(rename = "permission")]
+    pub permission: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -19110,6 +19110,16 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/rules", {"project": project}), None, body)
 
+    def preview_project_s_rights_for_person(self, project: str, body: Any) -> Any:
+        """Preview a project's rights for a person.
+
+        Administer permission. What the person userId could do under rules, which are not saved: every permission with whether it is allowed and why, naming the rule that gives or denies it.
+
+        ``POST /api/work/projects/{project}/rules/preview`` · requires any role.
+        Body schema: ``WorkRulesPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/rules/preview", {"project": project}), None, body)
+
     def list_project_s_components(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a project's components.
 

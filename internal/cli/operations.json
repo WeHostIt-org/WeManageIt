@@ -27158,6 +27158,20 @@
     "Status": 200
   },
   {
+    "Name": "previewProjectSRightsForPerson",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/rules/preview",
+    "Title": "Preview a project's rights for a person",
+    "Note": "Administer permission. What the person userId could do under rules, which are not saved: every permission with whether it is allowed and why, naming the rule that gives or denies it.",
+    "Access": "user",
+    "Input": "WorkRulesPreviewInput",
+    "Output": "WorkRulesPreview",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProjectSComponents",
     "Method": "GET",
     "Path": "/api/work/projects/{project}/components",

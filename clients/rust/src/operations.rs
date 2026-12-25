@@ -19941,6 +19941,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/projects/{project}/rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Preview a project's rights for a person.
+    ///
+    /// Administer permission. What the person userId could do under rules, which are not saved: every permission with whether it is allowed and why, naming the rule that gives or denies it.
+    ///
+    /// `POST /api/work/projects/{project}/rules/preview` · requires any role.
+    ///
+    /// Body schema: `WorkRulesPreviewInput` in the OpenAPI contract.
+    pub async fn preview_project_s_rights_for_person<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/rules/preview", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List a project's components.
     ///
     /// Browse permission.

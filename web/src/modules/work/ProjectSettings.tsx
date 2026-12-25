@@ -4,7 +4,8 @@ import { projectSettingsHash } from "../../lib/workroute";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
-import { Facts, Panel } from "../../components/workspace";
+import { Facts, Panel, Status } from "../../components/workspace";
+import { differs, SettingScope } from "../../components/SettingsSection";
 import { WorkRules } from "./Automation";
 import { ProjectBoards } from "./Boards";
 import {
@@ -25,6 +26,7 @@ import {
   type ProjectWorkflows,
   type Rule,
   type Rules,
+  type RulesPreview,
   type Version,
   type Workflow,
 } from "./model";
@@ -198,6 +200,18 @@ function ProjectForm({
   }
   return (
     <Panel title="Details">
+      <SettingScope
+        scope="workspace"
+        detail={"in " + project.name}
+        changed={differs(form, project, [
+          "name",
+          "description",
+          "category",
+          "icon",
+          "leadId",
+          "issueTypeIds",
+        ])}
+      />
       <Facts
         items={[
           ["Key", <span className="work-key">{project.key}</span>],
@@ -267,7 +281,9 @@ function ProjectForm({
         </div>
       </fieldset>
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       <div className="form-actions">
         {project.archivedAt ? (
           <Button onClick={() => archive(true)}>Restore Project</Button>
@@ -330,8 +346,14 @@ function ProjectRules({ project }: { project: Project }) {
   const set = (i: number, r: Rule) =>
     setList(list.map((x, n) => (n === i ? r : x)));
   if (!rules) return <ErrorBox error={error} />;
+  const edited = differs({ rules: list }, { rules: rules.rules });
   return (
     <Panel title="People and Access" meta={String(list.length)}>
+      <SettingScope
+        scope="workspace"
+        detail={"in " + project.name}
+        changed={edited}
+      />
       <p className="help-text">
         The lead and administrators hold every right. A rule gives people,
         groups or everyone signed in a set of rights; a deny rule takes every
@@ -421,7 +443,9 @@ function ProjectRules({ project }: { project: Project }) {
       )}
       <AddRule who={who} onAdd={(r) => setList([...list, r])} />
       <ErrorBox error={error} />
-      {saved && <p className="help-text">{saved}</p>}
+      <p className="work-note" role="status">
+        {saved}
+      </p>
       <div className="form-actions">
         <button type="button" onClick={() => setList(rules.rules)}>
           Undo Changes
@@ -430,7 +454,112 @@ function ProjectRules({ project }: { project: Project }) {
           Save Rights
         </Button>
       </div>
+      <RightsPreview
+        key={project.key}
+        path={path + "/preview"}
+        people={who.people}
+        rules={list}
+        edited={edited}
+      />
     </Panel>
+  );
+}
+
+/** RightsPreview asks Core what one person could do under the rules shown
+ * above, saved or not, and which rule gives or denies each right. */
+function RightsPreview({
+  path,
+  people,
+  rules,
+  edited,
+}: {
+  path: string;
+  people: Principals["people"];
+  rules: Rule[];
+  edited: boolean;
+}) {
+  const [person, setPerson] = useState("");
+  const [shown, setShown] = useState<{
+    rules: Rule[];
+    person: string;
+    answer: RulesPreview;
+  } | null>(null);
+  const [error, setError] = useState("");
+  // An answer for other rules or another person would mislead.
+  const answer =
+    shown?.rules === rules && shown.person === person ? shown.answer : null;
+  async function preview() {
+    setError("");
+    try {
+      const a = await api<RulesPreview>(path, "POST", {
+        userId: person,
+        rules,
+      });
+      setShown({ rules, person, answer: a });
+    } catch (e) {
+      setShown(null);
+      setError(message(e));
+    }
+  }
+  return (
+    <section className="work-preview" aria-labelledby="rights-preview">
+      <h3 id="rights-preview">Preview Rights</h3>
+      <p className="help-text">
+        See what one person could do under the rules above
+        {edited ? ", with your unsaved changes" : ""}, and which rule decides
+        it. Nothing is saved.
+      </p>
+      <div className="work-filters">
+        <Field label="Person">
+          <select value={person} onChange={(e) => setPerson(e.target.value)}>
+            <option value="">Choose</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div>
+          <Button disabled={!person} onClick={preview}>
+            Preview Rights
+          </Button>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      <p className="sr-only" role="status">
+        {answer &&
+          `${answer.name} would have ${answer.rights.filter((r) => r.allowed).length} of ${answer.rights.length} rights.`}
+      </p>
+      {answer && (
+        <TableWrap label={`Rights of ${answer.name}`}>
+          <table className="work-table">
+            <thead>
+              <tr>
+                <th scope="col">Right</th>
+                <th scope="col">Result</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {answer.rights.map((r) => (
+                <tr key={r.permission}>
+                  <th scope="row">
+                    {permissionLabels[r.permission] ?? r.permission}
+                  </th>
+                  <td>
+                    <Status tone={r.allowed ? "good" : "neutral"}>
+                      {r.allowed ? "Allowed" : "Not allowed"}
+                    </Status>
+                  </td>
+                  <td>{r.why}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+    </section>
   );
 }
 
