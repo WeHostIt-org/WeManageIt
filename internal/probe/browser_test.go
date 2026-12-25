@@ -515,15 +515,17 @@ func TestBrowserLaunch(t *testing.T) {
 	}
 }
 
-// slowConn holds each write back while slow is set.
-type slowConn struct {
+// heldConn ends a check's time as a write begins, when expire is set, and
+// holds the write long enough for one tied to that time to be cut short.
+type heldConn struct {
 	net.Conn
-	slow *atomic.Bool
+	expire *atomic.Pointer[context.CancelFunc]
 }
 
-func (c slowConn) Write(b []byte) (int, error) {
-	if c.slow.Load() {
-		time.Sleep(200 * time.Millisecond)
+func (c heldConn) Write(b []byte) (int, error) {
+	if expire := c.expire.Load(); expire != nil {
+		(*expire)()
+		time.Sleep(50 * time.Millisecond)
 	}
 	return c.Conn.Write(b)
 }
@@ -533,10 +535,10 @@ func (c slowConn) Write(b []byte) (int, error) {
 func TestBrowserSendOutlastsDeadline(t *testing.T) {
 	srv := httptest.NewServer(&fakeCDP{status: 200})
 	defer srv.Close()
-	var slow atomic.Bool
+	var expire atomic.Pointer[context.CancelFunc]
 	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		return slowConn{c, &slow}, err
+		return heldConn{c, &expire}, err
 	}}}
 	ws, _, err := websocket.Dial(context.Background(), srv.URL+"/devtools", &websocket.DialOptions{HTTPClient: client})
 	if err != nil {
@@ -544,13 +546,18 @@ func TestBrowserSendOutlastsDeadline(t *testing.T) {
 	}
 	c := newCDPConn(&wsTransport{ws}, nil)
 	defer c.t.close(true)
-	slow.Store(true)
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if err := c.call(ctx, "", "Runtime.enable", map[string]any{}, nil); err == nil {
-		t.Fatal("the call was not held back past its deadline")
+	expire.Store(&cancel)
+	// The message is sent without waiting for its answer: that can arrive
+	// before a call looks at the deadline, and the call then succeeds.
+	if err := c.t.send(ctx, []byte(`{"id":1000,"method":"Runtime.enable","params":{}}`)); err != nil {
+		t.Fatalf("the message was cut short: %v", err)
 	}
-	slow.Store(false)
+	if ctx.Err() == nil {
+		t.Fatal("the message was not held back past its deadline")
+	}
+	expire.Store(nil)
 	if err := c.call(context.Background(), "", "Target.disposeBrowserContext", map[string]any{}, nil); err != nil {
 		t.Fatalf("the connection was dropped: %v", err)
 	}
