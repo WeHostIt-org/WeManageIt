@@ -160,14 +160,17 @@ import {
   type Maintenance,
 } from "./components/DatabaseMaintenance";
 import WorkspaceSwitcher, { areaIcons } from "./components/WorkspaceSwitcher";
+import NavMap, { type NavMapGroup } from "./components/NavMap";
 import AppHeader, {
   type Crumb as HeaderCrumb,
 } from "./components/header/AppHeader";
 import { switcherOf } from "./components/switcher/areas";
 import {
+  areaIds,
   areaTitle,
   pageAreas,
   pageHash,
+  pageKeywords,
   pageTitle,
   navTitle,
   pageFromLocation,
@@ -404,7 +407,7 @@ const Devices = lazy(() => import("./modules/devices/Devices"));
 const Readiness = lazy(() => import("./modules/readiness/Readiness"));
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
-const Security = lazy(() => import("./modules/auth/Security"));
+const SecurityOverview = lazy(() => import("./modules/auth/SecurityOverview"));
 const Environments = lazy(() => import("./modules/environments/Environments"));
 const EnvironmentForm = named(
   () => import("./modules/environments/Environments"),
@@ -1825,7 +1828,9 @@ export default function App() {
         return openLink("#page/" + encodeURIComponent(h.id));
       case "user":
       case "group":
-        return go(user?.role === "admin" ? "Identity & access" : "Security");
+        return user?.role === "admin"
+          ? go("Identity & access")
+          : openSettings("account", "sign-in");
       case "plugin":
         return openPlugin(nav.plugin || h.id, nav.tab ?? "");
       case "plugin-page": {
@@ -2711,6 +2716,44 @@ export default function App() {
       area === "Integrations"
         ? []
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
+  // The sidebar opens a page afresh, without what another page handed it.
+  function openFromNav(p: Page) {
+    setStackFocus(undefined);
+    setContainerQuery("");
+    setFindingFocus(undefined);
+    setBackupServer(undefined);
+    setBackupTab(undefined);
+    go(p);
+  }
+  // Every workspace with its pages and plugins, for the sidebar's map.
+  const navMap: NavMapGroup[] = available.map((a) => ({
+    key: areaIds[a],
+    title: areaTitle(a),
+    icon: areaIcons[a],
+    here: a === navArea,
+    pages: [
+      ...allNav
+        .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
+        .map(([p, icon]) => ({
+          key: p,
+          title: navTitle(p),
+          words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
+          icon,
+          current: page === p,
+          open: () => openFromNav(p),
+        })),
+      ...pagePlugins
+        .filter((p) => pluginArea(p, available) === a)
+        .map((p) => ({
+          key: "plugin-" + p.id,
+          title: p.manifest.page!.title,
+          words: [p.manifest.name, "plugin"],
+          icon: Puzzle,
+          current: page === "Plugin" && pluginRoute?.id === p.id,
+          open: () => openPlugin(p.id, "", a),
+        })),
+    ],
+  }));
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
     const destination =
@@ -2879,14 +2922,7 @@ export default function App() {
                 title={collapsed ? navTitle(label) : undefined}
                 aria-current={page === label ? "page" : undefined}
                 className={page === label ? "active" : ""}
-                onClick={() => {
-                  setStackFocus(undefined);
-                  setContainerQuery("");
-                  setFindingFocus(undefined);
-                  setBackupServer(undefined);
-                  setBackupTab(undefined);
-                  go(label);
-                }}
+                onClick={() => openFromNav(label)}
               >
                 <Icon size={19} aria-hidden />
                 <span className="nav-text">{navTitle(label)}</span>
@@ -2956,6 +2992,7 @@ export default function App() {
             </nav>
           </>
         )}
+        <NavMap groups={navMap} />
         <div className="nav-label lower">
           {standalone ? "Administration" : "Workspace"}
         </div>
@@ -3049,7 +3086,7 @@ export default function App() {
               user={user}
               refreshSeconds={settings.refreshSeconds}
               onAdd={addEnvironment}
-              onSecurity={() => go("Security")}
+              onSecurity={() => openSettings("account", "sign-in")}
               onReading={() => openSettings("account", "reading")}
               onAlerts={() => go("Alerts")}
               onSettings={() => go("My notifications")}
@@ -3596,7 +3633,9 @@ export default function App() {
                   />
                 )}
                 {page === "Git webhooks" && admin && <Webhooks />}
-                {page === "Security" && <Security user={user} />}
+                {page === "Security" && (
+                  <SecurityOverview user={user} shown={offers} />
+                )}
                 {page === "API" && <APIExplorer />}
                 {page === "Servers" && (
                   <Servers

@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/backupenv"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -143,6 +144,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		repo.EnvKeys = keys(values)
+		repo.SyncExplained = errsummary.Explain(repo.SyncError)
 		if d, err := resolveDestination(repo.Kind, repo.Config, repo.URL); err == nil {
 			repo.Immutability = effectiveImmutability(repo.Immutability, d)
 		}

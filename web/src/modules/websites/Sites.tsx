@@ -678,6 +678,7 @@ export default function Sites({
           {admin && (
             <SetupChecklist
               id={"site." + site.id}
+              title={`Publish Setup For ${site.name}`}
               steps={siteSteps(site, () => setEditing(site))}
             />
           )}

@@ -434,7 +434,9 @@ for (const [name, heading] of [
 await check("a website's checklist opens its settings", async () => {
   const page = await open("site");
   const list = page.locator(".setup-checklist");
-  await list.getByRole("heading", { name: "Setup For This Page" }).waitFor();
+  await list
+    .getByRole("heading", { name: "Publish Setup For Example" })
+    .waitFor();
   await list
     .getByRole("button", { name: "Take Me There: Choose the Server" })
     .click();

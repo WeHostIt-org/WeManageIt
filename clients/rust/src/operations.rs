@@ -19941,6 +19941,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/projects/{project}/rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Preview a project's rights for a person.
+    ///
+    /// Administer permission. What the person userId could do under rules, which are not saved: every permission with whether it is allowed and why, naming the rule that gives or denies it.
+    ///
+    /// `POST /api/work/projects/{project}/rules/preview` · requires any role.
+    ///
+    /// Body schema: `WorkRulesPreviewInput` in the OpenAPI contract.
+    pub async fn preview_project_s_rights_for_person<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/rules/preview", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List a project's components.
     ///
     /// Browse permission.
@@ -24260,7 +24271,7 @@ impl Client {
 
     /// Read versions.
     ///
-    /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file) and the service to add (service).
+    /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file), the service to add (service) and acknowledgedUntil, when your own header shows it again after you acknowledged it (null: now).
     ///
     /// `GET /api/versions` · requires administrator.
     pub async fn read_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -24285,6 +24296,15 @@ impl Client {
     /// `POST /api/versions/check` · requires administrator.
     pub async fn check_for_new_release(&self) -> Result<Value> {
         self.call("POST", "/api/versions/check", &[], None).await
+    }
+
+    /// Acknowledge the Compose file notice.
+    ///
+    /// Keeps the notice to add Valkey to the Compose file out of your own header for seven days, in every browser; other administrators still see it, and Versions keeps showing it. 404 when there is no such notice.
+    ///
+    /// `POST /api/versions/valkey-notice/acknowledge` · requires administrator.
+    pub async fn acknowledge_compose_file_notice(&self) -> Result<Value> {
+        self.call("POST", "/api/versions/valkey-notice/acknowledge", &[], None).await
     }
 
     /// Read the release for WeManageIt Desktop.

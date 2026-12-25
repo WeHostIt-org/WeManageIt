@@ -26,7 +26,7 @@ While Help is on, every explanation is already on the page, so the question mark
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
-- Errors, status and empty lists.
+- Errors, status, empty lists, and what came of something you did, such as "Saved."
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 
@@ -51,7 +51,7 @@ Your time zone, date format, clock and first day of the week are in **Settings �
 
 The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
-Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
+Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view, also after you resize or turn the screen or enlarge the text. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
 
 | Section | Setting                 | Choices                                                                                                                                |
 | ------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |

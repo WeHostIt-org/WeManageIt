@@ -556,7 +556,7 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 				secondFactor = key.SecondFactor
 			}
 			if acc.policy.MFARequired && !own && !secondFactor {
-				platform.JSON(w, 403, map[string]any{"error": "This tenant requires a second factor. Set one up under Account & Security, then sign in again.", "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				platform.JSON(w, 403, map[string]any{"error": "This tenant requires a second factor. Set one up under Settings, Your Account, then sign in again.", "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
 				return r, false
 			}
 		}

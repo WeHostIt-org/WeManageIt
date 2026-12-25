@@ -4,8 +4,8 @@ WeManageIt shows a common error as one plain sentence with what to do next. **Ho
 this page. **Full Error** shows the original text, unchanged, and **Copy** copies it for a search or a bug report. An error
 that is not on this page shows its own first line, with the rest under **Full Error**.
 
-You see these summaries in Backups (the Overview and a policy's runs), Service Logs (warnings and errors) and plugin
-connections. The API returns them as `explained` beside the original error: a stable `code`, the `summary`, the `fix` and the
+You see these summaries in Backups (the Overview, a policy's runs and a repository's last sync), Service Logs (warnings
+and errors) and the connection tests of plugins. The API returns them as `explained` beside the original error: a stable `code`, the `summary`, the `fix` and the
 `section` of this page.
 
 ## Permission Denied

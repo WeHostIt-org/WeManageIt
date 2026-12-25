@@ -127,7 +127,8 @@ export function coreTour(
       },
       {
         id: "quick-access",
-        target: ["quick-access", "more"],
+        // A narrow bar keeps it in More, or in the account menu.
+        target: ["quick-access", "more", "account"],
         title: "Keep your pages close",
         text: "Select the star beside a page's title and the page is listed in Quick Access.",
         placement: "bottom",
@@ -141,7 +142,7 @@ export function coreTour(
       },
       {
         id: "help",
-        target: ["help", "more"],
+        target: ["help", "more", "account"],
         title: "Help is on every page",
         text: "Tours, the welcome page and the documentation are here. Turn on **Help Hints** to see explanations beside what they explain.",
         placement: "bottom",

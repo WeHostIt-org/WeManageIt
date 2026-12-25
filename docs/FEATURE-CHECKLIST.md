@@ -3762,14 +3762,14 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
-- [ ] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
-- [ ] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
+- [x] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
+- [x] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
 - [x] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
-- [ ] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
-- [ ] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
-- [ ] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
+- [x] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
+- [x] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
+- [x] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
 - [x] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
-- [ ] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
+- [x] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
 - [x] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
 
 **User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**

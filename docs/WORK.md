@@ -98,6 +98,8 @@ Projects are private by default. The project's lead and WeManageIt administrator
 
 A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
 
+**Preview Rights**, under the rules, shows what one person could do in the project: each right, whether they would have it, and why (the rule that gives or denies it, or that they lead the project or administer WeManageIt). It reads the rules as you see them, unsaved changes included, and saves nothing.
+
 Someone without Browse never learns a project or its issues exist: a key they may not see answers "not found", searches leave them out, links to them are hidden and nobody is told about them.
 
 **Security levels** keep single issues from part of a project's people. Project administrators add them under **Project Settings**, **Security Levels**: a name and the people and groups it lets in. An issue with a level is seen only by them, by its reporter and assignee, by the project lead and by WeManageIt administrators; for everyone else it does not exist, in lists, searches, boards, counts, links, calendars, the support portal and notifications alike. Set the level when you create or edit an issue, among the levels that let you in. A child issue starts with its parent's level, and one level can be the default for new issues. A level only narrows what the project's rules give. Chat posts, outbound webhooks and the Change Calendar leave these issues out; Flows start only for owners the level lets in. Sprint totals, reports, capacity and SLA figures count only what the reader may see, so two people can read different numbers. Project administrators may change who a level lets in, themselves included; the audit log keeps the members before and after, and says when people added themselves. Archive a level to stop using it: its issues stay restricted.
@@ -257,7 +259,7 @@ Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or X
 
 ## Reports
 
-A project's **Reports** tab charts a board's work. Each counts only issues you may browse.
+A project's **Reports** tab charts a board's work. Each counts only issues you may browse, and **What This Report Counts** under it names the board, the unit, the period and what is left out.
 
 | Report | What it shows |
 |---|---|
@@ -356,6 +358,8 @@ Tick issues to change them together with Bulk Change. On a wide screen, Split Vi
 | Activity Stream | The latest changes to the issues a query finds |
 | Due Dates | Open issues overdue, due today, this week, later or without a date |
 | Asset Health | The assets open issues name, with their health, as you may read them |
+
+A line under each gadget says where its issues come from, how many it counted and for what time; **Show Issues** opens them in Filters when a saved filter or a query names them. In the editor, **Move Up** and **Move Down** set the order.
 
 A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
@@ -564,7 +568,7 @@ Who sees the dates of an absence is set on **Work Settings**, **General**, **Who
 
 ### Plans
 
-A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
+A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, whose product is the score, up to 25, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
 
 A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
 

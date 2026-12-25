@@ -334,6 +334,11 @@ test("Core's checklist items all have words, and the other way round", () => {
     /\{key: "([^"]+)", (?:section: "([^"]+)")?/g,
   ))
     assert.equal(section ?? "", pageSection(itemTexts[key].page), key);
+  // Two-factor sign-in is in the person's own settings, not on Security.
+  assert.match(
+    itemTexts["two-factor"].hash ?? "",
+    /^#settings\/account\b.*sign-in/,
+  );
   for (const c of quickCards) assert.ok(c.page in pageAreas);
 });
 

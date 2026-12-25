@@ -66,7 +66,7 @@ export const areaLines: Record<WorkspaceArea, string> = {
   "Infrastructure as code": "Plans and applies from your repositories",
   "Remote access": "Terminals, desktops and tunnels",
   "Backup & recovery": "Backups, restores and recovery plans",
-  "Security & access": "Sign-in, people, secrets and firewalls",
+  "Security & access": "Posture, people, secrets and firewalls",
   Observe: "Metrics, logs, traces and SLOs",
   Status: "Uptime monitors and status pages",
   Incidents: "Open incidents, on-call and timelines",

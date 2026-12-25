@@ -33,7 +33,7 @@ func (m *Module) resetMFA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == platform.CurrentUser(r).ID {
-		platform.Error(w, 400, "Change your own second factors under Account & security")
+		platform.Error(w, 400, "Change your own second factors under Settings, Your Account")
 		return
 	}
 	ctx := r.Context()

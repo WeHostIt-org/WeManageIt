@@ -260,7 +260,7 @@ function Results({
           narrower condition.
         </p>
       )}
-      {result.note && <p className="help-text">{result.note}</p>}
+      {result.note && <p className="muted">{result.note}</p>}
       <Panel
         title="Over Time"
         meta={`${formatDateTime(result.from)} to ${formatDateTime(result.to)}`}

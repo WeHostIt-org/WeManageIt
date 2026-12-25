@@ -1325,6 +1325,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/projects/{project}/restore", m.restoreProject)
 	mux.HandleFunc("GET /api/work/projects/{project}/rules", m.getRules)
 	mux.HandleFunc("PUT /api/work/projects/{project}/rules", m.putRules)
+	mux.HandleFunc("POST /api/work/projects/{project}/rules/preview", m.previewRules)
 	mux.HandleFunc("GET /api/work/projects/{project}/components", m.listComponents)
 	mux.HandleFunc("POST /api/work/projects/{project}/components", m.createComponent)
 	mux.HandleFunc("PUT /api/work/components/{id}", m.updateComponent)

@@ -46,7 +46,7 @@ A standalone app offers only the widgets whose data it runs: WeObserveIt has no 
 | Web analytics | Visitors, visits, page views, bounce rate and visit duration of one website over the days you choose ([Web Analytics](WEB-ANALYTICS.md)). |
 | Servers | Servers with their state, CPU, memory, disk and last check-in, optionally by tag or only those with a problem. |
 | Open alerts | Open alerts by level. |
-| Readiness | Services with their [readiness](READINESS.md) score, level and heaviest gap, the least ready first. Choose a tier, or only services below a rule. |
+| Readiness | Services with their [readiness](READINESS.md) score, level and heaviest gap, the least ready first, with what a score counts and when it was evaluated. Choose a tier, or only services below a rule. |
 | Error budgets | [Service Level Objectives](OBSERVABILITY.md#slos) with their target, result and the error budget left, those nearest to running out first. Choose a service or states to show. |
 | Monitor list | Uptime monitors with their state, recent checks, 24-hour uptime and response time. |
 | Clock | The time and date, optionally in up to six other time zones. |

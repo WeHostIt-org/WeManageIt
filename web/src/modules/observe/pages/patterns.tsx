@@ -108,7 +108,7 @@ export function LogPatterns({
       <ErrorBox error={error} />
       {busy && !frame && <LoadingPlaceholder label="Finding patterns…" />}
       {(frame?.meta?.notices ?? []).map((n, i) => (
-        <p className="help-text" key={i}>
+        <p className="muted" key={i}>
           {n.text}
         </p>
       ))}

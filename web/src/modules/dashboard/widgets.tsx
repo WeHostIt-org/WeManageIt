@@ -45,7 +45,8 @@ import {
   type Report as Visits,
 } from "../webanalytics/model";
 import { serves, type Edition } from "../../lib/edition";
-import { formatFields } from "../../lib/datetime";
+import { formatDateTime, formatFields } from "../../lib/datetime";
+import { oldestRead } from "../../components/ScoreBasis";
 import { visible, type SectionView } from "../../lib/sections";
 
 // Context is what a widget is given: its own settings, the reads it
@@ -677,6 +678,7 @@ function ReadinessScores(ctx: Context) {
   const items = [...(r.data ?? [])]
     .sort((a, b) => a.score - b.score || a.name.localeCompare(b.name))
     .slice(0, num(ctx.config.limit, 10));
+  const evaluated = oldestRead(items.map((c) => c.collectedAt));
   return (
     <State r={r}>
       {items.length === 0 ? (
@@ -705,6 +707,11 @@ function ReadinessScores(ctx: Context) {
               </li>
             );
           })}
+          <li className="dg-note">
+            Scores are the weight of the checks each service meets, out of those
+            that apply
+            {evaluated && `, evaluated ${formatDateTime(evaluated)}`}.
+          </li>
         </ul>
       )}
     </State>

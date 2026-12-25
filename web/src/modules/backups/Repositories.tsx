@@ -68,6 +68,7 @@ export type Repository = {
   importedBy: string;
   syncedAt: string | null;
   syncError: string;
+  syncExplained?: import("../../lib/errorSummary").Explanation;
   verify: {
     status: string;
     mode: string;
@@ -833,7 +834,10 @@ export default function Repositories({
                     {r.syncError ? (
                       <>
                         <small>Not synchronized</small>
-                        <ErrorSummary text={r.syncError} />
+                        <ErrorSummary
+                          text={r.syncError}
+                          explained={r.syncExplained}
+                        />
                       </>
                     ) : (
                       r.syncedAt && (
@@ -1514,6 +1518,7 @@ type QueueSettingsData = {
   deadlineSeconds: number;
   syncHours: number;
   syncError: string;
+  syncExplained?: import("../../lib/errorSummary").Explanation;
   version: number;
 };
 

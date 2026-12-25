@@ -816,12 +816,12 @@ function TestPanel({ input, ruleId }: { input: RuleInput; ruleId?: string }) {
             {res.suppressed > 0 && ` ${res.suppressed} were suppressed.`}
           </p>
           {res.truncated && (
-            <p className="help-text">
+            <p className="muted">
               The period held more than 200,000 records; the latest were left
               out. Test fewer hours or narrow the condition.
             </p>
           )}
-          {res.note && <p className="help-text">{res.note}</p>}
+          {res.note && <p className="muted">{res.note}</p>}
           {res.hits.length > 0 && (
             <div className="table-scroll">
               <table aria-label="Hits the rule would have recorded">
