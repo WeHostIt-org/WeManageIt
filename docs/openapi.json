@@ -146902,6 +146902,9 @@
       "ProxmoxBreakGlass": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "type": "string"
+          },
           "password": {
             "type": "string"
           }
@@ -147820,6 +147823,9 @@
           },
           "confirm": {
             "type": "string"
+          },
+          "consoleLogin": {
+            "type": "boolean"
           },
           "cores": {
             "type": "integer"
@@ -495117,7 +495123,7 @@
     },
     "/api/proxmox/{id}/guests/{vmid}/break-glass": {
       "post": {
-        "description": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.",
+        "description": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. account is who the password is for, empty for the image's own user. Never cached; 429 after 5 reveals an hour per person.",
         "operationId": "post_api_proxmox_id_guests_vmid_break_glass",
         "parameters": [
           {
@@ -505777,7 +505783,7 @@
     },
     "/api/proxmox/{id}/provision": {
       "post": {
-        "description": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.",
+        "description": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. consoleLogin true gives the guest a random console password, kept as its break-glass password and never in the plan, the log or the audit trail. A lost agent task ends as outcome unknown.",
         "operationId": "post_api_proxmox_id_provision",
         "parameters": [
           {

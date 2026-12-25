@@ -134,7 +134,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 ## Creating a guest
 
-**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Console Login** (off by default, see [below](#console-login)), **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped (a step WeManageIt runs, such as the agent enrolment, shows **Runs At Create**: it makes its values, such as `agent.install`, when the guest fetches its script, so the dry run does not count them as missing), warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 
@@ -147,6 +147,18 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 7. With a **Backup Job**, add the guest's ID to that job's list of guests (passing the Change Calendar when the creation is asked for, audited as `proxmox.backupjob.save` with the list before and after). A job for every guest covers it already, and a job for a pool is left alone with a warning to add the guest to the pool in Proxmox. The plan says which; a job that cannot take the guest is reported in the execution and the guest is kept. To back up its files through WeManageIt too, add the Server to a backup policy as for any Server.
 
 Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
+
+### Console login
+
+A new guest has no password, so its console is of no use when the network or SSH fails. Tick **Console Login** when you create it, and WeManageIt makes a random password for it and keeps it, sealed, as the guest's break-glass password. Nobody sees it at creation: it is not in the plan, the execution's log or Activity. Read it with **Reveal Break-Glass Password** on the guest's **Onboarding** tab, which names the account to sign in with:
+
+| Guest                                            | Account                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Container                                        | `root`                                                                     |
+| Virtual machine with a profile and snippet storage | `root`, set by cloud-init 22.3 or newer; the snippet holds only its bcrypt hash |
+| Any other virtual machine                        | The template's cloud-init user, or the image's own user, such as `debian`  |
+
+It does not turn on password sign-in over SSH; the image's own setting stays. A profile with a break-glass step replaces the password with a new one for `root` once the guest reports the step applied it. The [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) step of a Flow does not offer it.
 
 ## The bootstrap script
 
@@ -176,7 +188,7 @@ Each guest has an **Onboarding** tab: its profile and version, and each step's l
 
 **Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
 
-**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
+**Reveal Break-Glass Password** appears when a profile or **Console Login** set one, and shows the account it is for. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
 
 ## Safety
 

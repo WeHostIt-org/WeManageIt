@@ -149,6 +149,8 @@ export type CreateInput = {
   sshKeys: string[];
   cloudInit: string;
   start: boolean;
+  /** A random console password, kept as the break-glass password. */
+  consoleLogin: boolean;
   dryRun?: boolean;
   confirm?: string;
   expose?: ExposeInput;

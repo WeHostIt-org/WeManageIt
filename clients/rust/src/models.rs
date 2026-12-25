@@ -73189,6 +73189,8 @@ pub struct ProxmoxBootstrapStateGuest {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxBreakGlass {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
 }
@@ -73667,6 +73669,8 @@ pub struct ProxmoxCreateInput {
     pub cloud_init: ::std::option::Option<::std::string::String>,
     #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
     pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "consoleLogin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console_login: ::std::option::Option<bool>,
     #[serde(rename = "cores", skip_serializing_if = "::std::option::Option::is_none")]
     pub cores: ::std::option::Option<i64>,
     #[serde(rename = "diskGiB", skip_serializing_if = "::std::option::Option::is_none")]

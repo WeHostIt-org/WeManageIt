@@ -100,6 +100,7 @@ test("createProblem checks the create wizard", () => {
     sshKeys: ["ssh-ed25519 AAAAC3Nza admin@example.org"],
     cloudInit: "",
     start: true,
+    consoleLogin: false,
   };
   assert.equal(createProblem(ok), "");
   assert.equal(

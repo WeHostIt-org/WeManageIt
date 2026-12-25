@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS proxmox_breakglass (
 ALTER TABLE proxmox_bootstrap_tokens ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual',ADD COLUMN IF NOT EXISTS provision_id uuid,
  ADD COLUMN IF NOT EXISTS snapshot jsonb,ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE proxmox_bootstrap_tokens ADD COLUMN IF NOT EXISTS fetch_error text NOT NULL DEFAULT '';
-ALTER TABLE proxmox_breakglass ADD COLUMN IF NOT EXISTS pending text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS pending_token uuid;
+ALTER TABLE proxmox_breakglass ADD COLUMN IF NOT EXISTS pending text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS pending_token uuid,
+ ADD COLUMN IF NOT EXISTS account text NOT NULL DEFAULT 'root';
 `
 
 // tokenLife is how long a bootstrap token can be fetched and report.
@@ -704,7 +705,7 @@ func (m *Module) bootstrapReport(w http.ResponseWriter, r *http.Request) {
 	// A new break-glass password replaces the old one only once the guest
 	// says it applied it.
 	if breakGlass && status == "applied" && t.Integration != "" {
-		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_breakglass SET secret=pending,pending='',pending_token=NULL,created_at=$3 WHERE integration_id::text=$1 AND pending_token::text=$2 AND pending<>''`, t.Integration, t.ID, m.now())
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_breakglass SET secret=pending,account='root',pending='',pending_token=NULL,created_at=$3 WHERE integration_id::text=$1 AND pending_token::text=$2 AND pending<>''`, t.Integration, t.ID, m.now())
 	}
 	if t.Integration != "" && t.Guest.VMID > 0 {
 		checks, _ := m.tokenChecks(ctx, t.ID)
@@ -1109,6 +1110,13 @@ type BreakGlassInput struct {
 	Reason string `json:"reason"`
 }
 
+// BreakGlass is a revealed password and the account it is for; Account is
+// empty for the image's own user.
+type BreakGlass struct {
+	Account  string `json:"account"`
+	Password string `json:"password"`
+}
+
 func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -1138,8 +1146,8 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, "You revealed 5 break-glass passwords in the last hour; wait before revealing another")
 		return
 	}
-	var sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT secret FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&sealed); err != nil {
+	var sealed, account string
+	if err := m.DB.QueryRow(ctx, `SELECT secret,account FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&sealed, &account); err != nil {
 		platform.Error(w, 404, "No break-glass password is stored for this guest")
 		return
 	}
@@ -1149,7 +1157,7 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.breakglass.reveal", fmt.Sprintf("%s/%d", cluster, vmid), "success", map[string]string{"reason": truncate(in.Reason, 500)}))
-	platform.JSON(w, 200, map[string]string{"password": secret})
+	platform.JSON(w, 200, BreakGlass{Account: account, Password: secret})
 }
 
 // BreakGlassHook makes a random local password for a guest and stores it
@@ -1157,11 +1165,10 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 func (m *Module) BreakGlassHook() StepHook {
 	return StepHook{Label: "Break-glass password", Module: "proxmox", Provides: []string{"breakglass.password"},
 		Run: func(ctx context.Context, actor platform.User, g GuestVars) (map[string]string, error) {
-			raw := make([]byte, 18)
-			if _, err := rand.Read(raw); err != nil {
+			pw, err := randomPassword()
+			if err != nil {
 				return nil, err
 			}
-			pw := base64.RawURLEncoding.EncodeToString(raw)
 			if g.Cluster != "" && g.VMID > 0 {
 				// The new password waits as pending: it replaces the stored one
 				// only when the guest reports the step applied it.
