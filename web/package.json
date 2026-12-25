@@ -106,6 +106,7 @@
     "test:remote-recordings": "node tests/remote-recordings.mjs",
     "test:remote-access-policies": "node tests/remote-access-policies.mjs",
     "test:docs-visual": "node tests/docs-visual.mjs",
+    "test:wiki": "node tests/wiki.mjs",
     "test:docs-workspace": "node tests/docs-workspace.mjs"
   },
   "dependencies": {

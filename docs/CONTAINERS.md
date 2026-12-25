@@ -1,6 +1,6 @@
 # Container Create, Edit & Redeploy
 
-Implemented on 2026-09-29. Automated verification uses Docker API fixtures and disposable PostgreSQL workspaces. Live Docker acceptance is deferred to deployment testing.
+Containers can be opened, created, edited and redeployed from their page and from the container list.
 
 ## A container's page
 
