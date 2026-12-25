@@ -126,7 +126,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 <details>
 <summary><b>Everywhere</b>: The Wiki, search and settings, on every page</summary>
 
-- Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: an index by workspace area, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
+- Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: a card for each section, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
 - Search everything: one index of servers, containers, stacks and their services, workspace items, websites, monitors, people, plugins and settings, plus the audit trail, alerts, incidents, execution output and logs, with a query language, saved searches and commands. Every result is limited to what you may open. See [Search](docs/SEARCH.md).
 - Settings in eight categories (General, Your Account, People & Access, Security, Notifications, Observability, Search, and Updates & Platform), each with its own link, a filter that finds any setting, and links to the settings that live on other pages; reading preferences, dark and high-contrast themes.
 

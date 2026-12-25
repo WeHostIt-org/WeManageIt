@@ -1,6 +1,6 @@
 # Resource syncs — declarative configuration from Git
 
-Implemented on 2026-10-01. A **resource sync** reads TOML resource definitions from a Git repository, compares them with WeManageIt's current configuration, and applies the reviewed difference as a queued execution. Git becomes the source of truth for the resources it declares; everything else in the workspace is unaffected.
+A **resource sync** reads TOML resource definitions from a Git repository, compares them with WeManageIt's current configuration, and applies the reviewed difference as a queued execution. Git becomes the source of truth for the resources it declares; everything else in the workspace is unaffected.
 
 Every change follows the same path: **refresh** (fetch and plan, changes nothing) → **review** (per-resource actions and diffs) → **apply** (queued, ordered, stops at the first failure). Apply re-fetches exactly the commits that were reviewed and refuses to run if Git or the current configuration produce a different plan, so what you approve is what runs.
 

@@ -40,7 +40,9 @@ type Entry = {
   summary?: string;
   pages?: Page[];
 };
-type SectionSpec = { title: string; entries: Entry[] };
+// description is the section's line on the Wiki's home: what its documents
+// cover, short enough to show whole.
+type SectionSpec = { title: string; description: string; entries: Entry[] };
 
 // Sections follow the workspace areas, so a page's documentation is where
 // its page is. A new doc that is neither listed nor excluded still appears,
@@ -59,7 +61,14 @@ export type Doc = {
   markdown: string;
   pages: Page[];
 };
-export type Section = { title: string; docs: Doc[] };
+export type Section = {
+  title: string;
+  // The section's address (#wiki/section/<slug>).
+  slug: string;
+  // One line about the section; "" for none.
+  description: string;
+  docs: Doc[];
+};
 
 // plain strips inline Markdown, for summaries, search and heading anchors.
 export function plain(text: string) {
@@ -116,6 +125,57 @@ export function summaryOf(markdown: string) {
   return first.length > 220 ? first.slice(0, 217).trimEnd() + "…" : first;
 }
 
+// readable is a document as the Wiki shows it. The Markdown reader builds
+// text, never HTML, so the few HTML lines GitLab draws (the README's centred
+// banner and badges, folded sections, comments) would show as tags: comments
+// and centred blocks go, and a fold's summary becomes a heading.
+export function readable(markdown: string) {
+  const out: string[] = [];
+  let fence = "",
+    comment = false,
+    centred = false;
+  for (const l of markdown.split(/\r?\n/)) {
+    const f = l.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (f && !comment && !centred) {
+      if (!fence) fence = f[0];
+      else if (f[0] === fence) fence = "";
+    } else if (!fence) {
+      if (comment) {
+        comment = !l.includes("-->");
+        continue;
+      }
+      if (/^ {0,3}<!--/.test(l)) {
+        comment = !l.includes("-->");
+        continue;
+      }
+      if (centred) {
+        centred = !/^\s*<\/div>/i.test(l);
+        continue;
+      }
+      if (/^\s*<div\b/i.test(l)) {
+        centred = !/<\/div>/i.test(l);
+        continue;
+      }
+      const fold = l.match(
+        /^\s*(?:<details[^>]*>\s*)?<summary>(.*?)<\/summary>\s*$/i,
+      );
+      if (fold) {
+        out.push("", "### " + fold[1].replace(/<[^>]+>/g, "").trim(), "");
+        continue;
+      }
+      if (/^\s*<\/?details[^>]*>\s*$/i.test(l)) continue;
+    }
+    out.push(l);
+  }
+  return out.join("\n");
+}
+
+const sectionSlug = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+
 const slugOf = (file: string) =>
   file === "README.md"
     ? "introduction"
@@ -147,21 +207,31 @@ export function build(from: Record<string, string>): {
     };
   };
   const listed = new Set<string>();
-  const sections: Section[] = specs.map((s) => ({
-    title: titleCase(s.title),
-    docs: s.entries
-      .filter((e) => byFile.has(e.file))
-      .map((e) => {
-        listed.add(e.file);
-        return make(e, titleCase(s.title));
-      }),
-  }));
+  const section = (title: string, docs: Doc[], description = ""): Section => ({
+    title,
+    slug: sectionSlug(title),
+    description,
+    docs,
+  });
+  const sections: Section[] = specs.map((s) =>
+    section(
+      titleCase(s.title),
+      s.entries
+        .filter((e) => byFile.has(e.file))
+        .map((e) => {
+          listed.add(e.file);
+          return make(e, titleCase(s.title));
+        }),
+      s.description,
+    ),
+  );
   const titleOf = (file: string) => plain(headingOf(byFile.get(file)!) ?? file);
   const nodes = [...byFile.keys()]
     .filter((f) => nodePage(f) && !listed.has(f))
     .map((file) => make({ file, label: titleOf(file) }, "Flow Nodes"))
     .sort((a, b) => a.label.localeCompare(b.label));
-  if (nodes.length) sections.push({ title: "Flow Nodes", docs: nodes });
+  if (nodes.length)
+    sections.push(section("Flow Nodes", nodes, spec.flowNodes.description));
   const more = [...byFile.keys()]
     .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
@@ -169,13 +239,17 @@ export function build(from: Record<string, string>): {
       const heading = headingOf(byFile.get(file)!);
       return make({ file, label: plain(heading ?? file) }, "More");
     });
-  if (more.length) sections.push({ title: "More", docs: more });
+  // Unplaced documents share no subject, so nothing describes them.
+  if (more.length) sections.push(section("More", more));
   const kept = sections.filter((s) => s.docs.length);
   return { sections: kept, docs: kept.flatMap((s) => s.docs) };
 }
 
 export const { sections, docs } = build(sources);
 export const docBySlug = new Map(docs.map((d) => [d.slug, d]));
+export const sectionBySlug = new Map(sections.map((s) => [s.slug, s]));
+export const sectionOf = (doc: Doc) =>
+  sections.find((s) => s.docs.includes(doc))!;
 const docByFile = new Map(docs.map((d) => [d.file, d]));
 
 // docForPage is the documentation of an application page, if it has one.

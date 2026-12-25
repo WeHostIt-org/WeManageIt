@@ -127,7 +127,7 @@ The website, a project of its own (`WEBSITE_PROJECT`), shows the same pages as t
 
 When nothing was released, the job does nothing, so a documentation-only change reaches the website with the next release, as it reaches the in-app Wiki.
 
-Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either.
+Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either. Each section's line on the Wiki's home is its `description` there: at most 90 characters, about what its documents cover.
 
 **Pages that stay off the website.** An entry with `"published": false` is in the in-app Wiki but not in the bundle: neither its text, title and summary nor a link to it. On the pages that are published, a link to it becomes plain text. Remove the marker to publish the page with the next release. The installation, demo, support and migration pages have it until their owner decides otherwise.
 
