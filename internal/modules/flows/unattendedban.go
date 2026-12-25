@@ -1,6 +1,7 @@
 package flows
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS flow_unattended_grants (
  granted_by text NOT NULL, granted_by_name text NOT NULL, granted_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY (flow_id, node_id));
 CREATE TABLE IF NOT EXISTS flow_unattended_bans (
- flow_id text NOT NULL, node_id text NOT NULL,
+ flow_id uuid NOT NULL REFERENCES flows(id) ON DELETE CASCADE, node_id text NOT NULL,
  run_id text NOT NULL, path text NOT NULL, idx int NOT NULL, fingerprint text NOT NULL,
  at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY (run_id, path, idx, fingerprint));
@@ -49,7 +50,7 @@ const (
 // unattendedSpecs are the settings, shown once the switch is on.
 var unattendedSpecs = []ParamSpec{
 	{Name: "unattended", Label: "Ban Without an Approval", Type: "boolean", Default: false,
-		Description: "Bans within the limits below run at once; any other ban still asks for an Approval. Saving this needs the Block and Unblock Addresses right and a recent sign-in."},
+		Description: "Bans within the limits below run at once; any other ban still asks for an Approval. Only an administrator can save this, with a recent sign-in."},
 	{Name: "maxBansPerHour", Label: "Most Bans per Hour", Type: "number", Default: defaultBansPerHour, ShowWhen: show("unattended", true),
 		Description: "From 1 to 1000, counted for this node over the last hour. Empty is 10."},
 	{Name: "maxDuration", Label: "Longest Ban", Type: "string", Default: defaultLongestBan, ShowWhen: show("unattended", true),
@@ -154,48 +155,95 @@ func unattendedNodes(g *Graph) map[string]string {
 }
 
 // unattendedStepUp asks for a recent sign-in before a Flow is saved whose
-// nodes newly ban without an Approval, or do so with other settings. It
-// reports false after answering.
+// nodes ban without an Approval, unless its graph stays exactly as it was
+// allowed: any part of it can change what is banned. It reports false after
+// answering.
 func (m *Module) unattendedStepUp(w http.ResponseWriter, r *http.Request, id string, g *Graph) bool {
 	want := unattendedNodes(g)
-	if len(want) == 0 || m.StepUp == nil {
+	if len(want) == 0 {
 		return true
 	}
-	if id != "" {
-		have := map[string]string{}
-		rows, err := m.DB.Query(r.Context(), `SELECT node_id,settings FROM flow_unattended_grants WHERE flow_id::text=$1`, id)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var node, settings string
-				if rows.Scan(&node, &settings) == nil {
-					have[node] = settings
-				}
-			}
-		}
-		same := true
-		for node, settings := range want {
-			same = same && have[node] == settings
-		}
-		if same {
-			return true
-		}
+	if m.StepUp == nil {
+		platform.Error(w, 403, errUnattended.Message)
+		return false
+	}
+	if id != "" && m.sameUnattended(r.Context(), id, g, want) {
+		return true
 	}
 	return m.StepUp(w, r)
 }
 
+// sameUnattended reports whether g is the graph a Flow has now, with every
+// one of the nodes in want allowed for it.
+func (m *Module) sameUnattended(ctx context.Context, id string, g *Graph, want map[string]string) bool {
+	f, err := m.load(ctx, "", id)
+	if err != nil || f.Graph == nil {
+		return false
+	}
+	now, _ := json.Marshal(f.Graph)
+	next, _ := json.Marshal(g)
+	if !bytes.Equal(now, next) {
+		return false
+	}
+	var allowed []string
+	if err = m.DB.QueryRow(ctx, `SELECT COALESCE(array_agg(node_id),'{}') FROM flow_unattended_grants WHERE flow_id::text=$1 AND version=$2`, id, f.Version).Scan(&allowed); err != nil {
+		return false
+	}
+	for node := range want {
+		if !slices.Contains(allowed, node) {
+			return false
+		}
+	}
+	return true
+}
+
+// errUnattended refuses a save by someone who cannot allow bans.
+var errUnattended = &SaveError{403, "This Flow bans addresses without an Approval, so only an administrator in their own right can save it, not through delegation, an AI client or another Flow. Turn off Ban Without an Approval, or ask an administrator"}
+
+// mayAllowUnattended reports whether u, as ctx's request, may let a Flow
+// ban without an Approval: a person who may ban addresses themselves, with
+// a role of their own, where a recent sign-in can be asked for.
+func (m *Module) mayAllowUnattended(ctx context.Context, u platform.User) bool {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false
+	}
+	if _, flow := platform.FlowRun(ctx); flow {
+		return false
+	}
+	if d, ok := platform.DelegationFrom(ctx); (ok && d.Role != "admin") || platform.RaisedWithoutGrant(ctx) {
+		return false
+	}
+	return m.StepUp != nil && m.WMI != nil && m.WMI.MayBan != nil && m.WMI.MayBan(ctx, u.ID)
+}
+
+// lockUnattended makes a node's runs and the saves of its Flow take turns
+// until tx ends.
+func lockUnattended(ctx context.Context, tx pgx.Tx, flow, node string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.flows.unattended'),hashtext($1))`, flow+"/"+node)
+	return err
+}
+
 // grantUnattended records, with the version of a Flow being saved, who let
 // its nodes ban without an Approval. Every save grants anew, since any part
-// of a Flow can change what is banned, so whoever saves must be able to ban
-// addresses themselves: a person in their own right, never an AI client or
-// another Flow.
+// of a Flow can change what is banned, so whoever saves must be able to
+// allow it (mayAllowUnattended).
 func (m *Module) grantUnattended(ctx context.Context, tx pgx.Tx, id string, g *Graph, u platform.User) error {
 	want := unattendedNodes(g)
-	if len(want) > 0 {
-		_, ai := platform.AIPrincipalFrom(ctx)
-		_, flow := platform.FlowRun(ctx)
-		if ai || flow || m.WMI == nil || m.WMI.MayBan == nil || !m.WMI.MayBan(ctx, u.ID) {
-			return &SaveError{403, "This Flow bans addresses without an Approval, so only a person with the Block and Unblock Addresses right can save it. Turn off Ban Without an Approval, or ask someone who has the right"}
+	if len(want) > 0 && !m.mayAllowUnattended(ctx, u) {
+		return errUnattended
+	}
+	// A run that is deciding finishes first; the next one sees this save.
+	var nodes []string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(node_id),'{}') FROM flow_unattended_grants WHERE flow_id::text=$1`, id).Scan(&nodes); err != nil {
+		return err
+	}
+	for node := range want {
+		nodes = append(nodes, node)
+	}
+	slices.Sort(nodes)
+	for _, node := range slices.Compact(nodes) {
+		if err := lockUnattended(ctx, tx, id, node); err != nil {
+			return err
 		}
 	}
 	rows, err := tx.Query(ctx, `DELETE FROM flow_unattended_grants WHERE flow_id::text=$1 RETURNING node_id,settings`, id)
@@ -301,7 +349,7 @@ func (r *graphRun) unattended(ctx context.Context, c *NodeCall, bans []plannedBa
 	}
 	defer tx.Rollback(ctx)
 	// Saving the Flow waits for this, and other runs' counts do too.
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.flows.unattended'),hashtext($1))`, r.p.FlowID+"/"+c.Node.ID); err != nil {
+	if err = lockUnattended(ctx, tx, r.p.FlowID, c.Node.ID); err != nil {
 		return by, false, err
 	}
 	err = tx.QueryRow(ctx, `SELECT g.granted_by,g.granted_by_name FROM flow_unattended_grants g JOIN flows f ON f.id=g.flow_id
@@ -315,7 +363,7 @@ func (r *graphRun) unattended(ctx context.Context, c *NodeCall, bans []plannedBa
 	if !r.m.WMI.MayBan(ctx, by.ByID) {
 		return ask(by.By + ", who allowed it, may no longer ban addresses")
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM flow_unattended_bans WHERE flow_id=$1 AND node_id=$2 AND at<now()-interval '1 day'`, r.p.FlowID, c.Node.ID); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM flow_unattended_bans WHERE flow_id::text=$1 AND node_id=$2 AND at<now()-interval '1 day'`, r.p.FlowID, c.Node.ID); err != nil {
 		return approved{}, false, err
 	}
 	for _, b := range bans {
@@ -326,7 +374,7 @@ func (r *graphRun) unattended(ctx context.Context, c *NodeCall, bans []plannedBa
 		}
 	}
 	var hour int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM flow_unattended_bans WHERE flow_id=$1 AND node_id=$2 AND at>clock_timestamp()-interval '1 hour'`, r.p.FlowID, c.Node.ID).Scan(&hour); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM flow_unattended_bans WHERE flow_id::text=$1 AND node_id=$2 AND at>clock_timestamp()-interval '1 hour'`, r.p.FlowID, c.Node.ID).Scan(&hour); err != nil {
 		return approved{}, false, err
 	}
 	if hour > l.PerHour {

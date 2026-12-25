@@ -40,7 +40,7 @@ func TestProxmoxProvisioning(t *testing.T) {
 
 	var mu sync.Mutex
 	calls := []string{}
-	tasks := 0
+	tasks, refuseConfig := 0, false
 	data := func(w http.ResponseWriter, v any) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
 		p := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -66,6 +66,8 @@ func TestProxmoxProvisioning(t *testing.T) {
 		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start") || p == "/nodes/pve1/lxc"):
 			tasks++
 			data(w, fmt.Sprintf(`"UPID:pve1:task%d:"`, tasks))
+		case r.Method == "POST" && strings.HasSuffix(p, "/config") && refuseConfig:
+			http.Error(w, `{"data":null,"message":"cannot set the network"}`, 500)
 		case r.Method == "POST" && strings.HasSuffix(p, "/config"):
 			data(w, `null`)
 		case r.Method == "PUT" && strings.HasSuffix(p, "/resize"):
@@ -539,5 +541,13 @@ func TestProxmoxProvisioning(t *testing.T) {
 	}
 	// A guest Proxmox refused to make leaves no password behind.
 	makeGuest(map[string]any{"kind": "lxc", "osTemplate": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "name": "refused"}, "failed")
+	reveal(404)
+	// Neither does one that was made and then refused its configuration.
+	mu.Lock()
+	refuseConfig = true
+	mu.Unlock()
+	if pw := makeGuest(map[string]any{"kind": "qemu", "template": 9000, "name": "web-unset"}, "failed"); pw == "" {
+		t.Fatal("the configuration was never sent")
+	}
 	reveal(404)
 }

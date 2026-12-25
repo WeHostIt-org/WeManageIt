@@ -226,7 +226,7 @@ func TestFlowCrowdSecBan(t *testing.T) {
 	may := f.app.Flows.WMI.MayBan
 	f.app.Flows.WMI.MayBan = func(context.Context, string) bool { return false }
 	asks("the right is gone", "203.0.113.28", "1h")
-	if msg := save(limits, 403); !strings.Contains(msg, "Block and Unblock Addresses") {
+	if msg := save(limits, 403); !strings.Contains(msg, "in their own right") {
 		t.Fatal(msg)
 	}
 	limits["unattended"] = false
@@ -236,7 +236,21 @@ func TestFlowCrowdSecBan(t *testing.T) {
 	if n := audits(`action='flow.crowdsec.unattended.stop'`); n != 1 {
 		t.Fatalf("%d stops audited", n)
 	}
-	// A recent sign-in is needed to turn it on, and for nothing else.
+	// An Approval covers exactly the bans it was asked for, whatever its
+	// text says.
+	run = run2("203.0.113.30", "1h")
+	if state, n = wait(run, "waiting", "succeeded", "failed"); state != "waiting" {
+		t.Fatalf("bound: %s %+v", state, n)
+	}
+	if tag, err := f.app.Proxmox.DB.Exec(f.ctx, `UPDATE approvals SET binding=reverse(binding) WHERE run_id=$1 AND binding<>''`, run); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("no binding kept: %v", err)
+	}
+	f.call(f.admin, "POST", "/api/approvals/"+waiting(run)[0].ID+"/approve", map[string]any{}, 200)
+	if state, n = wait(run, "succeeded", "failed"); state != "failed" || !strings.Contains(n.Error, "changed since it asked") || banned("203.0.113.30") != 0 {
+		t.Fatalf("bound: %s %+v", state, n)
+	}
+	// A recent sign-in is needed to turn it on and to change any part of the
+	// Flow while it is, but not to save the same graph.
 	stepUp, asked2 := f.app.Flows.StepUp, 0
 	f.app.Flows.StepUp = func(w http.ResponseWriter, _ *http.Request) bool {
 		asked2++
@@ -246,8 +260,28 @@ func TestFlowCrowdSecBan(t *testing.T) {
 	save(limits, 200)
 	limits["unattended"] = true
 	save(limits, 403)
+	f.app.Flows.StepUp = nil
+	save(limits, 403)
+	refuses := func(w http.ResponseWriter, _ *http.Request) bool {
+		asked2++
+		http.Error(w, "{}", 403)
+		return false
+	}
 	f.app.Flows.StepUp = stepUp
-	if asked2 != 1 {
+	save(limits, 200)
+	f.app.Flows.StepUp = refuses
+	save(limits, 200)
+	other := graph(limits)
+	other["nodes"].([]any)[0].(map[string]any)["name"] = "begin"
+	f.call(f.admin, "PUT", "/api/flows/"+flow.ID, map[string]any{"name": "Unattended", "kind": "graph", "version": flow.Version, "graph": other}, 403)
+	f.app.Flows.StepUp = stepUp
+	if asked2 != 2 {
 		t.Fatalf("asked for a sign-in %d times", asked2)
+	}
+	// Nothing of it is left once the Flow is deleted.
+	f.call(f.admin, "DELETE", "/api/flows/"+flow.ID, map[string]any{"version": flow.Version}, 200)
+	var left int
+	if err := f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT (SELECT count(*) FROM flow_unattended_bans)+(SELECT count(*) FROM flow_unattended_grants)`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d rows left: %v", left, err)
 	}
 }

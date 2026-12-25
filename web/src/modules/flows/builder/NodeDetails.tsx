@@ -42,6 +42,7 @@ import {
   type NodeSpec,
   type ParamSpec,
 } from "./graph";
+import { NeverBanNotice } from "./NeverBanNotice";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
 import { ScheduleSettings } from "./ScheduleSettings";
@@ -1461,6 +1462,9 @@ function SettingsPane({
             param(p, i)
           ),
         )}
+      {node.type === "wmi.crowdsec.ban" && params.unattended === true && (
+        <NeverBanNotice />
+      )}
       {shownParams.some((p) => p.advanced) && (
         <>
           <button
