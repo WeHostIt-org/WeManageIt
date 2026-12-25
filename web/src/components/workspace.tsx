@@ -19,7 +19,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { poll } from "../lib/poll";
-import { formatDateTime, formatRelative } from "../lib/datetime";
+import {
+  formatDateTime,
+  formatRelative,
+  formatRelativeShort,
+} from "../lib/datetime";
 import { PageStar } from "./QuickAccessStar";
 import { StickyContext } from "./StickyContext";
 
@@ -433,7 +437,7 @@ export function Facts({
 }
 
 export type Tone = "good" | "warn" | "bad" | "neutral" | "unknown";
-const toneIcons = {
+export const toneIcons = {
   good: CheckCircle2,
   warn: AlertTriangle,
   bad: XCircle,
@@ -464,13 +468,16 @@ export const ago = (at: string | number | Date, now = Date.now()) =>
   formatRelative(at, now);
 
 // Ago shows a relative time that stays current, with the exact time on
-// hover and for assistive technology.
+// hover and for assistive technology. short is for a narrow column: it
+// shows "12m" and still reads "12 minutes ago".
 export function Ago({
   at,
   prefix = "",
+  short = false,
 }: {
   at: string | number | Date;
   prefix?: string;
+  short?: boolean;
 }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -480,7 +487,14 @@ export function Ago({
   return (
     <time dateTime={d.toISOString()} title={formatDateTime(d)}>
       {prefix}
-      {ago(d)}
+      {short ? (
+        <>
+          <span aria-hidden="true">{formatRelativeShort(d)}</span>
+          <span className="sr-only">{ago(d)}</span>
+        </>
+      ) : (
+        ago(d)
+      )}
     </time>
   );
 }

@@ -107,7 +107,8 @@ label > input:is([type="radio"], [type="checkbox"]) {
 :root[data-help="on"] .help-tip,
 :root[data-help="on"] .help-tip-pop,
 [role="alertdialog"] .help-tip {
-  display: none;
+  /* Over every rule that lays a "?" out, here and in later sheets. */
+  display: none !important;
 }
 :root[data-help="off"] .help-tip-pop .help-text {
   display: revert;

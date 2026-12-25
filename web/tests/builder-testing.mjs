@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Testing in the Builder against the real server: changed-node markers
 // after a test run and Run Changed; P to pin and F2 to rename (a rename
@@ -127,17 +127,10 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-testing-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await call("/api/flows", { name: "testing", kind: "graph", graph });
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^testing/ }).click();
   await expect(node("roll")).toBeVisible();

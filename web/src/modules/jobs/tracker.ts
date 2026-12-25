@@ -6,7 +6,8 @@
 // (GET /jobs and /jobs/{id}), which refuses or leaves out what the person
 // may not see, and stops when it is refused. It adds no steady poll: it
 // follows the live event stream (lib/live.ts) and reads again when an
-// execution changes; only while the stream is down does it ask on a timer.
+// execution changes; only while the stream is down, or while a list of
+// running ones is on screen, does it ask on a timer.
 //
 // A notice is given for what the person started in this tab or opened a
 // window for. Their schedules' runs are in the list too, but do not
@@ -172,6 +173,12 @@ export class ExecutionTracker {
   }
   clear() {
     this.set({ finished: [], notices: [] });
+  }
+
+  /** refresh reads how far the running ones are, for a list on screen. */
+  refresh() {
+    if (this.now.on && this.now.running.length && !this.reading)
+      this.schedule(0);
   }
 
   /** changed takes the event stream's changes; null means some were missed. */

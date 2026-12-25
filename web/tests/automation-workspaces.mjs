@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Automation workspaces against the real server: creating a workspace,
 // Actions scoped to it, folders, content search, an invitation accepted by
@@ -63,11 +63,7 @@ async function signIn(context, username, password) {
   assert.equal(res.status(), 200, await res.text());
 }
 async function area(page, name) {
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: new RegExp("^" + name) })
-    .click();
+  await openArea(page, name);
 }
 const nav = (page, name) =>
   page
@@ -82,10 +78,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ws-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   for (const [username, role] of [
     ["ws-viewer", "viewer"],
     ["ws-partner", "admin"],

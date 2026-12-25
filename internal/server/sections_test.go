@@ -57,6 +57,40 @@ func TestHiddenSections(t *testing.T) {
 	if e := read(); len(e.Panes) != 2 || e.Panes["scripts/list"] != 18.5 || e.Panes["scripts/results"] != 40 || len(e.Grouped) != 2 {
 		t.Fatalf("panes %+v", e)
 	}
+	// So are the switcher and its pins. A save without them keeps them, an
+	// empty list of pins clears them, and the instance's choice is sent too.
+	if e := read(); e.Switcher != "" || e.SwitcherDefault != "new" {
+		t.Fatalf("switcher %+v", e)
+	}
+	for _, bad := range []map[string]any{{"hidden": []string{}, "switcher": "old"}, {"hidden": []string{}, "pinnedAreas": []string{"observe/traces"}}, {"hidden": []string{}, "pinnedAreas": []string{"Observe"}}} {
+		f.call(f.viewer, "PUT", "/api/me/sections", bad, 400)
+	}
+	own["switcher"], own["pinnedAreas"] = "classic", []string{"observe", "status", "observe"}
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	delete(own, "switcher")
+	delete(own, "pinnedAreas")
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	if e := read(); e.Switcher != "classic" || len(e.PinnedAreas) != 2 || e.PinnedAreas[0] != "observe" || len(e.Panes) != 2 {
+		t.Fatalf("switcher kept %+v", e)
+	}
+	own["pinnedAreas"] = []string{}
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	delete(own, "pinnedAreas")
+	if e := read(); len(e.PinnedAreas) != 0 || e.Switcher != "classic" {
+		t.Fatalf("pins cleared %+v", e)
+	}
+	var general map[string]any
+	json.Unmarshal(f.call(f.admin, "GET", "/api/settings", nil, 200), &general)
+	general["switcher"] = "menu"
+	f.call(f.admin, "PUT", "/api/settings", general, 400)
+	general["switcher"] = "classic"
+	f.call(f.viewer, "PUT", "/api/settings", general, 403)
+	f.call(f.admin, "PUT", "/api/settings", general, 200)
+	var theirs sections.Effective
+	json.Unmarshal(f.call(f.operator, "GET", "/api/me/sections", nil, 200), &theirs)
+	if theirs.SwitcherDefault != "classic" || theirs.Switcher != "" || len(theirs.PinnedAreas) != 0 {
+		t.Fatalf("instance switcher %+v", theirs)
+	}
 	// /api/me carries it, so the web app draws the right sidebar at once.
 	var me struct{ Sections *sections.Effective }
 	json.Unmarshal(f.call(f.viewer, "GET", "/api/me", nil, 200), &me)

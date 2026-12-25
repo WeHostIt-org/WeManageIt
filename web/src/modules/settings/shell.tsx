@@ -282,7 +282,12 @@ export function SettingsFilter({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() =>
+          setTimeout(() => {
+            // Unless focus came back meanwhile: the list is in use again.
+            if (document.activeElement !== input.current) setOpen(false);
+          }, 150)
+        }
         onKeyDown={key}
       />
       {shown && (

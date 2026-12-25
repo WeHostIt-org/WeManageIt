@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -70,11 +70,7 @@ const navigation = () =>
 async function openAutomation(name) {
   const button = navigation().getByRole("button", { name, exact: true });
   if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: /Workspace area:/ }).click();
-    await page
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: /^Automation/ })
-      .click();
+    await openArea(page, "Automation");
   }
   await button.click();
 }
@@ -85,10 +81,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-procedure-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await api("/environments", "POST", {
     name: "Production north",
     endpoint: "unix:///var/run/docker.sock",

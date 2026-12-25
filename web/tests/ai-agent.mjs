@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // AI in Flows against the real server and a mock Anthropic endpoint: an
 // agent's Tools handle with a node as its tool, the Agent's and the Chat
@@ -131,10 +131,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-agent-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const workspaces = await call("/api/workspaces", undefined, "GET");
   const ws = (workspaces.workspaces ?? workspaces)[0].id;
   const cred = await call("/api/connection-resources", {
@@ -208,11 +205,7 @@ try {
   });
 
   // The Builder: the tool hangs from the agent's Tools handle.
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^Ops Assistant/ }).click();
   await expect(node("agent").locator(".bn-tools-handle")).toBeVisible();
@@ -275,11 +268,7 @@ try {
 
   // AI Usage: the calls by model and Flow, and a limit.
   await page.goto(base);
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("AI Usage");
   await expect(
     page.getByRole("heading", { name: "AI Usage", exact: true }),

@@ -718,7 +718,7 @@ function ServersTab({
             ))}
           </select>
         </Field>
-        <Field label="Infrastructure as Code">
+        <Field label="Infrastructure As Code">
           <select
             value={filters.iac}
             onChange={(e) =>

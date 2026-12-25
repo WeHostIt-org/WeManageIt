@@ -25,6 +25,7 @@ import {
 } from "../../lib/settings-catalog";
 import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
 import { SectionsPreferences } from "./Sections";
+import { SwitcherPreference } from "./Switcher";
 import { MailServer } from "./MailServer";
 import { OnboardingPreferences, OnboardingSettingsCard } from "./Onboarding";
 import { Versions } from "./Versions";
@@ -201,6 +202,7 @@ export default function Settings({
     reading: <ReadingPreferences />,
     datetime: <DateTimePreferences />,
     sections: <SectionsPreferences />,
+    switcher: <SwitcherPreference />,
     onboarding: <OnboardingSettingsCard />,
     "my-onboarding": <OnboardingPreferences />,
     "datetime-defaults": <DateTimeDefaults />,

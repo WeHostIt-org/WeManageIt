@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 const base = process.env.WMI_BASE_URL;
 if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
@@ -70,11 +70,7 @@ async function go(name) {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: new RegExp("^" + name + "( \\d+)?$") });
   if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: /Workspace area:/ }).click();
-    await page
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: /^Infrastructure/ })
-      .click();
+    await openArea(page, "Infrastructure");
   }
   await button.click();
 }
@@ -113,8 +109,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-pull-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,

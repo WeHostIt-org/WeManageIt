@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Web views against the real server: the first-run board, the quick-add
 // picker with a container's web interface and a pasted address, framing
@@ -184,7 +184,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-views-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  await createWorkspace(page);
   await page.waitForURL(/#Overview|\/$/);
   await page.goto(base + "/#Boards");
 

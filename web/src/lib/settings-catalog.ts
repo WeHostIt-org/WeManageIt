@@ -69,6 +69,7 @@ export const settingsCategories: SettingsCategory[] = [
       card("workspace", "Workspace", [
         "Workspace Name",
         "Refresh Interval (Seconds)",
+        "Workspace Switcher",
         "instance name",
       ]),
       card("workspaces", "Workspaces Across the Instance", [
@@ -168,6 +169,12 @@ export const settingsCategories: SettingsCategory[] = [
           "pages",
           "collapse sidebar",
         ],
+        false,
+      ),
+      card(
+        "switcher",
+        "Workspace Switcher",
+        ["New", "Classic", "workspace menu", "switch workspaces", "pinned"],
         false,
       ),
       card(

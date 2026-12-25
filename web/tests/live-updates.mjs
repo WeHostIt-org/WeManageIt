@@ -1,6 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Live updates (docs/LIVE-UPDATES.md): an open remediation plan follows a
 // dry run, a review made elsewhere and an edit made elsewhere without being
@@ -88,10 +88,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-live-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   sql(`INSERT INTO environments(id,name,endpoint,kind) VALUES('${server1}','live-docker','unix:///var/run/docker.sock','docker');
 INSERT INTO vuln_artifacts(id,kind,identity,name,sbom,format,generator,os,coverage) VALUES('${image}','image','sha256:live','nginx:1.25',''::bytea,'cyclonedx','test','debian','complete');
@@ -106,11 +103,7 @@ INSERT INTO vuln_findings(id,artifact_id,advisory,package,installed,fixed,status
   if (!created.ok()) throw new Error(await created.text());
   const plan = await created.json();
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Security & Access/ })
-    .click();
+  await openArea(page, "Security & Access");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Vulnerabilities" })

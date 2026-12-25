@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Plugin API 5 against the real server with Deno (set DENO_BIN for the
 // server), using the example plugin in tests/fixtures/plugin-api5, which
@@ -137,10 +137,7 @@ try {
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("mesh-admin");
   await page.getByLabel(fieldLabel("Password")).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   // Install the example from an uploaded bundle, connected self-hosted.
   const up = await page.request.fetch(base + "/api/plugins/uploads", {

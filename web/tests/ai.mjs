@@ -1,7 +1,7 @@
 import { chromium, expect as baseExpect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // The Artificial Intelligence workspace against the real server
 // (docs/AI.md): cloud providers refused by default, enabling one for a
@@ -68,10 +68,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const call = async (method, path, data) => {
     const res = await page.request.fetch(base + path, {
       method,

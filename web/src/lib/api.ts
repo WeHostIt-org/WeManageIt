@@ -287,6 +287,8 @@ export type Settings = {
   maskEnvironment?: boolean;
   // The most Quick Access entries one person may keep; 0 or absent is 100.
   quickAccessLimit?: number;
+  // The workspace switcher of people who did not choose: new or classic.
+  switcher?: string;
   // The background health check (lib/healthpoll.ts), in seconds: how long
   // one environment may take (0 or absent is 5), and the wait before an
   // unreachable one is tried again (30), doubling up to the longest (300).

@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Executions v2 against the real server: the Builder's Executions
 // drawer following new runs, the per-node timeline, inspecting a node's
@@ -137,10 +137,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-executions-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const handler = await call("/api/flows", {
     name: "Notify On Failure",
     kind: "graph",
@@ -202,11 +199,7 @@ try {
   // An earlier run of Stack Health to search through.
   const first = (await recorded(await run(healthFlow), "succeeded")).number;
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
   await openFlow("Stack Health");
 

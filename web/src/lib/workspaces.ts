@@ -378,7 +378,8 @@ const navNames: Partial<Record<Page, string>> = {
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
 /** A workspace area's name as the sidebar and the area menu show it. */
-export const areaTitle = (a: WorkspaceArea) => titleCase(a);
+export const areaTitle = (a: WorkspaceArea) =>
+  a === "Infrastructure as code" ? "Infrastructure As Code" : titleCase(a);
 
 // Pages only administrators open; others are sent to Overview, and search
 // leaves them out of everyone else's results.

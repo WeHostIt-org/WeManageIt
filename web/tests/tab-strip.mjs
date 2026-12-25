@@ -1,6 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { createWorkspace, fieldLabel } from "./support.mjs";
 
 // Tab rows that do not fit: Identity & access and Backups at a laptop and
 // a phone width. The row has no scrollbar of its own, a chevron appears
@@ -63,11 +63,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-tabs-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  // Setup signs in; wait for the app before moving on.
-  await expect(page.getByText("Workspace area")).toBeVisible({
-    timeout: 30000,
-  });
+  await createWorkspace(page);
 
   for (const [hash, label] of [
     ["#Identity%20%26%20access", "Identity"],

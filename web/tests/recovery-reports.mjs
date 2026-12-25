@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 // Recovery reports (docs/RECOVERY.md#quarterly-report): the quarter's
 // summary, gaps, trend and services, the PDF and CSV links, choosing a
 // quarter and recording the report as Compliance evidence. Core, sign-in
@@ -237,10 +237,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-reports-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await page.route(fixtured, fixtureAPI);
 
   // --- The quarter's report ---

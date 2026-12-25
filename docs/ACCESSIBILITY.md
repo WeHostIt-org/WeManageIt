@@ -1,6 +1,6 @@
 # Help and accessibility
 
-Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. When the header has no room for their names they show as icons; hover over one to see its name.
+Two controls in the header, on every page, decide how much the app explains and how it looks and moves: **Help** and **Accessibility**. In the [new header](WORKSPACE-SWITCHER.md) they are **Help → Show Explanations** and **Accessibility** in your account menu; the rest of this page describes the classic header's two buttons, which do the same. When the header has no room for their names they show as icons; hover over one to see its name.
 
 ## The header
 
@@ -34,7 +34,7 @@ The guide for each area is in [the Wiki](#the-wiki).
 
 ## The Wiki
 
-The book icon in the header opens the Wiki: this documentation, as it was when your release was built.
+**Help ? Docs And Wiki** in the header (the book icon in the classic header) opens the Wiki: this documentation, as it was when your release was built.
 
 - **Home** has one search box, a card for each section with a line about it and its number of pages, and up to two shortcuts: **Help for the page you came from**, and **Pick up where you left off**, the last page read in this browser.
 - **A section** lists its pages, each with its first sentence. The list on the left shows every section, with the pages of the open one; choosing another section opens that one instead.

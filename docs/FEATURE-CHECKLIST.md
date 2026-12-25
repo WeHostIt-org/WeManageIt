@@ -2298,6 +2298,28 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 
+#### Header and workspace switcher
+
+[Header and workspace switcher](WORKSPACE-SWITCHER.md)
+
+- [x] WMI-4100 — A switcher that fills most of the screen over the blurred page, with the workspaces a person can open in seven groups, each with a line about it.
+- [x] WMI-4101 — Live lines under workspaces (servers offline, approvals waiting, backups failed, monitors down and more), as shape and text, read as the person and left out when there is no answer.
+- [x] WMI-4102 — One search in the switcher for workspaces, pages, servers and other resources, commands and documentation, opened by Ctrl+K, / or the header.
+- [x] WMI-4103 — Pinned workspaces, listed first and in their own group, saved to the account.
+- [x] WMI-4104 — Jump Back In: the last pages opened in this browser.
+- [x] WMI-4105 — Needs You, Running Now and Learn beside the workspaces.
+- [x] WMI-4106 — The switcher's footer: account, Accessibility, theme, Settings, Sign Out and key hints.
+- [x] WMI-4107 — Keyboard use of the switcher: arrow keys by row and column, Home, End, Enter, Esc in two steps, Tab kept inside and focus returned.
+- [x] WMI-4108 — A new header with the wordmark, a workspace button, where the person is, one Search Or Jump To box and the page's Add button.
+- [x] WMI-4109 — Running executions in the header with Running Now and Just Finished.
+- [x] WMI-4110 — A Needs You bell that counts approvals the person can answer and open incidents they may see, with the inbox below.
+- [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version And Updates with the update notice.
+- [x] WMI-4112 — An account menu with Account Settings, Sign-In And Security, Accessibility, theme, Use Classic Header and Sign Out.
+- [x] WMI-4113 — A tour of the header that steps through what is on screen and can be left at any time.
+- [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
+- [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
+- [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.
+
 #### Welcome page and tours
 
 [Welcome page and tours](ONBOARDING.md)

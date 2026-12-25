@@ -2,7 +2,7 @@ const { chromium, expect } = require("../node_modules/@playwright/test");
 const http = require("http"),
   fs = require("fs"),
   path = require("path");
-// Run from the repository root after building web. APIs use illustrative fixtures.
+// Workspaces and their pages from the new header (workspace-switcher.mjs has the switcher itself). Run from the repository root after building web. APIs use illustrative fixtures.
 fs.mkdirSync(".cache", { recursive: true });
 const root = path.resolve("web/dist");
 const server = http.createServer((q, r) => {
@@ -116,15 +116,33 @@ const server = http.createServer((q, r) => {
       await switcher.click();
       await page
         .getByRole("navigation", { name: "Workspace areas" })
-        .getByRole("button", { name: new RegExp("^" + name) })
+        .getByRole("button")
+        // Its whole title: Infrastructure is also how another one begins.
+        .filter({
+          has: page.locator("strong", {
+            hasText: new RegExp(
+              "^\\s*" + name + "(\\s+You Are Here)?\\s*$",
+              "i",
+            ),
+          }),
+        })
         .click();
     };
     await switcher.click();
-    await expect(
-      page
-        .getByRole("navigation", { name: "Workspace areas" })
-        .getByRole("button"),
-    ).toHaveCount(7);
+    // One pin per workspace; an administrator has every one.
+    for (const name of [
+      "Overview",
+      "Infrastructure",
+      "Automation",
+      "Backup & Recovery",
+      "Security & Access",
+      "Integrations",
+    ])
+      await expect(
+        page
+          .getByRole("navigation", { name: "Workspace areas" })
+          .getByRole("button", { name: "Pin " + name, exact: true }),
+      ).toHaveCount(1);
     await page.screenshot({ path: ".cache/workspaces-desktop.png" });
     await page.keyboard.press("Escape");
     await expect(switcher).toBeFocused();
@@ -148,12 +166,12 @@ const server = http.createServer((q, r) => {
     await expect(page).toHaveURL(/#Volumes$/);
     await choose("Backup & recovery");
     await expect(
-      page.getByRole("heading", { name: "Backup operations", exact: true }),
+      page.getByRole("heading", { level: 1, name: "Recovery" }),
     ).toBeVisible();
     await choose("Security & access");
     await expect(switcher).toHaveAttribute(
       "aria-label",
-      "Workspace area: Security & access",
+      "Workspace area: Security & Access",
     );
     await choose("Integrations");
     await expect(
@@ -179,16 +197,20 @@ const server = http.createServer((q, r) => {
     );
     // The header box opens the command palette.
     await page
-      .locator(".topbar")
-      .getByRole("button", { name: "Search…" })
+      .getByRole("banner")
+      .getByRole("button", { name: /^Search( Or Jump To|…)/ })
       .click();
     await page
       .getByRole("combobox", { name: "Search the workspace" })
       .fill("Backups");
-    await page.getByRole("option", { name: "Backups", exact: true }).click();
+    // The page comes first; documents of that name follow it.
+    await page
+      .getByRole("option", { name: "Backups", exact: true })
+      .first()
+      .click();
     await expect(switcher).toHaveAttribute(
       "aria-label",
-      "Workspace area: Backup & recovery",
+      "Workspace area: Backup & Recovery",
     );
     await choose("Infrastructure");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -227,15 +249,15 @@ const server = http.createServer((q, r) => {
       page
         .getByRole("navigation", { name: "Workspace areas" })
         .getByRole("button", { name: /^Automation/ }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     await expect(
       page
         .getByRole("navigation", { name: "Workspace areas" })
         .getByRole("button", { name: /^Backup/ }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     if (errors.length) throw Error(errors.join("\n"));
     console.log(
-      "PASS seven areas, contextual navigation, remembered pages, deep links, back/reload, keyboard dismissal, mobile drawer, viewer restrictions",
+      "PASS areas, contextual navigation, remembered pages, deep links, back/reload, keyboard dismissal, mobile drawer, viewer restrictions",
     );
   } finally {
     await browser.close();

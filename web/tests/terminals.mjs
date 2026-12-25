@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, openArea, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The Docker fixture runs a local
 // sh for exec sessions, so sh must be on PATH. Optional executable mode starts
@@ -177,8 +177,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   const env = await request("/environments", "POST", {
     name: "Terminal fixture",
     endpoint: `https://127.0.0.1:${engine.address().port}`,
@@ -198,8 +197,7 @@ try {
   );
   await page.reload();
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page.getByRole("button", { name: /^Infrastructure/ }).click();
+  await openArea(page, "Infrastructure");
   // Open a container terminal from the Containers page.
   await openPage(page, "Containers");
   await page

@@ -186,7 +186,13 @@ async function open(
     "/auth/status": { setupRequired: false },
     "/settings": { instanceName: "Example", refreshSeconds: 600 },
     "/environments": servers,
-    "/me/sections": { hidden: [], sidebarCollapsed: false, locks: {} },
+    // The classic header; workspace-switcher.mjs covers Help in the new one.
+    "/me/sections": {
+      hidden: [],
+      sidebarCollapsed: false,
+      locks: {},
+      switcher: "classic",
+    },
     "/onboarding/health": health,
     "/flows": [],
     "/plugins": plugins,

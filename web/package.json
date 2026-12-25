@@ -33,6 +33,7 @@
     "test:network-inventory": "node tests/network-inventory.mjs",
     "test:devices": "node tests/devices.mjs",
     "test:onboarding": "node tests/onboarding.mjs",
+    "test:switcher": "node tests/workspace-switcher.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",

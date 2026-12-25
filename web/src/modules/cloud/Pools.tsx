@@ -536,13 +536,13 @@ export function PoolDialog({
           >
             <option value="cloud">Cloud</option>
             <option value="iac" disabled={iacEnvironments.length === 0}>
-              Infrastructure as Code
+              Infrastructure As Code
             </option>
           </select>
         </Field>
         {v.backend === "iac" && (
           <fieldset>
-            <legend>Infrastructure as Code</legend>
+            <legend>Infrastructure As Code</legend>
             <p className="help-text">
               The pool&apos;s servers are the ones this environment&apos;s
               built-in state holds on the connection. Its plans act as you and

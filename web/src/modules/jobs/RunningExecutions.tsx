@@ -42,7 +42,14 @@ export const outcome = (job: Job) =>
   }.`;
 
 /** ExecutionsButton shows only while there is something in it. */
-export function ExecutionsButton({ onAll }: { onAll: () => void }) {
+export function ExecutionsButton({
+  onAll,
+  title,
+}: {
+  onAll: () => void;
+  // title heads the running ones.
+  title?: string;
+}) {
   const { on, running, more, finished } = useExecutions();
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -93,7 +100,7 @@ export function ExecutionsButton({ onAll }: { onAll: () => void }) {
         role="group"
         aria-label="Your Executions"
       >
-        <RunningList onOpen={close} />
+        <RunningList onOpen={close} title={title} />
         <div className="running-foot">
           <button
             type="button"
