@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/versions"
+	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
 )
 
@@ -190,4 +191,60 @@ func TestVersionCheckFailures(t *testing.T) {
 	// No feed: the check cannot run.
 	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": "", "version": o.Version}, 200), &o)
 	f.call("POST", "/api/versions/check", nil, 400)
+}
+
+// TestValkeyNoticeAcknowledged: an administrator puts the Compose file
+// notice out of their own header for seven days; it is kept on the account,
+// other administrators still see it, and nobody else may.
+func TestValkeyNoticeAcknowledged(t *testing.T) {
+	f := newBackupFixture(t)
+	const route = "/api/versions/valkey-notice/acknowledge"
+	t.Setenv(selfupgrade.ValkeyMarker, "")
+	f.call("POST", route, nil, 404)
+	t.Setenv(selfupgrade.ValkeyMarker, "wemanageit-valkey-1")
+	now := time.Now().UTC().Truncate(time.Second)
+	f.app.Versions.Now = func() time.Time { return now }
+	other, viewer := f.person("second-admin", "admin"), f.person("reader", "viewer")
+	until := func(c *http.Client) *time.Time {
+		t.Helper()
+		body := []byte(nil)
+		if c == nil {
+			body = f.call("GET", "/api/versions", nil, 200)
+		} else {
+			body = f.as(c, "GET", "/api/versions", nil, 200)
+		}
+		var o struct {
+			ValkeyNotice *struct{ AcknowledgedUntil *time.Time }
+		}
+		if err := json.Unmarshal(body, &o); err != nil || o.ValkeyNotice == nil {
+			t.Fatalf("no notice: %v", err)
+		}
+		return o.ValkeyNotice.AcknowledgedUntil
+	}
+	if at := until(nil); at != nil {
+		t.Fatalf("before: %v", at)
+	}
+	f.as(viewer, "POST", route, nil, 403)
+	var out versions.ValkeyAcknowledged
+	json.Unmarshal(f.call("POST", route, nil, 200), &out)
+	week := now.Add(7 * 24 * time.Hour)
+	if at := until(nil); !out.AcknowledgedUntil.Equal(week) || at == nil || !at.Equal(week) {
+		t.Fatalf("acknowledged until %v and %v, want %v", out.AcknowledgedUntil, at, week)
+	}
+	if at := until(other); at != nil {
+		t.Fatalf("another administrator: %v", at)
+	}
+	now = week.Add(-time.Minute)
+	if until(nil) == nil {
+		t.Fatal("back before seven days")
+	}
+	now = week
+	if at := until(nil); at != nil {
+		t.Fatalf("still away after seven days: %v", at)
+	}
+	// Again, for another seven days.
+	f.call("POST", route, nil, 200)
+	if until(nil) == nil {
+		t.Fatal("a second acknowledgement did nothing")
+	}
 }

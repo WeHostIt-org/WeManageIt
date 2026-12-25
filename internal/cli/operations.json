@@ -33072,7 +33072,7 @@
     "Method": "GET",
     "Path": "/api/versions",
     "Title": "Read versions",
-    "Note": "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file) and the service to add (service).",
+    "Note": "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file), the service to add (service) and acknowledgedUntil, when your own header shows it again after you acknowledged it (null: now).",
     "Access": "admin",
     "Input": "",
     "Output": "Versions",
@@ -33100,6 +33100,18 @@
     "Access": "admin",
     "Input": "",
     "Output": "Versions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acknowledgeComposeFileNotice",
+    "Method": "POST",
+    "Path": "/api/versions/valkey-notice/acknowledge",
+    "Title": "Acknowledge the Compose file notice",
+    "Note": "Keeps the notice to add Valkey to the Compose file out of your own header for seven days, in every browser; other administrators still see it, and Versions keeps showing it. 404 when there is no such notice.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ValkeyAcknowledged",
     "Params": [],
     "Status": 200
   },

@@ -3067,7 +3067,6 @@ export default function App() {
             )}
             {admin && (
               <UpdateNotice
-                userId={user.id}
                 onOpen={() => openSettings("platform", "versions")}
               />
             )}

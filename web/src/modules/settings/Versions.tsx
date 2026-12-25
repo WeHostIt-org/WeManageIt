@@ -17,11 +17,6 @@ import {
   StateIcon,
 } from "../../components/ui";
 import { useSettingsCard } from "./shell";
-import {
-  acknowledgeCompose,
-  acknowledgedDays,
-  composeAcknowledged,
-} from "./composeNotice";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
@@ -75,7 +70,13 @@ export type Overview = {
     notice: { container: string; image: string; fileImage: string } | null;
   } | null;
   // An in-app upgrade added Valkey; the Compose file lacks the valkey service.
-  valkeyNotice: { container: string; file: string; service: string } | null;
+  // acknowledgedUntil: this administrator put it out of their header.
+  valkeyNotice: {
+    container: string;
+    file: string;
+    service: string;
+    acknowledgedUntil: string | null;
+  } | null;
   agents: {
     id: string;
     name: string;
@@ -676,16 +677,18 @@ export type UpdateNews = {
  * upgrade that runs, or a release that can be installed from here, until
  * they dismiss it for that release. compose is something to add to the
  * Compose file: it stays until the file has it, and acknowledging it puts
- * it away for seven days. */
-export function useUpdateNotice(
-  userId: string,
-  onOpen: () => void,
-): {
+ * it out of this person's header for seven days, wherever they sign in. */
+export function useUpdateNotice(onOpen: () => void): {
   notice: UpdateNews | null;
-  compose: { open: () => void; acknowledge: () => void } | null;
+  // failed: the last acknowledgement was not saved.
+  compose: {
+    open: () => void;
+    acknowledge: () => void;
+    failed: boolean;
+  } | null;
 } {
   const [o, setO] = useState<Overview | null>(null),
-    [, acknowledged] = useState(0),
+    [failed, setFailed] = useState(false),
     [dismissed, setDismissed] = useState(() => {
       try {
         return localStorage.getItem(dismissedKey) ?? "";
@@ -700,12 +703,29 @@ export function useUpdateNotice(
     return poll(load, 60 * 60 * 1000);
   }, []);
   const compose =
-    o?.valkeyNotice && !composeAcknowledged(userId)
+    o?.valkeyNotice && !o.valkeyNotice.acknowledgedUntil
       ? {
           open: onOpen,
+          failed,
           acknowledge: () => {
-            acknowledgeCompose(userId);
-            acknowledged((n) => n + 1);
+            setFailed(false);
+            api<{ acknowledgedUntil: string }>(
+              "/versions/valkey-notice/acknowledge",
+              "POST",
+            ).then(
+              ({ acknowledgedUntil }) =>
+                setO(
+                  (v) =>
+                    v && {
+                      ...v,
+                      valkeyNotice: v.valkeyNotice && {
+                        ...v.valkeyNotice,
+                        acknowledgedUntil,
+                      },
+                    },
+                ),
+              () => setFailed(true),
+            );
           },
         }
       : null;
@@ -745,18 +765,13 @@ export function useUpdateNotice(
 }
 
 export const composeTitle = "Add Valkey to Your Compose File";
-export const acknowledgeLabel = `Acknowledge For ${acknowledgedDays} Days`;
+export const acknowledgeLabel = "Acknowledge For 7 Days";
+export const acknowledgeFailed = "Could Not Be Saved, Try Again";
 
 // UpdateNotice is those notices in the classic header, one at a time: the
 // Compose file's is an icon, since it stays for days.
-export function UpdateNotice({
-  userId,
-  onOpen,
-}: {
-  userId: string;
-  onOpen: () => void;
-}) {
-  const { notice, compose } = useUpdateNotice(userId, onOpen);
+export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
+  const { notice, compose } = useUpdateNotice(onOpen);
   if (compose)
     return (
       <span className="update-notice">
@@ -775,6 +790,7 @@ export function UpdateNotice({
         >
           <X size={14} />
         </button>
+        {compose.failed && <span role="alert">{acknowledgeFailed}</span>}
       </span>
     );
   if (!notice) return null;

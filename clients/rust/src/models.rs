@@ -108667,6 +108667,14 @@ pub struct UserAccessWorkspacesItem {
     pub via: ::std::string::String,
 }
 
+/// `ValkeyAcknowledged` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ValkeyAcknowledged {
+    #[serde(rename = "acknowledgedUntil")]
+    pub acknowledged_until: ::std::string::String,
+}
+
 /// `ValkeyInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -109062,6 +109070,8 @@ pub struct VersionsUpgrade {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct VersionsValkeyNotice {
+    #[serde(rename = "acknowledgedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub acknowledged_until: ::std::option::Option<::std::string::String>,
     #[serde(rename = "container")]
     pub container: ::std::string::String,
     #[serde(rename = "file")]

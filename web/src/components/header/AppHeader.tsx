@@ -74,6 +74,7 @@ import {
 import { useSearchKeys } from "../../modules/resources/searchKeys";
 import type { SearchProps } from "../../modules/resources/useSearch";
 import {
+  acknowledgeFailed,
   acknowledgeLabel,
   composeTitle,
   useUpdateNotice,
@@ -529,9 +530,11 @@ function HelpMenu({
 function ComposeNotice({
   onOpen,
   onAcknowledge,
+  failed,
 }: {
   onOpen: () => void;
   onAcknowledge: () => void;
+  failed: boolean;
 }) {
   return (
     <HeaderMenu
@@ -564,9 +567,14 @@ function ComposeNotice({
           <Item
             icon={CalendarClock}
             label={acknowledgeLabel}
-            sub="For you, in this browser"
+            sub="For you, in every browser"
             onClick={onAcknowledge}
           />
+          {failed && (
+            <p className="error-text" role="alert">
+              {acknowledgeFailed}
+            </p>
+          )}
         </>
       )}
     </HeaderMenu>
@@ -578,7 +586,7 @@ function ComposeNotice({
 // of its own (HelpItems).
 function AdminHelp(props: MenuProps) {
   const started = useOnboarding();
-  const { notice, compose } = useUpdateNotice(props.user.id, () =>
+  const { notice, compose } = useUpdateNotice(() =>
     props.onSettings("platform", "versions"),
   );
   return (
@@ -587,6 +595,7 @@ function AdminHelp(props: MenuProps) {
         <ComposeNotice
           onOpen={compose.open}
           onAcknowledge={compose.acknowledge}
+          failed={compose.failed}
         />
       )}
       <HelpMenu {...props} dot={!!notice}>

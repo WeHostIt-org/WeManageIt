@@ -788,6 +788,7 @@ for (const switcher of ["new", "classic"])
   await check(
     `The Compose file notice waits a week (${switcher})`,
     async () => {
+      let refused = false;
       const versions = {
         core: "1.0.0",
         update: "current",
@@ -795,30 +796,54 @@ for (const switcher of ["new", "classic"])
         coreUpgrade: { eligible: false },
         agentUpgrade: { eligible: false },
         agents: [],
-        valkeyNotice: { container: "wmi-valkey-1", file: "", service: "x" },
+        valkeyNotice: {
+          container: "wmi-valkey-1",
+          file: "",
+          service: "x",
+          acknowledgedUntil: null,
+        },
       };
       const p = await open(
-        core({ sections: { switcher }, answers: { "/versions": versions } }),
+        core({
+          sections: { switcher },
+          answers: {
+            "/versions": () => ({ json: versions }),
+            // Refused once, then kept on the account.
+            "/versions/valkey-notice/acknowledge": () => {
+              if (!refused) {
+                refused = true;
+                return { status: 500, json: { error: "No" } };
+              }
+              const acknowledgedUntil = new Date(
+                Date.now() + 7 * 86400000,
+              ).toISOString();
+              versions.valkeyNotice.acknowledgedUntil = acknowledgedUntil;
+              return { json: { acknowledgedUntil } };
+            },
+          },
+        }),
       );
       const notice = button(p, "Add Valkey to Your Compose File");
       await notice.waitFor();
       if (switcher === "new") {
         await notice.click();
         await shot(p, "compose-notice");
-        await p.getByText("Acknowledge For 7 Days").click();
-      } else await button(p, "Acknowledge For 7 Days").click();
+      }
+      const acknowledge =
+        switcher === "new"
+          ? p.getByText("Acknowledge For 7 Days")
+          : button(p, "Acknowledge For 7 Days");
+      await acknowledge.click();
+      // One that was not saved says so, and the notice stays.
+      await p.getByText("Could Not Be Saved, Try Again").waitFor();
+      await acknowledge.click();
       await notice.waitFor({ state: "hidden" });
       await p.reload();
       await p.locator(".app-shell").waitFor();
       await p.waitForTimeout(800);
       assert.equal(await notice.count(), 0);
-      // Eight days later it is back.
-      await p.evaluate(() =>
-        localStorage.setItem(
-          "wmi.compose.acknowledged.u1",
-          String(Date.now() - 8 * 86400000),
-        ),
-      );
+      // Core says when the seven days are over.
+      versions.valkeyNotice.acknowledgedUntil = null;
       await p.reload();
       await notice.waitFor();
     },
