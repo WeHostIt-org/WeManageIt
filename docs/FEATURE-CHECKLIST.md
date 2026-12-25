@@ -897,6 +897,22 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice, once that is turned on under Approvals (off by default, and changing it is held the same way); a second administrator's approval stays required as soon as there is one.
 - [x] WMI-3628 — The only administrator's own approval is refused for a set number of days (7 by default) after another administrator was suspended, demoted, deleted or otherwise removed by any means, needs an Alerter whose test notice arrived, and does not happen unless its audit entry and notice are kept first.
 
+#### Delivery metrics
+
+[Delivery Metrics](DELIVERY-METRICS.md)
+
+- [x] WMI-3672 — Finished deployments of Stacks, GitOps syncs and containers taken from the change ledger, once each, with history from before the feature.
+- [x] WMI-3673 — Webhook sources for GitLab, GitHub and any other pipeline, each with a sealed secret shown once and rotated in one step, checked in constant time, with limits on size and rate.
+- [x] WMI-3674 — Deployment frequency, lead time for changes, change failure rate and time to restore, each against the same length of time before, by service, team and environment.
+- [x] WMI-3675 — Definitions in the settings: kinds of execution, production environments, what makes a failed change, the time window for incidents and unhealthy Stacks, severity and time zone. They apply to the past too.
+- [x] WMI-3676 — Rollbacks, hotfixes, incidents and unhealthy Stacks matched to the deployment before them, with late and repeated events counted correctly.
+- [x] WMI-3677 — Trends by day, week or month in the chosen time zone, and the spread of lead and restore times.
+- [x] WMI-3678 — Every number opens the deployments or incidents it is made of, with a CSV export.
+- [x] WMI-3679 — Services renamed, given a team and an environment, and counted as one when a pipeline and a Stack deploy the same thing.
+- [x] WMI-3680 — Reference ranges shown as guidance, only from five events on.
+- [x] WMI-3681 — A Delivery metrics dashboard widget and a weekly report to the Alerters.
+- [x] WMI-3682 — No person is stored or shown; numbers cover only services the caller may read, with a right to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
+
 #### Change Calendar
 
 [Change Calendar](CHANGE-CALENDAR.md)
@@ -2051,6 +2067,66 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1618 — Dashboard query cache never longer than the panel's refresh interval.
 
+#### Network quality
+
+[Network Quality](NETWORK-QUALITY.md)
+
+- [x] WMI-3660 — Agents measure latency, loss and jitter to each other with ICMP echo, TCP connect or a signed UDP echo, off until the agent's own option turns it on, with the interval, packets, size and timeout of each group.
+- [x] WMI-3661 — Limits the agent keeps whatever Core asks: 100 packets a second, 500 links, 1,400 bytes, and no loopback, link-local, multicast or cloud metadata address; it stops when Core no longer confirms its plan.
+- [x] WMI-3662 — Groups measured as a full mesh, hub and spoke or custom pairs, by Server or tag, with a preview of the links and traffic before saving.
+- [x] WMI-3663 — Large meshes are sampled to a limit, always the same way and with every Server in the sample.
+- [x] WMI-3664 — External targets by name or address, contacted only by agents.
+- [x] WMI-3665 — An address for each Server behind NAT, and links that answer in one direction only shown as that.
+- [x] WMI-3666 — Results from an agent are accepted only for its own links, limited in rate and size, and written to `wmi_netmesh_*` metrics and to a history by minute and hour with its own retention.
+- [x] WMI-3667 — Matrix, map and link list, each window compared with the one before it.
+- [x] WMI-3668 — Paths taken in both directions when a link degrades and recovers, compared hop by hop with a healthy path.
+- [x] WMI-3669 — Alerts with default limits, held back until several rounds agree, one for a Server when most of its links are in trouble.
+- [x] WMI-3670 — An SLO from a link in one step.
+- [x] WMI-3671 — Network quality right, links shown only between Servers the caller may read, audited changes, and the API, CLI, client library and read-only MCP operations.
+
+#### Errors
+
+[Errors](ERROR-TRACKING.md)
+
+- [x] WMI-3699 — Errors taken from standard open source error reporting client libraries by changing only the address they send to, as envelopes or single events, packed with gzip, deflate or zstd, for browsers, servers and apps.
+- [x] WMI-3700 — A key per application that can only send, kept sealed, added and removed without a restart, and a list of the websites whose pages may send.
+- [x] WMI-3701 — Events grouped into issues by error type and the calls in the application's own code, whatever the line, build or value, with rules and fingerprints for other groupings.
+- [x] WMI-3702 — Issues merged by hand, with their later events, and split off again.
+- [x] WMI-3703 — Stack traces with the code around each call, chained errors, folded library calls, what happened before, the request, tags and contexts, shown as text only.
+- [x] WMI-3704 — Source maps uploaded for a release or by debug ID, so built scripts show the written code; the maps are never handed out.
+- [x] WMI-3705 — Releases added by the first event, by hand or by a pipeline, with their commit, deployment, new issues and events.
+- [x] WMI-3706 — Issues resolved, resolved in a release or the next one, ignored for a time or a number of events, assigned and reopened, and marked when a resolved one is back.
+- [x] WMI-3707 — How often an issue happens and to how many people, over time and by environment, release and tag, without storing who they are.
+- [x] WMI-3708 — Passwords, tokens, cookies, card numbers, email and IP addresses, request bodies and variables removed before anything is stored, with settings to keep some and to remove more.
+- [x] WMI-3709 — Limits on size and rate, a share of events to keep, filters for local pages, crawlers, extensions, messages, releases and environments, and protection from sudden floods.
+- [x] WMI-3710 — Alerts for new and returning issues, issues that happen often and floods, chosen by project.
+- [x] WMI-3711 — An incident or a Work issue opened from an issue with its details, and a link to the trace of an event.
+- [x] WMI-3712 — Retention chosen by project, 30 days by default, and at most 100 whole events of an issue a day while all are counted.
+- [x] WMI-3713 — Open to tenants for their own applications, with a monthly event quota in plans.
+- [x] WMI-3714 — Rights to read and to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3719 — Limits on what applications send at once and on the source maps each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
+
+#### Web analytics
+
+[Web Analytics](WEB-ANALYTICS.md)
+
+- [x] WMI-3683 — A small script for a website's pages that counts page views, also in pages that change without loading, outbound links, downloads and named events, and sets no cookie and stores nothing in the browser.
+- [x] WMI-3684 — Visitors told apart for a day by a salted hash whose salt is deleted after the day; no address, full user agent or full referrer is stored, and Do Not Track and Global Privacy Control are respected.
+- [x] WMI-3685 — Query parameters, email addresses, long numbers and tokens removed from page addresses before anything is stored, and crawlers left out.
+- [x] WMI-3686 — Events sent by a site's own server with a sealed secret, shown once and rotated in one step.
+- [x] WMI-3687 — Page views read from a Server's Traefik access log by the agent, for the site's domains only, chosen by administrators.
+- [x] WMI-3688 — Visitors, visits, page views, bounce rate and visit duration against the period before, with a trend in the site's time zone.
+- [x] WMI-3689 — Breakdowns by page, entry and exit page, source, referrer, campaign, country, device, browser, system, event, outbound link and download, each of which filters the report.
+- [x] WMI-3690 — Goals by page or event, and saved views.
+- [x] WMI-3691 — Live visitors, page views by minute and the pages open now.
+- [x] WMI-3692 — Share links that show one site's report without signing in and expire, stored as a digest.
+- [x] WMI-3693 — CSV and JSON export, and CSV import of earlier numbers without counting a day twice.
+- [x] WMI-3694 — Weekly and monthly reports to Alerters, and a dashboard widget.
+- [x] WMI-3695 — Open to tenants for their own sites, with a monthly event quota in plans.
+- [x] WMI-3696 — Rights to read and to manage, limits on the size and rate of events, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3720 — Query parameters that may sign someone in, by a list administrators change, and the fragment of an address never leave the visitor's browser.
+- [x] WMI-3721 — Limits on events counted at once and on the imported rows each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
+
 ### Platform
 
 #### Search
@@ -2976,6 +3052,18 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1685 — Optional server-side PNG and PDF rendering container for scheduled reports, off by default.
 - [ ] WMI-1686 — Provisioning as code from files, Git and YAML checked complete, including read-only provisioned items.
 - [ ] WMI-1687 — In-place updates for the Alloy Gateway add-on.
+
+#### Errors
+
+- [ ] WMI-3715 — A dashboard widget of an application's latest issues.
+- [ ] WMI-3716 — Releases recorded by themselves when a Stack is deployed, and the configuration changes around an issue's start shown with it.
+- [ ] WMI-3717 — Source maps uploaded for a whole folder in one command.
+- [ ] WMI-3718 — A Flow trigger for an application's new or returning errors.
+
+#### Web analytics
+
+- [ ] WMI-3697 — Funnels: the share of visits that go through several steps in order.
+- [ ] WMI-3698 — A site's visits shown with the matching website in Websites.
 
 #### Service level objectives
 

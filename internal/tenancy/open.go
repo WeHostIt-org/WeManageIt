@@ -205,6 +205,62 @@ var opened = []Opened{
 		},
 	},
 	{
+		// Web Analytics: the tenant's own sites. What visitors' browsers and
+		// a site's server send arrives outside the tenant, by the site's key,
+		// and is written as the site's tenant (docs/WEB-ANALYTICS.md).
+		Key: "web-analytics", Section: "tenant/web-analytics", Confined: true,
+		Tables: []string{"web_analytics_sites", "web_analytics_salts", "web_analytics_visits", "web_analytics_events", "web_analytics_usage",
+			"web_analytics_imported", "web_analytics_shares", "web_analytics_views", "web_analytics_logs"},
+		Routes: []Route{
+			{"GET /api/web-analytics/sites", "viewer"},
+			{"POST /api/web-analytics/sites", "admin"},
+			{"PUT /api/web-analytics/sites/{id}", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}", "admin"},
+			{"POST /api/web-analytics/sites/{id}/rotate", "admin"},
+			{"GET /api/web-analytics/sites/{id}/report", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/breakdown", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/live", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/export", "viewer"},
+			{"POST /api/web-analytics/sites/{id}/import", "admin"},
+			{"GET /api/web-analytics/sites/{id}/shares", "admin"},
+			{"POST /api/web-analytics/sites/{id}/shares", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}/shares/{share}", "admin"},
+			{"GET /api/web-analytics/sites/{id}/views", "viewer"},
+			{"POST /api/web-analytics/sites/{id}/views", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}/views/{view}", "admin"},
+		},
+	},
+	{
+		// Errors: the tenant's own projects. What applications send arrives
+		// outside the tenant, by the project's key, and is written as the
+		// project's tenant (docs/ERROR-TRACKING.md).
+		Key: "errors", Section: "tenant/errors", Confined: true,
+		Tables: []string{"error_projects", "error_keys", "error_releases", "error_sourcemaps", "error_issues", "error_groups", "error_events",
+			"error_hours", "error_people", "error_usage"},
+		Routes: []Route{
+			{"GET /api/errors/projects", "viewer"},
+			{"POST /api/errors/projects", "admin"},
+			{"PUT /api/errors/projects/{id}", "admin"},
+			{"DELETE /api/errors/projects/{id}", "admin"},
+			{"GET /api/errors/projects/{id}/keys", "admin"},
+			{"POST /api/errors/projects/{id}/keys", "admin"},
+			{"DELETE /api/errors/projects/{id}/keys/{key}", "admin"},
+			{"GET /api/errors/projects/{id}/releases", "viewer"},
+			{"POST /api/errors/projects/{id}/releases", "admin"},
+			{"GET /api/errors/projects/{id}/sourcemaps", "viewer"},
+			{"POST /api/errors/projects/{id}/sourcemaps", "admin"},
+			{"DELETE /api/errors/projects/{id}/sourcemaps/{map}", "admin"},
+			{"GET /api/errors/issues", "viewer"},
+			{"GET /api/errors/issues/{id}", "viewer"},
+			{"PUT /api/errors/issues/{id}", "operator"},
+			{"DELETE /api/errors/issues/{id}", "admin"},
+			{"GET /api/errors/issues/{id}/events", "viewer"},
+			{"GET /api/errors/issues/{id}/events/{event}", "viewer"},
+			{"POST /api/errors/issues/{id}/merge", "operator"},
+			{"POST /api/errors/issues/{id}/split", "operator"},
+		},
+	},
+	{
 		// ChatOps: the tenant's own chat connections and its people's
 		// linked chat accounts. Owners and Admins manage connections (the
 		// handlers check); commands from chat call the tenant's own routes

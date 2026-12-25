@@ -1,0 +1,65 @@
+/* Web Analytics: the bar above the report, its filters and breakdowns. */
+.wa-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.wa-bar label {
+  display: grid;
+  gap: var(--space-4);
+}
+.wa-bar select {
+  max-inline-size: 16rem;
+}
+.wa-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  list-style: none;
+}
+.wa-filters button {
+  overflow-wrap: anywhere;
+}
+.wa-panels {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  margin-block: var(--space-16);
+}
+.wa-panels > * {
+  min-inline-size: 0;
+}
+.wa-rows th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+.wa-share {
+  display: block;
+  block-size: 3px;
+  margin-block-start: var(--space-4);
+  background: var(--cyan);
+}
+.wa-code {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.wa-goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+  margin-block-end: var(--space-8);
+}
+.wa-stack {
+  display: grid;
+  gap: var(--space-16);
+}
+.wa-shared {
+  max-inline-size: 80rem;
+  margin-inline: auto;
+  padding: var(--space-24) var(--space-16);
+}

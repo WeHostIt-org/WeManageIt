@@ -481,6 +481,8 @@ func TestTenancyOpenModules(t *testing.T) {
 
 	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
 	f.tenantWorkloads(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, annKey)
+	f.tenantWebAnalytics(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
+	f.tenantErrors(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
 
 	// Sections: what the platform withholds closes the module's routes in
 	// that tenant only; what an owner hides from a role is a view

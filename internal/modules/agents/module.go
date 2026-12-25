@@ -93,6 +93,8 @@ type Module struct {
 	ReleaseManifest func(ctx context.Context) (manifest []byte, signature string, err error)
 	// Uptime answers uptime agents' posts; nil refuses them.
 	Uptime UptimeHandler
+	// NetMesh answers network probe agents' posts; nil refuses them.
+	NetMesh UptimeHandler
 	// EnableVantage makes a server enrolled with an uptime key a vantage
 	// point, inside the enrolment's transaction (the uptime module's
 	// EnableVantage, wired by the server). Nil skips it.
@@ -349,6 +351,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
 	public.HandleFunc("POST /agent/v1/uptime/{action}", m.uptimePost)
+	public.HandleFunc("POST /agent/v1/netmesh/{action}", m.netmeshPost)
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
 	public.HandleFunc("GET /agent/v1/ca.pem", m.serveCoreCA)
 }

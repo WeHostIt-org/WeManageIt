@@ -1,0 +1,27 @@
+/* Delivery Metrics: the filters above every tab and the paired charts. */
+.dm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.dm-bar label {
+  display: grid;
+  gap: var(--space-4);
+}
+.dm-bar select {
+  max-inline-size: 16rem;
+}
+.dm-charts {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  margin-block: var(--space-16);
+}
+.dm-charts > * {
+  min-inline-size: 0;
+}
+.dm-secret {
+  overflow-wrap: anywhere;
+}

@@ -97,6 +97,10 @@ var alertLabels = map[string]string{
 	alerts.NetworkPathMeshUnused:     "Unused Mesh Route",
 	alerts.NetworkPathEgressMismatch: "Guest Outbound Path Differs From Its Profile",
 	alerts.NetworkPathMeshRefused:    "Mesh Range Refused",
+	alerts.NetworkQuality:            "Network Degraded or Down",
+	alerts.DeliveryReport:            "Delivery Metrics Report",
+	alerts.AnalyticsReport:           "Web Analytics Report",
+	alerts.ApplicationError:          "Application Error",
 }
 
 // AlertType is the event type of an alert type: alert.<type>.

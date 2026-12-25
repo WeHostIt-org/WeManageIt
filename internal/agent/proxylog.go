@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -41,12 +42,14 @@ type proxySources struct {
 	// lines prefixed with Docker's RFC 3339 timestamp.
 	logs func(ctx context.Context, id string, since time.Time, max int) ([]string, error)
 	now  func() time.Time
+	// pages collects page views instead of counts, when set.
+	pages *proxyPages
 }
 
 // proxyLog answers a ProxyLogTask.
 func (c *Client) proxyLog(ctx context.Context, task agentprotocol.Task) agentprotocol.ProxyLog {
 	var in agentprotocol.ProxyLogRequest
-	if len(task.Body) > 0 && (len(task.Body) > 4096 || json.Unmarshal(task.Body, &in) != nil) {
+	if len(task.Body) > 0 && (len(task.Body) > 64<<10 || json.Unmarshal(task.Body, &in) != nil) {
 		return emptyProxyLog(agentprotocol.ProxyError, "Invalid request")
 	}
 	h := proxySources{root: c.config.HostRoot, now: time.Now}
@@ -122,6 +125,10 @@ func imageIs(image, name string) bool {
 // it and returns the counts.
 func readProxyLog(ctx context.Context, h proxySources, in agentprotocol.ProxyLogRequest) agentprotocol.ProxyLog {
 	start := h.now()
+	if len(in.Hosts) > 500 || len(in.Query) > 500 {
+		return emptyProxyLog(agentprotocol.ProxyError, "Invalid request")
+	}
+	h.pages = newProxyPages(in)
 	max := in.MaxEvents
 	if max <= 0 || max > proxyMaxEvents {
 		max = proxyMaxEvents
@@ -177,23 +184,70 @@ func readProxyLog(ctx context.Context, h proxySources, in agentprotocol.ProxyLog
 	return res
 }
 
+var errLinked = errors.New("not a regular file, or reached by a link")
+
+// openUnlinked opens a regular file below root without following a link on
+// the way: whoever may write below a log directory must not choose which
+// file of the host is read. Each step is checked against what was opened,
+// so a directory swapped for a link in between is noticed.
+func openUnlinked(root, rel string) (*os.File, error) {
+	at, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { at.Close() }()
+	parts := strings.Split(rel, "/")
+	for i, name := range parts {
+		want, err := at.Lstat(name)
+		if err != nil {
+			return nil, err
+		}
+		if i == len(parts)-1 {
+			if !want.Mode().IsRegular() {
+				return nil, errLinked
+			}
+			f, err := at.Open(name)
+			if err != nil {
+				return nil, err
+			}
+			if got, err := f.Stat(); err != nil || !os.SameFile(want, got) {
+				f.Close()
+				return nil, errLinked
+			}
+			return f, nil
+		}
+		if !want.IsDir() {
+			return nil, errLinked
+		}
+		next, err := at.OpenRoot(name)
+		if err != nil {
+			return nil, err
+		}
+		at.Close()
+		at = next
+		if got, err := at.Stat("."); err != nil || !os.SameFile(want, got) {
+			return nil, errLinked
+		}
+	}
+	return nil, errLinked
+}
+
 // readProxyFile reads new lines of a file below the host root from the
 // cursor "file|<path>|<inode>|<offset>". The file must be a regular file,
-// not a link.
+// and neither it nor a directory on the way to it a link.
 func readProxyFile(h proxySources, rel, cursor string, max int) agentprotocol.ProxyLog {
 	res := emptyProxyLog(agentprotocol.ProxyOK, "")
 	res.Source = "file:/" + rel
-	path := filepath.Join(h.root, filepath.FromSlash(rel))
-	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() {
-		return emptyProxyLog(agentprotocol.ProxyNotFound, "The access log /"+rel+" is not a regular file on the host")
+	f, err := openUnlinked(h.root, rel)
+	if errors.Is(err, errLinked) || errors.Is(err, os.ErrNotExist) {
+		return emptyProxyLog(agentprotocol.ProxyNotFound, "The access log /"+rel+" is not a regular file on the host, or a link leads to it")
 	}
-	f, err := os.Open(path)
 	if err != nil {
 		return emptyProxyLog(agentprotocol.ProxyError, "The access log /"+rel+" could not be opened")
 	}
 	defer f.Close()
-	if st, err = f.Stat(); err != nil {
+	st, err := f.Stat()
+	if err != nil {
 		return emptyProxyLog(agentprotocol.ProxyError, "The access log /"+rel+" could not be read")
 	}
 	ino, _ := fileInode(st)
@@ -217,11 +271,12 @@ func readProxyFile(h proxySources, rel, cursor string, max int) agentprotocol.Pr
 	buf, _ := io.ReadAll(io.LimitReader(f, proxyLogRead))
 	if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
 		buf = buf[:i+1]
-	} else {
-		buf = nil
+	} else if len(buf) < proxyLogRead {
+		buf = nil // the line is still being written
 	}
 	res.Cursor = "file|" + rel + "|" + inode + "|" + strconv.FormatInt(offset+int64(len(buf)), 10)
 	g := newProxyAgg()
+	g.pages = h.pages
 	now := h.now()
 	for _, line := range strings.Split(string(buf), "\n") {
 		if strings.TrimSpace(line) == "" {
@@ -257,6 +312,7 @@ func readProxyContainer(ctx context.Context, h proxySources, ct proxyContainer, 
 		return emptyProxyLog(agentprotocol.ProxyError, "Reading the output of container "+ct.Name+" failed")
 	}
 	g := newProxyAgg()
+	g.pages = h.pages
 	next := last
 	for _, line := range lines {
 		ts, text, ok := strings.Cut(line, " ")

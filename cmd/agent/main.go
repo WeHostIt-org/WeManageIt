@@ -75,6 +75,8 @@ func main() {
 	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans and package updates, and restarting the host after them (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	flag.BoolVar(&config.PluginRelay, "plugin-relay", false, "Allow Core to relay installed plugins' HTTP requests through this server, to the hosts each plugin declares, such as a service on this server or its network")
 	flag.BoolVar(&config.Uptime, "uptime", false, "Run uptime checks for Status monitors from the plan Core sends (this server becomes a vantage point, and can be made a Core-down watcher)")
+	flag.BoolVar(&config.NetworkProbes, "network-probes", os.Getenv("WMI_NETWORK_PROBES") == "true", "Measure latency, loss and jitter to the other Servers and targets of Network Quality groups (ICMP, TCP or UDP echo, at most 100 packets a second and 1,400 bytes each) and take the path to them; loopback, link-local, multicast and cloud metadata addresses are always refused. Core cannot turn this on")
+	flag.IntVar(&config.NetworkEchoPort, "network-echo-port", 0, "With -network-probes, also answer other Servers' UDP echoes on this port; only requests signed for one of this server's groups are answered. 0 does not listen")
 	flag.BoolVar(&config.ExposureScanner, "exposure-scanner", os.Getenv("WMI_EXPOSURE_SCANNER") == "true", "Allow external exposure scans from this server (Firewall › Exposure): TCP connections to public addresses Core has verified as your Servers' own, at most 20 a second and 1,024 ports an address; private, loopback, link-local and metadata addresses are always refused. Core cannot turn this on")
 	flag.BoolVar(&config.FirewallManage, "firewall-manage", os.Getenv("WMI_FIREWALL_MANAGE") == "true", "Allow Core to change this server's host firewall (Firewall › Rules), only in WeManageIt's own nftables table, with the agent's own lock-out checks and an automatic rollback unless Core confirms the change in time (needs -host-root and the host's network namespace). Core cannot turn this on")
 	flag.BoolVar(&config.IDSManage, "ids-manage", os.Getenv("WMI_IDS_MANAGE") == "true", "Allow Core to change the Suricata add-on's rules on this server (Firewall › Intrusion Detection), only in WeManageIt's own rule files and only while Suricata runs as a passive IDS, with an automatic rollback unless Core confirms the change in time (needs -host-root and Docker). Core cannot turn this on")
@@ -113,6 +115,9 @@ func main() {
 			fatal("-jump-ports has a value that is not a port", "port", p)
 		}
 		config.JumpPorts = append(config.JumpPorts, port)
+	}
+	if config.NetworkEchoPort < 0 || config.NetworkEchoPort > 65535 || (config.NetworkEchoPort > 0 && !config.NetworkProbes) {
+		fatal("-network-echo-port takes a port and needs -network-probes", "port", config.NetworkEchoPort)
 	}
 	if config.JumpNetworks, err = agent.ParseJumpNetworks(*jumpNetworks); err != nil {
 		fatal("Invalid -jump-networks", "error", err)

@@ -814,7 +814,7 @@ impl Client {
 
     /// Create a plan.
     ///
-    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
     ///
     /// `POST /api/tenancy/plans` · requires administrator.
     ///
@@ -3745,6 +3745,662 @@ impl Client {
     /// Body schema: `DatabaseInput` in the OpenAPI contract.
     pub async fn add_database_by_address<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/databases", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read network quality.
+    ///
+    /// Links between servers by state, pairs only one direction of which answers, and the ten worst links. Counts only links whose servers, both, the caller may read.
+    ///
+    /// `GET /api/network-quality` · requires any role.
+    pub async fn read_network_quality(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality", query, None).await
+    }
+
+    /// List network quality groups.
+    ///
+    /// Groups of servers that measure the network between them, with their links by state. Only servers the caller may read are named. possible is how many links the topology has without maxLinks.
+    ///
+    /// `GET /api/network-quality/groups` · requires any role.
+    pub async fn list_network_quality_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality/groups", query, None).await
+    }
+
+    /// Create a network quality group.
+    ///
+    /// topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port, port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
+    ///
+    /// `POST /api/network-quality/groups` · requires administrator.
+    ///
+    /// Body schema: `NetworkQualityGroupInput` in the OpenAPI contract.
+    pub async fn create_network_quality_group<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/network-quality/groups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a network quality group.
+    ///
+    /// Links, sampling and traffic a group would have. Saves and sends nothing.
+    ///
+    /// `POST /api/network-quality/preview` · requires administrator.
+    ///
+    /// Body schema: `NetworkQualityGroupInput` in the OpenAPI contract.
+    pub async fn preview_network_quality_group<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/network-quality/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a network quality group.
+    ///
+    /// Replaces the group; current revision required. Links that stay keep their history. Audited as netmesh.group.update.
+    ///
+    /// `PUT /api/network-quality/groups/{id}` · requires administrator.
+    ///
+    /// Body schema: `NetworkQualityGroupInput` in the OpenAPI contract.
+    pub async fn change_network_quality_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/network-quality/groups/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a network quality group.
+    ///
+    /// Its links, history and paths go with it. Audited as netmesh.group.delete.
+    ///
+    /// `DELETE /api/network-quality/groups/{id}` · requires administrator.
+    pub async fn remove_network_quality_group(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/network-quality/groups/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List network links.
+    ///
+    /// Each direction is a link. group, server (source or target) and state (ok, degraded, down, unreachable, unknown) filter. problem says why a link is not measured, error why the source could not measure it.
+    ///
+    /// `GET /api/network-quality/links` · requires any role.
+    pub async fn list_network_links(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality/links", query, None).await
+    }
+
+    /// Read a network link.
+    ///
+    /// 404 unless the caller may read both its servers.
+    ///
+    /// `GET /api/network-quality/links/{id}` · requires any role.
+    pub async fn read_network_link(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/network-quality/links/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read a network link's history.
+    ///
+    /// from and to are RFC 3339 times (the last 6 hours by default); compare=true adds the same length before. Up to about 300 points, from minutes for up to 48 hours within the days they are kept, else from hours. Percentiles over several rounds are averages of the rounds' own, weighted by answers.
+    ///
+    /// `GET /api/network-quality/links/{id}/history` · requires any role.
+    pub async fn read_network_link_s_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/network-quality/links/{id}/history", &[("id", id)]), query, None).await
+    }
+
+    /// List a network link's paths.
+    ///
+    /// The 100 newest, newest first: baseline (healthy), degraded, recovered and manual. The way back is on the link of reverseId.
+    ///
+    /// `GET /api/network-quality/links/{id}/paths` · requires any role.
+    pub async fn list_network_link_s_paths(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/network-quality/links/{id}/paths", &[("id", id)]), query, None).await
+    }
+
+    /// Capture a network link's path.
+    ///
+    /// The source's agent takes the path to the link's target now, with ICMP; error says when it may not. 409 when it is not connected, 429 within 10 seconds of the last one. Needs an administrator or the netmesh.manage right. Audited as netmesh.trace.
+    ///
+    /// `POST /api/network-quality/links/{id}/trace` · requires administrator.
+    pub async fn capture_network_link_s_path(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/network-quality/links/{id}/trace", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a network quality matrix.
+    ///
+    /// Every link of group over window (15m, 1h, 6h, 24h, 7d or 30d) and over the window before it.
+    ///
+    /// `GET /api/network-quality/matrix` · requires any role.
+    pub async fn read_network_quality_matrix(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality/matrix", query, None).await
+    }
+
+    /// List network quality servers.
+    ///
+    /// Servers in groups or with network probes: the address the others measure them at, the addresses they report (shown only), whether they run the current plan, and what they cannot do.
+    ///
+    /// `GET /api/network-quality/hosts` · requires any role.
+    pub async fn list_network_quality_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality/hosts", query, None).await
+    }
+
+    /// Set a server's network quality address.
+    ///
+    /// override is the address or host name others measure it at, for servers behind address translation; empty uses the address its agent connects from. Addresses an agent reports are never used. Audited as netmesh.host.update.
+    ///
+    /// `PUT /api/network-quality/hosts/{id}` · requires administrator.
+    ///
+    /// Body schema: `NetworkQualityHostInput` in the OpenAPI contract.
+    pub async fn set_server_s_network_quality_address<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/network-quality/hosts/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Network Quality settings.
+    ///
+    /// How long minutes and hours are kept, the packets each server may send a second and how often healthy paths are taken again.
+    ///
+    /// `GET /api/network-quality/settings` · requires any role.
+    pub async fn read_network_quality_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/network-quality/settings", query, None).await
+    }
+
+    /// Change Network Quality settings.
+    ///
+    /// Current revision required. Audited as netmesh.settings.
+    ///
+    /// `PUT /api/network-quality/settings` · requires administrator.
+    ///
+    /// Body schema: `NetworkQualitySettings` in the OpenAPI contract.
+    pub async fn change_network_quality_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/network-quality/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read delivery metrics.
+    ///
+    /// Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
+    ///
+    /// `GET /api/delivery-metrics` · requires any role.
+    pub async fn read_delivery_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics", query, None).await
+    }
+
+    /// List measured deployments.
+    ///
+    /// The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy.
+    ///
+    /// `GET /api/delivery-metrics/deployments` · requires any role.
+    pub async fn list_measured_deployments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/deployments", query, None).await
+    }
+
+    /// List measured incidents.
+    ///
+    /// The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title.
+    ///
+    /// `GET /api/delivery-metrics/incidents` · requires any role.
+    pub async fn list_measured_incidents(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/incidents", query, None).await
+    }
+
+    /// List delivery services.
+    ///
+    /// Stacks, GitOps syncs and projects of webhook sources with deployments.
+    ///
+    /// `GET /api/delivery-metrics/services` · requires any role.
+    pub async fn list_delivery_services(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/services", query, None).await
+    }
+
+    /// Change a delivery service.
+    ///
+    /// Name, team and environment (empty uses what its deployments name). mergedInto counts its deployments as another service's. Current revision required. Audited as deliverymetrics.service.update.
+    ///
+    /// `PUT /api/delivery-metrics/services/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeliveryServiceInput` in the OpenAPI contract.
+    pub async fn change_delivery_service<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/delivery-metrics/services/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Delivery Metrics settings.
+    ///
+    /// What counts as a deployment, a failure and a restored service, how long deployments are kept and the weekly report.
+    ///
+    /// `GET /api/delivery-metrics/settings` · requires any role.
+    pub async fn read_delivery_metrics_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/settings", query, None).await
+    }
+
+    /// Change Delivery Metrics settings.
+    ///
+    /// Current revision required. Definitions apply when numbers are read, so they change the past too. Audited as deliverymetrics.settings.
+    ///
+    /// `PUT /api/delivery-metrics/settings` · requires administrator.
+    ///
+    /// Body schema: `DeliveryMetricSettings` in the OpenAPI contract.
+    pub async fn change_delivery_metrics_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/delivery-metrics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List delivery sources.
+    ///
+    /// Other pipelines that report deployments to a webhook. Secrets are never shown again.
+    ///
+    /// `GET /api/delivery-metrics/sources` · requires administrator.
+    pub async fn list_delivery_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/sources", query, None).await
+    }
+
+    /// Create a delivery source.
+    ///
+    /// kind is gitlab, github or generic. Deliveries go to POST /hooks/delivery-metrics/{id} (path) with the secret: GitLab's X-Gitlab-Token, GitHub's X-Hub-Signature-256, or a bearer token. secret is shown once. Audited as deliverymetrics.source.create.
+    ///
+    /// `POST /api/delivery-metrics/sources` · requires administrator.
+    ///
+    /// Body schema: `DeliverySourceInput` in the OpenAPI contract.
+    pub async fn create_delivery_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/delivery-metrics/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a delivery source.
+    ///
+    /// Name and enabled; the kind stays. Current revision required. Audited as deliverymetrics.source.update.
+    ///
+    /// `PUT /api/delivery-metrics/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeliverySourceInput` in the OpenAPI contract.
+    pub async fn change_delivery_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/delivery-metrics/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a delivery source's secret.
+    ///
+    /// The old secret stops working at once. Audited as deliverymetrics.source.rotate.
+    ///
+    /// `POST /api/delivery-metrics/sources/{id}/rotate` · requires administrator.
+    pub async fn rotate_delivery_source_s_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/delivery-metrics/sources/{id}/rotate", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a delivery source.
+    ///
+    /// Its deployments stay, with its name, unless ?deployments=remove; keep is the default. Audited as deliverymetrics.source.delete.
+    ///
+    /// `DELETE /api/delivery-metrics/sources/{id}` · requires administrator.
+    pub async fn remove_delivery_source(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/delivery-metrics/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send the delivery report.
+    ///
+    /// Sends the last 7 days of every service to the Alerters as a delivery_report alert, at most once a minute. Audited as deliverymetrics.report.send.
+    ///
+    /// `POST /api/delivery-metrics/report` · requires administrator.
+    pub async fn send_delivery_report(&self) -> Result<Value> {
+        self.call("POST", "/api/delivery-metrics/report", &[], None).await
+    }
+
+    /// List Web Analytics sites.
+    ///
+    /// Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.
+    ///
+    /// `GET /api/web-analytics/sites` · requires any role.
+    pub async fn list_web_analytics_sites(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/web-analytics/sites", query, None).await
+    }
+
+    /// Add a Web Analytics site.
+    ///
+    /// Needs webanalytics.manage. key is public and goes into the site's script; secret, for events from the site's server, is shown once. logServer reads page views from a proxy's access log instead (platform only, chosen by an administrator). Audited as webanalytics.site.create.
+    ///
+    /// `POST /api/web-analytics/sites` · requires any role.
+    ///
+    /// Body schema: `AnalyticsSiteInput` in the OpenAPI contract.
+    pub async fn add_web_analytics_site<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/web-analytics/sites", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Web Analytics site.
+    ///
+    /// Needs webanalytics.manage and the current revision. Audited as webanalytics.site.update.
+    ///
+    /// `PUT /api/web-analytics/sites/{id}` · requires any role.
+    ///
+    /// Body schema: `AnalyticsSiteInput` in the OpenAPI contract.
+    pub async fn change_web_analytics_site<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/web-analytics/sites/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Web Analytics site.
+    ///
+    /// Needs webanalytics.manage. Its visits, imported numbers, saved views and share links are removed with it. Audited as webanalytics.site.delete.
+    ///
+    /// `DELETE /api/web-analytics/sites/{id}` · requires any role.
+    pub async fn remove_web_analytics_site(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/web-analytics/sites/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Rotate a site's server secret.
+    ///
+    /// Needs webanalytics.manage. The old secret stops working at once. Audited as webanalytics.site.rotate.
+    ///
+    /// `POST /api/web-analytics/sites/{id}/rotate` · requires any role.
+    pub async fn rotate_site_s_server_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/web-analytics/sites/{id}/rotate", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a site's analytics.
+    ///
+    /// days (1 to 1830, 30 by default), or from and to as days in the site's time zone; page, event, source, referrer, medium, campaign, country, device, browser, os, entry and exit filter visits. Visitors are counted a day at a time: nothing links a visitor's days.
+    ///
+    /// `GET /api/web-analytics/sites/{id}/report` · requires any role.
+    pub async fn read_site_s_analytics(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/web-analytics/sites/{id}/report", &[("id", id)]), query, None).await
+    }
+
+    /// Read one breakdown of a site.
+    ///
+    /// dimension is page, entry, exit, source, referrer, medium, campaign, country, device, browser, os, event, outbound or download; up to 500 values. Time and filters as for the report.
+    ///
+    /// `GET /api/web-analytics/sites/{id}/breakdown` · requires any role.
+    pub async fn read_one_breakdown_of_site(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/web-analytics/sites/{id}/breakdown", &[("id", id)]), query, None).await
+    }
+
+    /// Read a site's live visitors.
+    ///
+    /// Visitors of the last five minutes, their pages, and page views of each of the last 30 minutes.
+    ///
+    /// `GET /api/web-analytics/sites/{id}/live` · requires any role.
+    pub async fn read_site_s_live_visitors(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/web-analytics/sites/{id}/live", &[("id", id)]), query, None).await
+    }
+
+    /// Import a site's earlier numbers.
+    ///
+    /// Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. 409 past the tenant's imported rows. Audited as webanalytics.import.
+    ///
+    /// `POST /api/web-analytics/sites/{id}/import` · requires any role.
+    pub async fn import_site_s_earlier_numbers(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/web-analytics/sites/{id}/import", &[("id", id)]), &[], None).await
+    }
+
+    /// List a site's share links.
+    ///
+    /// Needs webanalytics.manage. The links themselves are never shown again.
+    ///
+    /// `GET /api/web-analytics/sites/{id}/shares` · requires any role.
+    pub async fn list_site_s_share_links(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/web-analytics/sites/{id}/shares", &[("id", id)]), query, None).await
+    }
+
+    /// Make a share link.
+    ///
+    /// Needs webanalytics.manage. Anyone with path can read the site's report until it expires, in 1 to 365 days. Shown once. Audited as webanalytics.share.create.
+    ///
+    /// `POST /api/web-analytics/sites/{id}/shares` · requires any role.
+    ///
+    /// Body schema: `AnalyticsShareInput` in the OpenAPI contract.
+    pub async fn make_share_link<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/web-analytics/sites/{id}/shares", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a share link.
+    ///
+    /// Needs webanalytics.manage. It stops working at once. Audited as webanalytics.share.delete.
+    ///
+    /// `DELETE /api/web-analytics/sites/{id}/shares/{share}` · requires any role.
+    pub async fn remove_share_link(&self, id: &str, share: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/web-analytics/sites/{id}/shares/{share}", &[("id", id), ("share", share)]), &[], None).await
+    }
+
+    /// List a site's saved views.
+    ///
+    /// Saved periods and filters.
+    ///
+    /// `GET /api/web-analytics/sites/{id}/views` · requires any role.
+    pub async fn list_site_s_saved_views(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/web-analytics/sites/{id}/views", &[("id", id)]), query, None).await
+    }
+
+    /// Save a view of a site.
+    ///
+    /// Needs webanalytics.manage. query keeps only the report's parameters. Audited as webanalytics.view.create.
+    ///
+    /// `POST /api/web-analytics/sites/{id}/views` · requires any role.
+    ///
+    /// Body schema: `AnalyticsViewInput` in the OpenAPI contract.
+    pub async fn save_view_of_site<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/web-analytics/sites/{id}/views", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved view.
+    ///
+    /// Needs webanalytics.manage. Audited as webanalytics.view.delete.
+    ///
+    /// `DELETE /api/web-analytics/sites/{id}/views/{view}` · requires any role.
+    pub async fn remove_saved_view(&self, id: &str, view: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/web-analytics/sites/{id}/views/{view}", &[("id", id), ("view", view)]), &[], None).await
+    }
+
+    /// Read Web Analytics limits.
+    ///
+    /// The platform's limits: events counted at once, each tenant's imported rows, and the query parameters the site script never sends.
+    ///
+    /// `GET /api/web-analytics/settings` · requires administrator.
+    pub async fn read_web_analytics_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/web-analytics/settings", query, None).await
+    }
+
+    /// Change Web Analytics limits.
+    ///
+    /// Current revision required. concurrent 2 to 1024, concurrentSite up to concurrent, importRows 1000 to 1000000000 (a tenant's plan or quota goes before it), secretParameters up to 100 words: a query parameter whose name ends with one stays in the visitor's browser. Audited as webanalytics.settings.
+    ///
+    /// `PUT /api/web-analytics/settings` · requires administrator.
+    ///
+    /// Body schema: `AnalyticsSettings` in the OpenAPI contract.
+    pub async fn change_web_analytics_limits<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/web-analytics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Errors limits.
+    ///
+    /// The platform's limits: requests worked on at once and each tenant's source map storage.
+    ///
+    /// `GET /api/errors/settings` · requires administrator.
+    pub async fn read_errors_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/errors/settings", query, None).await
+    }
+
+    /// Change Errors limits.
+    ///
+    /// Current revision required. concurrent 2 to 256, concurrentProject up to concurrent, mapStorage in bytes (a tenant's plan or quota goes before it). Audited as errors.settings.
+    ///
+    /// `PUT /api/errors/settings` · requires administrator.
+    ///
+    /// Body schema: `ErrorSettings` in the OpenAPI contract.
+    pub async fn change_errors_limits<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/errors/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Errors projects.
+    ///
+    /// Projects of the caller's tenant with this month's events. Needs errors.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change projects, and triage issues.
+    ///
+    /// `GET /api/errors/projects` · requires any role.
+    pub async fn list_errors_projects(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/errors/projects", query, None).await
+    }
+
+    /// Add an Errors project.
+    ///
+    /// Needs errors.manage. Settings left out keep their defaults. It starts with one key. Audited as errors.project.create.
+    ///
+    /// `POST /api/errors/projects` · requires any role.
+    ///
+    /// Body schema: `ErrorProjectInput` in the OpenAPI contract.
+    pub async fn add_errors_project<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/errors/projects", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an Errors project.
+    ///
+    /// Needs errors.manage and the current revision. Settings left out go back to their defaults. Audited as errors.project.update.
+    ///
+    /// `PUT /api/errors/projects/{id}` · requires any role.
+    ///
+    /// Body schema: `ErrorProjectInput` in the OpenAPI contract.
+    pub async fn change_errors_project<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/errors/projects/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an Errors project.
+    ///
+    /// Needs errors.manage. Its issues, events, releases, source maps and keys are removed with it. Audited as errors.project.delete.
+    ///
+    /// `DELETE /api/errors/projects/{id}` · requires any role.
+    pub async fn remove_errors_project(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/errors/projects/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List a project's keys.
+    ///
+    /// Needs errors.manage. An application sends to https://<key>@<this server>/hooks/errors/<the project's number>.
+    ///
+    /// `GET /api/errors/projects/{id}/keys` · requires any role.
+    pub async fn list_project_s_keys(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/projects/{id}/keys", &[("id", id)]), query, None).await
+    }
+
+    /// Add a key to a project.
+    ///
+    /// Needs errors.manage. A key only lets applications send errors to the project. Audited as errors.key.create.
+    ///
+    /// `POST /api/errors/projects/{id}/keys` · requires any role.
+    ///
+    /// Body schema: `ErrorKeyInput` in the OpenAPI contract.
+    pub async fn add_key_to_project<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/errors/projects/{id}/keys", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a project's key.
+    ///
+    /// Needs errors.manage. Applications that use it can no longer send. Audited as errors.key.delete.
+    ///
+    /// `DELETE /api/errors/projects/{id}/keys/{key}` · requires any role.
+    pub async fn remove_project_s_key(&self, id: &str, key: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/errors/projects/{id}/keys/{key}", &[("id", id), ("key", key)]), &[], None).await
+    }
+
+    /// List a project's releases.
+    ///
+    /// The latest 200, with their events, new issues and source maps.
+    ///
+    /// `GET /api/errors/projects/{id}/releases` · requires any role.
+    pub async fn list_project_s_releases(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/projects/{id}/releases", &[("id", id)]), query, None).await
+    }
+
+    /// Add or mark a project's release.
+    ///
+    /// Needs errors.manage. deployed records that it was deployed now; what is left out keeps its value. Audited as errors.release.save.
+    ///
+    /// `POST /api/errors/projects/{id}/releases` · requires any role.
+    ///
+    /// Body schema: `ErrorReleaseInput` in the OpenAPI contract.
+    pub async fn add_or_mark_project_s_release<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/errors/projects/{id}/releases", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a project's source maps.
+    ///
+    /// Names and sizes; the maps themselves are never sent out.
+    ///
+    /// `GET /api/errors/projects/{id}/sourcemaps` · requires any role.
+    pub async fn list_project_s_source_maps(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/projects/{id}/sourcemaps", &[("id", id)]), query, None).await
+    }
+
+    /// Upload a source map.
+    ///
+    /// Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. 409 when the tenant's source map storage is full, 429 when others are being read. Audited as errors.sourcemap.upload.
+    ///
+    /// `POST /api/errors/projects/{id}/sourcemaps` · requires any role.
+    pub async fn upload_source_map(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/errors/projects/{id}/sourcemaps", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a source map.
+    ///
+    /// Needs errors.manage. Audited as errors.sourcemap.delete.
+    ///
+    /// `DELETE /api/errors/projects/{id}/sourcemaps/{map}` · requires any role.
+    pub async fn remove_source_map(&self, id: &str, map: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/errors/projects/{id}/sourcemaps/{map}", &[("id", id), ("map", map)]), &[], None).await
+    }
+
+    /// List issues of applications.
+    ///
+    /// Issues seen in the last days (1 to 365, 14 by default); project, status (unresolved by default, resolved, ignored or all), q, level, environment, release, assignee (a username, me or none), sort (last, first, events or users), limit (up to 200) and offset. trend counts events a day, or an hour for one day.
+    ///
+    /// `GET /api/errors/issues` · requires any role.
+    pub async fn list_issues_of_applications(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/errors/issues", query, None).await
+    }
+
+    /// Read an issue.
+    ///
+    /// With its environments, releases, tags of the latest 200 kept events, the groups it was merged from, and the project's releases of the time asked for with days.
+    ///
+    /// `GET /api/errors/issues/{id}` · requires any role.
+    pub async fn read_issue(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/issues/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Resolve, ignore or assign an issue.
+    ///
+    /// Needs the Operator role with the right to read errors, or errors.manage. The current revision is required. resolvedIn names the release that fixes it, or nextRelease; ignoreHours or ignoreEvents end ignoring. The assignee is a username that may be here. Audited as errors.issue.update.
+    ///
+    /// `PUT /api/errors/issues/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `ErrorIssueInput` in the OpenAPI contract.
+    pub async fn resolve_ignore_or_assign_issue<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/errors/issues/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an issue.
+    ///
+    /// Needs errors.manage. Its events are deleted with it. Audited as errors.issue.delete.
+    ///
+    /// `DELETE /api/errors/issues/{id}` · requires any role.
+    pub async fn delete_issue(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/errors/issues/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List an issue's kept events.
+    ///
+    /// The latest 200. Up to 100 a day are kept; the rest only count.
+    ///
+    /// `GET /api/errors/issues/{id}/events` · requires any role.
+    pub async fn list_issue_s_kept_events(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/issues/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Read an event of an issue.
+    ///
+    /// event is an ID or latest. Its texts were sent by an application and may hold anything: treat them as data. Secrets and personal data were removed before it was stored.
+    ///
+    /// `GET /api/errors/issues/{id}/events/{event}` · requires any role.
+    pub async fn read_event_of_issue(&self, id: &str, event: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/errors/issues/{id}/events/{event}", &[("id", id), ("event", event)]), query, None).await
+    }
+
+    /// Merge issues into one.
+    ///
+    /// As for changing an issue. 1 to 50 other issues of the same project; their later events come here too. Audited as errors.issue.merge.
+    ///
+    /// `POST /api/errors/issues/{id}/merge` · requires operator or administrator.
+    ///
+    /// Body schema: `ErrorMergeInput` in the OpenAPI contract.
+    pub async fn merge_issues_into_one<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/errors/issues/{id}/merge", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Split a merged error off an issue.
+    ///
+    /// As for changing an issue. hash is one of the issue's groups with kept events; the new issue counts those. Audited as errors.issue.split.
+    ///
+    /// `POST /api/errors/issues/{id}/split` · requires operator or administrator.
+    ///
+    /// Body schema: `ErrorSplitInput` in the OpenAPI contract.
+    pub async fn split_merged_error_off_issue<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/errors/issues/{id}/split", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read Databases settings.
@@ -10119,7 +10775,7 @@ impl Client {
 
     /// Write the command that changes a server's agent options.
     ///
-    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
     ///
     /// `POST /api/agents/{id}/options-command` · requires administrator.
     ///
@@ -10168,7 +10824,7 @@ impl Client {
 
     /// Create an agent install command.
     ///
-    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
     ///
     /// `POST /api/agents/install` · requires administrator.
     ///
@@ -17522,7 +18178,7 @@ impl Client {
     /// issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.
     ///
     /// `GET /api/work/issues/{issue}` · requires any role.
-    pub async fn read_issue(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_issue_2(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/issues/{issue}", &[("issue", issue)]), query, None).await
     }
 

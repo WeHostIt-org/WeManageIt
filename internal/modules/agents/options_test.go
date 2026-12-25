@@ -45,6 +45,7 @@ func TestOptionArgs(t *testing.T) {
 		// Host Scripts are named when wanted and off otherwise.
 		{[]string{"host-scripts", "os-updates"}, []string{"host-scripts"}, "--update-options --os-updates --host-scripts"},
 		{[]string{"uptime"}, []string{"host-scripts"}, "--update-options --uptime"},
+		{[]string{"network-probes", "uptime"}, nil, "--update-options --uptime --network-probes"},
 		// Unknown (an older agent): kept.
 		{[]string{"docker-restricted", "file-connector", "tunnel"}, nil, "--update-options --ssh-certificates --file-connector nfs --docker-restricted"},
 	}

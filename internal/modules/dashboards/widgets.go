@@ -209,6 +209,35 @@ var specs = []Spec{
 			return checkAll(c.allow("limit", "mine"), ignore(limit(c, 50, 8)), c.flag("mine"))
 		},
 		keys: fixed("/api/approvals"), needs: []string{"approvals"}},
+	{Type: "delivery", Category: "Overview and attention", Name: "Delivery metrics",
+		Description: "Deployment frequency, lead time, change failure rate and time to restore over a period, against the one before",
+		MinW:        4, MinH: 3, W: 12, H: 4, Role: "viewer",
+		check: func(c config) error {
+			_, err := c.number("days", 1, 365, 30)
+			return checkAll(c.allow("days"), err)
+		},
+		keys: func(c config) []string {
+			n, _ := c.number("days", 1, 365, 30)
+			return []string{"/api/delivery-metrics?days=" + strconv.Itoa(n)}
+		}, needs: []string{"deliverymetrics"}},
+	{Type: "webanalytics", Category: "Information and personal", Name: "Web analytics",
+		Description: "Visitors, visits, page views, bounce rate and visit duration of one of your websites, against the period before",
+		MinW:        4, MinH: 3, W: 12, H: 4, Role: "viewer",
+		check: func(c config) error {
+			site, err := c.text("site", 36)
+			if site != "" && !uuidish.MatchString(site) {
+				err = errors.Join(err, errors.New("site must be a site's ID"))
+			}
+			return checkAll(c.allow("site", "days"), err, ignore(c.number("days", 1, 365, 30)))
+		},
+		keys: func(c config) []string {
+			site, _ := c.text("site", 36)
+			if site == "" {
+				return nil
+			}
+			n, _ := c.number("days", 1, 365, 30)
+			return []string{"/api/web-analytics/sites/" + site + "/report?days=" + strconv.Itoa(n)}
+		}, needs: []string{"webanalytics"}},
 	{Type: "servers", Category: "Servers and hosts", Name: "Servers",
 		Description: "Every server you can see with its state, last check-in and CPU, memory and disk use",
 		MinW:        4, MinH: 5, W: 12, H: 8, Role: "viewer",

@@ -1139,6 +1139,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // RegisterPublic adds the routes that take no session: inbound webhook
 // deliveries, whose secret is their only credential.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	// Outside /api, whose browser protection refuses requests without
+	// WeManageIt's own X-WMI-Request header, which GitLab and others do not
+	// send. The first address keeps working for senders that were given the
+	// header.
+	mux.HandleFunc("POST /hooks/work/{id}", m.receiveHook)
 	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
 	// The Work calendar feed: the subscription token is the credential.
 	mux.HandleFunc("GET /api/work/calendar.ics", m.icsFeed)

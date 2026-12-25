@@ -102,7 +102,7 @@ func scanHook(row pgx.Row) (Hook, error) {
 		h.Events = []string{}
 	}
 	if h.Kind != "outbound" {
-		h.Endpoint = "/api/work/hooks/" + h.ID
+		h.Endpoint = "/hooks/work/" + h.ID
 	}
 	return h, err
 }

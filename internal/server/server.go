@@ -51,9 +51,11 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/deliverymetrics"
 	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/errortracking"
 	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/files"
 	"wemanageit/internal/modules/fileshare"
@@ -76,6 +78,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/netquality"
 	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
@@ -112,6 +115,7 @@ import (
 	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
+	"wemanageit/internal/modules/webanalytics"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
@@ -3506,6 +3510,93 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Network Quality: agents measure the network between servers
+	// (docs/NETWORK-QUALITY.md).
+	networkModule, err := netquality.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	networkModule.Agents = netquality.AgentLink{Online: agentModule.Online, Call: agentModule.Call, Peers: func(ctx context.Context) map[string]string {
+		out := map[string]string{}
+		peers, _ := agentModule.PeerAddresses(ctx, 24*time.Hour)
+		for id, p := range peers {
+			out[id] = p.Address
+		}
+		return out
+	}}
+	networkModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "network-quality", env, b)
+	}
+	networkModule.Raise, networkModule.Resolve, networkModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	if has("netquality") {
+		agentModule.NetMesh = networkModule.AgentPost
+	}
+	networkModule.HasRight = a.HasRight
+	networkModule.Register(route("netquality", private))
+	lead("netquality", func(ctx context.Context) error { networkModule.Start(ctx); return nil })
+	// Delivery Metrics: how often and how safely services are deployed
+	// (docs/DELIVERY-METRICS.md).
+	deliveryMetrics, err := deliverymetrics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	deliveryMetrics.HasRight, deliveryMetrics.CommitTime = a.HasRight, gitModule.CommitTime
+	deliveryMetrics.IncidentsVisible = incidentModule.Visible
+	deliveryMetrics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.DeliveryReport, Level: "info", Title: title, Message: message})
+	}
+	deliveryMetrics.Register(route("deliverymetrics", private))
+	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
+	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
+	// Web Analytics: visits of websites, without cookies or identities
+	// (docs/WEB-ANALYTICS.md).
+	webAnalytics, err := webanalytics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	webAnalytics.HoldsRight, webAnalytics.ProxyLog, webAnalytics.Country = a.HoldsRight, agentModule.ProxyLog, firewallModule.Country
+	webAnalytics.ServerVisible = func(r *http.Request, id string) bool { return platform.Reaching(r, "read")("server", id) }
+	tenantOpen := func(ctx context.Context, id tenant.ID) bool {
+		var active bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT status='active' FROM tenants WHERE id=$1`, int64(id)).Scan(&active)
+		return err == nil && active
+	}
+	quota := func(kind string) func(context.Context, tenant.ID) *int64 {
+		return func(ctx context.Context, id tenant.ID) *int64 {
+			var most *int64
+			if err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT wmi_quota_limit($1,$2,'hard')`, int64(id), kind).Scan(&most); err != nil {
+				return nil
+			}
+			return most
+		}
+	}
+	webAnalytics.TenantOpen, webAnalytics.Limit, webAnalytics.ImportLimit = tenantOpen, quota("web_events"), quota("web_imported_rows")
+	webAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AnalyticsReport, Level: "info", Title: title, Message: message})
+	}
+	webAnalytics.Register(route("webanalytics", private))
+	webAnalytics.RegisterPublic(route("webanalytics", public))
+	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
+	// Errors: what applications report, grouped into issues
+	// (docs/ERROR-TRACKING.md).
+	errorTracking, err := errortracking.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	errorTracking.HoldsRight, errorTracking.TenantOpen = a.HoldsRight, tenantOpen
+	errorTracking.Limit, errorTracking.MapLimit = quota("error_events"), quota("error_source_maps")
+	errorTracking.Notify = func(ctx context.Context, x errortracking.Alert) error {
+		details := map[string]string{"project": x.Project, "change": x.Kind}
+		for k, v := range map[string]string{"issue": x.IssueID, "environment": x.Environment, "release": x.Release} {
+			if v != "" {
+				details[k] = v
+			}
+		}
+		return alertModule.Notify(ctx, alerts.Event{Key: "errors:" + x.Kind + ":" + x.IssueID + x.Project, Type: alerts.ApplicationError, Level: x.Level, Title: x.Title, Message: x.Detail, Details: details})
+	}
+	errorTracking.Register(route("errortracking", private))
+	errorTracking.RegisterPublic(route("errortracking", public))
+	lead("errortracking", func(ctx context.Context) error { errorTracking.Start(ctx); return nil })
 	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
 	recoveryModule, err := recovery.New(migrationCtx, db)
 	if err != nil {

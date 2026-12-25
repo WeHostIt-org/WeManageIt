@@ -81,6 +81,18 @@ Keep agents at WeObserveIt's version; **Settings → Updates & Platform → Vers
 
 **Infrastructure → Databases** watches PostgreSQL, Valkey and Redis servers live, Core's own included. WeObserveIt does not read servers' containers, so add each database by address, directly or through a Server's agent ([Databases](DATABASES.md)).
 
+## Network Quality
+
+**Observe → Network Quality** measures latency, loss and jitter between the Servers whose agents run network probes, and to external targets ([Network Quality](NETWORK-QUALITY.md)). Start those agents with `-network-probes`.
+
+## Errors
+
+**Observe → Errors** groups the errors your applications report into issues, with the code, the release and what happened before ([Errors](ERROR-TRACKING.md)).
+
+## Web Analytics
+
+**Observe → Web Analytics** counts visits of your websites from a line in their pages or from a Server's access log, without cookies or identities ([Web Analytics](WEB-ANALYTICS.md)).
+
 ## What WeObserveIt Leaves Out
 
 WeObserveIt has every part of the full WeManageIt's Observe and Dashboards except those that need Core add-ons or parts it does not run. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):
@@ -89,7 +101,7 @@ WeObserveIt has every part of the full WeManageIt's Observe and Dashboards excep
 - **Collectors.** The Alloy Gateway is a Core add-on, so OTLP over gRPC and syslog are not received; send OTLP over HTTP, or run your own collector that sends OTLP over HTTP.
 - **Profiles.** Continuous profiles are kept by the Pyroscope add-on; the Profiles page is not shown.
 - **Discovery from a Server's containers** in scrape jobs; list targets or use HTTP service discovery instead.
-- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
+- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals, Delivery metrics and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
 - **Metrics read in place** from Server monitoring, Kubernetes and uptime history (`wmi_host_*`, `wmi_kube_*`, `wmi_uptime_*`), and muting alert rules during Status maintenance windows.
 
 ## Storage

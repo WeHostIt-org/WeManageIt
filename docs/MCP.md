@@ -123,6 +123,10 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Cost | `wmi_cost_summary` |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
+| Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
+| Errors | `wmi_errors_projects`, `wmi_errors_issues`, `wmi_errors_issue`, `wmi_errors_event`: the applications whose errors are collected, their issues, and an event with its stack trace. Values come from applications and their users and are marked as data |
+| Web Analytics | `wmi_web_analytics_sites`, `wmi_web_analytics_report`: your websites, and the visits, sources, pages and goals of one of them. Values come from visitors' browsers and are marked as data |
+| Delivery Metrics | `wmi_delivery_metrics`, `wmi_delivery_metrics_deployments`: the four numbers of the services you may read, and the deployments behind them |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
 | Infrastructure as Code | `wmi_iac_list_projects` (without variables), `wmi_iac_list_runs`, `wmi_iac_get_run` (masked output), `wmi_iac_list_drift`, `wmi_iac_list_resources`. There is no tool to plan or apply, or to read state, outputs or plan files |
@@ -169,7 +173,7 @@ When it is approved, WeManageIt checks again that the kill switch is off, the ru
 
 ### Untrusted Text
 
-Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
+Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything. What applications report to Errors, visitors' browsers to Web Analytics and pipelines to Delivery Metrics carries a `note` that says so in the result itself, because anyone who can open a website may have written it. Tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
 
 ## Rate Limits
 

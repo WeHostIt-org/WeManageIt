@@ -52,6 +52,7 @@ var agentOptions = []agentOption{
 	{ID: "host-scripts", Arg: "--host-scripts"},
 	{ID: "compliance-tools", Arg: "--compliance-tools", Off: "--no-compliance-tools"},
 	{ID: "uptime", Arg: "--uptime", Docker: "-uptime"},
+	{ID: "network-probes", Arg: "--network-probes", Docker: "-network-probes"},
 	{ID: "tunnel", Arg: "--ssh-certificates"},
 	{ID: "file-connector", Arg: "--file-connector nfs"},
 	{ID: "plugin-relay", Arg: "--plugin-relay", Off: "--no-plugin-relay", Docker: "-plugin-relay"},
@@ -176,6 +177,9 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		// comma-separated, when jump is asked for (empty: the agent's
 		// defaults, port 22 and any network its own rules allow).
 		JumpPorts, JumpNetworks string
+		// NetworkEchoPort is -network-echo-port, when network-probes is
+		// asked for (0: it does not listen).
+		NetworkEchoPort int
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -183,6 +187,10 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 	ports, networks, err := jumpArgs(in.JumpPorts, in.JumpNetworks)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.NetworkEchoPort < 0 || in.NetworkEchoPort > 65535 {
+		platform.Error(w, 400, "The network echo port is a port from 1 to 65535")
 		return
 	}
 	want := []string{}
@@ -209,6 +217,10 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	out := OptionsCommand{Method: installMethod(kind, install, container), Unavailable: []string{}}
 	jump := slices.Contains(want, "jump")
+	echo := ""
+	if in.NetworkEchoPort > 0 && slices.Contains(want, "network-probes") {
+		echo = strconv.Itoa(in.NetworkEchoPort)
+	}
 	switch out.Method {
 	case "docker":
 		out.Flags, out.Unavailable = dockerFlags(want)
@@ -218,6 +230,9 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		if jump && networks != "" {
 			out.Flags = append(out.Flags, "-jump-networks="+networks)
 		}
+		if echo != "" {
+			out.Flags = append(out.Flags, "-network-echo-port="+echo)
+		}
 	default:
 		out.Flags = manualFlags(want)
 		if jump && ports != "" {
@@ -226,6 +241,9 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		if jump && networks != "" {
 			out.Flags = append(out.Flags, "-jump-networks "+networks)
 		}
+		if echo != "" {
+			out.Flags = append(out.Flags, "-network-echo-port "+echo)
+		}
 	}
 	args := optionArgs(want, current)
 	if jump && ports != "" {
@@ -233,6 +251,9 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	if jump && networks != "" {
 		args = append(args, "--jump-networks "+networks)
+	}
+	if echo != "" {
+		args = append(args, "--network-echo-port "+echo)
 	}
 	if out.Method == "systemd" || out.Method == "unknown" {
 		var public string

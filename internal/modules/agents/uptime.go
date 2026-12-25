@@ -17,7 +17,14 @@ type UptimeHandler func(ctx context.Context, agentID, action string, body []byte
 
 // uptimePost serves POST /agent/v1/uptime/{action} for agents started with
 // -uptime; the uptime module answers through Module.Uptime.
-func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) {
+func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) { m.modulePost(w, r, m.Uptime) }
+
+// netmeshPost serves POST /agent/v1/netmesh/{action} for agents started with
+// -network-probes; the netquality module answers through Module.NetMesh.
+func (m *Module) netmeshPost(w http.ResponseWriter, r *http.Request) { m.modulePost(w, r, m.NetMesh) }
+
+// modulePost checks an agent's signature and hands its post to a module.
+func (m *Module) modulePost(w http.ResponseWriter, r *http.Request, answer UptimeHandler) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, err := m.preverify(r); err != nil {
 		platform.Error(w, 401, err.Error())
@@ -33,11 +40,11 @@ func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) {
 		refuseAgent(w, err)
 		return
 	}
-	if m.Uptime == nil {
+	if answer == nil {
 		platform.Error(w, 404, "Unknown agent operation")
 		return
 	}
-	out, status := m.Uptime(r.Context(), id, r.PathValue("action"), body)
+	out, status := answer(r.Context(), id, r.PathValue("action"), body)
 	if status >= 400 {
 		msg, _ := out.(string)
 		platform.Error(w, status, msg)

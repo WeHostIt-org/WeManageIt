@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +157,20 @@ func TestReadProxyFile(t *testing.T) {
 		res = readProxyLog(context.Background(), h, agentprotocol.ProxyLogRequest{Path: "/var/log/traefik/link.log"})
 		if res.State != agentprotocol.ProxyNotFound {
 			t.Fatalf("a link was read: %+v", res)
+		}
+	}
+	// Nor is one below a directory that is a link, wherever it leads.
+	for name, to := range map[string]string{"inside": dir, "outside": t.TempDir()} {
+		os.WriteFile(filepath.Join(to, "secret.log"), []byte(lines[0]+"\n"), 0o600)
+		at := filepath.Join(h.root, "var", "log", name)
+		if os.Symlink(to, at) != nil && (runtime.GOOS != "windows" || exec.Command("cmd", "/c", "mklink", "/J", at, to).Run() != nil) {
+			t.Skip("this system makes no links")
+		}
+		for _, rel := range []string{name + "/secret.log", "traefik/../" + name + "/secret.log"} {
+			res = readProxyFile(h, "var/log/"+rel, "", 10)
+			if res.State == agentprotocol.ProxyOK || res.Lines != 0 {
+				t.Fatalf("read through a link (%s): %+v", rel, res)
+			}
 		}
 	}
 	// Without -host-root a chosen file cannot be read.

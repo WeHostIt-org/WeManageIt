@@ -200,6 +200,9 @@ Traefik). It looks, in order, at:
    `/opt/traefik/logs/access.log`, read through `-host-root` (for Pangolin, choose the file its Traefik writes);
 3. the output of a running Traefik container (Traefik writes its access log to standard output by default).
 
+A file is read only when neither it nor a directory on the way to it is a symbolic link, so that whoever may write below a
+log directory does not choose what the agent reads. Give the path the link leads to instead.
+
 Both of Traefik's formats are read: JSON (`accessLog.format=json`, read best) and the common log format. Turn the access
 log on in Traefik's static configuration (`accessLog: {}`); headers are not needed, though `User-Agent` is shown when
 Traefik keeps it (`accessLog.fields.headers.names.User-Agent=keep`). If a `fosrl/pangolin` container runs on the

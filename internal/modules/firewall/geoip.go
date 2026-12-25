@@ -140,6 +140,17 @@ func (m *Module) geoLookup() *geoDB {
 	return m.geo
 }
 
+// Country is the country code of an address, or empty when it is unknown
+// or GeoIP is off.
+func (m *Module) Country(a netip.Addr) string {
+	g := m.geoLookup()
+	if g == nil {
+		return ""
+	}
+	cc, _, _ := g.lookup(a)
+	return cc
+}
+
 // loadGeo loads the stored databases into memory.
 func (m *Module) loadGeo(ctx context.Context) {
 	rows, err := m.DB.Query(ctx, `SELECT kind,data FROM sec_geoip`)

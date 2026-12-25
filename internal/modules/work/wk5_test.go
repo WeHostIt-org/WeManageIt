@@ -224,6 +224,9 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	h.call(admin, "POST", "/api/work/projects/OPS/hooks", HookInput{Name: "bad", Kind: "outbound", URL: "http://example.com", Events: []string{"created"}}, 400)
 	gen := decode[Hook](t, h.call(admin, "POST", "/api/work/projects/OPS/hooks", HookInput{Name: "Monitor", Kind: "generic", ActorID: op.id, Enabled: true}, 201))
 	gl := decode[Hook](t, h.call(admin, "POST", "/api/work/projects/OPS/hooks", HookInput{Name: "GitLab", Kind: "gitlab", ActorID: op.id, Enabled: true}, 201))
+	if gen.Endpoint != "/hooks/work/"+gen.ID {
+		t.Fatalf("address %q", gen.Endpoint)
+	}
 	if gen.Secret == "" || gl.Secret == "" {
 		t.Fatal("no secret")
 	}
@@ -236,7 +239,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	pub := http.NewServeMux()
 	h.m.RegisterPublic(pub)
 	deliver := func(id string, body []byte, headers map[string]string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/api/work/hooks/"+id, strings.NewReader(string(body)))
+		r := httptest.NewRequest("POST", "/hooks/work/"+id, strings.NewReader(string(body)))
 		r = r.WithContext(tenant.With(r.Context(), tenant.Platform))
 		for k, v := range headers {
 			r.Header.Set(k, v)

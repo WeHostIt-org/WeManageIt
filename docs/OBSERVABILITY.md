@@ -17,6 +17,9 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **Notification Policies** | `#observe/policies` | The tree that sends each firing alert to chosen Alerters by its labels, and the **Time Intervals** that mute a policy or say when it is active ([Notification policies](#notification-policies)) |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved, the error budget left, breaches and reports ([SLOs](#slos)) |
+| **Errors** | `#observe/errors` | Errors your applications report, grouped into issues, with the code and the release ([Errors](ERROR-TRACKING.md)) |
+| **Web Analytics** | `#observe/web-analytics` | Visits of your websites, without cookies or anything that says who came ([Web Analytics](WEB-ANALYTICS.md)) |
+| **Network Quality** | `#observe/network-quality` | Latency, loss and jitter between Servers, measured by their agents, and the network paths between them ([Network Quality](NETWORK-QUALITY.md)) |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
 | **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Host Health**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |

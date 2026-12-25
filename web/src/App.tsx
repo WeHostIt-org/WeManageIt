@@ -54,6 +54,8 @@ import {
   Trash2,
   SlidersHorizontal,
   Cable,
+  Bug,
+  ChartNoAxesCombined,
   RadioTower,
   Server,
   Box,
@@ -676,6 +678,14 @@ const ObserveMigration = lazy(
 );
 const ObservePolicies = lazy(
   () => import("./modules/observe/pages/NotificationPolicies"),
+);
+const DeliveryMetrics = lazy(
+  () => import("./modules/deliverymetrics/DeliveryMetrics"),
+);
+const Errors = lazy(() => import("./modules/errors/Errors"));
+const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
+const NetworkQuality = lazy(
+  () => import("./modules/netquality/NetworkQuality"),
 );
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
@@ -2350,6 +2360,9 @@ export default function App() {
     ["Silences", BellOff],
     ["Notification policies", Route],
     ["SLOs", Target],
+    ["Errors", Bug],
+    ["Web analytics", ChartNoAxesCombined],
+    ["Network quality", Cable],
     ["Data sources", Database],
     ...(admin
       ? ([
@@ -2411,6 +2424,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["Delivery metrics", Gauge],
     ["Recent changes", FileClock],
     ...(admin || automation.length > 0
       ? ([
@@ -3240,6 +3254,15 @@ export default function App() {
                 {page === "Procedures" && admin && (
                   <Procedures workspace={workspaceId || undefined} />
                 )}
+                {page === "Delivery metrics" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Delivery Metrics…" />
+                    }
+                  >
+                    <DeliveryMetrics user={user} />
+                  </Suspense>
+                )}
                 {page === "Change calendar" && (
                   <Suspense
                     fallback={
@@ -3851,6 +3874,11 @@ export default function App() {
                       <ObservePolicies user={user} />
                     )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
+                    {page === "Errors" && <Errors user={user} />}
+                    {page === "Web analytics" && <WebAnalytics user={user} />}
+                    {page === "Network quality" && (
+                      <NetworkQuality user={user} />
+                    )}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />
                     )}

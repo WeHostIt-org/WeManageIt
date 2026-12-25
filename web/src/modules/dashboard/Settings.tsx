@@ -4,6 +4,8 @@ import { Field, Modal } from "../../components/ui";
 import type { Catalog, Widget } from "./model";
 import { newID } from "./model";
 import { HelpTip } from "../../components/HelpTip";
+import { useList } from "../../lib/liststate";
+import type { SiteList } from "../webanalytics/model";
 
 type Config = Record<string, unknown>;
 type Folder = {
@@ -341,6 +343,32 @@ function GroupForm({
   );
 }
 
+// SiteField chooses a site of Web Analytics.
+function SiteField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const sites = useList<SiteList>("/web-analytics/sites");
+  return (
+    <Field
+      label="Site"
+      hint={sites.error ? "The sites could not be loaded." : undefined}
+    >
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose a site</option>
+        {sites.data?.sites.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 // form draws a widget type's own settings.
 function form(
   type: string,
@@ -387,6 +415,32 @@ function form(
               <option value="critical">Critical items only</option>
             </select>
           </Field>
+        </>
+      );
+    case "delivery":
+      return (
+        <NumberField
+          label="Days"
+          value={c.days}
+          min={1}
+          max={365}
+          onChange={(v) => set("days", v)}
+        />
+      );
+    case "webanalytics":
+      return (
+        <>
+          <SiteField
+            value={String(c.site ?? "")}
+            onChange={(v) => set("site", v)}
+          />
+          <NumberField
+            label="Days"
+            value={c.days}
+            min={1}
+            max={365}
+            onChange={(v) => set("days", v)}
+          />
         </>
       );
     case "recent":

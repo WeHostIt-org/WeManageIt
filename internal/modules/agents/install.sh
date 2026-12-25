@@ -43,6 +43,11 @@
 #                       comma-separated users Host Scripts may run as
 #                       (default root); kept by --update-options unless given
 #   --uptime           uptime checks for Status (a vantage point)
+#   --network-probes   measure latency, loss and jitter to the other servers
+#                       of Network Quality groups
+#   --network-echo-port PORT
+#                       with --network-probes, also answer their signed UDP
+#                       echoes on PORT; kept by --update-options unless given
 #   --ssh-certificates  SSH Logins from Terminals: sshd trusts the SSH
 #                       certificates Core issues through step-ca (systemd only)
 #   --file-connector P  File Sharing LAN connector: this server may present
@@ -71,7 +76,8 @@
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --host-scripts,
-#                       --uptime, --jump, --jump-ports, --jump-networks,
+#                       --uptime, --network-probes, --jump, --jump-ports,
+#                       --jump-networks,
 #                       --system-roots, --ssh-certificates,
 #                       --file-connector), keeping its
 #                       identity and any other flags, and restart it;
@@ -107,7 +113,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= jump= jump_ports= jump_networks= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= network_probes= network_echo_port= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= jump= jump_ports= jump_networks= mode=install
 # backup_commands, compliance_tools and plugin_relay are 1 (on), 0 (off) or
 # empty: --update-options keeps what the agent runs with unless given.
 backup_commands= compliance_tools= plugin_relay=
@@ -361,6 +367,8 @@ managed_flags() {
 	# go back to root only.
 	[ -z "$host_script_users" ] || f="$f -host-script-users $host_script_users"
 	[ -z "$uptime" ] || f="$f -uptime"
+	[ -z "$network_probes" ] || f="$f -network-probes"
+	[ -z "$network_probes" ] || [ -z "$network_echo_port" ] || f="$f -network-echo-port $network_echo_port"
 	[ -z "$jump" ] || f="$f -jump"
 	[ -z "$jump" ] || [ -z "$jump_ports" ] || f="$f -jump-ports $jump_ports"
 	[ -z "$jump" ] || [ -z "$jump_networks" ] || f="$f -jump-networks $jump_networks"
@@ -452,6 +460,7 @@ keep_dirs() {
 		;;
 	-stack-dirs) [ -n "$stack_dirs" ] || stack_dirs=$2 ;;
 	-host-script-users) [ -n "$host_script_users" ] || host_script_users=$2 ;;
+	-network-echo-port) [ -n "$network_echo_port" ] || network_echo_port=$2 ;;
 	esac
 }
 
@@ -480,11 +489,11 @@ update_options() {
 			continue
 		fi
 		case "$t" in
-		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector | -jump-ports | -jump-networks) skip=$t ;;
+		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector | -network-echo-port | -jump-ports | -jump-networks) skip=$t ;;
 		-jump | -jump=* | -jump-ports=* | -jump-networks=*) ;;
 		-file-connector=*) ;;
-		-projects=* | -stack-dirs=* | -host-script-users=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
-		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -system-roots | -tunnel) ;;
+		-projects=* | -stack-dirs=* | -host-script-users=* | -network-echo-port=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
+		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -network-probes | -system-roots | -tunnel) ;;
 		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
 		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
 		-backup-commands | -backup-commands=true) [ -n "$backup_commands" ] || backup_commands=1 ;;
@@ -741,6 +750,8 @@ install_docker() {
 		[ "$backup_commands" != 1 ] || echo "      - -backup-commands"
 		[ "$plugin_relay" != 1 ] || echo "      - -plugin-relay"
 		[ -z "$uptime" ] || echo "      - -uptime"
+		[ -z "$network_probes" ] || echo "      - -network-probes"
+		[ -z "$network_probes" ] || [ -z "$network_echo_port" ] || echo "      - -network-echo-port=$network_echo_port"
 		[ -z "$jump" ] || echo "      - -jump"
 		[ -z "$jump" ] || [ -z "$jump_ports" ] || echo "      - -jump-ports=$jump_ports"
 		[ -z "$jump" ] || [ -z "$jump_networks" ] || echo "      - -jump-networks=$jump_networks"
@@ -800,6 +811,8 @@ main() {
 		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
+		--network-probes) network_probes=1; shift ;;
+		--network-echo-port) network_echo_port=${2:-}; shift 2 ;;
 		--jump) jump=1; shift ;;
 		--jump-ports) jump_ports=${2:-}; shift 2 ;;
 		--jump-networks) jump_networks=${2:-}; shift 2 ;;
@@ -832,6 +845,11 @@ main() {
 	fi
 	if [ -n "$host_script_users" ]; then
 		case ",$host_script_users," in *[!a-z0-9_.,-]* | *,[!a-z_]*) fail "--host-script-users takes user names separated by commas, such as root,deploy" ;; esac
+	fi
+	if [ -n "$network_echo_port" ]; then
+		case "$network_echo_port" in *[!0-9]* | 0*) fail "--network-echo-port takes a port number, such as 8621" ;; esac
+		[ "$network_echo_port" -le 65535 ] || fail "--network-echo-port takes a port number, such as 8621"
+		[ -n "$network_probes" ] || fail "--network-echo-port needs --network-probes"
 	fi
 	if [ -n "$jump_ports" ]; then
 		case ",$jump_ports," in *[!0-9,]* | *,,*) fail "--jump-ports takes port numbers separated by commas, such as 22,2222" ;; esac

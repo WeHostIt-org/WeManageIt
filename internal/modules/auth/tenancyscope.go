@@ -18,56 +18,62 @@ const (
 // (TestRightScopes fails otherwise); when in doubt, PlatformOnly. It is
 // not part of the API in TN1 and changes nothing yet.
 var rightScopes = map[string]Scope{
-	"identity.admin":        PlatformOnly, // providers, mappings and every user; a tenant's own members are managed by its Tenant Owners and Tenant Admins (TN2)
-	"tenants.manage":        PlatformOnly, // acts on every tenant
-	"tenants.support":       PlatformOnly, // enters any tenant
-	"tenants.quotas":        PlatformOnly, // every tenant's plan, limits and usage
-	"tenants.billing":       PlatformOnly, // every tenant's billing link, the usage export, signals, automatic suspension and overrides
-	"infrastructure.admin":  PlatformOnly, // nodes are shared by default
-	"deployment.operate":    TenantSafe,
-	"security.analyze":      TenantSafe,
-	"compliance.approve":    TenantSafe,
-	"compliance.remediate":  TenantSafe,
-	"backup.operate":        TenantSafe,
-	"inventory.manage":      TenantSafe,
-	"recovery.view":         TenantSafe,
-	"recovery.manage":       TenantSafe,
-	"recovery.run":          TenantSafe,
-	"recovery.drill":        TenantSafe,
-	"recovery.approve":      TenantSafe,
-	"intrusion.block":       TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
-	"firewall.collect":      TenantSafe,   // collection choices on the tenant's Servers
-	"detections.manage":     TenantSafe,   // the tenant's own detection rules, suppressions and hits
-	"fim.collect":           TenantSafe,   // file integrity choices on the tenant's Servers
-	"assessments.run":       TenantSafe,   // configuration assessment choices on the tenant's Servers
-	"cases.work":            TenantSafe,   // the tenant's own security Cases and their evidence
-	"firewall.exposure":     TenantSafe,   // expected ports and findings of the tenant's Servers
-	"firewall.scan":         TenantSafe,   // scans of the tenant's own Servers' verified addresses
-	"firewall.rules":        TenantSafe,   // WeManageIt's own firewall table on the tenant's Servers
-	"firewall.response":     TenantSafe,   // bans through CrowdSec and Fail2ban on the tenant's own Servers
-	"firewall.ids":          TenantSafe,   // WeManageIt's own Suricata rule files on the tenant's Servers
-	"firewall.ids.evidence": TenantSafe,   // packets of alerts on the tenant's own Servers
-	"firewall.investigate":  TenantSafe,   // notes, shared hunts and reports within the tenant, read as the holder
-	"files.share":           PlatformOnly, // shares folders and disks of shared servers
-	"audit.read":            PlatformOnly, // includes service logs, which are platform-wide
-	"workers.manage":        PlatformOnly,
-	"observability.admin":   PlatformOnly, // data sources, ingest tokens and storage are platform-wide
-	"observability.write":   TenantSafe,
-	"slo.read":              PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
-	"slo.manage":            PlatformOnly,
-	"deploypolicy.manage":   PlatformOnly, // deploy policies are the operator's, on top of the tenant workload policy
-	"readiness.manage":      PlatformOnly, // Readiness judges the platform's service catalog, which tenants do not see
-	"settings.read":         PlatformOnly,
-	"servers.create":        PlatformOnly,
-	"builds.create":         TenantSafe,
-	"incidents.manage":      TenantSafe,
-	"notifications.read":    TenantSafe,
-	"notifications.manage":  TenantSafe,
-	"notifications.retry":   TenantSafe,
-	"changes.manage":        TenantSafe,
-	"changes.override":      TenantSafe,
-	"costs.read":            TenantSafe,
-	"costs.manage":          PlatformOnly, // currency rates and Cost settings are platform-wide
+	"identity.admin":         PlatformOnly, // providers, mappings and every user; a tenant's own members are managed by its Tenant Owners and Tenant Admins (TN2)
+	"tenants.manage":         PlatformOnly, // acts on every tenant
+	"tenants.support":        PlatformOnly, // enters any tenant
+	"tenants.quotas":         PlatformOnly, // every tenant's plan, limits and usage
+	"tenants.billing":        PlatformOnly, // every tenant's billing link, the usage export, signals, automatic suspension and overrides
+	"infrastructure.admin":   PlatformOnly, // nodes are shared by default
+	"deployment.operate":     TenantSafe,
+	"security.analyze":       TenantSafe,
+	"compliance.approve":     TenantSafe,
+	"compliance.remediate":   TenantSafe,
+	"backup.operate":         TenantSafe,
+	"inventory.manage":       TenantSafe,
+	"recovery.view":          TenantSafe,
+	"recovery.manage":        TenantSafe,
+	"recovery.run":           TenantSafe,
+	"recovery.drill":         TenantSafe,
+	"recovery.approve":       TenantSafe,
+	"intrusion.block":        TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
+	"firewall.collect":       TenantSafe,   // collection choices on the tenant's Servers
+	"detections.manage":      TenantSafe,   // the tenant's own detection rules, suppressions and hits
+	"fim.collect":            TenantSafe,   // file integrity choices on the tenant's Servers
+	"assessments.run":        TenantSafe,   // configuration assessment choices on the tenant's Servers
+	"cases.work":             TenantSafe,   // the tenant's own security Cases and their evidence
+	"firewall.exposure":      TenantSafe,   // expected ports and findings of the tenant's Servers
+	"firewall.scan":          TenantSafe,   // scans of the tenant's own Servers' verified addresses
+	"firewall.rules":         TenantSafe,   // WeManageIt's own firewall table on the tenant's Servers
+	"firewall.response":      TenantSafe,   // bans through CrowdSec and Fail2ban on the tenant's own Servers
+	"firewall.ids":           TenantSafe,   // WeManageIt's own Suricata rule files on the tenant's Servers
+	"firewall.ids.evidence":  TenantSafe,   // packets of alerts on the tenant's own Servers
+	"firewall.investigate":   TenantSafe,   // notes, shared hunts and reports within the tenant, read as the holder
+	"files.share":            PlatformOnly, // shares folders and disks of shared servers
+	"audit.read":             PlatformOnly, // includes service logs, which are platform-wide
+	"workers.manage":         PlatformOnly,
+	"observability.admin":    PlatformOnly, // data sources, ingest tokens and storage are platform-wide
+	"observability.write":    TenantSafe,
+	"netmesh.manage":         PlatformOnly, // probes between the platform's servers
+	"deliverymetrics.manage": PlatformOnly, // measures the platform's stacks and incidents
+	"errors.read":            TenantSafe,   // the tenant's own projects
+	"errors.manage":          TenantSafe,   // the tenant's own projects, without the platform's Alerters
+	"webanalytics.read":      TenantSafe,   // the tenant's own sites
+	"webanalytics.manage":    TenantSafe,   // the tenant's own sites, without the platform's access logs and Alerters
+	"slo.read":               PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
+	"slo.manage":             PlatformOnly,
+	"deploypolicy.manage":    PlatformOnly, // deploy policies are the operator's, on top of the tenant workload policy
+	"readiness.manage":       PlatformOnly, // Readiness judges the platform's service catalog, which tenants do not see
+	"settings.read":          PlatformOnly,
+	"servers.create":         PlatformOnly,
+	"builds.create":          TenantSafe,
+	"incidents.manage":       TenantSafe,
+	"notifications.read":     TenantSafe,
+	"notifications.manage":   TenantSafe,
+	"notifications.retry":    TenantSafe,
+	"changes.manage":         TenantSafe,
+	"changes.override":       TenantSafe,
+	"costs.read":             TenantSafe,
+	"costs.manage":           PlatformOnly, // currency rates and Cost settings are platform-wide
 	// Cloud is installation-wide until it is tenant-aware: one kill switch,
 	// settings and installation ID, every connection listed to readers,
 	// and provision and destroy acting on any connection's servers.
@@ -108,10 +114,11 @@ var rightScopes = map[string]Scope{
 var TenantRoleRights = map[string][]string{
 	"owner": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
 		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
-		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive"},
+		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive",
+		"webanalytics.read", "webanalytics.manage", "errors.read", "errors.manage"},
 	"admin": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
 		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
-		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve"},
+		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "webanalytics.read", "webanalytics.manage", "errors.read", "errors.manage"},
 	"operator": {"deployment.operate", "security.analyze", "backup.operate", "inventory.manage", "observability.write", "builds.create",
 		"incidents.manage", "notifications.read", "changes.manage"},
 	"billing": {"costs.read"},

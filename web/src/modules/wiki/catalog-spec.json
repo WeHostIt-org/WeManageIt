@@ -438,6 +438,11 @@
           "pages": ["Change calendar"]
         },
         {
+          "file": "DELIVERY-METRICS.md",
+          "label": "Delivery Metrics",
+          "pages": ["Delivery metrics"]
+        },
+        {
           "file": "CHANGE-TIMELINE.md",
           "label": "Recent Changes",
           "pages": ["Recent changes"]
@@ -869,6 +874,21 @@
             "Snapshots",
             "Grafana migration"
           ]
+        },
+        {
+          "file": "ERROR-TRACKING.md",
+          "label": "Errors",
+          "pages": ["Errors"]
+        },
+        {
+          "file": "WEB-ANALYTICS.md",
+          "label": "Web Analytics",
+          "pages": ["Web analytics"]
+        },
+        {
+          "file": "NETWORK-QUALITY.md",
+          "label": "Network Quality",
+          "pages": ["Network quality"]
         },
         {
           "file": "PANEL-OPTIONS.md",
