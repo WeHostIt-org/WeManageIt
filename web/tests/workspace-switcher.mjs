@@ -713,22 +713,39 @@ await check("Help For This Page opens the page's documentation", async () => {
   assert.match(await crumbs.innerText(), /Wiki/);
 });
 
-await check("The tour walks the header", async () => {
-  const p = await open(core());
-  await button(p, "Help, with an update to see").click();
-  await p.getByText("Take The Tour").click();
-  const card = p.locator(".head-tour-card");
-  await card.getByRole("heading", { name: "Workspaces" }).waitFor();
-  await shot(p, "tour");
-  let steps = 1;
-  while (await button(card, "Next").count()) {
-    await button(card, "Next").click();
-    steps++;
-  }
-  assert.equal(steps, 8);
-  await button(card, "Done").click();
-  await card.waitFor({ state: "hidden" });
-});
+// The app's own tour, also while Core has not said how far the person is.
+for (const width of [1440, 390])
+  await check(`The main tour walks the header at ${width}px`, async () => {
+    const p = await open(core(), { width });
+    if (width > 500) await button(p, "Help, with an update to see").click();
+    else await button(p, "Account: Ada Park").click();
+    await p.getByText("Take The Tour").locator("visible=true").click();
+    const card = p.locator(".tour-card");
+    const titles = [];
+    for (;;) {
+      titles.push(await card.getByRole("heading").innerText());
+      if (titles.at(-1) === "Hear about problems")
+        await shot(p, "tour-bell-" + width);
+      const next = button(card, "Next");
+      if (!(await next.count())) break;
+      const before = titles.at(-1);
+      await next.click();
+      await p.waitForFunction(
+        (was) =>
+          document.querySelector(".tour-card :is(h1, h2, h3)")?.textContent !==
+          was,
+        before,
+      );
+    }
+    console.log("     ", titles.join(" | "));
+    // The bell is in both headers, so its step is too.
+    assert.ok(titles.includes("Hear about problems"), titles.join(", "));
+    assert.equal(titles[0], "Everything has a workspace");
+    assert.equal(titles.at(-1), "Going deeper");
+    if (width > 500) assert.equal(titles.length, 8);
+    await button(card, "Done").click();
+    await card.waitFor({ state: "hidden" });
+  });
 
 await check("Help has getting started when Core keeps it", async () => {
   const started = {

@@ -365,7 +365,7 @@ const sideways = (page) =>
 
 await check("an environment's checklist keeps the Server", async () => {
   const page = await open("environments");
-  await page.getByRole("button", { name: "Setup checklist of web-1" }).click();
+  await page.getByRole("button", { name: "Setup of web-1" }).click();
   const dialog = page.getByRole("dialog", { name: "Setup of web-1" });
   await dialog.locator(".setup-steps").waitFor();
   assert.deepEqual(await steps(dialog), [
@@ -374,6 +374,9 @@ await check("an environment's checklist keeps the Server", async () => {
     "Collect Metrics: missing",
     "Back Up This Server: missing",
   ]);
+  await dialog
+    .getByRole("heading", { name: "Setup For This Environment" })
+    .waitFor();
   await shot(page, "setup-environment");
   await dialog
     .getByRole("link", { name: "Take Me There: Back Up This Server" })
@@ -431,6 +434,7 @@ for (const [name, heading] of [
 await check("a website's checklist opens its settings", async () => {
   const page = await open("site");
   const list = page.locator(".setup-checklist");
+  await list.getByRole("heading", { name: "Setup For This Page" }).waitFor();
   await list
     .getByRole("button", { name: "Take Me There: Choose the Server" })
     .click();
@@ -441,6 +445,7 @@ await check("a website's checklist opens its settings", async () => {
 await check("a checklist stays closed once closed", async () => {
   const page = await open("ai");
   const list = page.locator(".setup-checklist");
+  await list.getByRole("heading", { name: "Setup For This Page" }).waitFor();
   await list.getByText("Set Up a Provider").waitFor();
   await shot(page, "setup-ai");
   await list.locator("summary").click();

@@ -85,7 +85,6 @@ import "./header.css";
 
 const loadDialog = () => import("../switcher/WorkspaceDialog");
 const WorkspaceDialog = lazy(loadDialog);
-const Tour = lazy(() => import("./Tour"));
 const Shortcuts = lazy(() => import("./Shortcuts"));
 
 export type Crumb = { label: string; onClick?: () => void };
@@ -158,7 +157,7 @@ export default function AppHeader(props: AppHeaderProps) {
   // handed over by another box.
   const [opened, setOpened] = useState<{ n: number; query?: string }>({ n: 0 }),
     [open, setOpen] = useState(false),
-    [extra, setExtra] = useState<"tour" | "shortcuts" | null>(null);
+    [shortcuts, setShortcuts] = useState(false);
   function show(query?: string) {
     setOpened((o) => ({ n: o.n + 1, query }));
     setOpen(true);
@@ -270,7 +269,7 @@ export default function AppHeader(props: AppHeaderProps) {
             title="Running Now"
             onAll={() => props.onPage("Executions")}
           />
-          <div className="head-bell" data-tour="needs">
+          <div className="head-bell">
             <NotificationInbox
               refreshSeconds={props.refreshSeconds}
               canEvents={user.role !== "viewer"}
@@ -293,11 +292,11 @@ export default function AppHeader(props: AppHeaderProps) {
             />
           </div>
           {admin ? (
-            <AdminHelp {...props} onExtra={setExtra} />
+            <AdminHelp {...props} onShortcuts={() => setShortcuts(true)} />
           ) : (
-            <HelpMenu {...props} onExtra={setExtra} />
+            <HelpMenu {...props} onShortcuts={() => setShortcuts(true)} />
           )}
-          <AccountMenu {...props} onExtra={setExtra} />
+          <AccountMenu {...props} onShortcuts={() => setShortcuts(true)} />
         </div>
       </div>
       {opened.n > 0 && (
@@ -326,15 +325,14 @@ export default function AppHeader(props: AppHeaderProps) {
         </div>
       )}
       <Suspense fallback={null}>
-        {extra === "tour" && <Tour onClose={() => setExtra(null)} />}
-        {extra === "shortcuts" && <Shortcuts onClose={() => setExtra(null)} />}
+        {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} />}
       </Suspense>
     </header>
   );
 }
 
 type MenuProps = AppHeaderProps & {
-  onExtra: (what: "tour" | "shortcuts") => void;
+  onShortcuts: () => void;
 };
 
 function Item({
@@ -372,14 +370,14 @@ async function pageHelp(page: Page) {
 }
 
 // HelpItems lists getting started (docs/ONBOARDING.md) when Core keeps it for
-// this person, then the reference. Without it, the tour is the header's own.
+// this person, then the reference. The app's tour plays either way.
 function HelpItems({
   helpPage,
   shown,
   pageTour,
-  onExtra,
+  onShortcuts,
   close,
-}: Pick<MenuProps, "helpPage" | "shown" | "pageTour" | "onExtra"> & {
+}: Pick<MenuProps, "helpPage" | "shown" | "pageTour" | "onShortcuts"> & {
   close: () => void;
 }) {
   const [look, choose] = useAppearance();
@@ -447,8 +445,7 @@ function HelpItems({
         label="Take The Tour"
         onClick={() => {
           close();
-          if (started) startTour();
-          else onExtra("tour");
+          startTour();
         }}
       />
       {started && pageTour && (
@@ -467,7 +464,7 @@ function HelpItems({
         label="Keyboard Shortcuts"
         onClick={() => {
           close();
-          onExtra("shortcuts");
+          onShortcuts();
         }}
       />
     </>

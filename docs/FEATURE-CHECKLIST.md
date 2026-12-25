@@ -2439,7 +2439,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4110 — A Needs You bell that counts approvals the person can answer and open incidents they may see, with the inbox below.
 - [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version And Updates with the update notice.
 - [x] WMI-4112 — An account menu with Account Settings, Sign-In And Security, Accessibility, theme, Use Classic Header and Sign Out.
-- [x] WMI-4113 — A tour of the header that steps through what is on screen and can be left at any time.
+- [x] WMI-4113 — Take The Tour in Help plays the app's main tour, with the header's parts that are on screen, and can be left at any time.
 - [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
 - [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
 - [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.

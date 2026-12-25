@@ -150,7 +150,6 @@ export function NotificationsOverview({ user }: { user: User }) {
       {setup && (
         <SetupChecklist
           id="notifications"
-          title="Notifications Setup"
           hideWhenDone
           steps={notifySteps(setup)}
         />

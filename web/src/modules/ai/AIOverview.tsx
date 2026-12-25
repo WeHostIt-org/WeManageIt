@@ -47,12 +47,7 @@ export default function AIOverview({ onOpen }: { onOpen: (p: Page) => void }) {
             </p>
           )}
           {(o.admin || o.manager) && (
-            <SetupChecklist
-              id="ai"
-              title="AI Setup"
-              hideWhenDone
-              steps={aiSteps(o, onOpen)}
-            />
+            <SetupChecklist id="ai" hideWhenDone steps={aiSteps(o, onOpen)} />
           )}
           <MetricStrip
             label="This month"

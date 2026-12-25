@@ -514,7 +514,6 @@ function InstancePage({
       {admin && (
         <SetupChecklist
           id={"database." + i.id}
-          title="Monitoring Setup"
           steps={databaseSteps(
             i,
             {

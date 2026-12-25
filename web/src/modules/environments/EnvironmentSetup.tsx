@@ -1,4 +1,4 @@
-// EnvironmentSetup is an environment's setup checklist, from its card: the
+// EnvironmentSetup is an environment's setup steps, from its card: the
 // engine, the agent, metrics and a backup policy, read when it opens.
 import { useEffect, useState } from "react";
 import { api, type Environment } from "../../lib/api";
@@ -51,6 +51,7 @@ export default function EnvironmentSetup({
       ) : (
         <SetupChecklist
           id={"environment." + e.id}
+          title="Setup For This Environment"
           steps={environmentSteps(
             {
               id: e.id,

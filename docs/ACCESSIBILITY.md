@@ -114,7 +114,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - The first Tab on any page reaches **Skip To Content**. A dialog keeps the focus inside while it is open, closes with Escape, and returns the focus to what opened it.
 - Everything you can reorder by dragging also moves with buttons or a menu (**Move Up**, **Move Down** or **Move To**), so neither a drag nor a mouse is needed.
 - When a page has more tabs than fit, a **More** button at the end of the row opens the tabs that are out of view, under their group's name. Press Enter or the down arrow to open it, the arrow keys to move, Enter to open a tab and Escape to close it.
-- A setup checklist names its state in words beside the icon, and each **Take Me There** says which step it opens.
+- **Setup For This Page** names its state in words beside the icon, and each **Take Me There** says which step it opens.
 - Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
