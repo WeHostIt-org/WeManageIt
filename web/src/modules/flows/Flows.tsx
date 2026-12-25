@@ -1351,7 +1351,7 @@ export default function Flows({
         description="Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
         action={
           canCreate && (
-            <div className="split-button">
+            <div className="split-button" data-tour="flows-new">
               <button className="primary" onClick={() => startNew("graph")}>
                 <Plus size={16} />
                 New Flow
@@ -1429,7 +1429,11 @@ export default function Flows({
         />
       )}
       <div className="actions-layout flows-layout">
-        <aside className="actions-list" aria-label="Flows">
+        <aside
+          className="actions-list"
+          aria-label="Flows"
+          data-tour="flows-list"
+        >
           {list.length === 0 ? (
             <p className="muted">No Flows in this workspace yet.</p>
           ) : (

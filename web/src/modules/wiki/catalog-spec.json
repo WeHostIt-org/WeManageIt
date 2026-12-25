@@ -6,9 +6,13 @@
     "SECURITY-SCAN.md",
     "TENANCY.md"
   ],
+  "flowNodes": {
+    "description": "Reference pages for the nodes you can use in graph Flows."
+  },
   "sections": [
     {
       "title": "Getting started",
+      "description": "Install WeManageIt, connect your first servers and keep it up to date.",
       "entries": [
         {
           "file": "README.md",
@@ -16,6 +20,11 @@
           "title": "Introduction to WeManageIt",
           "summary": "What WeManageIt does, how to start it, and where each part is documented.",
           "pages": ["Overview"]
+        },
+        {
+          "file": "ONBOARDING.md",
+          "label": "Welcome page and tours",
+          "pages": ["Welcome"]
         },
         {
           "file": "ACCESSIBILITY.md",
@@ -115,6 +124,7 @@
     },
     {
       "title": "Dashboard",
+      "description": "Build dashboards from widgets, and share or export them.",
       "entries": [
         {
           "file": "DASHBOARDS.md",
@@ -125,6 +135,7 @@
     },
     {
       "title": "Overview",
+      "description": "Search everything, and follow alerts, costs, logs and the audit trail.",
       "entries": [
         {
           "file": "RESOURCES.md",
@@ -177,6 +188,7 @@
     },
     {
       "title": "Infrastructure",
+      "description": "Servers, containers, stacks, Kubernetes, Proxmox and databases.",
       "entries": [
         {
           "file": "INVENTORY.md",
@@ -361,6 +373,7 @@
     },
     {
       "title": "Automation",
+      "description": "Scripts, Flows, schedules, approvals, image builds and GitOps.",
       "entries": [
         {
           "file": "WORKSPACES.md",
@@ -528,6 +541,7 @@
     },
     {
       "title": "Backup & recovery",
+      "description": "Back up servers, volumes and databases, and plan for recovery.",
       "entries": [
         {
           "file": "BACKUP-POLICIES.md",
@@ -565,6 +579,7 @@
     },
     {
       "title": "Security & access",
+      "description": "Sign-in, permissions, firewalls, detections and vulnerabilities.",
       "entries": [
         {
           "file": "AUTHENTICATION.md",
@@ -677,6 +692,7 @@
     },
     {
       "title": "Integrations",
+      "description": "Git, registries, reverse proxies, plugins, add-ons and imports.",
       "entries": [
         {
           "file": "REGISTRIES.md",
@@ -724,6 +740,7 @@
     },
     {
       "title": "Websites",
+      "description": "Edit the websites your team already runs, with previews and tests.",
       "entries": [
         {
           "file": "WEBSITES.md",
@@ -743,6 +760,7 @@
     },
     {
       "title": "Web views",
+      "description": "Keep other tools' web pages on boards beside WeManageIt.",
       "entries": [
         {
           "file": "WEB-VIEWS.md",
@@ -753,6 +771,7 @@
     },
     {
       "title": "File sharing",
+      "description": "Share folders with people in the browser, over SFTP or by link.",
       "entries": [
         {
           "file": "FILE-SHARING.md",
@@ -763,6 +782,7 @@
     },
     {
       "title": "Status",
+      "description": "Check that your services answer, and publish status pages.",
       "entries": [
         {
           "file": "STATUS.md",
@@ -789,6 +809,7 @@
     },
     {
       "title": "Incidents",
+      "description": "Turn alerts into incidents, page who is on call and review them.",
       "entries": [
         {
           "file": "INCIDENTS.md",
@@ -809,6 +830,7 @@
     },
     {
       "title": "Notifications",
+      "description": "Send events from any source to the people and tools that need them.",
       "entries": [
         {
           "file": "NOTIFICATIONS.md",
@@ -829,6 +851,7 @@
     },
     {
       "title": "Observe",
+      "description": "Metrics, logs and traces, with alerting, SLOs and Grafana imports.",
       "entries": [
         {
           "file": "OBSERVABILITY.md",
@@ -867,6 +890,7 @@
     },
     {
       "title": "Docs",
+      "description": "Write your team's own pages, with history, comments and public sites.",
       "entries": [
         {
           "file": "DOCS-WORKSPACE.md",
@@ -877,6 +901,7 @@
     },
     {
       "title": "Artificial intelligence",
+      "description": "Choose AI providers and limits, and use the assistant.",
       "entries": [
         {
           "file": "AI.md",
@@ -908,6 +933,7 @@
     },
     {
       "title": "API & tools",
+      "description": "Run WeManageIt from the API, command line, code or AI tools.",
       "entries": [
         {
           "file": "API-INTEGRATION.md",

@@ -30,7 +30,20 @@ Some text always shows, whatever Help is set to:
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 
-The guide for each area is in the Wiki: choose the book icon in the header.
+The guide for each area is in [the Wiki](#the-wiki).
+
+## The Wiki
+
+The book icon in the header opens the Wiki: this documentation, as it was when your release was built.
+
+- **Home** has one search box, a card for each section with a line about it and its number of pages, and up to two shortcuts: **Help for the page you came from**, and **Pick up where you left off**, the last page read in this browser.
+- **A section** lists its pages, each with its first sentence. The list on the left shows every section, with the pages of the open one; choosing another section opens that one instead.
+- **A page** has its address at the top (Wiki, section, page), each part a link, and **On This Page** beside it, which follows you as you scroll. On a narrower screen **On This Page** folds out under the title. Each block of code has a **Copy** button, and the pages before and after are at the end.
+- **On a phone**, **Contents** opens the list of sections in a drawer. Escape, a tap outside it or choosing a page closes it.
+- **Search** looks through every page and leads to the part that matched, with your words marked. Press `/` to reach the box from anywhere in the Wiki, Enter to open the best match and Escape to clear it.
+- **Close Wiki** returns to the page you came from.
+
+Links to a page, a part of a page or a section can be copied from the address bar and shared.
 
 ## Accessibility
 

@@ -1535,6 +1535,33 @@ Core holds a tool's run to reading, whatever its handler tries, since an AI clie
 
 A person runs up to 60 tools in any minute, counted over every Core of the installation, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
 
+## A tour of the plugin's page (API 21)
+
+`"api": 21` adds `page.tour`, a short tour offered on the plugin's page and under **Help**, like [the tours of Core's own pages](ONBOARDING.md):
+
+```json
+"page": {
+  "title": "Panel",
+  "tabs": [],
+  "tour": {
+    "version": 1,
+    "steps": [
+      { "target": "page-title", "title": "Your Panel", "text": "Every game server, with its state." },
+      { "target": "page-tabs", "title": "Settings", "text": "**Settings** holds the limits. Problems also show in [Alerts](#Alerts)." }
+    ]
+  }
+}
+```
+
+- `steps`: 1 to 12, each with a `title` (80 characters) and a `text` (400).
+- `target`: `page-title`, `page-tabs`, or nothing for a card in the middle of the window.
+- `text` may use `**bold**`, code and links. Anything else shows as plain text.
+- A link leads to a page of the app by its bare address, such as `#Alerts` or `#observe/logs`, or to the plugin's own page: `#plugin/<id>` or `#plugin/<id>/<tab>`. Any other link, or one with parameters, is refused.
+- Control and text direction characters are refused in `title`, `text` and, for a plugin with a tour, its `name`.
+- Raise `version` to offer the tour again.
+
+Each card says **From Plugin** and the plugin's name. A tour runs no code and needs no consent.
+
 ## API
 
 | Route | Does |

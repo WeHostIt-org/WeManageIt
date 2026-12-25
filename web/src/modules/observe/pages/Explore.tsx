@@ -223,7 +223,7 @@ export default function Explore({ user }: { user: User }) {
               }}
               onRefresh={() => setRunAll((n) => n + 1)}
             />
-            <div className="ox-live">
+            <div className="ox-live" data-tour="explore-live">
               <RefreshPicker
                 value={refresh}
                 onChange={(v) => {
@@ -269,7 +269,11 @@ export default function Explore({ user }: { user: User }) {
               <Columns2 size={16} aria-hidden="true" />
               {panes.length > 1 ? "Close Split" : "Split"}
             </button>
-            <button type="button" onClick={() => setHistory(0)}>
+            <button
+              type="button"
+              data-tour="explore-history"
+              onClick={() => setHistory(0)}
+            >
               <History size={16} aria-hidden="true" /> Query History
             </button>
           </>
@@ -647,6 +651,7 @@ function ExplorePane({
   return (
     <section
       className="rpanel ox-pane"
+      data-tour="explore-queries"
       aria-label={split ? `Explore pane ${index + 1}` : "Explore"}
     >
       <header>
