@@ -339,7 +339,7 @@ function ReportBody({ report }: { report: WorkReport }) {
   const unit = report.unit === "count" ? "" : report.unit;
   return (
     <>
-      {report.note && <p className="help-text">{report.note}</p>}
+      {report.note && <p className="work-note">{report.note}</p>}
       {report.forecast && <ForecastFacts f={report.forecast} />}
       {report.series.length > 0 && (
         <LineChart

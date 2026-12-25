@@ -26,7 +26,7 @@ While Help is on, every explanation is already on the page, so the question mark
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
-- Errors, status and empty lists.
+- Errors, status, empty lists, and what came of something you did, such as "Saved."
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 

@@ -143,8 +143,10 @@ table :is(th, td) {
 }
 
 /* Help text: explanations a page can do without. The Help button in the
-   header, or the accessibility panel, shows them. */
-:root[data-help="off"] .help-text {
+   header, or the accessibility panel, shows them. One that is a status or
+   an alert says what happened ("Saved."), so it always shows; :where keeps
+   the rule's weight for the exceptions below. */
+:root[data-help="off"] .help-text:where(:not([role="status"], [role="alert"])) {
   display: none;
 }
 /* A radio or check box beside words that wrap keeps its size. */

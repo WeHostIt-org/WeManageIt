@@ -259,7 +259,11 @@ export default function BackupServers() {
           </button>
         </div>
       )}
-      {done && <p className="help-text">{done}</p>}
+      {done && (
+        <p className="help-text" role="status">
+          {done}
+        </p>
+      )}
       {servers?.length === 0 && !note && (
         <Empty
           title="No Backup Servers Yet"
