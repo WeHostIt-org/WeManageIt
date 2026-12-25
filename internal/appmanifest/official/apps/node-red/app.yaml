@@ -1,0 +1,29 @@
+schemaVersion: 1
+id: node-red
+name: Node-RED
+version: "5.0.12"
+summary: Connects devices, services and data by drawing flows
+categories: [automation, home]
+icon: workflow
+links: {website: "https://nodered.org", source: "https://github.com/node-red/node-red", docs: "https://nodered.org/docs/"}
+licence: Apache-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 1}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "1880", required: true}
+  - {name: TIME_ZONE, label: Time Zone, default: UTC, required: true}
+web: {service: app, port: 1880, portVariable: HTTP_PORT}
+backup: {volumes: [data]}
+notes: |
+  Its editor has no sign-in until you set one in settings.js in its data volume. Keep it private until then.
+compose: |
+  services:
+    app:
+      image: nodered/node-red:5.0.12@sha256:00fffe22270e5d7428240f1ba249dcb5ef7559e2744ffe0878d6d5eb94d032c8
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:1880"]
+      environment:
+        TZ: ${TIME_ZONE}
+      volumes: ["data:/data"]
+  volumes:
+    data:

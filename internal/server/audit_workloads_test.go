@@ -12,6 +12,14 @@ import (
 // workloadBodies are requests that deploy or run something, each with a
 // password in every field that can hold one. All of them contain SECRET.
 var workloadBodies = map[string]string{
+	"POST /api/app-catalog/apps/{source}/{app}/install":                          `{"name":"keep","values":{"PASS":"SECRET"}}`,
+	"POST /api/app-catalog/apps/{source}/{app}/review":                           `{"name":"keep","values":{"PASS":"SECRET"}}`,
+	"POST /api/app-catalog/installations/{id}/update":                            `{"note":"keep","values":{"PASS":"SECRET"}}`,
+	"POST /api/app-catalog/installations/{id}/update/review":                     `{"note":"keep","values":{"PASS":"SECRET"}}`,
+	"POST /api/app-catalog/import":                                               `{"format":"keep","main":"PASSWORD=SECRET","compose":"PASSWORD=SECRET"}`,
+	"POST /api/app-catalog/check":                                                `{"format":"keep","text":"PASSWORD: SECRET"}`,
+	"PUT /api/app-catalog/apps":                                                  `{"format":"keep","text":"PASSWORD: SECRET"}`,
+	"POST /api/tenant/apps/{source}/{app}/install":                               `{"name":"keep","values":{"PASS":"SECRET"}}`,
 	"POST /api/environments/{id}/containers":                                     `{"name":"keep","env":["PASSWORD=SECRET"],"command":["--password=SECRET"],"args":["-e","PASSWORD=SECRET"]}`,
 	"POST /api/environments/{id}/containers/{container}/replace":                 `{"name":"keep","env":["PASSWORD=SECRET"],"command":["--password=SECRET"],"args":["-e","PASSWORD=SECRET"]}`,
 	"POST /api/environments/{id}/containers/{container}/exec":                    `{"user":"keep","command":"PASSWORD=SECRET psql","args":["PASSWORD=SECRET"]}`,

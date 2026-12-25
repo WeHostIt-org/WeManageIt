@@ -592,6 +592,7 @@ const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
 const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
+const AppCatalog = lazy(() => import("./modules/appcatalog/AppCatalog"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
 const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
@@ -670,6 +671,8 @@ const DeliverySettings = lazy(
 );
 // Runs shared by public link open without the workspace.
 const SharedRun = lazy(() => import("./modules/delivery/SharedRun"));
+const StartPage = lazy(() => import("./modules/start/StartPage"));
+const StartWall = lazy(() => import("./modules/start/Wall"));
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 // Runbooks read step text with the Wiki's Markdown reader, so they load
@@ -750,6 +753,12 @@ const bootReason = (e: unknown) =>
       ? "it cannot be reached"
       : message(e);
 
+// landingPages are what the start page preference opens.
+const landingPages = {
+  overview: "Overview",
+  dashboard: "Dashboard",
+  start: "Start",
+} as const;
 export default function App() {
   const [account, setUser] = useState<User | null>(null),
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
@@ -1129,16 +1138,14 @@ export default function App() {
   );
   // Page Not Found offers the person's start page: Overview, or their
   // dashboard when they chose it (Dashboard preferences).
-  const [startPage, setStartPage] = useState<"Overview" | "Dashboard">(
-    "Overview",
-  );
+  const [startPage, setStartPage] = useState<
+    "Overview" | "Dashboard" | "Start"
+  >("Overview");
   useEffect(() => {
     // Without dashboards (a standalone app) the start page is the app's own.
     if (!user || !missing || !serves(currentEdition(), "dashboards")) return;
     loadDashboardPreferences()
-      .then((p) =>
-        setStartPage(p.startPage === "dashboard" ? "Dashboard" : "Overview"),
-      )
+      .then((p) => setStartPage(landingPages[p.startPage] ?? "Overview"))
       .catch(() => undefined);
   }, [user?.id, missing]);
   // Every other move (a link in the app, the sidebar, a detail) writes the
@@ -1511,7 +1518,8 @@ export default function App() {
     if (!user || location.hash || !pageServed(edition, "Dashboard")) return;
     loadDashboardPreferences()
       .then((p) => {
-        if (p.startPage === "dashboard" && !location.hash) go("Dashboard");
+        const first = landingPages[p.startPage];
+        if (first && first !== "Overview" && !location.hash) go(first);
       })
       .catch(() => undefined);
   }, [user?.id]);
@@ -2102,6 +2110,16 @@ export default function App() {
         <SharedRun token={shared[1]} />
       </Suspense>
     );
+  // So does a Start page on a wall screen.
+  const wall = /^#\/shared\/start\/([A-Za-z0-9_]+)$/.exec(location.hash);
+  if (wall)
+    return (
+      <Suspense
+        fallback={<RouteLoading label="Opening the page…" kind="detail" />}
+      >
+        <StartWall token={wall[1]} />
+      </Suspense>
+    );
   // A Core upgrade fills the window until the new version answers.
   const upgrading = upgradeFromLocation();
   if (upgrading) return <UpgradeProgress id={upgrading} />;
@@ -2186,6 +2204,7 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
+    ["Start", Rocket],
     ["Welcome", Hand],
     ["Search", SearchIcon],
     ["Infrastructure overview", Activity],
@@ -2198,6 +2217,7 @@ export default function App() {
     ["Hardware", Cpu],
     ["Readiness", BadgeCheck],
     ["Fleets", Satellite],
+    ["App catalog", LayoutGrid],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Docker Swarm", Hexagon],
@@ -3130,6 +3150,7 @@ export default function App() {
                   />
                 )}
                 {page === "Manage dashboards" && <ManageDashboards />}
+                {page === "Start" && <StartPage admin={admin} />}
                 {page === "Overview" && (
                   <Overview
                     user={user}
@@ -3399,6 +3420,9 @@ export default function App() {
                 )}
                 {page === "Fleets" && (
                   <Fleets environments={environments} user={user} />
+                )}
+                {page === "App catalog" && admin && (
+                  <AppCatalog environments={environments} />
                 )}
                 {page === "App templates" && (
                   <AppTemplates environments={environments} user={user} />

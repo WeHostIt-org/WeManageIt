@@ -1,0 +1,207 @@
+/* The Start page: groups of tiles, its editor and the wall view. Graphite
+   tokens only; a tile's state is words beside an icon. */
+.start-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-14);
+}
+.start-bar > h2 {
+  margin: 0;
+}
+.start-bar > .action-group {
+  margin-inline-start: auto;
+}
+.start-view,
+.start-editor {
+  display: grid;
+  gap: var(--space-20);
+  margin-top: var(--space-20);
+}
+.start-widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-14);
+}
+.start-widget p {
+  margin: 0;
+}
+.start-announcement {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.start-lines {
+  display: grid;
+  gap: var(--space-6);
+  margin: var(--space-10) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.start-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-10);
+  overflow-wrap: anywhere;
+}
+.start-group > h2 {
+  margin: 0 0 var(--space-10);
+}
+.start-group > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 4.5rem;
+  padding: var(--space-14);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+  background: var(--panel);
+  color: var(--foreground);
+  text-decoration: none;
+}
+a.start-tile:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  a.start-tile:hover {
+    border-color: var(--control-edge);
+    background: var(--panel-raised);
+  }
+}
+.start-icon {
+  flex: none;
+}
+.start-icon img {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+.start-words {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.start-title {
+  font-weight: 600;
+}
+.start-title svg {
+  margin-inline-start: var(--space-4);
+  color: var(--secondary);
+  vertical-align: -0.1em;
+}
+.start-note {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.start-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-10);
+  font-size: var(--text-detail);
+}
+.start-view.compact .start-group > ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: var(--space-6);
+}
+.start-view.compact .start-tile {
+  min-height: 2.75rem;
+  padding: var(--space-6) var(--space-10);
+}
+
+/* The editor: one panel for each group, one row for each tile. */
+.start-editor .rpanel > header .field {
+  flex: 1 1 12rem;
+  max-width: 24rem;
+}
+.start-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start-rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-20);
+  border-top: 1px solid var(--divider);
+  cursor: grab;
+}
+.start-rows > li:first-child {
+  border-top: 0;
+}
+.start-rows > li > svg {
+  flex: none;
+  color: var(--secondary);
+}
+.start-rows > li > .start-words {
+  flex: 1;
+}
+.start-add {
+  justify-self: start;
+}
+.start-icon-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-10);
+  margin-bottom: var(--space-20);
+}
+.start-icon-field > .field {
+  flex: 1;
+  margin-bottom: 0;
+}
+.start-pick {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start-people {
+  max-height: 16rem;
+  overflow: auto;
+}
+.start-make {
+  margin-top: var(--space-20);
+}
+.start-link {
+  overflow-wrap: anywhere;
+}
+
+/* A wall screen has no sidebar and is read from a distance. */
+.start-wall {
+  display: grid;
+  align-content: start;
+  gap: var(--space-14);
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: var(--space-20);
+}
+.start-wall > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-20);
+}
+.start-wall > header > h1 {
+  margin: 0;
+}
+.start-wall > header > .status-text {
+  margin-inline-start: auto;
+}
+@media (min-width: 100rem) {
+  .start-wall .start-title {
+    font-size: 1.25rem;
+  }
+}

@@ -1,0 +1,602 @@
+{
+ "cards": [
+  {
+   "catalog": "Official",
+   "categories": [
+    "books",
+    "media"
+   ],
+   "icon": "headphones",
+   "id": "audiobookshelf",
+   "installed": 0,
+   "licence": "GPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Audiobookshelf",
+   "signed": true,
+   "source": "official",
+   "summary": "Audiobook and podcast server that keeps your place",
+   "version": "3.0.1",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "wiki",
+    "documents"
+   ],
+   "icon": "book",
+   "id": "bookstack",
+   "installed": 0,
+   "licence": "MIT",
+   "maintainer": "WeManageIt",
+   "name": "BookStack",
+   "signed": true,
+   "source": "official",
+   "summary": "Wiki organised in books, chapters and pages",
+   "version": "26.12.1",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "wiki"
+   ],
+   "icon": "book",
+   "id": "dokuwiki",
+   "installed": 0,
+   "licence": "GPL-2.0",
+   "maintainer": "WeManageIt",
+   "name": "DokuWiki",
+   "signed": true,
+   "source": "official",
+   "summary": "Simple wiki that keeps its pages as text files",
+   "version": "2026-07-14d",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "development"
+   ],
+   "icon": "git",
+   "id": "forgejo",
+   "installed": 0,
+   "licence": "GPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Forgejo",
+   "signed": true,
+   "source": "official",
+   "summary": "Git hosting with issues, reviews and packages",
+   "version": "17.0.4",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "reading"
+   ],
+   "icon": "rss",
+   "id": "freshrss",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "FreshRSS",
+   "signed": true,
+   "source": "official",
+   "summary": "Feed reader for news and blogs",
+   "version": "1.31.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "website"
+   ],
+   "icon": "pen",
+   "id": "ghost",
+   "installed": 0,
+   "licence": "MIT",
+   "maintainer": "WeManageIt",
+   "name": "Ghost",
+   "signed": true,
+   "source": "official",
+   "summary": "Publishing with newsletters and memberships",
+   "version": "6.85.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "home",
+    "automation"
+   ],
+   "icon": "home",
+   "id": "home-assistant",
+   "installed": 0,
+   "licence": "Apache-2.0",
+   "maintainer": "WeManageIt",
+   "name": "Home Assistant",
+   "signed": true,
+   "source": "official",
+   "summary": "Home automation that runs at home",
+   "version": "2026.12.3",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "photos",
+    "media"
+   ],
+   "icon": "image",
+   "id": "immich",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Immich",
+   "signed": true,
+   "source": "official",
+   "summary": "Photo and video library with backup from phones",
+   "version": "4.0.1",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "media",
+    "music"
+   ],
+   "icon": "film",
+   "id": "jellyfin",
+   "installed": 0,
+   "licence": "GPL-2.0",
+   "maintainer": "WeManageIt",
+   "name": "Jellyfin",
+   "signed": true,
+   "source": "official",
+   "summary": "Streams your films, series and music to any device",
+   "version": "10.11.11",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "bookmarks"
+   ],
+   "icon": "bookmark",
+   "id": "linkding",
+   "installed": 0,
+   "licence": "MIT",
+   "maintainer": "WeManageIt",
+   "name": "linkding",
+   "signed": true,
+   "source": "official",
+   "summary": "Bookmarks with tags, notes and search",
+   "version": "1.47.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "chat"
+   ],
+   "icon": "message",
+   "id": "mattermost",
+   "installed": 0,
+   "licence": "MIT (Team Edition builds)",
+   "maintainer": "WeManageIt",
+   "name": "Mattermost Team Edition",
+   "signed": true,
+   "source": "official",
+   "summary": "Team chat with channels, threads and calls",
+   "version": "12.2.1",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "food"
+   ],
+   "icon": "utensils",
+   "id": "mealie",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Mealie",
+   "signed": true,
+   "source": "official",
+   "summary": "Recipes, meal plans and shopping lists",
+   "version": "3.33.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "music",
+    "media"
+   ],
+   "icon": "music",
+   "id": "navidrome",
+   "installed": 0,
+   "licence": "GPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Navidrome",
+   "signed": true,
+   "source": "official",
+   "summary": "Music server for your own collection",
+   "version": "0.66.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "files",
+    "documents"
+   ],
+   "icon": "folder",
+   "id": "nextcloud",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Nextcloud",
+   "signed": true,
+   "source": "official",
+   "summary": "File sync, sharing, calendars and contacts",
+   "version": "35.0.4",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "automation",
+    "home"
+   ],
+   "icon": "workflow",
+   "id": "node-red",
+   "installed": 0,
+   "licence": "Apache-2.0",
+   "maintainer": "WeManageIt",
+   "name": "Node-RED",
+   "signed": true,
+   "source": "official",
+   "summary": "Connects devices, services and data by drawing flows",
+   "version": "5.0.12",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "documents"
+   ],
+   "icon": "scan",
+   "id": "paperless-ngx",
+   "installed": 0,
+   "licence": "GPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Paperless-ngx",
+   "signed": true,
+   "source": "official",
+   "summary": "Scans, reads and files your paper documents",
+   "version": "3.6.3",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "files"
+   ],
+   "icon": "sync",
+   "id": "syncthing",
+   "installed": 0,
+   "licence": "MPL-2.0",
+   "maintainer": "WeManageIt",
+   "name": "Syncthing",
+   "signed": true,
+   "source": "official",
+   "summary": "Keeps folders in sync directly between your devices",
+   "version": "2.2.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "security"
+   ],
+   "icon": "lock",
+   "id": "vaultwarden",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Vaultwarden",
+   "signed": true,
+   "source": "official",
+   "summary": "Password manager server for Bitwarden apps",
+   "version": "1.38.0",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "tasks"
+   ],
+   "icon": "check",
+   "id": "vikunja",
+   "installed": 0,
+   "licence": "AGPL-3.0",
+   "maintainer": "WeManageIt",
+   "name": "Vikunja",
+   "signed": true,
+   "source": "official",
+   "summary": "Tasks and projects as lists, boards and timelines",
+   "version": "2.9.1",
+   "warnings": 0
+  },
+  {
+   "catalog": "Official",
+   "categories": [
+    "website"
+   ],
+   "icon": "globe",
+   "id": "wordpress",
+   "installed": 0,
+   "licence": "GPL-2.0-or-later",
+   "maintainer": "WeManageIt",
+   "name": "WordPress",
+   "signed": true,
+   "source": "official",
+   "summary": "Websites and blogs with themes and plugins",
+   "version": "7.2.0",
+   "warnings": 0
+  }
+ ],
+ "categories": [
+  "files",
+  "photos",
+  "media",
+  "music",
+  "books",
+  "development",
+  "wiki",
+  "security",
+  "documents",
+  "automation",
+  "chat",
+  "website",
+  "home",
+  "reading",
+  "tasks",
+  "food",
+  "bookmarks",
+  "finance",
+  "monitoring",
+  "database",
+  "other"
+ ],
+ "formats": [
+  {
+   "id": "portainer",
+   "name": "Portainer Templates",
+   "main": "templates.json",
+   "compose": ""
+  },
+  {
+   "id": "casaos",
+   "name": "CasaOS App",
+   "main": "docker-compose.yml",
+   "compose": ""
+  },
+  {
+   "id": "runtipi",
+   "name": "Runtipi App",
+   "main": "config.json",
+   "compose": "docker-compose.json"
+  },
+  {
+   "id": "umbrel",
+   "name": "Umbrel App",
+   "main": "umbrel-app.yml",
+   "compose": "docker-compose.yml"
+  }
+ ],
+ "paperless-ngx": {
+  "catalog": "Official",
+  "categories": [
+   "documents"
+  ],
+  "icon": "scan",
+  "id": "paperless-ngx",
+  "inspection": {
+   "services": [
+    "app",
+    "db",
+    "cache"
+   ],
+   "images": [
+    {
+     "service": "app",
+     "image": "ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517",
+     "pinned": true
+    },
+    {
+     "service": "db",
+     "image": "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+     "pinned": true
+    },
+    {
+     "service": "cache",
+     "image": "valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
+     "pinned": true
+    }
+   ],
+   "ports": [
+    {
+     "service": "app",
+     "host": "",
+     "published": 8010,
+     "target": 8000,
+     "protocol": "tcp"
+    }
+   ],
+   "volumes": [
+    "consume",
+    "data",
+    "db",
+    "export",
+    "media"
+   ],
+   "risks": []
+  },
+  "installed": 0,
+  "licence": "GPL-3.0",
+  "maintainer": "WeManageIt",
+  "manifest": {
+   "schemaVersion": 1,
+   "id": "paperless-ngx",
+   "name": "Paperless-ngx",
+   "version": "3.6.3",
+   "revision": 1,
+   "summary": "Scans, reads and files your paper documents",
+   "description": "",
+   "categories": [
+    "documents"
+   ],
+   "icon": "scan",
+   "screenshots": [],
+   "links": {
+    "website": "https://docs.paperless-ngx.com",
+    "source": "https://github.com/paperless-ngx/paperless-ngx",
+    "docs": "https://docs.paperless-ngx.com"
+   },
+   "licence": "GPL-3.0",
+   "maintainer": "WeManageIt",
+   "compose": "services:\n  app:\n    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517\n    restart: unless-stopped\n    depends_on:\n      db: {condition: service_healthy}\n      cache: {condition: service_started}\n    ports: [\"${HTTP_PORT}:8000\"]\n    environment:\n      PAPERLESS_URL: ${APP_URL}\n      PAPERLESS_REDIS: redis://cache:6379\n      PAPERLESS_DBENGINE: postgresql\n      PAPERLESS_DBHOST: db\n      PAPERLESS_DBNAME: paperless\n      PAPERLESS_DBUSER: paperless\n      PAPERLESS_DBPASS: ${DB_PASSWORD}\n      PAPERLESS_SECRET_KEY: ${SECRET_KEY}\n      PAPERLESS_ADMIN_USER: ${ADMIN_USER}\n      PAPERLESS_ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n      PAPERLESS_OCR_LANGUAGE: ${OCR_LANGUAGE}\n      PAPERLESS_TIME_ZONE: ${TIME_ZONE}\n    volumes:\n      - data:/usr/src/paperless/data\n      - media:/usr/src/paperless/media\n      - consume:/usr/src/paperless/consume\n      - export:/usr/src/paperless/export\n  db:\n    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: paperless\n      POSTGRES_USER: paperless\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n    volumes: [\"db:/var/lib/postgresql/data\"]\n    healthcheck:\n      test: [CMD-SHELL, \"pg_isready -U paperless -d paperless\"]\n      interval: 10s\n      timeout: 5s\n      retries: 12\n  cache:\n    image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1\n    restart: unless-stopped\nvolumes:\n  data:\n  media:\n  consume:\n  export:\n  db:\n",
+   "variables": [
+    {
+     "name": "HTTP_PORT",
+     "label": "Web Port",
+     "description": "",
+     "type": "port",
+     "default": "8010",
+     "required": true,
+     "options": [],
+     "generate": 0,
+     "advanced": false
+    },
+    {
+     "name": "ADMIN_USER",
+     "label": "Administrator User Name",
+     "description": "",
+     "type": "text",
+     "default": "admin",
+     "required": true,
+     "options": [],
+     "generate": 0,
+     "advanced": false
+    },
+    {
+     "name": "ADMIN_PASSWORD",
+     "label": "Administrator Password",
+     "description": "",
+     "type": "secret",
+     "default": "",
+     "required": false,
+     "options": [],
+     "generate": 16,
+     "advanced": false
+    },
+    {
+     "name": "OCR_LANGUAGE",
+     "label": "Document Language",
+     "description": "Three letters, such as eng or deu",
+     "type": "text",
+     "default": "eng",
+     "required": true,
+     "options": [],
+     "generate": 0,
+     "advanced": false
+    },
+    {
+     "name": "TIME_ZONE",
+     "label": "Time Zone",
+     "description": "",
+     "type": "text",
+     "default": "UTC",
+     "required": true,
+     "options": [],
+     "generate": 0,
+     "advanced": false
+    },
+    {
+     "name": "SECRET_KEY",
+     "label": "Session Key",
+     "description": "",
+     "type": "secret",
+     "default": "",
+     "required": false,
+     "options": [],
+     "generate": 32,
+     "advanced": true
+    },
+    {
+     "name": "DB_PASSWORD",
+     "label": "Database Password",
+     "description": "",
+     "type": "secret",
+     "default": "",
+     "required": false,
+     "options": [],
+     "generate": 24,
+     "advanced": true
+    }
+   ],
+   "web": {
+    "service": "app",
+    "port": 8000,
+    "portVariable": "HTTP_PORT",
+    "path": "/",
+    "healthPath": "/accounts/login/"
+   },
+   "resources": {
+    "memoryMb": 2048,
+    "cpus": 2,
+    "diskGb": 20
+   },
+   "backup": {
+    "volumes": [
+     "data",
+     "media"
+    ],
+    "dumps": [
+     {
+      "service": "db",
+      "command": [
+       "sh",
+       "-c",
+       "pg_dump -U paperless -d paperless -f /var/lib/postgresql/data/wmi-dump.sql"
+      ],
+      "cleanup": [
+       "rm",
+       "-f",
+       "/var/lib/postgresql/data/wmi-dump.sql"
+      ]
+     }
+    ]
+   },
+   "requires": [],
+   "upgrade": {
+    "minimumVersion": "",
+    "notes": []
+   },
+   "notes": ""
+  },
+  "name": "Paperless-ngx",
+  "origin": "Built in",
+  "sha256": "",
+  "signed": true,
+  "source": "official",
+  "summary": "Scans, reads and files your paper documents",
+  "text": "",
+  "version": "3.6.3",
+  "warnings": 0
+ }
+}

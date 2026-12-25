@@ -268,8 +268,8 @@ export function ReviewStep({
 
 /** useReview keeps a form's review and the request it was made for, and
  * brings focus back to where the person was. */
-export function useReview<B>() {
-  const [step, setStep] = useState<{ body: B; review: Review } | null>(null);
+export function useReview<B, R extends Review = Review>() {
+  const [step, setStep] = useState<{ body: B; review: R } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const back = useRef(false);
   useEffect(() => {
@@ -281,7 +281,7 @@ export function useReview<B>() {
     step,
     /** open asks for the review of body and shows it; a refusal is thrown
      * to the form. */
-    async open(body: B, ask: (body: B) => Promise<Review>) {
+    async open(body: B, ask: (body: B) => Promise<R>) {
       opener.current = document.activeElement as HTMLElement | null;
       setStep({ body, review: await ask(body) });
     },

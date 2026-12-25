@@ -72,6 +72,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  Start: "Overview",
   // Getting started (docs/ONBOARDING.md), also at /welcome.
   Welcome: "Overview",
   // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
@@ -91,6 +92,7 @@ export const pageAreas = {
   Readiness: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
+  "App catalog": "Infrastructure",
   "App templates": "Infrastructure",
   Kubernetes: "Infrastructure",
   "Docker Swarm": "Infrastructure",
@@ -387,6 +389,7 @@ export const adminPages: Page[] = [
   "Activity",
   "Access policies",
   "Access reviews",
+  "App catalog",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -429,6 +432,8 @@ export const adminPages: Page[] = [
 // Other words people search for a page by. scripts/search-static.mjs reads
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
+  "App catalog": ["self-hosted", "install", "app store", "marketplace"],
+  Start: ["launcher", "home page", "bookmarks", "links", "wall screen"],
   Dashboard: ["home", "widgets", "kiosk", "tv mode"],
   "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],

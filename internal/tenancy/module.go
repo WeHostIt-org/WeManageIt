@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -72,6 +73,15 @@ type Module struct {
 	// disk caches TenantDisk readings for diskFresh (caps.go).
 	disk          diskCache
 	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
+	// Apps lists the catalog apps a tenant may install, and AppDefinition
+	// renders one as a Compose file (apps.go); nil without the app catalog.
+	Apps          func(ctx context.Context, t int64) (any, error)
+	AppDefinition func(ctx context.Context, t int64, source, app, sha256, name, address string, values map[string]string) (string, error)
+	// StartPage reads a tenant's Start page and SaveStartPage changes it
+	// (startpage.go); failed says an error is not the person's mistake. Nil
+	// without the Start page.
+	StartPage     func(ctx context.Context, t int64) (any, error)
+	SaveStartPage func(ctx context.Context, t int64, in json.RawMessage, by string) (out any, failed bool, err error)
 	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
 	// server may happen now; its error is the refusal the tenant sees.
 	ChangeAllowed func(ctx context.Context, kind, server, label string) error

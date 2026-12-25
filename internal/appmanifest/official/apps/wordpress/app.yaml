@@ -1,0 +1,55 @@
+schemaVersion: 1
+id: wordpress
+name: WordPress
+version: "7.2.0"
+summary: Websites and blogs with themes and plugins
+categories: [website]
+icon: globe
+links: {website: "https://wordpress.org", source: "https://github.com/WordPress/WordPress", docs: "https://wordpress.org/documentation/"}
+licence: GPL-2.0-or-later
+maintainer: WeManageIt
+resources: {memoryMb: 512, cpus: 1, diskGb: 5}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8084", required: true}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
+  - {name: DB_ROOT_PASSWORD, label: Database Root Password, type: secret, generate: 24, advanced: true}
+web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /wp-login.php}
+backup:
+  volumes: [html]
+  dumps:
+    - service: db
+      command: [sh, -c, 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction wordpress > /var/lib/mysql/wmi-dump.sql']
+      cleanup: [rm, -f, /var/lib/mysql/wmi-dump.sql]
+notes: |
+  Open the page at the address visitors will use, then finish the installation. WordPress keeps that address.
+compose: |
+  services:
+    app:
+      image: wordpress:7.2.0-apache@sha256:8d801e7fb2d029f6c8c98c64e342bd20aff3e35eb0f7a6bb9b7cb303d126bfa4
+      restart: unless-stopped
+      depends_on:
+        db: {condition: service_healthy}
+      ports: ["${HTTP_PORT}:80"]
+      environment:
+        WORDPRESS_DB_HOST: db
+        WORDPRESS_DB_USER: wordpress
+        WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+        WORDPRESS_DB_NAME: wordpress
+      volumes: ["html:/var/www/html"]
+    db:
+      image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+      restart: unless-stopped
+      environment:
+        MARIADB_DATABASE: wordpress
+        MARIADB_USER: wordpress
+        MARIADB_PASSWORD: ${DB_PASSWORD}
+        MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      volumes: ["db:/var/lib/mysql"]
+      healthcheck:
+        test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+  volumes:
+    html:
+    db:

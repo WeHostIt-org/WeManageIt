@@ -444,6 +444,38 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
 - [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
 
+#### App catalog
+
+[App catalog](APP-CATALOG.md)
+
+- [x] WMI-3760 — A versioned YAML app format with a strict validator: unknown settings, YAML anchors, tags and repeated keys refused, values put into the parsed Compose file so they cannot add settings.
+- [x] WMI-3761 — An official catalog of twenty self-hosted apps, built in, every image pinned by version and digest, none asking for a risk to accept.
+- [x] WMI-3762 — Catalogs from a Git repository or an https address, read every six hours, with invalid apps left out and named, and the last good apps kept when a read fails.
+- [x] WMI-3763 — Optional Ed25519 signatures for catalogs: with a public key, an unsigned or changed catalog is refused.
+- [x] WMI-3764 — An install form with a review before anything runs: name, settings, ports in use, free memory and disk, governance policies, image pinning and required apps.
+- [x] WMI-3765 — Risks accepted one by one: host paths, the engine socket, privileged mode, host networking, capabilities, devices and other tools' labels install only after an administrator accepts each, with a confirmed sign-in and an audit entry.
+- [x] WMI-3766 — A domain for an app through a proxy plugin's route or through Traefik labels, with host names used once.
+- [x] WMI-3767 — An uptime monitor and a backup policy, with database dumps, made for an app through the modules that own them.
+- [x] WMI-3768 — Generated and entered secrets kept sealed, redacted in the audit trail and executions, and shown only after a confirmed sign-in.
+- [x] WMI-3769 — Single sign-on instructions per app with the exact redirect addresses to register.
+- [x] WMI-3770 — A failed install takes its containers down and leaves no Stack, monitor or policy behind.
+- [x] WMI-3771 — An installed app's page with everything set up for it, drift found against what was made, and a repair that makes only what is missing.
+- [x] WMI-3772 — Updates to the catalog's version with its notes, an optional backup first, a health check and automatic return to the version before.
+- [x] WMI-3773 — Settings of an installed app changed in place, with its route and monitor following a new port or address.
+- [x] WMI-3774 — Uninstalling with choices for data, monitor and backup policy, reviewed first; deleting data needs the app's name and a confirmed sign-in.
+- [x] WMI-3775 — Export of an installed app without its secrets.
+- [x] WMI-3776 — Converting Portainer templates and CasaOS, Runtipi and Umbrel app definitions that you paste or give the address of, with a report of what was kept, changed and lost. Imported templates only come from public addresses.
+- [x] WMI-3777 — Apps for tenants: none, the official ones or a list, per tenant or for all, installed as the tenant's own Stacks inside its limits, never an app that needs a risk accepted.
+- [x] WMI-3778 — `wmi catalog` checks, indexes and signs a catalog and converts other formats without an instance, for a catalog's CI.
+- [x] WMI-3779 — App installs, updates, repairs and uninstalls follow the change calendar.
+- [x] WMI-3799 — An install or update runs only what was reviewed: the review's digests of the manifest and the plan go back with it, and a changed app is refused.
+- [x] WMI-3800 — Risks accepted with their content: every label, proxy host name and mount mode is listed, and a version that changes one asks again.
+- [x] WMI-3801 — Signed or not signed shown for every app, with a warning on the review, and unsigned apps kept from tenants unless the platform allows them.
+- [x] WMI-3802 — A serial and date inside a catalog's signed index, with older serials refused.
+- [x] WMI-3803 — Git catalogs over https only, with a limit on their files and size.
+- [x] WMI-3804 — Updates, repairs and uninstalls refuse a Stack or containers that do not carry the app's own label.
+- [x] WMI-3805 — A host name for an app is refused when anything WeManageIt knows of already answers to it.
+
 #### Kubernetes
 
 [Kubernetes](KUBERNETES.md)
@@ -2058,6 +2090,26 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1275 — Widgets for every module and for plugins, read as the viewer, with one batched request per dashboard instead of one per widget.
 - [x] WMI-1276 — Sharing with people and teams, JSON import and export, templates, and import of Grafana dashboards (including from Grafana.com by ID).
 
+#### Start page
+
+[Start page](START-PAGE.md)
+
+- [x] WMI-3783 — Start pages of tiles in groups that open apps and links, with a built-in, uploaded or fetched icon and comfortable or compact density.
+- [x] WMI-3784 — Shared pages kept by administrators with Applies To for everyone, groups and people, and private pages of a person's own that administrators cannot read.
+- [x] WMI-3785 — Tiles found from installed apps, web interfaces of containers and proxy routes, web views and monitors, and installed apps added by themselves.
+- [x] WMI-3786 — The state of each tile from a monitor, chosen or matched by address, in words and an icon.
+- [x] WMI-3787 — Widgets for announcements, services, open alerts, upcoming changes and backups, read with the viewer's rights.
+- [x] WMI-3788 — Arranging tiles and groups by dragging and with the keyboard, with other people's changes never overwritten.
+- [x] WMI-3789 — Icons fetched by Core through the web view guard and checked by their bytes; SVG refused.
+- [x] WMI-3790 — Wall links that show a shared page without signing in: read-only, 1 to 90 days, addresses hidden unless allowed, removed at once.
+- [x] WMI-3791 — A link check that names addresses that do not answer.
+- [x] WMI-3792 — Start pages exported and imported as YAML.
+- [x] WMI-3793 — The Start page as the first page after signing in, chosen by a person or by an administrator for everyone else.
+- [x] WMI-3794 — Tiles in the global search.
+- [x] WMI-3795 — Links and announcements for a tenant's members, kept by its Owners and Admins.
+- [x] WMI-3796 — `wmi start` lists, shows, exports, imports and checks Start pages and makes wall links.
+- [x] WMI-3806 — Limits on wall link requests and wrong links per address, link tokens kept out of the request log, and site icons fetched only for people who may change the page.
+
 ### Incidents
 
 #### Incidents and on-call
@@ -2713,6 +2765,12 @@ Later phases of each plan follow its own order. The Work management customer por
 - [x] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
 - [x] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
 
+#### App catalog
+
+- [ ] WMI-3780 — Register an app with the identity provider automatically and fill in its single sign-on settings.
+- [ ] WMI-3781 — One database server shared by several apps, with a user and database for each.
+- [ ] WMI-3782 — The App catalog in the desktop app.
+
 #### Production readiness
 
 - [x] WMI-3227 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup, restore test, memory limit, health check, critical vulnerabilities, exposure, TLS, documentation, on-call and service level.
@@ -3078,6 +3136,13 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3224 — Acknowledge, resolve and page on-call by chat command.
 - [ ] WMI-3225 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
 - [ ] WMI-3226 — Push notifications, unavailable, swaps and the policy editor in the desktop client.
+
+### Dashboard
+
+#### Start page
+
+- [ ] WMI-3797 — The Start page, wall links and its landing choice in the desktop app.
+- [ ] WMI-3798 — Start page widgets for gauges, a calendar and what is new in this version.
 
 ### Observe
 

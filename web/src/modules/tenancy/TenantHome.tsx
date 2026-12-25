@@ -39,6 +39,7 @@ import {
   type TenantView,
 } from "./types";
 import { enterTenant } from "./enter";
+import TenantStart from "../start/TenantStart";
 import TenantWelcome, { TenantOnboarding } from "./TenantWelcome";
 import "./tenancy.css";
 
@@ -330,6 +331,9 @@ export function TenantShell({
           )}
           {active === "overview" && manage && (
             <GetStarted readOnly={readOnly} onOpen={setTab} />
+          )}
+          {active === "overview" && (
+            <TenantStart canEdit={manage && !readOnly} />
           )}
           {active === "overview" && (
             <section className="panel tenancy-panel">

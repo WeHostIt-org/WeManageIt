@@ -12717,7 +12717,7 @@ impl Client {
 
     /// Read your dashboard preferences.
     ///
-    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.
     ///
     /// `GET /api/dashboards/preferences` · requires any role.
     pub async fn read_your_dashboard_preferences(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -12726,7 +12726,7 @@ impl Client {
 
     /// Update your dashboard preferences.
     ///
-    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.
     ///
     /// `PUT /api/dashboards/preferences` · requires any role.
     ///
@@ -17440,6 +17440,417 @@ impl Client {
     /// Body schema: `AppReject` in the OpenAPI contract.
     pub async fn reject_application_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/templates/deployments/{id}/reject", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List catalog apps.
+    ///
+    /// Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.
+    ///
+    /// `GET /api/app-catalog` · requires administrator.
+    pub async fn list_catalog_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog", query, None).await
+    }
+
+    /// Get what an app can be wired to.
+    ///
+    /// routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.
+    ///
+    /// `GET /api/app-catalog/options` · requires administrator.
+    pub async fn get_what_app_can_be_wired_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/options", query, None).await
+    }
+
+    /// Convert an app definition.
+    ///
+    /// Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.
+    ///
+    /// `POST /api/app-catalog/import` · requires administrator.
+    ///
+    /// Body schema: `CatalogImport` in the OpenAPI contract.
+    pub async fn convert_app_definition<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check an app manifest.
+    ///
+    /// Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.
+    ///
+    /// `POST /api/app-catalog/check` · requires administrator.
+    ///
+    /// Body schema: `CatalogText` in the OpenAPI contract.
+    pub async fn check_app_manifest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add an app to the catalog.
+    ///
+    /// Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.
+    ///
+    /// `PUT /api/app-catalog/apps` · requires administrator.
+    ///
+    /// Body schema: `CatalogAppInput` in the OpenAPI contract.
+    pub async fn add_app_to_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/app-catalog/apps", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get a catalog app.
+    ///
+    /// The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.
+    ///
+    /// `GET /api/app-catalog/apps/{source}/{app}` · requires administrator.
+    pub async fn get_catalog_app(&self, source: &str, app: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/apps/{source}/{app}", &[("source", source), ("app", app)]), query, None).await
+    }
+
+    /// Remove an app added here.
+    ///
+    /// Only source imported. Installations keep running and keep their own copy of the manifest.
+    ///
+    /// `DELETE /api/app-catalog/apps/{source}/{app}` · requires administrator.
+    pub async fn remove_app_added_here(&self, source: &str, app: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/app-catalog/apps/{source}/{app}", &[("source", source), ("app", app)]), &[], None).await
+    }
+
+    /// Review an app installation.
+    ///
+    /// Checks an install without doing anything: the name, settings, signature, ports and host names in use, governance policies, free memory and disk, and what would be made. risks lists what has to be accepted, each with its items (every label, for labels). Send reviewed back when installing.
+    ///
+    /// `POST /api/app-catalog/apps/{source}/{app}/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogInstall` in the OpenAPI contract.
+    pub async fn review_app_installation<B: Serialize + ?Sized>(&self, source: &str, app: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/apps/{source}/{app}/review", &[("source", source), ("app", app)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Install a catalog app.
+    ///
+    /// reviewed is what the review of the same input answered: 400 without it, 409 when the app or the plan changed since. accept holds the ids of the review's risks. Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
+    ///
+    /// `POST /api/app-catalog/apps/{source}/{app}/install` · requires administrator.
+    ///
+    /// Body schema: `CatalogInstall` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn install_catalog_app<B: Serialize + ?Sized>(&self, source: &str, app: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/apps/{source}/{app}/install", &[("source", source), ("app", app)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List app catalogs.
+    ///
+    /// The catalogs added here, with when each was last read, its error and the apps it skipped and why.
+    ///
+    /// `GET /api/app-catalog/sources` · requires administrator.
+    pub async fn list_app_catalogs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/sources", query, None).await
+    }
+
+    /// Add an app catalog.
+    ///
+    /// kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. The repository needs an https address. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it and its serial is not lower than the last one read. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
+    ///
+    /// `POST /api/app-catalog/sources` · requires administrator.
+    ///
+    /// Body schema: `CatalogSourceInput` in the OpenAPI contract.
+    pub async fn add_app_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an app catalog.
+    ///
+    /// version is the one you read; 409 when it changed since.
+    ///
+    /// `PUT /api/app-catalog/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `CatalogSourceInput` in the OpenAPI contract.
+    pub async fn change_app_catalog<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/app-catalog/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an app catalog.
+    ///
+    /// Its apps leave the catalog. Installations keep running.
+    ///
+    /// `DELETE /api/app-catalog/sources/{id}` · requires administrator.
+    pub async fn remove_app_catalog(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/app-catalog/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read an app catalog again.
+    ///
+    /// Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.
+    ///
+    /// `POST /api/app-catalog/sources/{id}/sync` · requires administrator.
+    pub async fn read_app_catalog_again(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/sources/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// List installed apps.
+    ///
+    /// Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.
+    ///
+    /// `GET /api/app-catalog/installations` · requires administrator.
+    pub async fn list_installed_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/installations", query, None).await
+    }
+
+    /// Get an installed app.
+    ///
+    /// Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.
+    ///
+    /// `GET /api/app-catalog/installations/{id}` · requires administrator.
+    pub async fn get_installed_app(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/installations/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Export an installed app.
+    ///
+    /// The app's manifest, settings and options, without its secrets.
+    ///
+    /// `GET /api/app-catalog/installations/{id}/export` · requires administrator.
+    pub async fn export_installed_app(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/installations/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Show an app's secrets.
+    ///
+    /// Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/reveal` · requires administrator.
+    pub async fn show_app_s_secrets(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/reveal", &[("id", id)]), &[], None).await
+    }
+
+    /// Repair an installed app.
+    ///
+    /// Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone. 409 when the Stack or containers under its name do not carry this app's label.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/repair` · requires administrator.
+    ///
+    /// Body schema: `CatalogRepair` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn repair_installed_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/repair", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an app update.
+    ///
+    /// What moving to the catalog's version, or changing settings, does, with the notes of every version passed. A risk whose content changed since it was accepted asks again. Send reviewed back when updating.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/update/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogUpdate` in the OpenAPI contract.
+    pub async fn review_app_update<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/update/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an installed app.
+    ///
+    /// reviewed is what the update's review answered for the same input: 400 without it, 409 when the app or the plan changed since. Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/update` · requires administrator.
+    ///
+    /// Body schema: `CatalogUpdate` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_installed_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/update", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an app removal.
+    ///
+    /// What an uninstall removes and keeps. Blocked when the Stack or containers under its name do not carry this app's label.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/uninstall/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogRemove` in the OpenAPI contract.
+    pub async fn review_app_removal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/uninstall/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Uninstall an app.
+    ///
+    /// Takes the app's Stack and route away, and its monitor and backup policy when asked. 409 when the Stack or containers under its name do not carry this app's label. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
+    ///
+    /// `POST /api/app-catalog/installations/{id}/uninstall` · requires administrator.
+    ///
+    /// Body schema: `CatalogRemove` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn uninstall_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/uninstall", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get what tenants may install.
+    ///
+    /// The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).
+    ///
+    /// `GET /api/app-catalog/tenants` · requires administrator.
+    pub async fn get_what_tenants_may_install(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/tenants", query, None).await
+    }
+
+    /// Set what tenants may install.
+    ///
+    /// tenantId 0 sets the default; mode default takes a tenant's own away. allowUnsigned, only with tenantId 0, lets tenants install listed apps that are not signed; left out, it stays (false at first). An app that needs a risk accepted is never offered to a tenant, listed or not.
+    ///
+    /// `PUT /api/app-catalog/tenants` · requires administrator.
+    ///
+    /// Body schema: `CatalogTenantInput` in the OpenAPI contract.
+    pub async fn set_what_tenants_may_install<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/app-catalog/tenants", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List your Start pages.
+    ///
+    /// Shared pages that apply to you, then your own. ownPages says whether people may keep their own.
+    ///
+    /// `GET /api/start` · requires any role.
+    pub async fn list_your_start_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start", query, None).await
+    }
+
+    /// List what tiles could open.
+    ///
+    /// Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.
+    ///
+    /// `GET /api/start/discover` · requires any role.
+    pub async fn list_what_tiles_could_open(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/discover", query, None).await
+    }
+
+    /// Search tiles.
+    ///
+    /// q matches titles and notes on your Start pages; at most 8.
+    ///
+    /// `GET /api/start/search` · requires any role.
+    pub async fn search_tiles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/search", query, None).await
+    }
+
+    /// Read an address's title and icon.
+    ///
+    /// For people who may edit the page pageId, or make one of their own when it is left out. Core opens the address under the web views' embed policy and address guard, one at a time per person and within the web views' 30 checks a minute (429). An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
+    ///
+    /// `POST /api/start/look` · requires any role.
+    ///
+    /// Body schema: `StartLookInput` in the OpenAPI contract.
+    pub async fn read_address_s_title_and_icon<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/look", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a Start page.
+    ///
+    /// text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.
+    ///
+    /// `POST /api/start/import` · requires any role.
+    ///
+    /// Body schema: `StartImportInput` in the OpenAPI contract.
+    pub async fn import_start_page<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Start page settings.
+    ///
+    /// landing is overview or start: the page people without a choice of their own open after signing in.
+    ///
+    /// `GET /api/start/settings` · requires administrator.
+    pub async fn read_start_page_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/settings", query, None).await
+    }
+
+    /// Update the Start page settings.
+    ///
+    /// ownPages false stops new pages of people's own; the ones there are stay.
+    ///
+    /// `PUT /api/start/settings` · requires administrator.
+    ///
+    /// Body schema: `StartSettings` in the OpenAPI contract.
+    pub async fn update_start_page_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/start/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Start page.
+    ///
+    /// shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.
+    ///
+    /// `POST /api/start/pages` · requires any role.
+    ///
+    /// Body schema: `StartPageInput` in the OpenAPI contract.
+    pub async fn create_start_page<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/pages", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Start page.
+    ///
+    /// A page that does not apply to you is 404.
+    ///
+    /// `GET /api/start/pages/{id}` · requires any role.
+    pub async fn read_start_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a Start page.
+    ///
+    /// Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.
+    ///
+    /// `PUT /api/start/pages/{id}` · requires any role.
+    ///
+    /// Body schema: `StartPageInput` in the OpenAPI contract.
+    pub async fn update_start_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/start/pages/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Start page.
+    ///
+    /// Its wall links stop working.
+    ///
+    /// `DELETE /api/start/pages/{id}` · requires any role.
+    pub async fn delete_start_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/start/pages/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Start page's states.
+    ///
+    /// The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.
+    ///
+    /// `GET /api/start/pages/{id}/live` · requires any role.
+    pub async fn read_start_page_s_states(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}/live", &[("id", id)]), query, None).await
+    }
+
+    /// Check a Start page's links.
+    ///
+    /// Counts as one page check of the 30 a minute. Core opens every address once and says which do not answer or answer 404, 410 or a server error.
+    ///
+    /// `POST /api/start/pages/{id}/check` · requires administrator.
+    pub async fn check_start_page_s_links(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/start/pages/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// List wall links.
+    ///
+    /// Links that show a shared page without signing in; the address is never shown again.
+    ///
+    /// `GET /api/start/pages/{id}/links` · requires administrator.
+    pub async fn list_wall_links(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}/links", &[("id", id)]), query, None).await
+    }
+
+    /// Make a wall link.
+    ///
+    /// Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.
+    ///
+    /// `POST /api/start/pages/{id}/links` · requires administrator.
+    ///
+    /// Body schema: `StartLinkInput` in the OpenAPI contract.
+    pub async fn make_wall_link<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/start/pages/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a wall link.
+    ///
+    /// Screens that use it stop at once.
+    ///
+    /// `DELETE /api/start/links/{id}` · requires administrator.
+    pub async fn remove_wall_link(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/start/links/{id}", &[("id", id)]), &[], None).await
     }
 
     /// List Core add-ons.

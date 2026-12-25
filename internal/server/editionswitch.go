@@ -35,6 +35,7 @@ var editionData = map[string][2]string{
 	// deployments of an addon: template; other app deployments are App
 	// templates'.
 	"addons":         {"app_deployments", "template_id LIKE 'addon:%'"},
+	"appcatalog":     {"appcat_installs", "state<>'removed'"},
 	"approvals":      {"approvals", ""},
 	"apps":           {"apps", ""},
 	"automation":     {"gitops_automations", ""},
@@ -64,6 +65,7 @@ var editionData = map[string][2]string{
 	"routes":         {"http_routes", ""},
 	"runbooks":       {"runbooks", ""},
 	"stacks":         {"stacks", ""},
+	"startpage":      {"start_pages", ""},
 	"swarm":          {"swarms", ""},
 	"teleport":       {"teleport_connections", ""},
 	"templates":      {"app_deployments", "template_id NOT LIKE 'addon:%'"},

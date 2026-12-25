@@ -180,6 +180,12 @@ func keys(files map[string][]byte) []string {
 // Files reads every regular file at or below dir of a commit (the branch
 // head when commit is empty), with their paths relative to dir.
 func Files(ctx context.Context, r Repo, c Credential, commit, dir string) (string, map[string][]byte, error) {
+	return FilesWithin(ctx, r, c, commit, dir, 5000, 0)
+}
+
+// FilesWithin is Files for a directory of at most files files and bytes
+// bytes in all, checked before any of them is read; 0 bytes is no limit.
+func FilesWithin(ctx context.Context, r Repo, c Credential, commit, dir string, files int, bytes int64) (string, map[string][]byte, error) {
 	t, err := OpenTree(ctx, r, c, commit)
 	if err != nil {
 		return "", nil, err
@@ -189,8 +195,21 @@ func Files(ctx context.Context, r Repo, c Credential, commit, dir string) (strin
 	if err != nil {
 		return "", nil, err
 	}
-	if len(names) > 5000 {
-		return "", nil, errors.New("The directory has more than 5000 files")
+	if len(names) > files {
+		return "", nil, fmt.Errorf("The directory has more than %d files", files)
+	}
+	if bytes > 0 {
+		sizes, err := t.Sizes(dir)
+		if err != nil {
+			return "", nil, err
+		}
+		var sum int64
+		for _, n := range sizes {
+			sum += n
+		}
+		if sum > bytes {
+			return "", nil, fmt.Errorf("The directory holds more than %d MiB", bytes>>20)
+		}
 	}
 	out := map[string][]byte{}
 	prefix := strings.Trim(dir, "/")

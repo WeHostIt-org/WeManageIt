@@ -292,6 +292,25 @@ export type CaseSharing = { users: string[] | null; };
 export type CaseTaskDone = { done?: boolean; };
 export type CaseUpdate = { assigneeId?: string | null; closure?: string | null; lessons?: string | null; severity?: string | null; status?: string | null; summary?: string | null; tags?: string[] | null | null; title?: string | null; version: number; };
 export type CaseUpload = { file: string; note?: string; };
+export type CatalogApp = { catalog: string; categories: string[] | null; icon: string; id: string; inspection: { hosts: string[] | null; images: ({ image: string; pinned: boolean; service: string; })[] | null; ports: ({ host: string; protocol: string; published: number; service: string; target: number; })[] | null; risks: ({ code: string; detail: string; id: string; items: string[] | null; level: string; service: string; })[] | null; services: string[] | null; volumes: string[] | null; }; installed: number; licence: string; maintainer: string; manifest: { backup: { dumps: ({ cleanup: string[] | null; command: string[] | null; service: string; })[] | null; volumes: string[] | null; }; categories: string[] | null; compose: string; description: string; icon: string; id: string; licence: string; links: { docs: string; source: string; website: string; }; maintainer: string; name: string; notes: string; requires: string[] | null; resources: { cpus: number; diskGb: number; memoryMb: number; }; revision: number; schemaVersion: number; screenshots: string[] | null; sso: { note: string; protocol: string; redirectUris: string[] | null; variables: string[] | null; } | null; summary: string; upgrade: { minimumVersion: string; notes: ({ breaking: boolean; text: string; version: string; })[] | null; }; variables: ({ advanced: boolean; default: string; description: string; generate: number; label: string; name: string; options: ({ label: string; value: string; })[] | null; required: boolean; type: string; })[] | null; version: string; web: { healthPath: string; path: string; port: number; portVariable: string; service: string; } | null; } | null; name: string; origin: string; sha256: string; signed: boolean; source: string; summary: string; text: string; version: string; warnings: number; };
+export type CatalogAppInput = { origin?: string; replace?: boolean; text: string; };
+export type CatalogAppRef = { id: string; source: string; };
+export type CatalogApps = { apps: ({ catalog: string; categories: string[] | null; icon: string; id: string; installed: number; licence: string; maintainer: string; name: string; signed: boolean; source: string; summary: string; version: string; warnings: number; })[] | null; categories: string[] | null; formats: ({ compose: string; id: string; main: string; name: string; })[] | null; };
+export type CatalogCheck = { inspection: { hosts: string[] | null; images: ({ image: string; pinned: boolean; service: string; })[] | null; ports: ({ host: string; protocol: string; published: number; service: string; target: number; })[] | null; risks: ({ code: string; detail: string; id: string; items: string[] | null; level: string; service: string; })[] | null; services: string[] | null; volumes: string[] | null; } | null; manifest: { backup: { dumps: ({ cleanup: string[] | null; command: string[] | null; service: string; })[] | null; volumes: string[] | null; }; categories: string[] | null; compose: string; description: string; icon: string; id: string; licence: string; links: { docs: string; source: string; website: string; }; maintainer: string; name: string; notes: string; requires: string[] | null; resources: { cpus: number; diskGb: number; memoryMb: number; }; revision: number; schemaVersion: number; screenshots: string[] | null; sso: { note: string; protocol: string; redirectUris: string[] | null; variables: string[] | null; } | null; summary: string; upgrade: { minimumVersion: string; notes: ({ breaking: boolean; text: string; version: string; })[] | null; }; variables: ({ advanced: boolean; default: string; description: string; generate: number; label: string; name: string; options: ({ label: string; value: string; })[] | null; required: boolean; type: string; })[] | null; version: string; web: { healthPath: string; path: string; port: number; portVariable: string; service: string; } | null; } | null; problems: ({ field: string; message: string; })[] | null; };
+export type CatalogImport = { compose?: string; composeUrl?: string; format: string; main?: string; mainUrl?: string; };
+export type CatalogImported = { apps: ({ id: string; manifest: string; name: string; problems: ({ field: string; message: string; })[] | null; report: ({ detail: string; state: string; what: string; })[] | null; })[] | null; skipped: ({ id: string; reason: string; })[] | null; };
+export type CatalogInstall = { accept?: string[] | null; environmentId: string; name: string; options?: { address?: string; backup?: { repositoryId?: string; schedule?: string; timezone?: string; }; domain?: { certResolver?: string; entryPoint?: string; host?: string; mode?: string; network?: string; router?: string; }; limits?: boolean; monitor?: { alerters?: string[] | null; enabled?: boolean; }; tile?: boolean; }; reviewed: { manifest?: string; plan?: string; }; values?: Record<string, string> | null; };
+export type CatalogJob = { id: string; jobId: string; name: string; };
+export type CatalogOptions = { address: string; backups: boolean; monitors: boolean; routers: ({ id: string; label: string; name: string; })[] | null; };
+export type CatalogPlan = { access: ({ label: string; scope: string; value: string; })[] | null; action: string; approval: { detail: string; state: string; } | null; blocked: boolean; changes: ({ detail: string; effect: string; kind: string; name: string; where: string; })[] | null; effects: string[] | null; evidence: { at: string | null; lines: ({ detail: string; name: string; ready: boolean; })[] | null; } | null; hidden: number; notifies: ({ detail: string; kind: string; name: string; reach: string; })[] | null; prerequisites: ({ detail: string; label: string; state: string; })[] | null; reviewed: { manifest: string; plan: string; }; risks: ({ accepted: boolean; code: string; detail: string; id: string; items: string[] | null; level: string; service: string; })[] | null; runs: string; target: ({ label: string; value: string; })[] | null; total: number; };
+export type CatalogRemove = { backup?: boolean; confirm?: string; monitor?: boolean; volumes?: boolean; };
+export type CatalogRepair = { steps?: string[]; };
+export type CatalogSource = { allowPrivate: boolean; apps: number; checkedAt: string | null; enabled: boolean; error: string; id: string; kind: string; name: string; path: string; publicKey: string; publishedAt: string | null; repositoryId: string; revision: string; serial: number; skipped: ({ id: string; reason: string; })[] | null; syncedAt: string | null; url: string; version: number; };
+export type CatalogSourceInput = { allowPrivate?: boolean; enabled?: boolean | null; kind: string; name: string; path?: string; publicKey?: string; repositoryId?: string; url?: string; version?: number; };
+export type CatalogTenantInput = { allowUnsigned?: boolean; apps?: string[]; mode: string; tenantId?: number; };
+export type CatalogTenants = { allowUnsigned: boolean; default: { apps: string[] | null; mode: string; tenant: string; tenantId: number; }; tenants: ({ apps: string[] | null; mode: string; tenant: string; tenantId: number; })[] | null; };
+export type CatalogText = { text: string; };
+export type CatalogUpdate = { accept?: string[] | null; backupFirst?: boolean; reviewed: { manifest?: string; plan?: string; }; values?: Record<string, string> | null; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type ChangeAction = { makesChanges: boolean; };
 export type ChangeCalendar = { bands: ({ from: string; id: string; link: string; source: string; title: string; to: string; })[] | null; events: ({ actor: string; at: string; class: string; decision: string; finishedAt: string | null; freezeIds: string[] | null; id: string; jobId: string; kind: string; label: string; origin: string; overrideId: string; requestId: string; runbookRunId: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; freezes: ({ freezeId: string; from: string; mode: string; title: string; to: string; })[] | null; from: string; overrides: ({ active: boolean; actor: string; changes: number; classes: string[] | null; endsAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; incidentId: string; number: number; reason: string; revokedAt: string | null; revokedBy: string; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; startsAt: string; })[] | null; planned: ({ at: string; automatic: boolean; class: string; conflict: string; freezes: ({ id: string; mode: string; title: string; until: string | null; })[] | null; id: string; kind: string; label: string; link: string; servers: string[] | null; source: string; stacks: string[] | null; until: string | null; })[] | null; requests: ({ approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; to: string; truncated: boolean; };
@@ -1012,6 +1031,10 @@ export type IncidentSettings = { groupMinutes?: number; holdLowUrgency?: boolean
 export type IncidentTestResult = { codeSent: boolean; message: string; ok: boolean; };
 export type IncidentTransition = { message?: string; };
 export type InfrastructureOverview = { counts: { critical: number; failedDeployments: number; firing: number; imageUpdates: number; offline: number; online: number; servers: number; warnings: number; }; generatedAt: string; intervalSeconds: number; items: ({ at: string; category: string; detail: string; environment: string; environmentId: string; id: string; incident: { number: number; state: string; title: string; } | null; jobId: string; level: string; page: string; resourceId: string; resourceKind: string; resourceName: string; source: string; title: string; })[] | null; liveSeconds: number; servers: ({ agent: { approved: boolean; lastSeen: string; mode: string; online: boolean; revoked: boolean; } | null; alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; kind: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; })[] | null; unavailable: string[] | null; };
+export type InstalledApp = { app: string; appName: string; createdAt: string; createdBy: string; environmentId: string; execution: string; health: { containers: number; detail: string; running: number; state: string; }; icon: string; id: string; jobId: string; latest: string; message: string; name: string; server: string; source: string; state: string; steps: ({ at: string; detail: string; key: string; label: string; ref: string; state: string; })[] | null; tile: boolean; updatedAt: string; url: string; version: string; };
+export type InstalledAppDetail = { app: string; appName: string; createdAt: string; createdBy: string; drift: ({ detail: string; label: string; repairable: boolean; step: string; })[] | null; environmentId: string; execution: string; health: { containers: number; detail: string; running: number; state: string; }; icon: string; id: string; inspection: { hosts: string[] | null; images: ({ image: string; pinned: boolean; service: string; })[] | null; ports: ({ host: string; protocol: string; published: number; service: string; target: number; })[] | null; risks: ({ code: string; detail: string; id: string; items: string[] | null; level: string; service: string; })[] | null; services: string[] | null; volumes: string[] | null; }; jobId: string; latest: string; manifest: { backup: { dumps: ({ cleanup: string[] | null; command: string[] | null; service: string; })[] | null; volumes: string[] | null; }; categories: string[] | null; compose: string; description: string; icon: string; id: string; licence: string; links: { docs: string; source: string; website: string; }; maintainer: string; name: string; notes: string; requires: string[] | null; resources: { cpus: number; diskGb: number; memoryMb: number; }; revision: number; schemaVersion: number; screenshots: string[] | null; sso: { note: string; protocol: string; redirectUris: string[] | null; variables: string[] | null; } | null; summary: string; upgrade: { minimumVersion: string; notes: ({ breaking: boolean; text: string; version: string; })[] | null; }; variables: ({ advanced: boolean; default: string; description: string; generate: number; label: string; name: string; options: ({ label: string; value: string; })[] | null; required: boolean; type: string; })[] | null; version: string; web: { healthPath: string; path: string; port: number; portVariable: string; service: string; } | null; } | null; message: string; name: string; nextNotes: ({ breaking: boolean; text: string; version: string; })[] | null; notes: string; options: { address: string; backup: { repositoryId: string; schedule: string; timezone: string; }; domain: { certResolver: string; entryPoint: string; host: string; mode: string; network: string; router: string; }; limits: boolean; monitor: { alerters: string[] | null; enabled: boolean; }; tile: boolean; }; secrets: string[] | null; server: string; source: string; stackId: string; state: string; steps: ({ at: string; detail: string; key: string; label: string; ref: string; state: string; })[] | null; tile: boolean; updatedAt: string; url: string; values: Record<string, string> | null; version: string; };
+export type InstalledAppExport = { app: string; installedAt: string; manifest: string; name: string; options: { address: string; backup: { repositoryId: string; schedule: string; timezone: string; }; domain: { certResolver: string; entryPoint: string; host: string; mode: string; network: string; router: string; }; limits: boolean; monitor: { alerters: string[] | null; enabled: boolean; }; tile: boolean; }; secrets: string[] | null; server: string; url: string; values: Record<string, string> | null; version: string; };
+export type InstalledAppSecrets = { values: Record<string, unknown>; };
 export type InstanceConfig = { document: string; };
 export type InstanceConfigInput = { document: string; prune?: boolean; };
 export type InstanceConfigPlan = { applied: boolean; changes: ({ action: string; error: string; fields: ({ field: string; from: unknown; to: unknown; })[] | null; name: string; section: string; })[] | null; problems: string[] | null; };
@@ -1936,6 +1959,21 @@ export type StackValue = { name: string; reference: boolean; secret: boolean; va
 export type StackValueInput = { reference?: boolean; secret?: boolean; value?: string; version: number; };
 export type StackWebhook = { deploy: string; refresh: string; secret: string; };
 export type StackWebhookSecretInput = { secret?: string; };
+export type StartFound = { icon: string; kind: string; monitorId: string; title: string; url: string; where: string; };
+export type StartHit = { note: string; page: string; pageId: string; title: string; url: string; };
+export type StartImportInput = { shared?: boolean; text: string; };
+export type StartLink = { addresses: boolean; createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; seenAt: string | null; url: string; };
+export type StartLinkCheck = { detail: string; state: string; tileId: string; title: string; url: string; };
+export type StartLinkInput = { addresses?: boolean; days: number; name: string; };
+export type StartLive = { at: string; auto: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; statuses: Record<string, { latencyMs: number | null; since: string | null; state: string; }> | null; version: number; widgets: ({ items: ({ at: string | null; detail: string; label: string; tone: string; })[] | null; kind: string; state: string; summary: string; title: string; tone: string; })[] | null; };
+export type StartLookInput = { pageId?: string; url?: string; };
+export type StartLookResult = { error: string; icon: string; reachable: boolean; title: string; };
+export type StartOverview = { ownPages: boolean; pages: ({ canEdit: boolean; id: string; name: string; shared: boolean; tiles: number; version: number; })[] | null; };
+export type StartPage = { canEdit: boolean; definition: { auto: boolean; density: string; groups: ({ name: string; tiles: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; })[] | null; widgets: ({ kind: string; text: string; title: string; })[] | null; }; everyone: boolean; groups: string[] | null; id: string; name: string; position: number; shared: boolean; updatedAt: string; updatedBy: string; users: string[] | null; version: number; };
+export type StartPageInput = { definition: { auto?: boolean; density?: string; groups?: ({ name?: string; tiles?: ({ icon?: string; id?: string; monitorId?: string; note?: string; title?: string; url?: string; })[] | null; })[] | null; widgets?: ({ kind?: string; text?: string; title?: string; })[] | null; }; everyone?: boolean; groups?: string[] | null; name: string; position?: number; shared?: boolean; users?: string[] | null; version?: number; };
+export type StartSettings = { landing?: string; ownPages?: boolean; };
+export type StartTenantInput = { definition?: { auto?: boolean; density?: string; groups?: ({ name?: string; tiles?: ({ icon?: string; id?: string; monitorId?: string; note?: string; title?: string; url?: string; })[] | null; })[] | null; widgets?: ({ kind?: string; text?: string; title?: string; })[] | null; }; version?: number; };
+export type StartTenantPage = { definition: { auto: boolean; density: string; groups: ({ name: string; tiles: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; })[] | null; widgets: ({ kind: string; text: string; title: string; })[] | null; }; updatedBy: string; version: number; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
 export type StatusDesign = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; reference: { classes: ({ description: string; selector: string; })[] | null; slots: ({ attributes: ({ description: string; name: string; values: string; })[] | null; description: string; example: string; name: string; })[] | null; variables: ({ description: string; name: string; })[] | null; }; starters: ({ css: string; description: string; id: string; name: string; template: string; theme: string; })[] | null; };
 export type StatusDesignDraft = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; findings: ({ column: number; kind: string; line: number; message: string; })[] | null; };
@@ -2044,6 +2082,8 @@ export type TenancySettings = { appRoleProblem: string; appRoleReady: boolean; e
 export type TenancySettingsInput = { enabled: boolean; version: number; };
 export type TenantAccepted = { message: string; slug: string; };
 export type TenantAccess = { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; };
+export type TenantApp = { catalog: string; categories: string[] | null; description: string; icon: string; id: string; images: string[] | null; installed: number; licence: string; links: { docs: string; source: string; website: string; }; maintainer: string; name: string; notes: string; sha256: string; signed: boolean; source: string; summary: string; variables: ({ advanced: boolean; default: string; description: string; generate: number; label: string; name: string; options: ({ label: string; value: string; })[] | null; required: boolean; type: string; })[] | null; version: string; warnings: number; };
+export type TenantAppInput = { address?: string; name: string; serverId: string; sha256: string; values?: Record<string, string> | null; };
 export type TenantArchiveInput = { confirm: string; reason?: string; retentionDays?: number; };
 export type TenantBilling = { billingSuspended: boolean; customerRef: string; holdReason: string; holdUntil: string | null; lastSignalAt: string | null; link: string; linked: boolean; name: string; overdueSince: string | null; planId: number | null; planName: string; signals: ({ detail: string; occurredAt: string | null; outcome: string; receivedAt: string; signalId: string; status: string; })[] | null; slug: string; status: string; subscriptionRef: string; suspendsAt: string | null; tenantId: number; tenantStatus: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type TenantBillingLink = { billingSuspended: boolean; customerRef: string; holdReason: string; holdUntil: string | null; lastSignalAt: string | null; link: string; linked: boolean; name: string; overdueSince: string | null; planId: number | null; planName: string; slug: string; status: string; subscriptionRef: string; suspendsAt: string | null; tenantId: number; tenantStatus: string; updatedAt: string | null; updatedBy: string; version: number; };
@@ -10174,13 +10214,13 @@ export interface Operations {
   reorderYourDashboards(body: DashboardOrder): Promise<OK>;
   /**
    * Read your dashboard preferences.
-   * defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+   * defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.
    * `GET /api/dashboards/preferences` · requires any role.
    */
   readYourDashboardPreferences(query?: Query): Promise<DashboardPreferences>;
   /**
    * Update your dashboard preferences.
-   * defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+   * defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.
    * `PUT /api/dashboards/preferences` · requires any role.
    */
   updateYourDashboardPreferences(body: DashboardPreferences): Promise<DashboardPreferences>;
@@ -13052,6 +13092,252 @@ export interface Operations {
    * `POST /api/templates/deployments/{id}/reject` · requires administrator.
    */
   rejectApplicationDeployment(id: string, body: AppReject): Promise<AppDeployment>;
+  /**
+   * List catalog apps.
+   * Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.
+   * `GET /api/app-catalog` · requires administrator.
+   */
+  listCatalogApps(query?: Query): Promise<CatalogApps>;
+  /**
+   * Get what an app can be wired to.
+   * routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.
+   * `GET /api/app-catalog/options` · requires administrator.
+   */
+  getWhatAppCanBeWiredTo(query?: Query): Promise<CatalogOptions>;
+  /**
+   * Convert an app definition.
+   * Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.
+   * `POST /api/app-catalog/import` · requires administrator.
+   */
+  convertAppDefinition(body: CatalogImport): Promise<CatalogImported>;
+  /**
+   * Check an app manifest.
+   * Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.
+   * `POST /api/app-catalog/check` · requires administrator.
+   */
+  checkAppManifest(body: CatalogText): Promise<CatalogCheck>;
+  /**
+   * Add an app to the catalog.
+   * Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.
+   * `PUT /api/app-catalog/apps` · requires administrator.
+   */
+  addAppToCatalog(body: CatalogAppInput): Promise<CatalogAppRef>;
+  /**
+   * Get a catalog app.
+   * The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.
+   * `GET /api/app-catalog/apps/{source}/{app}` · requires administrator.
+   */
+  getCatalogApp(source: string, app: string, query?: Query): Promise<CatalogApp>;
+  /**
+   * Remove an app added here.
+   * Only source imported. Installations keep running and keep their own copy of the manifest.
+   * `DELETE /api/app-catalog/apps/{source}/{app}` · requires administrator.
+   */
+  removeAppAddedHere(source: string, app: string): Promise<OK>;
+  /**
+   * Review an app installation.
+   * Checks an install without doing anything: the name, settings, signature, ports and host names in use, governance policies, free memory and disk, and what would be made. risks lists what has to be accepted, each with its items (every label, for labels). Send reviewed back when installing.
+   * `POST /api/app-catalog/apps/{source}/{app}/review` · requires administrator.
+   */
+  reviewAppInstallation(source: string, app: string, body: CatalogInstall): Promise<CatalogPlan>;
+  /**
+   * Install a catalog app.
+   * reviewed is what the review of the same input answered: 400 without it, 409 when the app or the plan changed since. accept holds the ids of the review's risks. Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
+   * `POST /api/app-catalog/apps/{source}/{app}/install` · requires administrator.
+   */
+  installCatalogApp(source: string, app: string, body: CatalogInstall): Promise<Job>;
+  /**
+   * List app catalogs.
+   * The catalogs added here, with when each was last read, its error and the apps it skipped and why.
+   * `GET /api/app-catalog/sources` · requires administrator.
+   */
+  listAppCatalogs(query?: Query): Promise<CatalogSource[]>;
+  /**
+   * Add an app catalog.
+   * kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. The repository needs an https address. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it and its serial is not lower than the last one read. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
+   * `POST /api/app-catalog/sources` · requires administrator.
+   */
+  addAppCatalog(body: CatalogSourceInput): Promise<CatalogSource>;
+  /**
+   * Change an app catalog.
+   * version is the one you read; 409 when it changed since.
+   * `PUT /api/app-catalog/sources/{id}` · requires administrator.
+   */
+  changeAppCatalog(id: string, body: CatalogSourceInput): Promise<CatalogSource>;
+  /**
+   * Remove an app catalog.
+   * Its apps leave the catalog. Installations keep running.
+   * `DELETE /api/app-catalog/sources/{id}` · requires administrator.
+   */
+  removeAppCatalog(id: string): Promise<OK>;
+  /**
+   * Read an app catalog again.
+   * Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.
+   * `POST /api/app-catalog/sources/{id}/sync` · requires administrator.
+   */
+  readAppCatalogAgain(id: string): Promise<CatalogSource>;
+  /**
+   * List installed apps.
+   * Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.
+   * `GET /api/app-catalog/installations` · requires administrator.
+   */
+  listInstalledApps(query?: Query): Promise<InstalledApp[]>;
+  /**
+   * Get an installed app.
+   * Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.
+   * `GET /api/app-catalog/installations/{id}` · requires administrator.
+   */
+  getInstalledApp(id: string, query?: Query): Promise<InstalledAppDetail>;
+  /**
+   * Export an installed app.
+   * The app's manifest, settings and options, without its secrets.
+   * `GET /api/app-catalog/installations/{id}/export` · requires administrator.
+   */
+  exportInstalledApp(id: string, query?: Query): Promise<InstalledAppExport>;
+  /**
+   * Show an app's secrets.
+   * Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.
+   * `POST /api/app-catalog/installations/{id}/reveal` · requires administrator.
+   */
+  showAppSSecrets(id: string): Promise<InstalledAppSecrets>;
+  /**
+   * Repair an installed app.
+   * Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone. 409 when the Stack or containers under its name do not carry this app's label.
+   * `POST /api/app-catalog/installations/{id}/repair` · requires administrator.
+   */
+  repairInstalledApp(id: string, body: CatalogRepair): Promise<Job>;
+  /**
+   * Review an app update.
+   * What moving to the catalog's version, or changing settings, does, with the notes of every version passed. A risk whose content changed since it was accepted asks again. Send reviewed back when updating.
+   * `POST /api/app-catalog/installations/{id}/update/review` · requires administrator.
+   */
+  reviewAppUpdate(id: string, body: CatalogUpdate): Promise<CatalogPlan>;
+  /**
+   * Update an installed app.
+   * reviewed is what the update's review answered for the same input: 400 without it, 409 when the app or the plan changed since. Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
+   * `POST /api/app-catalog/installations/{id}/update` · requires administrator.
+   */
+  updateInstalledApp(id: string, body: CatalogUpdate): Promise<Job>;
+  /**
+   * Review an app removal.
+   * What an uninstall removes and keeps. Blocked when the Stack or containers under its name do not carry this app's label.
+   * `POST /api/app-catalog/installations/{id}/uninstall/review` · requires administrator.
+   */
+  reviewAppRemoval(id: string, body: CatalogRemove): Promise<Review>;
+  /**
+   * Uninstall an app.
+   * Takes the app's Stack and route away, and its monitor and backup policy when asked. 409 when the Stack or containers under its name do not carry this app's label. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
+   * `POST /api/app-catalog/installations/{id}/uninstall` · requires administrator.
+   */
+  uninstallApp(id: string, body: CatalogRemove): Promise<Job>;
+  /**
+   * Get what tenants may install.
+   * The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).
+   * `GET /api/app-catalog/tenants` · requires administrator.
+   */
+  getWhatTenantsMayInstall(query?: Query): Promise<CatalogTenants>;
+  /**
+   * Set what tenants may install.
+   * tenantId 0 sets the default; mode default takes a tenant's own away. allowUnsigned, only with tenantId 0, lets tenants install listed apps that are not signed; left out, it stays (false at first). An app that needs a risk accepted is never offered to a tenant, listed or not.
+   * `PUT /api/app-catalog/tenants` · requires administrator.
+   */
+  setWhatTenantsMayInstall(body: CatalogTenantInput): Promise<CatalogTenants>;
+  /**
+   * List your Start pages.
+   * Shared pages that apply to you, then your own. ownPages says whether people may keep their own.
+   * `GET /api/start` · requires any role.
+   */
+  listYourStartPages(query?: Query): Promise<StartOverview>;
+  /**
+   * List what tiles could open.
+   * Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.
+   * `GET /api/start/discover` · requires any role.
+   */
+  listWhatTilesCouldOpen(query?: Query): Promise<StartFound[]>;
+  /**
+   * Search tiles.
+   * q matches titles and notes on your Start pages; at most 8.
+   * `GET /api/start/search` · requires any role.
+   */
+  searchTiles(query?: Query): Promise<StartHit[]>;
+  /**
+   * Read an address's title and icon.
+   * For people who may edit the page pageId, or make one of their own when it is left out. Core opens the address under the web views' embed policy and address guard, one at a time per person and within the web views' 30 checks a minute (429). An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
+   * `POST /api/start/look` · requires any role.
+   */
+  readAddressSTitleAndIcon(body: StartLookInput): Promise<StartLookResult>;
+  /**
+   * Import a Start page.
+   * text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.
+   * `POST /api/start/import` · requires any role.
+   */
+  importStartPage(body: StartImportInput): Promise<StartPage>;
+  /**
+   * Read the Start page settings.
+   * landing is overview or start: the page people without a choice of their own open after signing in.
+   * `GET /api/start/settings` · requires administrator.
+   */
+  readStartPageSettings(query?: Query): Promise<StartSettings>;
+  /**
+   * Update the Start page settings.
+   * ownPages false stops new pages of people's own; the ones there are stay.
+   * `PUT /api/start/settings` · requires administrator.
+   */
+  updateStartPageSettings(body: StartSettings): Promise<StartSettings>;
+  /**
+   * Create a Start page.
+   * shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.
+   * `POST /api/start/pages` · requires any role.
+   */
+  createStartPage(body: StartPageInput): Promise<StartPage>;
+  /**
+   * Read a Start page.
+   * A page that does not apply to you is 404.
+   * `GET /api/start/pages/{id}` · requires any role.
+   */
+  readStartPage(id: string, query?: Query): Promise<StartPage>;
+  /**
+   * Update a Start page.
+   * Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.
+   * `PUT /api/start/pages/{id}` · requires any role.
+   */
+  updateStartPage(id: string, body: StartPageInput): Promise<StartPage>;
+  /**
+   * Delete a Start page.
+   * Its wall links stop working.
+   * `DELETE /api/start/pages/{id}` · requires any role.
+   */
+  deleteStartPage(id: string): Promise<OK>;
+  /**
+   * Read a Start page's states.
+   * The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.
+   * `GET /api/start/pages/{id}/live` · requires any role.
+   */
+  readStartPageSStates(id: string, query?: Query): Promise<StartLive>;
+  /**
+   * Check a Start page's links.
+   * Counts as one page check of the 30 a minute. Core opens every address once and says which do not answer or answer 404, 410 or a server error.
+   * `POST /api/start/pages/{id}/check` · requires administrator.
+   */
+  checkStartPageSLinks(id: string): Promise<StartLinkCheck[]>;
+  /**
+   * List wall links.
+   * Links that show a shared page without signing in; the address is never shown again.
+   * `GET /api/start/pages/{id}/links` · requires administrator.
+   */
+  listWallLinks(id: string, query?: Query): Promise<StartLink[]>;
+  /**
+   * Make a wall link.
+   * Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.
+   * `POST /api/start/pages/{id}/links` · requires administrator.
+   */
+  makeWallLink(id: string, body: StartLinkInput): Promise<StartLink>;
+  /**
+   * Remove a wall link.
+   * Screens that use it stop at once.
+   * `DELETE /api/start/links/{id}` · requires administrator.
+   */
+  removeWallLink(id: string): Promise<OK>;
   /**
    * List Core add-ons.
    * The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. retired, when set, says why an add-on is no longer offered (the Valkey add-on: Built into Core); a retired add-on is listed only while it has installations, which keep running and can be changed and uninstalled. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
@@ -20499,6 +20785,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addAliasToPage: ["POST","/api/docs/pages/{id}/aliases",["id"],true],
+  addAppCatalog: ["POST","/api/app-catalog/sources",[],true],
+  addAppToCatalog: ["PUT","/api/app-catalog/apps",[],true],
   addAssistantOrHelperEvaluation: ["POST","/api/ai/evals",[],true],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addCannedResponse: ["POST","/api/work/canned",[],true],
@@ -20721,6 +21009,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActionItem: ["PATCH","/api/incidents/{id}/action-items/{item}",["id","item"],true],
   changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
+  changeAppCatalog: ["PUT","/api/app-catalog/sources/{id}",["id"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
   changeAssistantSettings: ["PUT","/api/ai/assistant/settings",[],true],
   changeBillingSettings: ["PUT","/api/tenancy/billing",[],true],
@@ -20870,6 +21159,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeWorkflowSNameOrArchiveIt: ["PUT","/api/work/workflows/{id}",["id"],true],
   changeYourAssistantPreferences: ["PUT","/api/ai/assistant/prefs",[],true],
   changeYourOnboarding: ["PUT","/api/me/onboarding",[],true],
+  checkAppManifest: ["POST","/api/app-catalog/check",[],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
@@ -20897,6 +21187,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkSessionRecordingSIntegrity: ["GET","/api/remote/recordings/{id}/verify",["id"],false],
   checkSpaceSLinks: ["GET","/api/docs/spaces/{space}/links",["space"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
+  checkStartPageSLinks: ["POST","/api/start/pages/{id}/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
@@ -20953,6 +21244,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectSideroOmni: ["PUT","/api/kubernetes/omni",[],true],
   connectTeleportCluster: ["POST","/api/teleport/connections",[],true],
   connectWebsite: ["POST","/api/websites/sites",[],true],
+  convertAppDefinition: ["POST","/api/app-catalog/import",[],true],
   convertFleetsPolicy: ["POST","/api/compliance/policies/convert",[],true],
   convertFlowToGraph: ["POST","/api/flows/{id}/convert",["id"],true],
   convertOpenFlowDefinitionToGraph: ["POST","/api/flows/convert",[],true],
@@ -21077,6 +21369,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSilence: ["POST","/api/observe/silences",[],true],
   createSnapshot: ["POST","/api/observe/snapshots",[],true],
   createSprint: ["POST","/api/work/boards/{id}/sprints",["id"],true],
+  createStartPage: ["POST","/api/start/pages",[],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
@@ -21196,6 +21489,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteSnapshot: ["DELETE","/api/observe/snapshots/{id}",["id"],false],
+  deleteStartPage: ["DELETE","/api/start/pages/{id}",["id"],false],
   deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
@@ -21304,6 +21598,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportGraphFlow: ["GET","/api/flows/{id}/graph",["id"],false],
   exportHunt: ["POST","/api/hunt/export",[],true],
+  exportInstalledApp: ["GET","/api/app-catalog/installations/{id}/export",["id"],false],
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
@@ -21340,11 +21635,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateFailbackPlan: ["POST","/api/recovery/plans/{id}/failback",["id"],false],
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
+  getCatalogApp: ["GET","/api/app-catalog/apps/{source}/{app}",["source","app"],false],
   getCoreAddOn: ["GET","/api/addons/{id}",["id"],false],
   getCoreSUseOfValkey: ["GET","/api/addons/valkey/core",[],false],
   getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
+  getInstalledApp: ["GET","/api/app-catalog/installations/{id}",["id"],false],
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
+  getWhatAppCanBeWiredTo: ["GET","/api/app-catalog/options",[],false],
+  getWhatTenantsMayInstall: ["GET","/api/app-catalog/tenants",[],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   goBackFromAppliedUpdate: ["POST","/api/update-bot/proposals/{id}/rollback",["id"],false],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
@@ -21376,6 +21675,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importRules: ["POST","/api/observe/rules/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   importSiteSEarlierNumbers: ["POST","/api/web-analytics/sites/{id}/import",["id"],false],
+  importStartPage: ["POST","/api/start/import",[],true],
   importState: ["POST","/api/iac/environments/{id}/state",["id"],true],
   importUploadedArchive: ["POST","/api/docs/imports/upload",[],false],
   importVEXDocument: ["POST","/api/supply-chain/vex/import",[],true],
@@ -21394,6 +21694,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectSwarmNode: ["GET","/api/swarms/{id}/nodes/{node}",["id","node"],false],
   inspectSwarmService: ["GET","/api/swarms/{id}/services/{service}/inspect",["id","service"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
+  installCatalogApp: ["POST","/api/app-catalog/apps/{source}/{app}/install",["source","app"],true],
   installCoreAddOn: ["POST","/api/addons/{id}/install",["id"],true],
   installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
@@ -21449,6 +21750,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAlerts: ["GET","/api/alerts",[],false],
   listAndSearchIssues: ["GET","/api/work/issues",[],false],
   listAnnotations: ["GET","/api/observe/annotations",[],false],
+  listAppCatalogs: ["GET","/api/app-catalog/sources",[],false],
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
   listApplicationTemplates: ["GET","/api/templates",[],false],
@@ -21480,6 +21782,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCITests: ["GET","/api/ci-tests",[],false],
   listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
   listCannedResponses: ["GET","/api/work/canned",[],false],
+  listCatalogApps: ["GET","/api/app-catalog",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listChangeCalendarWindowsForAccessPolicies: ["GET","/api/remote/change-windows",[],false],
   listChangeRequests: ["GET","/api/changes/requests",[],false],
@@ -21664,6 +21967,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIngestSources: ["GET","/api/observe/ingest-sources",[],false],
   listIngestTokens: ["GET","/api/observe/ingest-tokens",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
+  listInstalledApps: ["GET","/api/app-catalog/installations",[],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
   listIntrusionDetectionAlerts: ["GET","/api/firewall/ids/alerts",[],false],
@@ -21936,6 +22240,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listVEXStatements: ["GET","/api/supply-chain/vex",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
+  listWallLinks: ["GET","/api/start/pages/{id}/links",["id"],false],
   listWebAnalyticsSites: ["GET","/api/web-analytics/sites",[],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
@@ -21952,6 +22257,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
   listWhatRulesDecided: ["GET","/api/supply-chain/decisions",[],false],
   listWhatSLOLeavesOut: ["GET","/api/observe/slos/{id}/exclusions",["id"],false],
+  listWhatTilesCouldOpen: ["GET","/api/start/discover",[],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhenYouAreUnavailable: ["GET","/api/me/oncall/unavailable",[],false],
@@ -21975,6 +22281,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourRecentDocsSearches: ["GET","/api/docs/recent-searches",[],false],
   listYourShiftSwaps: ["GET","/api/me/oncall/swaps",[],false],
+  listYourStartPages: ["GET","/api/start",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWork: ["GET","/api/work/my-work",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
@@ -22007,6 +22314,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeShareLink: ["POST","/api/web-analytics/sites/{id}/shares",["id"],true],
   makeStateToken: ["POST","/api/iac/environments/{id}/state-tokens",["id"],true],
+  makeWallLink: ["POST","/api/start/pages/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   makeYourCalendarAddress: ["POST","/api/work/ical-token",[],false],
   makeYourCalendarSubscription: ["POST","/api/changes/ical-token",[],false],
@@ -22187,10 +22495,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActiveResponse: ["GET","/api/firewall/response",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readAddressSTitleAndIcon: ["POST","/api/start/look",[],true],
   readAgentTrust: ["GET","/api/agents/trust",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
   readAndSearchServiceSLogs: ["GET","/api/swarms/{id}/services/{service}/logs",["id","service"],false],
   readApp: ["GET","/api/apps/{id}",["id"],false],
+  readAppCatalogAgain: ["POST","/api/app-catalog/sources/{id}/sync",["id"],false],
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
@@ -22611,6 +22921,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStackSLatestPullImagesResult: ["GET","/api/stacks/{id}/pull",["id"],false],
   readStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}",["id"],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readStartPage: ["GET","/api/start/pages/{id}",["id"],false],
+  readStartPageSStates: ["GET","/api/start/pages/{id}/live",["id"],false],
+  readStartPageSettings: ["GET","/api/start/settings",[],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
   readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
@@ -22747,6 +23060,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeAccessPolicy: ["DELETE","/api/remote/policies/{id}",["id"],false],
   removeAddedEndpoint: ["DELETE","/api/compliance/endpoints/{id}",["id"],false],
   removeAliasFromPage: ["DELETE","/api/docs/pages/{id}/aliases",["id"],false],
+  removeAppAddedHere: ["DELETE","/api/app-catalog/apps/{source}/{app}",["source","app"],false],
+  removeAppCatalog: ["DELETE","/api/app-catalog/sources/{id}",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
@@ -22848,6 +23163,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeVEXStatement: ["DELETE","/api/supply-chain/vex/{id}",["id"],false],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
+  removeWallLink: ["DELETE","/api/start/links/{id}",["id"],false],
   removeWebAnalyticsSite: ["DELETE","/api/web-analytics/sites/{id}",["id"],false],
   removeWebhook: ["DELETE","/api/work/projects/{project}/hooks/{id}",["project","id"],false],
   removeWorkLog: ["DELETE","/api/work/worklogs/{id}",["id"],false],
@@ -22862,6 +23178,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reorderIncidentRules: ["POST","/api/incident-rules/reorder",[],true],
   reorderYourDashboards: ["PUT","/api/dashboards/order",[],true],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
+  repairInstalledApp: ["POST","/api/app-catalog/installations/{id}/repair",["id"],true],
   replaceApprovalRulesForTeleportAccessRequests: ["PUT","/api/teleport/connections/{id}/rules",["id"],true],
   replaceAssetSRunbooks: ["PUT","/api/incident-assets/{asset}/runbooks",["asset"],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
@@ -22940,6 +23257,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewAddingEnvironment: ["POST","/api/environments/review",[],true],
   reviewAgentInstallCommand: ["POST","/api/agents/install/review",[],true],
+  reviewAppInstallation: ["POST","/api/app-catalog/apps/{source}/{app}/review",["source","app"],true],
+  reviewAppRemoval: ["POST","/api/app-catalog/installations/{id}/uninstall/review",["id"],true],
+  reviewAppUpdate: ["POST","/api/app-catalog/installations/{id}/update/review",["id"],true],
   reviewApplyingRecommendation: ["POST","/api/right-sizing/requests/review",[],true],
   reviewBackupPolicy: ["POST","/api/backup-policies/review",[],true],
   reviewBehaviourFinding: ["POST","/api/detections/behaviour/{id}/close",["id"],true],
@@ -23149,6 +23469,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
+  searchTiles: ["GET","/api/start/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendCustomerNewSetUpLink: ["POST","/api/work/customers/{id}/setup",["id"],false],
   sendDeliveryReport: ["POST","/api/delivery-metrics/report",[],false],
@@ -23211,6 +23532,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setTenantSPlanAndLimits: ["PUT","/api/tenants/{id}/quota",["id"],true],
   setTenantSShareOfSharedServer: ["PUT","/api/tenancy/nodes/{id}/shares/{tenant}",["id","tenant"],true],
   setUpSSHCertificatesOnServer: ["POST","/api/servers/{id}/ssh",["id"],false],
+  setWhatTenantsMayInstall: ["PUT","/api/app-catalog/tenants",[],true],
   setWhereScriptsRun: ["PUT","/api/actions/placement",[],true],
   setWhoMayUseDesk: ["PUT","/api/work/projects/{project}/desk-access",["project"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
@@ -23220,6 +23542,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   shareSessionRecording: ["POST","/api/remote/recordings/{id}/shares",["id"],true],
+  showAppSSecrets: ["POST","/api/app-catalog/installations/{id}/reveal",["id"],false],
   showFileOnPortal: ["PUT","/api/work/attachments/{id}/portal",["id"],true],
   signInToPublicSite: ["GET","/api/docs/sites/{slug}/sign-in",["slug"],false],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
@@ -23342,6 +23665,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   undoActiveResponseBan: ["POST","/api/firewall/response/{id}/undo",["id"],true],
   undoDocsImport: ["POST","/api/docs/imports/{id}/undo",["id"],false],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],
+  uninstallApp: ["POST","/api/app-catalog/installations/{id}/uninstall",["id"],true],
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
@@ -23405,6 +23729,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateInfrastructureAsCodePolicy: ["PUT","/api/iac/policies/{id}",["id"],true],
   updateInfrastructureAsCodeProject: ["PUT","/api/iac/projects/{id}",["id"],true],
   updateIngestSource: ["PUT","/api/observe/ingest-sources/{id}",["id"],true],
+  updateInstalledApp: ["POST","/api/app-catalog/installations/{id}/update",["id"],true],
   updateInventorySettings: ["PUT","/api/inventory/settings",[],true],
   updateLibraryPanel: ["PUT","/api/dashboard-library-panels/{uid}",["uid"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
@@ -23441,6 +23766,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateSilence: ["PUT","/api/observe/silences/{id}",["id"],true],
+  updateStartPage: ["PUT","/api/start/pages/{id}",["id"],true],
+  updateStartPageSettings: ["PUT","/api/start/settings",[],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
   updateTimeInterval: ["PUT","/api/observe/time-intervals/{id}",["id"],true],

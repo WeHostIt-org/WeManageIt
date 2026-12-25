@@ -22,6 +22,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/appmanifest"
 	"wemanageit/internal/tenancy/workload"
 )
 
@@ -448,7 +449,8 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	t := f.t
 	db := f.app.Auth.DB
 	cover("POST /api/tenant/servers/{id}/containers", "POST /api/tenant/servers/{id}/containers/{container}/{action}", "DELETE /api/tenant/servers/{id}/containers/{container}",
-		"GET /api/tenant/stacks", "POST /api/tenant/stacks", "GET /api/tenant/stacks/{id}", "PUT /api/tenant/stacks/{id}", "POST /api/tenant/stacks/{id}/{action}", "DELETE /api/tenant/stacks/{id}")
+		"GET /api/tenant/stacks", "POST /api/tenant/stacks", "GET /api/tenant/stacks/{id}", "PUT /api/tenant/stacks/{id}", "POST /api/tenant/stacks/{id}/{action}", "DELETE /api/tenant/stacks/{id}",
+		"GET /api/tenant/apps", "POST /api/tenant/apps/{source}/{app}/install", "GET /api/tenant/start", "PUT /api/tenant/start")
 	saved := agentprotocol.Tenancy
 	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	t.Cleanup(func() { agentprotocol.Tenancy = saved })
@@ -658,6 +660,84 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	}
 	f.expect(ann, "POST", "/api/tenant/stacks", map[string]any{"serverId": server, "name": "shop", "definition": shop}, nil, 409, "")
 	f.expect(ann, "POST", "/api/tenant/stacks", map[string]any{"serverId": closed, "name": "elsewhere", "definition": shop}, nil, 404, "Server not found")
+	// The tenant's own Start page: its Admins keep it, its members read it,
+	// no other tenant sees it, and it never reaches the platform's.
+	start := map[string]any{"version": 0, "definition": map[string]any{"widgets": []any{map[string]any{"kind": "announcement", "text": "alpha-only notice"}},
+		"groups": []any{map[string]any{"name": "Team", "tiles": []any{map[string]any{"title": "Wiki", "url": "https://wiki.example.com"}}}}}}
+	f.expect(vera, "PUT", "/api/tenant/start", start, nil, 403, "Your role in this tenant does not allow this")
+	f.expect(ann, "PUT", "/api/tenant/start", start, nil, 200, "")
+	f.expect(ann, "PUT", "/api/tenant/start", start, nil, 409, "The Start page changed since you opened it; load it again")
+	f.expect(ann, "PUT", "/api/tenant/start", map[string]any{"version": 1, "definition": map[string]any{"widgets": []any{map[string]any{"kind": "services"}}}}, nil, 400, "Choose a widget from the list")
+	if body = f.expect(vera, "GET", "/api/tenant/start", nil, nil, 200, ""); !strings.Contains(string(body), "alpha-only notice") {
+		t.Fatalf("alpha's Start page: %s", body)
+	}
+	clean("alpha", "GET /api/tenant/start", body)
+	if s := string(f.expect(ben, "GET", "/api/tenant/start", nil, nil, 200, "")); strings.Contains(s, "alpha-only") {
+		t.Fatalf("bravo reads alpha's Start page: %s", s)
+	}
+	f.expect(ann, "GET", "/api/start", nil, nil, 404, "")
+	// Catalog apps: none until the platform offers some, only the offered
+	// ones after, on the tenant's own servers, and as a Stack the policy
+	// checks like any other.
+	app := map[string]any{"serverId": server, "name": "links", "address": "apps.example.com", "values": map[string]string{"HTTP_PORT": "18190"}}
+	if s := strings.TrimSpace(string(f.expect(ann, "GET", "/api/tenant/apps", nil, nil, 200, ""))); s != "[]" {
+		t.Fatalf("apps before any were offered: %s", s)
+	}
+	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 404, "App not found")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official"}, nil, 200, "")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "listed", "apps": []string{"official/linkding"}}, nil, 200, "")
+	// One nobody signed stays out until the platform allows those.
+	f.expect(f.admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": notesApp("1.0.0", "")}, nil, 200, "")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "listed", "apps": []string{"official/linkding", "imported/notes"}}, nil, 200, "")
+	var offered []struct {
+		ID, SHA256 string
+		Signed     bool
+	}
+	notes := map[string]any{"serverId": server, "name": "notes", "address": "apps.example.com", "values": map[string]string{}, "sha256": appmanifest.Digest([]byte(notesApp("1.0.0", "")))}
+	f.expect(ann, "POST", "/api/tenant/apps/imported/notes/install", notes, nil, 404, "App not found")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "none", "allowUnsigned": true}, nil, 400, "Whether tenants may install unsigned apps is one choice for every tenant")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official", "allowUnsigned": true}, nil, 200, "")
+	f.decode(f.expect(ann, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered)
+	if len(offered) != 2 {
+		t.Fatalf("with unsigned apps allowed: %+v", offered)
+	}
+	// Left out, the choice stays; false takes it back.
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official"}, nil, 200, "")
+	if f.decode(f.expect(ann, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered); len(offered) != 2 {
+		t.Fatalf("saving the default changed the choice: %+v", offered)
+	}
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official", "allowUnsigned": false}, nil, 200, "")
+	offered = nil
+	body = f.expect(vera, "GET", "/api/tenant/apps", nil, nil, 200, "")
+	clean("alpha", "GET /api/tenant/apps", body)
+	f.decode(body, &offered)
+	if len(offered) != 1 || offered[0].ID != "linkding" || !offered[0].Signed {
+		t.Fatalf("offered to alpha: %+v", offered)
+	}
+	app["sha256"] = strings.Repeat("0", 64)
+	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 409, "The app changed since you reviewed it. Review it again")
+	app["sha256"] = offered[0].SHA256
+	f.decode(f.expect(ben, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered)
+	if len(offered) != 20 {
+		t.Fatalf("offered to bravo: %d apps", len(offered))
+	}
+	f.expect(vera, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 403, "Your role in this tenant does not allow this")
+	f.expect(ann, "POST", "/api/tenant/apps/official/ghost/install", app, nil, 404, "App not found")
+	app["serverId"] = closed
+	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 404, "Server not found")
+	app["serverId"] = server
+	f.expect(ann, "GET", "/api/app-catalog", nil, nil, 404, "")
+	var made2 struct {
+		ID, Error string
+	}
+	f.decode(f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 201, ""), &made2)
+	var links struct{ Definition string }
+	f.decode(f.expect(ann, "GET", "/api/tenant/stacks/"+made2.ID, nil, nil, 200, ""), &links)
+	if !strings.Contains(links.Definition, "http://apps.example.com:18190") || !strings.Contains(links.Definition, "mem_limit") || strings.Contains(links.Definition, "wemanageit.app") {
+		t.Fatalf("the app's Stack (%s): %s", made2.Error, links.Definition)
+	}
+	f.expect(ben, "GET", "/api/tenant/stacks/"+made2.ID, nil, nil, 404, "")
+	f.expect(ann, "DELETE", "/api/tenant/stacks/"+made2.ID, map[string]any{"volumes": true, "confirm": "links"}, nil, 200, "")
 	var stacks []struct {
 		ID, Name, ServerID string
 		Services           []string

@@ -293,6 +293,8 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/addons` | [Core add-ons](ADDONS.md) |
 | `/api/plugins`, `/api/marketplace` | [Plugins](PLUGINS.md) |
 | `/api/fleets`, `/api/proxmox`, `/api/aci`, `/api/kubernetes` | [Fleets](FLEETS.md), [Proxmox](PROXMOX.md), [Azure containers](AZURE-CONTAINERS.md), [Kubernetes](KUBERNETES.md) |
+| `/api/start` | [Start page](START-PAGE.md) |
+| `/api/app-catalog` | [App catalog](APP-CATALOG.md) |
 | `/api/websites`, `/api/templates` | [Websites](WEBSITES.md), [App templates](TEMPLATES.md) |
 | `/api/backup-repositories`, `/api/backup-snapshots`, `/api/backup-recovery`, `/api/backup-restores` and other `/api/backup-*` | [Backup administration](BACKUP-ADMINISTRATION.md) |
 | `/api/mcp` | [MCP server](MCP.md) |

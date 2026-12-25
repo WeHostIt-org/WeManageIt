@@ -138,6 +138,27 @@ wmi recovery report --quarter 2026-Q4               # summary, trend and gaps
 wmi recovery report --format pdf --out q4.pdf       # also csv or json
 ```
 
+[App catalogs](APP-CATALOG.md#making-a-catalog): `lint`, `index`, `sign`, `keygen` and `import` work on files and need no instance.
+
+```sh
+wmi catalog lint                          # check every app of the catalog in this directory
+wmi catalog index --name "Our Apps"       # write catalog.yaml, with a new serial when an app changed
+wmi catalog sign --key signing.key        # write catalog.yaml.sig
+wmi catalog import casaos docker-compose.yml > app.yaml
+wmi catalog list                          # apps of this instance; also installed, show, add, sync
+```
+
+[Start pages](START-PAGE.md):
+
+```sh
+wmi start list                            # the pages you may open
+wmi start show 3f6c...                    # its tiles with their states
+wmi start export 3f6c... > team.yaml      # and start import team.yaml --shared
+wmi start check 3f6c...                   # fails when an address does not answer
+wmi start link 3f6c... --name "Lobby" --days 30
+wmi start links 3f6c...                   # and start unlink <link id>
+```
+
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
 
 ```sh

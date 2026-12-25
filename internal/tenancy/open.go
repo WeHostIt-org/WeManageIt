@@ -115,6 +115,8 @@ var opened = []Opened{
 			{"GET /api/tenant/policy", "viewer"},
 			{"PUT /api/tenant/policy", "viewer"},
 			{"GET /api/tenant/sections", "viewer"},
+			{"GET /api/tenant/start", "viewer"},
+			{"PUT /api/tenant/start", "admin"},
 			{"PUT /api/tenant/sections", "admin"},
 			// Usage and the billing status (TN7), read-only: Owners, Admins
 			// and Billing members (roleAllows), as the handlers check again.
@@ -133,6 +135,8 @@ var opened = []Opened{
 			{"POST /api/tenant/servers/{id}/containers/{container}/{action}", "operator"},
 			{"DELETE /api/tenant/servers/{id}/containers/{container}", "operator"},
 			{"GET /api/tenant/stacks", "viewer"},
+			{"GET /api/tenant/apps", "viewer"},
+			{"POST /api/tenant/apps/{source}/{app}/install", "operator"},
 			{"POST /api/tenant/stacks", "operator"},
 			{"GET /api/tenant/stacks/{id}", "viewer"},
 			{"PUT /api/tenant/stacks/{id}", "operator"},
@@ -340,6 +344,8 @@ var tenantSections = map[string]string{
 	"POST /api/tenant/servers/{id}/containers":                      "tenant/servers",
 	"POST /api/tenant/servers/{id}/containers/{container}/{action}": "tenant/servers",
 	"DELETE /api/tenant/servers/{id}/containers/{container}":        "tenant/servers",
+	"GET /api/tenant/apps":                                          "tenant/stacks",
+	"POST /api/tenant/apps/{source}/{app}/install":                  "tenant/stacks",
 	"GET /api/tenant/stacks":                                        "tenant/stacks",
 	"POST /api/tenant/stacks":                                       "tenant/stacks",
 	"GET /api/tenant/stacks/{id}":                                   "tenant/stacks",

@@ -9,7 +9,7 @@ The **Dashboard** area, first in the workspace switcher, holds your dashboards. 
 - **Manage Dashboards** (**Manage** above a dashboard) has two tabs:
   - **Dashboards** lists dashboards and **folders**. **New Dashboard**, **New Folder** and **Import** (a [Grafana dashboard](#grafana-dashboards)) are at the top. Each dashboard's menu has Open, Make default, Rename, Move to folder…, Duplicate, Move up and Move down, and Delete. A folder's menu has Rename or Move Folder, Permissions, New Folder Inside and Delete Folder.
   - **Library Panels** lists panels kept once and used on many dashboards. Editing a library panel changes it everywhere.
-- **After You Sign In** chooses whether WeManageIt opens on Overview or on your default dashboard. Overview stays the start page until you change it.
+- **After You Sign In** chooses whether WeManageIt opens on Overview, on your default dashboard or on the [Start page](START-PAGE.md). Until you choose, it opens on Overview, or on the Start page when an administrator set that.
 - A dashboard outside a folder is private: only you (and administrators) see it. A dashboard in a folder is also seen, edited or administered by the people and groups the folder's **Permissions** name (View, Edit or Admin). Library panels in a folder follow its permissions too.
 - Each person can keep up to 100 dashboards, with up to 150 widgets each (300 on a 24-column dashboard).
 
@@ -163,7 +163,7 @@ Core makes those reads **as you**, through the same API, permission checks and f
 | `GET /api/dashboards`, `POST /api/dashboards` | List your dashboards. Create one: blank, from a `template`, or a copy of one of yours (`from`). |
 | `GET`, `PUT`, `DELETE /api/dashboards/{id}` | Read (by ID or link name), save (with the current `version`; a stale version gets 409), delete. |
 | `PUT /api/dashboards/order` | Put your dashboards in a new order. |
-| `GET`, `PUT /api/dashboards/preferences` | Your default dashboard and start page. |
+| `GET`, `PUT /api/dashboards/preferences` | Your default dashboard and start page (`overview`, `dashboard` or `start`). |
 | `GET /api/dashboards/widgets`, `GET /api/dashboards/templates` | The widget catalog and the templates, limited to what your role may add. |
 | `GET /api/dashboards/{id}/data` | The data for a dashboard's widgets: each read once, made as you. `widgets=<id,id>` limits it to those widgets. |
 | `GET /api/dashboards/data?type=&config=` | The data for one widget that is not saved yet. |

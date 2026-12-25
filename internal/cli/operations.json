@@ -17450,7 +17450,7 @@
     "Method": "GET",
     "Path": "/api/dashboards/preferences",
     "Title": "Read your dashboard preferences",
-    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.",
+    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.",
     "Access": "user",
     "Input": "",
     "Output": "DashboardPreferences",
@@ -17462,7 +17462,7 @@
     "Method": "PUT",
     "Path": "/api/dashboards/preferences",
     "Title": "Update your dashboard preferences",
-    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.",
+    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.",
     "Access": "user",
     "Input": "DashboardPreferences",
     "Output": "DashboardPreferences",
@@ -23792,6 +23792,548 @@
     "Access": "admin",
     "Input": "AppReject",
     "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCatalogApps",
+    "Method": "GET",
+    "Path": "/api/app-catalog",
+    "Title": "List catalog apps",
+    "Note": "Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogApps",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getWhatAppCanBeWiredTo",
+    "Method": "GET",
+    "Path": "/api/app-catalog/options",
+    "Title": "Get what an app can be wired to",
+    "Note": "routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertAppDefinition",
+    "Method": "POST",
+    "Path": "/api/app-catalog/import",
+    "Title": "Convert an app definition",
+    "Note": "Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.",
+    "Access": "admin",
+    "Input": "CatalogImport",
+    "Output": "CatalogImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkAppManifest",
+    "Method": "POST",
+    "Path": "/api/app-catalog/check",
+    "Title": "Check an app manifest",
+    "Note": "Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.",
+    "Access": "admin",
+    "Input": "CatalogText",
+    "Output": "CatalogCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAppToCatalog",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/apps",
+    "Title": "Add an app to the catalog",
+    "Note": "Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.",
+    "Access": "admin",
+    "Input": "CatalogAppInput",
+    "Output": "CatalogAppRef",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getCatalogApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/apps/{source}/{app}",
+    "Title": "Get a catalog app",
+    "Note": "The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogApp",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAppAddedHere",
+    "Method": "DELETE",
+    "Path": "/api/app-catalog/apps/{source}/{app}",
+    "Title": "Remove an app added here",
+    "Note": "Only source imported. Installations keep running and keep their own copy of the manifest.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewAppInstallation",
+    "Method": "POST",
+    "Path": "/api/app-catalog/apps/{source}/{app}/review",
+    "Title": "Review an app installation",
+    "Note": "Checks an install without doing anything: the name, settings, signature, ports and host names in use, governance policies, free memory and disk, and what would be made. risks lists what has to be accepted, each with its items (every label, for labels). Send reviewed back when installing.",
+    "Access": "admin",
+    "Input": "CatalogInstall",
+    "Output": "CatalogPlan",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installCatalogApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/apps/{source}/{app}/install",
+    "Title": "Install a catalog app",
+    "Note": "reviewed is what the review of the same input answered: 400 without it, 409 when the app or the plan changed since. accept holds the ids of the review's risks. Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.",
+    "Access": "admin",
+    "Input": "CatalogInstall",
+    "Output": "CatalogJob",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listAppCatalogs",
+    "Method": "GET",
+    "Path": "/api/app-catalog/sources",
+    "Title": "List app catalogs",
+    "Note": "The catalogs added here, with when each was last read, its error and the apps it skipped and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogSource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAppCatalog",
+    "Method": "POST",
+    "Path": "/api/app-catalog/sources",
+    "Title": "Add an app catalog",
+    "Note": "kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. The repository needs an https address. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it and its serial is not lower than the last one read. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.",
+    "Access": "admin",
+    "Input": "CatalogSourceInput",
+    "Output": "CatalogSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAppCatalog",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/sources/{id}",
+    "Title": "Change an app catalog",
+    "Note": "version is the one you read; 409 when it changed since.",
+    "Access": "admin",
+    "Input": "CatalogSourceInput",
+    "Output": "CatalogSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAppCatalog",
+    "Method": "DELETE",
+    "Path": "/api/app-catalog/sources/{id}",
+    "Title": "Remove an app catalog",
+    "Note": "Its apps leave the catalog. Installations keep running.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAppCatalogAgain",
+    "Method": "POST",
+    "Path": "/api/app-catalog/sources/{id}/sync",
+    "Title": "Read an app catalog again",
+    "Note": "Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listInstalledApps",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations",
+    "Title": "List installed apps",
+    "Note": "Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledApp[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getInstalledApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations/{id}",
+    "Title": "Get an installed app",
+    "Note": "Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportInstalledApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations/{id}/export",
+    "Title": "Export an installed app",
+    "Note": "The app's manifest, settings and options, without its secrets.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "showAppSSecrets",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/reveal",
+    "Title": "Show an app's secrets",
+    "Note": "Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppSecrets",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "repairInstalledApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/repair",
+    "Title": "Repair an installed app",
+    "Note": "Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone. 409 when the Stack or containers under its name do not carry this app's label.",
+    "Access": "admin",
+    "Input": "CatalogRepair",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "reviewAppUpdate",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/update/review",
+    "Title": "Review an app update",
+    "Note": "What moving to the catalog's version, or changing settings, does, with the notes of every version passed. A risk whose content changed since it was accepted asks again. Send reviewed back when updating.",
+    "Access": "admin",
+    "Input": "CatalogUpdate",
+    "Output": "CatalogPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateInstalledApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/update",
+    "Title": "Update an installed app",
+    "Note": "reviewed is what the update's review answered for the same input: 400 without it, 409 when the app or the plan changed since. Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.",
+    "Access": "admin",
+    "Input": "CatalogUpdate",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "reviewAppRemoval",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/uninstall/review",
+    "Title": "Review an app removal",
+    "Note": "What an uninstall removes and keeps. Blocked when the Stack or containers under its name do not carry this app's label.",
+    "Access": "admin",
+    "Input": "CatalogRemove",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uninstallApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/uninstall",
+    "Title": "Uninstall an app",
+    "Note": "Takes the app's Stack and route away, and its monitor and backup policy when asked. 409 when the Stack or containers under its name do not carry this app's label. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).",
+    "Access": "admin",
+    "Input": "CatalogRemove",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "getWhatTenantsMayInstall",
+    "Method": "GET",
+    "Path": "/api/app-catalog/tenants",
+    "Title": "Get what tenants may install",
+    "Note": "The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogTenants",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWhatTenantsMayInstall",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/tenants",
+    "Title": "Set what tenants may install",
+    "Note": "tenantId 0 sets the default; mode default takes a tenant's own away. allowUnsigned, only with tenantId 0, lets tenants install listed apps that are not signed; left out, it stays (false at first). An app that needs a risk accepted is never offered to a tenant, listed or not.",
+    "Access": "admin",
+    "Input": "CatalogTenantInput",
+    "Output": "CatalogTenants",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourStartPages",
+    "Method": "GET",
+    "Path": "/api/start",
+    "Title": "List your Start pages",
+    "Note": "Shared pages that apply to you, then your own. ownPages says whether people may keep their own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatTilesCouldOpen",
+    "Method": "GET",
+    "Path": "/api/start/discover",
+    "Title": "List what tiles could open",
+    "Note": "Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartFound[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchTiles",
+    "Method": "GET",
+    "Path": "/api/start/search",
+    "Title": "Search tiles",
+    "Note": "q matches titles and notes on your Start pages; at most 8.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAddressSTitleAndIcon",
+    "Method": "POST",
+    "Path": "/api/start/look",
+    "Title": "Read an address's title and icon",
+    "Note": "For people who may edit the page pageId, or make one of their own when it is left out. Core opens the address under the web views' embed policy and address guard, one at a time per person and within the web views' 30 checks a minute (429). An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.",
+    "Access": "user",
+    "Input": "StartLookInput",
+    "Output": "StartLookResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importStartPage",
+    "Method": "POST",
+    "Path": "/api/start/import",
+    "Title": "Import a Start page",
+    "Note": "text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.",
+    "Access": "user",
+    "Input": "StartImportInput",
+    "Output": "StartPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readStartPageSettings",
+    "Method": "GET",
+    "Path": "/api/start/settings",
+    "Title": "Read the Start page settings",
+    "Note": "landing is overview or start: the page people without a choice of their own open after signing in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateStartPageSettings",
+    "Method": "PUT",
+    "Path": "/api/start/settings",
+    "Title": "Update the Start page settings",
+    "Note": "ownPages false stops new pages of people's own; the ones there are stay.",
+    "Access": "admin",
+    "Input": "StartSettings",
+    "Output": "StartSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createStartPage",
+    "Method": "POST",
+    "Path": "/api/start/pages",
+    "Title": "Create a Start page",
+    "Note": "shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.",
+    "Access": "user",
+    "Input": "StartPageInput",
+    "Output": "StartPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readStartPage",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Read a Start page",
+    "Note": "A page that does not apply to you is 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateStartPage",
+    "Method": "PUT",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Update a Start page",
+    "Note": "Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.",
+    "Access": "user",
+    "Input": "StartPageInput",
+    "Output": "StartPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStartPage",
+    "Method": "DELETE",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Delete a Start page",
+    "Note": "Its wall links stop working.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStartPageSStates",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}/live",
+    "Title": "Read a Start page's states",
+    "Note": "The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartLive",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkStartPageSLinks",
+    "Method": "POST",
+    "Path": "/api/start/pages/{id}/check",
+    "Title": "Check a Start page's links",
+    "Note": "Counts as one page check of the 30 a minute. Core opens every address once and says which do not answer or answer 404, 410 or a server error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartLinkCheck[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWallLinks",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}/links",
+    "Title": "List wall links",
+    "Note": "Links that show a shared page without signing in; the address is never shown again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartLink[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeWallLink",
+    "Method": "POST",
+    "Path": "/api/start/pages/{id}/links",
+    "Title": "Make a wall link",
+    "Note": "Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.",
+    "Access": "admin",
+    "Input": "StartLinkInput",
+    "Output": "StartLink",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeWallLink",
+    "Method": "DELETE",
+    "Path": "/api/start/links/{id}",
+    "Title": "Remove a wall link",
+    "Note": "Screens that use it stop at once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
     "Params": [
       "id"
     ],

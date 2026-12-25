@@ -51,7 +51,7 @@ type Edition struct {
 // Modules are every module ID (the packages under internal/modules that
 // Core wires as modules).
 var Modules = []string{
-	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
+	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "appcatalog", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "chatops", "checkouts", "clienterrors", "cloud",
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "devices", "docs",
 	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
@@ -59,7 +59,7 @@ var Modules = []string{
 	"imports", "incidents", "instanceconfig", "inventory", "ipam", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "push", "readiness", "recovery", "registries", "remote", "replicas", "resources", "rightsizing", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
-	"settings", "software", "stacks", "stepca", "storage", "supplychain", "swarm", "teleport", "templates", "tenancy", "terminals",
+	"settings", "software", "stacks", "startpage", "stepca", "storage", "supplychain", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updatebot", "updates", "uptime", "versions", "vulnerabilities", "webanalytics", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
 }
@@ -85,7 +85,7 @@ var standalone = map[string]struct {
 }{
 	// Uptime monitors, status pages and vantage points (agents on Servers),
 	// and the incidents, on-call schedules and paging behind them.
-	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments", "incidents"}},
+	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments", "startpage", "incidents"}},
 	// Metrics, logs and traces in PostgreSQL, dashboards, and agents'
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
