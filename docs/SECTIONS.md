@@ -77,6 +77,7 @@ Each event type belongs to the section of the page it is about:
 | Container stopped or unhealthy | Infrastructure → Containers |
 | Stack unhealthy, deployed, pulled or failed | Infrastructure → Compose Stacks |
 | Image update found or available | Infrastructure → Image Updates |
+| Image update proposed, applied, held back or failed | Infrastructure → Update Proposals |
 | Swarm degraded or down | Infrastructure → Docker Swarm |
 | Proxmox problems | Infrastructure → Proxmox |
 | Backup runs, repository maintenance, backup succeeded, partly failed, failed or interrupted | Backup & Recovery → Backups |

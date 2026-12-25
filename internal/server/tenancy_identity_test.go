@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/api"
 	"wemanageit/internal/platform"
 )
 
@@ -319,6 +320,13 @@ func TestTenancyIdentity(t *testing.T) {
 	}
 	f.expect(alice, "GET", fmt.Sprintf("/api/tenants/%d/members", globex.Tenant.ID), nil, nil, 404, "")
 	f.expect(alice, "GET", "/api/tenant/members%2F..%2F..%2Ftenants", nil, nil, 404, "")
+	// Update proposals and the supply chain work with the platform's
+	// accounts and engines: a tenant's owner reaches none of their routes.
+	for _, op := range api.Operations() {
+		if strings.HasPrefix(op.Path, "/api/update-bot") || strings.HasPrefix(op.Path, "/api/supply-chain") {
+			f.expect(alice, op.Method, strings.ReplaceAll(op.Path, "{id}", "00000000-0000-0000-0000-000000000001"), map[string]any{}, nil, 404, "")
+		}
+	}
 	// Only acme's members are listed; bob of globex cannot be touched.
 	var members []struct{ Username string }
 	f.decode(f.expect(alice, "GET", "/api/tenant/members", nil, nil, 200, ""), &members)

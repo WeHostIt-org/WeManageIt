@@ -2,6 +2,8 @@
 
 WeManageIt watches the images your containers run and tells you when their registries serve something newer under the same tag, such as a rebuilt `nginx:1.27` or `postgres:16`. Where you choose, it then redeploys containers and Compose stacks with the new images.
 
+To move to a newer version (`web:1.4.0` to `web:1.5.0`) instead of a newer build of the same tag, use [Update proposals](UPDATE-PROPOSALS.md).
+
 ## How a check works
 
 A check looks at every Docker environment, or one when started from a Procedure step or for a single environment. For each image reference a container runs, such as `ghcr.io/team/web:1`:
@@ -72,6 +74,8 @@ Every update, on request or automatic, records which image each affected contain
 - each container that was running must keep running;
 - none may report *unhealthy* from its Docker health check, or still be *starting* when the window ends;
 - containers whose health checks all report *healthy* end the window early.
+
+0 seconds turns the health check off: the update is kept as it is, the activity says that its health was not checked, and [update proposals](UPDATE-PROPOSALS.md) are not applied automatically.
 
 When that fails, or the redeploy fails after replacing containers, the update is **rolled back once**: each previous image is tagged with its reference again (images pinned by digest or run by ID are already exact), the container or services are redeployed without pulling, and the update checks that the previous images run again. The activity shows *updated*, *rolled-back* or *rollback-failed* with why, and the execution's output has every step. A redeploy that fails without changing anything is recorded as *failed*.
 

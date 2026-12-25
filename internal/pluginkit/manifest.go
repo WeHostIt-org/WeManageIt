@@ -51,7 +51,9 @@ import (
 // tools the assistant, MCP clients and the CLI may run (tools.go). 19 is
 // kept for a feature that lands beside it; it does not need it.
 // API 21 adds a tour of the plugin's page (tour.go).
-const API = 21
+// API 22 adds DHCP leases and DNS records for the network inventory (see
+// network.go).
+const API = 22
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -663,6 +665,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api17Problems(files, bad)
 	m.api18Problems(bad)
 	m.siteRouteProblems(handler, bad)
+	m.networkProblems(handler, bad)
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)
 	m.searchProblems17(bad)

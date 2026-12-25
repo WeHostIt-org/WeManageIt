@@ -104,11 +104,13 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 
 | Domain | Tools |
 | --- | --- |
+| Network Inventory | `wmi_network_search` (an address, MAC address or name) and `wmi_network_prefixes` (how full each prefix is): see [Network Inventory](NETWORK-INVENTORY.md) |
+| Devices | `wmi_devices_list` (state, system, updates and policy results of each device) and `wmi_devices_policies`: see [Devices](DEVICES.md) |
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map`; [readiness](READINESS.md): `wmi_readiness_overview`, `wmi_readiness_list`, `wmi_readiness_get` |
 | Deploy Policies | [`wmi_deploy_policies_list`, `wmi_deploy_policies_violations`, `wmi_deploy_policies_decisions`](DEPLOY-POLICIES.md) |
 | Status | `wmi_monitors_list`, [`wmi_journey_runs`](JOURNEYS.md) |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
-| Containers | `wmi_containers_list`, `wmi_containers_summary` |
+| Containers | `wmi_containers_list`, `wmi_containers_summary`, `wmi_updates_list_proposals` (image [update proposals](UPDATE-PROPOSALS.md); AI never applies them) |
 | Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |
 | Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace`, `wmi_slo_list`, `wmi_slo_get`, `wmi_slo_breaches`, `wmi_slo_report` |
 | Dashboards | `wmi_dashboards_list` |
@@ -119,7 +121,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
 | Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
-| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |
+| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |

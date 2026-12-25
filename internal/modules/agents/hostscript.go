@@ -24,6 +24,8 @@ type HostScriptAgent struct {
 	// Container is whether it runs in a container, where it refuses Host
 	// Scripts (they would run in its container, not on the host).
 	Container bool
+	// Personal is whether it is a personal device, or Core cannot tell.
+	Personal bool
 }
 
 // HostScriptState reads a Server's agent for Host Scripts.
@@ -40,6 +42,8 @@ func (m *Module) HostScriptState(ctx context.Context, id string) HostScriptAgent
 	s.Agent = true
 	s.Enabled = slices.Contains(options, "host-scripts")
 	s.Container = container != "" && container != "none"
+	personal, err := m.personal(ctx, id)
+	s.Personal = personal || err != nil
 	return s
 }
 

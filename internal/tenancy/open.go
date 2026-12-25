@@ -293,6 +293,30 @@ var opened = []Opened{
 			{"GET /api/events", "viewer"},
 		},
 	},
+	{
+		// A tenant's own network plan (docs/NETWORK-INVENTORY.md). What
+		// discovery reads from agents, clouds and plugins, and DNS, belong to
+		// the platform and stay closed.
+		Key: "network", Section: "tenant/network", Confined: true,
+		Tables: []string{"ipam_sites", "ipam_racks", "ipam_vlan_groups", "ipam_vlans", "ipam_vrfs", "ipam_devices", "ipam_interfaces", "ipam_cables", "ipam_power_feeds", "ipam_prefixes", "ipam_ranges", "ipam_addresses"},
+		Routes: []Route{
+			{"GET /api/ipam/kinds", "viewer"},
+			{"GET /api/ipam/objects/{kind}", "viewer"},
+			{"POST /api/ipam/objects/{kind}", "operator"},
+			{"GET /api/ipam/objects/{kind}/{id}", "viewer"},
+			{"PUT /api/ipam/objects/{kind}/{id}", "operator"},
+			{"DELETE /api/ipam/objects/{kind}/{id}", "operator"},
+			{"GET /api/ipam/objects/{kind}/{id}/dependants", "viewer"},
+			{"GET /api/ipam/tree", "viewer"},
+			{"GET /api/ipam/search", "viewer"},
+			{"GET /api/ipam/racks/{id}/elevation", "viewer"},
+			{"GET /api/ipam/topology", "viewer"},
+			{"POST /api/ipam/reservations", "operator"},
+			{"DELETE /api/ipam/reservations", "operator"},
+			{"GET /api/ipam/export", "viewer"},
+			{"POST /api/ipam/import", "operator"},
+		},
+	},
 }
 
 // tenantSections maps the tenancy module's own routes to the section

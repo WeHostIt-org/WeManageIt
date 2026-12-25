@@ -34,6 +34,7 @@ func (in *installInput) options() []installOption {
 		{"SSH Logins", "sshd trusts short-lived certificates", in.SSHCertificates, true},
 		{"LAN File Sharing", "Shares files on the Server's network, read-only", in.FileConnector, true},
 		{"Plugin Relay", "Plugins reach their hosts through the Server", in.PluginRelay, false},
+		{"Remote Assistance", "Asks the person at it to share their screen", in.RemoteAssistance, true},
 	}
 }
 

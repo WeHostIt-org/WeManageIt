@@ -35,6 +35,7 @@ var alertLabels = map[string]string{
 	alerts.ContainerState:            "Container Stopped or Unhealthy",
 	alerts.StackState:                "Stack Unhealthy or Down",
 	alerts.ImageUpdate:               "Image Update Found",
+	alerts.UpdateProposal:            "Image Update Proposal",
 	alerts.VulnerabilityReport:       "Vulnerability Report",
 	alerts.BackupRun:                 "Backup Run",
 	alerts.BackupMaintenance:         "Repository Maintenance",

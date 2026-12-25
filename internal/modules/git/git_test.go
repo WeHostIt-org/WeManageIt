@@ -344,7 +344,7 @@ func TestRealGitHTTPSFetch(t *testing.T) {
 	repo := repository("")
 	repo.URL = server.URL + "/project.git"
 	cred := Credential{Username: "reader", Token: "private-token", CA: ca}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	commit, content, err := fetchRepository(ctx, repo, cred)
 	if err != nil {

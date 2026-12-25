@@ -27,6 +27,10 @@ type Module struct {
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
+	// Admit, when set, checks the images of a deploy, create or start by the
+	// supply chain rules, after Gate. after, when not nil, compares what came
+	// up with what was checked.
+	Admit func(ctx context.Context, env environments.Environment, project, action string, compose func(action string, out io.Writer) error, out io.Writer) (after func(ctx context.Context, out io.Writer) error, err error)
 	// Ready, when set, refuses to deploy, create or start a project whose
 	// service is held back (docs/READINESS.md), before anything else runs.
 	Ready func(ctx context.Context, env environments.Environment, project string) error

@@ -71,6 +71,58 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Update proposals
+
+Newer image versions waiting for review (see [Update proposals](UPDATE-PROPOSALS.md)). `apply` merges a request, or queues
+the update of a Stack or container; `rollback` proposes a revert, or puts the previous version back.
+
+```sh
+wmi updates list                                    # --past for applied, closed and failed ones
+wmi updates show 3f6c…
+wmi updates apply 3f6c…
+wmi updates close 3f6c…                             # these versions are not proposed again
+wmi updates rollback 3f6c…
+```
+
+### Network inventory
+
+Prefixes, addresses and reservations (see [Network Inventory](NETWORK-INVENTORY.md)).
+
+```bash
+wmi network search 192.0.2.17                       # or a MAC address or a name
+wmi network prefixes                                # how full each is, and its next free address
+wmi network reserve 192.0.2.0/24 --key web-7        # the same key gives the same address
+wmi network release web-7
+wmi network import plan.csv --format csv --kind prefixes --preview
+wmi network export > network.json
+```
+
+### Devices
+
+Servers and workstations with an agent (see [Devices](DEVICES.md)).
+
+```bash
+wmi devices list
+wmi devices show 3f6c…                              # inventory, policies and what the agent can do
+wmi devices refresh 3f6c…                           # read it now, or when it connects
+wmi devices policies
+wmi devices assets --expiring                       # warranties that end soon or have ended
+wmi devices code laptop-07 --updates --assist       # prints an install command that works once
+wmi devices patch-runs
+wmi devices stop-patch-run 3f6c…
+```
+
+### Supply chain
+
+Components, image signatures and VEX statements (see [Supply Chain](SUPPLY-CHAIN.md)). `sbom` is made for build pipelines and needs an operator's API key; `-` reads standard input.
+
+```sh
+wmi supply-chain search openssl                     # or pkg:npm/lodash@4.17.21
+wmi supply-chain images                             # who signed what runs, and what it is built on
+wmi supply-chain sbom registry.example.com/team/web@sha256:… sbom.json --stack 7c1e…
+wmi supply-chain vex vendor.openvex.json            # administrators
+```
+
 ### Recovery
 
 Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These

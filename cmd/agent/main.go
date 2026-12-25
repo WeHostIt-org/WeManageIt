@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 	"time"
 	"wemanageit/internal/agent"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/fileconnector"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
@@ -31,6 +33,10 @@ func main() {
 	// A native upgrade's helper runs the new binary in a transient systemd unit.
 	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
 		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
+	}
+	// The bar that says the screen is shared runs as the person at it.
+	if len(os.Args) > 1 && os.Args[1] == agent.AssistBarCommand {
+		os.Exit(agent.AssistBarMain(os.Args[2:]))
 	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
@@ -82,11 +88,26 @@ func main() {
 	flag.BoolVar(&config.IDSManage, "ids-manage", os.Getenv("WMI_IDS_MANAGE") == "true", "Allow Core to change the Suricata add-on's rules on this server (Firewall › Intrusion Detection), only in WeManageIt's own rule files and only while Suricata runs as a passive IDS, with an automatic rollback unless Core confirms the change in time (needs -host-root and Docker). Core cannot turn this on")
 	flag.BoolVar(&config.HostScripts, "host-scripts", false, "Allow Host Scripts: scripts (sh, bash, python3, perl or pwsh) Core administrators run on this host, outside the agent's sandbox, as one of -host-script-users. Core cannot turn this on")
 	hostScriptUsers := flag.String("host-script-users", "root", "Comma-separated users Host Scripts may run as (with -host-scripts); Core cannot add to them")
+	flag.StringVar(&config.Profile, "profile", cmp.Or(os.Getenv("WMI_PROFILE"), "server"), "What this computer is: server, or workstation for one somebody works on. A workstation checks in now and then, and shows Core only its hardware, system, updates and security state, plus what -share names; its files are never open to Core. Core cannot change this")
+	shares := flag.String("share", cmp.Or(os.Getenv("WMI_SHARE"), strings.Join(agentprotocol.DefaultShares, ",")), "Comma-separated: what a workstation also shows Core: packages, services, sessions (who is signed in), network (addresses), compliance (configuration facts) and containers (Docker), or none. Core cannot add to it")
+	flag.BoolVar(&config.RemoteAssistance, "remote-assistance", os.Getenv("WMI_REMOTE_ASSISTANCE") == "true", "Allow Core to ask the person at this computer to share their screen. They are asked every time, see it while it lasts and can stop it. Needs an X11 desktop, x11vnc, and zenity or kdialog. Core cannot turn this on")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
 	var err error
 	if config.FileConnector, err = fileconnector.Enabled(*fileConnector); err != nil {
 		fatal("Invalid -file-connector", "error", err)
+	}
+	if list, bad := agentprotocol.ParseShares(*shares); bad != "" {
+		fatal("-share has a value that is not known", "value", bad)
+	} else {
+		config.Shares = list
+	}
+	if config.Profile == agentprotocol.ProfileWorkstation {
+		// A computer somebody carries around is often away: it checks in,
+		// unless -async=false says to stay connected.
+		set := false
+		flag.Visit(func(f *flag.Flag) { set = set || f.Name == "async" })
+		config.Async = config.Async || !set
 	}
 	if config.HostScriptUsers, err = agent.ParseHostScriptUsers(*hostScriptUsers); err != nil {
 		fatal("Invalid -host-script-users", "error", err)

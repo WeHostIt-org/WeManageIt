@@ -2,7 +2,9 @@ package containers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/url"
 
 	"wemanageit/internal/modules/jobs"
 )
@@ -68,4 +70,80 @@ func (m *Module) PrepareRedeploy(ctx context.Context, environmentID, name string
 	}
 	payload := containerExecution{Input: in, Environment: env, TLS: tls, Config: config, Original: old, Revision: revision(old)}
 	return jobs.Prepare("container.replace", containerResource(env.Endpoint), name+" · "+env.Name, payload)
+}
+
+// UsedImage is an image, under the name a container uses it by.
+type UsedImage struct {
+	ID, Reference string
+	Digests       []string
+	Labels        map[string]string
+}
+
+// ImagesInUse lists the images an environment's containers use, once per
+// name.
+func (m *Module) ImagesInUse(ctx context.Context, environmentID string) ([]UsedImage, error) {
+	e, err := m.engineFor(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer e.Close()
+	b, err := e.Call(ctx, "GET", "/containers/json?all=true", nil)
+	if err != nil {
+		return nil, err
+	}
+	var list []struct{ Image, ImageID string }
+	if json.Unmarshal(b, &list) != nil {
+		return nil, errors.New("Invalid engine response")
+	}
+	type name struct{ id, reference string }
+	seen, read, out := map[name]bool{}, map[string]UsedImage{}, []UsedImage{}
+	for _, c := range list {
+		if c.ImageID == "" || seen[name{c.ImageID, c.Image}] {
+			continue
+		}
+		seen[name{c.ImageID, c.Image}] = true
+		image, ok := read[c.ImageID]
+		if !ok {
+			// An image removed since the list was made is left out.
+			if image, err = inspectImage(ctx, e, c.ImageID); err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				continue
+			}
+			read[c.ImageID] = image
+		}
+		image.Reference = c.Image
+		out = append(out, image)
+	}
+	return out, nil
+}
+
+// InspectImage reads an image an environment has by its reference or ID.
+func (m *Module) InspectImage(ctx context.Context, environmentID, reference string) (UsedImage, error) {
+	e, err := m.engineFor(ctx, environmentID)
+	if err != nil {
+		return UsedImage{}, err
+	}
+	defer e.Close()
+	return inspectImage(ctx, e, reference)
+}
+
+func inspectImage(ctx context.Context, e *Engine, reference string) (UsedImage, error) {
+	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(reference)+"/json", nil)
+	if err != nil {
+		return UsedImage{}, err
+	}
+	var i struct {
+		ID          string `json:"Id"`
+		RepoDigests []string
+		Config      struct{ Labels map[string]string }
+	}
+	if json.Unmarshal(b, &i) != nil || i.ID == "" {
+		return UsedImage{}, errors.New("Invalid image inspection")
+	}
+	if i.RepoDigests == nil {
+		i.RepoDigests = []string{}
+	}
+	return UsedImage{ID: i.ID, Reference: reference, Digests: i.RepoDigests, Labels: i.Config.Labels}, nil
 }

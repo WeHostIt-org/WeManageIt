@@ -237,10 +237,13 @@ func secureProxyResponse(h http.Header) {
 func (m *Module) checkBody(ctx context.Context, env string, a Access, r *http.Request, path string, body []byte) error {
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	whole := r.Method == http.MethodPost || r.Method == http.MethodPut || strings.HasPrefix(ct, "application/apply-patch")
-	if !whole || len(buf.TrimSpace(body)) == 0 {
+	if len(buf.TrimSpace(body)) == 0 {
 		return nil
 	}
-	if strings.Contains(ct, "protobuf") {
+	if !whole {
+		return m.checkPatch(ctx, env, r.Method, path, ct, body)
+	}
+	if strings.Contains(ct, "protobuf") || strings.Contains(ct, "cbor") {
 		return errors.New("Send writes as JSON or YAML")
 	}
 	var doc map[string]any
@@ -272,7 +275,37 @@ func (m *Module) checkBody(ctx context.Context, env string, a Access, r *http.Re
 			md["namespace"] = ns
 		}
 	}
-	return m.checkObjects(ctx, env, a, objects)
+	if err := m.checkObjects(ctx, env, a, objects); err != nil {
+		return err
+	}
+	if q := r.URL.Query(); q.Has("dryRun") {
+		return nil
+	}
+	return m.admit(ctx, env, objects)
+}
+
+// checkPatch asks the supply chain rules about the images a patch of some
+// fields sets: kubectl set image, edit and debug send those.
+func (m *Module) checkPatch(ctx context.Context, env, method, path, contentType string, body []byte) error {
+	if m.Admit == nil || method != http.MethodPatch {
+		return nil
+	}
+	if strings.Contains(contentType, "protobuf") || strings.Contains(contentType, "cbor") {
+		return errors.New("Send writes as JSON or YAML")
+	}
+	var patch any
+	if err := yaml.Unmarshal(body, &patch); err != nil {
+		return errors.New("The request body is not a patch")
+	}
+	refs := images(normalize(patch))
+	if len(refs) == 0 {
+		return nil
+	}
+	subject := path
+	if _, rest, ok := strings.Cut(path, "/namespaces/"); ok {
+		subject = rest
+	}
+	return m.Admit(ctx, env, subject, refs)
 }
 
 func (m *Module) proxyAudit(env string, a Access, outcome string, details map[string]any) {

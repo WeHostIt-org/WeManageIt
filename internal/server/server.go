@@ -52,6 +52,7 @@ import (
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/deliverymetrics"
+	"wemanageit/internal/modules/devices"
 	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -71,6 +72,7 @@ import (
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
 	"wemanageit/internal/modules/inventory"
+	"wemanageit/internal/modules/ipam"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	liveupdates "wemanageit/internal/modules/live"
@@ -106,11 +108,13 @@ import (
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/stepca"
 	"wemanageit/internal/modules/storage"
+	"wemanageit/internal/modules/supplychain"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	tenancyroutes "wemanageit/internal/modules/tenancy"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
+	"wemanageit/internal/modules/updatebot"
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/versions"
@@ -164,9 +168,14 @@ type App struct {
 	Remote     *remote.Module
 	Automation *automation.Module
 	Updates    *updates.Module
-	Builds     *builds.Module
-	Backups    *backups.Module
-	Alerts     *alerts.Module
+	UpdateBot  *updatebot.Module
+	Supply     *supplychain.Module
+	// Network is the network inventory.
+	Devices *devices.Module
+	Network *ipam.Module
+	Builds  *builds.Module
+	Backups *backups.Module
+	Alerts  *alerts.Module
 	// ChatOps answers commands from chat platforms (docs/CHATOPS.md).
 	ChatOps *chatops.Module
 	// Websites edits and publishes connected websites.
@@ -2415,7 +2424,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The instance and worker configuration as YAML, applied through the
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
-	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
+	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Check: containerModule.Check, Guard: automationModule.Locked}
 	moveModule.Rules = func(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
 		if containerModule.Rules == nil {
 			return nil
@@ -2708,6 +2717,47 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	// Update proposals: newer image versions as merge requests, or as
+	// changes to review here (updatebot.go).
+	updateBot, err := updatebot.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	updateBotSources{db: db, env: env, registries: registryModule, git: gitModule, stacks: stackModule, containers: containerModule, automation: automationModule,
+		fleets: fleetModule, updates: updateModule, changes: changeModule, alerts: alertModule, has: has}.wire(updateBot)
+	updateBot.Register(route("updatebot", private))
+	// The supply chain: component lists, signatures, licences and VEX, and
+	// the rules for what may be deployed (supplychain.go).
+	supplyModule, err := supplychain.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	supplySources := supplyChainSources{agents: agentModule, permits: a.Permits, db: db, environments: env, swarm: swarmModule, kubernetes: kubernetesModule, registries: registryModule, containers: containerModule, stacks: stackModule, vulns: vulnModule, software: softwareModule}
+	if has("supplychain") {
+		supplySources.wire(supplyModule)
+	}
+	supplyModule.Register(route("supplychain", private))
+	// The network inventory: prefixes, addresses, racks and cables, what
+	// agents see of them, and the DNS records that follow (ipam.go).
+	ipamModule, err := ipam.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	if has("ipam") {
+		ipamSources{db: db, auth: a, agents: agentModule, plugins: pluginModule, approvals: approvalModule, has: has}.wire(ipamModule)
+	}
+	ipamModule.Register(route("ipam", private))
+	// Device management: what computers are, their policies, patch runs and
+	// remote assistance (devices.go).
+	deviceModule, err := devices.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	agentModule.Personal = personalDevice(db)
+	if has("devices") {
+		deviceSources{db: db, auth: a, agents: agentModule, hosts: hostModule, actions: actionModule, compliance: complianceModule, remote: remoteModule, approvals: approvalModule, has: has}.wire(deviceModule)
+	}
+	deviceModule.Register(route("devices", private))
 	changeModule.Base = actionModule.PublicURL
 	// The change timeline ranks by distance on the service map, and tells
 	// notifications what changed shortly before, when its settings say so.
@@ -3917,7 +3967,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

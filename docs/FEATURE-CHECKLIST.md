@@ -220,6 +220,30 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0056 — Global scheduled automatic-update check is provided by default.
 - [x] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
 
+#### Update proposals
+
+[Update proposals](UPDATE-PROPOSALS.md)
+
+- [x] WMI-3500 — Find pinned images in the repositories you choose: Compose files, Dockerfiles, Kubernetes manifests and Helm values, with the file and line.
+- [x] WMI-3501 — Follow saved Compose Stacks and Servers' own containers the same way, without Git.
+- [x] WMI-3502 — Understand version tags with and without semantic versions, variants and digests, and never propose a pre-release for a release or follow a moving tag by default.
+- [x] WMI-3503 — Policy per source and rules per image: patch, minor, major or none, digest pinning and allowed tags.
+- [x] WMI-3504 — Ignore an image or one version, with a reason and an end date.
+- [x] WMI-3505 — Group updates per image, per file, together or by named group, with major updates kept apart.
+- [x] WMI-3506 — Limits on open and new proposals, and days and hours when new ones may open.
+- [x] WMI-3507 — Merge or pull requests at GitLab, GitHub, Gitea and Forgejo, with branch prefix, title and commit message templates, labels and reviewers.
+- [x] WMI-3508 — Evidence in each proposal: version change, source link, known vulnerabilities before and after, image policy, affected Stacks with open alerts, monitors, expected interruption and rollback steps.
+- [x] WMI-3509 — Requests stay current in place, and a branch someone else committed to is never written over.
+- [x] WMI-3510 — Apply an update to a Stack or container with a health check, and put the previous version back when it fails or on request.
+- [x] WMI-3511 — Automatic applying per source, off by default, limited by the size of the change, passed checks and a schedule window.
+- [x] WMI-3512 — Change freezes, image policies, the backup gate and open data decisions hold updates back, with the reason shown.
+- [x] WMI-3513 — Watch the affected Stacks after a merge, and propose a revert when one turns unhealthy.
+- [x] WMI-3514 — Numbers for images behind by size, age and severity, the backlog and the mean time to update.
+- [x] WMI-3515 — Alerts for opened, applied, held back and failed proposals, routed like every other alert.
+- [x] WMI-3516 — Only saved registries, and public ones on a list you control, are asked for versions.
+- [x] WMI-3517 — Update proposals through the API, `wmi updates` and a read-only MCP tool.
+- [x] WMI-3518 — Update proposals for Servers' containers in WeSecureIt.
+
 #### Networks
 
 [Networks](NETWORKS.md)
@@ -1701,6 +1725,21 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2056 — Fixes for servers' own packages through the agent: candidate versions from apt, dnf, apk, zypper and pacman compared with the fix by the distribution's rules, optional OSV notes, installs of the exact versions, restarts of services and containers still running replaced files, and server restarts in maintenance windows, with findings that wait for a restart verified after it (phase c).
 - [x] WMI-2057 — Patch plans before they run: what each plan clears, probably clears and leaves with why, risk and estimated downtime; dry runs of every step (registry, Compose and Git diffs, package simulations, predicted restarts, windows and backup gates); approval through Approvals by administrators (remediation kind), automatic rules for the next window, out-of-date steps skipped, and mitigation suggestions with recheck dates for findings without a fix; the Fixes section, fix-state filter and Patching policy in the UI (phase d).
 
+#### Software supply chain
+
+[Supply Chain](SUPPLY-CHAIN.md)
+
+- [x] WMI-3550 — CycloneDX and SPDX documents kept per image digest and per Stack, and taken in from CI through the API.
+- [x] WMI-3551 — Search components by name, version, licence and package URL, with the services that run them.
+- [x] WMI-3552 — Verify image signatures by key and by identity, with trust roots an administrator sets.
+- [x] WMI-3553 — Read build provenance and other attestations, with results kept per digest.
+- [x] WMI-3554 — Deploy rules for who signed an image and which repository built it.
+- [x] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
+- [x] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
+- [x] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
+- [x] WMI-3525 — Deploy rules checked for Stacks, containers, Swarm and Kubernetes against the content that then runs, with a decision for images no rule covers.
+- [x] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
+
 #### Docker security controls
 
 [TLS and environment security](TLS.md#environment-security-restrictions)
@@ -2586,6 +2625,71 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
 
+#### Update proposals
+
+- [ ] WMI-3519 — The text of release notes inside a proposal, not only the link.
+- [ ] WMI-3520 — Reviewers chosen from who owns the affected Stacks.
+- [ ] WMI-3521 — Deploy policy results and a service readiness level in a proposal, once WeManageIt has them.
+- [ ] WMI-3522 — Newer versions shown to tenants for their own Stacks, once tenants may pull images.
+- [ ] WMI-3523 — A native Update Proposals page in the desktop app.
+
+#### Addresses, networks and racks
+
+**IPAM: IP1**
+
+- [x] WMI-3530 — Prefixes with hierarchy, roles and status, and addresses that are assigned, reserved, in a DHCP range or free, for IPv4 and IPv6.
+- [x] WMI-3531 — Routing domains, so tenants and networks may use overlapping prefixes.
+- [x] WMI-3532 — The next free address of a prefix as a reservation, through an idempotent API for Flows, cloud pools and templates.
+- [x] WMI-3533 — Rights per prefix and site, audited changes with before and after, and deletes that list what depends on them.
+
+**IPAM: IP2**
+
+- [x] WMI-3534 — Agents report interfaces, addresses, routes and neighbours, which fill the address records.
+- [x] WMI-3535 — Unknown addresses, duplicates, overlapping prefixes, stale records and assigned addresses nobody has seen are flagged.
+- [x] WMI-3536 — Cloud servers register their addresses, and DHCP leases import through a plugin.
+
+**IPAM: IP3**
+
+- [x] WMI-3537 — VLANs and VLAN groups.
+- [x] WMI-3538 — Sites, racks and devices with role, type, serial and asset tag, on top of Inventory.
+- [x] WMI-3539 — Interfaces, cables, links and power feeds.
+- [x] WMI-3540 — Rack elevation view, prefix tree with use bars and VLAN map.
+
+**IPAM: IP4**
+
+- [x] WMI-3541 — Forward and reverse DNS records through DNS plugins, with approvals and a drift report.
+- [x] WMI-3542 — CSV and JSON import and export, and importers for NetBox and phpIPAM.
+- [x] WMI-3543 — Topology map from discovered links and cables, and search by address, MAC and name.
+- [x] WMI-3544 — Network pages in Inventory under Sections, with API, CLI and MCP.
+
+#### Linux workstations and devices
+
+**Devices: EM1**
+
+- [x] WMI-3570 — Agent profiles for servers and workstations, chosen at enrolment, with time-limited codes and an approval queue.
+- [x] WMI-3571 — Device inventory: hardware, system, packages, services, sessions, disk encryption, secure boot and restart needed, in a schema that is not tied to Linux.
+- [x] WMI-3572 — Devices that are often offline catch up when they return.
+
+**Devices: EM2**
+
+- [x] WMI-3573 — Device groups with policies for scripts, baselines and software that must or must not be present.
+- [x] WMI-3574 — Patch state per device, and ordered patch runs in maintenance windows with restart handling.
+
+**Devices: EM3**
+
+- [x] WMI-3575 — Approved scripts on devices and groups, through Actions, Procedures and Approvals.
+- [x] WMI-3576 — Remote assistance for Linux desktops with a consent question, a visible session indicator, optional recording and audit.
+- [x] WMI-3577 — Privacy defaults for personal devices, and a guide to what the agent can see.
+
+**Devices: EM4**
+
+- [x] WMI-3578 — Asset lifecycle: owner, purchase, warranty, status, cost centre, notes and documents, with expiring warranty reports.
+
+**Devices: EM5**
+
+- [x] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
+- [x] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
+
 #### Production readiness
 
 - [x] WMI-3227 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup, restore test, memory limit, health check, critical vulnerabilities, exposure, TLS, documentation, on-call and service level.
@@ -2921,6 +3025,14 @@ Lives in the plugins repository. Check first whether it already exists.
 **Remote Access: RA4**
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
+
+#### Software supply chain
+
+**Supply chain: SC4**
+
+- [ ] WMI-3524 — Deploy rules on the agent, for edge deployments it repeats while Core is away and for restarts of what exists already.
+- [ ] WMI-3558 — Retention and scanning for the registry add-on.
+- [ ] WMI-3560 — A native Supply Chain page in the desktop app.
 
 ### Status
 

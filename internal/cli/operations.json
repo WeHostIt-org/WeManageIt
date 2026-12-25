@@ -2199,6 +2199,1184 @@
     "Status": 200
   },
   {
+    "Name": "readWhatNetworkInventoryKeeps",
+    "Method": "GET",
+    "Path": "/api/ipam/kinds",
+    "Title": "Read what the network inventory keeps",
+    "Note": "Every kind of object (sites, racks, vlan-groups, vlans, routing-domains, devices, interfaces, cables, power-feeds, prefixes, ranges, addresses) with its fields: their type, options, limits and which kind a ref names.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkObjects",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}",
+    "Title": "List network objects",
+    "Note": "Query: q, tag, status, within (a prefix, for prefixes, ranges and addresses), the ID of any ref field (site, rack, device, prefix, routingDomain, ...), limit (1-1000, default 100) and offset. In resource mode only what a permission on a prefix or site covers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkObjectPage",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addNetworkObject",
+    "Method": "POST",
+    "Path": "/api/ipam/objects/{kind}",
+    "Title": "Add a network object",
+    "Note": "Needs the Inventory management right, or write on the site or on a prefix around it; inside a tenant, a Tenant Operator. A prefix, address or range is unique in its routing domain; prefixes may lie in each other. Audited with the object before and after.",
+    "Access": "user",
+    "Input": "NetworkObjectInput",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readNetworkObject",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Read a network object",
+    "Note": "404 for one the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkObject",
+    "Method": "PUT",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Change a network object",
+    "Note": "Every field, and the version that was read; 409 when it changed since. Needs the same as adding it, where it is and where it goes. Audited with the object before and after.",
+    "Access": "user",
+    "Input": "NetworkObjectInput",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteNetworkObject",
+    "Method": "DELETE",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Delete a network object",
+    "Note": "Query confirm must be its name when something depends on it: 409 names what does. Audited with what it held.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatDependsOnNetworkObject",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}/{id}/dependants",
+    "Title": "List what depends on a network object",
+    "Note": "What deleting it removes (effect removed), unlinks (unlinked), leaves as it is (kept: Servers, firewall rules and DNS records that use the network) or what stops the deletion (blocks).",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDependant[]",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPrefixTree",
+    "Method": "GET",
+    "Path": "/api/ipam/tree",
+    "Title": "Read the prefix tree",
+    "Note": "Query: routingDomain. Each prefix before those in it, with depth, how much of it is used and the next free address.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkBranch[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchNetworkInventory",
+    "Method": "GET",
+    "Path": "/api/ipam/search",
+    "Title": "Search the network inventory",
+    "Note": "Query: q, an address, prefix, MAC address or part of a name. An address nobody wrote down answers with the prefix it lies in.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRackSElevation",
+    "Method": "GET",
+    "Path": "/api/ipam/racks/{id}/elevation",
+    "Title": "Read a rack's elevation",
+    "Note": "Devices by unit and side, devices without a unit and power feeds.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkElevation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkSTopology",
+    "Method": "GET",
+    "Path": "/api/ipam/topology",
+    "Title": "Read the network's topology",
+    "Note": "Query: site. At most 500 devices, joined by cables, and by what agents saw on shared networks in the last 7 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkTopology",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reserveFreeAddressesOrNetwork",
+    "Method": "POST",
+    "Path": "/api/ipam/reservations",
+    "Title": "Reserve free addresses or a network",
+    "Note": "The next free addresses (count, 1-64) or the next free network of a length in a prefix, for a pipeline or template. key makes it idempotent: the same key and request answers what was reserved before, another request with the same key 409. minutes ends it by itself; 0 keeps it. Two requests at once never get the same address.",
+    "Access": "user",
+    "Input": "NetworkReservationInput",
+    "Output": "NetworkReservation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "releaseReservation",
+    "Method": "DELETE",
+    "Path": "/api/ipam/reservations",
+    "Title": "Release a reservation",
+    "Note": "Query: key. Deletes the addresses or network the key holds; releasing twice is fine. 409 for a network that is in use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkReleased",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importNetworkObjects",
+    "Method": "POST",
+    "Path": "/api/ipam/import",
+    "Title": "Import network objects",
+    "Note": "format wemanageit (an export), csv (with kind), netbox or phpipam (an export file or an API answer, as CSV with kind or JSON). At most 20,000 rows: all are taken in, or none. An object that exists is changed where the file says something else. preview says what would happen and keeps nothing.",
+    "Access": "user",
+    "Input": "NetworkImportInput",
+    "Output": "NetworkImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatDiscoveryFound",
+    "Method": "GET",
+    "Path": "/api/ipam/discovery",
+    "Title": "Read what discovery found",
+    "Note": "Needs the Inventory management right. Settings, each source with its state, and where the plan and what agents saw differ: unknown, network, overlap, duplicate, stale and unseen.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDiscovery",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveNetworkDiscoveryAndDNSSettings",
+    "Method": "PUT",
+    "Path": "/api/ipam/settings",
+    "Title": "Save network discovery and DNS settings",
+    "Note": "Current version required. discovery and cloud are off until turned on. Turning approveDns off needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "NetworkSettings",
+    "Output": "NetworkSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "turnDiscoverySourceOnOrOff",
+    "Method": "PUT",
+    "Path": "/api/ipam/sources",
+    "Title": "Turn a discovery source on or off",
+    "Note": "kind agent, cloud or dhcp and its ref. routingDomainId is where a cloud's or DHCP server's addresses belong; a Server's is its device's.",
+    "Access": "admin",
+    "Input": "NetworkSourceInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lookAroundNow",
+    "Method": "POST",
+    "Path": "/api/ipam/discovery/run",
+    "Title": "Look around now",
+    "Note": "Needs the Inventory management right. Reads every source that is on and compares; answers when done.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDiscovery",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "putFindingAside",
+    "Method": "POST",
+    "Path": "/api/ipam/findings/{id}",
+    "Title": "Put a finding aside",
+    "Note": "Needs the Inventory management right. ignored with a reason, or false to show it again.",
+    "Access": "user",
+    "Input": "NetworkFindingInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDNSZonesAndChangeRequests",
+    "Method": "GET",
+    "Path": "/api/ipam/dns",
+    "Title": "Read DNS zones and change requests",
+    "Note": "Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDNS",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDNSProvidersAndTheirZones",
+    "Method": "GET",
+    "Path": "/api/ipam/dns/providers",
+    "Title": "List DNS providers and their zones",
+    "Note": "Connections of plugins that contribute network records (plugin API 22).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NetworkDNSProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "followDNSZone",
+    "Method": "PUT",
+    "Path": "/api/ipam/dns/zones",
+    "Title": "Follow a DNS zone",
+    "Note": "provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider.",
+    "Access": "admin",
+    "Input": "NetworkDNSZone",
+    "Output": "NetworkDNSZone",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stopFollowingDNSZone",
+    "Method": "DELETE",
+    "Path": "/api/ipam/dns/zones/{id}",
+    "Title": "Stop following a DNS zone",
+    "Note": "The provider keeps its records.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareDNSRecordsWithPlan",
+    "Method": "GET",
+    "Path": "/api/ipam/dns/drift",
+    "Title": "Compare DNS records with the plan",
+    "Note": "Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDrift",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToBringDNSRecordsInStep",
+    "Method": "POST",
+    "Path": "/api/ipam/dns/changes",
+    "Title": "Ask to bring DNS records in step",
+    "Note": "records are keys of drift rows, missing or different (1-100). With approveDns it waits for another administrator's approval, otherwise it needs a recent sign-in and runs now. A record that changed since is left alone; none is ever deleted. Audited.",
+    "Access": "admin",
+    "Input": "NetworkDNSChangeInput",
+    "Output": "NetworkDNSChange",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDevices",
+    "Method": "GET",
+    "Path": "/api/devices",
+    "Title": "List devices",
+    "Note": "Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Device[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDevice",
+    "Method": "GET",
+    "Path": "/api/devices/{id}",
+    "Title": "Read a device",
+    "Note": "Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhoUsesDevice",
+    "Method": "PUT",
+    "Path": "/api/devices/{id}",
+    "Title": "Say who uses a device",
+    "Note": "Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.",
+    "Access": "user",
+    "Input": "DeviceInput",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeviceSInventoryNow",
+    "Method": "POST",
+    "Path": "/api/devices/{id}/refresh",
+    "Title": "Read a device's inventory now",
+    "Note": "Needs write on the device. One that is away is read when it next connects (wanted).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeviceSettings",
+    "Method": "GET",
+    "Path": "/api/devices/settings",
+    "Title": "Read the device settings",
+    "Note": "gatewayProblem, for administrators, is why a shared screen cannot open yet.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDeviceSettings",
+    "Method": "PUT",
+    "Path": "/api/devices/settings",
+    "Title": "Save the device settings",
+    "Note": "Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.",
+    "Access": "admin",
+    "Input": "DeviceSettingsInput",
+    "Output": "DeviceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listUnusedInstallCodes",
+    "Method": "GET",
+    "Path": "/api/devices/codes",
+    "Title": "List unused install codes",
+    "Note": "All of them for administrators, the caller's own for others. The codes themselves are never shown again.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceCode[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeDeviceSInstallCode",
+    "Method": "POST",
+    "Path": "/api/devices/codes",
+    "Title": "Make a device's install code",
+    "Note": "A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.",
+    "Access": "user",
+    "Input": "DeviceCodeInput",
+    "Output": "DeviceInstall",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeUnusedInstallCode",
+    "Method": "DELETE",
+    "Path": "/api/devices/codes/{id}",
+    "Title": "Remove an unused install code",
+    "Note": "The caller's own, or any for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeviceGroups",
+    "Method": "GET",
+    "Path": "/api/devices/groups",
+    "Title": "List device groups",
+    "Note": "Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setGroupSMaintenanceWindows",
+    "Method": "PUT",
+    "Path": "/api/devices/groups/{id}",
+    "Title": "Set a group's maintenance windows",
+    "Note": "Patch runs update the group's devices only inside a window. Without windows, any time is fine.",
+    "Access": "admin",
+    "Input": "DeviceGroupInput",
+    "Output": "DeviceGroup",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDevicePolicies",
+    "Method": "GET",
+    "Path": "/api/devices/policies",
+    "Title": "List device policies",
+    "Note": "With how many devices keep to each, break it, or did not say, among those the caller may see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DevicePolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDevicePolicy",
+    "Method": "POST",
+    "Path": "/api/devices/policies",
+    "Title": "Add a device policy",
+    "Note": "kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.",
+    "Access": "admin",
+    "Input": "DevicePolicyInput",
+    "Output": "DevicePolicyDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDevicePolicy",
+    "Method": "GET",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Read a device policy",
+    "Note": "With each device's result and what was found.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DevicePolicyDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDevicePolicy",
+    "Method": "PUT",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Change a device policy",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "DevicePolicyInput",
+    "Output": "DevicePolicyDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDevicePolicy",
+    "Method": "DELETE",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Delete a device policy",
+    "Note": "Its results go with it. Nothing changes on the devices.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runScriptPolicySAction",
+    "Method": "POST",
+    "Path": "/api/devices/policies/{id}/run",
+    "Title": "Run a script policy's Action",
+    "Note": "On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.",
+    "Access": "admin",
+    "Input": "DevicePolicyRunInput",
+    "Output": "DevicePolicyRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listPatchRuns",
+    "Method": "GET",
+    "Path": "/api/devices/patch-runs",
+    "Title": "List patch runs",
+    "Note": "The last 100.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRun[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs/preview",
+    "Title": "Preview a patch run",
+    "Note": "Every device in order, with why some are left out, and the digest that starting the run needs.",
+    "Access": "admin",
+    "Input": "DevicePatchOptions",
+    "Output": "DevicePatchPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs",
+    "Title": "Start a patch run",
+    "Note": "Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.",
+    "Access": "admin",
+    "Input": "DevicePatchRunInput",
+    "Output": "DevicePatchRunDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readPatchRun",
+    "Method": "GET",
+    "Path": "/api/devices/patch-runs/{id}",
+    "Title": "Read a patch run",
+    "Note": "With each device's state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRunDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs/{id}/stop",
+    "Title": "Stop a patch run",
+    "Note": "No more devices start. Updates that run now go on, so that no package is left half installed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRunDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportOnDevicesAsAssets",
+    "Method": "GET",
+    "Path": "/api/devices/assets",
+    "Title": "Report on devices as assets",
+    "Note": "Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssets",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToSeeDeviceSScreen",
+    "Method": "POST",
+    "Path": "/api/devices/{id}/assist",
+    "Title": "Ask to see a device's screen",
+    "Note": "Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.",
+    "Access": "user",
+    "Input": "DeviceAssistInput",
+    "Output": "DeviceAssist",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readAssistanceSession",
+    "Method": "GET",
+    "Path": "/api/devices/assist/{session}",
+    "Title": "Read an assistance session",
+    "Note": "status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssist",
+    "Params": [
+      "session"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endAssistanceSession",
+    "Method": "POST",
+    "Path": "/api/devices/assist/{session}/end",
+    "Title": "End an assistance session",
+    "Note": "Whoever asked, or an administrator. The person at the device ends it there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssist",
+    "Params": [
+      "session"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSupplyChainSNumbersAndSettings",
+    "Method": "GET",
+    "Path": "/api/supply-chain",
+    "Title": "Read the supply chain's numbers and settings",
+    "Note": "For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChain",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSupplyChainSSettings",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/settings",
+    "Title": "Save the supply chain's settings",
+    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these three stay as they are.",
+    "Access": "admin",
+    "Input": "SupplyChainSettings",
+    "Output": "SupplyChainSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findWhatUsesComponent",
+    "Method": "GET",
+    "Path": "/api/supply-chain/components",
+    "Title": "Find what uses a component",
+    "Note": "Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SoftwareFleetPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listImagesThatRun",
+    "Method": "GET",
+    "Path": "/api/supply-chain/images",
+    "Title": "List the images that run",
+    "Note": "Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainImage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkImageSSignaturesNow",
+    "Method": "POST",
+    "Path": "/api/supply-chain/images/check",
+    "Title": "Check an image's signatures now",
+    "Note": "Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.",
+    "Access": "operator",
+    "Input": "SupplyChainCheckInput",
+    "Output": "SupplyChainCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listComponentListsFromPipelines",
+    "Method": "GET",
+    "Path": "/api/supply-chain/sboms",
+    "Title": "List component lists from pipelines",
+    "Note": "Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainDocument[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "handInComponentList",
+    "Method": "POST",
+    "Path": "/api/supply-chain/sboms",
+    "Title": "Hand in a component list",
+    "Note": "For build pipelines, with an API key: a CycloneDX or SPDX JSON document, within the size and hourly number of the settings (429 beyond it), for an image named with its digest, and the Stack it is for. Someone limited to some Servers or Stacks hands in lists only for images those use. The same image and format again replaces it.",
+    "Access": "operator",
+    "Input": "SupplyChainDocumentInput",
+    "Output": "SupplyChainDocument",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listTrustedKeysAndAuthorities",
+    "Method": "GET",
+    "Path": "/api/supply-chain/roots",
+    "Title": "List trusted keys and authorities",
+    "Note": "What signatures are checked against. Public keys and certificates only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainRoot[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "trustKeyOrAuthority",
+    "Method": "POST",
+    "Path": "/api/supply-chain/roots",
+    "Title": "Trust a key or authority",
+    "Note": "kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).",
+    "Access": "admin",
+    "Input": "SupplyChainRootInput",
+    "Output": "SupplyChainRoot",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeTrustedKeyOrAuthority",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/roots/{id}",
+    "Title": "Change a trusted key or authority",
+    "Note": "Current version required. The kind stays.",
+    "Access": "admin",
+    "Input": "SupplyChainRootInput",
+    "Output": "SupplyChainRoot",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopTrustingKeyOrAuthority",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/roots/{id}",
+    "Title": "Stop trusting a key or authority",
+    "Note": "409 while a rule names it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeploymentRules",
+    "Method": "GET",
+    "Path": "/api/supply-chain/rules",
+    "Title": "List deployment rules",
+    "Note": "Who must have signed an image, and which source repositories it must be built from, before it is deployed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDeploymentRules",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/rules",
+    "Title": "Save the deployment rules",
+    "Note": "Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted key, and is refused while an authority is trusted. needsSigners marks an older rule that is not enforced until it names them. What cannot be checked does not meet a rule.",
+    "Access": "admin",
+    "Input": "SupplyChainRulesInput",
+    "Output": "SupplyChainRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatRulesDecided",
+    "Method": "GET",
+    "Path": "/api/supply-chain/decisions",
+    "Title": "List what the rules decided",
+    "Note": "The last 200 deployments a rule applied to: passed, warned or blocked, and why.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainDecision[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reportOnLicences",
+    "Method": "GET",
+    "Path": "/api/supply-chain/licences",
+    "Title": "Report on licences",
+    "Note": "Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainLicences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listLicenceExceptions",
+    "Method": "GET",
+    "Path": "/api/supply-chain/licence-exceptions",
+    "Title": "List licence exceptions",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainLicenceException[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "allowLicenceForComponent",
+    "Method": "POST",
+    "Path": "/api/supply-chain/licence-exceptions",
+    "Title": "Allow a licence for a component",
+    "Note": "component and licence are patterns. A reason and an end within two years are required.",
+    "Access": "admin",
+    "Input": "SupplyChainLicenceExceptionInput",
+    "Output": "SupplyChainLicenceException",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "endLicenceException",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/licence-exceptions/{id}",
+    "Title": "End a licence exception",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listVEXStatements",
+    "Method": "GET",
+    "Path": "/api/supply-chain/vex",
+    "Title": "List VEX statements",
+    "Note": "Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval. lapsed is true when its author is no longer an administrator: it then suppresses nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainVEX[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stateWhetherVulnerabilityMatters",
+    "Method": "POST",
+    "Path": "/api/supply-chain/vex",
+    "Title": "State whether a vulnerability matters",
+    "Note": "status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.",
+    "Access": "admin",
+    "Input": "SupplyChainVEXInput",
+    "Output": "SupplyChainVEX",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importVEXDocument",
+    "Method": "POST",
+    "Path": "/api/supply-chain/vex/import",
+    "Title": "Import a VEX document",
+    "Note": "An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.",
+    "Access": "admin",
+    "Input": "SupplyChainVEXDocument",
+    "Output": "SupplyChainVEXImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeVEXStatement",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/vex/{id}",
+    "Title": "Remove a VEX statement",
+    "Note": "The exceptions made of it end; an older statement about the same counts again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readUpdateProposalsSettingsAndNumbers",
+    "Method": "GET",
+    "Path": "/api/update-bot",
+    "Title": "Read update proposals' settings and numbers",
+    "Note": "The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBot",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveUpdateProposalsSettings",
+    "Method": "PUT",
+    "Path": "/api/update-bot/settings",
+    "Title": "Save update proposals' settings",
+    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.",
+    "Access": "admin",
+    "Input": "UpdateBotSettings",
+    "Output": "UpdateBotSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listUpdateSources",
+    "Method": "GET",
+    "Path": "/api/update-bot/sources",
+    "Title": "List update sources",
+    "Note": "Where the bot looks: Git repositories, saved Compose Stacks and Servers' containers, each with its policy.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotSource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addUpdateSource",
+    "Method": "POST",
+    "Path": "/api/update-bot/sources",
+    "Title": "Add an update source",
+    "Note": "kind repository (targetId is a saved repository whose account has a token), stack (a saved Stack kept in WeManageIt) or server (its containers outside Compose projects). It scans as you. policy.auto is off unless set.",
+    "Access": "admin",
+    "Input": "UpdateBotSourceInput",
+    "Output": "UpdateBotSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeUpdateSource",
+    "Method": "PUT",
+    "Path": "/api/update-bot/sources/{id}",
+    "Title": "Change an update source",
+    "Note": "Current version required. kind, targetId and branch stay as they are. It scans as you from now on.",
+    "Access": "admin",
+    "Input": "UpdateBotSourceInput",
+    "Output": "UpdateBotSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeUpdateSource",
+    "Method": "DELETE",
+    "Path": "/api/update-bot/sources/{id}",
+    "Title": "Remove an update source",
+    "Note": "Its images, proposals and activity go with it. Open requests at the Git provider stay.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "lookForUpdatesNow",
+    "Method": "POST",
+    "Path": "/api/update-bot/sources/{id}/scan",
+    "Title": "Look for updates now",
+    "Note": "Reads the source, asks the registries and opens or updates proposals.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listImagesAndTheirNewerVersions",
+    "Method": "GET",
+    "Path": "/api/update-bot/images",
+    "Title": "List images and their newer versions",
+    "Note": "Query source, state (current, outdated, ignored, held, skipped or error) and q. At most 1000, the outdated and most exposed first. vulnerabilities means something only when scanned is true.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotImage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listUpdateRules",
+    "Method": "GET",
+    "Path": "/api/update-bot/rules",
+    "Title": "List update rules",
+    "Note": "In order: the first enabled rule that matches an image wins.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveUpdateRules",
+    "Method": "PUT",
+    "Path": "/api/update-bot/rules",
+    "Title": "Save update rules",
+    "Note": "Replaces every rule, in order. image takes * for anything; reach none, patch, minor or major; pin keep or digest; allow an RE2 pattern a new tag must match in full; group puts matching images in one proposal.",
+    "Access": "admin",
+    "Input": "UpdateBotRulesInput",
+    "Output": "UpdateBotRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIgnoredImages",
+    "Method": "GET",
+    "Path": "/api/update-bot/ignores",
+    "Title": "List ignored images",
+    "Note": "",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotIgnore[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "ignoreImage",
+    "Method": "POST",
+    "Path": "/api/update-bot/ignores",
+    "Title": "Ignore an image",
+    "Note": "tag ignores one version only. days 0 has no end. A reason is required.",
+    "Access": "admin",
+    "Input": "UpdateBotIgnoreInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stopIgnoringImage",
+    "Method": "DELETE",
+    "Path": "/api/update-bot/ignores/{id}",
+    "Title": "Stop ignoring an image",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listUpdateProposals",
+    "Method": "GET",
+    "Path": "/api/update-bot/proposals",
+    "Title": "List update proposals",
+    "Note": "Query source and state (open or past). At most 200, open ones first.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotProposal[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readUpdateProposal",
+    "Method": "GET",
+    "Path": "/api/update-bot/proposals/{id}",
+    "Title": "Read an update proposal",
+    "Note": "What changes, known vulnerabilities before and after (null when an image was not scanned), what restarts, monitors, expected interruption and the way back.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotProposal",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyUpdateProposal",
+    "Method": "POST",
+    "Path": "/api/update-bot/proposals/{id}/apply",
+    "Title": "Apply an update proposal",
+    "Note": "Merges a request (200 with the proposal) at the commit the bot wrote, when its checks passed and no change freeze holds it; or queues the update of a Stack or container (202 with the execution), which rolls back when it is not healthy. 409 with why when it cannot.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UpdateBotDecision",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "closeUpdateProposal",
+    "Method": "POST",
+    "Path": "/api/update-bot/proposals/{id}/close",
+    "Title": "Close an update proposal",
+    "Note": "Closes the request too. The same versions are not proposed again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UpdateBotProposal",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "goBackFromAppliedUpdate",
+    "Method": "POST",
+    "Path": "/api/update-bot/proposals/{id}/rollback",
+    "Title": "Go back from an applied update",
+    "Note": "Opens a revert request for a merged one (200), or queues putting the previous images back (202).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UpdateBotDecision",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readUpdateBotSActivity",
+    "Method": "GET",
+    "Path": "/api/update-bot/events",
+    "Title": "Read the update bot's activity",
+    "Note": "The last 100, of one proposal with the query proposal.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "UpdateBotEvent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listVolumeProtectionPlans",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/protection",
@@ -22957,6 +24135,30 @@
     "Status": 200
   },
   {
+    "Name": "readRegistrySettings",
+    "Method": "GET",
+    "Path": "/api/registries/settings",
+    "Title": "Read the registry settings",
+    "Note": "tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RegistrySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRegistrySettings",
+    "Method": "PUT",
+    "Path": "/api/registries/settings",
+    "Title": "Save the registry settings",
+    "Note": "Current version required. At most 100 pairs of a registry and a sign-in host.",
+    "Access": "admin",
+    "Input": "RegistrySettings",
+    "Output": "RegistrySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "updateContainerRegistry",
     "Method": "PUT",
     "Path": "/api/registries/{id}",
@@ -23017,7 +24219,7 @@
     "Method": "GET",
     "Path": "/api/registries/{id}/tags",
     "Title": "List repository tags",
-    "Note": "Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.",
+    "Note": "Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.",
     "Access": "admin",
     "Input": "",
     "Output": "RegistryTags",

@@ -32,6 +32,10 @@ type Module struct {
 	// TenantRules checks a tenant's prepared work against the operator's
 	// deploy policies, after the tenant workload policy.
 	TenantRules func(ctx context.Context, serverID string, t tenant.ID, task agentprotocol.Task) error
+	// TenantAdmit checks the images of a tenant's prepared work by the supply
+	// chain rules, after TenantRules, and returns the task to send: naming
+	// exactly the content that was checked where a rule holds to it.
+	TenantAdmit func(ctx context.Context, serverID string, t tenant.ID, task agentprotocol.Task) (agentprotocol.Task, error)
 	// Perf, when set, holds agents' last-seen times in Valkey for batched
 	// writes (docs/PERFORMANCE.md); seenWrites is what this Core last
 	// wrote to the agents table for each agent.
@@ -75,6 +79,12 @@ type Module struct {
 	// CheckinsPerMinute, when set, replaces each agent's check-in limit:
 	// tests check in every second.
 	CheckinsPerMinute int
+	// OnEnroll runs inside an enrolment's transaction, with the new
+	// server and the key it used.
+	OnEnroll func(ctx context.Context, tx pgx.Tx, id, key string) error
+	// Personal reports whether a server is somebody's own computer, which
+	// is given little work (personal.go).
+	Personal func(ctx context.Context, id string) (bool, error)
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
 	// CoreCA returns the authority (PEM) of Core's HTTPS certificate when
@@ -181,6 +191,8 @@ ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT ''
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAULT '';
 -- Servers the key enrols become uptime vantage points (EnableVantage).
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS uptime boolean NOT NULL DEFAULT false;
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'server';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'server';
 -- Agent Trust (Settings → HTTPS): which authorities agents trust for Core's
 -- certificate ('' leaves each agent's choice), what each agent reports it
 -- trusts, and the last time it could not verify Core's certificate.
@@ -696,11 +708,11 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	// The key is checked (and a use taken, returned on any later failure by
 	// the rollback) before Core signs anything.
-	var keyID, serverName, serverKind, purpose, restoreJob string
+	var keyID, serverName, serverKind, purpose, restoreJob, profile string
 	var tags []string
 	var autoApprove, uptime bool
 	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses)
- RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime)
+ RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime, &profile)
 	if err != nil {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
@@ -745,7 +757,7 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Server name already exists; use a unique name")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job) VALUES($1,$2,$3,$4,$5,$6)`, id, approved, pendingTags, fp, purpose, restoreJob); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job,profile) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, approved, pendingTags, fp, purpose, restoreJob, profile); err != nil {
 		platform.Error(w, 500, "Could not enroll server")
 		return
 	}
@@ -753,6 +765,12 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	// a server waiting for approval still gets no uptime plan (see start).
 	if uptime && m.EnableVantage != nil {
 		if err = m.EnableVantage(r.Context(), tx, id); err != nil {
+			platform.Error(w, 500, "Could not enroll server")
+			return
+		}
+	}
+	if m.OnEnroll != nil {
+		if err = m.OnEnroll(r.Context(), tx, id, keyID); err != nil {
 			platform.Error(w, 500, "Could not enroll server")
 			return
 		}

@@ -288,6 +288,16 @@ Each script has a timeout (10 minutes by default, at most 24 hours): when it pas
 
 Without systemd (an agent run by hand, or another init system), the script runs as a process group of the agent, as the user, and is killed the same way on timeout. Host Scripts are refused in a Docker container or Kubernetes, where they would run inside the agent's container. A user other than `root` must be able to reach `/var/lib/wemanageit-agent` (systemd creates it with mode 0755). See [security/22-host-scripts.md](security/22-host-scripts.md) for what this option trusts.
 
+## Workstations and remote assistance
+
+A computer somebody works on gets the **Workstation** profile: **Devices > Add Device** makes its command ([Devices](DEVICES.md)). On the device these options decide, and Core cannot change them:
+
+- `-profile workstation` (`--profile workstation`): the agent checks in now and then, and refuses every kind of work that is not fit for a workstation. Its files are never open to Core. It needs the systemd service and implies `-host-root /`. `-async=false` keeps it connected instead.
+- `-share LIST` (`--share LIST`): what it also shows, of `packages`, `services`, `sessions`, `network`, `compliance` and `containers`, or `none`. The default is `packages,services`.
+- `-remote-assistance` (`--remote-assistance`): Core may ask the person at the computer to share their screen. They are asked every time and see it while it lasts. It needs systemd, tasks signed by Core, `x11vnc`, `zenity` or `kdialog`, and an X11 session. A server's agent can have it too.
+
+`--update-options` keeps the profile and the shares unless they are given; `--profile server` turns a workstation back into a server.
+
 ## LAN connectors for File Sharing
 
 `-file-connector nfs` (`WMI_FILE_CONNECTOR=nfs`; the installer's `--file-connector nfs`, systemd only) lets this

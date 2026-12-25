@@ -121,6 +121,14 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  updates list [--past] | show <id>          Image update proposals
+  updates apply <id> | close <id> | rollback <id>
+  supply-chain search <name|package URL> | images
+  supply-chain sbom <image@digest> <file> [--stack <id>] | vex <file>
+  network search <address|MAC|name> | prefixes | reserve <prefix> --key <key> | release <key>
+  network import <file> --format <format> | export [--kind <kind> --format csv]
+  devices list | show <id> | refresh <id> | policies | assets [--expiring]
+  devices code <name> [--personal] | patch-runs | stop-patch-run <id>
   repositories test-restore <repository> [--snapshot ID] [--server S] [--path P] [--detach]
                               Restore a snapshot to a temporary folder, check it and remove it
   recovery overview | plans    Recovery readiness and plans (read only)
@@ -440,6 +448,14 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.backups(ctx, args[1:])
 	case "recovery":
 		err = c.recovery(ctx, args[1:])
+	case "devices":
+		err = c.devices(ctx, args[1:])
+	case "network":
+		err = c.network(ctx, args[1:])
+	case "supply-chain":
+		err = c.supplyChain(ctx, args[1:])
+	case "updates":
+		err = c.updates(ctx, args[1:])
 	case "backup-policies", "backup-policy":
 		err = c.policies(ctx, args[1:])
 	case "repositories", "repository", "repos":

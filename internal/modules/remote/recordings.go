@@ -339,6 +339,10 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You may not watch this session")
 		return
 	}
+	if isAssist(s.ConnectionID) {
+		platform.Error(w, 403, errAssistWatch.Error())
+		return
+	}
 	m.place(&s)
 	if s.Elsewhere {
 		platform.Error(w, 409, s.Note)

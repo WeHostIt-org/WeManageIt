@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os/exec"
@@ -55,6 +56,11 @@ type Module struct {
 	// ContainerDefinition reads a container's settings as the container
 	// editor's form, by ID or name.
 	ContainerDefinition func(ctx context.Context, environmentID, container string) (containers.CreateInput, error)
+	// Admit checks images by the supply chain rules before a service runs
+	// them. It answers the digest of each one the service is held to.
+	Admit func(ctx context.Context, managerID, swarmID, subject string, images []string, out io.Writer) (map[string]string, error)
+	// Enforced reports whether there is any rule to check.
+	Enforced func(ctx context.Context) (bool, error)
 	// Vault seals saved stack variables.
 	Vault *platform.Vault
 	// Now is replaced in tests.
@@ -418,7 +424,10 @@ func (m *Module) conn(w http.ResponseWriter, r *http.Request) *Conn {
 func engineStatus(err error) int {
 	var e *containers.EngineError
 	var restricted *environments.Restricted
+	var no refused
 	switch {
+	case errors.As(err, &no):
+		return 409
 	case errors.As(err, &restricted):
 		return 403
 	case errors.As(err, &e):

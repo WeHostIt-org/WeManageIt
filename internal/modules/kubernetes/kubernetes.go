@@ -50,6 +50,9 @@ type Module struct {
 	// Policy checks objects against the governance policies of the
 	// environment's groups and returns what they refuse.
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
+	// Admit checks the images of an object by the supply chain rules before
+	// it is written, however it reaches the cluster (admit.go).
+	Admit func(ctx context.Context, environmentID, subject string, images []string) error
 	// Secure requires https WebSocket origins.
 	Secure bool
 	// Live holds open consoles so they close when access goes; nil uses

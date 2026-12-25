@@ -43,6 +43,7 @@ import {
   FileCode2,
   ClipboardCheck,
   GitPullRequest,
+  GitPullRequestArrow,
   Rocket,
   MonitorPlay,
   LayoutDashboard,
@@ -66,6 +67,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   PackageSearch,
+  Signature,
   ShieldBan,
   BrickWall,
   Radar,
@@ -80,6 +82,7 @@ import {
   Scaling,
   Zap,
   PackageOpen,
+  Laptop,
   Waypoints,
   BookMarked,
   Flame,
@@ -378,6 +381,10 @@ const NotifyAddOns = named(() => import("./modules/notify/AddOns"), "AddOns");
 const Inventory = lazy(() => import("./modules/inventory/Inventory"));
 const ServiceMap = lazy(() => import("./modules/inventory/ServiceMap"));
 const Hardware = lazy(() => import("./modules/inventory/Hardware"));
+const NetworkInventory = lazy(
+  () => import("./modules/network/NetworkInventory"),
+);
+const Devices = lazy(() => import("./modules/devices/Devices"));
 const Readiness = lazy(() => import("./modules/readiness/Readiness"));
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
@@ -408,6 +415,9 @@ const Builds = lazy(() => import("./modules/builds/Builds"));
 const Builders = lazy(() => import("./modules/builders/Builders"));
 const AzureContainers = lazy(() => import("./modules/aci/AzureContainers"));
 const ImageUpdates = lazy(() => import("./modules/updates/ImageUpdates"));
+const UpdateProposals = lazy(
+  () => import("./modules/updatebot/UpdateProposals"),
+);
 const Servers = lazy(() => import("./modules/agents/Servers"));
 const Hosts = lazy(() => import("./modules/hosts/Hosts"));
 const SSHServerWorkspace = lazy(
@@ -596,6 +606,7 @@ const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
 );
 const Software = lazy(() => import("./modules/software/Software"));
+const SupplyChain = lazy(() => import("./modules/supplychain/SupplyChain"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const DeployPolicies = lazy(
   () => import("./modules/deploypolicies/DeployPolicies"),
@@ -2177,6 +2188,8 @@ export default function App() {
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
+    ["Devices", Laptop],
+    ["Network inventory", Waypoints],
     ["Service map", Network],
     ["Hardware", Cpu],
     ["Readiness", BadgeCheck],
@@ -2201,9 +2214,11 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Update proposals", GitPullRequestArrow],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ["Software", PackageSearch],
+    ["Supply chain", Signature],
     ["Compliance", ShieldCheck],
     ["Deploy Policies", ShieldCheck],
     ["Fail2ban", ShieldBan],
@@ -3089,6 +3104,10 @@ export default function App() {
                 )}
                 {page === "Service map" && <ServiceMap />}
                 {page === "Hardware" && <Hardware />}
+                {page === "Devices" && <Devices admin={admin} />}
+                {page === "Network inventory" && (
+                  <NetworkInventory admin={admin} />
+                )}
                 {page === "Readiness" && <Readiness admin={admin} />}
                 {page === "Environments" && (
                   <Environments
@@ -3740,6 +3759,9 @@ export default function App() {
                   </>
                 )}
                 {page === "Image updates" && <ImageUpdates admin={admin} />}
+                {page === "Update proposals" && (
+                  <UpdateProposals admin={admin} />
+                )}
                 {page === "Azure containers" && <AzureContainers user={user} />}
                 {page === "Compliance" && (
                   <Compliance role={user.role} userId={user.id} />
@@ -3752,6 +3774,12 @@ export default function App() {
                   />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
+                {page === "Supply chain" && (
+                  <SupplyChain
+                    admin={admin}
+                    operator={user.role !== "viewer"}
+                  />
+                )}
                 {page === "Tenants" && <Tenants />}
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}

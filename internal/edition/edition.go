@@ -53,14 +53,14 @@ type Edition struct {
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "chatops", "checkouts", "clienterrors", "cloud",
-	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "docs",
+	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "devices", "docs",
 	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
-	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
+	"imports", "incidents", "instanceconfig", "inventory", "ipam", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "push", "readiness", "recovery", "registries", "remote", "replicas", "resources", "rightsizing", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
-	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
-	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webanalytics", "webhooks", "websites", "webviews",
+	"settings", "software", "stacks", "stepca", "storage", "supplychain", "swarm", "teleport", "templates", "tenancy", "terminals",
+	"triggers", "updatebot", "updates", "uptime", "versions", "vulnerabilities", "webanalytics", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
 }
 
@@ -96,7 +96,7 @@ var standalone = map[string]struct {
 	// through Local APIs), Firewall Management (read-only) and Security
 	// analytics (detection rules over the firewall's events and the audit
 	// trail; logs need Observe, which this edition does not run).
-	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
+	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "supplychain", "environments", "containers", "registries", "updatebot", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
 	// Backup policies, repositories and restores of Servers' data, run by
 	// their agents through Procedures and Schedules.
 	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments", "recovery"}},

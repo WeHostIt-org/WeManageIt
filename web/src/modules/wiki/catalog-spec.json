@@ -192,6 +192,16 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "file": "DEVICES.md",
+          "label": "Devices",
+          "pages": ["Devices"]
+        },
+        {
+          "file": "NETWORK-INVENTORY.md",
+          "label": "Network inventory",
+          "pages": ["Network inventory"]
+        },
+        {
           "file": "READINESS.md",
           "label": "Readiness",
           "pages": ["Readiness"]
@@ -220,6 +230,11 @@
           "file": "IMAGE-UPDATES.md",
           "label": "Image updates",
           "pages": ["Image updates"]
+        },
+        {
+          "file": "UPDATE-PROPOSALS.md",
+          "label": "Update proposals",
+          "pages": ["Update proposals"]
         },
         {
           "file": "NETWORKS.md",
@@ -688,6 +703,11 @@
           "file": "DEPLOY-POLICIES.md",
           "label": "Deploy policies",
           "pages": ["Deploy Policies"]
+        },
+        {
+          "file": "SUPPLY-CHAIN.md",
+          "label": "Supply chain",
+          "pages": ["Supply chain"]
         }
       ]
     },

@@ -19,7 +19,7 @@ var ErrMoved = errors.New("The branch moved while committing; try again")
 // returns the new commit, or the head and false when nothing changed. A
 // branch that does not exist yet is created.
 func Commit(ctx context.Context, r Repo, c Credential, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
-	return commitTo(ctx, r, c, "", owned, files, message, author, email)
+	return commitTo(ctx, r, c, "", "", owned, files, message, author, email)
 }
 
 // CommitBranch writes files as one commit on a new branch started from the
@@ -31,12 +31,32 @@ func CommitBranch(ctx context.Context, r Repo, c Credential, branch string, file
 	}
 	base := r.Branch
 	r.Branch = branch
-	commit, _, err := commitTo(ctx, r, c, base, nil, files, message, author, email)
+	commit, _, err := commitTo(ctx, r, c, base, "", nil, files, message, author, email)
+	return commit, err
+}
+
+// ErrBranchTaken is returned by ReplaceBranch when the branch holds a
+// commit WeManageIt did not put there.
+var ErrBranchTaken = errors.New("The branch has commits WeManageIt did not make, so it was left alone")
+
+// ReplaceBranch is CommitBranch for a branch WeManageIt made before: its
+// last commit there was expected, and one new commit from the head of the
+// repository branch takes its place. A branch that holds anything else is
+// left alone (ErrBranchTaken); one that is gone is made again.
+func ReplaceBranch(ctx context.Context, r Repo, c Credential, branch, expected string, files map[string][]byte, message string) (string, error) {
+	if !ValidBranch(branch) || branch == r.Branch || !fullSHA.MatchString(expected) {
+		return "", fmt.Errorf("%q is not a branch name to propose a change on", branch)
+	}
+	base := r.Branch
+	r.Branch = branch
+	commit, _, err := commitTo(ctx, r, c, base, expected, nil, files, message, "", "")
 	return commit, err
 }
 
 // commitTo commits on r.Branch, starting it from base when base is set.
-func commitTo(ctx context.Context, r Repo, c Credential, base string, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
+// With expected, the branch may exist and is replaced when it is at that
+// commit.
+func commitTo(ctx context.Context, r Repo, c Credential, base, expected string, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
 	for _, p := range append(append([]string(nil), owned...), keys(files)...) {
 		if !ValidPath(p) {
 			return "", false, fmt.Errorf("%s is not a repository-relative path", p)
@@ -64,8 +84,13 @@ func commitTo(ctx context.Context, r Repo, c Credential, base string, owned []st
 	parent := ""
 	from := ref
 	if base != "" {
-		if strings.TrimSpace(heads) != "" {
+		switch at := strings.Fields(heads); {
+		case len(at) == 0:
+			expected = ""
+		case expected == "":
 			return "", false, fmt.Errorf("The branch %s exists already", r.Branch)
+		case at[0] != expected:
+			return "", false, ErrBranchTaken
 		}
 		from = "refs/heads/" + base
 		if heads, err = t.run(4096, "ls-remote", "--", r.URL, from); err != nil {
@@ -127,7 +152,12 @@ func commitTo(ctx context.Context, r Repo, c Credential, base string, owned []st
 		return "", false, err
 	}
 	commit = strings.TrimSpace(commit)
-	if _, err = t.run(MaxFile, "push", "--", r.URL, commit+":"+ref); err != nil {
+	push := []string{"push"}
+	if expected != "" {
+		// The lease refuses the push when someone committed meanwhile.
+		push = append(push, "--force-with-lease="+ref+":"+expected)
+	}
+	if _, err = t.run(MaxFile, append(push, "--", r.URL, commit+":"+ref)...); err != nil {
 		if ctx.Err() == nil && base == "" {
 			if now, e := t.run(4096, "ls-remote", "--", r.URL, ref); e == nil && !strings.HasPrefix(strings.TrimSpace(now), parent) {
 				return "", false, ErrMoved

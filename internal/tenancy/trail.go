@@ -45,6 +45,13 @@ func both(ctx context.Context, q platform.Execer, to tenant.ID, e platform.Audit
 	return entry(ctx, q, to, e)
 }
 
+// RecordBoth writes an entry to the platform's trail and the tenant's own, for a
+// confined module, whose own work cannot reach the audit table. ctx must be
+// the platform's.
+func RecordBoth(ctx context.Context, q platform.Execer, to tenant.ID, e platform.AuditEntry) error {
+	return both(ctx, q, to, e)
+}
+
 // Event is one row of a tenant's Activity.
 type Event struct {
 	ID       int64     `json:"id"`

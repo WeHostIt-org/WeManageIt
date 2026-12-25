@@ -157,6 +157,18 @@ Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actio
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+`GET /api/update-bot` (operators) returns the update proposals' settings and numbers; `/sources`, `/images`, `/rules`, `/ignores`, `/proposals` and `/events` below it list the rest. Administrators add and scan sources, save rules, ignore images, and decide proposals with `POST /api/update-bot/proposals/{id}/apply`, `/close` and `/rollback`: a Git request answers 200 with the proposal, a Stack or container 202 with a Job. See [UPDATE-PROPOSALS.md](UPDATE-PROPOSALS.md).
+
+The [Network Inventory](NETWORK-INVENTORY.md) is under `/api/ipam`. `GET /api/ipam/kinds` lists its kinds of objects and their fields; `/api/ipam/objects/{kind}` lists, adds, changes and deletes them, with `limit` (1,000 at most), `offset`, `q`, `tag`, `status` and `within`. A change sends the `version` it read and gets 409 if someone else changed the object. A delete that others depend on answers 409 with `uses`; repeat it with `?confirm=<name>`. `POST /api/ipam/reservations` takes the next free addresses under a `key`, and the same key and request always answer the same addresses.
+
+### Devices
+
+[Devices](DEVICES.md) are under `/api/devices`. `GET /api/devices` lists those you may read, `GET /api/devices/{id}` adds the inventory, what the agent can do and the policy results, and `POST /api/devices/{id}/refresh` reads the device again, or as soon as it connects (`wanted`). `POST /api/devices/codes` answers an install command that works once. A patch run takes the `digest` of its preview (`POST /api/devices/patch-runs/preview`) and gets 409 if the devices changed since. `POST /api/devices/{id}/assist` asks the person at the device and answers 202: read `GET /api/devices/assist/{session}` until its `status` is `active`, then open a terminal with its `connection` as `connectionId` and the device as `environmentId`.
+
+`GET /api/supply-chain` (everyone signed in) returns the supply chain's settings and numbers; `/components`, `/images`, `/sboms`, `/roots`, `/rules`, `/decisions`, `/licences`, `/licence-exceptions` and `/vex` below it list the rest. Operators hand in component lists (`POST /api/supply-chain/sboms`, made for build pipelines with an API key) and check an image's signatures (`POST /api/supply-chain/images/check`). Administrators save signers, rules, exceptions, statements and settings. See [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md).
+
+`GET` and `PUT /api/registries/settings` (administrators) hold the hosts, besides a registry's own, that may receive its credentials. See [REGISTRIES.md](REGISTRIES.md#secrets).
+
 ## Moves
 
 `POST /api/moves/plan` checks moving a stack (`kind: stack`), Git deployment (`git`) or standalone container (`container`) to `destination`: containers, data copied or not, networks, ports, warnings and blockers. `POST /api/moves` (202 Job, 409 with blockers) stops it, recreates it on the destination, copies its data, starts and checks it, then removes or stops the source (`removeSource`). The stack action `create` (`docker compose up --no-start`) supports it. See [MOVES.md](MOVES.md).

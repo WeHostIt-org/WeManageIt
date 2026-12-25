@@ -177,6 +177,8 @@ Every SBOM a scan stores is also indexed package by package, so you can see what
 - **Search:** `in:software name:openssl version:3.0.*`, with `ecosystem:`, `license:`, `purl:` and `server:`. `type:server -has:sbom` lists Servers without an inventory yet.
 - The inventory follows the scans: it updates when a Server is scanned ([automatically](#scans) when its images change, by a scheduled Procedure, or with **Refresh Inventory**). Views update live. SBOMs stored before the inventory existed are indexed in the background when Core starts.
 
+To search every component by package URL, take in component lists from build pipelines, or keep licence rules and VEX statements, see [Supply Chain](SUPPLY-CHAIN.md).
+
 ## Workflow
 
 Operators and administrators work on findings:

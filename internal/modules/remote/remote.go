@@ -69,6 +69,11 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Assist finds an active assistance session of the person (assist.go),
+	// with its password only as Open needs it; Tunnel reaches a port on an
+	// agent's own loopback: agents.Module.Tunnel.
+	Assist func(ctx context.Context, u platform.User, id string) (Assistance, bool, error)
+	Tunnel func(ctx context.Context, agentID string, port int) (net.Conn, error)
 	// Wake sends a Wake-on-LAN packet for a MAC address on a server's
 	// networks through its agent: agents.Module.WakeOnLAN.
 	Wake func(ctx context.Context, agentID, mac string) ([]string, error)

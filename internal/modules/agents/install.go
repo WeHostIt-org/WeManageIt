@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
@@ -208,6 +209,13 @@ type installInput struct {
 	// through Docker (-docker-restricted, Security 18). New installs
 	// get it unless it is false, which adds --no-docker-restricted.
 	DockerRestricted *bool
+	// Profile is server (when empty) or workstation, Shares what a
+	// workstation shows Core beyond the basics, and RemoteAssistance
+	// lets Core ask the person at it to share their screen
+	// (docs/DEVICES.md; systemd only).
+	Profile          string
+	Shares           []string
+	RemoteAssistance bool
 }
 
 // checkInstall checks an install request, fills in its defaults and returns
@@ -231,6 +239,15 @@ func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, er
 	}
 	if in.Method == "docker" && in.Terminal {
 		return "", errors.New("Host shells need the systemd service; in a container they open inside the agent container")
+	}
+	if in.Profile == "" {
+		in.Profile = agentprotocol.ProfileServer
+	}
+	if _, bad := agentprotocol.ParseShares(strings.Join(in.Shares, ",")); in.Profile != agentprotocol.ProfileServer && in.Profile != agentprotocol.ProfileWorkstation || bad != "" {
+		return "", errors.New("The profile is server or workstation, and a workstation shares only what docs/DEVICES.md lists")
+	}
+	if (in.Profile == agentprotocol.ProfileWorkstation || in.RemoteAssistance) && in.Method != "systemd" {
+		return "", errors.New("Workstations and remote assistance need the systemd service")
 	}
 	if in.Method == "recovery" {
 		// iPXE checks HTTPS certificates but has no way to check a digest of
@@ -317,8 +334,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	if in.Method == "recovery" {
 		purpose = "recovery"
 	}
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10)`,
-		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery"); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10,$11)`,
+		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery", in.Profile); err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
 	}
@@ -344,6 +361,21 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			if f.on {
 				args = append(args, f.flag)
 			}
+		}
+		if in.Profile == agentprotocol.ProfileWorkstation {
+			args = append(args, "--profile", in.Profile)
+			// Nothing chosen leaves the agent's own default.
+			if in.Shares != nil {
+				shares, _ := agentprotocol.ParseShares(strings.Join(in.Shares, ","))
+				list := strings.Join(shares, ",")
+				if list == "" {
+					list = "none"
+				}
+				args = append(args, "--share", list)
+			}
+		}
+		if in.RemoteAssistance {
+			args = append(args, "--remote-assistance")
 		}
 		if in.DockerRestricted != nil && !*in.DockerRestricted {
 			args = append(args, "--no-docker-restricted")

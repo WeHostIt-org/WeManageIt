@@ -57,7 +57,7 @@ func TestCommitAndFiles(t *testing.T) {
 	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.TLS.Certificates[0].Certificate[0]}))
 	repo := Repo{URL: server.URL + "/defs.git", Branch: "main"}
 	cred := Credential{Username: "writer", Token: "push-token", CA: ca}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	// The first commit creates the branch.

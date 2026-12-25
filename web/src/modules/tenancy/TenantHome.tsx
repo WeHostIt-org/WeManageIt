@@ -2,7 +2,7 @@
 // tenant's own pages, and the tenant switcher for people in more than one.
 // The platform's pages stay for platform staff; a tenant's members see only
 // their tenant.
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Building2, LogOut, ShieldCheck } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
@@ -41,6 +41,8 @@ import {
 import { enterTenant } from "./enter";
 import TenantWelcome, { TenantOnboarding } from "./TenantWelcome";
 import "./tenancy.css";
+
+const NetworkInventory = lazy(() => import("../network/NetworkInventory"));
 
 export { enterTenant };
 
@@ -173,6 +175,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "logs", label: "Logs" },
   { id: "web-analytics", label: "Web Analytics" },
   { id: "errors", label: "Errors" },
+  { id: "network", label: "Network" },
   { id: "notifications", label: "Notifications" },
   { id: "members", label: "Members" },
   { id: "invitations", label: "Invitations" },
@@ -367,6 +370,11 @@ export function TenantShell({
           )}
           {active === "errors" && (
             <Errors user={user} tenant readOnly={readOnly} />
+          )}
+          {active === "network" && (
+            <Suspense fallback={<p role="status">Loading the network</p>}>
+              <NetworkInventory own admin={false} operator={operate} />
+            </Suspense>
           )}
           {active === "notifications" && (
             <>

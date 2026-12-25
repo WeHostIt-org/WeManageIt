@@ -97,6 +97,9 @@ type Contributes struct {
 	// SiteRoute sends a Docs public site's own host name to WeManageIt
 	// through the plugin (API 17, siteroute.go).
 	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
+	// Network lists DHCP leases and keeps DNS records for the network
+	// inventory (API 22, network.go).
+	Network *Network `json:"network,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
 	// run by name (API 20, tools.go).
 	Tools []Tool `json:"tools,omitempty"`
@@ -284,6 +287,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants17()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
+	out = append(out, m.grants22()...)
 	out = append(out, m.defaultGrants()...)
 	sort.Strings(out)
 	return out

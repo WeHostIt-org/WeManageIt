@@ -46,6 +46,7 @@ It names its resources as:
 | Docker Swarms | The Swarm, its nodes, services, tasks, stacks, configs, secrets, networks and volumes ([Docker Swarm](SWARM.md#access)) |
 | Uptime monitors | The monitor and its history. Execute checks, pauses, resumes and sets a manual monitor; write changes, deletes and clones it, replaces its push token and reads saved responses ([Status](STATUS.md#who-can-do-what)) |
 | Status pages | The page. Write lets someone who is not an administrator edit its content, design and files ([Status pages](STATUS-PAGES.md#who-can-do-what)) |
+| Sites and prefixes | What the [Network Inventory](NETWORK-INVENTORY.md#who-can-do-what) has in the site or the prefix. Execute reserves addresses, write changes. Settings, discovery and DNS stay with administrators |
 | Databases | Watching the database live on the Databases page. Adding, changing and removing databases stay with administrators, and Core's own databases are never covered ([Databases](DATABASES.md#who-sees-what)) |
 
 Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
@@ -106,7 +107,7 @@ Rights grant features rather than resources:
 | Recovery management | Recovery objectives, coverage checks, and building, importing, publishing and archiving recovery plans; not the Recovery settings or drill targets |
 | Recovery plan approval | Approving that a plan is published, a run starts or a step continues; never a run its holder started |
 | Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked; without it they are masked and hidden before they leave Core ([Databases](DATABASES.md#who-sees-what)) |
-| Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
+| Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md), and the whole plan of the [Network Inventory](NETWORK-INVENTORY.md); no power over the resources themselves |
 | Block and unblock addresses | Ban and unban addresses and ranges with [CrowdSec](CROWDSEC.md) on the Servers its holder may run things on and through CrowdSec connections; protected addresses are always refused and the approval policy still applies |
 | Firewall data collection | Choosing what [Firewall Management](FIREWALL.md) collects on the Servers its holder may change (write access to the Server): whether the proxy access log is read and from which file, and whether traffic is sampled, how often, and whether names are noted from DNS answers. It changes nothing in any firewall or proxy |
 | Detection rules | Writing, importing, enabling and disabling [detection rules](DETECTIONS.md), adding and ending their suppressions, and marking hits as false positives. Rules over the audit trail and the detection settings still need an administrator; hits only raise alerts. Also shares [hunting](HUNTING.md) queries and marks [secret findings](SECRET-SCANNING.md) |

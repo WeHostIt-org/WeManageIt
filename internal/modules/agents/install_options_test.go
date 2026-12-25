@@ -701,3 +701,29 @@ func TestInstallUpdateOptionsJump(t *testing.T) {
 		}
 	}
 }
+
+// A workstation's profile and what it shares are kept by an upgrade; the
+// remote assistance option is on only when it is named, as every option
+// that lets Core do something is.
+func TestInstallWorkstation(t *testing.T) {
+	h := newInstallHost(t)
+	conf := "etc/systemd/system/wemanageit-agent.service.d/install.conf"
+	step := func(want string, assist bool, args ...string) {
+		t.Helper()
+		out, err := h.run(nil, append([]string{"--update-options"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if got := h.read(conf); !strings.Contains(got, want) || strings.Contains(got, " -remote-assistance") != assist {
+			t.Fatalf("%v: install.conf:\n%s", args, got)
+		}
+	}
+	step(" -profile workstation -share packages,services", true, "--profile", "workstation", "--share", "packages,services", "--remote-assistance")
+	step(" -profile workstation -share packages,services", false, "--uptime")
+	step(" -profile workstation -share none", false, "--share", "none")
+	for _, bad := range [][]string{{"--profile", "phone"}, {"--share", "packages;id"}, {"--share", "screen"}, {"--share", "$(id)"}} {
+		if out, err := h.run(nil, append([]string{"--update-options"}, bad...)...); err == nil {
+			t.Fatalf("%v accepted:\n%s", bad, out)
+		}
+	}
+}

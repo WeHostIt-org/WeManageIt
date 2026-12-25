@@ -65,8 +65,15 @@ type ErrorBody struct {
 func Error(w http.ResponseWriter, status int, message string) {
 	JSON(w, status, ErrorBody{Error: message, RequestID: w.Header().Get(RequestIDHeader)})
 }
+
+// Decode reads a request's JSON body of at most 2 MiB into v, or answers 400.
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	return DecodeLimit(w, r, v, 2<<20)
+}
+
+// DecodeLimit is Decode for the few requests that carry a whole document.
+func DecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	buf, err := io.ReadAll(r.Body)
 	if err != nil {
 		Error(w, 400, "Invalid request body")

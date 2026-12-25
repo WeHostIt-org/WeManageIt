@@ -595,6 +595,18 @@ export const settingsCategories: SettingsCategory[] = [
         ["auto-check", "interval"],
       ),
       away(
+        "Supply Chain",
+        "Supply chain",
+        "Trusted signers, deployment rules, licences and base images.",
+        ["signature", "licence", "vex"],
+      ),
+      away(
+        "Update Proposals",
+        "Update proposals",
+        "Public registries, notifications, sources and update rules.",
+        ["merge request", "version", "ignore"],
+      ),
+      away(
         "Host Package Plans",
         "Hosts",
         "Maintenance windows and reboot timing for package updates.",
@@ -612,6 +624,18 @@ export const settingsCategories: SettingsCategory[] = [
         "Collection interval, inference, DNS enrichment and ownership rules.",
         ["dns", "warranty", "owner"],
         "tab=settings",
+      ),
+      away(
+        "Devices",
+        "Devices",
+        "Self-service enrolment, reports, remote assistance and patch approval.",
+        ["workstations", "remote assistance", "install code", "warranty"],
+      ),
+      away(
+        "Network Discovery",
+        "Network inventory",
+        "What agents and cloud accounts report, how often, and who approves DNS changes.",
+        ["ipam", "dns", "prefixes", "neighbours"],
       ),
       away(
         "App Publishing",

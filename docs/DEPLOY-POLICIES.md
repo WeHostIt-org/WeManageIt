@@ -54,6 +54,8 @@ An empty scope covers every server. Narrow it with servers, server groups, serve
 - Creating or changing a container, and moving one to another server.
 - A [GitOps](GITOPS-AUTOMATION.md) sync. Its plan shows what the policies say about each step, and one blocked deployment stops the sync before its first change.
 
+The policies work beside the [supply chain rules](SUPPLY-CHAIN.md#what-is-checked), which ask who signed an image. Both are checked, the policies first, and either can stop a deployment. An exception or override here does not skip the supply chain rules.
+
 Core reads the stack's own Compose files as Compose would, with variables, anchors, `extends` in the same file, and overrides. What it cannot read (`include`, `extends` from another file, files kept on the server) is listed as not checked. Turn on **Files That Can Be Checked** to refuse such stacks.
 
 Values of variables never appear in results, the log or alerts.

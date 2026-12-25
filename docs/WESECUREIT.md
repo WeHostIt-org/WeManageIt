@@ -180,6 +180,14 @@ WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
 see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeSecureIt has no Fail2ban.
 
+## Update Proposals
+
+[Update proposals](UPDATE-PROPOSALS.md) finds newer versions of the images your Servers' containers pin, with the known vulnerabilities of what runs now, and applies one after your review. A container that is not healthy afterwards gets its previous image back. Git repositories and Compose Stacks as sources are in the full edition only.
+
+## Supply Chain
+
+[Supply Chain](SUPPLY-CHAIN.md) searches the components of everything you scan, checks who signed your images, reports licences, and takes VEX statements that suppress findings which do not matter. Its deployment rules cover containers created through WeSecureIt; Compose Stacks are in the full edition only.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:
@@ -190,7 +198,7 @@ WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those 
 - **Containment through plugins**, such as ingress rules.
 - **Container terminals and moves** to another Server; **Run a Command** stays.
 - **Procedure steps of other parts**, such as deploying a stack. Procedures keep image pulls, vulnerability scans and the Core database backup.
-- **Pages of other parts**: stacks, image builds and updates, Git, hosts, monitors, Fleets and plugins. A Server's page shows its overview, containers, images and software.
+- **Pages of other parts**: stacks, image builds, Image Updates, Git, hosts, monitors, Fleets and plugins. A Server's page shows its overview, containers, images and software.
 
 ## Upgrades
 

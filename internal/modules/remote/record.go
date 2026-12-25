@@ -54,7 +54,7 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 	rec.conn, rec.name, rec.target, rec.protocol = inventoryPrefix+st.Info.EnvironmentID, st.Info.Name, st.Info.Environment, "ssh"
 	if launch {
 		rec.conn, rec.name, rec.protocol, rec.host = st.Remote.ID, st.Remote.Name, st.Remote.Protocol, st.Remote.Host
-		if st.Remote.Host != "" {
+		if st.Remote.Host != "" && !isAssist(rec.conn) {
 			rec.target = st.Remote.Host
 		}
 	} else if st.Info.Target == "container" {
@@ -72,6 +72,9 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 	}
 	if pol != nil && pol.RecordingRequired && !rule.required {
 		rule.required, rule.record = true, true
+	}
+	if isAssist(rec.conn) && rule.record && !st.Remote.RecordingRequired {
+		return nil, &terminals.RemoteError{Status: 409, Message: errAssistRecording}
 	}
 	if rule.record {
 		if skipped := m.canRecord(ctx, rule); skipped != "" {
@@ -149,6 +152,8 @@ func (r *recording) limitReason(now time.Time) string {
 	switch {
 	case r.policyMax > 0 && now.Sub(r.startMono) >= r.policyMax:
 		return "The session reached its longest length"
+	case !r.until.IsZero() && !now.Before(r.until) && isAssist(r.conn):
+		return "The time for this assistance session was up"
 	case !r.until.IsZero() && !now.Before(r.until):
 		return "The access request that allowed this session ended"
 	case r.idle > 0 && now.Sub(r.lastInput) >= r.idle:
@@ -231,7 +236,7 @@ func (m *Module) canRecord(ctx context.Context, ru rule) string {
 // rule cannot be escaped through the Terminals page.
 func (m *Module) connectionRequires(ctx context.Context, rec *recording) (bool, error) {
 	var required bool
-	if rec.launch && !isInventory(rec.conn) {
+	if rec.launch && !isInventory(rec.conn) && !isAssist(rec.conn) {
 		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM remote_connections WHERE id::text=$1 AND recording='required' AND tenant_id=$2)`,
 			rec.conn, int64(tenant.Of(ctx))).Scan(&required)
 		if err != nil || required || rec.host != "" {
@@ -259,7 +264,7 @@ func (m *Module) sessionControls(ctx context.Context, rec *recording) (Controls,
 		return Controls{}, false, err
 	}
 	conn := rec.conn
-	if !rec.launch {
+	if !rec.launch || isAssist(conn) {
 		conn = inventoryPrefix + rec.envID
 	}
 	c, err := m.one(ctx, conn)
@@ -1019,6 +1024,11 @@ func (m *Module) applyRules(ctx context.Context) {
 			_, _ = m.DB.Exec(ctx, `UPDATE remote_recordings SET required=true WHERE id::text=$1 AND tenant_id=$2`, r.id, int64(tenant.Of(ctx)))
 			if failed != "" && r.stop != nil {
 				r.stop("The session ended because recording is now required and its recording had stopped: " + failed)
+			}
+		case !recorded && ru.record && isAssist(r.conn):
+			// The person at the device was told it is not recorded.
+			if r.stop != nil {
+				r.stop("The session ended because recording is now on, and the person at the device was told that it is not recorded")
 			}
 		case !recorded && ru.record:
 			skipped := m.canRecord(ctx, ru)

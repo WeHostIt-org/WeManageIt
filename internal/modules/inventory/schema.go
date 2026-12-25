@@ -133,5 +133,8 @@ CREATE TABLE inventory_settings(
  plugin_publications jsonb NOT NULL DEFAULT '[]');
 INSERT INTO inventory_settings DEFAULT VALUES;`
 
+// Version 5: the cost centre a purchase belongs to.
+const schemaV5 = `ALTER TABLE inventory_attributes ADD COLUMN cost_centre text NOT NULL DEFAULT '';`
+
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}

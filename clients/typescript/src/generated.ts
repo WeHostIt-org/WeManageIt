@@ -119,7 +119,7 @@ export type AgentDockerRestriction = { restricted: number; servers: ({ asleep: b
 export type AgentDockerRestrictionCheck = { checkedAt: string; findings: { checkedContainers: number; checkedServices: number; checkedStacks: number; containers: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; services: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; stacks: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; } | null; server: { asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; }; unchecked: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hostScripts?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; networkEchoPort?: number; networkProbes?: boolean; osUpdates?: boolean; pluginRelay?: boolean; projects?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
+export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hostScripts?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; networkEchoPort?: number; networkProbes?: boolean; osUpdates?: boolean; pluginRelay?: boolean; profile?: string; projects?: boolean; remoteAssistance?: boolean; shares?: string[]; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { autoApprove: boolean; expiresAt: string; id: string; maxUses: number; name: string; purpose: string; revoked: boolean; serverKind: string; serverName: string; tags: string[]; uptime: boolean; uses: number; };
 export type AgentKeyInput = { autoApprove?: boolean; days: number; maxUses?: number; name: string; serverKind?: string; serverName?: string; tags?: string[]; uptime?: boolean; };
 export type AgentMigration = { builtIn: number; requested: number; servers: number; stepCa: number; };
@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "readiness_shortfall" | "readiness_slipped" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "network_quality" | "delivery_report" | "analytics_report" | "application_error" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "readiness_shortfall" | "readiness_slipped" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "network_quality" | "delivery_report" | "analytics_report" | "application_error" | "update_proposal" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -526,6 +526,29 @@ export type DetectionTestInput = { definition: { baselineDays?: number; groupBy?
 export type DetectionTestResult = { from: string; hits: ({ count: number; environmentId: string; first: string; group: Record<string, string> | null; last: string; samples: (Record<string, string> | null)[] | null; server: string; })[] | null; matched: number; note: string; scanned: number; suppressed: number; to: string; tookMs: number; totalHits: number; truncated: boolean; };
 export type DetectionsOverview = { bySeverity: ({ hits: number; severity: string; })[] | null; canAudit: boolean; canManage: boolean; engine: { enabled: boolean; intervalSeconds: number; lastRunAt: string | null; rules: number; sources: ({ available: boolean; name: string; note: string; records: number; })[] | null; tookMs: number; }; falsePositives7d: number; generatedAt: string; hits24h: number; hourly: ({ at: string; hits: number; })[] | null; open: number; recent: ({ count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; })[] | null; rules: { disabled: number; draft: number; enabled: number; failing: number; tuned: number; }; topRules: ({ hits: number; id: string; name: string; severity: string; })[] | null; };
 export type DevOpsInput = { devops?: boolean; };
+export type Device = { canManage: boolean; checkedAt: string | null; diskEncryption: string; form: string; groups: ({ id: string; name: string; })[] | null; id: string; inventoryAt: string | null; lastSeen: string; location: string; model: string; name: string; osFamily: string; ownership: string; problem: string; profile: string; restartNeeded: boolean; secureBoot: string; security: number | null; serial: string; state: string; system: string; tags: string[] | null; unknowns: number; updates: number | null; user: string; userId: string; vendor: string; version: number; violations: number; wanted: boolean; };
+export type DeviceAssets = { items: ({ assetId: string; assetTag: string; cost: number | null; costCentre: string; currency: string; device: string; deviceId: string; endOfLife: string; lifecycle: string; links: number; owner: string; ownership: string; purchaseDate: string; supplier: string; supportEnd: string; user: string; warranty: string; warrantyEnd: string; })[] | null; warrantyDays: number; };
+export type DeviceAssist = { answeredAt: string | null; connection: string; control: boolean; createdAt: string; deviceId: string; endedAt: string | null; endsAt: string | null; id: string; message: string; person: string; reason: string; recorded: boolean; requestedBy: string; status: string; };
+export type DeviceAssistInput = { control?: boolean; reason: string; record?: boolean; };
+export type DeviceCode = { createdBy: string; expiresAt: string; id: string; name: string; ownership: string; profile: string; user: string; };
+export type DeviceCodeInput = { assist?: boolean; core?: string; location?: string; name: string; ownership?: string; profile?: string; scripts?: boolean; shares?: string[] | null; tags?: string[] | null; terminal?: boolean; updates?: boolean; userId?: string; };
+export type DeviceDetail = { assistProblem: string; assists: ({ answeredAt: string | null; connection: string; control: boolean; createdAt: string; deviceId: string; endedAt: string | null; endsAt: string | null; id: string; message: string; person: string; reason: string; recorded: boolean; requestedBy: string; status: string; })[] | null; canManage: boolean; capabilities: { architecture: string; commands: ({ command: string; enabled: boolean; reason: string; version: number; })[] | null; osFamily: string; packaging: string; personal: boolean; profile: string; schema: number; shares: string[] | null; } | null; checkedAt: string | null; diskEncryption: string; form: string; groups: ({ id: string; name: string; })[] | null; id: string; inventory: { attributes: Record<string, string> | null; collectedAt: string; errors: Record<string, string> | null; hardware: { battery: { healthPercent: number; percent: number; state: string; } | null; cpu: string; cpus: number; disks: ({ model: string; name: string; removable: boolean; sizeBytes: number; })[] | null; form: string; memoryBytes: number; model: string; serial: string; vendor: string; }; interfaces: ({ addresses: string[] | null; mac: string; name: string; up: boolean; })[] | null; osFamily: string; packages: ({ name: string; version: string; })[] | null; profile: string; schema: number; security: { diskEncryption: string; secureBoot: string; }; services: ({ active: boolean; enabled: boolean; name: string; })[] | null; sessions: ({ active: boolean; kind: string; since: string | null; user: string; })[] | null; system: { architecture: string; bootTime: string; distribution: string; kernel: string; name: string; restartNeeded: boolean; restartWhy: string[] | null; uptimeSeconds: number; version: string; }; truncated: boolean; withheld: string[] | null; } | null; inventoryAt: string | null; lastSeen: string; location: string; model: string; name: string; osFamily: string; ownership: string; policies: ({ checkedAt: string; device: string; deviceId: string; findings: ({ have: string; want: string; what: string; })[] | null; kind: string; policy: string; policyId: string; since: string; state: string; })[] | null; problem: string; profile: string; restartNeeded: boolean; secureBoot: string; security: number | null; serial: string; state: string; system: string; tags: string[] | null; unknowns: number; updates: number | null; user: string; userId: string; vendor: string; version: number; violations: number; wanted: boolean; };
+export type DeviceGroup = { devices: number; id: string; name: string; next: string | null; open: boolean; pending: number; version: number; violation: number; windows: ({ days: number[] | null; end: string; name: string; start: string; timezone: string; })[] | null; };
+export type DeviceGroupInput = { version: number; windows: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type DeviceInput = { location?: string; ownership: string; userId?: string; version: number; };
+export type DeviceInstall = { command: string; expiresAt: string; keyId: string; };
+export type DevicePatchOptions = { atOnce?: number; days?: number; groupIds: string[] | null; override?: string; procedureId?: string; restart?: string; securityOnly?: boolean; stopAfter?: number; };
+export type DevicePatchPreview = { approval: boolean; digest: string; stages: ({ groupId: string; name: string; next: string | null; open: boolean; })[] | null; targets: ({ changedAt: string; deviceId: string; group: string; groupId: string; message: string; name: string; online: boolean; packages: number; run: string; security: number | null; stage: number; status: string; updates: number | null; })[] | null; };
+export type DevicePatchRun = { approvalId: string; counts: Record<string, number> | null; createdAt: string; endsAt: string; finishedAt: string | null; id: string; message: string; name: string; options: { atOnce: number; days: number; groupIds: string[] | null; override: string; procedureId: string; restart: string; securityOnly: boolean; stopAfter: number; }; requestedBy: string; status: string; };
+export type DevicePatchRunDetail = { approvalId: string; counts: Record<string, number> | null; createdAt: string; endsAt: string; finishedAt: string | null; id: string; message: string; name: string; options: { atOnce: number; days: number; groupIds: string[] | null; override: string; procedureId: string; restart: string; securityOnly: boolean; stopAfter: number; }; requestedBy: string; stages: ({ groupId: string; name: string; next: string | null; open: boolean; })[] | null; status: string; targets: ({ changedAt: string; deviceId: string; group: string; groupId: string; message: string; name: string; online: boolean; packages: number; run: string; security: number | null; stage: number; status: string; updates: number | null; })[] | null; };
+export type DevicePatchRunInput = { digest: string; name: string; options: { atOnce?: number; days?: number; groupIds?: string[] | null; override?: string; procedureId?: string; restart?: string; securityOnly?: boolean; stopAfter?: number; }; };
+export type DevicePolicy = { counts: Record<string, number> | null; description: string; enabled: boolean; groupIds: string[] | null; id: string; kind: string; name: string; script: string; spec: { actionId: string; catchUp: boolean; diskEncryption: boolean; forbidden: ({ name: string; version: string; })[] | null; reportDays: number; required: ({ name: string; version: string; })[] | null; restarted: boolean; secureBoot: boolean; securityUpdates: boolean; }; updatedAt: string; updatedBy: string; version: number; };
+export type DevicePolicyDetail = { counts: Record<string, number> | null; description: string; enabled: boolean; groupIds: string[] | null; id: string; kind: string; name: string; results: ({ checkedAt: string; device: string; deviceId: string; findings: ({ have: string; want: string; what: string; })[] | null; kind: string; policy: string; policyId: string; since: string; state: string; })[] | null; script: string; spec: { actionId: string; catchUp: boolean; diskEncryption: boolean; forbidden: ({ name: string; version: string; })[] | null; reportDays: number; required: ({ name: string; version: string; })[] | null; restarted: boolean; secureBoot: boolean; securityUpdates: boolean; }; updatedAt: string; updatedBy: string; version: number; };
+export type DevicePolicyInput = { description?: string; enabled?: boolean; groupIds?: string[] | null; kind: string; name: string; spec: { actionId?: string; catchUp?: boolean; diskEncryption?: boolean; forbidden?: ({ name?: string; version?: string; })[] | null; reportDays?: number; required?: ({ name?: string; version?: string; })[] | null; restarted?: boolean; secureBoot?: boolean; securityUpdates?: boolean; }; version?: number; };
+export type DevicePolicyRun = { devices: number; run: string; };
+export type DevicePolicyRunInput = { all?: boolean; };
+export type DeviceSettings = { approvals: boolean; approvePatches: boolean; assist: boolean; assistControl: boolean; assistMinutes: number; assistRecording: string; codeHours: number; consentSeconds: number; gatewayProblem: string; inventoryHours: number; selfService: boolean; version: number; warrantyDays: number; };
+export type DeviceSettingsInput = { approvePatches?: boolean; assist?: boolean; assistControl?: boolean; assistMinutes?: number; assistRecording?: string; codeHours?: number; consentSeconds?: number; inventoryHours?: number; selfService?: boolean; version: number; warrantyDays?: number; };
 export type DirectoryAccount = { disabled: boolean; dn: string; name: string; provider: string; providerId: string; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
@@ -999,8 +1022,8 @@ export type InstanceWorkspacesChanged = { changed: number; instance: { defaults:
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
 export type IntrusionOverview = { blocked: ({ engines: string[] | null; places: ({ connectionId: string; engine: string; environmentId: string; origin: string; place: string; reason: string; type: string; until: string | null; })[] | null; since: string; value: string; })[] | null; both: number; crowdsecBlocked: number; fail2ban: boolean; fail2banBlocked: number; history: ({ actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; })[] | null; more: boolean; neverBan: string[] | null; neverBanVersion: number; };
-export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
-export type InventoryAttributes = { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
+export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; costCentre: string; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
+export type InventoryAttributes = { assetTag?: string; cost?: number | null; costCentre?: string; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
 export type InventoryBackstage = { repositories?: ({ entities?: number; errors?: string[] | null; paths?: string[] | null; repositoryId?: string; })[] | null; };
 export type InventoryBulkInput = { addTags?: string[] | null; criticality?: number | null; ids?: string[] | null; ownerGroup?: string | null; projectId?: string | null; removeTags?: string[] | null; stage?: string | null; };
 export type InventoryBulkResult = { changed: number; refused: Record<string, string> | null; };
@@ -1016,7 +1039,7 @@ export type InventoryImpactInput = { operation?: string; route?: { method?: stri
 export type InventoryImportInput = { csv?: string; dryRun?: boolean; };
 export type InventoryImportResult = { created: number; dryRun: boolean; errors: ({ message: string; row: number; })[] | null; updated: number; };
 export type InventoryKinds = { edgeTypes: string[] | null; kinds: ({ category: string; facts: ({ key: string; label: string; tracked: boolean; })[] | null; hardware: boolean; hidden: boolean; icon: string; kind: string; label: string; manual: boolean; plugin: string; })[] | null; };
-export type InventoryManualInput = { attributes?: { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; }; kind?: string; name?: string; };
+export type InventoryManualInput = { attributes?: { assetTag?: string; cost?: number | null; costCentre?: string; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; }; kind?: string; name?: string; };
 export type InventoryMatch = { a: { id: string; name: string; }; aKind: string; b: { id: string; name: string; }; bKind: string; conflict: boolean; createdAt: string; decidedBy: string; id: string; identifiers: (Record<string, string> | null)[] | null; state: string; };
 export type InventoryNoteInput = { kind?: string; text?: string; };
 export type InventoryPage = { attention: { conflicts: number; matches: number; noOwner: number; staleEdges: number; suggestedEdges: number; unprotected: number; unwatched: number; warrantyEnding: number; }; groups: ({ count: number; health: Record<string, number> | null; key: string; label: string; })[] | null; items: ({ atRisk: boolean; criticality: number; effectiveCriticality: number; facets: number; health: string; id: string; key: string; kind: string; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; })[] | null; kinds: Record<string, number> | null; limit: number; offset: number; total: number; };
@@ -1152,7 +1175,7 @@ export type MappingRestore = { pending: number; rules: number; };
 export type MappingSimulation = { claims?: Record<string, unknown> | null; groups?: string[] | null; providerId: string; rules?: ({ allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group?: string; note?: string; providerId?: string; role?: string; target?: string; })[] | null | null; userId?: string; };
 export type MappingSimulationResult = { affected: ({ before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; })[] | null; incomplete: number; missing: string[] | null; subject: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; }; subjectClaims: ({ name: string; type: string; value: string; })[] | null; unread: number; };
 export type MappingVersion = { actor: string; createdAt: string; id: number; reason: string; rules: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; };
-export type Marketplace = { catalogs: ({ channel: string; error: string; expires: string | null; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; serial: number; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; categories: ({ definition: string; deprecated: boolean; group: string; id: string; label: string; replacement: string; })[] | null; installed: ({ area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; lastReadAt: string | null; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; reads: ({ error: string; failedAt: string | null; handler: string; okAt: string | null; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; retired: string; retiredNote: string; size: number; source: string; sourceName: string; tier: string; })[] | null; };
+export type Marketplace = { catalogs: ({ channel: string; error: string; expires: string | null; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; serial: number; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; categories: ({ definition: string; deprecated: boolean; group: string; id: string; label: string; replacement: string; })[] | null; installed: ({ area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; lastReadAt: string | null; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; network: { apply: string; label: string; leases: string; records: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; reads: ({ error: string; failedAt: string | null; handler: string; okAt: string | null; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; network: { apply: string; label: string; leases: string; records: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; retired: string; retiredNote: string; size: number; source: string; sourceName: string; tier: string; })[] | null; };
 export type Me = { displayName: string; home: string; id: string; kind: string; quickAccess: { items: ({ createdAt: string; hiddenByAdmin: boolean; href: string; id: string; kind: string; label: string; pageKey: string; position: number; })[] | null; limit: number; recent: number; } | null; role: string; sections: { grouped: Record<string, boolean> | null; hidden: string[] | null; locks: Record<string, { conflict: boolean; mode: string; name: string; source: string; }> | null; panes: Record<string, number> | null; sidebarCollapsed: boolean; } | null; serverVersion: string; username: string; };
 export type MergeInput = { into: string; };
 export type Message = { message?: string; };
@@ -1172,9 +1195,27 @@ export type MyOnCall = { actionItems: ({ createdAt: string; doneAt: string | nul
 export type MyReviews = { items: Record<string, unknown>; people: Record<string, unknown>; };
 export type Name = { name: string; };
 export type Names = string[];
+export type NetworkBranch = { addresses: number; canReserve: boolean; canWrite: boolean; depth: number; description: string; fields: Record<string, string> | null; free: string; id: string; kind: string; lastSeen: string | null; name: string; next: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; size: string; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; used: number; values: Record<string, unknown> | null; version: number; };
 export type NetworkConnection = { aliases?: string[] | null; container: string; force?: boolean; ipv4?: string; ipv6?: string; };
 export type NetworkCreated = { id: string; warning: string; };
+export type NetworkDNS = { approve: boolean; changes: ({ at: string; decidedBy: string; finishedAt: string | null; id: string; message: string; requestedBy: string; rows: ({ from: string; key: string; name: string; result: string; to: string; type: string; zone: string; })[] | null; state: string; })[] | null; zones: ({ id: string; name: string; provider: string; routingDomainId: string; ttl: number; zone: string; })[] | null; };
+export type NetworkDNSChange = { at: string; decidedBy: string; finishedAt: string | null; id: string; message: string; requestedBy: string; rows: ({ from: string; key: string; name: string; result: string; to: string; type: string; zone: string; })[] | null; state: string; };
+export type NetworkDNSChangeInput = { records: string[] | null; };
+export type NetworkDNSProvider = { dns: boolean; error: string; id: string; leases: boolean; name: string; zones: ({ id: string; name: string; records: ({ content: string; id: string; name: string; ttl: number; type: string; })[] | null; })[] | null; };
+export type NetworkDNSZone = { id?: string; name?: string; provider: string; routingDomainId?: string; ttl?: number; zone: string; };
+export type NetworkDependant = { effect: string; id: string; kind: string; name: string; };
+export type NetworkDiscovery = { findings: ({ addressId: string; decidedBy: string; detail: string; firstSeen: string; id: string; ignored: boolean; kind: string; lastSeen: string; mac: string; reason: string; routingDomainId: string; subject: string; })[] | null; ranAt: string | null; settings: { approvalGroups: string[] | null; approveDns: boolean; cloud: boolean; discovery: boolean; minutes: number; staleDays: number; version: number; }; sources: ({ checkedAt: string | null; enabled: boolean; interfaces: number; kind: string; message: string; name: string; neighbours: number; ref: string; routes: ({ destination: string; gateway: string; interface: string; metric: number; })[] | null; routingDomainId: string; state: string; })[] | null; };
+export type NetworkDrift = { errors: string[] | null; matches: number; rows: ({ have: string; key: string; name: string; state: string; type: string; want: string; zone: string; })[] | null; };
+export type NetworkElevation = { loose: ({ canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; power: ({ canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; rack: { canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; }; slots: ({ canWrite: boolean; description: string; face: string; fields: Record<string, string> | null; height: number; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; unit: number; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; units: number; used: number; };
+export type NetworkFindingInput = { ignored: boolean; reason?: string; };
+export type NetworkHit = { canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; where: string; };
+export type NetworkImport = { byKind: Record<string, number> | null; created: number; preview: boolean; skipped: string[] | null; unchanged: number; updated: number; };
+export type NetworkImportInput = { content: string; format: string; kind?: string; preview?: boolean; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
+export type NetworkKind = { fields: ({ default: string; help: string; key: string; label: string; max: number; min: number; options: string[] | null; ref: string; required: boolean; type: string; })[] | null; key: string; label: string; singular: string; };
+export type NetworkObject = { canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; };
+export type NetworkObjectInput = { description?: string; fields?: Record<string, string> | null; tags?: string[] | null; values: Record<string, unknown> | null; version?: number; };
+export type NetworkObjectPage = { items: ({ canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; total: number; };
 export type NetworkPrune = { removed: string[]; };
 export type NetworkQuality = { groups: number; links: Record<string, number> | null; manage: boolean; oneWay: number; probing: number; servers: number; worst: ({ address: string; count: number; error: string; group: string; groupId: string; id: string; intervalSeconds: number; jitterMs: number | null; lastAt: string | null; loss: number | null; method: string; oneWay: boolean; p50Ms: number | null; p95Ms: number | null; port: number; problem: string; reverseId: string; reverseState: string; since: string; source: string; sourceId: string; state: string; target: string; targetId: string; })[] | null; };
 export type NetworkQualityGroup = { alerts: boolean; breaches: number; capturePaths: boolean; count: number; createdAt: string; description: string; enabled: boolean; hubs: string[] | null; id: string; intervalSeconds: number; links: Record<string, number> | null; maxLinks: number; memberCount: number; members: string[] | null; method: string; name: string; pairs: ({ a: string; b: string; })[] | null; port: number; possible: number; recoveries: number; revision: number; size: number; tags: string[] | null; targets: ({ address: string; name: string; })[] | null; timeoutMs: number; topology: string; updatedAt: string; warnJitterMs: number; warnLoss: number; warnRttMs: number; };
@@ -1188,6 +1229,12 @@ export type NetworkQualityPath = { address: string; at: string; error: string; h
 export type NetworkQualityPreview = { bitsPerSecond: number; links: number; packetsPerSecond: number; possible: number; sampled: boolean; servers: number; withoutProbes: number; };
 export type NetworkQualitySaved = { id: string; revision: number; };
 export type NetworkQualitySettings = { hourDays: number; packetsPerSecond: number; pathMinutes: number; rawDays: number; revision: number; updatedAt?: string; updatedBy?: string; };
+export type NetworkReleased = { released: number; };
+export type NetworkReservation = { addresses: ({ canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; created: boolean; key: string; prefix: { id: string; name: string; }; prefixes: ({ canWrite: boolean; description: string; fields: Record<string, string> | null; id: string; kind: string; lastSeen: string | null; name: string; refs: Record<string, { id: string; name: string; }> | null; reservedUntil: string | null; source: string; tags: string[] | null; updatedAt: string; updatedBy: string; values: Record<string, unknown> | null; version: number; })[] | null; };
+export type NetworkReservationInput = { count?: number; description?: string; dnsName?: string; key: string; length?: number; minutes?: number; prefix?: string; prefixId?: string; routingDomainId?: string; status?: string; tags?: string[] | null; };
+export type NetworkSettings = { approvalGroups?: string[] | null; approveDns?: boolean; cloud?: boolean; discovery?: boolean; minutes?: number; staleDays?: number; version?: number; };
+export type NetworkSourceInput = { enabled: boolean; kind: string; ref: string; routingDomainId?: string; };
+export type NetworkTopology = { links: ({ a: string; aInterface: string; b: string; bInterface: string; kind: string; label: string; })[] | null; nodes: ({ id: string; name: string; role: string; site: string; status: string; })[] | null; truncated: boolean; };
 export type NeverBan = { neverBan: string[]; version: number; };
 export type NeverBanInput = { neverBan: string[]; version: number; };
 export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
@@ -1394,7 +1441,7 @@ export type PlanReview = { note?: string; };
 export type PlanSelection = { ids: string[] | null; };
 export type PlatformTenantSections = { catalog: ({ billing: boolean; fixed: boolean; key: string; label: string; managers: boolean; })[] | null; withheld: string[] | null; };
 export type PlatformTenantSectionsInput = { withheld: string[]; };
-export type Plugin = { area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; lastReadAt: string | null; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; reads: ({ error: string; failedAt: string | null; handler: string; okAt: string | null; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
+export type Plugin = { area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; lastReadAt: string | null; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; network: { apply: string; label: string; leases: string; records: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; reads: ({ error: string; failedAt: string | null; handler: string; okAt: string | null; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
 export type PluginApprovalRequest = { approvalId: string; approver: string; approvers: string; connection: string; createdAt: string; digest: string; error: string; handler: string; id: string; jobId: string; label: string; requester: string; resolvedAt: string | null; result: unknown; scope: string; state: string; workspace: string; };
 export type PluginAreaInput = { area: "dashboard" | "overview" | "infrastructure" | "automation" | "backup-recovery" | "security-access" | "integrations" | "websites" | "web-views" | "file-sharing" | "status" | "incidents" | "notifications" | "observe" | "remote-access" | "docs" | "ai" | "iac" | "work"; };
 export type PluginBundle = string;
@@ -1435,7 +1482,7 @@ export type PluginTest = { at: string; error: string; ok: boolean; result: unkno
 export type PluginTokenInput = { token?: string; tokenType?: string; };
 export type PluginTool = { connections: ({ id: string; name: string; })[] | null; description: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; plugin: string; pluginName: string; };
 export type PluginToolInput = { args?: Record<string, unknown> | null; connection?: string; scope?: string; };
-export type PluginUpload = { digest: string; grants: string[] | null; id: string; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
+export type PluginUpload = { digest: string; grants: string[] | null; id: string; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; network: { apply: string; label: string; leases: string; records: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
 export type PluginWebhookSecret = { secret: string; url: string; };
 export type PluginWorkspace = { connections: number; enabledAt: string; enabledBy: string; privateNetworks: boolean; workspace: string; };
 export type PluginWorkspaceInput = { privateNetworks?: boolean; };
@@ -1687,6 +1734,7 @@ export type RecoveryVersions = { versions: ({ approvedBy: string; changeNote: st
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
 export type RegistryRepositories = { browsable: boolean; message: string; repositories: string[] | null; };
+export type RegistrySettings = { tokenHosts?: ({ host?: string; registry?: string; })[] | null; version?: number; };
 export type RegistryTags = { image: string; repository: string; tags: string[] | null; };
 export type RejectInput = { message?: string; };
 export type RelatedChanges = { at: string; changes: ({ action: string; actor: string; area: string; at: string; distance: number; finishedAt: string | null; id: string; jobId: string; minutesBefore: number; objects: ({ id: string; kind: string; name: string; })[] | null; origin: string; source: string; state: string; summary: string; why: string; })[] | null; hidden: number; mapped: boolean; minutes: number; others: number; truncated: boolean; };
@@ -1917,6 +1965,25 @@ export type StorageFile = { contentType: string; s3: string; size: number; };
 export type StorageListing = { next: string; objects: ({ contentType: string; key: string; modified: string; readAt: string | null; readJob: string | null; reads: number; size: number; writtenAt: string | null; writtenBy: string; writtenJob: string | null; })[] | null; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
 export type SuperAdminInput = { superAdmin?: boolean; };
+export type SupplyChain = { bases: number; denied: number; images: number; roots: number; rules: number; settings: { allowLicences: string[] | null; denyLicences: string[] | null; otherImages: string; publicHosts: string[] | null; recheckHours: number; releases: ({ ends: string; system: string; })[] | null; sbomLimitMib: number; sbomPerHour: number; version: number; }; statements: number; unlisted: number; unsigned: number; unverified: number; verified: number; withSbom: number; };
+export type SupplyChainCheck = { attestations: ({ builder: string; commit: string; repository: string; signer: { issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; }; type: string; })[] | null; checkedAt: string; digest: string; problems: string[] | null; repository: string; signers: ({ issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; })[] | null; state: string; };
+export type SupplyChainCheckInput = { digest: string; reference: string; };
+export type SupplyChainDecision = { at: string; environment: string; id: string; outcome: string; reasons: string[] | null; subject: string; };
+export type SupplyChainDocument = { components: number; createdAt: string; createdBy: string; digest: string; format: string; id: string; repository: string; sbomId: string; stack: string; stackId: string; };
+export type SupplyChainDocumentInput = { content: string; image: string; stackId?: string; };
+export type SupplyChainImage = { base: { ends: string; error: string; name: string; outdated: boolean; proposal: string; proposalId: string; retired: boolean; system: string; }; check: { attestations: ({ builder: string; commit: string; repository: string; signer: { issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; }; type: string; })[] | null; checkedAt: string; digest: string; problems: string[] | null; repository: string; signers: ({ issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; })[] | null; state: string; } | null; digest: string; documents: ({ components: number; createdAt: string; createdBy: string; digest: string; format: string; id: string; repository: string; sbomId: string; stack: string; stackId: string; })[] | null; reference: string; sbomId: string; servers: string[] | null; uses: string[] | null; };
+export type SupplyChainLicenceException = { component: string; createdAt: string; createdBy: string; expired: boolean; expiresAt: string; id: string; licence: string; reason: string; };
+export type SupplyChainLicenceExceptionInput = { component: string; expiresAt: string; licence: string; reason: string; };
+export type SupplyChainLicences = { counts: Record<string, number> | null; more: number; rows: ({ licences: string[] | null; name: string; purl: string; servers: number; until: string | null; uses: string[] | null; verdict: string; version: string; })[] | null; };
+export type SupplyChainRoot = { content: string; createdAt: string; createdBy: string; fingerprint: string; id: string; kind: string; logs: string; name: string; version: number; };
+export type SupplyChainRootInput = { content: string; kind: string; logs?: string; name: string; version?: number; };
+export type SupplyChainRule = { enabled: boolean; environmentIds: string[] | null; id: string; images: string[] | null; mode: string; name: string; needsSigners: boolean; repositories: string[] | null; signers: ({ issuer: string; root: string; subject: string; })[] | null; };
+export type SupplyChainRulesInput = { rules: ({ enabled?: boolean; environmentIds?: string[] | null; id?: string; images?: string[] | null; mode?: string; name?: string; needsSigners?: boolean; repositories?: string[] | null; signers?: ({ issuer?: string; root?: string; subject?: string; })[] | null; })[] | null; };
+export type SupplyChainSettings = { allowLicences?: string[] | null; denyLicences?: string[] | null; otherImages?: string; publicHosts?: string[] | null; recheckHours?: number; releases?: ({ ends?: string; system?: string; })[] | null; sbomLimitMib?: number; sbomPerHour?: number; version?: number; };
+export type SupplyChainVEX = { applied: number; author: string; createdAt: string; createdBy: string; current: boolean; detail: string; expiresAt: string; id: string; justification: string; lapsed: boolean; package: string; pending: number; product: string; statedAt: string; status: string; vulnerability: string; };
+export type SupplyChainVEXDocument = { content: string; };
+export type SupplyChainVEXImport = { added: number; known: number; skipped: number; };
+export type SupplyChainVEXInput = { detail?: string; expiresAt?: string; justification?: string; package?: string; product: string; status: string; vulnerability: string; };
 export type Swarm = { checkedAt: string | null; clusterId: string; createdAt: string; createdBy: string; description: string; health: string; healthSummary: string; id: string; managers: ({ environmentId: string; name: string; })[] | null; name: string; version: number; };
 export type SwarmConfig = { base: string; binary: boolean; createdAt: string; data: string | null; driver: string; id: string; labels: Record<string, string> | null; name: string; stack: string; templating: string; updatedAt: string; usedBy: string[] | null; version: number; };
 export type SwarmConfigInput = { data?: string; driver?: string; driverOptions?: Record<string, string> | null; labels?: Record<string, string> | null; name: string; templating?: string; };
@@ -2070,6 +2137,18 @@ export type URL = { url: string; };
 export type Unavailable = { ends: string; id: string; reason: string; starts: string; userId: string; username: string; };
 export type UnavailableInput = { ends: string; reason?: string; starts?: string; };
 export type UnavailableResult = { ends: string; id: string; reason: string; starts: string; userId: string; username: string; warnings: string[] | null; };
+export type UpdateBot = { applied: number; failed: number; hoursToUpdate: number | null; ignored: number; images: number; kinds: string[] | null; open: number; outdated: { digest: number; major: number; minor: number; month: number; older: number; patch: number; severe: number; total: number; week: number; }; settings: { enabled: boolean; notify: boolean; publicHosts: string[] | null; refreshMinutes: number; version: number; }; skipped: number; sources: number; waiting: number; };
+export type UpdateBotDecision = { id: string; kind: string; state: string; };
+export type UpdateBotEvent = { at: string; message: string; outcome: string; proposalId: string; source: string; sourceId: string; };
+export type UpdateBotIgnore = { createdAt: string; createdBy: string; expired: boolean; expiresAt: string | null; id: string; image: string; reason: string; tag: string; };
+export type UpdateBotIgnoreInput = { days?: number; image: string; reason: string; tag?: string; };
+export type UpdateBotImage = { change: string; checkedAt: string; kind: string; line: number; message: string; path: string; proposalId: string; reference: string; scanned: boolean; since: string | null; source: string; sourceId: string; state: string; target: string; vulnerabilities: { critical: number; high: number; low: number; medium: number; }; where: string; };
+export type UpdateBotProposal = { actor: string; appliedAt: string | null; automatic: boolean; branch: string; change: string; checks: string; commit: string; conflict: boolean; createdAt: string; edited: boolean; evidence: { affected: ({ alerts: number; environmentId: string; id: string; kind: string; name: string; })[] | null; downtimeSeconds: number; findings: ({ after: { critical: number; high: number; low: number; medium: number; } | null; before: { critical: number; high: number; low: number; medium: number; } | null; digest: string; from: string; policy: string; source: string; to: string; })[] | null; monitors: ({ id: string; kind: string; name: string; })[] | null; rollback: string; }; id: string; jobId: string; kind: string; message: string; number: number; revert: boolean; since: string | null; source: string; sourceId: string; state: string; tampered: string; title: string; updatedAt: string; updates: ({ change: string; digest: string; from: string; kind: string; line: number; path: string; to: string; where: string; })[] | null; url: string; };
+export type UpdateBotRule = { allow: string; enabled: boolean; group: string; id: string; image: string; pin: string; reach: string; sourceId: string; };
+export type UpdateBotRulesInput = { rules: ({ allow?: string; enabled?: boolean; group?: string; id?: string; image?: string; pin?: string; reach?: string; sourceId?: string; })[] | null; };
+export type UpdateBotSettings = { enabled?: boolean; notify?: boolean; publicHosts?: string[] | null; refreshMinutes?: number; version?: number; };
+export type UpdateBotSource = { branch: string; enabled: boolean; environmentId: string; error: string; exclude: string[] | null; id: string; include: string[] | null; intervalMinutes: number; kind: string; lastScan: string | null; name: string; nextScan: string; owner: string; policy: { applyWindow: { days: number[] | null; end: string; start: string; timezone: string; }; auto: boolean; autoReach: string; autoRebase: boolean; autoWithoutChecks: boolean; branchPrefix: string; grouping: string; labels: string[] | null; maxOpen: number; maxPerDay: number; message: string; pin: string; proposeWindow: { days: number[] | null; end: string; start: string; timezone: string; }; reach: string; requireBackup: boolean; revertOnFailure: boolean; reviewers: string[] | null; separateMajor: boolean; title: string; watchMinutes: number; }; targetId: string; targetName: string; version: number; waiting: number; };
+export type UpdateBotSourceInput = { branch?: string; enabled?: boolean; environmentId?: string; exclude?: string[] | null; include?: string[] | null; intervalMinutes?: number; kind: string; name: string; policy: { applyWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; auto?: boolean; autoReach?: string; autoRebase?: boolean; autoWithoutChecks?: boolean; branchPrefix?: string; grouping?: string; labels?: string[] | null; maxOpen?: number; maxPerDay?: number; message?: string; pin?: string; proposeWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; reach?: string; requireBackup?: boolean; revertOnFailure?: boolean; reviewers?: string[] | null; separateMajor?: boolean; title?: string; watchMinutes?: number; }; targetId: string; version?: number; };
 export type UptimeApplied = { monitors: number; };
 export type UptimeBadge = string;
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
@@ -3348,6 +3427,554 @@ export interface Operations {
    * `POST /api/image-updates/decisions/{id}` · requires administrator.
    */
   decideAboutDataAfterRollback(id: string, body: ImageUpdateDecisionInput): Promise<ImageUpdateDecision>;
+  /**
+   * Read what the network inventory keeps.
+   * Every kind of object (sites, racks, vlan-groups, vlans, routing-domains, devices, interfaces, cables, power-feeds, prefixes, ranges, addresses) with its fields: their type, options, limits and which kind a ref names.
+   * `GET /api/ipam/kinds` · requires any role.
+   */
+  readWhatNetworkInventoryKeeps(query?: Query): Promise<NetworkKind[]>;
+  /**
+   * List network objects.
+   * Query: q, tag, status, within (a prefix, for prefixes, ranges and addresses), the ID of any ref field (site, rack, device, prefix, routingDomain, ...), limit (1-1000, default 100) and offset. In resource mode only what a permission on a prefix or site covers.
+   * `GET /api/ipam/objects/{kind}` · requires any role.
+   */
+  listNetworkObjects(kind: string, query?: Query): Promise<NetworkObjectPage>;
+  /**
+   * Add a network object.
+   * Needs the Inventory management right, or write on the site or on a prefix around it; inside a tenant, a Tenant Operator. A prefix, address or range is unique in its routing domain; prefixes may lie in each other. Audited with the object before and after.
+   * `POST /api/ipam/objects/{kind}` · requires any role.
+   */
+  addNetworkObject(kind: string, body: NetworkObjectInput): Promise<NetworkObject>;
+  /**
+   * Read a network object.
+   * 404 for one the caller may not read.
+   * `GET /api/ipam/objects/{kind}/{id}` · requires any role.
+   */
+  readNetworkObject(kind: string, id: string, query?: Query): Promise<NetworkObject>;
+  /**
+   * Change a network object.
+   * Every field, and the version that was read; 409 when it changed since. Needs the same as adding it, where it is and where it goes. Audited with the object before and after.
+   * `PUT /api/ipam/objects/{kind}/{id}` · requires any role.
+   */
+  changeNetworkObject(kind: string, id: string, body: NetworkObjectInput): Promise<NetworkObject>;
+  /**
+   * Delete a network object.
+   * Query confirm must be its name when something depends on it: 409 names what does. Audited with what it held.
+   * `DELETE /api/ipam/objects/{kind}/{id}` · requires any role.
+   */
+  deleteNetworkObject(kind: string, id: string): Promise<OK>;
+  /**
+   * List what depends on a network object.
+   * What deleting it removes (effect removed), unlinks (unlinked), leaves as it is (kept: Servers, firewall rules and DNS records that use the network) or what stops the deletion (blocks).
+   * `GET /api/ipam/objects/{kind}/{id}/dependants` · requires any role.
+   */
+  listWhatDependsOnNetworkObject(kind: string, id: string, query?: Query): Promise<NetworkDependant[]>;
+  /**
+   * Read the prefix tree.
+   * Query: routingDomain. Each prefix before those in it, with depth, how much of it is used and the next free address.
+   * `GET /api/ipam/tree` · requires any role.
+   */
+  readPrefixTree(query?: Query): Promise<NetworkBranch[]>;
+  /**
+   * Search the network inventory.
+   * Query: q, an address, prefix, MAC address or part of a name. An address nobody wrote down answers with the prefix it lies in.
+   * `GET /api/ipam/search` · requires any role.
+   */
+  searchNetworkInventory(query?: Query): Promise<NetworkHit[]>;
+  /**
+   * Read a rack's elevation.
+   * Devices by unit and side, devices without a unit and power feeds.
+   * `GET /api/ipam/racks/{id}/elevation` · requires any role.
+   */
+  readRackSElevation(id: string, query?: Query): Promise<NetworkElevation>;
+  /**
+   * Read the network's topology.
+   * Query: site. At most 500 devices, joined by cables, and by what agents saw on shared networks in the last 7 days.
+   * `GET /api/ipam/topology` · requires any role.
+   */
+  readNetworkSTopology(query?: Query): Promise<NetworkTopology>;
+  /**
+   * Reserve free addresses or a network.
+   * The next free addresses (count, 1-64) or the next free network of a length in a prefix, for a pipeline or template. key makes it idempotent: the same key and request answers what was reserved before, another request with the same key 409. minutes ends it by itself; 0 keeps it. Two requests at once never get the same address.
+   * `POST /api/ipam/reservations` · requires any role.
+   */
+  reserveFreeAddressesOrNetwork(body: NetworkReservationInput): Promise<NetworkReservation>;
+  /**
+   * Release a reservation.
+   * Query: key. Deletes the addresses or network the key holds; releasing twice is fine. 409 for a network that is in use.
+   * `DELETE /api/ipam/reservations` · requires any role.
+   */
+  releaseReservation(): Promise<NetworkReleased>;
+  /**
+   * Import network objects.
+   * format wemanageit (an export), csv (with kind), netbox or phpipam (an export file or an API answer, as CSV with kind or JSON). At most 20,000 rows: all are taken in, or none. An object that exists is changed where the file says something else. preview says what would happen and keeps nothing.
+   * `POST /api/ipam/import` · requires any role.
+   */
+  importNetworkObjects(body: NetworkImportInput): Promise<NetworkImport>;
+  /**
+   * Read what discovery found.
+   * Needs the Inventory management right. Settings, each source with its state, and where the plan and what agents saw differ: unknown, network, overlap, duplicate, stale and unseen.
+   * `GET /api/ipam/discovery` · requires any role.
+   */
+  readWhatDiscoveryFound(query?: Query): Promise<NetworkDiscovery>;
+  /**
+   * Save network discovery and DNS settings.
+   * Current version required. discovery and cloud are off until turned on. Turning approveDns off needs a recent sign-in.
+   * `PUT /api/ipam/settings` · requires administrator.
+   */
+  saveNetworkDiscoveryAndDNSSettings(body: NetworkSettings): Promise<NetworkSettings>;
+  /**
+   * Turn a discovery source on or off.
+   * kind agent, cloud or dhcp and its ref. routingDomainId is where a cloud's or DHCP server's addresses belong; a Server's is its device's.
+   * `PUT /api/ipam/sources` · requires administrator.
+   */
+  turnDiscoverySourceOnOrOff(body: NetworkSourceInput): Promise<OK>;
+  /**
+   * Look around now.
+   * Needs the Inventory management right. Reads every source that is on and compares; answers when done.
+   * `POST /api/ipam/discovery/run` · requires any role.
+   */
+  lookAroundNow(): Promise<NetworkDiscovery>;
+  /**
+   * Put a finding aside.
+   * Needs the Inventory management right. ignored with a reason, or false to show it again.
+   * `POST /api/ipam/findings/{id}` · requires any role.
+   */
+  putFindingAside(id: string, body: NetworkFindingInput): Promise<OK>;
+  /**
+   * Read DNS zones and change requests.
+   * Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records.
+   * `GET /api/ipam/dns` · requires any role.
+   */
+  readDNSZonesAndChangeRequests(query?: Query): Promise<NetworkDNS>;
+  /**
+   * List DNS providers and their zones.
+   * Connections of plugins that contribute network records (plugin API 22).
+   * `GET /api/ipam/dns/providers` · requires administrator.
+   */
+  listDNSProvidersAndTheirZones(query?: Query): Promise<NetworkDNSProvider[]>;
+  /**
+   * Follow a DNS zone.
+   * provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider.
+   * `PUT /api/ipam/dns/zones` · requires administrator.
+   */
+  followDNSZone(body: NetworkDNSZone): Promise<NetworkDNSZone>;
+  /**
+   * Stop following a DNS zone.
+   * The provider keeps its records.
+   * `DELETE /api/ipam/dns/zones/{id}` · requires administrator.
+   */
+  stopFollowingDNSZone(id: string): Promise<OK>;
+  /**
+   * Compare DNS records with the plan.
+   * Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read.
+   * `GET /api/ipam/dns/drift` · requires any role.
+   */
+  compareDNSRecordsWithPlan(query?: Query): Promise<NetworkDrift>;
+  /**
+   * Ask to bring DNS records in step.
+   * records are keys of drift rows, missing or different (1-100). With approveDns it waits for another administrator's approval, otherwise it needs a recent sign-in and runs now. A record that changed since is left alone; none is ever deleted. Audited.
+   * `POST /api/ipam/dns/changes` · requires administrator.
+   */
+  askToBringDNSRecordsInStep(body: NetworkDNSChangeInput): Promise<NetworkDNSChange>;
+  /**
+   * List devices.
+   * Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.
+   * `GET /api/devices` · requires any role.
+   */
+  listDevices(query?: Query): Promise<Device[]>;
+  /**
+   * Read a device.
+   * Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.
+   * `GET /api/devices/{id}` · requires any role.
+   */
+  readDevice(id: string, query?: Query): Promise<DeviceDetail>;
+  /**
+   * Say who uses a device.
+   * Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.
+   * `PUT /api/devices/{id}` · requires any role.
+   */
+  sayWhoUsesDevice(id: string, body: DeviceInput): Promise<DeviceDetail>;
+  /**
+   * Read a device's inventory now.
+   * Needs write on the device. One that is away is read when it next connects (wanted).
+   * `POST /api/devices/{id}/refresh` · requires any role.
+   */
+  readDeviceSInventoryNow(id: string): Promise<DeviceDetail>;
+  /**
+   * Read the device settings.
+   * gatewayProblem, for administrators, is why a shared screen cannot open yet.
+   * `GET /api/devices/settings` · requires any role.
+   */
+  readDeviceSettings(query?: Query): Promise<DeviceSettings>;
+  /**
+   * Save the device settings.
+   * Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.
+   * `PUT /api/devices/settings` · requires administrator.
+   */
+  saveDeviceSettings(body: DeviceSettingsInput): Promise<DeviceSettings>;
+  /**
+   * List unused install codes.
+   * All of them for administrators, the caller's own for others. The codes themselves are never shown again.
+   * `GET /api/devices/codes` · requires any role.
+   */
+  listUnusedInstallCodes(query?: Query): Promise<DeviceCode[]>;
+  /**
+   * Make a device's install code.
+   * A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
+   * `POST /api/devices/codes` · requires any role.
+   */
+  makeDeviceSInstallCode(body: DeviceCodeInput): Promise<DeviceInstall>;
+  /**
+   * Remove an unused install code.
+   * The caller's own, or any for administrators.
+   * `DELETE /api/devices/codes/{id}` · requires any role.
+   */
+  removeUnusedInstallCode(id: string): Promise<OK>;
+  /**
+   * List device groups.
+   * Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.
+   * `GET /api/devices/groups` · requires any role.
+   */
+  listDeviceGroups(query?: Query): Promise<DeviceGroup[]>;
+  /**
+   * Set a group's maintenance windows.
+   * Patch runs update the group's devices only inside a window. Without windows, any time is fine.
+   * `PUT /api/devices/groups/{id}` · requires administrator.
+   */
+  setGroupSMaintenanceWindows(id: string, body: DeviceGroupInput): Promise<DeviceGroup>;
+  /**
+   * List device policies.
+   * With how many devices keep to each, break it, or did not say, among those the caller may see.
+   * `GET /api/devices/policies` · requires any role.
+   */
+  listDevicePolicies(query?: Query): Promise<DevicePolicy[]>;
+  /**
+   * Add a device policy.
+   * kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.
+   * `POST /api/devices/policies` · requires administrator.
+   */
+  addDevicePolicy(body: DevicePolicyInput): Promise<DevicePolicyDetail>;
+  /**
+   * Read a device policy.
+   * With each device's result and what was found.
+   * `GET /api/devices/policies/{id}` · requires any role.
+   */
+  readDevicePolicy(id: string, query?: Query): Promise<DevicePolicyDetail>;
+  /**
+   * Change a device policy.
+   * Current version required.
+   * `PUT /api/devices/policies/{id}` · requires administrator.
+   */
+  changeDevicePolicy(id: string, body: DevicePolicyInput): Promise<DevicePolicyDetail>;
+  /**
+   * Delete a device policy.
+   * Its results go with it. Nothing changes on the devices.
+   * `DELETE /api/devices/policies/{id}` · requires administrator.
+   */
+  deleteDevicePolicy(id: string): Promise<OK>;
+  /**
+   * Run a script policy's Action.
+   * On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.
+   * `POST /api/devices/policies/{id}/run` · requires administrator.
+   */
+  runScriptPolicySAction(id: string, body: DevicePolicyRunInput): Promise<Job>;
+  /**
+   * List patch runs.
+   * The last 100.
+   * `GET /api/devices/patch-runs` · requires administrator.
+   */
+  listPatchRuns(query?: Query): Promise<DevicePatchRun[]>;
+  /**
+   * Preview a patch run.
+   * Every device in order, with why some are left out, and the digest that starting the run needs.
+   * `POST /api/devices/patch-runs/preview` · requires administrator.
+   */
+  previewPatchRun(body: DevicePatchOptions): Promise<DevicePatchPreview>;
+  /**
+   * Start a patch run.
+   * Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.
+   * `POST /api/devices/patch-runs` · requires administrator.
+   */
+  startPatchRun(body: DevicePatchRunInput): Promise<DevicePatchRunDetail>;
+  /**
+   * Read a patch run.
+   * With each device's state.
+   * `GET /api/devices/patch-runs/{id}` · requires administrator.
+   */
+  readPatchRun(id: string, query?: Query): Promise<DevicePatchRunDetail>;
+  /**
+   * Stop a patch run.
+   * No more devices start. Updates that run now go on, so that no package is left half installed.
+   * `POST /api/devices/patch-runs/{id}/stop` · requires administrator.
+   */
+  stopPatchRun(id: string): Promise<DevicePatchRunDetail>;
+  /**
+   * Report on devices as assets.
+   * Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.
+   * `GET /api/devices/assets` · requires any role.
+   */
+  reportOnDevicesAsAssets(query?: Query): Promise<DeviceAssets>;
+  /**
+   * Ask to see a device's screen.
+   * Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.
+   * `POST /api/devices/{id}/assist` · requires any role.
+   */
+  askToSeeDeviceSScreen(id: string, body: DeviceAssistInput): Promise<Job>;
+  /**
+   * Read an assistance session.
+   * status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.
+   * `GET /api/devices/assist/{session}` · requires any role.
+   */
+  readAssistanceSession(session: string, query?: Query): Promise<DeviceAssist>;
+  /**
+   * End an assistance session.
+   * Whoever asked, or an administrator. The person at the device ends it there.
+   * `POST /api/devices/assist/{session}/end` · requires any role.
+   */
+  endAssistanceSession(session: string): Promise<DeviceAssist>;
+  /**
+   * Read the supply chain's numbers and settings.
+   * For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
+   * `GET /api/supply-chain` · requires any role.
+   */
+  readSupplyChainSNumbersAndSettings(query?: Query): Promise<SupplyChain>;
+  /**
+   * Save the supply chain's settings.
+   * Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these three stay as they are.
+   * `PUT /api/supply-chain/settings` · requires administrator.
+   */
+  saveSupplyChainSSettings(body: SupplyChainSettings): Promise<SupplyChainSettings>;
+  /**
+   * Find what uses a component.
+   * Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.
+   * `GET /api/supply-chain/components` · requires any role.
+   */
+  findWhatUsesComponent(query?: Query): Promise<SoftwareFleetPage>;
+  /**
+   * List the images that run.
+   * Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.
+   * `GET /api/supply-chain/images` · requires any role.
+   */
+  listImagesThatRun(query?: Query): Promise<SupplyChainImage[]>;
+  /**
+   * Check an image's signatures now.
+   * Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.
+   * `POST /api/supply-chain/images/check` · requires operator or administrator.
+   */
+  checkImageSSignaturesNow(body: SupplyChainCheckInput): Promise<SupplyChainCheck>;
+  /**
+   * List component lists from pipelines.
+   * Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.
+   * `GET /api/supply-chain/sboms` · requires any role.
+   */
+  listComponentListsFromPipelines(query?: Query): Promise<SupplyChainDocument[]>;
+  /**
+   * Hand in a component list.
+   * For build pipelines, with an API key: a CycloneDX or SPDX JSON document, within the size and hourly number of the settings (429 beyond it), for an image named with its digest, and the Stack it is for. Someone limited to some Servers or Stacks hands in lists only for images those use. The same image and format again replaces it.
+   * `POST /api/supply-chain/sboms` · requires operator or administrator.
+   */
+  handInComponentList(body: SupplyChainDocumentInput): Promise<SupplyChainDocument>;
+  /**
+   * List trusted keys and authorities.
+   * What signatures are checked against. Public keys and certificates only.
+   * `GET /api/supply-chain/roots` · requires any role.
+   */
+  listTrustedKeysAndAuthorities(query?: Query): Promise<SupplyChainRoot[]>;
+  /**
+   * Trust a key or authority.
+   * kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).
+   * `POST /api/supply-chain/roots` · requires administrator.
+   */
+  trustKeyOrAuthority(body: SupplyChainRootInput): Promise<SupplyChainRoot>;
+  /**
+   * Change a trusted key or authority.
+   * Current version required. The kind stays.
+   * `PUT /api/supply-chain/roots/{id}` · requires administrator.
+   */
+  changeTrustedKeyOrAuthority(id: string, body: SupplyChainRootInput): Promise<SupplyChainRoot>;
+  /**
+   * Stop trusting a key or authority.
+   * 409 while a rule names it.
+   * `DELETE /api/supply-chain/roots/{id}` · requires administrator.
+   */
+  stopTrustingKeyOrAuthority(id: string): Promise<OK>;
+  /**
+   * List deployment rules.
+   * Who must have signed an image, and which source repositories it must be built from, before it is deployed.
+   * `GET /api/supply-chain/rules` · requires any role.
+   */
+  listDeploymentRules(query?: Query): Promise<SupplyChainRule[]>;
+  /**
+   * Save the deployment rules.
+   * Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted key, and is refused while an authority is trusted. needsSigners marks an older rule that is not enforced until it names them. What cannot be checked does not meet a rule.
+   * `PUT /api/supply-chain/rules` · requires administrator.
+   */
+  saveDeploymentRules(body: SupplyChainRulesInput): Promise<SupplyChainRule[]>;
+  /**
+   * List what the rules decided.
+   * The last 200 deployments a rule applied to: passed, warned or blocked, and why.
+   * `GET /api/supply-chain/decisions` · requires any role.
+   */
+  listWhatRulesDecided(query?: Query): Promise<SupplyChainDecision[]>;
+  /**
+   * Report on licences.
+   * Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.
+   * `GET /api/supply-chain/licences` · requires any role.
+   */
+  reportOnLicences(query?: Query): Promise<SupplyChainLicences>;
+  /**
+   * List licence exceptions.
+   * `GET /api/supply-chain/licence-exceptions` · requires any role.
+   */
+  listLicenceExceptions(query?: Query): Promise<SupplyChainLicenceException[]>;
+  /**
+   * Allow a licence for a component.
+   * component and licence are patterns. A reason and an end within two years are required.
+   * `POST /api/supply-chain/licence-exceptions` · requires administrator.
+   */
+  allowLicenceForComponent(body: SupplyChainLicenceExceptionInput): Promise<SupplyChainLicenceException>;
+  /**
+   * End a licence exception.
+   * `DELETE /api/supply-chain/licence-exceptions/{id}` · requires administrator.
+   */
+  endLicenceException(id: string): Promise<OK>;
+  /**
+   * List VEX statements.
+   * Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval. lapsed is true when its author is no longer an administrator: it then suppresses nothing.
+   * `GET /api/supply-chain/vex` · requires any role.
+   */
+  listVEXStatements(query?: Query): Promise<SupplyChainVEX[]>;
+  /**
+   * State whether a vulnerability matters.
+   * status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.
+   * `POST /api/supply-chain/vex` · requires administrator.
+   */
+  stateWhetherVulnerabilityMatters(body: SupplyChainVEXInput): Promise<SupplyChainVEX>;
+  /**
+   * Import a VEX document.
+   * An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.
+   * `POST /api/supply-chain/vex/import` · requires administrator.
+   */
+  importVEXDocument(body: SupplyChainVEXDocument): Promise<SupplyChainVEXImport>;
+  /**
+   * Remove a VEX statement.
+   * The exceptions made of it end; an older statement about the same counts again.
+   * `DELETE /api/supply-chain/vex/{id}` · requires administrator.
+   */
+  removeVEXStatement(id: string): Promise<OK>;
+  /**
+   * Read update proposals' settings and numbers.
+   * The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.
+   * `GET /api/update-bot` · requires operator or administrator.
+   */
+  readUpdateProposalsSettingsAndNumbers(query?: Query): Promise<UpdateBot>;
+  /**
+   * Save update proposals' settings.
+   * Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.
+   * `PUT /api/update-bot/settings` · requires administrator.
+   */
+  saveUpdateProposalsSettings(body: UpdateBotSettings): Promise<UpdateBotSettings>;
+  /**
+   * List update sources.
+   * Where the bot looks: Git repositories, saved Compose Stacks and Servers' containers, each with its policy.
+   * `GET /api/update-bot/sources` · requires operator or administrator.
+   */
+  listUpdateSources(query?: Query): Promise<UpdateBotSource[]>;
+  /**
+   * Add an update source.
+   * kind repository (targetId is a saved repository whose account has a token), stack (a saved Stack kept in WeManageIt) or server (its containers outside Compose projects). It scans as you. policy.auto is off unless set.
+   * `POST /api/update-bot/sources` · requires administrator.
+   */
+  addUpdateSource(body: UpdateBotSourceInput): Promise<UpdateBotSource>;
+  /**
+   * Change an update source.
+   * Current version required. kind, targetId and branch stay as they are. It scans as you from now on.
+   * `PUT /api/update-bot/sources/{id}` · requires administrator.
+   */
+  changeUpdateSource(id: string, body: UpdateBotSourceInput): Promise<UpdateBotSource>;
+  /**
+   * Remove an update source.
+   * Its images, proposals and activity go with it. Open requests at the Git provider stay.
+   * `DELETE /api/update-bot/sources/{id}` · requires administrator.
+   */
+  removeUpdateSource(id: string): Promise<OK>;
+  /**
+   * Look for updates now.
+   * Reads the source, asks the registries and opens or updates proposals.
+   * `POST /api/update-bot/sources/{id}/scan` · requires administrator.
+   */
+  lookForUpdatesNow(id: string): Promise<Job>;
+  /**
+   * List images and their newer versions.
+   * Query source, state (current, outdated, ignored, held, skipped or error) and q. At most 1000, the outdated and most exposed first. vulnerabilities means something only when scanned is true.
+   * `GET /api/update-bot/images` · requires operator or administrator.
+   */
+  listImagesAndTheirNewerVersions(query?: Query): Promise<UpdateBotImage[]>;
+  /**
+   * List update rules.
+   * In order: the first enabled rule that matches an image wins.
+   * `GET /api/update-bot/rules` · requires operator or administrator.
+   */
+  listUpdateRules(query?: Query): Promise<UpdateBotRule[]>;
+  /**
+   * Save update rules.
+   * Replaces every rule, in order. image takes * for anything; reach none, patch, minor or major; pin keep or digest; allow an RE2 pattern a new tag must match in full; group puts matching images in one proposal.
+   * `PUT /api/update-bot/rules` · requires administrator.
+   */
+  saveUpdateRules(body: UpdateBotRulesInput): Promise<UpdateBotRule[]>;
+  /**
+   * List ignored images.
+   * `GET /api/update-bot/ignores` · requires operator or administrator.
+   */
+  listIgnoredImages(query?: Query): Promise<UpdateBotIgnore[]>;
+  /**
+   * Ignore an image.
+   * tag ignores one version only. days 0 has no end. A reason is required.
+   * `POST /api/update-bot/ignores` · requires administrator.
+   */
+  ignoreImage(body: UpdateBotIgnoreInput): Promise<ID>;
+  /**
+   * Stop ignoring an image.
+   * `DELETE /api/update-bot/ignores/{id}` · requires administrator.
+   */
+  stopIgnoringImage(id: string): Promise<OK>;
+  /**
+   * List update proposals.
+   * Query source and state (open or past). At most 200, open ones first.
+   * `GET /api/update-bot/proposals` · requires operator or administrator.
+   */
+  listUpdateProposals(query?: Query): Promise<UpdateBotProposal[]>;
+  /**
+   * Read an update proposal.
+   * What changes, known vulnerabilities before and after (null when an image was not scanned), what restarts, monitors, expected interruption and the way back.
+   * `GET /api/update-bot/proposals/{id}` · requires operator or administrator.
+   */
+  readUpdateProposal(id: string, query?: Query): Promise<UpdateBotProposal>;
+  /**
+   * Apply an update proposal.
+   * Merges a request (200 with the proposal) at the commit the bot wrote, when its checks passed and no change freeze holds it; or queues the update of a Stack or container (202 with the execution), which rolls back when it is not healthy. 409 with why when it cannot.
+   * `POST /api/update-bot/proposals/{id}/apply` · requires administrator.
+   */
+  applyUpdateProposal(id: string): Promise<UpdateBotDecision>;
+  /**
+   * Close an update proposal.
+   * Closes the request too. The same versions are not proposed again.
+   * `POST /api/update-bot/proposals/{id}/close` · requires administrator.
+   */
+  closeUpdateProposal(id: string): Promise<UpdateBotProposal>;
+  /**
+   * Go back from an applied update.
+   * Opens a revert request for a merged one (200), or queues putting the previous images back (202).
+   * `POST /api/update-bot/proposals/{id}/rollback` · requires administrator.
+   */
+  goBackFromAppliedUpdate(id: string): Promise<UpdateBotDecision>;
+  /**
+   * Read the update bot's activity.
+   * The last 100, of one proposal with the query proposal.
+   * `GET /api/update-bot/events` · requires operator or administrator.
+   */
+  readUpdateBotSActivity(query?: Query): Promise<UpdateBotEvent[]>;
   /**
    * List volume protection plans.
    * The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
@@ -12582,6 +13209,18 @@ export interface Operations {
    */
   createContainerRegistry(body: ContainerRegistryInput): Promise<ContainerRegistry>;
   /**
+   * Read the registry settings.
+   * tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.
+   * `GET /api/registries/settings` · requires administrator.
+   */
+  readRegistrySettings(query?: Query): Promise<RegistrySettings>;
+  /**
+   * Save the registry settings.
+   * Current version required. At most 100 pairs of a registry and a sign-in host.
+   * `PUT /api/registries/settings` · requires administrator.
+   */
+  saveRegistrySettings(body: RegistrySettings): Promise<RegistrySettings>;
+  /**
    * Update a container registry.
    * Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret.
    * `PUT /api/registries/{id}` · requires administrator.
@@ -12607,7 +13246,7 @@ export interface Operations {
   listRegistryRepositories(id: string, query?: Query): Promise<RegistryRepositories>;
   /**
    * List repository tags.
-   * Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+   * Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.
    * `GET /api/registries/{id}/tags` · requires administrator.
    */
   listRepositoryTags(id: string, query?: Query): Promise<RegistryTags>;
@@ -19875,6 +20514,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
+  addDevicePolicy: ["POST","/api/devices/policies",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addEnvironmentToProject: ["POST","/api/iac/projects/{id}/environments",["id"],true],
   addErrorsProject: ["POST","/api/errors/projects",[],true],
@@ -19897,6 +20537,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addLinkType: ["POST","/api/work/link-types",[],true],
   addLocalModelServer: ["POST","/api/ai/model-servers",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
+  addNetworkObject: ["POST","/api/ipam/objects/{kind}",["kind"],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
   addNoteOnAddress: ["POST","/api/firewall/investigate/notes",[],true],
   addNoteToAsset: ["POST","/api/inventory/assets/{id}/notes",["id"],true],
@@ -19943,6 +20584,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addToMajorIncidentSTimeline: ["POST","/api/work/issues/{issue}/major/notes",["issue"],true],
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
+  addUpdateSource: ["POST","/api/update-bot/sources",[],true],
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
   addVersion: ["POST","/api/work/projects/{project}/versions",["project"],true],
   addWebAnalyticsSite: ["POST","/api/web-analytics/sites",[],true],
@@ -19950,6 +20592,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   adoptProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/adopt",["id","vmid"],true],
   adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
+  allowLicenceForComponent: ["POST","/api/supply-chain/licence-exceptions",[],true],
   allowNetworkForPlans: ["POST","/api/iac/networks",[],true],
   allowOrStopChangesOnCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}/writes",["id"],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
@@ -19971,6 +20614,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyProxmoxSDN: ["POST","/api/proxmox/{id}/sdn/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyScenarioSDates: ["POST","/api/work/plans/{id}/scenarios/{scenario}/apply",["id","scenario"],true],
+  applyUpdateProposal: ["POST","/api/update-bot/proposals/{id}/apply",["id"],false],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
@@ -20017,7 +20661,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askForShiftSwap: ["POST","/api/oncall/schedules/{id}/swaps",["id"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
+  askToBringDNSRecordsInStep: ["POST","/api/ipam/dns/changes",[],true],
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
+  askToSeeDeviceSScreen: ["POST","/api/devices/{id}/assist",["id"],true],
   assessServerNow: ["POST","/api/environments/{id}/assessment/run",["id"],false],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
@@ -20103,6 +20749,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDeliverySource: ["PUT","/api/delivery-metrics/sources/{id}",["id"],true],
   changeDeployPolicy: ["PUT","/api/deploy-policies/{id}",["id"],true],
   changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
+  changeDevicePolicy: ["PUT","/api/devices/policies/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
   changeDocsSpace: ["PUT","/api/docs/spaces/{space}",["space"],true],
@@ -20143,6 +20790,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeMemberSRole: ["PUT","/api/tenants/{id}/members/{user}",["id","user"],true],
   changeMemberSRole2: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeMyAISettings: ["PUT","/api/ai/me/settings",[],true],
+  changeNetworkObject: ["PUT","/api/ipam/objects/{kind}/{id}",["kind","id"],true],
   changeNetworkPathsSettings: ["PUT","/api/firewall/paths/settings",[],true],
   changeNetworkQualityGroup: ["PUT","/api/network-quality/groups/{id}",["id"],true],
   changeNetworkQualitySettings: ["PUT","/api/network-quality/settings",[],true],
@@ -20208,6 +20856,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeThreatIntelFeed: ["PUT","/api/firewall/threat-intel/feeds/{id}",["id"],true],
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
+  changeTrustedKeyOrAuthority: ["PUT","/api/supply-chain/roots/{id}",["id"],true],
+  changeUpdateSource: ["PUT","/api/update-bot/sources/{id}",["id"],true],
   changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebAnalyticsLimits: ["PUT","/api/web-analytics/settings",[],true],
@@ -20232,6 +20882,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
+  checkImageSSignaturesNow: ["POST","/api/supply-chain/images/check",[],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkImportDryRun: ["POST","/api/work/imports/{id}/check",["id"],true],
   checkInstall: ["GET","/api/onboarding/health",[],false],
@@ -20275,10 +20926,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   closeImport: ["POST","/api/work/imports/{id}/close",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  closeUpdateProposal: ["POST","/api/update-bot/proposals/{id}/close",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
   commentOnIssue: ["POST","/api/work/issues/{issue}/comments",["issue"],true],
   commentOnPage: ["POST","/api/docs/pages/{id}/comments",["id"],true],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
+  compareDNSRecordsWithPlan: ["GET","/api/ipam/dns/drift",[],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   compareProvisioningProfileWithChange: ["POST","/api/proxmox-provisioning/profiles/{profile}/diff",["profile"],true],
@@ -20482,6 +21135,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
   deleteDeployPolicy: ["DELETE","/api/deploy-policies/{id}",["id"],false],
+  deleteDevicePolicy: ["DELETE","/api/devices/policies/{id}",["id"],false],
   deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
   deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
@@ -20510,6 +21164,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   deleteLibraryPanel: ["DELETE","/api/dashboard-library-panels/{uid}",["uid"],false],
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
+  deleteNetworkObject: ["DELETE","/api/ipam/objects/{kind}/{id}",["kind","id"],false],
   deleteNote: ["DELETE","/api/incidents/{id}/notes/{event}",["id","event"],false],
   deleteOAuthClient: ["POST","/api/ai/access/clients/{id}/delete",["id"],true],
   deleteOnCallSchedule: ["DELETE","/api/oncall/schedules/{id}",["id"],false],
@@ -20621,7 +21276,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endAssistanceSession: ["POST","/api/devices/assist/{session}/end",["session"],false],
   endDeployPolicyException: ["DELETE","/api/deploy-policies/exceptions/{id}",["id"],false],
+  endLicenceException: ["DELETE","/api/supply-chain/licence-exceptions/{id}",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endReadinessExemption: ["DELETE","/api/readiness/exemptions/{id}",["id"],false],
@@ -20667,9 +21324,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   findIssuesForCtrlK: ["GET","/api/work/quick",[],false],
   findPageByItsPath: ["GET","/api/docs/spaces/{space}/resolve",["space"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
+  findWhatUsesComponent: ["GET","/api/supply-chain/components",[],false],
   findWhereImportedIssueWent: ["GET","/api/work/imports/resolve",[],false],
   finishHostUpload: ["POST","/api/environments/{id}/host/files/uploads/{upload}/commit",["id","upload"],true],
   finishRunbookRun: ["POST","/api/runbook-runs/{id}/finish",["id"],true],
+  followDNSZone: ["PUT","/api/ipam/dns/zones",[],true],
   followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
@@ -20687,15 +21346,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  goBackFromAppliedUpdate: ["POST","/api/update-bot/proposals/{id}/rollback",["id"],false],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   grantConnectAccess: ["POST","/api/remote/access",[],true],
   grantOrRemoveProxmoxPermission: ["POST","/api/proxmox/{id}/access/acl",["id"],true],
   groupExecutionsByJobAndTarget: ["GET","/api/jobs/groups",[],false],
   groupNotificationEvents: ["GET","/api/notify/event-groups",[],false],
   growProxmoxGuestDisk: ["POST","/api/proxmox/{id}/guests/{vmid}/disks/resize",["id","vmid"],true],
+  handInComponentList: ["POST","/api/supply-chain/sboms",[],true],
   holdCrowdSecHubItem: ["PUT","/api/environments/{id}/crowdsec/hub/holds",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   huntSecurityEvents: ["GET","/api/firewall/hunt",[],false],
+  ignoreImage: ["POST","/api/update-bot/ignores",[],true],
   importAIPermissionRules: ["POST","/api/ai/permissions/import",[],true],
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -20705,6 +21367,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importGrafanaDashboard: ["POST","/api/dashboard-import/grafana",[],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importManualAssetsFromCSV: ["POST","/api/inventory/import",[],true],
+  importNetworkObjects: ["POST","/api/ipam/import",[],true],
   importOrReplaceCustomFramework: ["PUT","/api/compliance/frameworks/{id}",["id"],true],
   importProvisioningProfile: ["POST","/api/proxmox-provisioning/import",[],true],
   importRecoveryPlanFromRunbook: ["POST","/api/recovery/plans/import-runbook",[],true],
@@ -20715,6 +21378,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importSiteSEarlierNumbers: ["POST","/api/web-analytics/sites/{id}/import",["id"],false],
   importState: ["POST","/api/iac/environments/{id}/state",["id"],true],
   importUploadedArchive: ["POST","/api/docs/imports/upload",[],false],
+  importVEXDocument: ["POST","/api/supply-chain/vex/import",[],true],
   importWorkflowExportedFromN8n: ["POST","/api/flows/import/n8n",[],true],
   importWorkflowFromYAML: ["POST","/api/work/workflows/import",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
@@ -20833,6 +21497,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCollectors: ["GET","/api/observe/collectors",[],false],
   listCommands: ["GET","/api/search/commands",[],false],
   listCommandsFromChat: ["GET","/api/chatops/activity",[],false],
+  listComponentListsFromPipelines: ["GET","/api/supply-chain/sboms",[],false],
   listConnectAccess: ["GET","/api/remote/access",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listConnectionSScopes: ["GET","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],false],
@@ -20856,6 +21521,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCustomerAccounts: ["GET","/api/work/customers",[],false],
   listCustomersOrganisations: ["GET","/api/work/orgs",[],false],
   listDNSAndRouteProviders: ["GET","/api/recovery/cutover-providers",[],false],
+  listDNSProvidersAndTheirZones: ["GET","/api/ipam/dns/providers",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
   listDashboardPlaylists: ["GET","/api/dashboard-playlists",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
@@ -20879,11 +21545,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDeployPolicyRulesAndPacks: ["GET","/api/deploy-policies/rules",[],false],
   listDeployPolicyViolations: ["GET","/api/deploy-policies/violations",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
+  listDeploymentRules: ["GET","/api/supply-chain/rules",[],false],
   listDeskSQueues: ["GET","/api/work/projects/{project}/queues",["project"],false],
   listDeskSRequestTypes: ["GET","/api/work/projects/{project}/request-types",["project"],false],
   listDeskSSLAs: ["GET","/api/work/projects/{project}/slas",["project"],false],
   listDetectionHits: ["GET","/api/detections/hits",[],false],
   listDetectionRules: ["GET","/api/detections/rules",[],false],
+  listDeviceGroups: ["GET","/api/devices/groups",[],false],
+  listDevicePolicies: ["GET","/api/devices/policies",[],false],
+  listDevices: ["GET","/api/devices",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
@@ -20978,7 +21648,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostRuns: ["GET","/api/actions/{id}/host-runs",["id"],false],
   listIaCManagedResources: ["GET","/api/iac/resources",[],false],
   listIdentityMatches: ["GET","/api/inventory/matches",[],false],
+  listIgnoredImages: ["GET","/api/update-bot/ignores",[],false],
   listImageBuilds: ["GET","/api/builds",[],false],
+  listImagesAndTheirNewerVersions: ["GET","/api/update-bot/images",[],false],
+  listImagesThatRun: ["GET","/api/supply-chain/images",[],false],
   listImports: ["GET","/api/work/imports",[],false],
   listImports2: ["GET","/api/imports",[],false],
   listInboundIntegrations: ["GET","/api/incident-integrations",[],false],
@@ -21024,6 +21697,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
+  listLicenceExceptions: ["GET","/api/supply-chain/licence-exceptions",[],false],
   listLinkTypes: ["GET","/api/work/link-types",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listLocalModelServers: ["GET","/api/ai/model-servers",[],false],
@@ -21039,6 +21713,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
   listNetworkLinkSPaths: ["GET","/api/network-quality/links/{id}/paths",["id"],false],
   listNetworkLinks: ["GET","/api/network-quality/links",[],false],
+  listNetworkObjects: ["GET","/api/ipam/objects/{kind}",["kind"],false],
   listNetworkQualityGroups: ["GET","/api/network-quality/groups",[],false],
   listNetworkQualityServers: ["GET","/api/network-quality/hosts",[],false],
   listNetworksAllowedForPlans: ["GET","/api/iac/networks",[],false],
@@ -21059,6 +21734,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPageSVersions: ["GET","/api/docs/pages/{id}/versions",["id"],false],
   listPagesThatLinkToPage: ["GET","/api/docs/pages/{id}/backlinks",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
+  listPatchRuns: ["GET","/api/devices/patch-runs",[],false],
   listPeopleAndGroupsForWorkPickers: ["GET","/api/work/principals",[],false],
   listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
@@ -21247,11 +21923,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrafficFlowRecords: ["GET","/api/firewall/traffic/flows",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listTrustedKeysAndAuthorities: ["GET","/api/supply-chain/roots",[],false],
   listUnmanagedProxmoxGuests: ["GET","/api/proxmox/{id}/unmanaged",["id"],false],
+  listUnusedInstallCodes: ["GET","/api/devices/codes",[],false],
+  listUpdateProposals: ["GET","/api/update-bot/proposals",[],false],
+  listUpdateRules: ["GET","/api/update-bot/rules",[],false],
+  listUpdateSources: ["GET","/api/update-bot/sources",[],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
+  listVEXStatements: ["GET","/api/supply-chain/vex",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
   listWebAnalyticsSites: ["GET","/api/web-analytics/sites",[],false],
@@ -21264,9 +21946,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebsites: ["GET","/api/websites/sites",[],false],
   listWhatChanged: ["GET","/api/changes/timeline",[],false],
   listWhatCostsAndBudgetsCanName: ["GET","/api/costs/options",[],false],
+  listWhatDependsOnNetworkObject: ["GET","/api/ipam/objects/{kind}/{id}/dependants",["kind","id"],false],
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
+  listWhatRulesDecided: ["GET","/api/supply-chain/decisions",[],false],
   listWhatSLOLeavesOut: ["GET","/api/observe/slos/{id}/exclusions",["id"],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
@@ -21301,6 +21985,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
   lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
   lokiCompatibleRangeQuery: ["GET","/api/loki/loki/api/v1/query_range",[],false],
+  lookAroundNow: ["POST","/api/ipam/discovery/run",[],false],
+  lookForUpdatesNow: ["POST","/api/update-bot/sources/{id}/scan",["id"],false],
   lookUpAddressInThreatIntel: ["GET","/api/firewall/threat-intel/lookup",[],false],
   lookUpAddressSReverseDNS: ["POST","/api/firewall/investigate/address/reverse-dns",[],true],
   lookUpImageSDigest: ["POST","/api/iac/runner-images/digest",[],true],
@@ -21309,6 +21995,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makeBootstrapScriptForServer: ["POST","/api/proxmox-provisioning/bootstrap",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makeCrowdSecPlan: ["POST","/api/environments/{id}/crowdsec/plans",["id"],true],
+  makeDeviceSInstallCode: ["POST","/api/devices/codes",[],true],
   makeFolderInFilesSession: ["POST","/api/remote/files/{terminal}/folders",["terminal"],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makeOrRotateWebhookSecret: ["POST","/api/tenancy/billing/webhook/secret",[],false],
@@ -21420,6 +22107,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewNetworkQualityGroup: ["POST","/api/network-quality/preview",[],true],
   previewNotificationTemplate: ["POST","/api/notify/templates/preview",[],true],
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
+  previewPatchRun: ["POST","/api/devices/patch-runs/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewRecoveryDrill: ["GET","/api/recovery/plans/{id}/drill-preview",["id"],false],
@@ -21466,6 +22154,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   publishWorkflowSDraft: ["POST","/api/work/workflows/{id}/publish",["id"],true],
   pullModelOntoOllamaServer: ["POST","/api/ai/model-servers/{id}/pull",["id"],true],
+  putFindingAside: ["POST","/api/ipam/findings/{id}",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   queryDataTables: ["POST","/api/workspaces/{id}/datatables/query",["id"],true],
@@ -21512,6 +22201,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
   readAssetSIncidentSettings: ["GET","/api/incident-assets/{asset}",["asset"],false],
   readAssetSTimeline: ["GET","/api/inventory/assets/{id}/timeline",["id"],false],
+  readAssistanceSession: ["GET","/api/devices/assist/{session}",["session"],false],
   readAssistantState: ["GET","/api/ai/assistant",[],false],
   readAuditSettings: ["GET","/api/audit/settings",[],false],
   readBackstageImportSettings: ["GET","/api/inventory/backstage",[],false],
@@ -21571,6 +22261,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCrowdSecPlan: ["GET","/api/environments/{id}/crowdsec/plans/{plan}",["id","plan"],false],
   readCrowdSecSettings: ["GET","/api/crowdsec/settings",[],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
+  readDNSZonesAndChangeRequests: ["GET","/api/ipam/dns",[],false],
   readDailyUsage: ["GET","/api/tenancy/usage/daily",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
   readDashboard2: ["GET","/api/work/dashboards/{id}",["id"],false],
@@ -21594,6 +22285,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDetectionRule: ["GET","/api/detections/rules/{id}",["id"],false],
   readDetectionSettings: ["GET","/api/detections/settings",[],false],
   readDetectionsOverview: ["GET","/api/detections",[],false],
+  readDevice: ["GET","/api/devices/{id}",["id"],false],
+  readDevicePolicy: ["GET","/api/devices/policies/{id}",["id"],false],
+  readDeviceSInventoryNow: ["POST","/api/devices/{id}/refresh",["id"],false],
+  readDeviceSettings: ["GET","/api/devices/settings",[],false],
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
@@ -21728,11 +22423,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMyAI: ["GET","/api/ai/me",[],false],
   readNetworkLink: ["GET","/api/network-quality/links/{id}",["id"],false],
   readNetworkLinkSHistory: ["GET","/api/network-quality/links/{id}/history",["id"],false],
+  readNetworkObject: ["GET","/api/ipam/objects/{kind}/{id}",["kind","id"],false],
   readNetworkPaths: ["GET","/api/firewall/paths",[],false],
   readNetworkPathsSettings: ["GET","/api/firewall/paths/settings",[],false],
   readNetworkQuality: ["GET","/api/network-quality",[],false],
   readNetworkQualityMatrix: ["GET","/api/network-quality/matrix",[],false],
   readNetworkQualitySettings: ["GET","/api/network-quality/settings",[],false],
+  readNetworkSTopology: ["GET","/api/ipam/topology",[],false],
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
   readNotificationAudience: ["GET","/api/notify/audiences/{id}",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
@@ -21756,6 +22453,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPageSRights: ["GET","/api/docs/pages/{id}/permissions",["id"],false],
   readPageVersion: ["GET","/api/docs/pages/{id}/versions/{revision}",["id","revision"],false],
   readPangolinAndProxyView: ["GET","/api/firewall/proxy",[],false],
+  readPatchRun: ["GET","/api/devices/patch-runs/{id}",["id"],false],
   readPerformanceSettings: ["GET","/api/performance/settings",[],false],
   readPerformanceStatus: ["GET","/api/performance/status",[],false],
   readPersonSSections: ["GET","/api/sections/people/{id}",["id"],false],
@@ -21770,6 +22468,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readPolicy: ["GET","/api/compliance/policies/{id}",["id"],false],
+  readPrefixTree: ["GET","/api/ipam/tree",[],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readProfileTotalsOverTime: ["POST","/api/observe/profiles/series",[],true],
   readProfilingStatus: ["GET","/api/observe/profiles/status",[],false],
@@ -21813,6 +22512,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPushSettings: ["GET","/api/web-push/settings",[],false],
   readQuarterlyRecoveryReport: ["GET","/api/recovery/reports/quarter",[],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
+  readRackSElevation: ["GET","/api/ipam/racks/{id}/elevation",["id"],false],
   readReadinessOverview: ["GET","/api/readiness/overview",[],false],
   readReadinessSettings: ["GET","/api/readiness/settings",[],false],
   readRecordingSettings: ["GET","/api/remote/recording-settings",[],false],
@@ -21820,6 +22520,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRecoveryReadiness: ["GET","/api/recovery/overview",[],false],
   readRecoveryRun: ["GET","/api/recovery/runs/{id}",["id"],false],
   readRecoverySettings: ["GET","/api/recovery/settings",[],false],
+  readRegistrySettings: ["GET","/api/registries/settings",[],false],
   readReleaseForWeManageItDesktop: ["GET","/api/desktop/release",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
@@ -21916,6 +22617,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readStepCaAddOn: ["GET","/api/addons/step-ca/status",[],false],
   readSubscriberSPreferences: ["GET","/api/notify/subscribers/{id}/preferences",["id"],false],
+  readSupplyChainSNumbersAndSettings: ["GET","/api/supply-chain",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
@@ -21942,6 +22644,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
   readTrafficView: ["GET","/api/firewall/traffic",[],false],
   readTransferJob: ["GET","/api/transfer-jobs/{id}",["id"],false],
+  readUpdateBotSActivity: ["GET","/api/update-bot/events",[],false],
+  readUpdateProposal: ["GET","/api/update-bot/proposals/{id}",["id"],false],
+  readUpdateProposalsSettingsAndNumbers: ["GET","/api/update-bot",[],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
   readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
@@ -21968,9 +22673,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhatAIMayDoHere: ["GET","/api/ai/permissions/effective",[],false],
   readWhatAssistantMayDoOnPage: ["GET","/api/ai/assistant/here",[],false],
   readWhatChangedBeforeProblem: ["GET","/api/changes/related",[],false],
+  readWhatDiscoveryFound: ["GET","/api/ipam/discovery",[],false],
   readWhatIsCollectedOnServer: ["GET","/api/environments/{id}/firewall/collect",["id"],false],
   readWhatIsWatchedOnServer: ["GET","/api/environments/{id}/fim",["id"],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
+  readWhatNetworkInventoryKeeps: ["GET","/api/ipam/kinds",[],false],
   readWhatProxyOffersForExposing: ["GET","/api/proxmox-expose/options",[],false],
   readWhatSNew: ["GET","/api/me/onboarding/whats-new",[],false],
   readWhereScriptsRun: ["GET","/api/actions/placement",[],false],
@@ -22033,6 +22740,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   relayPluginRequestThroughAgent: ["POST","/api/plugin-runtime/relay",[],true],
   releaseGuestAddress: ["DELETE","/api/proxmox-provisioning/networks/{network}/addresses/{address}",["network","address"],false],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
+  releaseReservation: ["DELETE","/api/ipam/reservations",[],false],
   relocateStack: ["POST","/api/stacks/{id}/relocate",["id"],true],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeAbsence: ["DELETE","/api/work/absences/{id}",["id"],false],
@@ -22135,6 +22843,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeTimeYouAreUnavailable: ["DELETE","/api/me/oncall/unavailable/{id}",["id"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  removeUnusedInstallCode: ["DELETE","/api/devices/codes/{id}",["id"],false],
+  removeUpdateSource: ["DELETE","/api/update-bot/sources/{id}",["id"],false],
+  removeVEXStatement: ["DELETE","/api/supply-chain/vex/{id}",["id"],false],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWebAnalyticsSite: ["DELETE","/api/web-analytics/sites/{id}",["id"],false],
@@ -22164,6 +22875,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replayServerSFlows: ["GET","/api/hunt/flow-replay",[],false],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
   reportDeskSSLAs: ["GET","/api/work/projects/{project}/sla-report",["project"],false],
+  reportOnDevicesAsAssets: ["GET","/api/devices/assets",[],false],
+  reportOnLicences: ["GET","/api/supply-chain/licences",[],false],
   reportSpaceSPageHealth: ["GET","/api/docs/spaces/{space}/health",["space"],false],
   requestApprovalForPlan: ["POST","/api/compliance/plans/{id}/approval",["id"],false],
   requestApprovalOfRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/approval",["id"],false],
@@ -22172,6 +22885,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   requestWaiver: ["POST","/api/compliance/waivers",[],true],
   rescanUncheckedDocsFiles: ["POST","/api/docs/attachments/rescan",[],false],
   rescheduleIssue: ["PUT","/api/work/issues/{issue}/schedule",["issue"],true],
+  reserveFreeAddressesOrNetwork: ["POST","/api/ipam/reservations",[],true],
   resetOnboardingForPersonOrEveryone: ["POST","/api/onboarding/reset",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
   resetYourOnboarding: ["DELETE","/api/me/onboarding",[],false],
@@ -22327,6 +23041,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runRestoreDrillNow: ["POST","/api/proxmox/{id}/host-backups/{backup}/drill",["id","backup"],false],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
+  runScriptPolicySAction: ["POST","/api/devices/policies/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAccessRequestSettings: ["PUT","/api/remote/access-settings",[],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
@@ -22342,7 +23057,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
   saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
+  saveDeploymentRules: ["PUT","/api/supply-chain/rules",[],true],
   saveDetectionSettings: ["PUT","/api/detections/settings",[],true],
+  saveDeviceSettings: ["PUT","/api/devices/settings",[],true],
   saveDocsPage: ["PUT","/api/docs/pages/{id}",["id"],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
@@ -22367,6 +23084,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   saveMyAIKey: ["PUT","/api/ai/me/keys/{provider}",["provider"],true],
+  saveNetworkDiscoveryAndDNSSettings: ["PUT","/api/ipam/settings",[],true],
   saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
@@ -22375,6 +23093,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveRecordingSettings: ["PUT","/api/remote/recording-settings",[],true],
+  saveRegistrySettings: ["PUT","/api/registries/settings",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveRemoteConnection: ["POST","/api/remote/connections",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
@@ -22388,7 +23107,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveStatusPageSDesignDraft: ["PUT","/api/uptime/pages/{id}/design/draft",["id"],true],
+  saveSupplyChainSSettings: ["PUT","/api/supply-chain/settings",[],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
+  saveUpdateProposalsSettings: ["PUT","/api/update-bot/settings",[],true],
+  saveUpdateRules: ["PUT","/api/update-bot/rules",[],true],
   saveViewOfSite: ["POST","/api/web-analytics/sites/{id}/views",["id"],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
@@ -22404,6 +23126,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourSections: ["PUT","/api/me/sections",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
   sayWhetherConversationMayBecomeIssueDraft: ["GET","/api/work/ai/thread",[],false],
+  sayWhoUsesDevice: ["PUT","/api/devices/{id}",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
@@ -22421,6 +23144,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchIssuesWithWQLBody: ["POST","/api/work/search",[],true],
   searchKnowledgeStoreByMeaning: ["GET","/api/ai/knowledge/search",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
+  searchNetworkInventory: ["GET","/api/ipam/search",[],false],
   searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
@@ -22453,6 +23177,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setFlowSTimeSaved: ["PUT","/api/flows/{id}/insights",["id"],true],
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupOrInstanceAILimit: ["PUT","/api/ai/limits/groups",[],true],
+  setGroupSMaintenanceWindows: ["PUT","/api/devices/groups/{id}",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
   setOrTurnOffInfrastructureAsCodeWebhook: ["POST","/api/iac/projects/{id}/webhook",["id"],true],
@@ -22512,6 +23237,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
+  startPatchRun: ["POST","/api/devices/patch-runs",[],true],
   startPlan: ["POST","/api/iac/environments/{id}/plan",["id"],true],
   startRecoveryDrill: ["POST","/api/recovery/plans/{id}/drills",["id"],true],
   startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
@@ -22520,11 +23246,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startStopOrRestartProxmoxNodeService: ["POST","/api/proxmox/{id}/nodes/{node}/services/{service}/{action}",["id","node","service","action"],true],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
+  stateWhetherVulnerabilityMatters: ["POST","/api/supply-chain/vex",[],true],
   stopAllowingNetworkForPlans: ["DELETE","/api/iac/networks/{id}",["id"],false],
   stopAssistantReply: ["POST","/api/ai/assistant/conversations/{id}/stop",["id"],false],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
+  stopFollowingDNSZone: ["DELETE","/api/ipam/dns/zones/{id}",["id"],false],
+  stopIgnoringImage: ["DELETE","/api/update-bot/ignores/{id}",["id"],false],
+  stopPatchRun: ["POST","/api/devices/patch-runs/{id}/stop",["id"],false],
   stopPlanRun: ["POST","/api/iac/runs/{id}/cancel",["id"],false],
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
+  stopTrustingKeyOrAuthority: ["DELETE","/api/supply-chain/roots/{id}",["id"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWatchingIssue: ["DELETE","/api/work/issues/{issue}/watchers",["issue"],false],
@@ -22590,11 +23321,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
   toggleReaction: ["POST","/api/work/comments/{id}/reactions",["id"],true],
   triageAlerts: ["GET","/api/alerts/triage",[],false],
+  trustKeyOrAuthority: ["POST","/api/supply-chain/roots",[],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   tryInventoryCheck: ["POST","/api/readiness/checks/preview",[],true],
   tryPolicyOnPlan: ["POST","/api/iac/policies/test",[],true],
   turnAIKillSwitchOnOrOff: ["POST","/api/ai/kill-switch",[],true],
   turnConversationIntoIssueDraft: ["POST","/api/work/ai/thread",[],true],
+  turnDiscoverySourceOnOrOff: ["PUT","/api/ipam/sources",[],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOffICSFeed: ["DELETE","/api/oncall/schedules/{id}/ics",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
