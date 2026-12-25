@@ -1,6 +1,12 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
-import { ArrowUpCircle, Copy, PackageCheck, X } from "lucide-react";
+import {
+  ArrowUpCircle,
+  Copy,
+  FileWarning,
+  PackageCheck,
+  X,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -11,6 +17,11 @@ import {
   StateIcon,
 } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import {
+  acknowledgeCompose,
+  acknowledgedDays,
+  composeAcknowledged,
+} from "./composeNotice";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
@@ -652,18 +663,29 @@ export function Versions() {
 
 const dismissedKey = "wmi.update.dismissed";
 
-/** useUpdateNotice is what administrators are told about versions: an
- * upgrade that runs, something to add to the Compose file, or a release that
- * can be installed from here, until they dismiss it for that release. */
-export function useUpdateNotice(onOpen: () => void): {
+export type UpdateNews = {
   label: string;
   // tip is the button's title; short keeps the label in a narrow top bar.
   tip?: string;
   short?: boolean;
   open: () => void;
   dismiss?: () => void;
-} | null {
+};
+
+/** useUpdateNotice is what administrators are told about versions: an
+ * upgrade that runs, or a release that can be installed from here, until
+ * they dismiss it for that release. compose is something to add to the
+ * Compose file: it stays until the file has it, and acknowledging it puts
+ * it away for seven days. */
+export function useUpdateNotice(
+  userId: string,
+  onOpen: () => void,
+): {
+  notice: UpdateNews | null;
+  compose: { open: () => void; acknowledge: () => void } | null;
+} {
   const [o, setO] = useState<Overview | null>(null),
+    [, acknowledged] = useState(0),
     [dismissed, setDismissed] = useState(() => {
       try {
         return localStorage.getItem(dismissedKey) ?? "";
@@ -677,45 +699,84 @@ export function useUpdateNotice(onOpen: () => void): {
     load();
     return poll(load, 60 * 60 * 1000);
   }, []);
-  if (!o) return null;
+  const compose =
+    o?.valkeyNotice && !composeAcknowledged(userId)
+      ? {
+          open: onOpen,
+          acknowledge: () => {
+            acknowledgeCompose(userId);
+            acknowledged((n) => n + 1);
+          },
+        }
+      : null;
+  if (!o) return { notice: null, compose };
   if (o.upgrade?.status === "running")
     return {
-      label: "Upgrade in Progress",
-      short: true,
-      open: () => (location.hash = upgradeRoute(o.upgrade!.id)),
-    };
-  // Not dismissible: it goes once Core runs from a Compose file with Valkey.
-  if (o.valkeyNotice)
-    return {
-      label: "Add Valkey to Compose File",
-      tip: "Add Valkey to Your Compose File",
-      open: onOpen,
+      compose,
+      notice: {
+        label: "Upgrade in Progress",
+        short: true,
+        open: () => (location.hash = upgradeRoute(o.upgrade!.id)),
+      },
     };
   const core = o.update === "available" && o.coreUpgrade.eligible,
     agents = upgradable(o).length,
     key = core ? o.latest.version : agents ? "agents:" + o.core : "";
-  if (!key || dismissed === key) return null;
+  if (!key || dismissed === key) return { notice: null, compose };
   const label = core
     ? `Update available: ${o.latest.version}`
     : `${agents} agent${agents > 1 ? "s" : ""} can be upgraded`;
   return {
-    label,
-    tip: label,
-    open: onOpen,
-    dismiss: () => {
-      try {
-        localStorage.setItem(dismissedKey, key);
-      } catch {
-        // The notice comes back on the next visit.
-      }
-      setDismissed(key);
+    compose,
+    notice: {
+      label,
+      tip: label,
+      open: onOpen,
+      dismiss: () => {
+        try {
+          localStorage.setItem(dismissedKey, key);
+        } catch {
+          // The notice comes back on the next visit.
+        }
+        setDismissed(key);
+      },
     },
   };
 }
 
-// UpdateNotice is that notice in the classic header.
-export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
-  const notice = useUpdateNotice(onOpen);
+export const composeTitle = "Add Valkey to Your Compose File";
+export const acknowledgeLabel = `Acknowledge For ${acknowledgedDays} Days`;
+
+// UpdateNotice is those notices in the classic header, one at a time: the
+// Compose file's is an icon, since it stays for days.
+export function UpdateNotice({
+  userId,
+  onOpen,
+}: {
+  userId: string;
+  onOpen: () => void;
+}) {
+  const { notice, compose } = useUpdateNotice(userId, onOpen);
+  if (compose)
+    return (
+      <span className="update-notice">
+        <button
+          onClick={compose.open}
+          aria-label={composeTitle}
+          title={composeTitle}
+        >
+          <FileWarning size={16} aria-hidden="true" />
+        </button>
+        <button
+          className="icon-button"
+          aria-label={acknowledgeLabel}
+          title={acknowledgeLabel}
+          onClick={compose.acknowledge}
+        >
+          <X size={14} />
+        </button>
+      </span>
+    );
   if (!notice) return null;
   return (
     <span className="update-notice">

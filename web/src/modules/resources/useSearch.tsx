@@ -42,8 +42,10 @@ import {
 } from "../../lib/search";
 import {
   areaTitle,
+  pageAreas,
   pageTitle,
   titleCase,
+  workspaceAreas,
   type Page,
   type WorkspaceArea,
 } from "../../lib/workspaces";
@@ -92,6 +94,8 @@ const loadStatic = () =>
   (staticIndex ??= import("../../generated/search-static.json").then(
     (m) => m.default as unknown as StaticIndex,
   ));
+
+type PlacedPage = Exclude<Page, "Settings">;
 
 export type Option = {
   key: string;
@@ -478,6 +482,26 @@ export function useSearch({
             ...own,
           ],
         });
+      // # alone is a menu of every page, by workspace.
+      if (mode === "pages")
+        for (const area of workspaceAreas) {
+          const own = pages.filter(
+            (p) => p !== "Settings" && pageAreas[p as PlacedPage] === area,
+          ) as Page[];
+          if (own.length)
+            out.push({
+              label: areaTitle(area),
+              options: own.map((p) => ({
+                key: "page-" + p,
+                label: pageTitle(p),
+                icon: "page",
+                choose: () => {
+                  close();
+                  onOpen({ kind: "page", page: p });
+                },
+              })),
+            });
+        }
       if (mode === "all") {
         const recent = shownVisits(userId);
         if (recent.length)

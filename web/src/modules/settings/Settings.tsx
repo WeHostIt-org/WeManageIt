@@ -52,11 +52,11 @@ import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
 import { SearchDetailSettings } from "../search/detail";
+import Security from "../auth/Security";
 import {
   AccessBoundaries,
   ContainerAccess,
   People,
-  SignIn,
   Workspace,
   YourPassword,
 } from "./Cards";
@@ -72,6 +72,7 @@ import {
 // Cards that take the grid's full width: tables and long forms.
 const wide = new Set([
   "reading",
+  "sign-in",
   "people",
   "https",
   "agent-trust",
@@ -212,7 +213,7 @@ export default function Settings({
     "my-onboarding": <OnboardingPreferences />,
     "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
-    "sign-in": <SignIn onOpen={onOpenPage} />,
+    "sign-in": <Security user={user} />,
     people: <People user={user} />,
     containers: <ContainerAccess {...general} />,
     boundaries: <AccessBoundaries admin={admin} />,

@@ -208,13 +208,16 @@ export const settingsCategories: SettingsCategory[] = [
       ),
       card(
         "sign-in",
-        "Sign-In and Security",
+        "Sign-In And Security",
         [
           "Authenticator app",
           "Passkeys",
           "Recovery codes",
           "API keys",
           "Signed-in sessions",
+          "Linked login methods",
+          "Temporary access",
+          "account security",
           "two-factor",
           "mfa",
         ],

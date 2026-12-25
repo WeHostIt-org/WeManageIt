@@ -350,6 +350,7 @@ export const pageTitle = (p: Page) => titleCase(p);
 const navNames: Partial<Record<Page, string>> = {
   Actions: "Scripts",
   "Infrastructure overview": "Overview",
+  Security: "Overview",
   "Notifications overview": "Overview",
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
@@ -708,7 +709,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Recovery runs": ["disaster", "failover", "declare", "rollback"],
   "Recovery drills": ["drill", "rehearsal", "rto", "rpo", "test"],
   "Recovery reports": ["quarterly", "audit", "pdf", "evidence", "trend"],
-  Security: ["account", "password", "mfa", "passkeys", "2fa"],
+  Security: ["posture", "security overview", "findings"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
   Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
@@ -1164,6 +1165,9 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
+// The person's own sign-in settings (settingsHash("account", "sign-in"):
+// this file imports nothing from the settings catalogue).
+const signInSettings = "#settings/account?card=sign-in";
 /** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
@@ -1197,6 +1201,14 @@ export function friendlyHash(path: string): string | null {
 export function followFriendlyPath() {
   const hash = friendlyHash(location.pathname);
   if (hash) history.replaceState(null, "", "/" + hash);
+  // Linking a provider ends on the person's sign-in settings, which show
+  // the outcome from the address.
+  if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + signInSettings,
+    );
 }
 
 // pageFromLocation reads the page the address names; an address that names
@@ -1214,7 +1226,7 @@ export function unknownHash(): string | null {
 
 function routeFromLocation(): Page | null {
   if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
-    return "Security";
+    return "Settings";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
   // A dashboard's link: #dashboard/<slug>.
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";

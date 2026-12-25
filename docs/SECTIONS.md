@@ -10,6 +10,12 @@ The button at the top left of every page collapses the sidebar to a narrow rail 
 
 Your choice is saved to your account, so it follows you to every browser, and is applied before the page draws, so nothing jumps while it loads. On a phone (800 pixels wide or less) the sidebar is a drawer behind the menu button as before, and the collapse button is not shown. When you ask for less motion (the operating system's setting, or **Motion: Minimal** in **Appearance & Reading**), the sidebar changes width without sliding.
 
+## The map of every workspace
+
+Under the pages of the workspace you are in, **All Workspaces** lists every other workspace you can open. Choose one to see its pages, and a page to go there; the groups you open stay open in this browser. **Filter Pages** looks through every workspace at once, your current one included, by a page's name, its workspace or a word for what it does (`sbom` finds Software). In the box, **Enter** opens the first page found, the down arrow moves to the list and **Esc** clears the box.
+
+Hidden sections are left out. In the collapsed rail the map makes way for the icons: use the workspace button, or **Ctrl+K** and `#`.
+
 ## Hide sections
 
 Open **Settings → Your Account → Sections**. It lists every workspace you can open, each with its pages, and a **Shown** or **Hidden** switch for each. A change is saved at once; **Undo** puts back the one before, and **Show All Sections** brings back everything you hid.
