@@ -11,6 +11,7 @@ import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { HelpTip } from "../../../components/HelpTip";
 import { loadSources, openExplore } from "./api";
 import { useLoad } from "./common";
+import { StarterLinks } from "./starters";
 import {
   deleteSavedQuery,
   libraryKeys,
@@ -109,6 +110,9 @@ export default function QueryLibrary({ user }: { user: User }) {
             ? "Change the search or filters."
             : "Write a query in Explore and choose Save to Library."}
         </Empty>
+      )}
+      {list.data && list.data.length === 0 && !(q || owner || tag) && (
+        <StarterLinks sources={sources.data ?? []} />
       )}
       {list.data && list.data.length > 0 && (
         <Panel title="Saved Queries" meta={String(list.data.length)} flush>

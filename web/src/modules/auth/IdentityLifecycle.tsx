@@ -632,7 +632,7 @@ export function Reviews({
         form,
       );
       setNotice(
-        `Review started for ${r.accounts} accounts. Owners see their part under Account & security.`,
+        `Review started for ${r.accounts} accounts. Owners see their part under Settings, Your Account.`,
       );
       setForm({ ...form, name: "" });
       await load();

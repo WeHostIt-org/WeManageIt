@@ -103,6 +103,19 @@ func RemoteHead(ctx context.Context, r Repo, c Credential) (string, error) {
 	return fields[0], nil
 }
 
+// leastSilence is how long a Git server may say nothing before Git gives up.
+const leastSilence = 30 * time.Second
+
+// silence is how long a Git server may say nothing: half of the time the
+// operation has left, so a busy server that answers late does not fail an
+// operation that may wait longer.
+func silence(ctx context.Context) time.Duration {
+	if end, ok := ctx.Deadline(); ok {
+		return max(leastSilence, min(time.Until(end)/2, 10*time.Minute))
+	}
+	return leastSilence
+}
+
 // newTree prepares an empty temporary directory and a Git runner with the
 // hardened, credential-only environment shared by every remote operation.
 func newTree(ctx context.Context, c Credential) (*Tree, error) {
@@ -123,7 +136,7 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 			env = append(env, key+"="+value)
 		}
 	}
-	config := [][2]string{{"credential.helper", ""}, {"http.followRedirects", "false"}, {"http.sslVerify", "true"}, {"http.lowSpeedLimit", "1"}, {"http.lowSpeedTime", "30"}, {"core.hooksPath", dir}, {"protocol.file.allow", "never"}, {"protocol.ext.allow", "never"}}
+	config := [][2]string{{"credential.helper", ""}, {"http.followRedirects", "false"}, {"http.sslVerify", "true"}, {"http.lowSpeedLimit", "1"}, {"http.lowSpeedTime", strconv.Itoa(int(silence(ctx).Seconds()))}, {"core.hooksPath", dir}, {"protocol.file.allow", "never"}, {"protocol.ext.allow", "never"}}
 	switch {
 	case c.Token != "" && c.Bearer:
 		config = append(config, [2]string{"http.extraHeader", "Authorization: Bearer " + c.Token})

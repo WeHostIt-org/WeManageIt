@@ -175,6 +175,24 @@ export interface SiteRouteMade { id: string; note?: string }
 /** What a site route's remove handler gets. */
 export interface SiteRouteRemoval { key: string; host: string; id: string }
 
+/** What a leases handler returns (contributes.network, API 22): the addresses in use now. */
+export interface NetworkLeases { leases: { address: string; mac?: string; name?: string }[] }
+
+/** What a records handler returns (contributes.network): the DNS zones it keeps, with whole names. */
+export interface NetworkRecords { zones: { id: string; name: string; records: { id: string; type: string; name: string; content: string; ttl: number }[] }[] }
+
+/** What a network apply handler gets: an empty from adds a record, otherwise it changes the record only while it still holds from. */
+export interface NetworkChanges { key: string; changes: { zone: string; id: string; type: string; name: string; from: string; to: string; ttl: number }[] }
+
+/** What a network apply handler returns, in the order of the changes. */
+export interface NetworkChanged { results: { ok: boolean; error?: string }[] }
+
+/** What a secret rotator's handlers get (contributes.secretRotators, API 23). value is the token to check, to copy or to end; with is the token to sign in with when one is ended. */
+export interface SecretRotatorInput { settings: Record<string, string>; value: string; with?: string }
+
+/** What a secret rotator's create handler returns: the new token. */
+export interface SecretRotatorMade { value: string }
+
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 
 /** Item is what Flow nodes pass along: a JSON object and the input item it came from. */

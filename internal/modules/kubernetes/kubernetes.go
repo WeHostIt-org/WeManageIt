@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/timing"
 )
@@ -50,6 +51,18 @@ type Module struct {
 	// Policy checks objects against the governance policies of the
 	// environment's groups and returns what they refuse.
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
+	// AdmitImages checks the images of an object by the supply chain rules
+	// before it is written, however it reaches the cluster (images.go). It
+	// is asked after Admit.
+	AdmitImages func(ctx context.Context, environmentID, subject string, images []string) error
+	// Admit decides whether objects may be sent to the cluster (readiness
+	// rules and deploy policies). It is asked right before a write, never
+	// for a preview, because it may open an approval; what it warns about
+	// goes to out.
+	Admit func(ctx context.Context, environmentID string, objects []map[string]any, out io.Writer) error
+	// Gated reports whether any such rule is on, so that kubectl patches
+	// cost a dry run only then; nil always checks them.
+	Gated func(ctx context.Context) bool
 	// Secure requires https WebSocket origins.
 	Secure bool
 	// Live holds open consoles so they close when access goes; nil uses
@@ -313,7 +326,7 @@ func (m *Module) get(ctx context.Context, e environments.Environment, c *environ
 		if cerr != nil {
 			return nil, cerr
 		}
-		client := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client := &http.Client{Timeout: 20 * time.Second, Transport: netguard.Transport(&http.Transport{TLSClientConfig: cfg}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		req, rerr := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(e.Endpoint, "/")+path, nil)
 		if rerr != nil {
 			return nil, rerr

@@ -45,6 +45,7 @@ import {
 } from "./recordings-api";
 import { formatBytes, formatTime, parseCast, type Cast } from "./replay";
 import "./remote.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 const ReplayPlayer = lazy(() => import("./ReplayPlayer"));
 const GraphicalReplay = lazy(() => import("./GraphicalReplay"));
@@ -452,6 +453,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         )
       ) : (
         <form onSubmit={save}>
+          <SettingScope scope="workspace" value={s} />
           <Field label="Record Sessions">
             <select
               value={s.mode}

@@ -63,7 +63,7 @@ On a disposable Linux Docker engine:
 
 ## Shared configuration
 
-The editor and create/replace APIs accept `bindings` mapping environment keys to centrally managed value names. Bindings override literal environment entries. Only reference names appear in editor responses and labels; removing a binding removes its injected value. New jobs capture resolved values in encrypted snapshots. See [Shared configuration](SHARED-CONFIGURATION.md) for rotation, GitOps, build usage and runtime exposure boundaries.
+The editor and create/replace APIs accept `bindings` mapping environment keys to centrally managed value names. Bindings override literal environment entries. Only reference names appear in editor responses and labels; removing a binding removes its injected value. New jobs capture resolved values in encrypted snapshots. See [Shared configuration](SHARED-CONFIGURATION.md) for rotation, GitOps, build usage and runtime exposure boundaries. An existing container is acted on by what Core recorded when it created it, never by its label: `definition` lists under `unconfirmed` the variables only the label names, and a replacement with them confirms them. See [What uses a secret](SECRETS.md#what-uses-a-secret).
 
 ## Additional docker run options
 

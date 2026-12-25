@@ -214,7 +214,7 @@ Core raises Instance health alerts when:
    - Initialises OpenBao with 5 unseal keys, any 3 of which unseal it, and stores them sealed with Core's master key before anything else.
    - Unseals OpenBao.
    - Enables a KV version 2 store at `secret/`, AppRole sign-in and an audit log to the container's output.
-   - Writes the `wmi-core` policy (create and read under `secret/`, never update or delete) and creates Core's AppRole.
+   - Writes the `wmi-core` policy (create, read, update and delete under `secret/`, so that [secrets can be kept there](SECRETS.md#where-a-secret-is-kept)) and creates Core's AppRole.
    - Creates a snapshot token that may only take raft snapshots.
    - Registers OpenBao as the Secret Backend `openbao`. It becomes the default unless another backend already is.
    - Revokes the root token.
@@ -231,7 +231,7 @@ OpenBao starts **sealed** after every restart, so it cannot be read until it is 
 - **From the watcher.** The leader Core checks every installation every 30 seconds and unseals any sealed one.
 - **Unseal Now** in the panel.
 
-Each unseal is audited as `addon.openbao.unseal`, by the actor `WeManageIt`. If an installation stays sealed or unreachable for 5 minutes, Core raises a critical alert of type **OpenBao sealed or unreachable**. The alert resolves when the installation is unsealed again.
+Each unseal is audited as `addon.openbao.unseal`, by the actor `WeManageIt`. If an installation stays sealed or unreachable for 5 minutes, Core raises a critical alert of type **Secrets backend needs attention**. The alert resolves when the installation is unsealed again.
 
 If Core's keys cannot unseal OpenBao, for example after a restore onto another Core, use **Unseal with the recovery kit** in the panel. Enter one key at a time. Each key goes to OpenBao and is never stored; the panel shows how many of the 3 have been given.
 

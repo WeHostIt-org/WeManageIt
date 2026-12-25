@@ -1,0 +1,19 @@
+/* A chart's unit, sample time and height choice (ChartHeight.tsx). */
+.chart-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-14);
+  margin: var(--space-6) 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+.chart-notes > .text-button {
+  margin-left: auto;
+  min-height: 1.5rem;
+  font-size: inherit;
+}
+.chart-notes > .text-button[aria-pressed="true"] {
+  font-weight: 600;
+}

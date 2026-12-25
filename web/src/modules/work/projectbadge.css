@@ -1,0 +1,52 @@
+/* A project's icon and the Work sidebar (WorkNav.tsx). Loaded with the app
+   shell, so the badge is one size wherever it shows. */
+.project-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-tag);
+  background: var(--selected);
+  color: var(--ink);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.project-star {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+}
+/* The sidebar is dark in every theme. */
+.sidebar .project-badge {
+  border-color: #3b4750;
+  background: #29353d;
+  color: #e5edf3;
+}
+.sidebar .work-create {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  width: 100%;
+  margin-block: var(--space-4) var(--space-12);
+}
+.sidebar .work-nav-label {
+  padding-block: var(--space-16) var(--space-6);
+}
+.sidebar .work-nav + .work-nav {
+  margin-top: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid #30373f;
+}
+.sidebar .work-nav .nav-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

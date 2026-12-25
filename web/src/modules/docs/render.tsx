@@ -46,6 +46,9 @@ export type View = {
   path: string;
   // onNavigate opens a page link inside the app (the hash it goes to).
   onNavigate?: (hash: string) => void;
+  // images says which image addresses load beside those stored with a page
+  // (a workspace's own attachments); the rest are never fetched.
+  images?: (src: string) => boolean;
   // visual marks the copy shown in the Visual editor: links and images
   // keep their Markdown address, code blocks stay whole and uneditable.
   visual?: boolean;
@@ -55,6 +58,7 @@ export type View = {
 };
 
 function docsCtx(view: View): Ctx {
+  const loads = (src: string) => isAttachment(src) || !!view.images?.(src);
   return {
     doc: noDoc,
     link(href, children, image, text) {
@@ -62,7 +66,7 @@ function docsCtx(view: View): Ctx {
         return image ? (
           <img
             className="docs-image"
-            src={isAttachment(href) ? href : undefined}
+            src={loads(href) ? href : undefined}
             data-src={href}
             alt={text}
           />
@@ -71,7 +75,7 @@ function docsCtx(view: View): Ctx {
           <a data-href={href}>{children}</a>
         );
       if (image) {
-        if (isAttachment(href))
+        if (loads(href))
           return <img className="docs-image" src={href} alt={text} />;
         // Never fetched: shown as a link the reader may choose to open.
         const t = linkTarget(href, view.path);

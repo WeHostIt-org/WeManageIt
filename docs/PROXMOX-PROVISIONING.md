@@ -16,6 +16,26 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 
 **Start From a Template** fills a new step from a blank pattern with placeholders and nothing filled in: SSH hardening, firewall (nftables), packages, DNS, time zone, unattended upgrades, QEMU guest agent, users and keys, break-glass password, the WeManageIt agent, NetBird, Tailscale, the CrowdSec agent, Fail2ban, custom shell, cloud-init and an Ansible playbook.
 
+### The CrowdSec agent step
+
+The **CrowdSec agent** pattern joins a guest to a central CrowdSec Local API, instead of running one on every guest. The guest gets its login in one of two ways.
+
+**Registered beforehand**, for a few guests or a strict list of machines:
+
+1. On the machine with the Local API, register the guest first, with a password you choose: `cscli machines add web-01 --password '<password>' -f /dev/null`. (`-f /dev/null` keeps that machine's own credentials file as it is.)
+2. In the profile, set the step's **Local API URL** and **Machine Password**. **Machine Name** is the guest's name unless you change it. To give each guest its own password, type it in the create wizard.
+
+**Auto-registration token**, for guests that come and go. Both sides need a CrowdSec release that knows it (`cscli lapi register --help` lists `--token`):
+
+1. On the machine with the Local API, turn on `api.server.auto_registration` in `/etc/crowdsec/config.yaml.local`: `enabled: true`, a `token` of at least 32 characters, and the `allowed_ranges` your guests register from, as narrow as you can. Restart CrowdSec there.
+2. In the profile, leave **Machine Password** blank and set **Auto-Registration Token**. The guest registers itself under **Machine Name** and is accepted at once.
+
+The token is one reusable secret for all your guests: anyone who has it and an address in the allowed ranges can register a machine. WeManageIt keeps it sealed in the vault, but it is in the bootstrap script each guest fetches and runs, in readable form, and on `cscli`'s command line while the guest registers. So root on any guest may have seen it. Keep `allowed_ranges` down to the network your guests are on, change the token on the Local API and in the profile from time to time and whenever it may have leaked, and remove machines you do not know with `cscli machines delete`. Where that is too open, register each guest beforehand instead. A machine name registers only once: when you make a guest again under the same name, delete the old machine first with `cscli machines delete`. When both a password and a token are set, the password is used.
+
+The step installs CrowdSec, writes the machine login to `/etc/crowdsec/local_api_credentials.yaml` (readable by root only; the file it replaces is kept beside it once as `local_api_credentials.yaml.before-wemanageit`), turns off the guest's own Local API in `/etc/crowdsec/config.yaml.local`, checks that the central Local API accepts the login, and restarts CrowdSec. If it cannot, the step's result says why: the login was refused, or CrowdSec's last log lines. A `config.yaml.local` with settings of your own is never overwritten; the step asks you to add the line. If CrowdSec's repository does not have the guest's release yet, the system's own package is installed.
+
+Put the step after the one that connects the guest to your private network, if the Local API is only reached there. A step added to your library from an older version of this pattern keeps its old script, which could not register the guest or had no token: add the step again from the template and use it in your profiles.
+
 Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
 
 ## Variables
@@ -26,9 +46,9 @@ Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. 
 2. the step's values in the profile,
 3. the profile's variables,
 4. the shared variables in **Settings**,
-5. the step's parameter defaults.
+5. the step's parameter defaults, which may use the built-in names, such as `{{guest.name}}`.
 
-Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
+Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A step parameter that is not **Required** may be left blank: the step then runs without it, such as the DNS step without a search domain. A profile whose steps use a variable nothing gives shows **No value** in the list.
 
 Built-in names cannot be given in the wizard. Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them. A name that holds a secret at any level stays masked, whatever a later level or the wizard gives it, and an empty secret in the wizard keeps the profile's value.
 
@@ -114,7 +134,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 ## Creating a guest
 
-**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Console Login** (off by default, see [below](#console-login)), **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped (a step WeManageIt runs, such as the agent enrolment, shows **Runs At Create**: it makes its values, such as `agent.install`, when the guest fetches its script, so the dry run does not count them as missing), warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 
@@ -128,9 +148,33 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
 
+### Console login
+
+A new guest has no password, so its console is of no use when the network or SSH fails. Tick **Console Login** when you create it, and WeManageIt makes a random password for it and keeps it, sealed, as the guest's break-glass password. Nobody sees it at creation: it is not in the plan, the execution's log or Activity. Read it with **Reveal Break-Glass Password** on the guest's **Onboarding** tab, which names the account to sign in with:
+
+| Guest                                            | Account                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Container                                        | `root`                                                                     |
+| Virtual machine with a profile and snippet storage | `root`, set by cloud-init 22.3 or newer; the snippet holds only its bcrypt hash |
+| Any other virtual machine                        | The template's cloud-init user, or the image's own user, such as `debian`  |
+
+It does not turn on password sign-in over SSH; the image's own setting stays. A profile with a break-glass step replaces the password with a new one for `root` once the guest reports the step applied it. The [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) step of a Flow does not offer it.
+
 ## The bootstrap script
 
 The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. Reports carry the token in a header read from a file only root can read, never on a command line; the step names come from the script WeManageIt rendered, and the script's last report spends the token, so later reports are refused.
+
+Each step runs in a shell of its own: `exit` ends only that step, `set -e` stops it at its first failing command, and a failed step is reported while the rest carry on. A variable or directory a step sets is not there for the next one; use the profile's variables for that.
+
+The command that fetches the script is careful, because a guest runs it unattended on its first boot. It keeps trying for about five minutes while the network, the resolver or WeManageIt is not up yet, installs `curl` on Debian when it is missing, and runs only a complete script made by WeManageIt, never a proxy's error or sign-in page. When it gives up, it says why on its output (for a virtual machine, `/var/log/cloud-init-output.log`), in the system log under `wemanageit` and on the guest's console.
+
+**When a guest's steps never ran**, **Recent Creations** and the guest's **Onboarding** tab say so:
+
+| Shown                  | Means                                                                           | Do                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Script Not Fetched** | The guest did not ask for its script within 15 minutes of its creation.         | Look at the guest's console: it has no network, or cannot reach the **WeManageIt Address**. Then make a new command with **Bootstrap** and run it in the guest. |
+| **Script Failed**      | The guest asked, but WeManageIt could not make the script; the reason is shown. | Fix the reason. The guest's own command still works, as nothing was given out.                                                                                  |
+| **Script Unfinished**  | The guest fetched its script but did not report the end within 2 hours.         | Read the results that did arrive, and the guest's log.                                                                                                          |
 
 **Bootstrap** makes the one-line command to run as root on a guest of a cluster: it needs a recent sign-in, the guest must be in the cluster's inventory, and its node and kind come from the cluster. Steps that run in WeManageIt (a break-glass password, an agent enrolment) are skipped by such a command unless WeManageIt is creating that guest. **Checks only** reports what is in place and changes nothing.
 
@@ -144,7 +188,7 @@ Each guest has an **Onboarding** tab: its profile and version, and each step's l
 
 **Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
 
-**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
+**Reveal Break-Glass Password** appears when a profile or **Console Login** set one, and shows the account it is for. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
 
 ## Safety
 

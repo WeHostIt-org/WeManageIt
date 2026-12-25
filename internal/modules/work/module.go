@@ -51,7 +51,8 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen",
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
-	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs"}
+	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions", "work_request_approvals", "work_schemes", "work_scheme_uses"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -449,7 +450,6 @@ UPDATE work_issues SET rank='h'||lpad(number::text,12,'0');`
 const indexesV4 = `
 CREATE UNIQUE INDEX work_boards_name ON work_boards(tenant_id,project_id,lower(name));
 CREATE INDEX work_sprints_board ON work_sprints(tenant_id,board_id,state,position);
-CREATE UNIQUE INDEX work_sprints_active ON work_sprints(tenant_id,board_id) WHERE state='active';
 CREATE INDEX work_sprint_events_sprint ON work_sprint_events(tenant_id,sprint_id,at);
 CREATE INDEX work_status_log_project ON work_status_log(tenant_id,project_id,at);
 CREATE INDEX work_status_log_issue ON work_status_log(tenant_id,issue_id,at);
@@ -1036,6 +1036,145 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV19 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=19)`).Scan(&appliedV19); err != nil {
+		return nil, err
+	}
+	if !appliedV19 {
+		if _, err = tx.Exec(ctx, schemaV19); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV20 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=20)`).Scan(&appliedV20); err != nil {
+		return nil, err
+	}
+	if !appliedV20 {
+		if _, err = tx.Exec(ctx, schemaV20); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV21 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=21)`).Scan(&appliedV21); err != nil {
+		return nil, err
+	}
+	if !appliedV21 {
+		if _, err = tx.Exec(ctx, schemaV21); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV22 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=22)`).Scan(&appliedV22); err != nil {
+		return nil, err
+	}
+	if !appliedV22 {
+		if _, err = tx.Exec(ctx, schemaV22); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV23 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=23)`).Scan(&appliedV23); err != nil {
+		return nil, err
+	}
+	if !appliedV23 {
+		if _, err = tx.Exec(ctx, schemaV23); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV24 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=24)`).Scan(&appliedV24); err != nil {
+		return nil, err
+	}
+	if !appliedV24 {
+		if _, err = tx.Exec(ctx, schemaV24); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV25 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=25)`).Scan(&appliedV25); err != nil {
+		return nil, err
+	}
+	if !appliedV25 {
+		if _, err = tx.Exec(ctx, schemaV25); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV26 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=26)`).Scan(&appliedV26); err != nil {
+		return nil, err
+	}
+	if !appliedV26 {
+		if _, err = tx.Exec(ctx, schemaV26); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV27 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=27)`).Scan(&appliedV27); err != nil {
+		return nil, err
+	}
+	if !appliedV27 {
+		if _, err = tx.Exec(ctx, schemaV27); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV28 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=28)`).Scan(&appliedV28); err != nil {
+		return nil, err
+	}
+	if !appliedV28 {
+		if _, err = tx.Exec(ctx, schemaV28); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV29 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=29)`).Scan(&appliedV29); err != nil {
+		return nil, err
+	}
+	if !appliedV29 {
+		if _, err = tx.Exec(ctx, schemaV29); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV30 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=30)`).Scan(&appliedV30); err != nil {
+		return nil, err
+	}
+	if !appliedV30 {
+		if _, err = tx.Exec(ctx, schemaV30); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV31 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=31)`).Scan(&appliedV31); err != nil {
+		return nil, err
+	}
+	if !appliedV31 {
+		if _, err = tx.Exec(ctx, schemaV31); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV32 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=32)`).Scan(&appliedV32); err != nil {
+		return nil, err
+	}
+	if !appliedV32 {
+		if _, err = tx.Exec(ctx, schemaV32); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV33 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=33)`).Scan(&appliedV33); err != nil {
+		return nil, err
+	}
+	if !appliedV33 {
+		if _, err = tx.Exec(ctx, schemaV33); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV34 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=34)`).Scan(&appliedV34); err != nil {
+		return nil, err
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1129,6 +1268,16 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV33 {
+		if _, err = tx.Exec(ctx, indexesV33); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV34 {
+		if _, err = tx.Exec(ctx, indexesV34); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -1139,6 +1288,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // RegisterPublic adds the routes that take no session: inbound webhook
 // deliveries, whose secret is their only credential.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	// Outside /api, whose browser protection refuses requests without
+	// WeManageIt's own X-WMI-Request header, which GitLab and others do not
+	// send. The first address keeps working for senders that were given the
+	// header.
+	mux.HandleFunc("POST /hooks/work/{id}", m.receiveHook)
 	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
 	// The Work calendar feed: the subscription token is the credential.
 	mux.HandleFunc("GET /api/work/calendar.ics", m.icsFeed)
@@ -1147,19 +1301,41 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
+	mux.HandleFunc("GET /api/work/versions/{id}/release", m.releaseCheck)
+	mux.HandleFunc("POST /api/work/versions/{id}/release", m.releaseVersion)
+	mux.HandleFunc("POST /api/work/versions/{id}/merge", m.mergeVersion)
+	mux.HandleFunc("GET /api/work/releases", m.listSharedReleases)
+	mux.HandleFunc("POST /api/work/releases", m.putSharedRelease)
+	mux.HandleFunc("PUT /api/work/releases/{id}", m.putSharedRelease)
+	mux.HandleFunc("GET /api/work/choices", m.getChoices)
+	mux.HandleFunc("PUT /api/work/choices", m.putChoices)
+	mux.HandleFunc("GET /api/work/ai/search", m.askAllowed)
+	mux.HandleFunc("POST /api/work/ai/search", m.askSearch)
 	mux.HandleFunc("GET /api/work/principals", m.principals)
 	mux.HandleFunc("GET /api/work/my-work", m.myWork)
 	mux.HandleFunc("GET /api/work/projects", m.listProjects)
 	mux.HandleFunc("POST /api/work/projects", m.createProject)
 	mux.HandleFunc("GET /api/work/projects/{project}", m.getProject)
 	mux.HandleFunc("PUT /api/work/projects/{project}", m.updateProject)
+	mux.HandleFunc("GET /api/work/projects/{project}/summary", m.projectSummary)
+	mux.HandleFunc("POST /api/work/projects/{project}/star", m.starProject)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/star", m.unstarProject)
+	mux.HandleFunc("POST /api/work/projects/{project}/visit", m.visitProject)
 	mux.HandleFunc("POST /api/work/projects/{project}/archive", m.archiveProject)
 	mux.HandleFunc("POST /api/work/projects/{project}/restore", m.restoreProject)
 	mux.HandleFunc("GET /api/work/projects/{project}/rules", m.getRules)
 	mux.HandleFunc("PUT /api/work/projects/{project}/rules", m.putRules)
+	mux.HandleFunc("POST /api/work/projects/{project}/rules/preview", m.previewRules)
 	mux.HandleFunc("GET /api/work/projects/{project}/components", m.listComponents)
 	mux.HandleFunc("POST /api/work/projects/{project}/components", m.createComponent)
 	mux.HandleFunc("PUT /api/work/components/{id}", m.updateComponent)
+	mux.HandleFunc("GET /api/work/projects/{project}/security-levels", m.listSecurityLevels)
+	mux.HandleFunc("POST /api/work/projects/{project}/security-levels", m.createSecurityLevel)
+	mux.HandleFunc("PUT /api/work/security-levels/{id}", m.updateSecurityLevel)
+	mux.HandleFunc("GET /api/work/projects/{project}/comment-limits", m.listCommentLimits)
+	mux.HandleFunc("GET /api/work/projects/{project}/templates", m.listTemplates)
+	mux.HandleFunc("POST /api/work/projects/{project}/templates", m.createTemplate)
+	mux.HandleFunc("PUT /api/work/templates/{id}", m.updateTemplate)
 	mux.HandleFunc("GET /api/work/projects/{project}/versions", m.listVersions)
 	mux.HandleFunc("POST /api/work/projects/{project}/versions", m.createVersion)
 	mux.HandleFunc("PUT /api/work/versions/{id}", m.updateVersion)
@@ -1175,6 +1351,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/fields", m.listFields)
 	mux.HandleFunc("POST /api/work/fields", m.createField)
 	mux.HandleFunc("PUT /api/work/fields/{id}", m.updateField)
+	mux.HandleFunc("GET /api/work/schemes", m.listSchemes)
+	mux.HandleFunc("POST /api/work/schemes", m.saveScheme)
+	mux.HandleFunc("PUT /api/work/schemes/{id}", m.saveScheme)
+	mux.HandleFunc("POST /api/work/schemes/{id}/apply", m.applyScheme)
 	mux.HandleFunc("GET /api/work/screens", m.getScreen)
 	mux.HandleFunc("PUT /api/work/screens", m.putScreen)
 	mux.HandleFunc("GET /api/work/issues", m.listIssues)
@@ -1184,6 +1364,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/transition", m.transitionIssue)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}", m.deleteIssue)
 	mux.HandleFunc("POST /api/work/issues/{issue}/restore", m.restoreIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/clone", m.cloneIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}/move", m.movePlan)
+	mux.HandleFunc("POST /api/work/issues/{issue}/move", m.moveIssue)
+	mux.HandleFunc("PUT /api/work/issues/{issue}/flag", m.flagIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/archive", m.archiveIssue)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/archive", m.unarchiveIssue)
 	mux.HandleFunc("GET /api/work/issues/{issue}/history", m.history)
 	mux.HandleFunc("GET /api/work/issues/{issue}/comments", m.listComments)
 	mux.HandleFunc("POST /api/work/issues/{issue}/comments", m.addComment)
@@ -1250,6 +1436,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/imports", m.listImports)
 	mux.HandleFunc("POST /api/work/imports/upload", m.uploadImport)
 	mux.HandleFunc("POST /api/work/imports/gitlab", m.gitlabImport)
+	mux.HandleFunc("POST /api/work/imports/jira", m.jiraImport)
 	mux.HandleFunc("GET /api/work/imports/resolve", m.resolveImport)
 	mux.HandleFunc("GET /api/work/imports/{id}", m.getImport)
 	mux.HandleFunc("POST /api/work/imports/{id}/check", m.checkImport)
@@ -1263,6 +1450,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}", m.saveScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}", m.archiveScenario)
 	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
+	mux.HandleFunc("POST /api/work/plans/{id}/schedule", m.schedulePlan)
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
@@ -1296,6 +1484,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/issues/{issue}/links", m.listLinks)
 	mux.HandleFunc("POST /api/work/issues/{issue}/links", m.addLink)
 	mux.HandleFunc("DELETE /api/work/links/{id}", m.removeLink)
+	mux.HandleFunc("POST /api/work/projects/{project}/requests", m.raiseForCustomer)
+	mux.HandleFunc("GET /api/work/projects/{project}/notice-texts", m.noticeWording)
+	mux.HandleFunc("PUT /api/work/projects/{project}/notice-texts", m.noticeWording)
+	mux.HandleFunc("GET /api/work/issues/{issue}/customer-approvals", m.issueApprovals)
+	mux.HandleFunc("POST /api/work/issues/{issue}/customer-approvals", m.issueApprovals)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/customer-approvals/{id}", m.issueApprovals)
+	mux.HandleFunc("POST /api/work/issues/{issue}/ai/breakdown", m.aiBreakdown)
+	mux.HandleFunc("GET /api/work/issues/{issue}/participants", m.issueParticipants)
+	mux.HandleFunc("POST /api/work/issues/{issue}/participants", m.issueParticipants)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/participants/{user}", m.issueParticipants)
 	mux.HandleFunc("GET /api/work/issues/{issue}/watchers", m.listWatchers)
 	mux.HandleFunc("POST /api/work/issues/{issue}/watchers", m.watch)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/watchers", m.unwatch)
@@ -1341,6 +1539,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/versions/{id}/notes", m.releaseNotes)
 	mux.HandleFunc("GET /api/work/projects/{project}/alert-intake", m.getIntake)
 	mux.HandleFunc("PUT /api/work/projects/{project}/alert-intake", m.putIntake)
+	mux.HandleFunc("PUT /api/work/worklogs/{id}", m.updateWorklog)
+	mux.HandleFunc("GET /api/work/time", m.timeReport)
+	mux.HandleFunc("GET /api/work/projects/{project}/dev-rules", m.getDevRules)
+	mux.HandleFunc("PUT /api/work/projects/{project}/dev-rules", m.putDevRules)
+	mux.HandleFunc("GET /api/work/projects/{project}/delivery", m.deliveryReport)
+	mux.HandleFunc("GET /api/work/preferences", m.getPreferences)
+	mux.HandleFunc("PUT /api/work/preferences", m.putPreferences)
+	mux.HandleFunc("GET /api/work/marks", m.listMarks)
+	mux.HandleFunc("POST /api/work/marks/{kind}/{id}/star", m.starItem)
+	mux.HandleFunc("DELETE /api/work/marks/{kind}/{id}/star", m.unstarItem)
+	mux.HandleFunc("POST /api/work/marks/{kind}/{id}/visit", m.visitItem)
 	mux.HandleFunc("GET /api/work/filters", m.listFilters)
 	mux.HandleFunc("POST /api/work/filters", m.createFilter)
 	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)
@@ -1412,6 +1621,10 @@ const reportsPerMinute = 30
 // allow counts a person's request of a kind in the database (so every
 // Core shares the count) and refuses past perMinute in a minute.
 func (m *Module) allow(ctx context.Context, userID, kind string, perMinute int) error {
+	// A demo limits its visitors itself, and its database is read-only.
+	if platform.DatabaseReadOnly(ctx) {
+		return nil
+	}
 	var n int
 	if err := m.DB.QueryRow(ctx, `INSERT INTO work_rate(tenant_id,user_id,kind,window_start,count) VALUES($1,$2,$3,date_trunc('minute',now()),1)
  ON CONFLICT(tenant_id,user_id,kind) DO UPDATE SET count=CASE WHEN work_rate.window_start=date_trunc('minute',now()) THEN work_rate.count+1 ELSE 1 END,window_start=date_trunc('minute',now())

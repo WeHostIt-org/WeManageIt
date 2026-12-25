@@ -1,0 +1,350 @@
+{
+  "name": "Small Business",
+  "description": "An office's own services: whether they answer, how fast, whether backups run, and how full the disks are",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "variables": [
+    {
+      "type": "query",
+      "name": "server",
+      "label": "Server",
+      "datasource": {
+        "uid": "wmi-metrics",
+        "type": "prometheus"
+      },
+      "query": "label_values(wmi_host_cpu_percent, server)",
+      "definition": "label_values(wmi_host_cpu_percent, server)",
+      "multi": true,
+      "includeAll": true,
+      "allValue": ".*",
+      "current": {
+        "text": [
+          "All"
+        ],
+        "value": [
+          "$__all"
+        ]
+      },
+      "refresh": 2,
+      "sort": 1
+    }
+  ],
+  "widgets": [
+    {
+      "id": "availability",
+      "type": "obs.stat",
+      "title": "Availability",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Share of checks that passed in the last day, over all monitors.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "100 * avg(avg_over_time(wmi_uptime_ratio[1d]))",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "red",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 99
+                },
+                {
+                  "color": "green",
+                  "value": 99.9
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "oldest-backup",
+      "type": "obs.stat",
+      "title": "Oldest Good Backup",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Hours since the backup policy that waits longest last succeeded.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max((time() - wmi_backup_last_success_timestamp_seconds) / 3600)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "h",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 26
+                },
+                {
+                  "color": "red",
+                  "value": 48
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "fullest-disk",
+      "type": "obs.stat",
+      "title": "Fullest Disk",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "The server with the least free space.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max(wmi_host_disk_used_percent{server=~\"$server\"})",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 80
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "monitors",
+      "type": "monitors",
+      "config": {
+        "limit": 25,
+        "beats": true
+      }
+    },
+    {
+      "id": "alerts",
+      "type": "alerts",
+      "config": {
+        "limit": 25
+      }
+    },
+    {
+      "id": "response",
+      "type": "obs.timeseries",
+      "title": "Response Times",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Average response time of each monitor.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "avg by (monitor) (wmi_uptime_latency_seconds_avg)",
+            "legendFormat": "{{monitor}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "min": 0
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "disk",
+      "type": "obs.timeseries",
+      "title": "Disk Space",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Disk space used on each server, all mounts together.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "wmi_host_disk_used_percent{server=~\"$server\"}",
+            "legendFormat": "{{server}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "min": 0,
+            "max": 100
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      {
+        "i": "availability",
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "oldest-backup",
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "fullest-disk",
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "monitors",
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 9
+      },
+      {
+        "i": "alerts",
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 9
+      },
+      {
+        "i": "response",
+        "x": 0,
+        "y": 13,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "disk",
+        "x": 6,
+        "y": 13,
+        "w": 6,
+        "h": 8
+      }
+    ]
+  }
+}

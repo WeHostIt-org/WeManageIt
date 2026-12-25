@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, openArea, createWorkspace } from "./support.mjs";
 
 // Backups, alerting, log access settings and the container log viewer,
 // inspection and command dialogs. Backups and Alerters run against the real
@@ -81,11 +81,7 @@ const administration = () =>
   page.getByRole("navigation", { name: "Administration", exact: true });
 // area switches the workspace area, whose pages the main navigation lists.
 const area = async (name) => {
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: new RegExp("^" + name, "i") })
-    .click();
+  await openArea(page, name);
 };
 
 try {
@@ -95,10 +91,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-operations-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   // Backups: a manual snapshot, retention, download and delete.
   await area("Backup & Recovery");

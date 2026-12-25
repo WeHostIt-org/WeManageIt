@@ -31,8 +31,17 @@
           "label": "Help and accessibility"
         },
         {
+          "file": "COMMON-ERRORS.md",
+          "label": "Common errors"
+        },
+        {
           "file": "DATE-TIME.md",
           "label": "Date and time",
+          "pages": ["Settings"]
+        },
+        {
+          "file": "WORKSPACE-SWITCHER.md",
+          "label": "Header and workspace switcher",
           "pages": ["Settings"]
         },
         {
@@ -43,6 +52,11 @@
         {
           "file": "QUICK-ACCESS.md",
           "label": "Quick Access"
+        },
+        {
+          "file": "START-PAGE.md",
+          "label": "Start page",
+          "pages": ["Start"]
         },
         {
           "file": "ARCHITECTURE.md",
@@ -63,12 +77,46 @@
           "label": "Deploying Core"
         },
         {
+          "file": "INSTALL.md",
+          "label": "One-line installer and packages",
+          "published": false
+        },
+        {
+          "file": "DISTRIBUTION.md",
+          "label": "How WeManageIt is distributed",
+          "published": false
+        },
+        {
           "file": "NATIVE.md",
           "label": "Native installation"
         },
         {
           "file": "UPGRADES.md",
           "label": "Upgrades"
+        },
+        {
+          "file": "CHANGELOG.md",
+          "label": "Release notes",
+          "title": "Release Notes",
+          "summary": "What changed in each release, newest first.",
+          "published": false
+        },
+        {
+          "file": "SAMPLE-DATA.md",
+          "label": "Sample data",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "STARTER-KITS.md",
+          "label": "Starter kits",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "DEMO.md",
+          "label": "Read-only demo",
+          "published": false
         },
         {
           "file": "EDITIONS.md",
@@ -108,6 +156,32 @@
           "label": "Releases and images"
         },
         {
+          "file": "FAQ.md",
+          "label": "Questions and answers",
+          "published": false
+        },
+        {
+          "file": "SUPPORT.md",
+          "label": "Support and versions",
+          "published": false
+        },
+        {
+          "file": "SUPPORTER-KEY.md",
+          "label": "Supporter key",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "ROADMAP.md",
+          "label": "Roadmap",
+          "published": false
+        },
+        {
+          "file": "COMPARISON.md",
+          "label": "Comparison",
+          "published": false
+        },
+        {
           "file": "DESKTOP.md",
           "label": "WeManageIt Desktop"
         },
@@ -115,6 +189,57 @@
           "file": "HIGH-AVAILABILITY.md",
           "label": "High availability",
           "pages": ["Settings"]
+        }
+      ]
+    },
+    {
+      "title": "Moving to WeManageIt",
+      "description": "Bring stacks, monitors, scripts and dashboards over from other tools.",
+      "entries": [
+        {
+          "file": "MIGRATING.md",
+          "label": "Migrating to WeManageIt",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-KOMODO.md",
+          "label": "Migrating From Komodo",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PORTAINER.md",
+          "label": "Migrating From Portainer",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-UPTIME-KUMA.md",
+          "label": "Migrating From Uptime Kuma",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-WINDMILL.md",
+          "label": "Migrating From Windmill",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-GRAFANA.md",
+          "label": "Migrating From Grafana",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-NOVU.md",
+          "label": "Migrating From Novu",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PTERODACTYL.md",
+          "label": "Migrating From Pterodactyl",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-VAULTWARDEN.md",
+          "label": "Migrating From Vaultwarden",
+          "published": false
         }
       ]
     },
@@ -192,6 +317,16 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "file": "DEVICES.md",
+          "label": "Devices",
+          "pages": ["Devices"]
+        },
+        {
+          "file": "NETWORK-INVENTORY.md",
+          "label": "Network inventory",
+          "pages": ["Network inventory"]
+        },
+        {
           "file": "READINESS.md",
           "label": "Readiness",
           "pages": ["Readiness"]
@@ -220,6 +355,11 @@
           "file": "IMAGE-UPDATES.md",
           "label": "Image updates",
           "pages": ["Image updates"]
+        },
+        {
+          "file": "UPDATE-PROPOSALS.md",
+          "label": "Update proposals",
+          "pages": ["Update proposals"]
         },
         {
           "file": "NETWORKS.md",
@@ -266,6 +406,9 @@
             "Work plans",
             "Work calendar",
             "Work goals",
+            "Work teams",
+            "Work summary",
+            "Work project settings",
             "Work automation",
             "Work settings"
           ]
@@ -318,6 +461,11 @@
           "file": "FLEETS.md",
           "label": "Fleets and Edge",
           "pages": ["Fleets"]
+        },
+        {
+          "file": "APP-CATALOG.md",
+          "label": "App catalog",
+          "pages": ["App catalog"]
         },
         {
           "file": "TEMPLATES.md",
@@ -436,6 +584,11 @@
           "file": "CHANGE-CALENDAR.md",
           "label": "Change Calendar",
           "pages": ["Change calendar"]
+        },
+        {
+          "file": "DELIVERY-METRICS.md",
+          "label": "Delivery Metrics",
+          "pages": ["Delivery metrics"]
         },
         {
           "file": "CHANGE-TIMELINE.md",
@@ -591,6 +744,19 @@
           "label": "TLS and environment security"
         },
         {
+          "file": "SECRETS.md",
+          "label": "Secrets",
+          "pages": ["Secrets"]
+        },
+        {
+          "file": "CONFIG-FILES.md",
+          "label": "Config files"
+        },
+        {
+          "file": "MASTER-KEY.md",
+          "label": "The master key"
+        },
+        {
           "file": "TELEPORT.md",
           "label": "Teleport"
         },
@@ -683,6 +849,11 @@
           "file": "DEPLOY-POLICIES.md",
           "label": "Deploy policies",
           "pages": ["Deploy Policies"]
+        },
+        {
+          "file": "SUPPLY-CHAIN.md",
+          "label": "Supply chain",
+          "pages": ["Supply chain"]
         }
       ]
     },
@@ -869,6 +1040,21 @@
             "Snapshots",
             "Grafana migration"
           ]
+        },
+        {
+          "file": "ERROR-TRACKING.md",
+          "label": "Errors",
+          "pages": ["Errors"]
+        },
+        {
+          "file": "WEB-ANALYTICS.md",
+          "label": "Web Analytics",
+          "pages": ["Web analytics"]
+        },
+        {
+          "file": "NETWORK-QUALITY.md",
+          "label": "Network Quality",
+          "pages": ["Network quality"]
         },
         {
           "file": "PANEL-OPTIONS.md",

@@ -57,6 +57,9 @@ function App() {
       </form>
       <button id="after">After</button>
     </main>
+    <div role="alertdialog" aria-label="Confirm" id="confirm">
+      <Field label="Type Its Name" hint="Everything kept under this name goes with it and cannot be brought back."><input /></Field>
+    </div>
     <Cases />
     <Popups />
     </>
@@ -466,6 +469,18 @@ await check("the ? after a button does not press the button", async () => {
     1,
   );
   await page.keyboard.press("Escape");
+});
+await check("A confirmation shows its texts, with no ?", async () => {
+  const confirm = page.locator("#confirm");
+  assert.equal(
+    await confirm
+      .getByText(
+        "Everything kept under this name goes with it and cannot be brought back.",
+      )
+      .isVisible(),
+    true,
+  );
+  assert.equal(await confirm.locator(".help-tip-button:visible").count(), 0);
 });
 await check("Help on: every text shows in place and the ? go", async () => {
   await tip(page, "Backups").click();

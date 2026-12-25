@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The repository points at an
 // unreachable host: this checks the UI, locks and manual runs; Go tests cover
@@ -70,8 +70,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-automation-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   const env = await request("/environments", "POST", {
     name: "local",
     endpoint: "unix:///var/run/docker.sock",

@@ -37,6 +37,7 @@ import {
   type SecretStatus,
 } from "./model";
 import "./secretscan.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId = "findings" | "settings";
 
@@ -364,6 +365,8 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
           {notice}
         </div>
       )}
+
+      <SettingScope scope="instance" changed={changes.length > 0} />
       <Panel title="Secret Scanning">
         <label className="check">
           <input

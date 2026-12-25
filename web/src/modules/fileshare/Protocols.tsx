@@ -54,6 +54,7 @@ import "./fileshare.css";
 import { poll } from "../../lib/poll";
 import { formatDate } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 function CopyRow({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -719,6 +720,7 @@ function AnonymousPanel({
       title="Anonymous Access"
       meta={`${active} Anonymous ${active === 1 ? "Connection" : "Connections"} Now`}
     >
+      <SettingScope scope="instance" changed={changed} />
       <div className="fs-form">
         <div className="form-grid">
           <Field

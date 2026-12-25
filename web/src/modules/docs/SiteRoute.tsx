@@ -199,7 +199,11 @@ export function SiteRoutePanel({
           {route.state === "made" && route.note && (
             <p className="docs-muted">{route.note}</p>
           )}
-          {notice && <p className="help-text">{notice}</p>}
+          {notice && (
+            <p className="help-text" role="status">
+              {notice}
+            </p>
+          )}
           <div className="docs-site-route-actions">
             <Button onClick={() => void save()} disabled={busy}>
               Save Route

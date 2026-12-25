@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/probe"
 )
 
@@ -91,7 +92,7 @@ func (s *state) control(_, address string, _ syscall.RawConn) error {
 // Dialer returns a dialer whose connections are checked.
 func Dialer(opts Options) *net.Dialer {
 	s := &state{opts: opts}
-	return &net.Dialer{Timeout: 10 * time.Second, Control: s.control}
+	return netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: s.control})
 }
 
 // DialContext is a guarded dial function, for database drivers.
@@ -110,7 +111,7 @@ func Client(opts Options) *http.Client {
 		opts.MaxRedirects = 3
 	}
 	s := &state{opts: opts}
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: s.control}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: s.control})
 	transport := &http.Transport{
 		Proxy:                  nil,
 		DialContext:            dialer.DialContext,

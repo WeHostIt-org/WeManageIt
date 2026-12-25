@@ -490,17 +490,21 @@ func (m *Module) probeAll(ctx context.Context, targets []probeTarget) map[string
 // freshClient reaches the cluster's API over a new transport with no
 // kept connections, so each request makes a new TCP and TLS connection.
 func (m *Module) freshClient(ctx context.Context, id string) (*Client, error) {
-	var address, tokenID, sealed, fingerprint string
-	if m.DB.QueryRow(ctx, `SELECT url,token_id,token_secret,fingerprint FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&address, &tokenID, &sealed, &fingerprint) != nil {
+	var address, tokenID, sealed, fingerprint, sealedHeaders string
+	if m.DB.QueryRow(ctx, `SELECT url,token_id,token_secret,fingerprint,headers FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&address, &tokenID, &sealed, &fingerprint, &sealedHeaders) != nil {
 		return nil, fmt.Errorf("Integration not found")
 	}
 	secret, err := m.Vault.Open(sealed)
 	if err != nil {
 		return nil, fmt.Errorf("Could not decrypt the token's secret")
 	}
+	headers, err := m.openHeaders(sealedHeaders)
+	if err != nil {
+		return nil, err
+	}
 	t := &http.Transport{TLSClientConfig: pinnedTLS(fingerprint, "The cluster's certificate does not match the pinned fingerprint"),
 		DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext, DisableKeepAlives: true, TLSHandshakeTimeout: 15 * time.Second}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, http: &http.Client{Timeout: 30 * time.Second, Transport: t}}, nil
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(t, address, headers), CheckRedirect: noRedirect}}, nil
 }
 
 // plainLine says s fits n bytes on one line, without control characters.

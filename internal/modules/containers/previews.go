@@ -3,6 +3,7 @@ package containers
 import (
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"strconv"
 
@@ -21,6 +22,10 @@ const (
 // capabilities dropped but those web servers need to start, and bounded
 // memory, CPU and processes. labels name the preview for the agent.
 func (m *Module) StartPreview(ctx context.Context, environmentID, name, image, preview string, port int) error {
+	content, err := m.Check(ctx, environmentID, name, image, io.Discard)
+	if err != nil {
+		return err
+	}
 	e, err := m.previewEngine(ctx, environmentID)
 	if err != nil {
 		return err
@@ -51,7 +56,7 @@ func (m *Module) StartPreview(ctx context.Context, environmentID, name, image, p
 			"LogConfig":     map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "1m", "max-file": "1"}},
 		},
 	}
-	if _, err = e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape(name), body); err != nil {
+	if _, err = createVerified(ctx, e, name, body, content); err != nil {
 		return err
 	}
 	_, err = e.Call(ctx, "POST", "/containers/"+url.PathEscape(name)+"/start", nil)

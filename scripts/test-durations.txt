@@ -344,3 +344,4 @@ TestWorkChatConnector 60
 TestInfrastructurePulumi 60
 TestInfrastructureScans 60
 TestRemoteWake 30
+TestOutsideSenders 30

@@ -38,6 +38,8 @@ A score is the weighted share of passing checks: critical 10, high 5, medium 3, 
 - **Effective** counts waived findings as neither passing nor failing.
 - **Raw** counts them as failures.
 
+**What This Score Counts**, under the figures of the overview, names the benchmarks the score comes from, how many of the servers, clusters and endpoints that scans can reach were assessed, how many checks ran, what is left out (waived findings, checks that do not apply and checks that could not run) and when the results were read. **Show Open Findings**, **Show Waived Findings**, a severity, a framework and an asset all open the findings behind them; the address of a filtered list can be shared.
+
 Scores for a server, project or framework are the mean of their assets' scores. History is kept daily. People with server-scoped access see scores recomputed on what they may see.
 
 Projects come from the service map's project label or, until it is installed, from a `project:<name>` tag.
@@ -80,7 +82,7 @@ Admission covers:
 - Kubernetes manifests (forms, YAML, Helm, GitOps, kubectl proxy);
 - delivery promotions.
 
-It runs after Fleets governance and the vulnerability gate. [Deploy Policies](DEPLOY-POLICIES.md) are ready-made rules for stacks and containers that need no CEL; they are checked at the same moments and share approvals, waivers and this log.
+It runs after Fleets governance and the vulnerability gate. [Deploy Policies](DEPLOY-POLICIES.md) are ready-made rules for stacks, containers, Swarm services and Kubernetes workloads that need no CEL; they are checked at the same moments, and before Swarm deployments, and share approvals, waivers and this log.
 
 Continuous policies are evaluated after scans, every 6 hours, and when you save them. Fleets governance policies are shown read-only. **Convert** creates equivalent CEL policies, but only when they report the same as Fleets on current stacks, and then switches the Fleets policy to report only.
 
@@ -111,7 +113,7 @@ The stack detector still compares its running containers (images and services) w
 
 #### Bringing a Stack back in line with Git
 
-Wherever drift shows there is **Review Git Differences**: under the Stack's name on the Compose Stacks list (marked **Drifted from Git**), in a notice on the Stack (its page, and the Stack open on the list), and beside the Stack's first row in Compliance's **Drift** tab. It opens the Stack's differences: each item with **View Diff**, and two ways to resolve them.
+The Compose Stacks list marks the Stack **Drifted from Git**. **Review Git Differences** is in a notice on the Stack (its page, and the Stack open on the list), and beside the Stack's first row in Compliance's **Drift** tab. It opens the Stack's differences: each item with **View Diff**, and two ways to resolve them.
 
 - **Deploy From Git** makes the Server match the repository. One line, always shown, says what it overwrites and what it keeps ("Deploy From Git overwrites 2 changed files and resets 1 env key. Files Git does not track, such as data and uploads, are kept."). Its confirmation lists what is overwritten (changed files rewritten, missing files written back, env keys set as Git and the Stack say, services recreated to match, the directory moved to the branch head or pin) and what a deploy cannot fix, with why: a directory standing where Git has a file in a Stack's working directory (move it away on the Server first), a file that could not be read, or files not checked at all (for example a Server without `WMI_PROJECTS` or `WMI_STACK_DIRS`). For a Stack adopted from another tool whose containers run from another directory and that has no working directory yet, it offers **Use** *directory* **as the Stack's working directory** (on by default), recorded before the deploy, so the deploy writes the files there and keeps the containers' data instead of stopping with "Not deployed: … containers run from …". It runs the normal deploy, with change windows and approvals.
 - **Keep Server Changes** is there when tracked files were changed on the Server: it proposes the Server's versions of the files you tick to the Stack's branch, committed on a new branch `wemanageit/<stack>-server-changes-<time>` with a merge request (GitLab) or pull request (GitHub, Gitea, Forgejo) opened through the repository's account, which needs a token (`POST /api/stacks/{id}/drift/propose`, audited as `stack.drift.propose`). Nothing changes on the Server or on the Stack's branch until the request is merged; then Deploy From Git deploys it without changing those files. Env files are never proposed, since their values are secrets, and a file missing on the Server cannot be kept this way.

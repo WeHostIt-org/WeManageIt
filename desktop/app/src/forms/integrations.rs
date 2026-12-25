@@ -1464,7 +1464,8 @@ pub fn review_form(offer: &Value, installed: Option<&Value>) -> Form {
     )));
     if offer["tier"] != "official" {
         notes.push(
-            Field::new("", "Not Reviewed", Kind::Note).hint(&format!("WeHostIt has not reviewed this plugin. Install it only if you trust {publisher}.")),
+            Field::new("", "Not Reviewed", Kind::Note)
+                .hint(&format!("The WeManageIt project has not reviewed this plugin. Install it only if you trust {publisher}.")),
         );
     }
     let page = &m["page"];

@@ -1,0 +1,82 @@
+/* The sidebar's map of every workspace (NavMap.tsx). The sidebar is dark in
+   every theme, so its colours are the sidebar's own. */
+.nav-map-filter {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  min-height: 38px;
+  margin: 0 12px var(--space-8);
+  padding: 0 var(--space-12);
+  color: #f3f5f7;
+  background: #20262c;
+  border: 1px solid #56616c;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+}
+/* Room to bring the box to the top of the sidebar while it filters. */
+.nav-map-filtering {
+  min-height: 100vh;
+}
+.nav-map-filter::placeholder {
+  color: #aab4bf;
+}
+.nav-map-filter:focus-visible,
+.nav-map summary:focus-visible {
+  outline: 2px solid #00cbea;
+  outline-offset: 1px;
+}
+.nav-map summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 41px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  color: #c6ced6;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.nav-map summary::-webkit-details-marker {
+  display: none;
+}
+@media (hover: hover) {
+  .nav-map summary:hover {
+    color: #f3f5f7;
+    background: #242c33;
+  }
+}
+.nav-map summary svg,
+.nav-map button svg {
+  flex: none;
+}
+.nav-map-title {
+  min-width: 0;
+}
+.nav-map-chevron {
+  margin-left: auto;
+}
+.nav-map details[open] > summary > .nav-map-chevron {
+  transform: rotate(90deg);
+}
+.sidebar .nav-map details > button {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px 8px 28px;
+  text-align: left;
+  white-space: normal;
+}
+.nav-map-none {
+  margin: 0;
+  padding: 0 12px;
+  color: #aab4bf;
+  font-size: 0.875rem;
+}
+/* The narrow rail has no room for words; the workspace button and Ctrl+K
+   reach every page from there. */
+@media (min-width: 801px) {
+  :root[data-sidebar="collapsed"] .sidebar .nav-map {
+    display: none;
+  }
+}

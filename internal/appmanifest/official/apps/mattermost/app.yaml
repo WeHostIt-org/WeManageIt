@@ -1,0 +1,61 @@
+schemaVersion: 1
+id: mattermost
+name: Mattermost Team Edition
+version: "12.2.1"
+summary: Team chat with channels, threads and calls
+categories: [chat]
+icon: message
+links: {website: "https://mattermost.com", source: "https://github.com/mattermost/mattermost", docs: "https://docs.mattermost.com"}
+licence: MIT (Team Edition builds)
+maintainer: WeManageIt
+resources: {memoryMb: 2048, cpus: 2, diskGb: 10}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8065", required: true}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true, description: "Use letters and digits only"}
+web: {service: app, port: 8065, portVariable: HTTP_PORT, healthPath: /api/v4/system/ping}
+backup:
+  volumes: [config, data, plugins]
+  dumps:
+    - service: db
+      command: [sh, -c, "pg_dump -U mattermost -d mattermost -f /var/lib/postgresql/data/wmi-dump.sql"]
+      cleanup: [rm, -f, /var/lib/postgresql/data/wmi-dump.sql]
+notes: |
+  The first account created becomes the administrator.
+compose: |
+  services:
+    app:
+      image: mattermost/mattermost-team-edition:12.2.1@sha256:a622768eb335d90f323f1be9358f62eaa642b0483daf25012bf9a9c1e0c7d956
+      restart: unless-stopped
+      depends_on:
+        db: {condition: service_healthy}
+      ports: ["${HTTP_PORT}:8065"]
+      environment:
+        MM_SERVICESETTINGS_SITEURL: ${APP_URL}
+        MM_SQLSETTINGS_DRIVERNAME: postgres
+        MM_SQLSETTINGS_DATASOURCE: "postgres://mattermost:${DB_PASSWORD}@db:5432/mattermost?sslmode=disable"
+      volumes:
+        - config:/mattermost/config
+        - data:/mattermost/data
+        - logs:/mattermost/logs
+        - plugins:/mattermost/plugins
+        - client-plugins:/mattermost/client/plugins
+    db:
+      image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      restart: unless-stopped
+      environment:
+        POSTGRES_DB: mattermost
+        POSTGRES_USER: mattermost
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+      volumes: ["db:/var/lib/postgresql/data"]
+      healthcheck:
+        test: [CMD-SHELL, "pg_isready -U mattermost -d mattermost"]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+  volumes:
+    config:
+    data:
+    logs:
+    plugins:
+    client-plugins:
+    db:

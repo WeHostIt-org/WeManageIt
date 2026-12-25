@@ -434,6 +434,10 @@ function EvaluationView({
       {byVersion.length > 0 && (
         <section className="ev-versions" aria-label="Score by version">
           <h4>Score By Version</h4>
+          <p className="help-text">
+            The average score of the cases in each version's latest run. Choose
+            a version to see its cases.
+          </p>
           <ol>
             {byVersion.map((r) => (
               <li key={r.id}>

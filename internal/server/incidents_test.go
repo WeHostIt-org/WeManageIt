@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/platform"
@@ -34,8 +36,9 @@ type incidentFixture struct {
 
 func newIncidentFixture(t *testing.T) *incidentFixture { return newIncidentFixtureWith(t, nil) }
 
-// incidentFixtureFor bounds a fixture's setup and test; preparing every
-// module's tables takes longer on a busy shared database.
+// incidentFixtureFor bounds what a test does with its fixture. Making the
+// fixture is not counted: on a busy shared database preparing every module's
+// tables alone took these minutes, and the test's first request failed.
 var incidentFixtureFor = 4 * time.Minute
 
 // newIncidentFixtureWith runs before on the App before its background
@@ -45,9 +48,10 @@ func newIncidentFixtureWith(t *testing.T, before func(*App)) *incidentFixture {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), incidentFixtureFor)
-	t.Cleanup(cancel)
-	root, err := platform.OpenDatabase(ctx, raw)
+	ctx := context.Background()
+	// A plain pool: OpenDatabase would prepare the shared public schema too,
+	// and wait for every other test package that does.
+	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +100,9 @@ func newIncidentFixtureWith(t *testing.T, before func(*App)) *incidentFixture {
 	var env struct{ ID string }
 	f.decode(f.call(f.admin, "POST", "/api/environments", map[string]any{"name": "prod", "endpoint": "unix:///var/run/docker.sock", "tags": []string{}}, 200), &env)
 	f.env = env.ID
+	var cancel context.CancelFunc
+	f.ctx, cancel = context.WithTimeout(ctx, incidentFixtureFor)
+	t.Cleanup(cancel)
 	return f
 }
 

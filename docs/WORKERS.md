@@ -83,7 +83,7 @@ The **SSH** runtime runs a shell script on another host over SSH, from Core. Its
 
 ## Service logs
 
-Core's own log and each worker's log go to **Overview → Service Logs**: searchable by source, level, text and time, kept 7 days by default (1–365).
+Core's own log and each worker's log go to **Overview → Service Logs**: searchable by source, level, text and time, kept 7 days by default (1–365). A warning or error that is [common](COMMON-ERRORS.md) leads with a plain summary and its fix; the line itself is under **Full Error**.
 
 ### Archive to S3
 

@@ -75,6 +75,7 @@ import {
   type EvidenceResult,
 } from "./model";
 import "./cases.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 function SeverityText({ s }: { s: Severity }) {
   return <Status tone={severityTone(s)}>{severityLabel(s)}</Status>;
@@ -1991,6 +1992,7 @@ function SettingsTab() {
           Settings saved.
         </p>
       )}
+      <SettingScope scope="instance" value={s} />
       <Panel title="Responses">
         <label className="check">
           <input

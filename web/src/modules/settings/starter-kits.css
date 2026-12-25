@@ -1,0 +1,21 @@
+.starter-kits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.starter-kits li {
+  padding: var(--space-12) 0;
+}
+.starter-kits li + li {
+  border-top: 1px solid var(--line);
+}
+.starter-kits p {
+  margin: var(--space-4) 0 var(--space-10);
+}
+.starter-kits .button-row {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.starter-kits button {
+  white-space: nowrap;
+}

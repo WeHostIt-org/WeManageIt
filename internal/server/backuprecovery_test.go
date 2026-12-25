@@ -667,7 +667,10 @@ func TestBackupDashboard(t *testing.T) {
 			PolicyName, Status, JobID, Server string
 			BytesAdded                        int64
 		}
-		Attention []struct{ PolicyName, Reason string }
+		Attention []struct {
+			PolicyName, Reason, Status, Error string
+			Recoverable                       *struct{ Repository string }
+		}
 	}
 	json.Unmarshal(f.call("GET", "/api/backup-dashboard", nil, 200), &d)
 	today := d.Trend[len(d.Trend)-1]
@@ -680,6 +683,7 @@ func TestBackupDashboard(t *testing.T) {
 		t.Fatalf("recent %+v", d.Recent)
 	}
 	if len(d.Attention) != 2 || d.Attention[0].PolicyName != "bad" || !strings.HasPrefix(d.Attention[0].Reason, "Last run failed: ") ||
+		d.Attention[0].Status != "failed" || d.Attention[0].Error == "" || d.Attention[0].Recoverable != nil ||
 		d.Attention[1].PolicyName != "never" || d.Attention[1].Reason != "Never ran" {
 		t.Fatalf("attention %+v", d.Attention)
 	}
@@ -712,6 +716,29 @@ func TestBackupDashboard(t *testing.T) {
 	json.Unmarshal(f.call("GET", "/api/summary", nil, 200), &summary)
 	if summary.Backups.Policies != 3 || summary.Backups.Attention != 2 || summary.Backups.Failing != 1 {
 		t.Fatalf("summary %+v", summary)
+	}
+	// A failure after a good backup still names the snapshot to restore,
+	// until its repository fails an integrity check.
+	if _, err := f.app.Auth.DB.Exec(context.Background(), `INSERT INTO backup_runs(id,policy_id,trigger,status,error,started_at) SELECT gen_random_uuid(),$1::uuid,'manual','failed','repository is already locked by PID 7',now()+interval '1 second'`, good); err != nil {
+		t.Fatal(err)
+	}
+	for _, verify := range []string{"ok", "damaged"} {
+		if _, err := f.app.Auth.DB.Exec(context.Background(), `UPDATE backup_repositories SET verify_status=$1`, verify); err != nil {
+			t.Fatal(err)
+		}
+		var after struct {
+			Attention []struct {
+				PolicyName  string
+				Explained   *struct{ Code string }
+				Recoverable *struct{ Repository string }
+			}
+		}
+		json.Unmarshal(f.call("GET", "/api/backup-dashboard", nil, 200), &after)
+		a := after.Attention[1]
+		if a.PolicyName != "good" || a.Explained == nil || a.Explained.Code != "repository-locked" ||
+			(a.Recoverable != nil) != (verify == "ok") || a.Recoverable != nil && a.Recoverable.Repository != "primary" {
+			t.Fatalf("%s: %+v", verify, after.Attention)
+		}
 	}
 }
 
@@ -801,7 +828,7 @@ func TestBackupRepositoryVerifyModes(t *testing.T) {
 	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "not cron", "mode": "full", "environmentId": f.server}, 400)
 	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "0 4 * * 0", "timezone": "UTC", "mode": "sampled", "sample": 100, "environmentId": f.server}, 200)
 	s := get().VerifySchedule
-	if s == nil || s.Schedule != "0 4 * * 0" || s.Mode != "sampled" || s.Sample != 100 || s.EnvironmentID != f.server || s.NextRun == nil || s.NextRun.Weekday() != time.Sunday {
+	if s == nil || s.Schedule != "0 4 * * 0" || s.Mode != "sampled" || s.Sample != 100 || s.EnvironmentID != f.server || s.NextRun == nil || s.NextRun.UTC().Weekday() != time.Sunday {
 		t.Fatalf("schedule %+v", s)
 	}
 	var procs []struct {

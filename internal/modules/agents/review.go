@@ -30,9 +30,11 @@ func (in *installInput) options() []installOption {
 		{"Host Scripts", "Runs scripts as root", in.HostScripts, true},
 		{"Compliance Tools", "Runs scanners as root", in.ComplianceTools, true},
 		{"Uptime Checks", "Checks Status monitors from the Server", in.Uptime, false},
+		{"Network Probes", "Measures the network to other Servers for Network Quality", in.NetworkProbes, false},
 		{"SSH Logins", "sshd trusts short-lived certificates", in.SSHCertificates, true},
 		{"LAN File Sharing", "Shares files on the Server's network, read-only", in.FileConnector, true},
 		{"Plugin Relay", "Plugins reach their hosts through the Server", in.PluginRelay, false},
+		{"Remote Assistance", "Asks the person at it to share their screen", in.RemoteAssistance, true},
 	}
 }
 

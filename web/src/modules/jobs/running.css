@@ -1,0 +1,80 @@
+/* The header's executions button and the notices of finished executions
+   (RunningExecutions.tsx). The button and its list are the inbox's. */
+.running-executions .running-count {
+  background: var(--foreground);
+  color: var(--canvas);
+}
+.running-executions .inbox-popover {
+  width: min(360px, calc(100vw - 32px));
+}
+.running-executions .inbox-popover li:not(.unread) {
+  opacity: 1;
+}
+/* The list stands by itself, in the header's panel or elsewhere. */
+.running-list :is(h2, h3, h4) {
+  margin: var(--space-8) var(--space-8) var(--space-4);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.running-list p {
+  margin: 0 var(--space-8) var(--space-8);
+}
+/* A script can report a long message; the window shows all of it. */
+.running-list small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.running-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--edge);
+}
+.running-foot button {
+  width: auto;
+}
+/* Under the header, at the page's end: clear of the page's own actions and
+   the assistant's button, which are at the bottom. */
+.running-notices {
+  position: fixed;
+  z-index: 46;
+  top: 88px;
+  right: var(--space-16);
+  display: grid;
+  gap: var(--space-8);
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.running-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  background: var(--panel-raised);
+  color: var(--foreground);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.25);
+}
+.running-notice.good {
+  border-color: var(--status-good);
+}
+.running-notice.bad {
+  border-color: var(--status-bad);
+}
+.running-notice > div {
+  flex: 1;
+  min-width: 0;
+}
+.running-notice p {
+  margin: var(--space-4) 0;
+  overflow-wrap: anywhere;
+}

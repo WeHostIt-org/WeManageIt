@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // The Flow Builder against the real server: adding nodes from the node
 // panel (click, Enter in search and drag and drop), connecting handles,
@@ -101,16 +101,9 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-builder-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await nav("Flows");
 
   // New Flow makes a Builder Flow that starts with a Start node.

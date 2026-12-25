@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/probe"
 )
 
@@ -154,7 +155,7 @@ func newDockerClient(c dockerConn) (*dockerClient, error) {
 	}
 	tr := &http.Transport{
 		Proxy:                  nil,
-		DialContext:            (&net.Dialer{Timeout: dockerDialTimeout}).DialContext,
+		DialContext:            netguard.Guard(&net.Dialer{Timeout: dockerDialTimeout}).DialContext,
 		TLSHandshakeTimeout:    dockerDialTimeout,
 		ResponseHeaderTimeout:  dockerHeaderTimeout,
 		DisableKeepAlives:      true,

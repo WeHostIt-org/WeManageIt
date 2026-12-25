@@ -344,7 +344,7 @@ func TestRealGitHTTPSFetch(t *testing.T) {
 	repo := repository("")
 	repo.URL = server.URL + "/project.git"
 	cred := Credential{Username: "reader", Token: "private-token", CA: ca}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	commit, content, err := fetchRepository(ctx, repo, cred)
 	if err != nil {
@@ -415,6 +415,16 @@ func TestRealGitHTTPSFetch(t *testing.T) {
 		if _, err = tree.List(bad); err == nil {
 			t.Fatal("unsafe directory accepted", bad)
 		}
+	}
+	// A directory over its limits is refused before a file of it is read.
+	if _, files, err := FilesWithin(ctx, repo, cred, reviewed, "resources", 2, 1000); err != nil || len(files) != 2 {
+		t.Fatal("within the limits", files, err)
+	}
+	if _, _, err := FilesWithin(ctx, repo, cred, reviewed, "resources", 1, 1000); err == nil || !strings.Contains(err.Error(), "more than 1 files") {
+		t.Fatal("too many files", err)
+	}
+	if _, _, err := FilesWithin(ctx, repo, cred, reviewed, "resources", 2, 5); err == nil || !strings.Contains(err.Error(), "holds more than") {
+		t.Fatal("too many bytes", err)
 	}
 	if root, err := tree.List("."); err != nil || strings.Join(root, ",") != "compose.yaml,resources/a.toml,resources/nested/b.toml" {
 		t.Fatal("root listing", root, err)

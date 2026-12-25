@@ -26,6 +26,8 @@ import (
 	mssql "github.com/microsoft/go-mssqldb"
 	_ "github.com/sijms/go-ora/v2"
 	"golang.org/x/oauth2/google"
+
+	"wemanageit/internal/netguard"
 )
 
 const maxRows = 1000
@@ -198,6 +200,9 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 // postgres runs a script of several statements with the simple protocol,
 // or a single statement with parameters.
 func postgres(ctx context.Context, dsn, script string, args []any) ([]resultSet, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		return nil, err
@@ -274,6 +279,9 @@ func pgRows(rows pgx.Rows) (resultSet, error) {
 // runs several statements when the connection allows them
 // (multiStatements=true); SQL Server runs batches; Oracle one statement.
 func database(ctx context.Context, dialect, dsn, token, script string, args []any) ([]resultSet, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	driver := map[string]string{"mysql": "mysql", "mssql": "sqlserver", "oracle": "oracle"}[dialect]
 	if dialect == "oracle" {
 		script = strings.TrimSuffix(strings.TrimSpace(script), ";")

@@ -185,7 +185,7 @@ func TestWK4Review(t *testing.T) {
 		t.Fatalf("540 values: %v", err)
 	}
 	calls := 0
-	scope := wqlScope{tenant: 1, userID: op.id, projects: []string{}, now: time.Now(), assets: func(context.Context, string) []string { calls++; return []string{"x"} }}
+	scope := wqlScope{sees: Viewer{UserID: op.id}.sees, tenant: 1, userID: op.id, projects: []string{}, now: time.Now(), assets: func(context.Context, string) []string { calls++; return []string{"x"} }}
 	if _, err := h.m.run(ctxP, scope, `asset = assetsOf("a") OR asset = assetsOf("a") OR asset = assetsOf("b") OR asset = assetsOf("c")`); err != nil || calls != 3 {
 		t.Fatalf("assetsOf: %v, %d lookups", err, calls)
 	}

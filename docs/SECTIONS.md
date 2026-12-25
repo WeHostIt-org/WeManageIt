@@ -6,9 +6,15 @@ Hiding is a preference, not a permission. It changes what the app shows and whic
 
 ## Collapse the sidebar
 
-The button at the top left of every page, beside the search box, collapses the sidebar to a narrow rail of icons and expands it again. In the rail, each icon shows its page's name when you point at it, and screen readers read the name as before. The page uses the freed width.
+The button at the top left of every page collapses the sidebar to a narrow rail of icons and expands it again. In the rail, each icon shows its page's name when you point at it, and screen readers read the name as before. The page uses the freed width.
 
 Your choice is saved to your account, so it follows you to every browser, and is applied before the page draws, so nothing jumps while it loads. On a phone (800 pixels wide or less) the sidebar is a drawer behind the menu button as before, and the collapse button is not shown. When you ask for less motion (the operating system's setting, or **Motion: Minimal** in **Appearance & Reading**), the sidebar changes width without sliding.
+
+## The map of every workspace
+
+Under the pages of the workspace you are in, **All Workspaces** lists every other workspace you can open. Choose one to see its pages, and a page to go there; the groups you open stay open in this browser. **Filter Pages** looks through every workspace at once, your current one included, by a page's name, its workspace or a word for what it does (`sbom` finds Software). In the box, **Enter** opens the first page found, the down arrow moves to the list and **Esc** clears the box.
+
+Hidden sections are left out. In the collapsed rail the map makes way for the icons: use the workspace button, or **Ctrl+K** and `#`.
 
 ## Hide sections
 
@@ -20,7 +26,7 @@ Open **Settings → Your Account → Sections**. It lists every workspace you ca
 
 A hidden section leaves:
 
-- the sidebar and the workspace menu (a workspace whose pages you all hid leaves the menu);
+- the sidebar and the [workspace switcher](WORKSPACE-SWITCHER.md) (a workspace whose pages you all hid leaves it);
 - the command palette and search (pages, commands that open one, and every result of a type that lists on a hidden page). See [Overview and search](#overview-and-search);
 - **Needs Attention** on the Overview and dashboard, the summary counts, and the Infrastructure Overview's items and counts, except critical alerts;
 - dashboard widgets that read its data, which say **Hidden in your sections** instead;
@@ -46,6 +52,8 @@ Open **Security & Access → Identity & Access → Sections** (also linked from 
 | **User's Choice** | The default: this level does not decide, and the person's own switch does unless another level decides. |
 | **Always Shown** | Shown, and the person cannot hide it. A page that is Always Shown keeps its workspace shown too. |
 | **Always Hidden** | Hidden, and the person cannot show it. A workspace that is Always Hidden hides all its pages. |
+
+**Search Sections** finds a page or workspace by name, **In Workspace** keeps one workspace, and **Only what is set** keeps the sections with a setting. Each page names the workspace it is in, because several workspaces have a page of the same name.
 
 Change the settings you want and choose **Save Sections**. Every save is in the audit log as `settings.sections`, with the settings before and after.
 
@@ -77,6 +85,7 @@ Each event type belongs to the section of the page it is about:
 | Container stopped or unhealthy | Infrastructure → Containers |
 | Stack unhealthy, deployed, pulled or failed | Infrastructure → Compose Stacks |
 | Image update found or available | Infrastructure → Image Updates |
+| Image update proposed, applied, held back or failed | Infrastructure → Update Proposals |
 | Swarm degraded or down | Infrastructure → Docker Swarm |
 | Proxmox problems | Infrastructure → Proxmox |
 | Backup runs, repository maintenance, backup succeeded, partly failed, failed or interrupted | Backup & Recovery → Backups |

@@ -11,15 +11,21 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { AskSearch } from "./AIHelpers";
+import { BulkChange, bulkText } from "./Bulk";
+import { PrintIssues } from "./Print";
 import {
   priorityLabels,
   searchApi,
-  type BulkResult,
   type IssuePage,
   type SavedFilter,
   type WQLSuggestion,
 } from "./model";
-import { IssueTable } from "./ui";
+import { IssueList } from "./Issues";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { usePreferences, useVisit } from "./store";
+import { IssueBrowser, ListOptions, listColumns, type Sort } from "./IssueGrid";
+import { useCatalog } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { applySuggestion, basicToWQL, byteOffset, charIndex } from "./wql";
 import "./work.css";
@@ -44,6 +50,8 @@ function problemOf(e: unknown): WQLProblem | null {
  * bulk. Every result is computed with the person's own rights. */
 export default function WorkFilters() {
   const start = fromHash();
+  // All Issues is built in: everyone has it and nobody can change it.
+  const [every, setEvery] = useState(start.filter === "all");
   const [filters, setFilters] = useState<SavedFilter[] | null>(null);
   const [current, setCurrent] = useState<SavedFilter | null>(null);
   const [wql, setWql] = useState(start.wql);
@@ -58,13 +66,19 @@ export default function WorkFilters() {
   });
   const [page, setPage] = useState<IssuePage | null>(null);
   const [offset, setOffset] = useState(0);
+  // Without a chosen heading the query's own ORDER BY counts.
+  const [sort, setSort] = useState<Sort>({ field: "", desc: false });
+  const columns = listColumns(usePreferences());
+  const catalog = useCatalog();
   const [error, setError] = useState("");
   const [problem, setProblem] = useState<WQLProblem | null>(null);
   const [saving, setSaving] = useState<"save" | "saveAs" | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [printing, setPrinting] = useState<IssuePage | null>(null);
   const [notice, setNotice] = useState("");
 
+  useVisit("filter", current?.id);
   const loadFilters = () =>
     searchApi
       .filters()
@@ -85,7 +99,7 @@ export default function WorkFilters() {
 
   const run = (text = ran, at = offset) =>
     searchApi
-      .search(text, at, pageSize)
+      .search(text, at, pageSize, sort, columns)
       .then((p) => {
         setPage(p);
         setProblem(null);
@@ -98,6 +112,7 @@ export default function WorkFilters() {
         setError(p ? "" : message(e));
       });
   useEffect(() => {
+    if (every) return;
     void run(ran, offset);
     history.replaceState(
       null,
@@ -108,12 +123,13 @@ export default function WorkFilters() {
           ? "#Work filters?wql=" + encodeURIComponent(ran)
           : "#Work filters",
     );
-  }, [ran, offset]);
+  }, [ran, offset, every, sort, columns]);
   const { stale, reload } = useLive(["api:/work/issues"], () => run(), {
-    enabled: true,
+    enabled: !every,
   });
 
   function choose(f: SavedFilter | null) {
+    setEvery(false);
     setCurrent(f);
     if (f) {
       setWql(f.wql);
@@ -155,126 +171,173 @@ export default function WorkFilters() {
       <div className="work-toolbar">
         <Field label="Saved Filter">
           <select
-            value={current?.id ?? ""}
-            onChange={(e) =>
-              choose(filters?.find((f) => f.id === e.target.value) ?? null)
-            }
+            value={every ? "all" : (current?.id ?? "")}
+            onChange={(e) => {
+              choose(filters?.find((f) => f.id === e.target.value) ?? null);
+              setEvery(e.target.value === "all");
+            }}
           >
             <option value="">New Search</option>
-            {(filters ?? []).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-                {f.mine ? "" : ` (${f.ownerName})`}
-              </option>
-            ))}
+            <option value="all">All Issues</option>
+            <MarkedOptions
+              kind="filter"
+              items={(filters ?? []).map((f) => ({
+                id: f.id,
+                label: f.name + (f.mine ? "" : ` (${f.ownerName})`),
+              }))}
+            />
           </select>
         </Field>
-        <div className="work-radios" role="radiogroup" aria-label="Search Mode">
-          <label>
-            <input
-              type="radio"
-              name="search-mode"
-              checked={mode === "basic"}
-              onChange={() => setMode("basic")}
-            />{" "}
-            Basic
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="search-mode"
-              checked={mode === "wql"}
-              onChange={() => setMode("wql")}
-            />{" "}
-            WQL
-          </label>
-        </div>
-      </div>
-      {current && (
-        <p className="work-note">
-          {current.description || "A saved filter."} Shared with{" "}
-          {shareSummary(current.shares).toLowerCase()}
-          {current.mine ? "" : `, by ${current.ownerName}`}.
-          {current.subscription &&
-            ` You get its results every ${current.subscription.every}.`}
-        </p>
-      )}
-      {mode === "basic" ? (
-        <BasicBuilder value={basic} onChange={setBasic} onRun={search} />
-      ) : (
-        <WQLEditor
-          value={wql}
-          onChange={setWql}
-          onRun={search}
-          problem={problem}
-        />
-      )}
-      <div className="form-actions work-actions">
-        <Button className="primary" onClick={search}>
-          Search
-        </Button>
-        {current?.mine && (
-          <Button onClick={() => setSaving("save")}>Save Filter</Button>
+        {current && !every && (
+          <ItemStar kind="filter" id={current.id} name={current.name} />
         )}
-        <Button onClick={() => setSaving("saveAs")}>
-          {current ? "Save As New Filter" : "Save Filter"}
-        </Button>
-        {current && (
-          <Button onClick={() => setSubscribing(true)}>
-            {current.subscription ? "Change Subscription" : "Subscribe"}
-          </Button>
+        {!every && (
+          <div
+            className="work-radios"
+            role="radiogroup"
+            aria-label="Search Mode"
+          >
+            <label>
+              <input
+                type="radio"
+                name="search-mode"
+                checked={mode === "basic"}
+                onChange={() => setMode("basic")}
+              />{" "}
+              Basic
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="search-mode"
+                checked={mode === "wql"}
+                onChange={() => setMode("wql")}
+              />{" "}
+              WQL
+            </label>
+          </div>
         )}
-        <a className="button" href={exportHref("csv")} download>
-          Export CSV
-        </a>
-        <a className="button" href={exportHref("json")} download>
-          Export JSON
-        </a>
-        <Button onClick={() => setBulk(true)} disabled={!page?.total}>
-          Bulk Change
-        </Button>
       </div>
-      <LiveNotice stale={stale} onReload={reload} />
-      {!page ? (
-        !error && !problem && <LoadingPlaceholder label="Searching" />
+      {every ? (
+        <IssueList />
       ) : (
         <>
-          {/* With no results the empty state below says so; the line stays
+          {current && (
+            <p className="work-note">
+              {current.description || "A saved filter."} Shared with{" "}
+              {shareSummary(current.shares).toLowerCase()}
+              {current.mine ? "" : `, by ${current.ownerName}`}.
+              {current.subscription &&
+                ` You get its results every ${current.subscription.every}.`}
+            </p>
+          )}
+          {mode === "basic" ? (
+            <BasicBuilder value={basic} onChange={setBasic} onRun={search} />
+          ) : (
+            <>
+              <AskSearch onQuery={setWql} />
+              <WQLEditor
+                value={wql}
+                onChange={setWql}
+                onRun={search}
+                problem={problem}
+              />
+            </>
+          )}
+          <div className="form-actions work-actions">
+            <Button className="primary" onClick={search}>
+              Search
+            </Button>
+            {current?.mine && (
+              <Button onClick={() => setSaving("save")}>Save Filter</Button>
+            )}
+            <Button onClick={() => setSaving("saveAs")}>
+              {current ? "Save As New Filter" : "Save Filter"}
+            </Button>
+            {current && (
+              <Button onClick={() => setSubscribing(true)}>
+                {current.subscription ? "Change Subscription" : "Subscribe"}
+              </Button>
+            )}
+            <a className="button" href={exportHref("csv")} download>
+              Export CSV
+            </a>
+            <a className="button" href={exportHref("xlsx")} download>
+              Export Spreadsheet
+            </a>
+            <a className="button" href={exportHref("json")} download>
+              Export JSON
+            </a>
+            <Button
+              disabled={!page?.total}
+              onClick={async () => {
+                try {
+                  setPrinting(
+                    await searchApi.search(ran, 0, 200, sort, columns),
+                  );
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            >
+              Print
+            </Button>
+            <Button onClick={() => setBulk(true)} disabled={!page?.total}>
+              Bulk Change
+            </Button>
+            <ListOptions fields={catalog.fields} />
+          </div>
+          <LiveNotice stale={stale} onReload={reload} />
+          {!page ? (
+            !error && !problem && <LoadingPlaceholder label="Searching" />
+          ) : (
+            <>
+              {/* With no results the empty state below says so; the line stays
               for screen readers only. */}
-          <p
-            className={page.total === 0 ? "sr-only" : "work-note"}
-            role="status"
-          >
-            {page.total === 0
-              ? "No issues match."
-              : `Issues ${offset + 1} to ${offset + page.items.length} of ${page.total}.`}
-          </p>
-          <IssueTable
-            rows={page.items}
-            label="Search Results"
-            empty={
-              <Empty title="No Matching Issues">
-                Change the query, or search with fewer clauses.
-              </Empty>
-            }
-          />
-          {page.total > pageSize && (
-            <div className="form-actions">
-              <button
-                type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - pageSize))}
+              <p
+                className={page.total === 0 ? "sr-only" : "work-note"}
+                role="status"
               >
-                Previous Page
-              </button>
-              <button
-                type="button"
-                disabled={offset + pageSize >= page.total}
-                onClick={() => setOffset(offset + pageSize)}
-              >
-                Next Page
-              </button>
-            </div>
+                {page.total === 0
+                  ? "No issues match."
+                  : `Issues ${offset + 1} to ${offset + page.items.length} of ${page.total}.`}
+              </p>
+              <IssueBrowser
+                page={page}
+                label="Search Results"
+                fields={catalog.fields}
+                projects={catalog.projects ?? []}
+                sort={sort}
+                onSort={(s) => {
+                  setOffset(0);
+                  setSort(s);
+                }}
+                onChanged={() => void run()}
+                empty={
+                  <Empty title="No Matching Issues">
+                    Change the query, or search with fewer clauses.
+                  </Empty>
+                }
+              />
+              {page.total > pageSize && (
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    disabled={offset === 0}
+                    onClick={() => setOffset(Math.max(0, offset - pageSize))}
+                  >
+                    Previous Page
+                  </button>
+                  <button
+                    type="button"
+                    disabled={offset + pageSize >= page.total}
+                    onClick={() => setOffset(offset + pageSize)}
+                  >
+                    Next Page
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}
@@ -309,24 +372,22 @@ export default function WorkFilters() {
           }}
         />
       )}
+      {printing && (
+        <PrintIssues
+          title={current?.name ?? "Issues"}
+          page={printing}
+          onDone={() => setPrinting(null)}
+        />
+      )}
       {bulk && page && (
         <BulkChange
           wql={ran}
-          total={page.total}
+          page={page}
           onClose={() => setBulk(false)}
           onDone={(r) => {
             setBulk(false);
             void run();
-            say(
-              `Changed ${r.changed.length} issues` +
-                (r.failed.length
-                  ? `; ${r.failed.length} not changed: ` +
-                    r.failed
-                      .slice(0, 5)
-                      .map((f) => `${f.key} (${f.message})`)
-                      .join(", ")
-                  : "."),
-            );
+            say(bulkText(r));
           }}
         />
       )}
@@ -701,104 +762,6 @@ function Subscribe({
             }}
           >
             Subscribe
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function BulkChange({
-  wql,
-  total,
-  onClose,
-  onDone,
-}: {
-  wql: string;
-  total: number;
-  onClose: () => void;
-  onDone: (r: BulkResult) => void;
-}) {
-  const [priority, setPriority] = useState("");
-  const [assignee, setAssignee] = useState<"" | "none">("");
-  const [add, setAdd] = useState("");
-  const [remove, setRemove] = useState("");
-  const [error, setError] = useState("");
-  const labels = (s: string) =>
-    s
-      .split(/[\s,]+/)
-      .map((x) => x.trim())
-      .filter(Boolean);
-  return (
-    <Modal title="Bulk Change" onClose={onClose}>
-      <div className="work-form">
-        <p className="help-text">
-          Changes the {Math.min(total, 200)} issues this search finds
-          {total > 200 ? " (narrow it: at most 200 at once)" : ""}, one by one
-          with your rights. Issues you may not edit are listed, not changed.
-        </p>
-        <Field label="Priority">
-          <select
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-          >
-            <option value="">Keep</option>
-            {Object.entries(priorityLabels).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Assignee">
-          <select
-            value={assignee}
-            onChange={(e) => setAssignee(e.target.value as "" | "none")}
-          >
-            <option value="">Keep</option>
-            <option value="none">Unassign</option>
-          </select>
-        </Field>
-        <Field label="Add Labels" hint="Separated by spaces or commas.">
-          <input
-            value={add}
-            maxLength={500}
-            onChange={(e) => setAdd(e.target.value)}
-          />
-        </Field>
-        <Field label="Remove Labels">
-          <input
-            value={remove}
-            maxLength={500}
-            onChange={(e) => setRemove(e.target.value)}
-          />
-        </Field>
-        <ErrorBox error={error} />
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <Button
-            className="primary"
-            disabled={total > 200}
-            onClick={async () => {
-              setError("");
-              try {
-                onDone(
-                  await searchApi.bulk({
-                    wql,
-                    priority: priority || undefined,
-                    assigneeId: assignee === "none" ? "" : undefined,
-                    addLabels: labels(add),
-                    removeLabels: labels(remove),
-                  }),
-                );
-              } catch (e) {
-                setError(message(e));
-              }
-            }}
-          >
-            Change Issues
           </Button>
         </div>
       </div>

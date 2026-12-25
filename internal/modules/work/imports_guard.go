@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/probe"
 )
 
@@ -144,7 +145,7 @@ func ownAddress(ip netip.Addr) bool {
 
 // importDialer checks the address actually dialled, after name resolution.
 func importDialer(allowPrivate bool) *net.Dialer {
-	return &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+	return netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		if strings.HasPrefix(network, "unix") {
 			return errImportAddress
 		}
@@ -157,7 +158,7 @@ func importDialer(allowPrivate bool) *net.Dialer {
 			return errImportAddress
 		}
 		return nil
-	}}
+	}})
 }
 
 // pluginIDPattern is a plugin's ID, as manifests name them.

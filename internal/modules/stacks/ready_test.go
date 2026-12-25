@@ -26,13 +26,13 @@ func TestReadyHoldsEveryStart(t *testing.T) {
 		asked++
 		return held
 	}}
-	for _, action := range []string{"deploy", "create", "start"} {
+	for _, action := range []string{"deploy", "create", "start", "restart"} {
 		raw, _ := json.Marshal(execution{Action: action, Name: "shop", Definition: "services: {web: {image: nginx}}", Environment: environments.Environment{ID: "env-1", Endpoint: "unix:///var/run/docker.sock"}})
 		if err := m.execute(context.Background(), raw, io.Discard); !errors.Is(err, held) {
 			t.Errorf("%s: %v", action, err)
 		}
 	}
-	if asked != 3 {
+	if asked != 4 {
 		t.Errorf("asked %d times", asked)
 	}
 }

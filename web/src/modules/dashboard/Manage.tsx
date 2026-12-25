@@ -490,7 +490,7 @@ export default function Manage() {
         <Panel title="After You Sign In">
           <fieldset className="dg-choices">
             <legend>Open this page first</legend>
-            {(["overview", "dashboard"] as const).map((p) => (
+            {(["overview", "dashboard", "start"] as const).map((p) => (
               <label key={p}>
                 <input
                   type="radio"
@@ -502,13 +502,17 @@ export default function Manage() {
                       savePreferences({ ...prefs, startPage: p }),
                       p === "dashboard"
                         ? "WeManageIt now opens your default dashboard"
-                        : "WeManageIt now opens the Overview",
+                        : p === "start"
+                          ? "WeManageIt now opens the Start page"
+                          : "WeManageIt now opens the Overview",
                     );
                   }}
                 />
                 {p === "overview"
                   ? "Overview"
-                  : "My default dashboard (or the first one)"}
+                  : p === "start"
+                    ? "Start page"
+                    : "My default dashboard (or the first one)"}
               </label>
             ))}
           </fieldset>

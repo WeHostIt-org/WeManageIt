@@ -196,10 +196,9 @@ func (m *Module) cardBadges(w http.ResponseWriter, r *http.Request) {
 			keys = append(keys, k)
 		}
 	}
-	// Only the project's issues, out of the trash: the caller may browse
-	// them all, having passed the project check.
+	// Only the project's issues the caller may see, out of the trash.
 	rows, err := m.DB.Query(ctx, `SELECT i.key,t.name,s.name,i.labels,i.summary FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id
- JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.project_id=$2::uuid AND i.key=ANY($3) AND i.deleted_at IS NULL`, tenantOf(ctx), p.ID, keys)
+ JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.project_id=$2::uuid AND i.key=ANY($3) AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), p.ID, keys)
 	if err != nil {
 		fail(w, err, "Board")
 		return

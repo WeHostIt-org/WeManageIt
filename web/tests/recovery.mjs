@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Recovery in Backups: protected containers and machines, the restore
 // wizard for a container (alongside and in place) and a bare-metal restore,
@@ -268,10 +268,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
 
   await page.route(/\/api\/environments$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -486,11 +483,7 @@ try {
   });
 
   await page.reload();
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & Recovery/ })
-    .click();
+  await openArea(page, "Backup & Recovery");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Backups", exact: true })

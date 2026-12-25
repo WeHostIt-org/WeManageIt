@@ -627,6 +627,17 @@ func (m *Module) address(ctx context.Context, r *http.Request, env environments.
 	return host, source
 }
 
+// AddressOf is where browsers reach a server's published ports, "" when it
+// is not known.
+func (m *Module) AddressOf(ctx context.Context, r *http.Request, environmentID string) string {
+	env, _, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return ""
+	}
+	a, _ := m.address(ctx, r, env)
+	return a
+}
+
 func (m *Module) apps(w http.ResponseWriter, r *http.Request) {
 	env, _, err := m.Environments.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -742,6 +753,31 @@ func (m *Module) allow(user string) bool {
 	}
 	m.limits[user] = append(recent, now)
 	return true
+}
+
+// Allow counts a page check another module makes for a person, against the
+// same limit.
+func (m *Module) Allow(user string) bool { return m.allow(user) }
+
+// Look opens an address the way the page check does, for the person making
+// r: their embed policy and the address guard apply. The error says why
+// the policy refuses it. Callers limit how often they ask.
+func (m *Module) Look(r *http.Request, address string) (Probe, error) {
+	u, err := checkURL(address)
+	if err != nil {
+		return Probe{}, err
+	}
+	p, err := m.policyFor(r)
+	if err != nil {
+		return Probe{}, errors.New("Could not load the embed policy")
+	}
+	if why := p.allows(u); why != "" {
+		return Probe{}, errors.New(why)
+	}
+	if !p.Probe {
+		return Probe{}, errors.New("The embed policy turns Core's page checks off")
+	}
+	return m.probe(r.Context(), u, "https://"+r.Host, p), nil
 }
 
 func (m *Module) check(w http.ResponseWriter, r *http.Request) {

@@ -339,6 +339,9 @@ func (m *Module) deleteFilter(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `DELETE FROM work_filter_subscriptions WHERE tenant_id=$1 AND filter_id::text=$2`, tenantOf(ctx), f.ID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM work_marks WHERE tenant_id=$1 AND kind='filter' AND item_id::text=$2`, tenantOf(ctx), f.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM work_filters WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), f.ID); err != nil {
 			return err
 		}
@@ -796,6 +799,9 @@ func (m *Module) deleteDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM work_marks WHERE tenant_id=$1 AND kind='dashboard' AND item_id::text=$2`, tenantOf(ctx), d.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM work_dashboards WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), d.ID); err != nil {
 			return err
 		}

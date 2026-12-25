@@ -1,0 +1,32 @@
+schemaVersion: 1
+id: vaultwarden
+name: Vaultwarden
+version: "1.38.0"
+summary: Password manager server for Bitwarden apps
+categories: [security]
+icon: lock
+links: {website: "https://github.com/dani-garcia/vaultwarden", source: "https://github.com/dani-garcia/vaultwarden", docs: "https://github.com/dani-garcia/vaultwarden/wiki"}
+licence: AGPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 128, cpus: 1, diskGb: 1}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8083", required: true}
+  - {name: SIGNUPS_ALLOWED, label: Allow Sign-Ups, type: boolean, default: "true", description: Turn this off once your accounts exist}
+  - {name: ADMIN_TOKEN, label: Administrator Token, type: secret, generate: 32, description: Opens the /admin page}
+web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /alive}
+backup: {volumes: [data]}
+notes: |
+  Browsers only unlock a vault over https, so give it a domain. Turn off sign-ups after you create your accounts.
+compose: |
+  services:
+    app:
+      image: vaultwarden/server:1.38.0-alpine@sha256:2a74f1a9c84a5c51a516e506628b0ceadc4b86d59612857a724f4a0f91aa9707
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:80"]
+      environment:
+        DOMAIN: ${APP_URL}
+        SIGNUPS_ALLOWED: "${SIGNUPS_ALLOWED}"
+        ADMIN_TOKEN: ${ADMIN_TOKEN}
+      volumes: ["data:/data"]
+  volumes:
+    data:

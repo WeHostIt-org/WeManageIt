@@ -380,7 +380,7 @@ func (m *Module) pbsConnect(ctx context.Context, id string) (*pbsClient, error) 
 	// An address an administrator typed may be private; metadata never
 	// (the guarded dialer in transport.go).
 	c.http = &http.Client{Timeout: 60 * time.Second, Transport: sharedTransport("pbs:"+id, address, fingerprint, "The backup server's certificate does not match the pinned fingerprint"),
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		CheckRedirect: noRedirect}
 	return c, nil
 }
 

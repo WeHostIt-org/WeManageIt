@@ -20,6 +20,7 @@ import {
 import { can, type ClusterSettings, type Me } from "./Access";
 import { ManifestDialog } from "./Manifest";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Port = {
   name: string;
@@ -731,6 +732,12 @@ function RulesPanel({
       title="Networking Rules"
       meta="For people below cluster administrator"
     >
+      <SettingScope
+        scope="instance"
+        detail="for this cluster"
+        value={form}
+        saved={settings}
+      />
       <form onSubmit={save}>
         <fieldset className="kube-switches">
           <legend className="sr-only">Load balancers and Ingress</legend>

@@ -75,6 +75,19 @@ func (m *Module) Saved(ctx context.Context, id string) {
 	}
 }
 
+type parsedKey struct{}
+
+type alreadyParsed struct {
+	Parsed
+	sum [sha256.Size]byte
+}
+
+// WithParsed hands an SBOM that was just parsed to the index, so that a
+// large one is not parsed again when it is stored.
+func WithParsed(ctx context.Context, content []byte, p Parsed) context.Context {
+	return context.WithValue(ctx, parsedKey{}, alreadyParsed{p, sha256.Sum256(content)})
+}
+
 // Index replaces an artifact's packages with those of its stored SBOM,
 // unless the SBOM is the one already indexed.
 func (m *Module) Index(ctx context.Context, id string) error {
@@ -95,7 +108,11 @@ func (m *Module) Index(ctx context.Context, id string) error {
 	sbom, err := decompress(stored)
 	var parsed Parsed
 	if err == nil {
-		parsed, err = Parse(sbom)
+		if at, ok := ctx.Value(parsedKey{}).(alreadyParsed); ok && at.sum == sha256.Sum256(sbom) {
+			parsed = at.Parsed
+		} else {
+			parsed, err = Parse(sbom)
+		}
 	}
 	tx, txErr := m.DB.Begin(ctx)
 	if txErr != nil {

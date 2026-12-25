@@ -21,7 +21,7 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Add-Ons** | Installed plugins that add to Notifications (plugin API 8), with what each adds (Source Kinds, Channel Kinds, Event Types, Templates), how many sources and Channels made from it are in use and whether the Marketplace has a newer version; and the Core add-ons that run a notification service (Apprise, ntfy) with their state. Installing, updating and removing stay in the Marketplace. |
 | **Subscribers** | People and external subscribers with their contact methods, preferences and deliveries, and the audiences Send steps reach. See [The Subscribers page](#the-subscribers-page). |
 | **Settings** | Retention, digests, inbound limits and the public sender name. See [Settings](#settings). |
-| Event Types | A placeholder that says what the page will hold. It is filled in by a later step of the build. |
+| **Event Types** | Every event type, where it comes from, its default level and the routes that take it. See [Event types](#event-types). |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -74,7 +74,7 @@ Each event's page has these tabs, with **Facts** beside them (event type, source
 
 | Tab | Shows |
 |---|---|
-| **Trace** | Every route that took the event, with each step's decision and where its deliveries stand, then every enabled route that did not, with why. A run waiting in a Delay or Quiet Hours step has **Cancel Run** (operators); deliveries it already queued still go out. |
+| **Trace** | The way from the event to each delivery. Every route that took it comes first, with each step's decision. A Send step names the **text** it used (a template, the step's own, or the standard text), then every Channel and person it sent to with their delivery's result (**Waiting**, **Retrying**, **Given Up** with the last error, or **Sent** with when), and those who got none, with why: held, suppressed or skipped. Then every enabled route that did not take it, with why. A run waiting in a Delay or Quiet Hours step has **Cancel Run** (operators); deliveries it already queued still go out. |
 | **Payload** | The event as recorded: title, body, action, subject, when it was received, and its fields. The raw request stays with the source, as a sample on its Mapping tab. |
 | **Deliveries** | What routes sent for the event: each Channel, the route, where it stands (**Waiting**, **Retrying** with the next try, **Given Up** or **Sent**), attempts and when it was sent. **Retry Now** stays on the Deliveries page. |
 
@@ -85,7 +85,9 @@ The catalogue lists every event type routes and templates can select. It holds:
 - **WeManageIt's own**: one per alert type, labelled as on the Alerts page, and the [other events](#events) above;
 - **plugins'**: added the first time a plugin raises an alert of a new type;
 - **sources'**: the types a preset sends (GitLab and Authentik), added when the first source of that preset is created;
-- **learned** ones: added, unconfirmed, the first time a webhook source sends a type nobody has listed (see [Sources](#sources)). An operator will confirm them on the Event Types page.
+- **learned** ones: added, unconfirmed, the first time a webhook source sends a type nobody has listed (see [Sources](#sources)).
+
+The **Event Types** page lists them all, read only, with where each comes from, its default level and every route that takes it: those that name the type, those whose glob covers it and those that take every type. Beside a route is what else it asks for, such as a level or a source, and whether it is off. Search, or filter by origin or by whether an enabled route takes the type.
 
 Event types are never removed. One that stops being raised simply receives no more events.
 
@@ -319,7 +321,7 @@ A part left empty keeps the standard one, so a template can change only the subj
 | `list` | A list to range over: `{{range list "a" "b"}}` |
 | `table` | Fields as sorted `name: value` lines |
 
-A template that fails when it runs does not stop the send: the Channel receives the standard text, and the run's trace says **template-failed** with the error. **Preview** shows what a Channel of a format would receive for a recorded or made-up event: with the template being edited, a Send step's text, or the template that applies. It counts characters and SMS segments, and warns past Discord's 2000 characters, Telegram's 4096 and a Slack block's 3000. Some structured kinds (Teams cards and the incident tools) still build their own message from the title and text.
+A template that fails when it runs does not stop the send: the Channel receives the standard text, and the run's trace says **template-failed** with the error. A template that ran is **templated** in the trace, which names it. **Preview** shows what a Channel of a format would receive for a recorded or made-up event: with the template being edited, a Send step's text, or the template that applies. It counts characters and SMS segments, and warns past Discord's 2000 characters, Telegram's 4096 and a Slack block's 3000. Some structured kinds (Teams cards and the incident tools) still build their own message from the title and text.
 
 ### The Templates page
 
@@ -349,7 +351,7 @@ An **audience** is who a Send step reaches:
 | **On call** | Whoever an on-call schedule puts on call at the time of sending |
 | **Resource** | The people given a permission on one resource (a stack, server and so on), directly or through a group; not grants to Everyone or to every resource of the kind |
 
-Audiences leave out people who are not active and subscribers in Trash, and reach each subscriber once however many audiences of a step name them. **Resolve** shows who an audience reaches now. An audience in Trash is skipped, and the trace says so.
+Audiences leave out people who are not active and subscribers in Trash, and reach each subscriber once however many audiences of a step name them. **Resolve** shows who an audience reaches now and how. An audience in Trash is skipped, and the trace says so.
 
 ### Preferences
 
@@ -421,7 +423,7 @@ Each subscriber's page has **Contact Methods**, **Preferences** and **Deliveries
 
 The header has **Edit** and **Move to Trash** for an external subscriber (or **Restore** when trashed), and **Open User** for a person.
 
-**Audiences** lists audiences with their kind, what they **follow** (a group, a schedule, a resource, or Hand-made for a list), whom they **reach now** and the routes whose Send steps **use** them. Filter by kind and state; **In Trash** lists trashed audiences with **Restore**. Administrators add an audience with **Add Audience** (a name, a kind and what it follows: members for a list, a group, a schedule, or a resource kind and resource ID) and click one to edit it or move it to Trash, which warns which routes use it. The Route Editor's **+ Add Audience** menu links here.
+**Audiences** lists audiences with their kind, what they **follow** (a group, a schedule, a resource, or Hand-made for a list), whom they **reach now** and the routes whose Send steps **use** them. Click how many an audience reaches to see **who it reaches now**: each person or external subscriber with the contact methods that are used, those that are not and why (off in their preferences, or unsubscribed), the lowest level they get, their quiet hours, and whether they are muted, in quiet hours or unreachable at this moment. It goes by their preferences for every type, and says when they have others for some types. Filter by kind and state; **In Trash** lists trashed audiences with **Restore**. Administrators add an audience with **Add Audience** (a name, a kind and what it follows: members for a list, a group, a schedule, or a resource kind and resource ID) and click one to edit it or move it to Trash, which warns which routes use it. The Route Editor's **+ Add Audience** menu links here.
 
 Operators and those with the Read notifications right see both tabs read-only.
 
@@ -531,6 +533,7 @@ Routes are covered on PostgreSQL by `TestRoutes`, which sends events from a webh
 Digest and Escalate are covered on PostgreSQL by `TestDigestAndEscalate`, with a stand-in for Incidents: one Digest per route and refused settings; a critical event skipping the digest; three events and a resolved one collected, the list's In Digest state, simulation, and one message listing the three after the window, with the collected runs' traces and the Events filter by digest; an Escalate step opening and joining an incident, waiting for acknowledgement, going on once acknowledged, the list's states, resolutions passed on to Incidents, and an incident resolved before anyone acknowledged it. `TestPerSubscriberDigest` checks how Per Subscriber splits Channels and people. `internal/server` `TestNotifyEscalate` runs the step against Incidents itself: the incident's severity, policy and route, a second event joining it, acknowledgement carried back to the runs, and the incident resolving only once both events have.
 
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.
+- `TestRecipientPreview`: how a recipient is reached: an unsubscribed method, a format they do not take, quiet hours and a mute, at a fixed time.
 - `TestSubscribersAndAudiences`: people as automatic subscribers, external subscribers with versions, Trash and restore, contact methods passed to incidents (refused for people), preference checks, audiences of every kind and whom they reach, and a route sending to audiences: minimum levels, mute and Required, one unsubscribe link per message, a forged token refused, an unsubscribed method left out, quiet hours holding and releasing, critical events passing, and an hourly digest sent as one message with its unsubscribe link.
 - `TestNotifySettings`: defaults, refused values, saving with versions and a conflict, the sender name, a new source's rate limit, the daily digest time in a subscriber's zone, pruning by the kept days, the Subscribers page's summaries, unsubscribes, resubscribing (refused for a method that is not unsubscribed, and audited) and deliveries.
 - `TestPreferenceRows`: the most specific preference row wins, and contact kinds fall under their formats.

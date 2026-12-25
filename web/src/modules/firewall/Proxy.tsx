@@ -543,6 +543,7 @@ export function ProxyTab() {
           >
             {view.series.some((p) => p.requests > 0) ? (
               <BarChart
+                at={view.generatedAt}
                 label={`Proxy requests ${view.step === "minute" ? "per minute" : "per hour"}, answered and refused`}
                 categories={view.series.map((p) =>
                   formatTime(
@@ -921,6 +922,7 @@ export function CloudflareTab() {
             {view.hourly.some((h) => h.blocked + h.challenged + h.other > 0) ? (
               <BarChart
                 label="Cloudflare security events per hour, last 24 hours"
+                at={view.generatedAt}
                 categories={view.hourly.map((h) =>
                   formatTime(h.at, { hour: "2-digit", minute: "2-digit" }),
                 )}

@@ -1,12 +1,13 @@
 // Checks that the documentation still matches the app (docs/RELEASES.md,
 // "Docs health"): links, headings and pictures that exist, the pages,
 // settings and API routes a document names, every document's place in the
-// Wiki, the feature checklist, and the registries behind pages, sections
+// Wiki, the feature checklist, the tenancy table inventory, and the registries behind pages, sections
 // and rights. It reads files only, needs no build, browser or server, and
 // takes a few seconds.
 //
 //   npm run docs:health                     prints what is wrong, and how
 //                                           much of the checklist is built
+//                                           and how many tables are whose
 //   npm run docs:health -- --report <file>  also writes a Code Quality
 //                                           report for the merge request
 //
@@ -195,10 +196,10 @@ export async function check(options = {}) {
   const add = (kind, file, line, message) =>
     problems.push({ check: kind, file, line, message });
 
-  // Every Markdown file under docs/ and the README. Plans under
+  // Every Markdown file under docs/, the README and the changelog. Plans under
   // docs/design describe what was meant to be built, so only their links
   // are checked.
-  const files = ["README.md"];
+  const files = ["README.md", "CHANGELOG.md"];
   (function walk(dir) {
     for (const e of fs
       .readdirSync(path.join(root, dir), { withFileTypes: true })
@@ -259,6 +260,7 @@ export async function check(options = {}) {
     );
   const byFile = sources(root);
   const { titleCase, pageAreas, observeSlugs } = await lib("workspaces.ts");
+  const { repoPath } = await lib("release-notes.ts");
   const at = "web/src/modules/wiki/catalog-spec.json";
   const listed = new Set();
   const titled = new Set();
@@ -279,7 +281,7 @@ export async function check(options = {}) {
           );
     }
   for (const [file, markdown] of byFile) {
-    const where = file === "README.md" ? file : "docs/" + file;
+    const where = repoPath(file);
     if (!file.startsWith("flow-nodes/") && !listed.has(file))
       add("Wiki", where, 1, "Not in the Wiki: add it to catalog-spec.json");
     if (
@@ -307,7 +309,9 @@ export async function check(options = {}) {
   const known = apiIndex(openapi);
   const { settingsCategories } = await lib("settings-catalog.ts");
   for (const file of byFile.keys()) {
-    const where = file === "README.md" ? file : "docs/" + file;
+    // The release notes name what each release had, not what is here now.
+    if (file === "CHANGELOG.md") continue;
+    const where = repoPath(file);
     for (const { line, text } of pages.get(where).text) {
       for (const { method, route } of apiRoutes(text)) {
         if (elsewhere.routes[where]?.includes(route)) continue;
@@ -356,6 +360,11 @@ export async function check(options = {}) {
   checklist(
     options.checklist ??
       fs.readFileSync(path.join(root, "docs", "FEATURE-CHECKLIST.md"), "utf8"),
+    add,
+  );
+  tableInventory(
+    options.tenancy ??
+      fs.readFileSync(path.join(root, "docs", "TENANCY.md"), "utf8"),
     add,
   );
   await registries(root, add, openapi);
@@ -455,6 +464,61 @@ export function countLines(counts) {
   );
 }
 
+// tableInventory: docs/TENANCY.md says what each class of table means and
+// never how many there are, in figures or in words, for the same reason.
+// A figure that is a limit ("transactions of 50 tables") is not a count.
+export function tableInventory(markdown, add) {
+  const count =
+    /(?<!transactions of )\b(?:\d[\d,]*|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\w+)?|\w+ hundred)\*{0,2} (?:[\w-]+ ){0,2}tables\b/i;
+  let inventory = false;
+  markdown.split(/\r?\n/).forEach((text, i) => {
+    if (/^## /.test(text)) inventory = text === "## Table inventory";
+    if (
+      count.test(text) ||
+      (inventory &&
+        (/^\|.*\|[\s*]*\d[\d,]*[\s*]*\|/.test(text) ||
+          /\*\*[^*]*\(\d[\d,]*\)[^*]*\*\*/.test(text)))
+    )
+      add(
+        "Tables",
+        "docs/TENANCY.md",
+        i + 1,
+        "Table counts are not written here: npm run docs:health prints them",
+      );
+  });
+}
+
+const tableLists = [
+  ["platformTables", "Platform-global"],
+  ["sharedTables", "Shared-readable"],
+  ["tenantTables", "Tenant-owned"],
+  ["pendingTables", "Pending"],
+];
+
+// tableCounts counts the tables of internal/tenancy/registry.go by class.
+// TestTenancyInventory holds that registry to the schema Core creates.
+export function tableCounts(registry) {
+  // As buildRegistry does, a later list wins over an earlier one.
+  const classes = new Map();
+  for (const [list, label] of tableLists) {
+    const names = registry
+      .split("const " + list + " = `")[1]
+      ?.split("`")[0]
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!names) throw new Error("registry.go has no " + list);
+    for (const name of names) classes.set(name, label);
+  }
+  const held = registry.match(/^var notAdopted = .*\{\r?\n([\s\S]*?)^\}/m);
+  if (!held) throw new Error("registry.go has no notAdopted");
+  for (const [, name] of held[1].matchAll(/^\s*"(\w+)":/gm))
+    classes.set(name, "Not adopted yet");
+  const counts = new Map(tableLists.map(([, label]) => [label, 0]));
+  for (const label of classes.values())
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  return counts.set("Total", classes.size);
+}
+
 // registries: every page opens something and has a section of its own;
 // every section Core names is a page or a workspace; every right is
 // described, documented and allows a route that exists; every add-on is
@@ -462,6 +526,8 @@ export function countLines(counts) {
 async function registries(root, add, openapi) {
   const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const { areaIds, pageAreas, observeSlugs } = await lib("workspaces.ts");
+  // The pages of a Work project share one shell.
+  const { isProjectPage } = await lib("workroute.ts");
   const shown =
     read("web/src/App.tsx") + read("web/src/modules/notify/Notifications.tsx");
   const slug = (s) =>
@@ -474,6 +540,7 @@ async function registries(root, add, openapi) {
     if (
       page !== "Plugin" &&
       !shown.includes(`page === "${page}"`) &&
+      !(shown.includes("isProjectPage(page) &&") && isProjectPage(page)) &&
       !new RegExp(`^\\s*"?${page}"?:`, "m").test(shown)
     )
       add("Registries", "web/src/App.tsx", 1, `${page} opens nothing`);
@@ -588,6 +655,11 @@ if (
     () => {},
   );
   console.log((problems.length ? "\n" : "") + countLines(counts).join("\n"));
+  console.log("\nTenancy table inventory");
+  for (const [label, n] of tableCounts(
+    fs.readFileSync(path.join(repo, "internal/tenancy/registry.go"), "utf8"),
+  ))
+    console.log(label.padEnd(15) + String(n).padStart(6));
   console.log(
     `\nDocs health: ${problems.length || "no"} problem${problems.length === 1 ? "" : "s"} (${Date.now() - started} ms).`,
   );

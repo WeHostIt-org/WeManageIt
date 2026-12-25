@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -77,11 +77,7 @@ async function go(name) {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: new RegExp("^" + name + "( \\d+)?$") });
   if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: /Workspace area:/ }).click();
-    await page
-      .getByRole("navigation", { name: "Workspace areas" })
-      .getByRole("button", { name: new RegExp("^" + areaOf[name]) })
-      .click();
+    await openArea(page, areaOf[name]);
   }
   await button.click();
 }
@@ -162,8 +158,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-compose-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,
@@ -214,9 +209,11 @@ try {
     page.getByRole("button", { name: "Edit APP_REGION", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  // The page opens on the list; New Stack opens the editor.
+  // The page opens on the list; New Compose Stack opens the editor.
   await expect(page.getByLabel(fieldLabel("Compose YAML"))).toHaveCount(0);
-  await page.getByRole("button", { name: "New Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Compose Stack", exact: true })
+    .click();
   await page.getByLabel(fieldLabel("Project name")).fill("app");
   await page.getByLabel(fieldLabel("Upload Compose files")).setInputFiles([
     {
@@ -235,9 +232,10 @@ try {
   await expect(page.getByLabel(fieldLabel("Override 1 filename"))).toHaveValue(
     "production.yaml",
   );
-  await page
-    .getByLabel(fieldLabel("Stack .env contents"))
-    .fill("APP_TAG=alpine\nLOCAL=production");
+  // The script editor takes keys rather than a value.
+  await page.getByRole("textbox", { name: "Stack .env contents" }).focus();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText("APP_TAG=alpine\nLOCAL=production");
   await page
     .getByLabel(fieldLabel("Shared value bindings"))
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD");
@@ -254,12 +252,15 @@ try {
     }),
   ).toBeVisible();
   await expect(
-    page.locator(".stack-services").getByText("healthy", { exact: true }),
+    page.locator(".stack-services").getByText("Healthy", { exact: true }),
   ).toHaveCount(2);
   let [stack] = await api("/stacks");
   assert.equal(stack.configuration.files[0].name, "production.yaml");
   assert.equal(stack.configuration.bindings.PASSWORD, "PRODUCTION_DB_PASSWORD");
-  await page.getByRole("button", { name: "Deploy web", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More actions for web", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Deploy" }).click();
   const submitted = page.waitForResponse(
     (r) =>
       r.url().endsWith(`/stacks/${stack.id}/deploy`) &&
@@ -290,7 +291,7 @@ try {
     .first()
     .click();
   await expect(
-    page.getByRole("button", { name: "Deploy worker", exact: true }),
+    page.getByRole("button", { name: "Logs worker", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: /^app Production fixture( |$)/ })
@@ -317,7 +318,7 @@ try {
   await page.reload();
   await go("Compose Stacks");
   await page
-    .getByRole("button", { name: "New Stack", exact: true })
+    .getByRole("button", { name: "New Compose Stack", exact: true })
     .first()
     .click();
   const index = page.getByRole("navigation", { name: "Stack settings" });
@@ -420,7 +421,7 @@ try {
     "production.yaml",
   );
   await expect(
-    page.getByRole("button", { name: "Deploy web", exact: true }),
+    page.getByRole("button", { name: "Logs web", exact: true }),
   ).toBeVisible();
   if (process.env.WMI_SCREENSHOT_DIR) {
     await page.screenshot({

@@ -4,7 +4,7 @@ Onboarding helps people find their way the first time and after an upgrade. It h
 
 - a **welcome page**, which opens by itself at an account's first sign-in
 - a **setup checklist**, which ticks itself as things get set up
-- **tours** of the app and of its larger pages
+- **tours** of the app, of its main pages and of its larger pages one by one
 - **What's New**, which opens once after an upgrade
 
 All of it can be skipped, and all of it stays under **Help** in the top bar. Nothing here grants a right or hides a page.
@@ -54,12 +54,18 @@ The main tour takes about two minutes. It shows the workspaces, search, Quick Ac
 
 **Flows**, **Firewall**, **Explore**, **Backups** and **Vulnerabilities** have short tours of their own. A banner on the page offers its tour until you take it or choose **Not Now**.
 
+### The Main Pages
+
+The tour of the main pages opens one page after the other, with a sentence about each: Overview, Servers, Compose Stacks, Monitors, Explore, Backups, Actions and Alerts. It takes about two minutes and changes nothing. The banner of the [demo](DEMO.md) and of the [sample data](SAMPLE-DATA.md) starts it with **Take The Tour**; elsewhere it is in search, in Settings and at `/tour/pages`. To see each page with something on it, open the sample data first.
+
+### Start A Tour
+
 Start a tour from:
 
 - **Help → Take The Tour** or **Help → Tour Of This Page**
 - search (`Ctrl K`), by typing "tour"
 - **Settings → Your Account → Onboarding**
-- a link: `/tour/core`, or `/tour/flows` for a page's tour
+- a link: `/tour/core`, `/tour/pages` for the main pages, or `/tour/flows` for a page's tour
 
 A tour only shows what you can open. A step is left out when its page is hidden from you, when it needs a higher role, or when its place is not on the screen.
 
@@ -98,7 +104,7 @@ Without an option, `reset` starts your own onboarding again. The other two need 
 
 ## Sample Data
 
-The welcome page offers a switch, **Explore with sample data**, on servers that have the sample data sandbox. On servers without it the switch does not show.
+The welcome page offers administrators a switch, **Explore with sample data**. It makes the same read-only [sample data](SAMPLE-DATA.md) as **Settings → Updates & Platform → Sample Data**, and turning it off removes it. The switch does not show on a server that cannot run the sample data.
 
 ## In A Tenant
 

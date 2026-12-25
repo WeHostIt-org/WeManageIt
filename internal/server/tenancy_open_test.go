@@ -479,8 +479,11 @@ func TestTenancyOpenModules(t *testing.T) {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
+	f.tenantNetwork(cover, clean, ann, otto, vera, ben)
 	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
 	f.tenantWorkloads(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, annKey)
+	f.tenantWebAnalytics(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
+	f.tenantErrors(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
 
 	// Sections: what the platform withholds closes the module's routes in
 	// that tenant only; what an owner hides from a role is a view
@@ -683,6 +686,18 @@ INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("a
 	f.expect(f.admin, "POST", "/api/me/api-keys", map[string]any{"name": "support", "role": "viewer", "days": 1}, nil, 403, "Support access is read-only")
 	f.expect(f.admin, "POST", "/api/notifications/read", nil, nil, 403, "Support access is read-only")
 	f.expect(f.admin, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{}}, nil, 403, "")
+	// Secrets Management is not there, and the tenant's own secrets are
+	// names only: nothing to reveal, change or answer, no requests.
+	none := "/00000000-0000-4000-8000-000000000000"
+	for _, q := range []string{"GET /api/secrets", "GET /api/secrets/settings", "GET /api/secrets/usages", "POST /api/secrets/scan", "GET /api/secrets" + none, "GET /api/secrets" + none + "/impact", "POST /api/secrets" + none + "/reveal", "GET /api/secret-rotations", "POST /api/secret-rotations/incident"} {
+		method, path, _ := strings.Cut(q, " ")
+		f.expect(f.admin, method, path, nil, nil, 404, "")
+	}
+	f.expect(f.admin, "GET", "/api/tenant/secrets", nil, nil, 200, "")
+	for _, q := range []string{"POST /api/tenant/secrets", "POST /api/tenant/secrets" + none + "/reveal", "PUT /api/tenant/secret-settings", "POST /api/tenant/secret-requests" + none + "/approve"} {
+		method, path, _ := strings.Cut(q, " ")
+		f.expect(f.admin, method, path, map[string]any{}, nil, 403, "")
+	}
 	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
 
 	// Platform staff who are members of a tenant act there as their tenant

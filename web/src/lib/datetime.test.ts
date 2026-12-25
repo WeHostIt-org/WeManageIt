@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatFields,
   formatRelative,
+  formatRelativeShort,
   formatTime,
   inWeekOrder,
   mergePrefs,
@@ -195,6 +196,13 @@ test("relative times and empty values", () => {
   const now = Date.parse(at);
   assert.equal(formatRelative(now - 45 * 864e5, now), "45 days ago");
   assert.equal(formatRelative(now + 3 * 3600e3, now), "in 3 hours");
+  assert.equal(formatRelativeShort(now, now), "now");
+  assert.equal(formatRelativeShort(now - 30e3, now), "30s");
+  assert.equal(formatRelativeShort(now - 12 * 60e3, now), "12m");
+  assert.equal(formatRelativeShort(now - 3 * 3600e3, now), "3h");
+  assert.equal(formatRelativeShort(now - 45 * 864e5, now), "45d");
+  assert.equal(formatRelativeShort(now + 5 * 60e3, now), "in 5m");
+  assert.equal(formatRelativeShort(null, now), "");
   assert.equal(formatDateTime(null), "");
   assert.equal(formatDate("not a date"), "");
 });

@@ -394,6 +394,12 @@ func TestProcedureTargets(t *testing.T) {
 	// A developer who may not stop the stack directly may not save a
 	// Procedure that does, by ID or by tag.
 	f.call("dana", "POST", "/api/stacks/"+stack+"/down", map[string]any{}, 403)
+	// Restart asks for the same as Stop and Deploy.
+	for _, action := range []string{"stop", "deploy", "restart"} {
+		for _, who := range []string{"dana", "oscar"} {
+			f.call(who, "POST", "/api/stacks/"+stack+"/"+action, map[string]any{}, 403)
+		}
+	}
 	f.call("dana", "POST", "/api/procedures", down([]string{stack}, nil), 403)
 	f.call("dana", "POST", "/api/procedures", map[string]any{"workspaceId": f.wsA, "name": "Pull", "description": "", "stages": []any{map[string]any{"name": "s", "steps": []any{map[string]any{"action": "image.pull", "image": "alpine:3", "tags": []string{"prod"}}}}}}, 403)
 

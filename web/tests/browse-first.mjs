@@ -71,7 +71,8 @@ await build({
       name: "no-editor-workers",
       setup(b) {
         b.onLoad({ filter: /\.worker\.js$/ }, () => ({
-          contents: "export default class {}",
+          contents:
+            "export default class { postMessage() {} terminate() {} addEventListener() {} removeEventListener() {} }",
         }));
       },
     },
@@ -506,7 +507,7 @@ for (const width of [1440, 768, 390])
       .getByText(/^Deploy Failed /)
       .waitFor();
     await row(p, long).getByText("Never Deployed").waitFor();
-    assert.equal(await button(p, "New Stack").count(), 1);
+    assert.equal(await button(p, "New Compose Stack").count(), 1);
     await shot(p, `stacks-${width}`);
     await fits(p);
     await p.close();
@@ -546,13 +547,13 @@ for (const width of [1440, 390])
   });
 
 await check(
-  "New Stack opens the editor and asks before discarding",
+  "New Compose Stack opens the editor and asks before discarding",
   async () => {
     const p = await open("stacks", stacks);
     await row(p, "shop").waitFor();
-    await button(p, "New Stack").click();
+    await button(p, "New Compose Stack").click();
     const head = p.locator(".stack-editor-head");
-    await head.getByRole("heading", { name: "New Stack" }).waitFor();
+    await head.getByRole("heading", { name: "New Compose Stack" }).waitFor();
     await head.getByText("Not Saved Yet").waitFor();
     await head.getByText("edge").waitFor();
     await editor(p).waitFor();
@@ -592,7 +593,7 @@ await check("Saving a new Stack keeps it open", async () => {
     "/stacks/k9/services": { services: [], health: "unknown" },
   });
   await row(p, "shop").waitFor();
-  await button(p, "New Stack").click();
+  await button(p, "New Compose Stack").click();
   await p.getByLabel("Project name").fill("wiki");
   await button(p, "Save Definition").click();
   await p
@@ -753,7 +754,7 @@ await check("Compose Stacks: failed, then empty, never an editor", async () => {
   await button(p, "Retry").click();
   await p.getByText("No Stacks Yet").waitFor();
   await shot(p, "stacks-empty");
-  assert.equal(await button(p, "New Stack").count(), 1);
+  assert.equal(await button(p, "New Compose Stack").count(), 1);
   assert.equal(await editor(p).count(), 0);
   await p.close();
 });

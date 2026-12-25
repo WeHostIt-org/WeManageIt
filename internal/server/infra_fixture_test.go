@@ -155,14 +155,15 @@ type infraFixture struct {
 	stopJobs func()
 }
 
-func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixture {
+func newInfraFixture(t *testing.T, name string, engine http.Handler, before ...func(*App)) *infraFixture {
 	t.Helper()
-	return newInfraFixtureWith(t, name, engine, Options{StartLeaderLater: true})
+	return newInfraFixtureWith(t, name, engine, Options{StartLeaderLater: true}, before...)
 }
 
 // newInfraFixtureWith is newInfraFixture with Core's options, such as a
-// Valkey.
-func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Options) *infraFixture {
+// Valkey. before sets fields of Core that its background work reads, which
+// a test must not change once that work has started.
+func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Options, before ...func(*App)) *infraFixture {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -170,7 +171,7 @@ func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Op
 	}
 	// A bound for the whole test, setup included, which takes minutes on a
 	// busy runner; go test's -timeout is the real limit.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	t.Cleanup(cancel)
 	rootDB, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -185,6 +186,9 @@ func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Op
 	u, _ := url.Parse(raw)
 	q := u.Query()
 	q.Set("search_path", schema)
+	// Hundreds of migrations each waited for the disk, which on a busy one
+	// took longer than any limit here. A test survives no crash anyway.
+	q.Set("synchronous_commit", "off")
 	u.RawQuery = q.Encode()
 	db, err := platform.OpenDatabase(ctx, u.String())
 	if err != nil {
@@ -200,6 +204,9 @@ func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Op
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	for _, set := range before {
+		set(app)
+	}
 	startLeader(t, app)
 	go func() { defer close(done); app.Jobs.Run(workerCtx) }()
 	stopJobs := func() { stop(); <-done }

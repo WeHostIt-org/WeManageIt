@@ -2,7 +2,7 @@ import { chromium, expect as baseExpect } from "@playwright/test";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Error Help against the real server and a fake local model
 // (docs/AI-ASSISTANT.md, Error Help And Logs): no Help With AI button until
@@ -88,10 +88,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai4-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const call = async (method, path, data) => {
     const res = await page.request.fetch(base + path, {
       method,

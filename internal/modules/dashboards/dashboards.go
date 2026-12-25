@@ -33,7 +33,10 @@ import (
 )
 
 type Module struct {
-	DB *pgxpool.Pool
+	// Landing is the page people who never chose one open after signing in;
+	// nil is the Overview.
+	Landing func(ctx context.Context) string
+	DB      *pgxpool.Pool
 	// API serves widget data reads in process, with the viewer's
 	// credentials and the full authorization chain.
 	API http.Handler
@@ -99,7 +102,8 @@ type Dashboard struct {
 // Preferences are a person's default dashboard and start page.
 type Preferences struct {
 	DefaultDashboardID string `json:"defaultDashboardId"`
-	// StartPage is overview or dashboard.
+	// StartPage is overview, dashboard or start. Someone who never chose has
+	// the instance's (Landing).
 	StartPage string `json:"startPage"`
 }
 
@@ -156,7 +160,11 @@ INSERT INTO dashboard_versions(dashboard_id,version,data,message,created_by,crea
   'locked',locked,'compact',compact,'columns',12,'time','{}'::jsonb,'variables','[]'::jsonb,'annotations','[]'::jsonb,
   'links','[]'::jsonb,'tags','[]'::jsonb,'keepColours',false),'Saved before version history',created_by,updated_at FROM dashboards;`
 
-var migrations = []string{schema, observabilitySchema, playlistSchema}
+// startSchema (version 4) lets people start on the Start page.
+const startSchema = `ALTER TABLE dashboard_preferences DROP CONSTRAINT dashboard_preferences_start_page_check,
+ ADD CONSTRAINT dashboard_preferences_start_page_check CHECK(start_page IN ('overview','dashboard','start'));`
+
+var migrations = []string{schema, observabilitySchema, playlistSchema, startSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -1035,6 +1043,9 @@ func (m *Module) loadPreferences(ctx context.Context, user string) (Preferences,
 	err := m.DB.QueryRow(ctx, `SELECT default_dashboard_id::text,start_page FROM dashboard_preferences WHERE user_id::text=$1`, user).Scan(&id, &p.StartPage)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
+		if m.Landing != nil {
+			p.StartPage = m.Landing(ctx)
+		}
 	}
 	if id != nil {
 		p.DefaultDashboardID = *id
@@ -1060,8 +1071,8 @@ func (m *Module) savePreferences(w http.ResponseWriter, r *http.Request) {
 	if in.StartPage == "" {
 		in.StartPage = "overview"
 	}
-	if in.StartPage != "overview" && in.StartPage != "dashboard" {
-		platform.Error(w, 400, "The start page is overview or dashboard")
+	if in.StartPage != "overview" && in.StartPage != "dashboard" && in.StartPage != "start" {
+		platform.Error(w, 400, "The start page is overview, dashboard or start")
 		return
 	}
 	var def *string
@@ -1110,7 +1121,7 @@ var templateFiles embed.FS
 // Templates are the starter dashboards, in the order they are offered.
 func Templates() ([]Template, error) {
 	out := []Template{}
-	for _, key := range []string{"operator-home", "flow-insights", "postgres", "valkey", "crowdsec", "host-health", "blank"} {
+	for _, key := range []string{"operator-home", "flow-insights", "postgres", "valkey", "crowdsec", "host-health", "docker-host", "game-host", "small-business", "blank"} {
 		b, err := templateFiles.ReadFile("templates/" + key + ".json")
 		if err != nil {
 			return nil, err

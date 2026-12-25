@@ -186,13 +186,15 @@ test("each app opens on its own home, one its person may open", () => {
   assert.equal(editionHome(recoverIt, false, isAdmin), "Servers");
 });
 
-const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+// The server renderer puts a preload hint before an image; it is not markup.
+const html = (el: React.ReactElement) =>
+  renderToStaticMarkup(el).replace(/^<link rel="preload"[^>]*>/, "");
 
-test("the full edition's wordmark is unchanged", () => {
+test("the full edition's wordmark has the icon and no family line", () => {
   setEdition(fullEdition);
   assert.equal(
     html(<Brand />),
-    '<div class="brand"><span>We<span class="brand-manage">Manage</span><span class="brand-it">It</span></span></div>',
+    '<div class="brand"><img class="brand-mark" src="/icons/favicon.svg" alt="" width="24" height="24"/><span>We<span class="brand-manage">Manage</span><span class="brand-it">It</span></span></div>',
   );
   assert.equal(html(<EditionAbout />), "");
 });
@@ -206,6 +208,7 @@ test("a standalone app's wordmark shows its name and its family", () => {
   );
   assert.match(out, /<small class="brand-family">Part Of WeManageIt<\/small>/);
   assert.match(out, /class="brand brand-wide"/);
+  assert.match(out, /<img class="brand-mark"[^>]* alt=""/);
   setEdition(secureIt);
   assert.match(html(<Brand />), /^<div class="brand">/);
   setEdition(fullEdition);

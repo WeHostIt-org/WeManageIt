@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // The Notifications workspace's Subscribers and Settings pages
 // (docs/NOTIFICATIONS.md#the-subscribers-page): adding an external
@@ -84,15 +84,8 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-notify-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Notifications/ })
-    .click();
+  await createWorkspace(page);
+  await openArea(page, "Notifications");
 
   // A list to add the subscriber to.
   const list = await request("/notify/audiences", "POST", {

@@ -1,8 +1,6 @@
-// SEAM: sample data (docs/ONBOARDING.md, "Sample Data"). The sandbox itself
-// is another change's: its routes are GET, POST and DELETE /api/sample-data
-// and POST /api/sample-data/enter. Until a Core has them, the read below
-// fails and the welcome page shows nothing here. When that change arrives
-// this switch works as it is; only its API types should move there.
+// The welcome page's switch for the sample data (docs/SAMPLE-DATA.md), which
+// Settings also has. Where the read fails, such as for someone who is not an
+// administrator, the page shows nothing here.
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { poll } from "../../lib/poll";

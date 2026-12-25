@@ -1,0 +1,48 @@
+/* The search over a table of workspaces and pages (SectionFilter.tsx). */
+.section-filter,
+.permission-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin: var(--space-12) 0;
+}
+.section-filter > .check,
+.section-filter > [role="status"] {
+  min-height: 2.25rem;
+  display: flex;
+  align-items: center;
+}
+/* The workspace a page is in, under the page's name. */
+.section-in {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+/* What decided an access trace. */
+.access-trace {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+}
+.access-trace p,
+.access-trace h3 {
+  margin: 0;
+}
+.access-trace ul {
+  margin: 0;
+  padding-left: var(--space-20);
+  overflow-wrap: anywhere;
+}
+/* What each AI preset allows, side by side. */
+.ai-presets thead th {
+  white-space: normal;
+  min-width: 8rem;
+  vertical-align: top;
+}
+.ai-presets thead small {
+  display: block;
+  margin-top: var(--space-4);
+  font-weight: 400;
+}

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 func (m *Module) PrepareProcedure(ctx context.Context, id, action string) (jobs.Prepared, error) {
@@ -72,7 +74,26 @@ func (m *Module) prepareStack(ctx context.Context, id, action string, services [
 	if s.Configuration.Source == "git" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
 		return jobs.Prepared{}, errors.New("Git Stacks need a server running the agent, or Core's local engine socket")
 	}
-	values, err := m.resolve(ctx, s.Configuration)
+	if action == "restart" {
+		return m.prepareRestart(ctx, s, e, c, services)
+	}
+	ctx, consumer, err := m.given(ctx, s)
+	quiet := harmless(action, s.Configuration)
+	if err != nil && !quiet {
+		return jobs.Prepared{}, err
+	}
+	var values map[string]string
+	if err == nil {
+		asking := ctx
+		if quiet {
+			// Nobody is asked to agree only to stop it.
+			asking = platform.WithUser(ctx, platform.User{})
+		}
+		values, err = m.resolve(asking, s.Configuration)
+	}
+	if quiet && (values == nil && err == nil || sharedvalues.Waiting(err) || err != nil && consumer.Print == "") {
+		values, err = withheld(s.Configuration), nil
+	}
 	if err != nil {
 		return jobs.Prepared{}, err
 	}
@@ -80,6 +101,7 @@ func (m *Module) prepareStack(ctx context.Context, id, action string, services [
 	config := s.Configuration
 	if config.Source != "" || len(config.Files) > 0 || len(config.HostFiles) > 0 || config.EnvFile != "" || len(config.Bindings) > 0 || len(config.Arguments) > 0 || len(services) > 0 || pull || adjust != nil {
 		opts = &ExecutionOptions{Configuration: config, Variables: values, Services: services, Pull: pull}
+		opts.givenTo(consumer)
 		if adjust != nil {
 			if err := adjust(opts); err != nil {
 				return jobs.Prepared{}, err

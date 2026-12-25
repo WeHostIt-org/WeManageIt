@@ -110,7 +110,7 @@ test("a source whose built-in preset is gone is a Generic Webhook source", () =>
   ];
   assert.equal(presetOf(source({ kind: "gitlab" }), presets)?.name, "GitLab");
   assert.equal(
-    presetOf(source({ kind: "wehostit-website" }), presets)?.key,
+    presetOf(source({ kind: "retired-website" }), presets)?.key,
     "generic",
   );
   assert.equal(

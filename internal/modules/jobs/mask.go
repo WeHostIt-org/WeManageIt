@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"wemanageit/internal/sharedvalues"
 )
 
 // Secret masking: values a run resolves (secret inputs, Shared
@@ -70,7 +72,8 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// maskValues are an execution's registered values, longest first. Values
+// maskValues are an execution's registered values with the forms they take
+// in output (escaped and encoded), longest first. Values
 // registered through another process are read from the database.
 func (m *Module) maskValues(ctx context.Context, jobID string) []string {
 	m.masks.mu.Lock()
@@ -88,6 +91,7 @@ func (m *Module) maskValues(ctx context.Context, jobID string) []string {
 		}
 		rows.Close()
 	}
+	out = sharedvalues.Forms(out)
 	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }

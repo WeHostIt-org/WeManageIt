@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -244,6 +246,13 @@ func TestDelivery(t *testing.T) {
 	body := string(call(admin, "GET", "/api/item-versions/"+vs[1].ID+"/diff?against=current", nil, 200))
 	if strings.Contains(body, "s3cret") || !strings.Contains(body, "fingerprint") {
 		t.Fatalf("secret diff %s", body)
+	}
+	// A hash without a key would tell a guessed value.
+	plain := sha256.Sum256([]byte("true\x00s3cret-1"))
+	var hashes int
+	db.QueryRow(ctx, `SELECT count(*) FROM item_versions WHERE kind='variable' AND hash<>''`).Scan(&hashes)
+	if hashes != 0 || strings.Contains(body, hex.EncodeToString(plain[:])[:12]) {
+		t.Fatalf("%d kept hashes; %s", hashes, body)
 	}
 	call(admin, "POST", "/api/item-versions/"+vs[1].ID+"/redeploy", map[string]any{}, 200)
 	var sealed string

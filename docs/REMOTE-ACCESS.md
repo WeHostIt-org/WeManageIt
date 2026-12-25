@@ -60,6 +60,10 @@ How a desktop opens:
 - Sessions end like terminals: when access goes, outside the policy hours, at the longest session or idle limits, when the connection changes, or when an administrator ends it. A policy change that takes away a right the session opened with (the clipboard, files, a smaller limit, the drive, sound or resizing) ends the session.
 - The mapped drive lives in guacd's memory (`/tmp`, emptied when guacd restarts). Each session has its own folder there, named for the session and the latest time it can end (its longest session limit, or 12 hours). The add-on removes folders whose time has passed, and any folder over its **Drive Limit** (256 MB by default), every 30 seconds. A folder stays until then after its session ends early.
 Recording a desktop keeps what the screen showed: the drawing only. Clipboard text, files, sound and typed keys are never recorded, whatever **Record Typed Input** says. Recordings are sealed, hash chained and kept like terminal recordings, and replay in the browser on the same display, with the same controls. Graphical recordings are larger than terminal ones: the size limit stops a long one, and a session that must be recorded then ends.
+### Helping somebody at their computer
+
+[Remote assistance](DEVICES.md#remote-assistance) of Devices uses the same gateway and [recording](#recording), with other rules: the person at the computer agrees first, only the person who asked opens the screen, and nobody watches the session. It is no connection in the catalogue and needs no Credential.
+
 ## Files
 
 An **SFTP** connection reaches a host through a Server with an SSH Credential, like an SSH connection, and opens a **file browser** in the split view instead of a terminal. It goes through the same Connect access, access policies, approval, hours, recording, limits and live checks as a terminal, and ends the same way.
@@ -198,6 +202,7 @@ Not covered by recording, and not refused: Actions, Flows, Runbooks and Procedur
 
 - A recording is a stream of timed events: output, resizes and, when the setting is on, input. It is stored in the database in chunks, compressed and then sealed with AES-GCM under a key derived from Core's master key, bound to the recording and the chunk's position, so a chunk cannot be read, changed or moved without it showing.
 - The chunks form a **hash chain**: each chunk's MAC covers the one before it. The chain's last MAC and the number of chunks are written to the audit trail when the session ends (`remote.session.end`), so removing chunks from the end, or replacing the whole recording, is caught too.
+- When the [master key](MASTER-KEY.md) is replaced, recordings are sealed again and the chain is made again. An entry `remote.recording.rekey` in the audit trail ties the new last MAC to the old one, so the check still reaches the end of the session. A recording that did not match before still does not.
 - **Secrets are masked before anything is stored or watched.** The values of the Credential a connection logs in with are replaced by `*` of the same length, and so is anything the [secret scanner](SECRET-SCANNING.md) recognises, such as access tokens, JSON Web Tokens and private keys, even when the value arrives split across several pieces of output. Core holds back the end of the output until it is sure of it: the last 512 bytes, a match still open at the end, and a word still being written, up to 32 KiB and 10 seconds. Credential values of 4 or 5 characters are masked only when they mix letters with digits or symbols, so that ordinary words are not starred everywhere.
 - A sealed chunk also binds the session: its person, connection, target and start time. Changing any of them in the database makes the recording fail its check.
 

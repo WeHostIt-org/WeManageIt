@@ -214,8 +214,19 @@ button:disabled {
   letter-spacing: 0;
 }
 .sidebar .brand > span {
-  /* Ten glyphs: retain the full wordmark at enlarged reading sizes. */
-  font-size: min(1.125rem, 10cqi);
+  /* Ten glyphs beside the icon: retain the full wordmark at enlarged
+     reading sizes. */
+  font-size: min(1.125rem, (100cqi - var(--brand-mark)) / 10);
+}
+/* The product's icon beside the wordmark (components/ui.tsx BrandMark), a
+   24 by 24 drawing. --brand-mark is the room it takes with its gap. */
+.brand {
+  --brand-mark: calc(1.5rem + 10px);
+}
+.brand-mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
 }
 .boot .brand {
   font-family: "Press Start 2P", monospace;
@@ -241,10 +252,10 @@ button:disabled {
 /* A standalone app's wordmark (lib/edition): its own name, eleven glyphs
    at most, and under it the family line in the reading font. */
 .sidebar .brand.brand-wide > span {
-  font-size: min(1.125rem, 9cqi);
+  font-size: min(1.125rem, (100cqi - var(--brand-mark)) / 11);
 }
 .auth-story > .brand.brand-wide > span {
-  font-size: min(1.375rem, 6.3cqi);
+  font-size: min(1.375rem, (100cqi - var(--brand-mark)) / 15);
 }
 .brand .brand-family {
   display: block;
@@ -617,7 +628,7 @@ td {
   color: #f3f5f7;
 }
 .auth-story > .brand > span {
-  font-size: min(1.375rem, 7cqi);
+  font-size: min(1.375rem, (100cqi - var(--brand-mark)) / 14);
 }
 .auth-story .brand-manage {
   color: #00cbea;
@@ -1005,11 +1016,6 @@ td {
   :root[data-sidebar="collapsed"] .sidebar .brand {
     justify-content: center;
     padding-inline: 0;
-  }
-  :root[data-sidebar="collapsed"] .sidebar .brand::before {
-    content: "W";
-    color: #00cbea;
-    font-size: 1.125rem;
   }
   :root[data-sidebar="collapsed"] .sidebar .brand > span,
   :root[data-sidebar="collapsed"] .sidebar .nav-text {

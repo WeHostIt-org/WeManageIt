@@ -19,6 +19,7 @@ import {
   Status,
 } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
+import { oldestRead } from "../../components/ScoreBasis";
 import {
   filterBans,
   hourlyBars,
@@ -36,11 +37,20 @@ import {
   type ServerFail2ban,
 } from "./model";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const canAct = (u: User) => u.role === "admin" || u.role === "operator";
 
 /** BanChart shows bans per hour, or per day over a week. */
-function BanChart({ points, label }: { points: Point[]; label: string }) {
+function BanChart({
+  points,
+  label,
+  at,
+}: {
+  points: Point[];
+  label: string;
+  at?: string;
+}) {
   const bars = hourlyBars(points);
   if (!bars.values.some((v) => v > 0))
     return <p className="panel-text">No bans in the last 7 days.</p>;
@@ -49,6 +59,7 @@ function BanChart({ points, label }: { points: Point[]; label: string }) {
       label={label}
       categories={bars.categories}
       series={[{ label: "Bans", values: bars.values }]}
+      at={at}
     />
   );
 }
@@ -505,6 +516,7 @@ export function ServerFail2ban({
               <BanChart
                 points={data.hourly}
                 label={`Bans on ${environment.name}, last 7 days`}
+                at={data.checkedAt ?? undefined}
               />
             </Panel>
           </div>
@@ -754,6 +766,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
+          <SettingScope scope="instance" changed={edited} />
           <Field
             label="Never ban"
             keepHint
@@ -1053,6 +1066,7 @@ export default function Fail2banPage({
                 <BanChart
                   points={fleet.hourly}
                   label="Bans across the fleet, last 7 days"
+                  at={oldestRead(fleet.servers.map((s) => s.checkedAt))}
                 />
               </Panel>
             </div>

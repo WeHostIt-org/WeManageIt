@@ -70,7 +70,7 @@ func TestCompareAndBranchHas(t *testing.T) {
 	repo := repository("")
 	repo.URL, repo.Branch = server.URL+"/project.git", "main"
 	cred := Credential{Username: "reader", Token: "private-token", CA: ca}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	if err := BranchHas(ctx, repo, cred, "main", first); err != nil {

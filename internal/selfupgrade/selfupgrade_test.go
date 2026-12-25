@@ -4,14 +4,14 @@ import "testing"
 
 func TestEligible(t *testing.T) {
 	for image, want := range map[string]bool{
-		"registry.wehostit.org/wehostit_staff/wemanageit/server:latest": true,
-		"registry.wehostit.org/wehostit_staff/wemanageit/server":        true,
-		"localhost:5000/wemanageit/agent":                               true,
-		"localhost:5000/wemanageit/agent:latest":                        true,
-		"registry.wehostit.org/wehostit_staff/wemanageit/server:1.4.0":  false,
-		"registry.wehostit.org/wehostit_staff/wemanageit/server:1":      false,
-		"wemanageit/server:latest@sha256:0123":                          false,
-		"":                                                              false,
+		"registry.example.com/wemanageit/server:latest": true,
+		"registry.example.com/wemanageit/server":        true,
+		"localhost:5000/wemanageit/agent":               true,
+		"localhost:5000/wemanageit/agent:latest":        true,
+		"registry.example.com/wemanageit/server:1.4.0":  false,
+		"registry.example.com/wemanageit/server:1":      false,
+		"wemanageit/server:latest@sha256:0123":          false,
+		"":                                              false,
 	} {
 		if got, reason := Eligible(image); got != want || (!got && reason == "") {
 			t.Errorf("Eligible(%q) = %v %q, want %v", image, got, reason, want)
@@ -21,11 +21,11 @@ func TestEligible(t *testing.T) {
 
 func TestRepositoryAndTag(t *testing.T) {
 	for image, want := range map[string][2]string{
-		"registry.wehostit.org/wehostit_staff/wemanageit/server:latest": {"registry.wehostit.org/wehostit_staff/wemanageit/server", "latest"},
-		"registry.wehostit.org/wehostit_staff/wemanageit/server":        {"registry.wehostit.org/wehostit_staff/wemanageit/server", "latest"},
-		"localhost:5000/wemanageit/agent":                               {"localhost:5000/wemanageit/agent", "latest"},
-		"localhost:5000/wemanageit/agent:edge":                          {"localhost:5000/wemanageit/agent", "edge"},
-		"wemanageit/server@sha256:0123":                                 {"wemanageit/server", "latest"},
+		"registry.example.com/wemanageit/server:latest": {"registry.example.com/wemanageit/server", "latest"},
+		"registry.example.com/wemanageit/server":        {"registry.example.com/wemanageit/server", "latest"},
+		"localhost:5000/wemanageit/agent":               {"localhost:5000/wemanageit/agent", "latest"},
+		"localhost:5000/wemanageit/agent:edge":          {"localhost:5000/wemanageit/agent", "edge"},
+		"wemanageit/server@sha256:0123":                 {"wemanageit/server", "latest"},
 	} {
 		if got := Repository(image); got != want[0] {
 			t.Errorf("Repository(%q) = %q", image, got)

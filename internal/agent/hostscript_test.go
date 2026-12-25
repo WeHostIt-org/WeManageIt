@@ -420,7 +420,7 @@ func TestHostScriptCleanup(t *testing.T) {
 	if left, _ := os.ReadDir(dir); len(left) != 0 {
 		t.Fatalf("left %v", left)
 	}
-	if strings.Join(stopped, ",") != "wemanageit-host-script-*.service" {
+	if strings.Join(stopped, ",") != "wemanageit-host-script-*.service,wemanageit-assist-*.service" {
 		t.Fatalf("stopped %v", stopped)
 	}
 }

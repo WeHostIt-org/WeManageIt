@@ -229,7 +229,7 @@ func TestDigestAndEscalate(t *testing.T) {
 	h.nm.IncidentChanged(ctx, run.IncidentID, "incident.acknowledged", "alex")
 	work()
 	run = detail(first).Runs[0]
-	if run.State != "done" || run.AcknowledgedBy != "alex" || decisions(run) != "matched,escalated,waiting-ack,acknowledged,passed,sent" || len(messages("ops")) != 2 {
+	if run.State != "done" || run.AcknowledgedBy != "alex" || decisions(run) != "matched,escalated,waiting-ack,acknowledged,passed,templated,sent" || len(messages("ops")) != 2 {
 		t.Fatalf("acknowledged %s %+v, ops %d", decisions(run), run, len(messages("ops")))
 	}
 	h.api("GET", "/api/notify/events", nil, 200, &page)

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import http from "node:http";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Credentials v2 against the real server and a fake OAuth2 provider:
 // creating an OAuth2 Credential whose client secret never comes back, the
@@ -132,10 +132,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-cr-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   // Providers return to Core's public URL.
   const settings = await (
     await page.request.get(base + "/api/authentication/settings", { headers })

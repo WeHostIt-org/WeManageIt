@@ -21,6 +21,7 @@ The **infrastructure nodes** are:
 - Run Command on Server
 - Run Action, for an Action that makes changes
 - Create Proxmox Guest
+- CrowdSec: Ban Address
 
 Actions make changes unless the change calendar's Action settings mark them otherwise.
 
@@ -44,7 +45,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | Not whoever started the run | on | When on, the person who started the run can't approve it. |
 | Require Recent Sign-In | on, locked | The approver signs in again within five minutes, or confirms it's them, before approving. These nodes change infrastructure, so it cannot be turned off; Flows saved before it existed ask for it too. |
 
-**There is no way to turn the Approval off:** test runs from the Builder ask too. Pinned data stands in for a node in test runs, so a pinned infrastructure node does nothing and asks nothing.
+**There is no way to turn the Approval off,** with one exception: [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md#ban-without-an-approval) can ban within limits that someone who may ban addresses has set. Test runs from the Builder ask too. Pinned data stands in for a node in test runs, so a pinned infrastructure node does nothing and asks nothing.
 
 **If Core restarts mid-run,** a resumed run does not repeat an operation. It follows a job it already queued, or keeps a result it already had. A command on a Server whose outcome was lost is not run again; the node fails and asks you to check the Server. A failed operation is retried when the node retries.
 
@@ -55,6 +56,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Run Action](flow-nodes/run-action.md) | Runs an Action with inputs. | What the Action returns. |
 | [Run Procedure](flow-nodes/run-procedure.md) | Runs a Procedure, by name or ID, and by default waits for it to finish. | `{job, state, label, log, seconds, procedure}` |
 | [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) | Plans a Proxmox virtual machine or container from a profile or template, then creates it, internal only, and by default waits for it. | `{job, state, label, log, seconds, guest}` |
+| [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md) | Bans an address or range with CrowdSec on chosen Servers and connections, for a while and with a reason. Never bans protected addresses. | `{ban}`: the request, with each place's result |
 | [Stack](flow-nodes/stack.md) | Deploys (optionally pulling images first), pulls, starts, stops or takes down a Stack, or some of its services, and waits for it. Status reads its state, health and services without an Approval. | `{job, state, log, stack, operation}`, or the status |
 | [Run Command on Server](flow-nodes/run-command-on-server.md) | Runs a one-line command (up to 4096 bytes, 1 to 600 seconds) on agent-managed Servers, in a terminal session of its own that closes afterwards. Fails on a non-zero exit code or a timeout unless told not to. At most 64 Servers at once. | One per Server: `{server, command, exitCode, output, timedOut}` |
 | [Page On-Call](flow-nodes/page-on-call.md) | Page an escalation policy, whoever is on call on a schedule, or a person, with a key that keeps a lasting problem to one page. | The incident, and whether it was open already |
@@ -68,6 +70,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Query Observe](flow-nodes/query-observe.md) | A PromQL metrics query (range, or latest value only) or a LogQL logs query, over a time range such as `now-1h` to `now`. | One per series `{name, labels, points, value}`, or per log line |
 | [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |
 | [Work Issue](flow-nodes/work-issue.md) | Create, Update, Transition, Comment, Link, Assign, Get, Search (WQL) or Bulk change Work issues, with the run actor's rights in each project. | The issue, one per found issue, or the bulk result |
+| [Secret](flow-nodes/secret.md) | Gives a secret's reference, or asks for a rotation, which waits for an administrator unless its policy is automatic. Never a value. | `{name, reference}` or `{name, runId, state}` |
 | [Search Inventory](flow-nodes/search-inventory.md) | Search assets (text, kinds, tag, other filters), Get one, its Relationships (to depth 4), or the Impact of an operation such as stop or reboot. | One per asset or relationship, or the impact |
 | [Run Plan](flow-nodes/run-plan.md) | Starts a plan of an infrastructure-as-code environment as the Flow's owner. Never applies. | `{run, link}` |
 | [Run Playbook](flow-nodes/run-playbook.md) | Starts a check (check mode) of an Ansible environment's playbook, optionally limited to hosts and tags; it connects to hosts only as the Check Login with Automatic Checks On Hosts. Never runs it for real. | `{run, link}` |
@@ -80,6 +83,7 @@ The nodes use these endpoints:
 - `POST /api/procedures/{id}/run`
 - `POST /api/stacks/{id}/{action}` and `GET /api/stacks/status`
 - `/api/terminals`
+- `POST /api/crowdsec/ban`, `GET /api/crowdsec/connections` and `GET /api/crowdsec/requests`
 - `/api/incidents`
 - `POST /api/alerts/send`
 - `POST /api/runbooks/{id}/runs`

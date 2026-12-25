@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/version"
@@ -81,8 +82,10 @@ type Module struct {
 	Trust func(ctx context.Context, der []byte) bool
 
 	started time.Time
-	key     []byte
-	proxy   *httputil.ReverseProxy
+	// key signs in tests; Core signs with a key derived from the vault.
+	key   []byte
+	vault *platform.Vault
+	proxy *httputil.ReverseProxy
 
 	role atomic.Value
 	// written serializes recording the role, so a heartbeat that read the
@@ -140,13 +143,13 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, ID: platform.ID(), started: time.Now(), key: vault.Derive("core-replicas")}
+	m := &Module{DB: db, ID: platform.ID(), started: time.Now(), vault: vault}
 	m.proxy = &httputil.ReverseProxy{
 		Rewrite:       m.rewrite,
 		FlushInterval: -1,
 		Transport: &http.Transport{
 			Proxy:               nil,
-			DialContext:         (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			DialContext:         netguard.Guard(&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 5 * time.Second,
 			MaxIdleConnsPerHost: 32,
 			IdleConnTimeout:     90 * time.Second,
@@ -164,9 +167,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 	return m, nil
 }
 
-// Fingerprint identifies a master key without revealing it.
+// Fingerprint identifies the installation's first master key without
+// revealing it: it stays when the master key is replaced.
 func Fingerprint(vault *platform.Vault) string {
-	return hex.EncodeToString(vault.Derive("master-key-check"))[:16]
+	return hex.EncodeToString(vault.DeriveFirst("master-key-check"))[:16]
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -348,8 +352,18 @@ func (m *Module) rewrite(p *httputil.ProxyRequest) {
 	p.Out.Header.Set(forwardedHeader, strings.Join([]string{m.ID, ts, client, scheme, m.sign(m.ID, ts, client, scheme, p.In.Method, p.In.URL.RequestURI())}, " "))
 }
 
-func (m *Module) sign(parts ...string) string {
-	h := hmac.New(sha256.New, m.key)
+// keys are the ones other Cores may sign with, this Core's own first.
+func (m *Module) keys() [][]byte {
+	if m.vault == nil {
+		return [][]byte{m.key}
+	}
+	return m.vault.DeriveAccepted("core-replicas")
+}
+
+func (m *Module) sign(parts ...string) string { return signWith(m.keys()[0], parts...) }
+
+func signWith(key []byte, parts ...string) string {
+	h := hmac.New(sha256.New, key)
 	h.Write([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -372,8 +386,12 @@ func (m *Module) Accept(next http.Handler) http.Handler {
 		}
 		ts, err := strconv.ParseInt(f[1], 10, 64)
 		age := time.Since(time.Unix(ts, 0))
-		want := m.sign(f[0], f[1], f[2], f[3], r.Method, r.URL.RequestURI())
-		if err != nil || age > time.Minute || age < -time.Minute || subtle.ConstantTimeCompare([]byte(want), []byte(f[4])) != 1 {
+		signed := false
+		for _, key := range m.keys() {
+			want := signWith(key, f[0], f[1], f[2], f[3], r.Method, r.URL.RequestURI())
+			signed = signed || subtle.ConstantTimeCompare([]byte(want), []byte(f[4])) == 1
+		}
+		if err != nil || age > time.Minute || age < -time.Minute || !signed {
 			platform.Error(w, 403, "The forwarded request's signature is not valid; Cores sharing a database need the same master key")
 			return
 		}

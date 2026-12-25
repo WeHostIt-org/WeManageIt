@@ -330,7 +330,11 @@ function CorrelationForm({
             aria-invalid={!parsed}
           />
         </Field>
-        {!parsed && <p className="ox-field-error">Not valid JSON.</p>}
+        {!parsed && (
+          <p className="ox-field-error" role="alert">
+            Not valid JSON.
+          </p>
+        )}
         <fieldset className="ox-pairs">
           <legend>Transformations (extract variables from the field)</legend>
           {transform.map((t, i) => (

@@ -22,7 +22,8 @@ if [ ! -f "$WEB/index.html" ]; then
 fi
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
-flags="-s -w -X wemanageit/internal/version.Version=$VERSION"
+# WMI_ORIGIN: where this build comes from (internal/origin, docs/RELEASES.md).
+flags="-s -w -X wemanageit/internal/version.Version=$VERSION -X wemanageit/internal/origin.Settings=${WMI_ORIGIN:-}"
 
 for target in $TARGETS; do
 	os=${target%/*}
@@ -48,8 +49,8 @@ WeManageIt Core $VERSION for $os/$arch.
 wemanageit$ext is the server, wmi$ext the command-line client, and web/ the
 web app (found next to the server). Copy core.env.example to the settings
 file, set DATABASE_URL (PostgreSQL 18) and DATA_DIR, and install the
-service file for this platform. Step by step: docs/NATIVE.md, also at
-https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/main/docs/NATIVE.md
+service file for this platform. Step by step: docs/NATIVE.md in the
+source, also in the Wiki of a running WeManageIt.
 EOF
 	if [ "$os" = windows ]; then
 		(cd "$stage" && zip -qr9 "$OUT/$name.zip" "$name")

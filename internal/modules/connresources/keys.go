@@ -107,6 +107,57 @@ func (m *Module) keyStatus(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s)
 }
 
+// EachSecret opens every Credential's sealed fields one at a time, for
+// Secrets Management's keyed fingerprints. The caller must not keep, log
+// or return a value. References into other stores are not opened, and a
+// field that cannot be decrypted is left out.
+func (m *Module) EachSecret(ctx context.Context, visit func(id, field, value string)) error {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,workspace_id::text,value FROM connection_resources ORDER BY workspace_id`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id, workspace string
+		value         map[string]any
+	}
+	list := []item{}
+	for rows.Next() {
+		var i item
+		if err = rows.Scan(&i.id, &i.workspace, &i.value); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, i)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	keys := map[string]*platform.Vault{}
+	for _, i := range list {
+		for field, v := range i.value {
+			sealed, ok := sealedValue(v)
+			if !ok {
+				continue
+			}
+			key, known := keys[i.workspace]
+			if !known {
+				if key, _, err = m.key(ctx, i.workspace); err != nil {
+					key = nil
+				}
+				keys[i.workspace] = key
+			}
+			if key == nil {
+				continue
+			}
+			if text, err := key.Open(sealed); err == nil {
+				visit(i.id, field, text)
+			}
+		}
+	}
+	return nil
+}
+
 // reseal re-encrypts the sealed fields of a stored value; n counts them.
 func reseal(value map[string]any, from, to *platform.Vault) (n int, err error) {
 	for k, v := range value {
@@ -223,7 +274,7 @@ func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "That is already the workspace key")
 		return
 	}
-	current, err := m.open(sealed)
+	current, err := m.open(ctx, sealed)
 	if err != nil {
 		platform.Error(w, 500, err.Error())
 		return
@@ -288,9 +339,14 @@ func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after := fingerprint(raw)
+	stored, err := m.wrap(ctx, m.Vault.Seal(hex.EncodeToString(raw)))
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	u := workspaces.Caller(ctx)
 	if _, err = tx.Exec(ctx, `UPDATE workspace_keys SET key=$2,fingerprint=$3,rotated_at=now(),rotated_by=$4 WHERE workspace_id::text=$1`,
-		workspace, m.Vault.Seal(hex.EncodeToString(raw)), after, u.Username); err != nil {
+		workspace, stored, after, u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the new key")
 		return
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
@@ -91,6 +92,8 @@ type Repository struct {
 	// is why the last synchronization failed.
 	SyncedAt  *time.Time `json:"syncedAt"`
 	SyncError string     `json:"syncError"`
+	// SyncExplained is SyncError in plain words, when it is a common one.
+	SyncExplained *errsummary.Explanation `json:"syncExplained,omitempty"`
 	// Verify is the last integrity check; VerifySchedule checks it on a
 	// schedule of its own.
 	Verify         *Verification   `json:"verify"`
@@ -189,11 +192,13 @@ type Destination struct {
 // Run is one execution of a policy. Added and removed list the volumes of
 // "volumes" sources that appeared or went away since the run before.
 type Run struct {
-	ID         string                      `json:"id"`
-	JobID      string                      `json:"jobId"`
-	Trigger    string                      `json:"trigger"`
-	Status     string                      `json:"status"`
-	Error      string                      `json:"error"`
+	ID      string `json:"id"`
+	JobID   string `json:"jobId"`
+	Trigger string `json:"trigger"`
+	Status  string `json:"status"`
+	Error   string `json:"error"`
+	// Explained is a common error in plain words.
+	Explained  *errsummary.Explanation     `json:"explained,omitempty"`
 	StartedAt  time.Time                   `json:"startedAt"`
 	FinishedAt *time.Time                  `json:"finishedAt"`
 	Added      []string                    `json:"added"`

@@ -1,6 +1,6 @@
 # Recent Changes
 
-**Automation → Recent Changes** answers "what changed?" in one list: deploys, restarts, upgrades, firewall and secret changes, settings, users, backups, cloud servers, what the inventory saw appear or go, and changes [plugins](PLUGINS.md#changes-a-plugin-reports-api-18) report. **What Changed** shows the part of it that matters for one problem.
+**Automation → Recent Changes** answers "what changed?" in one list: deploys, restarts, upgrades, firewall and secret changes, settings, users, backups, cloud servers, what the inventory saw appear, go or come back, and changes [plugins](PLUGINS.md#changes-a-plugin-reports-api-18) report. **What Changed** shows the part of it that matters for one problem.
 
 The list is a view over records WeManageIt already keeps. It copies nothing: each line names the change, when it happened, who made it, what it touched and how it ended. It never shows a value, an old value or a request's contents, and a changed secret shows only that it changed.
 
@@ -9,7 +9,7 @@ The list is a view over records WeManageIt already keeps. It copies nothing: eac
 | The [Change Calendar](CHANGE-CALENDAR.md)'s ledger | Deploys, updates, automation, restores and other runs. Runs a freeze refused changed nothing and are left out |
 | The [audit trail](AUDIT.md) | Settings, firewall, secrets, users and access, containers and more. Reads, sign-ins and refused requests are left out |
 | [Executions](JOBS.md) | Runs the ledger does not keep, such as backups |
-| The [inventory](INVENTORY.md) | Assets that appeared, went or were recreated |
+| The [inventory](INVENTORY.md) | Assets that appeared, went or came back |
 | [Upgrades](UPGRADES.md) | Core, agent and plugin versions |
 | [Plugins](PLUGINS.md#changes-a-plugin-reports-api-18) | Event types that say they are changes |
 

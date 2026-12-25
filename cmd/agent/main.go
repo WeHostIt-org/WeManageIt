@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 	"time"
 	"wemanageit/internal/agent"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/fileconnector"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
@@ -31,6 +33,10 @@ func main() {
 	// A native upgrade's helper runs the new binary in a transient systemd unit.
 	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
 		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
+	}
+	// The bar that says the screen is shared runs as the person at it.
+	if len(os.Args) > 1 && os.Args[1] == agent.AssistBarCommand {
+		os.Exit(agent.AssistBarMain(os.Args[2:]))
 	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
@@ -57,7 +63,9 @@ func main() {
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
 	flag.StringVar(&config.Checkouts, "checkouts", "", "Directory for repository checkouts from Core; their on-clone, on-pull and run scripts run as this agent's user. Disabled when empty")
+	flag.StringVar(&config.SecretFiles, "secret-files", os.Getenv("WMI_SECRET_FILES"), "Directory in memory (tmpfs), such as /run/wemanageit-files, for configuration files with secrets from Core; nothing is written when it is on a disk. Disabled when empty")
 	flag.StringVar(&config.Projects, "projects", os.Getenv("WMI_PROJECTS"), "Directory for Git Stacks and Compose projects deployed with their Git repository's files, so relative paths resolve; their Compose files can build and mount from it. Disabled when empty")
+	dropSecretFiles := flag.Bool("drop-secret-files", false, "Remove the configuration files that go when the agent stops, and exit: for a service manager to run after an agent that was killed. The directory is WMI_SECRET_FILES or -secret-files, else /run/wemanageit-files")
 	stackDirs := flag.String("stack-dirs", os.Getenv("WMI_STACK_DIRS"), "Comma-separated directories adopted Git Stacks may keep running in (such as /etc/komodo/stacks): Core writes a Stack's repository files into its working directory below one, keeping every file the repository does not track. Under systemd, also make them writable with ReadWritePaths=")
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
@@ -75,16 +83,41 @@ func main() {
 	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans and package updates, and restarting the host after them (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	flag.BoolVar(&config.PluginRelay, "plugin-relay", false, "Allow Core to relay installed plugins' HTTP requests through this server, to the hosts each plugin declares, such as a service on this server or its network")
 	flag.BoolVar(&config.Uptime, "uptime", false, "Run uptime checks for Status monitors from the plan Core sends (this server becomes a vantage point, and can be made a Core-down watcher)")
+	flag.BoolVar(&config.NetworkProbes, "network-probes", os.Getenv("WMI_NETWORK_PROBES") == "true", "Measure latency, loss and jitter to the other Servers and targets of Network Quality groups (ICMP, TCP or UDP echo, at most 100 packets a second and 1,400 bytes each) and take the path to them; loopback, link-local, multicast and cloud metadata addresses are always refused. Core cannot turn this on")
+	flag.IntVar(&config.NetworkEchoPort, "network-echo-port", 0, "With -network-probes, also answer other Servers' UDP echoes on this port; only requests signed for one of this server's groups are answered. 0 does not listen")
 	flag.BoolVar(&config.ExposureScanner, "exposure-scanner", os.Getenv("WMI_EXPOSURE_SCANNER") == "true", "Allow external exposure scans from this server (Firewall › Exposure): TCP connections to public addresses Core has verified as your Servers' own, at most 20 a second and 1,024 ports an address; private, loopback, link-local and metadata addresses are always refused. Core cannot turn this on")
 	flag.BoolVar(&config.FirewallManage, "firewall-manage", os.Getenv("WMI_FIREWALL_MANAGE") == "true", "Allow Core to change this server's host firewall (Firewall › Rules), only in WeManageIt's own nftables table, with the agent's own lock-out checks and an automatic rollback unless Core confirms the change in time (needs -host-root and the host's network namespace). Core cannot turn this on")
 	flag.BoolVar(&config.IDSManage, "ids-manage", os.Getenv("WMI_IDS_MANAGE") == "true", "Allow Core to change the Suricata add-on's rules on this server (Firewall › Intrusion Detection), only in WeManageIt's own rule files and only while Suricata runs as a passive IDS, with an automatic rollback unless Core confirms the change in time (needs -host-root and Docker). Core cannot turn this on")
 	flag.BoolVar(&config.HostScripts, "host-scripts", false, "Allow Host Scripts: scripts (sh, bash, python3, perl or pwsh) Core administrators run on this host, outside the agent's sandbox, as one of -host-script-users. Core cannot turn this on")
 	hostScriptUsers := flag.String("host-script-users", "root", "Comma-separated users Host Scripts may run as (with -host-scripts); Core cannot add to them")
+	flag.StringVar(&config.Profile, "profile", cmp.Or(os.Getenv("WMI_PROFILE"), "server"), "What this computer is: server, or workstation for one somebody works on. A workstation checks in now and then, and shows Core only its hardware, system, updates and security state, plus what -share names; its files are never open to Core. Core cannot change this")
+	shares := flag.String("share", cmp.Or(os.Getenv("WMI_SHARE"), strings.Join(agentprotocol.DefaultShares, ",")), "Comma-separated: what a workstation also shows Core: packages, services, sessions (who is signed in), network (addresses), compliance (configuration facts) and containers (Docker), or none. Core cannot add to it")
+	flag.BoolVar(&config.RemoteAssistance, "remote-assistance", os.Getenv("WMI_REMOTE_ASSISTANCE") == "true", "Allow Core to ask the person at this computer to share their screen. They are asked every time, see it while it lasts and can stop it. Needs an X11 desktop, x11vnc, and zenity or kdialog. Core cannot turn this on")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
+	if *dropSecretFiles {
+		dir := config.SecretFiles
+		if dir == "" {
+			dir = "/run/wemanageit-files"
+		}
+		agent.DropSecretFiles(dir)
+		return
+	}
 	var err error
 	if config.FileConnector, err = fileconnector.Enabled(*fileConnector); err != nil {
 		fatal("Invalid -file-connector", "error", err)
+	}
+	if list, bad := agentprotocol.ParseShares(*shares); bad != "" {
+		fatal("-share has a value that is not known", "value", bad)
+	} else {
+		config.Shares = list
+	}
+	if config.Profile == agentprotocol.ProfileWorkstation {
+		// A computer somebody carries around is often away: it checks in,
+		// unless -async=false says to stay connected.
+		set := false
+		flag.Visit(func(f *flag.Flag) { set = set || f.Name == "async" })
+		config.Async = config.Async || !set
 	}
 	if config.HostScriptUsers, err = agent.ParseHostScriptUsers(*hostScriptUsers); err != nil {
 		fatal("Invalid -host-script-users", "error", err)
@@ -113,6 +146,9 @@ func main() {
 			fatal("-jump-ports has a value that is not a port", "port", p)
 		}
 		config.JumpPorts = append(config.JumpPorts, port)
+	}
+	if config.NetworkEchoPort < 0 || config.NetworkEchoPort > 65535 || (config.NetworkEchoPort > 0 && !config.NetworkProbes) {
+		fatal("-network-echo-port takes a port and needs -network-probes", "port", config.NetworkEchoPort)
 	}
 	if config.JumpNetworks, err = agent.ParseJumpNetworks(*jumpNetworks); err != nil {
 		fatal("Invalid -jump-networks", "error", err)

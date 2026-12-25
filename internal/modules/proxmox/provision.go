@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1460,6 +1461,21 @@ func (m *Module) resolveSnapshot(ctx context.Context, snap ProfileSnapshot, g Gu
 	out.Values["guest.name"], out.Values["guest.ip"], out.Values["guest.vmid"] = g.Name, g.IP, strconv.Itoa(g.VMID)
 	out.Values["node"], out.Values["role"], out.Values["guest.cluster"] = g.Node, g.Role, g.Cluster
 	out.Values["profile.name"], out.Values["profile.version"] = p.Name, strconv.Itoa(p.Version)
+	// A parameter's default may name the guest, such as {{guest.name}}: only
+	// a default, and only from the names WeManageIt sets itself.
+	builtin := map[string]string{}
+	for k, v := range out.Values {
+		if builtinVar(k) {
+			builtin[k] = v
+		}
+	}
+	for _, rs := range out.Steps {
+		for _, prm := range rs.Step.Params {
+			if prm.Default != "" && rs.Values[prm.Name] == prm.Default {
+				rs.Values[prm.Name], _ = render(prm.Default, nil, builtin, nil, "", false)
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -1503,6 +1519,22 @@ func render(text string, own map[string]string, vars map[string]string, secrets 
 	})
 	sort.Strings(missing)
 	return out, slices.Compact(missing)
+}
+
+// render fills one of the step's templates. An optional parameter that
+// nothing gives a value is blank; a required one is missing.
+func (rs ResolvedStep) render(text string, res Resolved, mask bool) (string, []string) {
+	own := maps.Clone(rs.Values)
+	if own == nil {
+		own = map[string]string{}
+	}
+	for _, prm := range rs.Step.Params {
+		_, set := own[prm.Name]
+		if _, shared := res.Values[prm.Name]; !set && !shared && !prm.Required {
+			own[prm.Name] = ""
+		}
+	}
+	return render(text, own, res.Values, res.Secrets, stepKey(rs.Index), mask)
 }
 
 // shellQuote quotes a value for POSIX sh.

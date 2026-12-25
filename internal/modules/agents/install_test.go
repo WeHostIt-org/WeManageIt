@@ -157,10 +157,14 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 	if listed := request(t, mux, "GET", "/api/agent-keys", nil, "admin", 200); !bytes.Contains(listed, []byte("Install Command: web 01's")) {
 		t.Fatalf("install key not listed: %s", listed)
 	}
+	// A build that names no registry needs WMI_AGENT_IMAGE.
+	t.Setenv("WMI_AGENT_IMAGE", "")
+	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "docker"}, "admin", 409)
+	t.Setenv("WMI_AGENT_IMAGE", "registry.example.com/wemanageit/agent:1.2.3")
 	if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "docker"}, "admin", 201), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.Command, "--method docker --image 'registry.wehostit.org/wehostit_staff/wemanageit/agent:latest'") {
+	if !strings.Contains(out.Command, "--method docker --image 'registry.example.com/wemanageit/agent:1.2.3'") {
 		t.Fatalf("docker command %q", out.Command)
 	}
 }
@@ -169,6 +173,7 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 // -docker-restricted, the script's default, unless dockerRestricted is
 // false, which adds --no-docker-restricted (not for recovery).
 func TestInstallCommandDockerRestricted(t *testing.T) {
+	t.Setenv("WMI_AGENT_IMAGE", "registry.example.com/wemanageit/agent:1.2.3")
 	_, mux := fixture(t)
 	command := func(in map[string]any) string {
 		t.Helper()

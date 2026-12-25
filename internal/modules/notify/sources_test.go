@@ -260,11 +260,11 @@ func TestSignedWebhookSource(t *testing.T) {
 	// WeManageIt's own source cannot be changed or removed.
 	h.api("DELETE", "/api/notify/sources/"+InternalSource, nil, 400, nil)
 	// A source cannot be made from a preset that no longer exists.
-	h.api("POST", "/api/notify/sources", SourceInput{Name: "Old", Preset: "wehostit-website"}, 400, nil)
+	h.api("POST", "/api/notify/sources", SourceInput{Name: "Old", Preset: "retired-website"}, 400, nil)
 }
 
 // TestRemovedPresetSource: a source made from a built-in preset that a
-// later release removed (here the former wehostit-website preset) keeps its stored verification and mapping and
+// later release removed (here the former retired-website preset) keeps its stored verification and mapping and
 // behaves as a Generic Webhook source.
 func TestRemovedPresetSource(t *testing.T) {
 	h := newSourceHarness(t)
@@ -272,12 +272,12 @@ func TestRemovedPresetSource(t *testing.T) {
 	var created SourceSecret
 	h.api("POST", "/api/notify/sources", shopSource("Upgraded"), 201, &created)
 	s := created.Source
-	if _, err := h.nm.DB.Exec(ctx, `UPDATE notify_sources SET kind='wehostit-website' WHERE id::text=$1`, s.ID); err != nil {
+	if _, err := h.nm.DB.Exec(ctx, `UPDATE notify_sources SET kind='retired-website' WHERE id::text=$1`, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	var list []Source
 	h.api("GET", "/api/notify/sources", nil, 200, &list)
-	if len(list) != 2 || list[1].ID != s.ID || list[1].Kind != "wehostit-website" || list[1].PluginMissing {
+	if len(list) != 2 || list[1].ID != s.ID || list[1].Kind != "retired-website" || list[1].PluginMissing {
 		t.Fatalf("list %+v", list)
 	}
 	body := `{"type":"shop.order.created","title":"New order #7","fields":{"order":"7"}}`
@@ -308,7 +308,7 @@ func TestRemovedPresetSource(t *testing.T) {
 	v := cur.Verification
 	v.ToleranceSeconds = 60
 	h.api("PUT", "/api/notify/sources/"+s.ID, SourceInput{Name: cur.Name, Verification: &v, Version: cur.Version}, 200, &cur)
-	if cur.Verification.ToleranceSeconds != 60 || cur.Kind != "wehostit-website" {
+	if cur.Verification.ToleranceSeconds != 60 || cur.Kind != "retired-website" {
 		t.Fatalf("updated %+v", cur)
 	}
 }

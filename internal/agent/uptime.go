@@ -293,6 +293,9 @@ func spread(id string, interval time.Duration) time.Duration {
 // due returns the checks whose time has come and schedules their next run.
 // A check still running skips its turn.
 func (u *uptimeRunner) due(now time.Time) []*uptimeCheck {
+	if u.c.personal.Load() {
+		return nil
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	out := []*uptimeCheck{}

@@ -75,7 +75,16 @@ type ExecutionOptions struct {
 	// of: its containers still run from there, and this run creates all of
 	// them again from the copy.
 	RelocatedFrom string `json:"relocatedFrom,omitempty"`
+	// Consumer is the Stack as what gets the files with secrets. Core reads
+	// it.
+	Consumer *sharedvalues.Consumer `json:"consumer,omitempty"`
 }
+
+var (
+	errUnsupported = errors.New("Unsupported stack operation")
+	// errRestartAgent is an agent from before Restart, which refuses it.
+	errRestartAgent = errors.New("This Server's agent is too old to restart Stacks. Update the agent, then try again")
+)
 
 func composeArgs(action string) ([]string, error) {
 	switch action {
@@ -87,7 +96,7 @@ func composeArgs(action string) ([]string, error) {
 		// Containers, networks and volumes without starting anything, so data
 		// can be copied in first (moves).
 		return []string{"up", "--no-start"}, nil
-	case "start", "stop":
+	case "start", "stop", "restart":
 		return []string{action}, nil
 	case "pull":
 		// Images not on the engine yet, for the vulnerability gate.
@@ -97,7 +106,7 @@ func composeArgs(action string) ([]string, error) {
 	case "down":
 		return []string{"down"}, nil
 	}
-	return nil, errors.New("Unsupported stack operation")
+	return nil, errUnsupported
 }
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -210,9 +219,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	values := []string{}
 	if in.Options != nil {
-		for _, v := range in.Options.Variables {
-			values = append(values, v)
-		}
+		values = append(values, unmasked(in.Options.Variables)...)
 		if sc, ok := in.Options.Configuration.script(in.Options.Run); ok {
 			values = append(values, scriptSecrets(sc, in.Options.CommandEnv)...)
 		}
@@ -257,7 +264,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		return errCommandRestricted
 	}
 	// Core fetches a Git Stack's commit; the agent receives its files.
-	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" {
+	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" && in.Action != "restart" {
 		checkout, skip, err := m.fetchGit(ctx, in, output)
 		if err != nil || skip {
 			return err
@@ -279,13 +286,25 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}()
 		}
 	}
+	placed, err := m.placeSecrets(ctx, &in)
+	if err != nil {
+		return err
+	}
+	if in.Action == "deploy" && len(in.Options.selected()) == 0 {
+		defer func() {
+			if result == nil {
+				placed(ctx)
+			}
+		}()
+	}
 	if in.Action == "deploy" || in.Action == "create" {
 		if err := checkRestrictions(in); err != nil {
 			return err
 		}
 	}
 	// Start counts too: containers may have been created before the rule.
-	if m.Ready != nil && (in.Action == "deploy" || in.Action == "create" || in.Action == "start") {
+	// So does a restart, which also starts containers that do not run.
+	if m.Ready != nil && (in.Action == "deploy" || in.Action == "create" || in.Action == "start" || in.Action == "restart") {
 		if err := m.Ready(ctx, in.Environment, in.Name); err != nil {
 			return err
 		}
@@ -314,18 +333,43 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	// The vulnerability gate checks a deployment's images first, running
 	// Compose pull and images actions of this same deployment.
-	if in.Action == "deploy" && m.Gate != nil {
-		compose := func(action string, out io.Writer) error {
-			step := in
-			step.Action = action
-			raw, err := json.Marshal(step)
-			if err != nil {
-				return err
-			}
-			return m.execute(ctx, raw, out)
+	compose := func(action string, out io.Writer) error {
+		step := in
+		step.Action = action
+		raw, err := json.Marshal(step)
+		if err != nil {
+			return err
 		}
+		return m.execute(ctx, raw, out)
+	}
+	if in.Action == "deploy" && m.Gate != nil {
 		if err := m.Gate(ctx, in.Environment, in.Name, compose, output); err != nil {
 			return err
+		}
+	}
+	// The supply chain rules also hold for a Stack that is created stopped
+	// and started later (moves, relocations, Start).
+	if (in.Action == "deploy" || in.Action == "create" || in.Action == "start") && m.Admit != nil {
+		after, err := m.Admit(ctx, in.Environment, in.Name, in.Action, compose, output)
+		if err != nil {
+			return err
+		}
+		if after != nil {
+			if in.Options != nil && in.Options.Pull && !isScript {
+				// Pulled just now, for the check: pulling again could bring
+				// something else.
+				opts := *in.Options
+				opts.Pull = false
+				in.Options = &opts
+			}
+			defer func() {
+				if checked := after(context.WithoutCancel(ctx), output); checked != nil {
+					if result != nil {
+						checked = fmt.Errorf("%w. %w", checked, result)
+					}
+					result = checked
+				}
+			}()
 		}
 	}
 	dockerConfig, err := m.dockerConfig(ctx, in)
@@ -383,7 +427,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
 				return errors.New("Upgraded agent Compose transport unavailable")
 			}
-			return m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+			err := m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+			if in.Action == "restart" && err != nil && strings.Contains(err.Error(), errUnsupported.Error()) {
+				return errRestartAgent
+			}
+			return err
 		}
 		if m.Environments == nil || m.Environments.AgentCompose == nil {
 			return errors.New("Agent transport unavailable")
@@ -448,7 +496,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
-	if in.Options != nil {
+	if in.Action == "restart" {
+		// By project name alone: no file is read (restart.go).
+		base = []string{"compose", "--ansi", "never", "--project-name", in.Name}
+		if in.Options != nil {
+			args = append(args, in.Options.Services...)
+		}
+	} else if in.Options != nil {
 		c := in.Options.Configuration
 		if c.Source == "git" {
 			// Prepared in the project directory above.
@@ -553,6 +607,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			return err
 		}
 	}
+	if base, err = withSecrets(in, dir, base); err != nil {
+		return err
+	}
 	// With restrictions, the configuration Compose resolves (every file,
 	// include and env file, every variable expanded as Compose expands it)
 	// is checked before anything runs.
@@ -564,10 +621,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	for _, step := range steps {
 		// A Git Stack keeps the configuration Compose is about to apply.
 		if step[0] == "up" && in.Action == "deploy" && in.Options != nil && in.Options.Configuration.Source == "git" {
-			values := []string{}
-			for _, v := range in.Options.Variables {
-				values = append(values, v)
-			}
+			values := unmasked(in.Options.Variables)
 			for _, v := range parseEnv(in.Options.Configuration.EnvFile) {
 				values = append(values, v)
 			}
@@ -687,8 +741,8 @@ func validateServices(action string, services []string) error {
 	if len(services) > 64 {
 		return errors.New("Select at most 64 services")
 	}
-	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" && action != "pull" && action != "images" {
-		return errors.New("Service selection is supported only for deploy, start and stop")
+	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" && action != "restart" && action != "pull" && action != "images" {
+		return errors.New("Service selection is supported only for deploy, start, stop and restart")
 	}
 	seen := map[string]bool{}
 	for _, s := range services {

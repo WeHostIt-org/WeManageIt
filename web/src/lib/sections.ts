@@ -38,6 +38,12 @@ export type SectionView = {
   grouped?: Record<string, boolean>;
   // The size they dragged each pane to, in percent (lib/panes.ts).
   panes?: Record<string, number>;
+  // How they change workspaces, and the instance's choice for people who
+  // did not choose (lib/switcher.ts).
+  switcher?: string;
+  switcherDefault?: string;
+  // The workspaces pinned in the switcher, by id.
+  pinnedAreas?: string[];
   locks: Record<string, SectionLock>;
 };
 export type SectionPolicy = {
@@ -165,6 +171,9 @@ export function setSectionView(v: SectionView) {
     sidebarCollapsed: !!v.sidebarCollapsed,
     grouped: v.grouped ?? {},
     panes: v.panes ?? {},
+    switcher: v.switcher,
+    switcherDefault: v.switcherDefault,
+    pinnedAreas: v.pinnedAreas ?? [],
     locks: v.locks ?? {},
   };
   // The account's choice wins over this browser's copy.
@@ -216,6 +225,36 @@ export function setPanes(panes: Record<string, number>) {
     hidden: current.hidden,
     sidebarCollapsed: current.sidebarCollapsed,
     panes,
+  }).catch(() => {});
+}
+
+/** Saves how the person changes workspaces: new, classic or default (the
+ * instance's choice). */
+export async function saveSwitcher(switcher: string) {
+  setSectionView(
+    await api<SectionView>("/me/sections", "PUT", {
+      hidden: current.hidden,
+      sidebarCollapsed: current.sidebarCollapsed,
+      switcher,
+    }),
+  );
+}
+
+/** The instance's switcher changed (an administrator saved it here). */
+export function setSwitcherDefault(switcherDefault: string) {
+  current = { ...current, switcherDefault };
+  window.dispatchEvent(new Event(sectionsEvent));
+}
+
+/** Sets the workspaces pinned in the switcher now, and saves them to the
+ * account. */
+export function setPinnedAreas(pinnedAreas: string[]) {
+  current = { ...current, pinnedAreas };
+  window.dispatchEvent(new Event(sectionsEvent));
+  void api<SectionView>("/me/sections", "PUT", {
+    hidden: current.hidden,
+    sidebarCollapsed: current.sidebarCollapsed,
+    pinnedAreas,
   }).catch(() => {});
 }
 

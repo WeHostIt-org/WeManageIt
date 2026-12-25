@@ -1,8 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
-import { AgentOptionHint } from "../../components/AgentOptionBlock";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import { api, message } from "../../lib/api";
-import { Empty } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -17,6 +16,9 @@ import { RunTimeline, type RunMark } from "./layout/RunTimeline";
 import { CapacityMeter, type RepositoryUse } from "./layout/CapacityMeter";
 import { HealthSummary, backupHealth } from "./layout/HealthSummary";
 import { HelpTip } from "../../components/HelpTip";
+import SetupChecklist, { NotSetUp } from "../../components/SetupChecklist";
+import { backupSteps } from "../../lib/setupsteps";
+import { seconds, type Explanation } from "../../lib/errorSummary";
 import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
 
 type Dashboard = {
@@ -42,6 +44,7 @@ type Dashboard = {
     trigger: string;
     status: string;
     error: string;
+    explained?: Explanation;
     startedAt: string;
     finishedAt: string | null;
     jobId: string;
@@ -53,6 +56,10 @@ type Dashboard = {
     server: string;
     reason: string;
     lastRun: string | null;
+    status?: string;
+    error?: string;
+    explained?: Explanation;
+    recoverable?: { time: string; repository: string };
   }[];
 };
 
@@ -67,6 +74,7 @@ type RestoreTest = {
   verified: number;
   verifiedBytes: number;
   error: string;
+  explained?: Explanation;
   startedAt: string;
   checks: { name: string; status: string }[];
   evidence: { totalSeconds: number; manifestDigest: string } | null;
@@ -169,6 +177,32 @@ export default function Overview({
       .catch(failed("repositories"));
   }, [server]);
   useEffect(load, [load]);
+  // Recovery's part of the setup; a product without Recovery has neither.
+  const [recovery, setRecovery] = useState<{
+    objectives: boolean | null;
+    drilled: boolean | null;
+  } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      api<{
+        counts: { services: number; excluded: number; rpoNotSet: number };
+      }>("/recovery/overview")
+        .then(
+          ({ counts: c }) =>
+            c.services > 0 && c.rpoNotSet < c.services - c.excluded,
+        )
+        .catch(() => null),
+      api<{ runs: unknown[] }>("/recovery/runs?kind=drill&limit=1")
+        .then((r) => r.runs.length > 0)
+        .catch(() => null),
+    ]).then(
+      ([objectives, drilled]) => live && setRecovery({ objectives, drilled }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   // The four sources share no path segment: follow every backup area.
   useLive(["api:/backup-*", ...(job ? [`job:${job}`] : [])], load);
   const retry = (what: string, source: Source) => (
@@ -187,23 +221,24 @@ export default function Overview({
     ) : (
       <LoadingPlaceholder label="Loading backups…" kind="stats" inset />
     );
+  const steps =
+    recovery &&
+    backupSteps({
+      repositories: d.repositories,
+      policies: d.policies,
+      copied: d.snapshots > 0,
+      tested: errors.tests ? null : tests.some((t) => t.status === "passed"),
+      ...recovery,
+    }).filter(
+      (s) =>
+        (s.id !== "objective" || recovery.objectives !== null) &&
+        (s.id !== "drill" || recovery.drilled !== null),
+    );
   if (d.policies === 0 && d.snapshots === 0)
     return (
-      <Empty
-        title="No Server Backups Yet"
-        action={
-          <div className="bk-empty-actions">
-            <button type="button" className="primary" onClick={onRepositories}>
-              Add a Repository
-            </button>
-            <button type="button" onClick={onPolicies}>
-              Add a Policy
-            </button>
-          </div>
-        }
-      >
+      <NotSetUp title="No Server Backups Yet" steps={steps ?? []}>
         Backups need a repository and a backup policy.
-      </Empty>
+      </NotSetUp>
     );
   const copies = points?.flatMap((p) => p.copies) ?? [];
   const fresh = copies.filter((c) => copyState(c)[0] === "good").length;
@@ -253,6 +288,7 @@ export default function Overview({
           </button>
         </p>
       )}
+      {!server && <SetupChecklist id="backups" steps={steps} hideWhenDone />}
       {points && (
         <HealthSummary
           {...backupHealth({
@@ -351,10 +387,23 @@ export default function Overview({
                         a.reason.startsWith("Last run failed") ? "bad" : "warn"
                       }
                     >
-                      {a.reason}
+                      {a.status ? `Last run ${a.status}` : a.reason}
                     </Status>
                     {a.lastRun && <Ago at={a.lastRun} prefix="last run " />}
+                    {a.recoverable ? (
+                      <Ago
+                        at={a.recoverable.time}
+                        prefix={`can restore from ${a.recoverable.repository}, `}
+                      />
+                    ) : (
+                      "No snapshot to restore from"
+                    )}
                   </small>
+                  <ErrorSummary
+                    text={a.error}
+                    explained={a.explained}
+                    serverName={a.server}
+                  />
                 </div>
                 {a.reason.startsWith("Last run failed") && (
                   <AIHelpButton
@@ -635,13 +684,20 @@ export default function Overview({
                   <span>
                     {t.status === "passed"
                       ? `${t.verified} files (${size(t.verifiedBytes)}) read back on ${t.server}`
-                      : t.error || `on ${t.server}`}
+                      : `on ${t.server}`}
                     {t.evidence &&
-                      ` · recovered in ${t.evidence.totalSeconds.toFixed(1)}s` +
+                      ` · recovered in ${seconds(t.evidence.totalSeconds)}` +
                         (t.checks.length
                           ? `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`
                           : "")}
                   </span>
+                  {t.status !== "passed" && (
+                    <ErrorSummary
+                      text={t.error}
+                      explained={t.explained}
+                      serverName={t.server}
+                    />
+                  )}
                   <small>
                     <Status
                       tone={
@@ -715,10 +771,10 @@ export default function Overview({
                       <Status tone={runTone[r.status] ?? "neutral"}>
                         {r.status}
                       </Status>
-                      <AgentOptionHint
+                      <ErrorSummary
                         text={r.error}
+                        explained={r.explained}
                         serverName={r.server}
-                        className="row-detail"
                       />
                     </td>
                     <td>{size(r.bytesAdded)}</td>

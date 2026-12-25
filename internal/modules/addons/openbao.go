@@ -75,10 +75,10 @@ const (
 	baoThreshold = 3
 )
 
-// baoPolicies are the policies Initialise writes: Core reads and creates
-// secrets and lists their names; the snapshot token takes raft snapshots.
+// baoPolicies are the policies Initialise writes: Core reads, writes and
+// deletes secrets and lists their names; the snapshot token takes raft snapshots.
 var baoPolicies = map[string]string{
-	"wmi-core": `path "secret/data/*" { capabilities = ["create", "read"] }
+	"wmi-core": `path "secret/data/*" { capabilities = ["create", "read", "update", "delete"] }
 path "secret/metadata/*" { capabilities = ["list", "read"] }
 path "secret/metadata" { capabilities = ["list"] }
 `,
@@ -279,6 +279,24 @@ func (m *Module) baoDeployed(ctx context.Context, environmentID, project, deploy
  WHERE managed=$1`, b.key(), b.Address, b.Cert)
 		_ = live.Publish(ctx, m.DB, "/secret-backends")
 	}
+}
+
+// baoInUse says why an OpenBao installation cannot be uninstalled: it
+// wraps workspace keys, or has lent database accounts that still run.
+func (m *Module) baoInUse(ctx context.Context, deployment string) error {
+	b, err := m.baoByDeployment(ctx, deployment)
+	if err != nil {
+		return nil
+	}
+	var used bool
+	if err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_backends b WHERE b.managed=$1 AND (b.transit_key<>''
+ OR EXISTS(SELECT 1 FROM workspace_keys k WHERE k.key LIKE 'transit:'||b.id||':%') OR EXISTS(SELECT 1 FROM secret_leases l WHERE l.backend_id=b.id AND l.state IN ('active','pending'))))`, b.key()).Scan(&used); err != nil {
+		return errors.New("Could not check what uses this OpenBao")
+	}
+	if used {
+		return errors.New("This OpenBao wraps workspace keys or has lent database accounts. End both under Secret Backends first.")
+	}
+	return nil
 }
 
 // baoRemoved forgets the managed backend when the add-on is uninstalled.
@@ -483,12 +501,19 @@ func (m *Module) baoInit(w http.ResponseWriter, r *http.Request) {
 	}
 	defer initLocks.Delete(b.key())
 	ctx := r.Context()
+	// The lock belongs to one connection, which also has to release it.
+	conn, err := m.DB.Acquire(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not start")
+		return
+	}
+	defer conn.Release()
 	var locked bool
-	if err := m.DB.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext('wmi.openbao.init:'||$1))`, b.key()).Scan(&locked); err != nil || !locked {
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext('wmi.openbao.init:'||$1))`, b.key()).Scan(&locked); err != nil || !locked {
 		platform.Error(w, 409, "OpenBao is being initialised")
 		return
 	}
-	defer m.DB.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext('wmi.openbao.init:'||$1))`, b.key())
+	defer conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext('wmi.openbao.init:'||$1))`, b.key())
 	out, err := m.initialise(ctx, b, platform.CurrentUser(r).Username)
 	if err != nil {
 		platform.Audit(m.DB, r, "addon.openbao.init", "openbao/"+b.Deployment, "failed")
@@ -622,7 +647,7 @@ func (m *Module) registerBackend(ctx context.Context, b baoRow, roleID, secretID
 	for n := 2; slices.Contains(taken, name); n++ {
 		name = fmt.Sprintf("openbao-%d", n)
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE secret_backends SET config=$2,secret=$3,version=version+1,updated_at=now() WHERE managed=$1`, b.key(), config, sealed)
+	tag, err := m.DB.Exec(ctx, `UPDATE secret_backends SET config=config||$2::jsonb,secret=$3,version=version+1,updated_at=now() WHERE managed=$1`, b.key(), config, sealed)
 	if err == nil && tag.RowsAffected() == 0 {
 		_, err = m.DB.Exec(ctx, `INSERT INTO secret_backends(id,name,kind,config,secret,managed,is_default,updated_by)
  VALUES($1,$2,'openbao',$3,$4,$5,NOT EXISTS(SELECT 1 FROM secret_backends WHERE is_default),'WeManageIt')`, platform.ID(), name, config, sealed, b.key())

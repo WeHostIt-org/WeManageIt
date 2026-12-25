@@ -114,6 +114,8 @@ Resource permissions and folders change this per Credential, as for any resource
 
 A run uses a Credential as the run's owner, checked on every request: the person who ran, tested or retried it, or, for a Flow's own triggers (Webhook, Form, WeManageIt Event), whoever last saved the Flow. See [Who a Run Acts As](FLOWS.md#who-a-run-acts-as). If the owner may no longer use the Credential, the node fails and the refusal is audited.
 
+[Secrets](SECRETS.md) lists every Credential with what uses it and with findings, for administrators. It shows metadata only.
+
 ## Audit
 
 - `credential.use`: one entry per node run that used a Credential or a node slot's Connection Resource. It records the Flow, node, job, request count, failures and hosts. The outcome is `success` or `failure`. Each refused use is recorded at once as `denied`, with its reason.

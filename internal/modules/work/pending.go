@@ -92,6 +92,9 @@ func (m *Module) chainOf(ctx context.Context) []string {
 	if len(chain) > 20 {
 		chain = chain[len(chain)-20:]
 	}
+	if ctx.Value(relatedKey{}) != nil {
+		chain = append(chain, relatedMark)
+	}
 	return chain
 }
 
@@ -337,6 +340,7 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.SweepSubscriptions(ctx)
 			m.SweepDue(ctx)
+			m.SweepDrafts(ctx)
 			m.SweepSLA(ctx)
 			select {
 			case <-ctx.Done():
@@ -454,7 +458,14 @@ func (m *Module) RunActions(ctx context.Context) int {
 		var event map[string]any
 		_ = json.Unmarshal(j.step, &step)
 		_ = json.Unmarshal(j.event, &event)
-		state, message := m.runAction(c, j.actor, j.kind, step, event, j.chain)
+		var state, message string
+		if j.kind == "update_related" {
+			state, message = m.updateRelated(c, j.actor, j.issueID, step)
+		} else {
+			// Flows know Flows only: the mark of a related change is ours.
+			chain := slices.DeleteFunc(j.chain, func(s string) bool { return s == relatedMark })
+			state, message = m.runAction(c, j.actor, j.kind, step, event, chain)
+		}
 		_, _ = m.DB.Exec(c, `UPDATE work_actions SET state=$3,message=$4,done_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, state, message)
 		if state != "done" {
 			_ = pgx.BeginFunc(c, m.DB, func(tx pgx.Tx) error {

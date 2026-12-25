@@ -7,7 +7,6 @@ import {
   KeyRound,
   ShieldCheck,
   SlidersHorizontal,
-  UserCog,
   Users,
 } from "lucide-react";
 import {
@@ -19,6 +18,7 @@ import {
 } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { pageHash } from "../../lib/workspaces";
+import { setSwitcherDefault } from "../../lib/sections";
 import { useFormErrors } from "../../lib/formErrors";
 import { ResetMFA } from "./ResetMFA";
 import { useSettingsCard } from "./shell";
@@ -101,8 +101,15 @@ export function Workspace(props: GeneralProps) {
       "healthTimeoutSeconds",
       "healthRetrySeconds",
       "healthRetryMaxSeconds",
+      "switcher",
     ],
-    props,
+    {
+      ...props,
+      onSaved: (s) => {
+        setSwitcherDefault(s.switcher || "new");
+        props.onSaved(s);
+      },
+    },
   );
   return (
     <section className="panel" aria-label="Workspace">
@@ -192,6 +199,18 @@ export function Workspace(props: GeneralProps) {
               })
             }
           />
+        </Field>
+        <Field
+          label="Header And Switcher"
+          hint="For people who did not choose their own under Your Account."
+        >
+          <select
+            value={g.form.switcher || "new"}
+            onChange={(e) => g.setForm({ ...g.form, switcher: e.target.value })}
+          >
+            <option value="new">New</option>
+            <option value="classic">Classic</option>
+          </select>
         </Field>
         <Field
           label="Quick Access Limit"
@@ -547,26 +566,6 @@ export function YourPassword() {
         </Field>
         <button disabled={busy}>Change Password</button>
       </form>
-    </section>
-  );
-}
-
-/** SignIn leads to your second factors, passkeys, API keys and sessions,
- * which have their own page. */
-export function SignIn({ onOpen }: { onOpen: (hash: string) => void }) {
-  return (
-    <section className="panel" aria-label="Sign-in and security">
-      <h3>
-        <UserCog size={20} />
-        Sign-In and Security
-      </h3>
-      <HelpTip className="muted">
-        Your authenticator app, passkeys, recovery codes, linked sign-in
-        methods, API keys and signed-in sessions.
-      </HelpTip>
-      <button type="button" onClick={() => onOpen(pageHash("Security"))}>
-        Open Sign-In and Security
-      </button>
     </section>
   );
 }

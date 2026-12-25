@@ -1,0 +1,79 @@
+schemaVersion: 1
+id: nextcloud
+name: Nextcloud
+version: "35.0.4"
+summary: File sync, sharing, calendars and contacts
+description: |
+  Keeps files, calendars and contacts in sync across devices, with sharing links, groups and office documents through its own apps.
+categories: [files, documents]
+icon: folder
+links: {website: "https://nextcloud.com", source: "https://github.com/nextcloud/server", docs: "https://docs.nextcloud.com"}
+licence: AGPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 1024, cpus: 2, diskGb: 20}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8081", required: true}
+  - {name: ADMIN_USER, label: Administrator User Name, default: admin, required: true}
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16}
+  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
+web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /status.php}
+backup:
+  volumes: [html]
+  dumps:
+    - service: db
+      command: [sh, -c, "pg_dump -U nextcloud -d nextcloud -f /var/lib/postgresql/data/wmi-dump.sql"]
+      cleanup: [rm, -f, /var/lib/postgresql/data/wmi-dump.sql]
+sso:
+  protocol: oidc
+  redirectUris: ["${APP_URL}/apps/user_oidc/code"]
+  note: Install the OpenID Connect user backend app in Nextcloud, then enter the client there.
+upgrade:
+  notes:
+    - {version: "35.0.0", text: "Nextcloud moves one major version at a time. Update through every major version in between.", breaking: true}
+notes: |
+  Sign in with the administrator name and password you chose. Behind a proxy, open it at its own address first so it trusts that name.
+compose: |
+  services:
+    app:
+      image: nextcloud:35.0.4-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+      restart: unless-stopped
+      depends_on:
+        db: {condition: service_healthy}
+        cache: {condition: service_started}
+      ports: ["${HTTP_PORT}:80"]
+      environment:
+        POSTGRES_HOST: db
+        POSTGRES_DB: nextcloud
+        POSTGRES_USER: nextcloud
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+        REDIS_HOST: cache
+        NEXTCLOUD_ADMIN_USER: ${ADMIN_USER}
+        NEXTCLOUD_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+        NEXTCLOUD_TRUSTED_DOMAINS: ${APP_HOST}
+        OVERWRITECLIURL: ${APP_URL}
+      volumes: ["html:/var/www/html"]
+    cron:
+      image: nextcloud:35.0.4-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+      restart: unless-stopped
+      entrypoint: /cron.sh
+      depends_on: [app]
+      volumes: ["html:/var/www/html"]
+    db:
+      image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      restart: unless-stopped
+      environment:
+        POSTGRES_DB: nextcloud
+        POSTGRES_USER: nextcloud
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+      volumes: ["db:/var/lib/postgresql/data"]
+      healthcheck:
+        test: [CMD-SHELL, "pg_isready -U nextcloud -d nextcloud"]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+    cache:
+      image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+      restart: unless-stopped
+  volumes:
+    html:
+    db:

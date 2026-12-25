@@ -1,6 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Inventory ↔ Observe against the real server: the Observe tab of a
 // Server, a Stack and a container opens Explore with that object's scoped
@@ -96,8 +96,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-observe-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,

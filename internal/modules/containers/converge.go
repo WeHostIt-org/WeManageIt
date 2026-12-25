@@ -24,6 +24,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 	if err != nil {
 		return err
 	}
+	pinBindings(in, config)
 	redactor := sharedvalues.NewRedactor(out, boundValues(in, in.Env))
 	out = redactor
 	defer redactor.Finish(&result)
@@ -42,22 +43,16 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 			return err
 		}
 	}
-	if m.Gate != nil {
-		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
-			return err
-		}
-	}
-	if m.Rules != nil {
-		if err = m.Rules(ctx, env, in.Name, config, out); err != nil {
-			return err
-		}
+	content, err := m.check(ctx, env, in.Name, in.Image, config, out)
+	if err != nil {
+		return err
 	}
 	e, err := NewEngine(ctx, env, tls, m.agentTransport())
 	if err != nil {
 		return err
 	}
 	defer e.Close()
-	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config}, out)
+	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config, content: content, record: m.recorder(env.ID, in)}, out)
 }
 
 // converge inspects the current container, if any, immediately before changing it.
@@ -75,6 +70,7 @@ func converge(ctx context.Context, e *Engine, run containerExecution, out io.Wri
 		if run.Config, err = replacementConfig(old, in); err != nil {
 			return err
 		}
+		pinBindings(in, run.Config)
 		run.Original = old
 		run.Revision = revision(old)
 	}

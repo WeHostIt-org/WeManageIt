@@ -128,10 +128,19 @@ func (m *Module) runGuarded(ctx context.Context, raw json.RawMessage, out io.Wri
 	updateErr := m.Jobs.RunNow(ctx, g.Update, out)
 	s, _, _ := m.settings(ctx)
 	wait := time.Duration(s.HealthSeconds) * time.Second
-	if updateErr == nil {
-		fmt.Fprintf(out, "Watching health for %s.\n", wait)
+	var after []ContainerState
+	var problem string
+	if wait <= 0 {
+		// 0 seconds turns the health check off; only what runs is read.
+		if after, err = m.States(ctx, g.EnvironmentID, names); err != nil {
+			after = before
+		}
+	} else {
+		if updateErr == nil {
+			fmt.Fprintf(out, "Watching health for %s.\n", wait)
+		}
+		after, problem = m.healthy(ctx, g.EnvironmentID, before, wait)
 	}
-	after, problem := m.healthy(ctx, g.EnvironmentID, before, wait)
 	changed := false
 	for i, a := range after {
 		if a.ImageID != before[i].ImageID {
@@ -141,6 +150,11 @@ func (m *Module) runGuarded(ctx context.Context, raw json.RawMessage, out io.Wri
 	if updateErr != nil && !changed && problem == "" {
 		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "failed", "The update failed and left the containers as they were: "+updateErr.Error(), job)
 		return updateErr
+	}
+	if updateErr == nil && wait <= 0 {
+		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "updated", "Updated "+g.Name+"; its health was not checked", job)
+		fmt.Fprintln(out, "The health check is off (0 seconds), so the update is kept as it is.")
+		return nil
 	}
 	if updateErr == nil && problem == "" {
 		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "updated", fmt.Sprintf("Updated %s; healthy for %s", g.Name, wait), job)
@@ -152,25 +166,54 @@ func (m *Module) runGuarded(ctx context.Context, raw json.RawMessage, out io.Wri
 	}
 	fmt.Fprintf(out, "Not healthy: %s. Rolling back to the previous images.\n", problem)
 	result, ok := m.rollback(context.WithoutCancel(ctx), g, before, out)
-	data := 0
-	for _, s := range before {
-		data += s.DataMounts
-	}
 	outcome := "rolled-back"
 	if !ok {
 		outcome = "rollback-failed"
 	}
 	message := "Not healthy after the update (" + problem + "). " + result
-	if data > 0 {
-		reason := fmt.Sprintf("%s ran the new version with write access to %d volume(s) or mount(s), so its data may have changed", g.Name, data)
-		b, _ := json.Marshal(before)
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO image_update_decisions(id,at,environment_id,kind,target,name,job_id,reason,containers) VALUES($1,$2,$3::uuid,$4,$5,$6,NULLIF($7,'')::uuid,$8,$9)`,
-			platform.ID(), m.now(), g.EnvironmentID, g.Kind, g.Target, g.Name, job, reason, b)
+	if reason := m.AskAboutData(ctx, g.EnvironmentID, g.Kind, g.Target, g.Name, before); reason != "" {
 		message += ". " + reason + ": decide whether to keep it or restore it from the backup before the update; updates wait until then"
 		fmt.Fprintln(out, reason+". A data decision is pending; further updates wait for it.")
 	}
 	m.event(context.WithoutCancel(ctx), g.EnvironmentID, g.Kind, g.Target, "", "", outcome, message, job)
 	return errors.New(message)
+}
+
+// Healthy is healthy for update proposals: a problem with one of the
+// containers within wait, or an empty string, with their last states.
+func (m *Module) Healthy(ctx context.Context, env string, before []ContainerState, wait time.Duration) ([]ContainerState, string) {
+	return m.healthy(ctx, env, before, wait)
+}
+
+// Pending says whether a container or saved stack waits for a data
+// decision, which holds back every update of it.
+func (m *Module) Pending(ctx context.Context, env, kind, target string) bool {
+	return m.pending(ctx, env, kind, target)
+}
+
+// HealthWindow is how long updated containers must stay healthy; 0 means
+// their health is not checked.
+func (m *Module) HealthWindow(ctx context.Context) time.Duration {
+	s, _, _ := m.settings(ctx)
+	return time.Duration(s.HealthSeconds) * time.Second
+}
+
+// AskAboutData leaves a data decision when an update that was rolled back
+// ran with write access to data, and returns why; an empty string when no
+// data was in reach.
+func (m *Module) AskAboutData(ctx context.Context, env, kind, target, name string, before []ContainerState) string {
+	data := 0
+	for _, s := range before {
+		data += s.DataMounts
+	}
+	if data == 0 {
+		return ""
+	}
+	reason := fmt.Sprintf("%s ran the new version with write access to %d volume(s) or mount(s), so its data may have changed", name, data)
+	b, _ := json.Marshal(before)
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO image_update_decisions(id,at,environment_id,kind,target,name,job_id,reason,containers) VALUES($1,$2,$3::uuid,$4,$5,$6,NULLIF($7,'')::uuid,$8,$9)`,
+		platform.ID(), m.now(), env, kind, target, name, jobs.ExecutionID(ctx), reason, b)
+	return reason
 }
 
 // healthy watches the containers for the health window: each one that ran

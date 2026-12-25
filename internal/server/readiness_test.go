@@ -12,9 +12,11 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/platform"
 )
 
@@ -69,6 +71,8 @@ func TestReadiness(t *testing.T) {
 	edge(web, "part-of", stackAsset)
 	edge(web, "part-of", unit)
 	edge(web, "runs-on", server)
+	edge(asset("swarm-stack:"+f.env+"/shop", "swarm-stack", "", `{}`), "part-of", service)
+	edge(asset("k8s-object:"+f.env+"/shop/Deployment/web", "k8s-object", f.env, `{}`), "part-of", service)
 	monitor := idOf(f.call(f.admin, "POST", "/api/uptime/monitors", map[string]any{"name": "Shop", "type": "manual"}, 200))
 	exec(`DELETE FROM inventory_assets WHERE key=$1`, "uptime-monitor:"+monitor)
 	edge(stackAsset, "monitored-by", asset("uptime-monitor:"+monitor, "uptime-monitor", "", `{}`))
@@ -275,8 +279,9 @@ func TestReadiness(t *testing.T) {
 		t.Fatalf("a rule alerts or blocks by itself: %+v", saved)
 	}
 	sm, cm, mm := &stacks.Module{}, &containers.Module{}, &moves.Module{}
+	wm, km := &swarm.Module{}, &kubernetes.Module{}
 	m := f.app.Readiness
-	src := readinessSources{db: db, auth: f.app.Auth, inventory: f.app.Inventory, flows: f.app.Flows, alerts: f.app.Alerts, vulns: f.app.Vulns, stacks: sm, containers: cm, moves: mm, has: func(string) bool { return true }}
+	src := readinessSources{db: db, auth: f.app.Auth, inventory: f.app.Inventory, flows: f.app.Flows, alerts: f.app.Alerts, vulns: f.app.Vulns, stacks: sm, containers: cm, swarm: wm, kubernetes: km, moves: mm, has: func(string) bool { return true }}
 	src.gate(m)
 	deploy := func(project string) error {
 		return sm.Ready(ctx, environments.Environment{ID: f.env}, project)
@@ -284,12 +289,24 @@ func TestReadiness(t *testing.T) {
 	replace := func() error {
 		return cm.Gate(ctx, environments.Environment{ID: f.env}, "shop-web-1", "shop:2", io.Discard)
 	}
+	swarmed := func(stack, service string) error {
+		return wm.Admit(ctx, swarm.Deployment{Swarm: swarm.Swarm{ID: f.env}, Stack: stack, Service: service}, io.Discard)
+	}
+	applied := func(kind, name string) error {
+		return km.Admit(ctx, f.env, []map[string]any{{"kind": kind, "metadata": map[string]any{"namespace": "shop", "name": name}, "spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": "a"}}}}}}}, io.Discard)
+	}
+	if km.Gated(ctx) || swarmed("shop", "") != nil || applied("Deployment", "web") != nil {
+		t.Fatal("a rule that does not block held a cluster back")
+	}
 	if err := deploy("shop"); err != nil {
 		t.Fatalf("a rule that does not block held a deployment back: %v", err)
 	}
 	rule["alert"], rule["block"], rule["version"] = true, true, saved.Version
 	f.call(f.admin, "PUT", "/api/readiness/rules/"+saved.ID, rule, 200)
-	for name, err := range map[string]error{"stack": deploy("shop"), "container": replace(), "move of the container": mm.Ready(ctx, "container", f.env+"/shop-web-1"),
+	if !km.Gated(ctx) || swarmed("blog", "") != nil || applied("Deployment", "other") != nil {
+		t.Error("a Swarm stack or workload of no service is held back")
+	}
+	for name, err := range map[string]error{"stack": deploy("shop"), "Swarm stack": swarmed("shop", ""), "service of a Swarm stack": swarmed("shop", "shop_web"), "workload": applied("Deployment", "web"), "container": replace(), "move of the container": mm.Ready(ctx, "container", f.env+"/shop-web-1"),
 		"move of the stack": mm.Ready(ctx, "stack", one(`SELECT id::text FROM stacks WHERE name='shop'`))} {
 		if err == nil || !strings.Contains(err.Error(), "Tier 1 is Gold") || strings.Contains(err.Error(), "Checkout") {
 			t.Errorf("%s: %v", name, err)

@@ -24,7 +24,7 @@ test("Compose Stacks opens on the list, without an editor", () => {
   const out = page();
   assert.match(out, /aria-label="Saved Stacks"/);
   assert.match(out, /Loading Stacks…/);
-  assert.match(out, /New Stack/);
+  assert.match(out, /New Compose Stack/);
   assert.doesNotMatch(out, /Compose YAML|nginx|Save Definition|No Stacks Yet/);
 });
 

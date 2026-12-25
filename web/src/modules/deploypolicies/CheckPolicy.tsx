@@ -1,16 +1,19 @@
-// Check Policy: what the deploy policies would say about a Compose file,
-// before anything is deployed. Nothing is changed or recorded. The stack
+// Check Policy: what the deploy policies would say about a Compose file, a
+// Swarm stack file or a Kubernetes manifest, before anything is deployed. Nothing is changed or recorded. The stack
 // editor opens it over what is in the editor.
 import { useEffect, useState, type FormEvent } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
+  checkInput,
+  fileTypes,
   modeName,
   modeTone,
   outcomeWords,
   type Breach,
   type CheckResult,
+  type FileType,
 } from "./model";
 import "./deploypolicies.css";
 
@@ -124,6 +127,9 @@ export function CheckView({
   environments: Environment[];
   policies: { id: string; name: string }[];
 }) {
+  const [type, setType] = useState<FileType>("compose");
+  const [name, setName] = useState("");
+  const [namespace, setNamespace] = useState("");
   const [file, setFile] = useState("");
   const [envFile, setEnvFile] = useState("");
   const [environmentId, setEnvironment] = useState("");
@@ -131,26 +137,73 @@ export function CheckView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<CheckResult | null>(null);
+  const words = fileTypes[type];
+  const manifest = type === "kubernetes";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
     setResult(null);
-    api<CheckResult>("/deploy-policies/check", "POST", {
-      name: "",
-      files: [file],
-      envFile,
-      environmentId,
-      policyId,
-    })
+    api<CheckResult>(
+      "/deploy-policies/check",
+      "POST",
+      checkInput({
+        type,
+        file,
+        name,
+        namespace,
+        envFile,
+        environmentId,
+        policyId,
+      }),
+    )
       .then(setResult)
       .catch((x) => setError(message(x)))
       .finally(() => setBusy(false));
   };
   return (
-    <Panel title="Check a Compose File">
+    <Panel title="Check a File">
       <form onSubmit={submit} className="dp-check">
-        <Field label="Compose File" required>
+        <div className="dp-pair">
+          <Field label="Type">
+            <select
+              value={type}
+              onChange={(e) => {
+                // A server is not a cluster, and an answer is about the
+                // type it was asked for.
+                setType(e.target.value as FileType);
+                setEnvironment("");
+                setResult(null);
+                setError("");
+              }}
+            >
+              {Object.entries(fileTypes).map(([id, t]) => (
+                <option key={id} value={id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {manifest ? (
+            <Field label="Namespace">
+              <input
+                value={namespace}
+                placeholder="default"
+                autoComplete="off"
+                onChange={(e) => setNamespace(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field label="Stack Name">
+              <input
+                value={name}
+                autoComplete="off"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+          )}
+        </div>
+        <Field label={words.file} required>
           <textarea
             className="code-editor"
             required
@@ -160,24 +213,26 @@ export function CheckView({
             onChange={(e) => setFile(e.target.value)}
           />
         </Field>
-        <Field label="Variables" hint="One NAME=value per line" keepHint>
-          <textarea
-            rows={3}
-            spellCheck={false}
-            autoComplete="off"
-            value={envFile}
-            onChange={(e) => setEnvFile(e.target.value)}
-          />
-        </Field>
+        {!manifest && (
+          <Field label="Variables" hint="One NAME=value per line" keepHint>
+            <textarea
+              rows={3}
+              spellCheck={false}
+              autoComplete="off"
+              value={envFile}
+              onChange={(e) => setEnvFile(e.target.value)}
+            />
+          </Field>
+        )}
         <div className="dp-pair">
-          <Field label="Server">
+          <Field label={words.where}>
             <select
               value={environmentId}
               onChange={(e) => setEnvironment(e.target.value)}
             >
-              <option value="">Any Server</option>
+              <option value="">{words.any}</option>
               {environments
-                .filter((e) => e.kind === "docker")
+                .filter((e) => e.kind === (manifest ? "kubernetes" : "docker"))
                 .map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}

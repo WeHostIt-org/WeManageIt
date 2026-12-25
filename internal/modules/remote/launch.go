@@ -42,7 +42,10 @@ func errUnavailable(what string, err error) error {
 }
 
 func (m *Module) resolve(ctx context.Context, u platform.User, id string, live bool) (terminals.RemoteTarget, error) {
-	c, err := m.one(ctx, strings.TrimSpace(id))
+	if id = strings.TrimSpace(id); isAssist(id) {
+		return m.resolveAssist(ctx, u, id, live)
+	}
+	c, err := m.one(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
 	}
@@ -219,6 +222,9 @@ func keepsOnlyTerminals(list []Policy, principals []string, c Connection, folder
 // use access to it). The Credential's allowed hosts and pinned host keys
 // apply, and the use is recorded.
 func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error) {
+	if isAssist(t.ID) {
+		return m.openAssist(ctx, u, t, agentID, terminalID)
+	}
 	if m.Jump == nil || m.Resources == nil {
 		return nil, errors.New("Remote Access cannot reach hosts through servers here")
 	}

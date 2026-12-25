@@ -7,6 +7,11 @@ import (
 	"testing"
 )
 
+// unusedNodes are second entries for pages that belong to other workspaces
+// (infrastructure/infrastructure-overview and so on). Nothing asks for them;
+// they stay so that a rule somebody saved for one can still be cleared.
+var unusedNodes = map[string]bool{"overview/infrastructure-overview": true, "overview/notifications-overview": true, "overview/ai-overview": true, "overview/iac-overview": true}
+
 // TestCatalogMatchesWeb keeps the permission tree in step with the web's
 // one list of workspaces and pages (web/src/lib/workspaces.ts): a page
 // added there joins the tree in the same change, off by default.
@@ -21,7 +26,7 @@ func TestCatalogMatchesWeb(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("%s not found", start)
 		}
-		return src[i : i+strings.Index(src[i:], "};")]
+		return src[i : i+strings.Index(src[i:], "\n}")]
 	}
 	entry := regexp.MustCompile(`(?m)^\s*"?([^":\n]+?)"?:\s*"([^"]+)"`)
 	slug := regexp.MustCompile(`[^a-z0-9]+`)
@@ -46,7 +51,7 @@ func TestCatalogMatchesWeb(t *testing.T) {
 	}
 	for _, list := range [][]Node{categories, pages} {
 		for _, n := range list {
-			if !web[n.Key] {
+			if !web[n.Key] && !unusedNodes[n.Key] {
 				t.Errorf("%s is in the AI permission tree but not a page of the web", n.Key)
 			}
 		}

@@ -29,6 +29,9 @@ each tab, and ends with privacy, rights, limits, settings, the command line and 
 
 ## Tabs
 
+The tabs stand in groups: the overview, then rules, traffic, threats, records and setup. Tabs that do not fit are under
+**More** at the end of the row, under their group's name.
+
 | Tab | What it shows | Who |
 | --- | --- | --- |
 | Overview | Servers read, Servers that cannot be read, Servers with conflicts, blocked addresses and blocks in 24 hours; each Server's state, controlling engine, engines, rule count and freshness; blocked and allowed events per hour; engine health; top blocked sources and ports; recent events | Everyone who sees the Firewall |
@@ -199,6 +202,9 @@ Traefik). It looks, in order, at:
 2. the usual places: `/var/log/traefik/access.log`, `/var/log/traefik/access.json`, `/var/log/traefik.log` and
    `/opt/traefik/logs/access.log`, read through `-host-root` (for Pangolin, choose the file its Traefik writes);
 3. the output of a running Traefik container (Traefik writes its access log to standard output by default).
+
+A file is read only when neither it nor a directory on the way to it is a symbolic link, so that whoever may write below a
+log directory does not choose what the agent reads. Give the path the link leads to instead.
 
 Both of Traefik's formats are read: JSON (`accessLog.format=json`, read best) and the common log format. Turn the access
 log on in Traefik's static configuration (`accessLog: {}`); headers are not needed, though `User-Agent` is shown when
@@ -564,7 +570,7 @@ Each feed has:
 - **Action**: **Alert** raises a **Firewall Threat Intel Match** alert when one of its addresses is seen; **Block** lets
   [active response rules](#active-response) use the feed (it raises no match alert itself).
 - **Confidence**, 1 to 100: how sure you are that what it lists is hostile. Rules can ask for a minimum.
-- **Sync Every**, 60 to 10,080 minutes. Providers limit how often their lists may be downloaded: Spamhaus asks for at
+- **Sync Every**, 60 to 10,080 minutes. A sync that fails is tried again after the same time. Providers limit how often their lists may be downloaded: Spamhaus asks for at
   most once an hour, and AbuseIPDB's free plan allows a few downloads a day.
 - **Entries Expire**, 1 to 720 hours: an entry not seen again in a successful sync stops counting after this long, so a
   feed that cannot be downloaded fades out instead of matching forever.

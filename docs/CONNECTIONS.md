@@ -4,7 +4,7 @@ WeManageIt reaches environments in several ways. Source product names identify r
 
 | Method | Use it for | Set up |
 |---|---|---|
-| Local socket | Docker on the Core host | `unix:///var/run/docker.sock` |
+| Local socket | Docker on the Core host, when Core was given its socket (`compose.docker.yaml`) | `unix:///var/run/docker.sock` |
 | Docker over TLS | A remote Docker API secured with client certificates | **Infrastructure → Environments → Connect Environment → Docker engine** |
 | Standard agent | Linux servers; the agent connects out to Core and stays connected | **Connect Environment → Linux server (install script)**, or [AGENT-SETUP.md](AGENT-SETUP.md) |
 | **Async agent** (Edge Async) | Servers on intermittent, metered or outbound-only links | Agent with `-async -checkin 5m` |
@@ -19,7 +19,46 @@ WeManageIt reaches environments in several ways. Source product names identify r
 
 Hosts behind a read-only socket proxy can be watched but not managed, so they are not environments and appear in no Infrastructure page: only Status container monitors read them.
 
+**Environments** shows a card for each environment, or a table of the same ones: choose **Cards** or **Table** above the list. The table has each environment's connection, when it last answered, its engine, how many workloads run and its tags, and sorts by any column. Your choice and the sort are kept for you in this browser.
+
 Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page. Until one is connected, Containers, Images, Networks, Volumes, Hosts and Compose Stacks say so and offer administrators **Add Environment**, the same form as the top bar's; the Kubernetes page offers **Connect Cluster**.
+
+## The words WeManageIt uses
+
+| Word | What it is |
+| --- | --- |
+| **Environment** | One engine you manage, such as Docker on a Server or a Kubernetes cluster. Containers and Stacks run on it. |
+| **Server** | A machine with the WeManageIt agent on it, which connects out to WeManageIt. |
+| **Host** | The machine under an engine: its system, hardware, disks and network, rather than its containers. |
+| **Fleet** | A group of environments that you deploy to, run jobs on and check as one. |
+| **Inventory** | One list of everything WeManageIt knows, from Servers to domains: how it relates, who owns it and how critical it is. |
+
+Each of these pages says the same at its top.
+
+## Setup For This Page
+
+Pages that need something first show a checklist called **Setup For This Page**. On Compose Stacks it is called **Deploy A
+Stack From Git**, and on a website **Publish Setup For** and the site's name. It is about that page alone; the
+[Setup Checklist](ONBOARDING.md) in Help is the one for the whole of WeManageIt.
+
+Each step is **Done**, **To Do**, **Recommended**, **Waiting** for an earlier step, or **Not Known** when it could not be
+read. **Take Me There** opens the screen where the step is done and keeps the resource you came from: Back Up This Server
+opens **Backups > Policies**, and a new policy starts with that Server. Close a checklist to keep it closed in this
+browser. It folds up when every step that the page needs is done.
+
+| Where | What it covers |
+| --- | --- |
+| Environments, **Setup For This Environment** on a Docker environment's card | Engine, agent, metrics, backup policy |
+| Backups > Overview | Repository, policy, first backup, restore test, recovery objectives, recovery drill |
+| Compose Stacks | Docker environment, Git repository, a Stack from it |
+| Notifications | Channel, route, who it sends to, a delivered message |
+| A database's page | Reaching it, monitoring login, first sample, permissions |
+| Sites | Repository, Server, container and image, address to check, previews |
+| Infrastructure as Code, and each project | Runner image, project, environment, Credential, first plan, webhook |
+| AI Overview | Kill switch, the Use AI right, provider, permission rules, first question |
+
+An empty page also says which kind of empty it is. **Not Set Up** lists the steps. **Set Up, Nothing Found** means
+WeManageIt looked and there is nothing to show.
 
 ## Standard and asynchronous agents
 

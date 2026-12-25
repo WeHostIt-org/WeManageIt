@@ -1,0 +1,36 @@
+schemaVersion: 1
+id: audiobookshelf
+name: Audiobookshelf
+version: "3.0.1"
+summary: Audiobook and podcast server that keeps your place
+categories: [books, media]
+icon: headphones
+links: {website: "https://www.audiobookshelf.org", source: "https://github.com/advplyr/audiobookshelf", docs: "https://www.audiobookshelf.org/docs"}
+licence: GPL-3.0
+maintainer: WeManageIt
+resources: {memoryMb: 512, cpus: 1, diskGb: 5}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "13378", required: true}
+  - {name: AUDIOBOOKS, label: Audiobooks Directory, default: audiobooks, required: true, description: "A directory on the server such as /srv/audiobooks, or audiobooks for a new Docker volume"}
+web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /healthcheck}
+backup: {volumes: [config, metadata]}
+sso:
+  protocol: oidc
+  redirectUris: ["${APP_URL}/auth/openid/callback", "${APP_URL}/auth/openid/mobile-redirect"]
+  note: Enter the client under Settings, Authentication.
+compose: |
+  services:
+    app:
+      image: ghcr.io/advplyr/audiobookshelf:3.0.1@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:80"]
+      volumes:
+        - config:/config
+        - metadata:/metadata
+        - podcasts:/podcasts
+        - "${AUDIOBOOKS}:/audiobooks"
+  volumes:
+    config:
+    metadata:
+    podcasts:
+    audiobooks:

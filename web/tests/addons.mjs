@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Core add-ons in the Marketplace: their own section apart from plugins,
 // a detail page that says they are not plugins, install on a server and
@@ -70,10 +70,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-addon-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   // A Docker server to install on.
   const created = await page.evaluate(async () => {
     const res = await fetch("/api/environments", {
@@ -87,11 +84,7 @@ try {
     return res.status;
   });
   assert.equal(created, 200);
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Integrations/ })
-    .click();
+  await openArea(page, "Integrations");
   await nav().getByRole("button", { name: "Marketplace", exact: true }).click();
 
   // Discover ends with the add-ons, apart from plugins and explained.

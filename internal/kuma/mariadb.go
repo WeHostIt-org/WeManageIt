@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"wemanageit/internal/netguard"
 )
 
 // MariaDB reads Kuma 2.x's MariaDB (or MySQL) database directly, in a
@@ -46,6 +48,9 @@ func (d MariaDB) open() (*sql.DB, error) {
 	}
 	if d.Timeout == 0 {
 		d.Timeout = 10 * time.Second
+	}
+	if err := netguard.Refused(); err != nil {
+		return nil, err
 	}
 	cfg := mysql.NewConfig()
 	cfg.Net = "tcp"

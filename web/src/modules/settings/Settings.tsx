@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import ReadingPreferences from "../../components/ReadingPreferences";
+import { SettingScope } from "../../components/SettingsSection";
 import { type Settings as General, type User } from "../../lib/api";
 import { SectionTitle } from "../../components/ui";
 import { EditionAbout } from "../../components/Edition";
@@ -19,12 +20,14 @@ import { recordVisit } from "../../lib/recent";
 import {
   parseSettingsHash,
   resolveSettingsRoute,
+  scopeOf,
   settingsHash,
   visibleCategories,
   type SettingsMatch,
 } from "../../lib/settings-catalog";
 import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
 import { SectionsPreferences } from "./Sections";
+import { SwitcherPreference } from "./Switcher";
 import { MailServer } from "./MailServer";
 import { OnboardingPreferences, OnboardingSettingsCard } from "./Onboarding";
 import { Versions } from "./Versions";
@@ -39,6 +42,9 @@ import { DockerRestriction } from "./DockerRestriction";
 import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { SampleData } from "./SampleData";
+import { Supporter } from "./Supporter";
+import { StarterKits } from "./StarterKits";
 import { Performance } from "./Performance";
 import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import DashboardSharing from "./DashboardSharing";
@@ -46,11 +52,11 @@ import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
 import { SearchDetailSettings } from "../search/detail";
+import Security from "../auth/Security";
 import {
   AccessBoundaries,
   ContainerAccess,
   People,
-  SignIn,
   Workspace,
   YourPassword,
 } from "./Cards";
@@ -66,6 +72,7 @@ import {
 // Cards that take the grid's full width: tables and long forms.
 const wide = new Set([
   "reading",
+  "sign-in",
   "people",
   "https",
   "agent-trust",
@@ -201,11 +208,12 @@ export default function Settings({
     reading: <ReadingPreferences />,
     datetime: <DateTimePreferences />,
     sections: <SectionsPreferences />,
+    switcher: <SwitcherPreference />,
     onboarding: <OnboardingSettingsCard />,
     "my-onboarding": <OnboardingPreferences />,
     "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
-    "sign-in": <SignIn onOpen={onOpenPage} />,
+    "sign-in": <Security user={user} />,
     people: <People user={user} />,
     containers: <ContainerAccess {...general} />,
     boundaries: <AccessBoundaries admin={admin} />,
@@ -224,6 +232,9 @@ export default function Settings({
     opentelemetry: <OpenTelemetry />,
     metrics: <Metrics />,
     telemetry: <Telemetry />,
+    "starter-kits": <StarterKits />,
+    "sample-data": <SampleData />,
+    supporter: <Supporter />,
     search: <SearchSettings />,
     "search-results": <SearchDetailSettings />,
     versions: <Versions />,
@@ -271,6 +282,9 @@ export default function Settings({
                 }
                 tabIndex={-1}
               >
+                {c.id !== "about" && (
+                  <SettingScope scope={scopeOf(c.id)} changed={!!dirty[c.id]} />
+                )}
                 {cards[c.id]}
               </div>
             ))}

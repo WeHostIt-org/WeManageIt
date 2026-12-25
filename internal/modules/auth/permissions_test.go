@@ -551,3 +551,17 @@ func TestGuestAccounts(t *testing.T) {
 	// Directory providers cannot have guests.
 	f.call(t, "POST", "/api/authentication/providers", providerInput{Provider: Provider{Name: "Dir", Kind: "ldap", Issuer: "ldaps://dc.example.org:636", Policy: ProviderPolicy{Guests: true}, Directory: DirectoryConfig{BaseDN: "dc=example,dc=org", BindDN: "cn=x", Filter: "(objectClass=person)", UserAttribute: "uid", IDAttribute: "entryUUID"}}}, f.admin, 400)
 }
+
+// TestPlatformLimitsNeedAdministrators: rights over errors and analytics do
+// not reach the limits that protect the whole platform.
+func TestPlatformLimitsNeedAdministrators(t *testing.T) {
+	for _, r := range Rights {
+		for _, path := range []string{"/api/errors/settings", "/api/web-analytics/settings"} {
+			for _, method := range []string{"GET", "PUT"} {
+				if r.matches(method, path) {
+					t.Errorf("%s allows %s %s", r.Name, method, path)
+				}
+			}
+		}
+	}
+}

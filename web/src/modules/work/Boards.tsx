@@ -10,7 +10,6 @@ import {
   Field,
   LiveNotice,
   Modal,
-  SectionTitle,
 } from "../../components/ui";
 import {
   boardApi,
@@ -18,6 +17,8 @@ import {
   cardEstimate,
   estimationLabels,
   issueHash,
+  cardColourLabels,
+  priorities,
   priorityLabels,
   workApi,
   type Board,
@@ -31,8 +32,14 @@ import {
   type QuickFilter,
   type Status,
 } from "./model";
-import { laneOf, passes } from "./board";
+import { laneOf, neighbours, passes } from "./board";
+import { workHash } from "../../lib/workroute";
 import { workPaneLeast } from "../../lib/workpane";
+import { Panel } from "../../components/workspace";
+import RowMenu from "../../components/RowMenu";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { useVisit, useWorkProjects } from "./store";
+import { TabHead } from "./ui";
 import "./work.css";
 
 const swimlaneLabels: Record<BoardConfig["swimlane"], string> = {
@@ -62,7 +69,7 @@ const filterFieldLabels: Record<string, string> = {
   updated: "Updated in the Last Days",
 };
 
-/** boardFromHash reads #Work boards?board=<id>. */
+/** boardFromHash reads the board a project's Board link names. */
 function boardFromHash() {
   return (
     new URLSearchParams(location.hash.split("?")[1] ?? "").get("board") ?? ""
@@ -72,14 +79,15 @@ function boardFromHash() {
 /** WorkBoards shows a project's issues in columns: a kanban board, or a
  * scrum board's active sprint. Cards move by dragging, by keyboard (Space
  * picks up, arrows move, Space drops) or with each card's Move To menu. */
-export default function WorkBoards() {
+export default function WorkBoards({ project }: { project: Project }) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [id, setId] = useState(boardFromHash);
   const [view, setView] = useState<BoardView | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
   const [types, setTypes] = useState<IssueType[]>([]);
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [error, setError] = useState("");
+  // Why cards did not move; it stays until the next move, whatever loads.
+  const [refused, setRefused] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
@@ -89,15 +97,12 @@ export default function WorkBoards() {
   useEffect(() => {
     boardApi
       .list()
-      .then((list) => {
+      .then((all) => {
+        const list = all.filter((b) => b.projectKey === project.key);
         setBoards(list);
-        if (!id && list.length) setId(list[0].id);
+        if (!list.some((b) => b.id === id)) setId(list[0]?.id ?? "");
       })
       .catch((e) => setError(message(e)));
-    workApi
-      .projects()
-      .then(setProjects)
-      .catch(() => {});
     workApi
       .types()
       .then(setTypes)
@@ -107,10 +112,11 @@ export default function WorkBoards() {
       .then(setStatuses)
       .catch(() => {});
   }, []);
+  const [sprint, setSprint] = useState("");
   const load = () =>
     id
       ? boardApi
-          .cards(id)
+          .cards(id, sprint)
           .then((v) => {
             setView(v);
             setError("");
@@ -122,8 +128,14 @@ export default function WorkBoards() {
     setSelected([]);
     setFilters([]);
     void load();
-    if (id) history.replaceState(null, "", "#Work boards?board=" + id);
-  }, [id]);
+    setRefused([]);
+    if (id)
+      history.replaceState(
+        null,
+        "",
+        workHash(project.key, "board", { board: id }),
+      );
+  }, [id, sprint]);
   // Other people's moves show within seconds.
   const live = useLive(["api:/work/boards", "api:/work/issues"], load, {
     enabled: !!id,
@@ -132,6 +144,7 @@ export default function WorkBoards() {
   // Plugin badges, asked for again only when the cards shown change.
   const [badges, setBadges] = useState<Record<string, CardBadge[]>>({});
   const badgeKeys = (view?.cards ?? [])
+    .filter((c) => c.key.startsWith(view?.board.projectKey + "-"))
     .slice(0, 200)
     .map((c) => c.key)
     .join(" ");
@@ -150,6 +163,7 @@ export default function WorkBoards() {
   }, [badgeKeys, view?.board.projectKey]);
 
   const board = view?.board;
+  useVisit("board", board?.id);
   const shown = useMemo(() => {
     if (!view) return [];
     const active = view.board.config.quickFilters.filter((f) =>
@@ -166,17 +180,33 @@ export default function WorkBoards() {
   }, [view, filters, text]);
 
   async function move(c: Card, column: number, before = "", after = "") {
-    if (!view) return;
+    setRefused([]);
+    await moveCard(c, column, before, after);
+    void load();
+  }
+
+  // moveCard asks Core to move a card. Core decides: the project's workflow
+  // and the person's rights may refuse the new status.
+  async function moveCard(
+    c: Card,
+    column: number,
+    before = "",
+    after = "",
+  ): Promise<boolean> {
+    if (!view) return false;
     const target = view.columns[column];
     // Optimistic: the card shows in its new column at once.
-    setView({
-      ...view,
-      cards: view.cards.map((x) =>
-        x.id === c.id && !target.statusIds.includes(x.statusId)
-          ? { ...x, statusId: target.statusIds[0] }
-          : x,
-      ),
-    });
+    setView(
+      (v) =>
+        v && {
+          ...v,
+          cards: v.cards.map((x) =>
+            x.id === c.id && !target.statusIds.includes(x.statusId)
+              ? { ...x, statusId: target.statusIds[0] }
+              : x,
+          ),
+        },
+    );
     try {
       await boardApi.move(view.board.id, {
         issue: c.key,
@@ -186,20 +216,35 @@ export default function WorkBoards() {
         revision: c.revision,
       });
       setSaid(`${c.key} moved to ${target.name}.`);
+      return true;
     } catch (e) {
-      setError(message(e));
-      setSaid(`${c.key} did not move.`);
+      // The card goes back to where it was.
+      setView(
+        (v) =>
+          v && {
+            ...v,
+            cards: v.cards.map((x) =>
+              x.id === c.id ? { ...x, statusId: c.statusId } : x,
+            ),
+          },
+      );
+      const why = `${c.key} did not move to ${target.name}. ${message(e)}`;
+      setRefused((r) => [...r, why]);
+      return false;
     }
-    void load();
   }
 
   async function moveSelected(column: number) {
     if (!view) return;
+    setRefused([]);
+    // The cards that could not move stay selected.
+    const left: string[] = [];
     for (const key of selected) {
       const c = view.cards.find((x) => x.key === key);
-      if (c) await move(c, column);
+      if (c && !(await moveCard(c, column))) left.push(key);
     }
-    setSelected([]);
+    setSelected(left);
+    void load();
   }
 
   async function removeSelected() {
@@ -213,23 +258,50 @@ export default function WorkBoards() {
     void load();
   }
 
-  const mayCreateBoards = projects.some((p) => can(p, "administer"));
+  const mayCreateBoards = can(project, "administer") && !project.archivedAt;
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Work Boards"
-        description="Boards show a project's issues in columns of statuses. A scrum board shows its active sprint; plan sprints in Backlog."
-        action={
-          mayCreateBoards && (
-            <Button className="primary" onClick={() => setCreating(true)}>
-              Create Board
-            </Button>
-          )
-        }
-      />
+      <TabHead title="Board">
+        {board &&
+          (board.kind === "scrum" ||
+            (board.config.backlog ?? []).length > 0) && (
+            <a
+              className="button"
+              href={workHash(project.key, "backlog", { board: board.id })}
+            >
+              Open Backlog
+            </a>
+          )}
+        {board && (
+          <a
+            className="button"
+            href={workHash(project.key, "reports", { board: board.id })}
+          >
+            Reports
+          </a>
+        )}
+        {board?.canEdit && (
+          <button type="button" onClick={() => setEditing(true)}>
+            Board Settings
+          </button>
+        )}
+        {mayCreateBoards && (
+          <Button onClick={() => setCreating(true)}>Create Board</Button>
+        )}
+      </TabHead>
       <ErrorBox error={error} />
+      {refused.length > 0 && (
+        <div className="work-refused" role="alert">
+          <ul>
+            {refused.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setRefused([])}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <LiveNotice stale={live.stale} onReload={live.reload} />
       {!boards ? (
         !error && <LoadingPlaceholder label="Loading boards" />
@@ -244,20 +316,40 @@ export default function WorkBoards() {
             )
           }
         >
-          Boards of projects you may browse show here.
+          A board shows this project's issues in columns of statuses.
         </Empty>
       ) : (
         <>
           <div className="work-toolbar">
             <Field label="Board">
-              <select value={id} onChange={(e) => setId(e.target.value)}>
-                {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.projectKey}: {b.name}
-                  </option>
-                ))}
+              <select
+                value={id}
+                onChange={(e) => {
+                  setSprint("");
+                  setId(e.target.value);
+                }}
+              >
+                <MarkedOptions
+                  kind="board"
+                  items={boards.map((b) => ({ id: b.id, label: b.name }))}
+                />
               </select>
             </Field>
+            {board && <ItemStar kind="board" id={board.id} name={board.name} />}
+            {(view?.sprints ?? []).length > 1 && (
+              <Field label="Sprint">
+                <select
+                  value={view?.sprint?.id ?? ""}
+                  onChange={(e) => setSprint(e.target.value)}
+                >
+                  {view?.sprints?.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field label="Filter Cards">
               <input
                 type="search"
@@ -267,22 +359,6 @@ export default function WorkBoards() {
                 onChange={(e) => setText(e.target.value)}
               />
             </Field>
-            {board?.canEdit && (
-              <button type="button" onClick={() => setEditing(true)}>
-                Board Settings
-              </button>
-            )}
-            {board?.kind === "scrum" && (
-              <a className="button" href={"#Backlog?board=" + board.id}>
-                Open Backlog
-              </a>
-            )}
-            <a
-              className="button"
-              href={"#Work reports?board=" + (board?.id ?? "")}
-            >
-              Reports
-            </a>
           </div>
           {board && board.config.quickFilters.length > 0 && (
             <div className="work-chips" role="group" aria-label="Quick Filters">
@@ -342,7 +418,12 @@ export default function WorkBoards() {
             <Empty
               title="No Active Sprint"
               action={
-                <a className="button" href={"#Backlog?board=" + view.board.id}>
+                <a
+                  className="button"
+                  href={workHash(project.key, "backlog", {
+                    board: view.board.id,
+                  })}
+                >
                   Plan a Sprint
                 </a>
               }
@@ -355,7 +436,7 @@ export default function WorkBoards() {
               cards={shown}
               badges={badges}
               types={types}
-              projects={projects}
+              project={project}
               selected={selected}
               onSelect={setSelected}
               onMove={move}
@@ -380,7 +461,7 @@ export default function WorkBoards() {
       )}
       {creating && (
         <CreateBoard
-          projects={projects.filter((p) => can(p, "administer"))}
+          project={project}
           onClose={() => setCreating(false)}
           onCreated={(b) => {
             setCreating(false);
@@ -406,13 +487,110 @@ export default function WorkBoards() {
   );
 }
 
+/** ProjectBoards lists a project's boards in Project Settings, to add one
+ * or change its columns, limits and filters. */
+export function ProjectBoards({ project }: { project: Project }) {
+  const [boards, setBoards] = useState<Board[] | null>(null);
+  const [types, setTypes] = useState<IssueType[]>([]);
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Board | null>(null);
+  const load = () =>
+    boardApi
+      .list()
+      .then((l) => setBoards(l.filter((b) => b.projectKey === project.key)))
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+    workApi
+      .types()
+      .then(setTypes)
+      .catch(() => {});
+    workApi
+      .statuses()
+      .then(setStatuses)
+      .catch(() => {});
+  }, [project.key]);
+  const done = () => {
+    setCreating(false);
+    setEditing(null);
+    void load();
+  };
+  return (
+    <Panel
+      title="Boards"
+      meta={boards ? String(boards.length) : undefined}
+      action={
+        can(project, "administer") &&
+        !project.archivedAt && (
+          <Button onClick={() => setCreating(true)}>Create Board</Button>
+        )
+      }
+    >
+      <ErrorBox error={error} />
+      {!boards ? (
+        !error && <LoadingPlaceholder label="Loading boards" />
+      ) : boards.length === 0 ? (
+        <p className="muted">No boards yet.</p>
+      ) : (
+        <ul className="work-rows">
+          {boards.map((b) => (
+            <li key={b.id}>
+              <a
+                className="work-rows-main"
+                href={workHash(project.key, "board", { board: b.id })}
+              >
+                {b.name}
+              </a>
+              <span className="work-muted">
+                {b.kind === "scrum" ? "Scrum" : "Kanban"}
+                {b.archived && " · archived"}
+              </span>
+              {b.canEdit && (
+                <button
+                  type="button"
+                  aria-label={`Board Settings: ${b.name}`}
+                  onClick={() => setEditing(b)}
+                >
+                  Board Settings
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {creating && (
+        <CreateBoard
+          project={project}
+          onClose={() => setCreating(false)}
+          onCreated={done}
+        />
+      )}
+      {editing && (
+        <BoardSettings
+          board={editing}
+          statuses={statuses}
+          types={types}
+          onClose={() => setEditing(null)}
+          onSaved={done}
+        />
+      )}
+    </Panel>
+  );
+}
+
+/** colourOf is the board's rule that colours a card. */
+const colourOf = (c: Card, config: BoardConfig) =>
+  config.colours?.[c.colour ?? -1];
+
 /** BoardGrid draws the columns, in swimlanes when the board has them. */
 function BoardGrid({
   view,
   cards,
   badges,
   types,
-  projects,
+  project,
   selected,
   onSelect,
   onMove,
@@ -424,7 +602,7 @@ function BoardGrid({
   cards: Card[];
   badges: Record<string, CardBadge[]>;
   types: IssueType[];
-  projects: Project[];
+  project: Project;
   selected: string[];
   onSelect: (keys: string[]) => void;
   onMove: (c: Card, column: number, before?: string, after?: string) => void;
@@ -455,11 +633,12 @@ function BoardGrid({
     index: number;
   } | null>(null);
   const [dragging, setDragging] = useState<Card | null>(null);
+  // The column a dragged card is over, so the drop is shown before it is made.
+  const [over, setOver] = useState("");
 
   function drop(column: number, target: Card[], index: number, c: Card) {
     const rest = target.filter((x) => x.id !== c.id);
-    const before = rest[index]?.key ?? "";
-    const after = before ? "" : (rest[rest.length - 1]?.key ?? "");
+    const { before, after } = neighbours(c.key, rest, index);
     onMove(c, column, before, after);
   }
 
@@ -545,13 +724,24 @@ function BoardGrid({
                   aria-label={`${col.name}: ${here.length} cards`}
                   className={
                     "work-column" +
-                    (picked?.column === i ? " work-column-target" : "")
+                    (picked?.column === i || (dragging && over === lane + i)
+                      ? " work-column-target"
+                      : "")
                   }
-                  onDragOver={(e) => dragging && e.preventDefault()}
+                  onDragOver={(e) => {
+                    if (!dragging) return;
+                    e.preventDefault();
+                    setOver(lane + i);
+                  }}
+                  onDragLeave={(e) =>
+                    !e.currentTarget.contains(e.relatedTarget as Node) &&
+                    setOver("")
+                  }
                   onDrop={(e) => {
                     e.preventDefault();
                     if (dragging) drop(i, here, here.length, dragging);
                     setDragging(null);
+                    setOver("");
                   }}
                 >
                   <header className="work-column-head">
@@ -569,6 +759,9 @@ function BoardGrid({
                         key={c.id}
                         className={
                           "work-board-card" +
+                          (colourOf(c, board.config)
+                            ? " work-tint-" + colourOf(c, board.config)?.colour
+                            : "") +
                           (picked?.card.id === c.id ? " picked" : "") +
                           (picked &&
                           picked.card.id !== c.id &&
@@ -581,14 +774,23 @@ function BoardGrid({
                         draggable={board.config.columns.length > 1}
                         aria-roledescription="Draggable card"
                         aria-label={`${c.key} ${c.summary}`}
-                        onDragStart={() => setDragging(c)}
-                        onDragEnd={() => setDragging(null)}
+                        onDragStart={(e) => {
+                          // Firefox drags nothing without data.
+                          e.dataTransfer.setData("text/plain", c.key);
+                          e.dataTransfer.effectAllowed = "move";
+                          setDragging(c);
+                        }}
+                        onDragEnd={() => {
+                          setDragging(null);
+                          setOver("");
+                        }}
                         onDrop={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
                           if (dragging && dragging.id !== c.id)
                             drop(i, here, n, dragging);
                           setDragging(null);
+                          setOver("");
                         }}
                         onKeyDown={(e) => keyDown(e, c, laneCards)}
                         onBlur={() =>
@@ -618,7 +820,7 @@ function BoardGrid({
                     <InlineCreate
                       view={view}
                       types={types}
-                      projects={projects}
+                      project={project}
                       onCreated={onCreated}
                       onError={onError}
                     />
@@ -678,9 +880,16 @@ function CardBody({
           {c.key}
         </a>
         {show("type") && <span className="work-muted">{c.typeName}</span>}
+        {c.flagged && <Badge tone="warn">Flagged</Badge>}
       </div>
       <p className="work-board-card-summary">{c.summary}</p>
       <div className="work-board-card-facts">
+        {colourOf(c, config) && (
+          <span className="work-tint-name">
+            <span className="work-tint-swatch" aria-hidden="true" />
+            {colourOf(c, config)?.name}
+          </span>
+        )}
         {show("priority") && (
           <span>{priorityLabels[c.priority] ?? c.priority}</span>
         )}
@@ -701,23 +910,18 @@ function CardBody({
         ))}
       </div>
       {columns.length > 1 && (
-        <select
-          className="work-move-to"
-          aria-label={`Move ${c.key} To`}
-          value=""
-          onChange={(e) =>
-            e.target.value !== "" && onMove(Number(e.target.value))
-          }
-        >
-          <option value="">Move To</option>
-          {columns.map((col, i) =>
-            i === column ? null : (
-              <option key={i} value={i}>
-                {col.name}
-              </option>
-            ),
-          )}
-        </select>
+        <div className="work-move-to">
+          <RowMenu
+            label={c.key}
+            name={`Move To: ${c.key}`}
+            text="Move To"
+            actions={columns.flatMap((col, i) =>
+              i === column
+                ? []
+                : [{ label: col.name, onSelect: () => onMove(i) }],
+            )}
+          />
+        </div>
       )}
     </>
   );
@@ -728,29 +932,28 @@ function CardBody({
 function InlineCreate({
   view,
   types,
-  projects,
+  project,
   onCreated,
   onError,
 }: {
   view: BoardView;
   types: IssueType[];
-  projects: Project[];
+  project: Project;
   onCreated: () => void;
   onError: (e: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const project = projects.find((p) => p.id === view.board.projectId);
   const type = types.find(
     (t) =>
       t.level === 0 &&
       !t.archived &&
-      (project?.issueTypeIds ?? []).includes(t.id) &&
+      project.issueTypeIds.includes(t.id) &&
       (view.board.config.typeIds.length === 0 ||
         view.board.config.typeIds.includes(t.id)),
   );
-  if (!project || !can(project, "create") || !type) return null;
+  if (!can(project, "create") || project.archivedAt || !type) return null;
   async function create() {
     if (!summary.trim() || !type) return;
     try {
@@ -806,16 +1009,16 @@ function InlineCreate({
 }
 
 function CreateBoard({
-  projects,
+  project,
   onClose,
   onCreated,
 }: {
-  projects: Project[];
+  project: Project;
   onClose: () => void;
   onCreated: (b: Board) => void;
 }) {
   const [form, setForm] = useState({
-    projectId: projects[0]?.key ?? "",
+    projectId: project.key,
     name: "",
     kind: "kanban",
   });
@@ -831,18 +1034,6 @@ function CreateBoard({
   return (
     <Modal title="Create Board" onClose={onClose}>
       <div className="work-form">
-        <Field label="Project" required>
-          <select
-            value={form.projectId}
-            onChange={(e) => setForm({ ...form, projectId: e.target.value })}
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.key}>
-                {p.key}: {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field label="Name" required>
           <input
             value={form.name}
@@ -930,6 +1121,10 @@ function BoardSettings({
     }
   }
   const live = statuses.filter((s) => !s.archived);
+  const others = (useWorkProjects() ?? []).filter(
+    (p) => p.id !== board.projectId && !p.archivedAt,
+  );
+  const chosen = config.projectIds ?? [];
   return (
     <Modal title="Board Settings" onClose={onClose} wide>
       <div className="work-form">
@@ -1107,6 +1302,122 @@ function BoardSettings({
             )}
           </fieldset>
         )}
+        <fieldset className="work-fieldset">
+          <legend>Card Colours</legend>
+          <p className="help-text">
+            Each card takes the colour of the first WQL query it matches, and
+            shows that rule's name. At most 10.
+          </p>
+          {(config.colours ?? []).map((x, i) => {
+            const put = (p: Partial<typeof x>) =>
+              set({
+                colours: (config.colours ?? []).map((y, j) =>
+                  j === i ? { ...y, ...p } : y,
+                ),
+              });
+            return (
+              <div key={i} className="work-lane-row">
+                <Field label={`Rule ${i + 1} Name`}>
+                  <input
+                    value={x.name}
+                    maxLength={40}
+                    onChange={(e) => put({ name: e.target.value })}
+                  />
+                </Field>
+                <Field label={`Rule ${i + 1} Colour`}>
+                  <select
+                    value={x.colour}
+                    onChange={(e) => put({ colour: e.target.value })}
+                  >
+                    {Object.entries(cardColourLabels).map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={`Rule ${i + 1} Query`}>
+                  <input
+                    value={x.wql}
+                    maxLength={2000}
+                    spellCheck={false}
+                    onChange={(e) => put({ wql: e.target.value })}
+                  />
+                </Field>
+                <button
+                  type="button"
+                  onClick={() =>
+                    set({
+                      colours: (config.colours ?? []).filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  Remove Rule
+                </button>
+              </div>
+            );
+          })}
+          {(config.colours ?? []).length < 10 && (
+            <button
+              type="button"
+              onClick={() =>
+                set({
+                  colours: [
+                    ...(config.colours ?? []),
+                    {
+                      name: priorityLabels[priorities[0]],
+                      wql: "priority = " + priorities[0],
+                      colour: "red",
+                    },
+                  ],
+                })
+              }
+            >
+              Add Card Colour
+            </button>
+          )}
+        </fieldset>
+        {board.kind === "scrum" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!config.parallelSprints}
+              onChange={(e) => set({ parallelSprints: e.target.checked })}
+            />
+            Run more than one sprint at once
+          </label>
+        )}
+        {board.kind === "kanban" && (
+          <Field
+            label="Backlog Statuses"
+            hint="Issues in these statuses stay off the board, in its Backlog tab, until someone moves them to a column."
+          >
+            <select
+              multiple
+              value={config.backlog ?? []}
+              onChange={(e) => {
+                const backlog = Array.from(
+                  e.target.selectedOptions,
+                  (o) => o.value,
+                );
+                // A status is in the backlog or in a column, not in both.
+                set({
+                  backlog,
+                  columns: config.columns.map((c) => ({
+                    ...c,
+                    statusIds: c.statusIds.filter((s) => !backlog.includes(s)),
+                  })),
+                });
+              }}
+            >
+              {live.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field
           label="Board Filter"
           hint="A WQL query the cards must also match, such as labels = frontend. Empty shows every card."
@@ -1118,6 +1429,34 @@ function BoardSettings({
             onChange={(e) => set({ filter: e.target.value })}
           />
         </Field>
+        {board.kind === "kanban" && others.length > 0 && (
+          <Field
+            label="Other Projects"
+            hint="Their issues show too, to people who may browse them."
+          >
+            <select
+              multiple
+              value={chosen}
+              onChange={(e) => {
+                const picked = Array.from(
+                  e.target.selectedOptions,
+                  (o) => o.value,
+                );
+                // Projects this person cannot see stay as they are.
+                const unseen = chosen.filter(
+                  (id) => !others.some((p) => p.id === id),
+                );
+                set({ projectIds: [...unseen, ...picked] });
+              }}
+            >
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.key} · {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Estimation">
           <select
             value={config.estimation}

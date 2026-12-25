@@ -99,6 +99,15 @@ func (m *Module) StackRepository(ctx context.Context, id string) error {
 	return nil
 }
 
+// StackPlace is where a Git Stack's files come from.
+func (m *Module) StackPlace(ctx context.Context, g stacks.GitSource) (string, string, error) {
+	repo, err := m.getRepo(ctx, g.RepositoryID)
+	if err != nil {
+		return "", "", errors.New("The Stack's Git repository was deleted")
+	}
+	return repo.URL, branchOf(g, repo), nil
+}
+
 // branchOf is the branch a Git Stack follows.
 func branchOf(g stacks.GitSource, repo Repo) string {
 	if g.Branch != "" {
@@ -390,9 +399,9 @@ func (m *Module) Convert(ctx context.Context, id string, version int, actor plat
 	}
 	raw, _ := json.Marshal(c)
 	if adopted {
-		_, err = tx.Exec(ctx, `UPDATE stacks SET definition=$2,configuration=$3,repository_id=$4,git_commit=$5,git_latest=$5,updated_at=now(),version=version+1 WHERE id=$1`, stackID, m.Vault.Seal(definition), m.Vault.Seal(string(raw)), repo.ID, repo.LastCommit)
+		_, err = tx.Exec(ctx, `UPDATE stacks SET definition=$2,configuration=$3,repository_id=$4,git_commit=$5,git_latest=$5,saved_by=$6,updated_at=now(),version=version+1 WHERE id=$1`, stackID, m.Vault.Seal(definition), m.Vault.Seal(string(raw)), repo.ID, repo.LastCommit, actor.Username)
 	} else {
-		_, err = tx.Exec(ctx, `INSERT INTO stacks(id,environment_id,name,definition,configuration,repository_id,git_commit,git_latest) VALUES($1,$2,$3,$4,$5,$6,$7,$7)`, stackID, repo.EnvironmentID, repo.Project, m.Vault.Seal(definition), m.Vault.Seal(string(raw)), repo.ID, repo.LastCommit)
+		_, err = tx.Exec(ctx, `INSERT INTO stacks(id,environment_id,name,definition,configuration,repository_id,git_commit,git_latest,saved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8)`, stackID, repo.EnvironmentID, repo.Project, m.Vault.Seal(definition), m.Vault.Seal(string(raw)), repo.ID, repo.LastCommit, actor.Username)
 	}
 	if err != nil {
 		return ConvertResult{}, errors.New("Could not save the Git Stack")

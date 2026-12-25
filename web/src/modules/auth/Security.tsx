@@ -1,13 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, confirmIdentity, message, type User } from "../../lib/api";
-import {
-  Badge,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { passkey } from "./passkeys";
 import { SessionList, browser, type Session } from "./Identity";
 import { MyReviews } from "./IdentityLifecycle";
@@ -90,8 +84,8 @@ type APIKey = {
   expiresAt: string;
   lastUsed: string;
 };
-/** Security is Account & security. limited is the person's own sign-in
- * security only (password, factors, passkeys, sessions), for a tenant's
+/** Security is a person's sign-in and security, a card of Settings, Your
+ * Account. limited is the person's own sign-in security only (password, factors, passkeys, sessions), for a tenant's
  * members (docs/TENANTS.md): API keys, elevation and access reviews belong
  * to the platform. */
 export default function Security({
@@ -258,16 +252,13 @@ export default function Security({
   );
   return (
     <>
-      {limited ? (
-        // Inside a tenant's pages, whose heading is the page's h1.
-        <h2>Security & Sign-In</h2>
-      ) : (
-        <SectionTitle
-          helpDoc="auth"
-          eyebrow="YOUR ACCOUNT"
-          title="Security & Sign-In"
-          description="Protect your account, connect login methods, and manage access for your tools."
-        />
+      {/* Inside Settings or a tenant's pages, whose heading is the h1. */}
+      <h2>Sign-In And Security</h2>
+      {!limited && (
+        <HelpTip doc="auth" className="muted">
+          Protect your account, connect login methods, and manage access for
+          your tools.
+        </HelpTip>
       )}
       <ErrorBox error={error} />
       {conflict?.releasable && !conflict.movable && (

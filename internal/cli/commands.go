@@ -304,7 +304,7 @@ func (c *CLI) stacks(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) == 0 {
-		return usageError("usage: wmi stacks list | wmi stacks deploy|start|stop|down|validate <stack>")
+		return usageError("usage: wmi stacks list | wmi stacks deploy|start|stop|restart|down|validate <stack>")
 	}
 	type stack struct {
 		ID            string `json:"id"`
@@ -338,7 +338,7 @@ func (c *CLI) stacks(ctx context.Context, args []string) error {
 		}
 		c.table("NAME\tENVIRONMENT\tVERSION\tID", rows)
 		return nil
-	case "deploy", "start", "stop", "down", "validate":
+	case "deploy", "start", "stop", "restart", "down", "validate":
 		if len(rest) != 2 {
 			return usageError("usage: wmi stacks " + rest[0] + " <stack> [--services a,b] [--detach]")
 		}

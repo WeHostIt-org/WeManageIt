@@ -361,6 +361,9 @@ export type ReportGroup = {
   p90Ttr: number;
   mttm: number;
   ackWithin5Minutes: number;
+  /** How many incidents the times come from. */
+  acknowledged: number;
+  resolved: number;
 };
 
 export type Report = {
@@ -383,6 +386,11 @@ export type PersonLoad = {
   medianTta: number;
   failed: number;
 };
+
+/** metric is a time worked out from n incidents: with none there is no
+ * data, which is not the same as no time at all. */
+export const metric = (seconds: number, n: number) =>
+  n === 0 ? "No Data" : seconds < 1 ? "Under 1 s" : duration(seconds);
 
 // duration describes seconds in the largest sensible unit.
 export function duration(seconds: number): string {

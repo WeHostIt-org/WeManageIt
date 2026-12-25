@@ -23,6 +23,7 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -156,7 +157,7 @@ func resolverAt(addr string) DNSResolver {
 		return net.DefaultResolver
 	}
 	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		d := net.Dialer{Timeout: 3 * time.Second}
+		d := netguard.Guard(&net.Dialer{Timeout: 3 * time.Second})
 		return d.DialContext(ctx, network, addr)
 	}}
 }
@@ -658,7 +659,7 @@ func dnsError(err error) string {
 func (m *Module) proveRouting(ctx context.Context, host, token string) RoutingCheck {
 	dial := m.ProofDial
 	if dial == nil {
-		dial = (&net.Dialer{Timeout: 5 * time.Second}).DialContext
+		dial = netguard.Guard(&net.Dialer{Timeout: 5 * time.Second}).DialContext
 	}
 	tr := &http.Transport{Proxy: nil, DialContext: dial, TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: host},
 		DisableKeepAlives: true, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second}

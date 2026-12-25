@@ -1,0 +1,534 @@
+/* The new header (AppHeader.tsx), across the whole window above the sidebar
+   and the page. It is a container, so what fits is decided by its own width
+   in rem: larger text gives way sooner, as a narrower window does. */
+.app-shell[data-header="new"] {
+  flex-direction: column;
+}
+.app-shell[data-header="new"] > .main-shell {
+  flex: 1 0 auto;
+}
+@media (min-width: 801px) {
+  /* The wordmark is in the header; the sidebar starts under it. */
+  .app-shell[data-header="new"] > .sidebar {
+    top: var(--app-header-bottom, 0);
+    padding-top: var(--space-8);
+  }
+  .app-shell[data-header="new"] > .sidebar > .brand {
+    display: none;
+  }
+}
+.app-header {
+  position: relative;
+  z-index: 50;
+  flex: none;
+  container: head / inline-size;
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--foreground);
+}
+html[data-embedded="true"] .app-header,
+body.dg-kiosk .app-header {
+  display: none;
+}
+.head-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  min-height: 60px;
+  padding: var(--space-8) var(--space-16);
+}
+.head-row > * {
+  flex: none;
+}
+.app-header .head-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-10);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.app-header .head-button[aria-expanded="true"]:not(.head-collapse) {
+  border-color: var(--edge);
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.app-header .head-phone {
+  display: none;
+}
+@media (max-width: 800px) {
+  .app-header .head-phone {
+    display: inline-flex;
+  }
+  .app-header .head-collapse {
+    display: none;
+  }
+}
+
+/* ---- where you are ------------------------------------------------------ */
+.head-brand .brand {
+  font-family: "Press Start 2P", monospace;
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--foreground);
+  padding: 0 var(--space-8);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app-header .head-area {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-menu);
+  background: var(--panel-raised);
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.head-area svg {
+  flex: none;
+}
+.head-area > svg:first-child {
+  color: var(--cyan);
+}
+.head-area > svg:last-child {
+  color: var(--secondary);
+}
+.head-area > span,
+.head-crumbs li > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.head-row > .head-crumbs {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 24rem;
+  padding: 0;
+}
+.head-crumbs ol {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.head-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+}
+.head-crumbs li > svg {
+  flex: none;
+}
+.head-crumbs li > span {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.app-header .head-crumbs button {
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--secondary);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* ---- search -------------------------------------------------------------- */
+.head-row > .head-find {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  min-width: 44px;
+}
+.app-header .head-find > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: min(100%, 30rem);
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-menu);
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-align: left;
+}
+.head-find > button > svg {
+  flex: none;
+}
+.head-find > button > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-header kbd,
+.shortcut-list kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  color: var(--secondary);
+  font:
+    0.75rem/1.2 "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: nowrap;
+}
+
+/* ---- the right side ------------------------------------------------------- */
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.head-tenant .tenancy-switcher select {
+  field-sizing: content;
+  max-width: 12rem;
+  text-overflow: ellipsis;
+}
+.app-header .head-add {
+  border-color: var(--control-edge);
+  color: var(--foreground);
+}
+/* Quick Access, the executions and the bell are the classic header's own;
+   here they look like the rest of this one. */
+.app-header .qa-button {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+}
+.app-header .qa-button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app-header .account-menu > summary {
+  width: 44px;
+  height: 44px;
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--secondary);
+}
+.app-header .account-menu[open] > summary {
+  border-color: var(--edge);
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.app-header .account-popover,
+.app-header .qa-panel {
+  max-height: calc(100dvh - var(--app-header-bottom, 60px) - 20px);
+  overflow-y: auto;
+}
+@media (hover: hover) {
+  .app-header .head-button:hover,
+  .app-header .qa-button:hover,
+  .app-header .account-menu > summary:hover {
+    border-color: var(--edge);
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
+  .app-header .head-area:hover,
+  .app-header .head-find > button:hover {
+    border-color: var(--cyan);
+    color: var(--foreground);
+  }
+  .app-header .head-crumbs button:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+  }
+}
+.app-header .need-count {
+  border: 1px solid var(--status-warn);
+  background: var(--panel);
+  color: var(--status-warn);
+}
+.need-dot,
+.head-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+.inbox-needs {
+  padding: 0 0 var(--space-8);
+  margin-bottom: var(--space-8);
+  border-bottom: 1px solid var(--edge);
+}
+.inbox-needs > h3 {
+  margin: var(--space-4) var(--space-8);
+  font-size: var(--text-detail);
+}
+.inbox-needs > p {
+  margin: 0;
+  padding: var(--space-4) var(--space-8);
+}
+
+/* ---- menus ----------------------------------------------------------------- */
+.head-menu {
+  position: relative;
+}
+.head-panel {
+  position: absolute;
+  top: calc(100% + var(--space-8));
+  right: 0;
+  z-index: 50;
+  box-sizing: border-box;
+  width: 19rem;
+  max-width: calc(100vw - 2 * var(--space-8));
+  max-height: calc(100dvh - var(--app-header-bottom, 60px) - 20px);
+  padding: var(--space-8);
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+}
+.head-panel :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-8) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+@media (hover: hover) {
+  .head-panel :is(a, button):hover {
+    background: var(--panel-raised);
+  }
+}
+.head-panel svg {
+  flex: none;
+  color: var(--secondary);
+}
+.head-panel small {
+  display: block;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.head-panel hr {
+  margin: var(--space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+}
+.head-panel .head-dismiss {
+  min-height: 32px;
+  padding-left: 40px;
+  color: var(--cyan);
+  font-size: 0.8125rem;
+}
+.head-news {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--edge);
+}
+.head-identity {
+  padding: var(--space-8) var(--space-10) var(--space-12);
+  overflow-wrap: anywhere;
+}
+.head-identity strong {
+  display: block;
+}
+.app-header .head-account > .head-button {
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+}
+.head-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--cyan);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.head-narrow {
+  display: none;
+}
+.head-narrow .tenancy-switcher {
+  padding: var(--space-8) var(--space-10);
+}
+
+/* ---- as it narrows ----------------------------------------------------------- */
+@container head (max-width: 80rem) {
+  .head-brand {
+    display: none;
+  }
+}
+@container head (max-width: 70rem) {
+  .head-add > span,
+  .head-row > .head-crumbs {
+    display: none;
+  }
+}
+/* A phone, or a small window with large text: the workspace button takes the
+   room, search is a button, and the rest is in the account menu. */
+@container head (max-width: 48rem) {
+  .head-row {
+    gap: var(--space-4);
+    padding-inline: var(--space-8);
+  }
+  .head-row > .head-find {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .app-header .head-find > button {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .head-find > button > :is(span, kbd),
+  .head-tenant,
+  .app-header .head-add,
+  .head-help,
+  .head-compose,
+  .app-header .qa-button {
+    display: none;
+  }
+  .head-narrow {
+    display: block;
+  }
+  .head-actions {
+    gap: 0;
+  }
+  /* Panels span the bar, wherever their button is. */
+  .head-menu,
+  .app-header .account-menu,
+  .app-header .qa-anchor {
+    position: static;
+  }
+  .head-menu > .head-button,
+  .app-header .account-menu > summary {
+    position: relative;
+  }
+  .head-panel,
+  .app-header .account-popover,
+  .app-header .qa-panel {
+    top: calc(100% + var(--space-4));
+    right: var(--space-8);
+    left: var(--space-8);
+    width: auto;
+    max-width: none;
+    margin-left: auto;
+  }
+}
+@container head (max-width: 26rem) {
+  .app-header .head-area {
+    gap: var(--space-4);
+    padding: 0 var(--space-8);
+  }
+  .app-header .head-account > .head-button > svg {
+    display: none;
+  }
+}
+/* The smallest phones, and larger text on others: the icon says it; the name
+   is in the button's label and tip. With the largest text the row wraps. */
+@container head (max-width: 22rem) {
+  .head-area > span {
+    display: none;
+  }
+}
+@container head (max-width: 17rem) {
+  .head-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* On a phone Quick Access covers the screen elsewhere. The header is a
+   container, which a fixed panel cannot leave, so here it opens under it
+   like the other panels. */
+@media (max-width: 800px) {
+  .app-header .qa-panel {
+    position: absolute;
+    inset: calc(100% + var(--space-4)) var(--space-8) auto;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-panel);
+  }
+  .app-header .qa-anchor {
+    position: static;
+  }
+}
+
+/* ---- Keyboard Shortcuts --------------------------------------------------------- */
+.shortcut-list h3 {
+  margin: var(--space-16) 0 var(--space-8);
+  font-size: 0.9375rem;
+}
+.shortcut-list dl {
+  margin: 0;
+}
+.shortcut-list dl > div {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  gap: var(--space-12);
+  padding: var(--space-4) 0;
+}
+.shortcut-list dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.shortcut-list dd {
+  margin: 0;
+}
+/* Where a command's outcome shows after the switcher closed (useSearch). */
+.head-dialogs {
+  position: absolute;
+  top: 100%;
+  right: var(--space-16);
+  width: min(30rem, calc(100% - 2 * var(--space-16)));
+}

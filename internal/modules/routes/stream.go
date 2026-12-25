@@ -66,6 +66,9 @@ func (m *Module) stream(w http.ResponseWriter, r *http.Request, ref string) {
 	deadline, ping := time.Now().Add(maxStream), time.Now()
 	ctx := r.Context()
 	for {
+		// Whether it ended is asked first: an execution's last output is
+		// saved with its state, so what is read next is complete.
+		state, message, result := m.Outcome(ctx, ref)
 		// The execution's output: the job, or a Flow's coordinator.
 		if kind == "job" || kind == "flow" {
 			if j, err := m.Jobs.Get(ctx, id); err == nil {
@@ -104,7 +107,7 @@ func (m *Module) stream(w http.ResponseWriter, r *http.Request, ref string) {
 				}
 			}
 		}
-		if state, message, result := m.Outcome(ctx, ref); state != "" {
+		if state != "" {
 			out := map[string]any{"state": state}
 			if len(result) > 0 {
 				out["result"] = json.RawMessage(result)

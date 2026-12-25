@@ -33,6 +33,8 @@ type Viewer struct {
 	// Share User or a guest): it holds no project rights, only what the
 	// service desk portal gives it.
 	Limited bool
+	// levels are the security levels that let the person in (sees).
+	levels []string
 }
 
 // Rule is one entry of a project's rights: a principal (everyone signed
@@ -143,6 +145,10 @@ func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
 			v.Groups[g] = true
 		}
 	}
+	rows.Close()
+	if !v.Admin {
+		v.levels = m.levelsOf(ctx, v)
+	}
 	return v
 }
 
@@ -153,12 +159,12 @@ type projectRow struct {
 }
 
 const projectColumns = `p.id::text,p.key,p.name,p.description,p.template,p.category,p.icon,p.lead_id,p.lead_name,
- COALESCE((SELECT array_agg(x::text) FROM unnest(p.issue_type_ids) x),'{}'),p.version,p.created_at,p.updated_at,p.archived_at`
+ COALESCE((SELECT array_agg(x::text) FROM unnest(p.issue_type_ids) x),'{}'),p.version,p.created_at,p.updated_at,p.archived_at,COALESCE(p.desk->>'enabled'='true',false)`
 
 func scanProject(row pgx.Row) (projectRow, error) {
 	var p projectRow
 	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Template, &p.Category, &p.Icon, &p.LeadID, &p.LeadName,
-		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt)
+		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt, &p.Desk)
 	return p, err
 }
 

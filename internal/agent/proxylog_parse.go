@@ -23,6 +23,9 @@ type accessLine struct {
 	Router     string
 	DurationMs int64
 	UserAgent  string
+	Referrer   string
+	// Signal is a Do Not Track or Global Privacy Control header.
+	Signal bool
 }
 
 // parseTraefikJSON reads one line of Traefik's JSON access log. Field names
@@ -45,6 +48,9 @@ func parseTraefikJSON(line string) (accessLine, bool) {
 		DownstreamStatus      json.Number     `json:"DownstreamStatus"`
 		DownstreamContentSize json.Number     `json:"DownstreamContentSize"`
 		UserAgent             json.RawMessage `json:"request_User-Agent"`
+		Referrer              json.RawMessage `json:"request_Referer"`
+		GPC                   json.RawMessage `json:"request_Sec-Gpc"`
+		DNT                   json.RawMessage `json:"request_Dnt"`
 	}
 	line = strings.TrimSpace(line)
 	if !strings.HasPrefix(line, "{") {
@@ -77,12 +83,14 @@ func parseTraefikJSON(line string) (accessLine, bool) {
 	if n, err := raw.DownstreamContentSize.Int64(); err == nil && n > 0 {
 		a.Bytes = n
 	}
-	if len(raw.UserAgent) > 0 {
-		var ua string
-		if json.Unmarshal(raw.UserAgent, &ua) == nil {
-			a.UserAgent = ua
+	header := func(v json.RawMessage) (s string) {
+		if len(v) > 0 {
+			_ = json.Unmarshal(v, &s)
 		}
+		return s
 	}
+	a.UserAgent, a.Referrer = header(raw.UserAgent), header(raw.Referrer)
+	a.Signal = header(raw.GPC) == "1" || header(raw.DNT) == "1"
 	return a, true
 }
 
@@ -164,6 +172,9 @@ func parseTraefikCLF(line string) (accessLine, bool) {
 	if n, err := strconv.ParseInt(f[6], 10, 64); err == nil && n > 0 {
 		a.Bytes = n
 	}
+	if len(f) > 7 && f[7] != "-" {
+		a.Referrer = f[7]
+	}
 	if len(f) > 8 && f[8] != "-" {
 		a.UserAgent = f[8]
 	}
@@ -221,6 +232,8 @@ type proxyAgg struct {
 	top     map[[2]string]map[string]int
 	refused []agentprotocol.ProxyRequest
 	lines   int
+	// pages collects page views instead, when set.
+	pages *proxyPages
 }
 
 func newProxyAgg() *proxyAgg {
@@ -231,6 +244,10 @@ func (g *proxyAgg) add(a accessLine, now time.Time) {
 	g.lines++
 	if a.At.IsZero() {
 		a.At = now
+	}
+	if g.pages != nil {
+		g.pages.add(a)
+		return
 	}
 	minute := a.At.UTC().Truncate(time.Minute)
 	mk := minute.Format(time.RFC3339)
@@ -331,6 +348,13 @@ func (g *proxyAgg) result(res *agentprotocol.ProxyLog, max int) {
 	}
 	res.Lines += g.lines
 	res.Events = []agentprotocol.ProxyRequest{}
+	if g.pages != nil {
+		res.Pages, res.Dropped = g.pages.list, g.pages.dropped
+		if g.pages.nameless > 0 && g.pages.nameless == g.lines {
+			res.Message = "The access log does not say which host was asked for; use Traefik's JSON format"
+		}
+		return
+	}
 	if len(g.refused) <= max {
 		res.Events = append(res.Events, g.refused...)
 		return

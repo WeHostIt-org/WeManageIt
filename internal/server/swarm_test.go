@@ -20,14 +20,14 @@ type swarmFixture struct {
 	operator *http.Client
 }
 
-func newSwarmFixture(t *testing.T) *swarmFixture {
+func newSwarmFixture(t *testing.T, before ...func(*App)) *swarmFixture {
 	s := newFakeSwarm("cluster-one")
 	s.addNode("m1", "manager-1", "manager", "ready", true)
 	s.addNode("m2", "manager-2", "manager", "ready", false)
 	s.addNode("m3", "manager-3", "manager", "ready", false)
 	s.addNode("w1", "worker-1", "worker", "ready", false)
 	a, b := &swarmManager{s: s, node: "m1"}, &swarmManager{s: s, node: "m2"}
-	f := newInfraFixture(t, "swarm", a)
+	f := newInfraFixture(t, "swarm", a, before...)
 	other := httptest.NewTLSServer(b)
 	t.Cleanup(other.Close)
 	sf := &swarmFixture{infraFixture: f, s: s, a: a, b: b, envA: f.env, envB: f.addEngine("engine-b", other.URL)}
@@ -129,7 +129,7 @@ func TestSwarmConnectionsHealthAndNodes(t *testing.T) {
 	if level, open := alert(); level != "warning" || !open {
 		t.Fatalf("alert %s %v", level, open)
 	}
-	f.a.down = true
+	f.a.down.Store(true)
 	f.decode(f.call(f.viewer, "GET", f.path("/health"), nil, 200), &h)
 	if h.Via != "engine-b" || h.Managers[0].Reachable || !h.Managers[1].Reachable || h.State != "degraded" {
 		t.Fatalf("failover %+v", h)
@@ -148,7 +148,7 @@ func TestSwarmConnectionsHealthAndNodes(t *testing.T) {
 		t.Fatalf("alert %s %v", level, open)
 	}
 	// No manager at all: down, and every request says why.
-	f.b.down = true
+	f.b.down.Store(true)
 	f.decode(f.call(f.viewer, "GET", f.path("/health"), nil, 200), &h)
 	if h.State != "down" || h.Summary != "No manager server is reachable" {
 		t.Fatalf("down %+v", h)
@@ -157,7 +157,8 @@ func TestSwarmConnectionsHealthAndNodes(t *testing.T) {
 		t.Fatal(msg)
 	}
 	// Recovery resolves the alert, also through the background check.
-	f.a.down, f.b.down = false, false
+	f.a.down.Store(false)
+	f.b.down.Store(false)
 	f.s.mu.Lock()
 	for _, id := range []string{"m1", "m3"} {
 		f.s.nodes[id]["ManagerStatus"].(map[string]any)["Reachability"] = "reachable"

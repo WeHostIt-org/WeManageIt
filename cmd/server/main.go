@@ -15,7 +15,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"wemanageit/internal/demo"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/kubernetes"
@@ -81,6 +83,13 @@ func main() {
 			fatal("Reading the settings file failed", "error", err)
 		}
 	}
+	if len(os.Args) > 1 && os.Args[1] == checkUpgradeCommand {
+		if err := checkUpgrade(); err != nil {
+			fmt.Fprintln(os.Stderr, "check-upgrade:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// Signals stop Core, and so does the Windows service manager when it
 	// runs Core as a service.
 	quit := make(chan os.Signal, 1)
@@ -100,6 +109,12 @@ func main() {
 			}
 		}
 	}
+	// The read-only demo is a Core of its own kind (docs/DEMO.md).
+	if on, err := demo.Enabled(); err != nil {
+		fatal("Invalid demo settings", "error", err)
+	} else if on {
+		os.Exit(runDemo(quit))
+	}
 	// Outbound HTTP through Go's default transport is traced while
 	// OpenTelemetry export is on (Settings â†’ OpenTelemetry).
 	tracing.Install()
@@ -114,6 +129,9 @@ func main() {
 		fatal("Database startup failed", "error", err)
 	}
 	defer db.Close()
+	if err = refuseDemoData(context.Background(), db); err != nil {
+		fatal("This database cannot be used", "error", err)
+	}
 	// Valkey keeps each Server's last known state and Core's shared state
 	// (docs/CACHE.md). Core requires it: it does not start without it.
 	valkeyOpts, err := valkeyOptions()
@@ -145,6 +163,14 @@ func main() {
 	vault, err := platform.NewVault(key)
 	if err != nil {
 		fatal("Opening the vault failed", "error", err)
+	}
+	// The database says which key its secrets need now, if the master key
+	// was replaced (docs/MASTER-KEY.md).
+	keyCtx, cancelKey := context.WithTimeout(context.Background(), time.Minute)
+	keys, err := keyring.New(keyCtx, db, vault, keyring.Files{Dir: get("DATA_DIR", "data"), External: os.Getenv("MASTER_KEY_FILE")})
+	cancelKey()
+	if err != nil {
+		fatal("Opening the master key failed", "error", err)
 	}
 	b := make([]byte, 24)
 	if _, err = rand.Read(b); err != nil {
@@ -232,7 +258,7 @@ func main() {
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, ValkeyCache: valkeyCache, StartLeaderLater: true})
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, ValkeyCache: valkeyCache, StartLeaderLater: true, Keyring: keys})
 	if err != nil {
 		fatal("Core startup failed", "error", err)
 	}
@@ -289,6 +315,10 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	go app.Keyring.Run(workerCtx)
+	if app.Has("secrets") {
+		go app.Secrets.KeepKnown(workerCtx)
+	}
 	// Every Core, active or standby, connects to the Valkey in its
 	// configuration. Jobs, live updates and sign-in limits share state
 	// through it, so it runs in every edition, with or without the add-on
@@ -406,6 +436,7 @@ func main() {
 			_ = s.Shutdown(ctx)
 		}
 		_ = srv.Shutdown(ctx)
+		app.SampleData.Shut(ctx)
 	}()
 	if tlsOn {
 		var l net.Listener

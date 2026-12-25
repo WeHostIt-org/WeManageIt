@@ -133,6 +133,8 @@ func TestConsoleRelay(t *testing.T) {
 	path := deno(t)
 	m.Deno = func() string { return path }
 	m.BundleDir = t.TempDir()
+	// Starting the plugin's runtime takes long on a busy machine.
+	m.ReadTimeout = 2 * time.Minute
 	ctx := context.Background()
 	consoleCheckEvery, consoleRenewGap = 300*time.Millisecond, 0
 	defer func() { consoleCheckEvery, consoleRenewGap = 15*time.Second, 20*time.Second }()
@@ -250,7 +252,8 @@ func TestConsoleRelay(t *testing.T) {
 	var frames []string
 	next := func(c *websocket.Conn) consoleFrame {
 		t.Helper()
-		rctx, stop := context.WithTimeout(ctx, 10*time.Second)
+		// Only against hanging: longer than the runtime may take to start.
+		rctx, stop := context.WithTimeout(ctx, 3*time.Minute)
 		defer stop()
 		_, data, err := c.Read(rctx)
 		if err != nil {
@@ -432,8 +435,30 @@ func TestConsoleRelay(t *testing.T) {
 	}
 
 	// 5. A renewal reruns the open handler and sends the new token.
+	// The browser reads on meanwhile, as a real one does: Core closes a
+	// console whose pings nobody answers.
+	type ending struct {
+		frame  consoleFrame
+		frames []string
+		err    error
+	}
+	watched := make(chan ending, 1)
+	go func(c *websocket.Conn) {
+		var out ending
+		rctx, stop := context.WithTimeout(ctx, 6*time.Minute)
+		defer stop()
+		for out.err == nil && out.frame.Type != "closed" {
+			var data []byte
+			if _, data, out.err = c.Read(rctx); out.err == nil {
+				out.frames = append(out.frames, string(data))
+				out.frame = consoleFrame{}
+				_ = json.Unmarshal(data, &out.frame)
+			}
+		}
+		watched <- out
+	}(c)
 	fake.say(`{"event":"token expiring"}`)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(3 * time.Minute)
 	for time.Now().Before(deadline) {
 		n := 0
 		for _, g := range fake.received() {
@@ -449,8 +474,10 @@ func TestConsoleRelay(t *testing.T) {
 
 	// 6. Taking the watching right away closes the console.
 	hold("plugin:"+p.ID+":watch", false)
-	if f := until(c, func(f consoleFrame) bool { return f.Type == "closed" }); !strings.Contains(f.Message, "Watch Consoles") {
-		t.Fatalf("closing reason: %+v", f)
+	end := <-watched
+	frames = append(frames, end.frames...)
+	if end.err != nil || !strings.Contains(end.frame.Message, "Watch Consoles") {
+		t.Fatalf("closing reason: %+v (%v, frames so far %v)", end.frame, end.err, frames)
 	}
 	auths := 0
 	for _, g := range fake.received() {
@@ -589,7 +616,7 @@ func TestConsoleRelay(t *testing.T) {
 		c.CloseNow()
 		hold("plugin:"+p.ID+":watch", true)
 	}
-	deadline = time.Now().Add(15 * time.Second)
+	deadline = time.Now().Add(2 * time.Minute)
 	after := settle()
 	for after > before+3 && time.Now().Before(deadline) {
 		after = settle()

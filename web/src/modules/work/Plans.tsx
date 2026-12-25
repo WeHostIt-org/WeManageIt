@@ -17,6 +17,7 @@ import {
 import { Panel } from "../../components/workspace";
 import {
   addDays,
+  isoDate,
   issueHash,
   minutesText,
   planApi,
@@ -312,6 +313,11 @@ function PlanPage({
   const [open, setOpen] = useState<TimelineItem | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [scheduling, setScheduling] = useState<{
+    name: string;
+    start: string;
+  } | null>(null);
+  const [scheduleError, setScheduleError] = useState("");
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
   const load = () =>
@@ -415,7 +421,17 @@ function PlanPage({
               </select>
             </Field>
             {editable && (
-              <Button onClick={() => setNaming("")}>New Scenario</Button>
+              <>
+                <Button onClick={() => setNaming("")}>New Scenario</Button>
+                <Button
+                  onClick={() => {
+                    setScheduleError("");
+                    setScheduling({ name: "", start: isoDate(new Date()) });
+                  }}
+                >
+                  Schedule Automatically
+                </Button>
+              </>
             )}
           </div>
         }
@@ -480,26 +496,41 @@ function PlanPage({
         {view.risks.length === 0 ? (
           <p className="work-note">No risks recorded.</p>
         ) : (
-          <ul className="work-list">
-            {view.risks.map((x) => (
-              <li key={x.id}>
-                <span>
-                  <strong>{x.title}</strong> <Badge>Score {x.score}</Badge>{" "}
-                  <span className="work-muted">
-                    {riskStatusLabels[x.status]}
-                    {x.issueKey && (
-                      <>
-                        {" · "}
-                        <a href={issueHash(x.issueKey)}>{x.issueKey}</a>
-                      </>
-                    )}
-                    {" · updated " + formatDateTime(x.updatedAt)}
+          <>
+            <p className="help-text">
+              A risk's score is its likelihood times its impact, each from 1 to
+              5, as the plan's owner entered them.
+            </p>
+            <ul className="work-list">
+              {view.risks.map((x) => (
+                <li key={x.id}>
+                  <span>
+                    <strong>{x.title}</strong>{" "}
+                    <Badge>Score {x.score} of 25</Badge>{" "}
+                    <span className="work-muted">
+                      Likelihood {x.likelihood}, impact {x.impact} ·{" "}
+                      {riskStatusLabels[x.status]}
+                      {x.issueKey && (
+                        <>
+                          {" · "}
+                          <a href={issueHash(x.issueKey)}>{x.issueKey}</a>
+                        </>
+                      )}
+                      {" · updated " + formatDateTime(x.updatedAt)}
+                    </span>
                   </span>
-                </span>
-                {editable && <Button onClick={() => setRisk(x)}>Edit</Button>}
-              </li>
-            ))}
-          </ul>
+                  {editable && (
+                    <Button
+                      aria-label={`Edit ${x.title}`}
+                      onClick={() => setRisk(x)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Panel>
       {editing && (
@@ -557,6 +588,64 @@ function PlanPage({
               }}
             >
               Add Scenario
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {scheduling && (
+        <Modal
+          title="Schedule Automatically"
+          onClose={() => setScheduling(null)}
+        >
+          <p className="help-text">
+            Makes a scenario: open issues start after what blocks them, within
+            the hours of the plan&apos;s teams. The issues stay as they are.
+          </p>
+          <Field label="Start">
+            <input
+              type="date"
+              value={scheduling.start}
+              onChange={(e) =>
+                setScheduling({ ...scheduling, start: e.target.value })
+              }
+            />
+          </Field>
+          <Field label="Scenario Name">
+            <input
+              value={scheduling.name}
+              maxLength={80}
+              placeholder={`Schedule From ${scheduling.start}`}
+              onChange={(e) =>
+                setScheduling({ ...scheduling, name: e.target.value })
+              }
+            />
+          </Field>
+          <ErrorBox error={scheduleError} />
+          <div className="work-actions">
+            <button type="button" onClick={() => setScheduling(null)}>
+              Cancel
+            </button>
+            <Button
+              className="primary"
+              disabled={!scheduling.start}
+              onClick={async () => {
+                setScheduleError("");
+                try {
+                  const out = await planApi.schedule(id, scheduling);
+                  setScheduling(null);
+                  setScenario(out.scenario.id);
+                  setSaid(
+                    `Scheduled ${out.placed} issues in ${out.scenario.name}.` +
+                      (out.unplaced.length
+                        ? ` No room within three years for ${out.unplaced.join(", ")}.`
+                        : ""),
+                  );
+                } catch (e) {
+                  setScheduleError(message(e));
+                }
+              }}
+            >
+              Make Schedule
             </Button>
           </div>
         </Modal>

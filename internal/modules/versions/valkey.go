@@ -2,9 +2,13 @@ package versions
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/selfupgrade"
 )
 
@@ -22,6 +26,62 @@ type ValkeyNotice struct {
 	// Service is the valkey service to add under services:, as in the
 	// shipped compose.yaml.
 	Service string `json:"service"`
+	// AcknowledgedUntil is when the header shows the notice again to the
+	// administrator who asks, after they acknowledged it; null when it is
+	// shown now. Versions always shows it.
+	AcknowledgedUntil *time.Time `json:"acknowledgedUntil"`
+}
+
+// valkeyAckSchema keeps each administrator's own acknowledgement.
+const valkeyAckSchema = `CREATE TABLE IF NOT EXISTS version_valkey_acks(user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,acknowledged_at timestamptz NOT NULL);`
+
+// valkeyAckFor is how long an acknowledged notice stays out of the header.
+const valkeyAckFor = 7 * 24 * time.Hour
+
+// valkeyAcknowledged is when the person's acknowledgement ends, or nil when
+// they have none that still holds.
+func (m *Module) valkeyAcknowledged(ctx context.Context, userID string) (*time.Time, error) {
+	var at time.Time
+	err := m.DB.QueryRow(ctx, `SELECT acknowledged_at FROM version_valkey_acks WHERE user_id::text=$1`, userID).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if until := at.Add(valkeyAckFor); until.After(m.now()) {
+		return &until, nil
+	}
+	return nil, nil
+}
+
+// ValkeyAcknowledged is the answer to an acknowledgement.
+type ValkeyAcknowledged struct {
+	AcknowledgedUntil time.Time `json:"acknowledgedUntil"`
+}
+
+// acknowledgeValkey puts the notice out of the caller's header for seven
+// days, in every browser they use. Other administrators still see it.
+func (m *Module) acknowledgeValkey(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if os.Getenv(selfupgrade.ValkeyMarker) == "" {
+		platform.Error(w, 404, "There is no notice to acknowledge")
+		return
+	}
+	now := m.now()
+	saved, err := m.DB.Exec(r.Context(), `INSERT INTO version_valkey_acks(user_id,acknowledged_at) SELECT id,$2 FROM users WHERE id::text=$1
+ ON CONFLICT(user_id) DO UPDATE SET acknowledged_at=EXCLUDED.acknowledged_at`, platform.CurrentUser(r).ID, now)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the acknowledgement")
+		return
+	}
+	if saved.RowsAffected() == 0 {
+		platform.Error(w, 409, "Only an account can acknowledge the notice")
+		return
+	}
+	platform.JSON(w, 200, ValkeyAcknowledged{AcknowledgedUntil: now.Add(valkeyAckFor)})
 }
 
 // valkeyNotice reads whether the notice applies to this Core.

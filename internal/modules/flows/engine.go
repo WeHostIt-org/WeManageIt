@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // plan is a flow run as accepted: the definition, every script and Action
@@ -243,7 +244,7 @@ func (r *run) save(ctx context.Context, force bool) {
 	r.mu.Unlock()
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET steps=$2,updated_at=now() WHERE job_id::text=$1`, r.id, raw)
+	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET steps=$2,updated_at=now() WHERE job_id::text=$1`, r.id, r.m.Jobs.MaskText(cleanup, r.parent, string(raw)))
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -266,6 +267,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	// The execution runs as the tenant it was queued for (jobs); it must be
 	// its Flow's, whichever path queued it.
 	if err := runsAsItsTenant(ctx, m.DB, p.FlowID); err != nil {
+		return err
+	}
+	ctx, err := m.consume(ctx, parent, p)
+	if err != nil {
 		return err
 	}
 	if p.Kind == KindGraph {
@@ -378,6 +383,9 @@ func (r *run) setResult(ctx context.Context, v any, early bool) {
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	if sharedvalues.Guarded(cleanup, r.parent) {
+		raw = []byte(r.m.Jobs.MaskText(cleanup, r.parent, string(raw)))
+	}
 	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET `+column+`=$2::json,updated_at=now() WHERE job_id::text=$1`, r.id, string(raw))
 }
 

@@ -35,6 +35,8 @@ type CLI struct {
 	ReadSecret   func(prompt string) (string, error)
 	HTTP         *http.Client
 	PollInterval time.Duration
+	// CheckTimeout bounds self-check; 30 seconds when zero.
+	CheckTimeout time.Duration
 	// tokened is set once HTTP carries WMI_PANGOLIN_TOKEN.
 	tokened bool
 }
@@ -91,7 +93,7 @@ Connection:
 
 Resources:
   stacks list
-  stacks deploy|start|stop|down|validate <stack> [--services a,b] [--detach]
+  stacks deploy|start|stop|restart|down|validate <stack> [--services a,b] [--detach]
   actions list
   actions run <action> [--arg key=value]... [--args JSON|@file] [--detach]
   actions metadata <file> [--runtime R] [--workspace W] [--server S]
@@ -121,6 +123,14 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  updates list [--past] | show <id>          Image update proposals
+  updates apply <id> | close <id> | rollback <id>
+  supply-chain search <name|package URL> | images
+  supply-chain sbom <image@digest> <file> [--stack <id>] | vex <file>
+  network search <address|MAC|name> | prefixes | reserve <prefix> --key <key> | release <key>
+  network import <file> --format <format> | export [--kind <kind> --format csv]
+  devices list | show <id> | refresh <id> | policies | assets [--expiring]
+  devices code <name> [--personal] | patch-runs | stop-patch-run <id>
   repositories test-restore <repository> [--snapshot ID] [--server S] [--path P] [--detach]
                               Restore a snapshot to a temporary folder, check it and remove it
   recovery overview | plans    Recovery readiness and plans (read only)
@@ -129,6 +139,23 @@ Resources:
   recovery report [--quarter 2026-Q4] [--format text|json|csv|pdf] [--out FILE]
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
+
+Start pages (see docs/START-PAGE.md):
+  start list | show <page id> | export <page id>
+  start import <file.yaml> [--shared]    Add a page from an exported file
+  start check <page id>                  Say which addresses do not answer
+  start link <page id> --name NAME [--days N] [--addresses]   Make a wall link
+  start links <page id> | unlink <link id>
+
+App catalogs (see docs/APP-CATALOG.md):
+  catalog lint [dir] [--json]            Check every app of a catalog; needs no instance
+  catalog index [dir] [--name N] [--serial N]  Write catalog.yaml
+  catalog sign [dir] --key FILE          Write catalog.yaml.sig
+  catalog keygen --out FILE              Make a signing key
+  catalog import <format> <file> [compose-file]   Convert another format; prints the manifest
+  catalog list | installed | show <id>
+  catalog add <app.yaml> [--replace]     Add an app to this instance
+  catalog sync <catalog id>              Read a catalog again
 
 Your Quick Access (favourite pages; see docs/QUICK-ACCESS.md):
   quick-access list
@@ -259,6 +286,16 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)
 
+Secrets (read-only, metadata only, see docs/SECRETS.md):
+  secrets list [--finding KIND|any] [--json]
+                              Every secret, where it is kept and what needs attention
+  secrets usage [NAME] [--server ID] [--json]
+                              What uses each secret
+  secrets rotations [NAME] [--json]
+                              Past rotations and how they ended
+  secrets access [NAME] [--json]
+                              Who may use, bind, reveal or manage a secret, and where
+
 Recent Changes (see docs/CHANGE-TIMELINE.md):
   changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N]
                               What changed, newest first (the last 24 hours by default)
@@ -278,10 +315,11 @@ Readiness (scorecards of the service catalog, see docs/READINESS.md):
   readiness evaluate          Evaluate now instead of at the next interval
 
 Deploy policies (see docs/DEPLOY-POLICIES.md):
-  policy check FILE... [--server SERVER] [--name STACK] [--env-file FILE]
+  policy check FILE... [--type compose|swarm|kubernetes] [--server SERVER]
+        [--name STACK] [--namespace NAMESPACE] [--env-file FILE]
                [--policy FILE|ID] [--fail-on block|approve|warn] [--json]
-                              Check Compose files; exits 1 when a policy would
-                              stop them. With a policy file, needs no Core
+                              Check files before a deployment; exits 1 when a
+                              policy would stop them. With a policy file, needs no Core
   policy list | violations | decisions [--json]
                               The policies, what runs and breaks them, and the
                               latest deployments they held or warned about
@@ -354,6 +392,8 @@ Tenants (platform staff with Tenant administration; see docs/TENANTS.md):
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
   admin promote <username>    Make a user an active super administrator
+  admin self-check [--json]   Check this installation: Core, its key, database,
+                              backups and clock. Changes nothing
   admin database backup [--dir DIR] [--keep N] [--out FILE|-]
   admin database restore <FILE> | --latest [--dir DIR] [--yes]
                               Replace every table; refuses while Core is running
@@ -434,12 +474,22 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "firewall":
 		err = c.firewall(ctx, args[1:])
+	case "secrets":
+		err = c.secrets(ctx, args[1:])
 	case "security":
 		err = c.security(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "recovery":
 		err = c.recovery(ctx, args[1:])
+	case "devices":
+		err = c.devices(ctx, args[1:])
+	case "network":
+		err = c.network(ctx, args[1:])
+	case "supply-chain":
+		err = c.supplyChain(ctx, args[1:])
+	case "updates":
+		err = c.updates(ctx, args[1:])
 	case "backup-policies", "backup-policy":
 		err = c.policies(ctx, args[1:])
 	case "repositories", "repository", "repos":
@@ -479,6 +529,10 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.instance(ctx, args[1:])
 	case "operator":
 		err = c.operator(ctx, args[1:])
+	case "start":
+		err = c.startPages(ctx, args[1:])
+	case "catalog":
+		err = c.catalog(ctx, args[1:])
 	case "quick-access", "qa":
 		err = c.quickAccess(ctx, args[1:])
 	case "onboarding":

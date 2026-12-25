@@ -2,12 +2,14 @@ package workspaces
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
 	"sort"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Shared configuration values (variables and secrets) are instance-wide.
@@ -37,8 +39,9 @@ type SharedValuesInput struct {
 
 // MayUseSharedValues reports which of names the caller may not bind in a
 // workspace: none for instance administrators acting as themselves, and
-// those outside the workspace's list for everyone else.
-func MayUseSharedValues(ctx context.Context, db querier, workspaceID string, names []string) []string {
+// for everyone else those outside the workspace's list that nobody granted
+// them there either.
+func MayUseSharedValues(ctx context.Context, db sharedvalues.DB, workspaceID string, names []string) []string {
 	if Caller(ctx).Role == "admin" {
 		return nil
 	}
@@ -50,7 +53,55 @@ func MayUseSharedValues(ctx context.Context, db querier, workspaceID string, nam
 			missing = append(missing, n)
 		}
 	}
-	return missing
+	return sharedvalues.NotGranted(ctx, db, Caller(ctx).ID, sharedvalues.Bind, missing, sharedvalues.Place{Workspace: workspaceID})
+}
+
+// NewBindings checks the values a Stack or container would name: the
+// caller needs a grant for each secret and reference that was not named
+// there before, unless they are an administrator acting as themselves, and
+// a secret that needs a second administrator needs one for everybody, and
+// again when what it is given to changes.
+// Someone allowed to deploy to a Server is not thereby allowed every
+// secret of the installation.
+func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[string]string, at sharedvalues.Place) error {
+	u := Caller(ctx)
+	had := map[string]bool{}
+	for _, n := range before {
+		had[n] = true
+	}
+	names := []string{}
+	for _, n := range after {
+		if n != "" && !had[n] && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	// A second administrator agreed to what got the values then. That is
+	// checked for all of them, whether they are new or not.
+	all := names
+	if at.For != nil || at.Changed {
+		all = []string{}
+		for _, n := range after {
+			if n != "" && !slices.Contains(all, n) {
+				all = append(all, n)
+			}
+		}
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	all = slices.Sorted(slices.Values(all))
+	sort.Strings(names) // Visible variables are no secrets, and stay free to bind.
+	var visible []string
+	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}') FROM stack_values WHERE name=ANY($1) AND NOT secret AND NOT reference`, names).Scan(&visible); err != nil {
+		return errors.New("Could not check who may bind these values")
+	}
+	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(visible, n) })
+	if len(names) > 0 && (u.Role != "admin" || platform.RaisedWithoutGrant(ctx)) {
+		if missing := sharedvalues.NotGranted(ctx, db, u.ID, sharedvalues.Bind, names, at); len(missing) > 0 {
+			return errors.New("You may not bind the secret " + missing[0] + " here. Ask for access under Secrets.")
+		}
+	}
+	return sharedvalues.Disclosed(ctx, u, all, at)
 }
 
 func (m *Module) sharedValues(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +148,19 @@ func (m *Module) setSharedValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sort.Strings(names)
+	// Everyone who edits in the workspace may then hand them to their code.
+	id := r.PathValue("id")
+	var before []string
+	var name string
+	if err := m.DB.QueryRow(r.Context(), `SELECT name,shared_values FROM workspaces WHERE id::text=$1`, id).Scan(&name, &before); err != nil {
+		platform.Error(w, 404, "Workspace not found")
+		return
+	}
+	added := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(before, n) })
+	if err := sharedvalues.Disclosed(r.Context(), Caller(r.Context()), added, sharedvalues.Place{Workspace: id, List: name}); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE workspaces SET shared_values=$2,version=version+1 WHERE id::text=$1 AND version=$3`, r.PathValue("id"), names, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the shared values")

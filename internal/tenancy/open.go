@@ -115,6 +115,8 @@ var opened = []Opened{
 			{"GET /api/tenant/policy", "viewer"},
 			{"PUT /api/tenant/policy", "viewer"},
 			{"GET /api/tenant/sections", "viewer"},
+			{"GET /api/tenant/start", "viewer"},
+			{"PUT /api/tenant/start", "admin"},
 			{"PUT /api/tenant/sections", "admin"},
 			// Usage and the billing status (TN7), read-only: Owners, Admins
 			// and Billing members (roleAllows), as the handlers check again.
@@ -133,11 +135,21 @@ var opened = []Opened{
 			{"POST /api/tenant/servers/{id}/containers/{container}/{action}", "operator"},
 			{"DELETE /api/tenant/servers/{id}/containers/{container}", "operator"},
 			{"GET /api/tenant/stacks", "viewer"},
+			{"GET /api/tenant/apps", "viewer"},
+			{"POST /api/tenant/apps/{source}/{app}/install", "operator"},
 			{"POST /api/tenant/stacks", "operator"},
 			{"GET /api/tenant/stacks/{id}", "viewer"},
 			{"PUT /api/tenant/stacks/{id}", "operator"},
 			{"POST /api/tenant/stacks/{id}/{action}", "operator"},
 			{"DELETE /api/tenant/stacks/{id}", "operator"},
+			// The tenant's own secrets (secrets.go).
+			{"GET /api/tenant/secrets", "viewer"},
+			{"POST /api/tenant/secrets", "admin"},
+			{"PUT /api/tenant/secrets/{id}", "admin"},
+			{"DELETE /api/tenant/secrets/{id}", "admin"},
+			{"POST /api/tenant/secrets/{id}/reveal", "admin"},
+			{"PUT /api/tenant/secret-settings", "admin"},
+			{"POST /api/tenant/secret-requests/{id}/{action}", "admin"},
 			// TN6: branding, the tenant's own domains and the getting started
 			// list. Changes need a Tenant Admin; every member reads the logo
 			// and icon the tenant view shows.
@@ -205,6 +217,62 @@ var opened = []Opened{
 		},
 	},
 	{
+		// Web Analytics: the tenant's own sites. What visitors' browsers and
+		// a site's server send arrives outside the tenant, by the site's key,
+		// and is written as the site's tenant (docs/WEB-ANALYTICS.md).
+		Key: "web-analytics", Section: "tenant/web-analytics", Confined: true,
+		Tables: []string{"web_analytics_sites", "web_analytics_salts", "web_analytics_visits", "web_analytics_events", "web_analytics_usage",
+			"web_analytics_imported", "web_analytics_shares", "web_analytics_views", "web_analytics_logs"},
+		Routes: []Route{
+			{"GET /api/web-analytics/sites", "viewer"},
+			{"POST /api/web-analytics/sites", "admin"},
+			{"PUT /api/web-analytics/sites/{id}", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}", "admin"},
+			{"POST /api/web-analytics/sites/{id}/rotate", "admin"},
+			{"GET /api/web-analytics/sites/{id}/report", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/breakdown", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/live", "viewer"},
+			{"GET /api/web-analytics/sites/{id}/export", "viewer"},
+			{"POST /api/web-analytics/sites/{id}/import", "admin"},
+			{"GET /api/web-analytics/sites/{id}/shares", "admin"},
+			{"POST /api/web-analytics/sites/{id}/shares", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}/shares/{share}", "admin"},
+			{"GET /api/web-analytics/sites/{id}/views", "viewer"},
+			{"POST /api/web-analytics/sites/{id}/views", "admin"},
+			{"DELETE /api/web-analytics/sites/{id}/views/{view}", "admin"},
+		},
+	},
+	{
+		// Errors: the tenant's own projects. What applications send arrives
+		// outside the tenant, by the project's key, and is written as the
+		// project's tenant (docs/ERROR-TRACKING.md).
+		Key: "errors", Section: "tenant/errors", Confined: true,
+		Tables: []string{"error_projects", "error_keys", "error_releases", "error_sourcemaps", "error_issues", "error_groups", "error_events",
+			"error_hours", "error_people", "error_usage"},
+		Routes: []Route{
+			{"GET /api/errors/projects", "viewer"},
+			{"POST /api/errors/projects", "admin"},
+			{"PUT /api/errors/projects/{id}", "admin"},
+			{"DELETE /api/errors/projects/{id}", "admin"},
+			{"GET /api/errors/projects/{id}/keys", "admin"},
+			{"POST /api/errors/projects/{id}/keys", "admin"},
+			{"DELETE /api/errors/projects/{id}/keys/{key}", "admin"},
+			{"GET /api/errors/projects/{id}/releases", "viewer"},
+			{"POST /api/errors/projects/{id}/releases", "admin"},
+			{"GET /api/errors/projects/{id}/sourcemaps", "viewer"},
+			{"POST /api/errors/projects/{id}/sourcemaps", "admin"},
+			{"DELETE /api/errors/projects/{id}/sourcemaps/{map}", "admin"},
+			{"GET /api/errors/issues", "viewer"},
+			{"GET /api/errors/issues/{id}", "viewer"},
+			{"PUT /api/errors/issues/{id}", "operator"},
+			{"DELETE /api/errors/issues/{id}", "admin"},
+			{"GET /api/errors/issues/{id}/events", "viewer"},
+			{"GET /api/errors/issues/{id}/events/{event}", "viewer"},
+			{"POST /api/errors/issues/{id}/merge", "operator"},
+			{"POST /api/errors/issues/{id}/split", "operator"},
+		},
+	},
+	{
 		// ChatOps: the tenant's own chat connections and its people's
 		// linked chat accounts. Owners and Admins manage connections (the
 		// handlers check); commands from chat call the tenant's own routes
@@ -237,6 +305,30 @@ var opened = []Opened{
 			{"GET /api/events", "viewer"},
 		},
 	},
+	{
+		// A tenant's own network plan (docs/NETWORK-INVENTORY.md). What
+		// discovery reads from agents, clouds and plugins, and DNS, belong to
+		// the platform and stay closed.
+		Key: "network", Section: "tenant/network", Confined: true,
+		Tables: []string{"ipam_sites", "ipam_racks", "ipam_vlan_groups", "ipam_vlans", "ipam_vrfs", "ipam_devices", "ipam_interfaces", "ipam_cables", "ipam_power_feeds", "ipam_prefixes", "ipam_ranges", "ipam_addresses"},
+		Routes: []Route{
+			{"GET /api/ipam/kinds", "viewer"},
+			{"GET /api/ipam/objects/{kind}", "viewer"},
+			{"POST /api/ipam/objects/{kind}", "operator"},
+			{"GET /api/ipam/objects/{kind}/{id}", "viewer"},
+			{"PUT /api/ipam/objects/{kind}/{id}", "operator"},
+			{"DELETE /api/ipam/objects/{kind}/{id}", "operator"},
+			{"GET /api/ipam/objects/{kind}/{id}/dependants", "viewer"},
+			{"GET /api/ipam/tree", "viewer"},
+			{"GET /api/ipam/search", "viewer"},
+			{"GET /api/ipam/racks/{id}/elevation", "viewer"},
+			{"GET /api/ipam/topology", "viewer"},
+			{"POST /api/ipam/reservations", "operator"},
+			{"DELETE /api/ipam/reservations", "operator"},
+			{"GET /api/ipam/export", "viewer"},
+			{"POST /api/ipam/import", "operator"},
+		},
+	},
 }
 
 // tenantSections maps the tenancy module's own routes to the section
@@ -260,12 +352,21 @@ var tenantSections = map[string]string{
 	"POST /api/tenant/servers/{id}/containers":                      "tenant/servers",
 	"POST /api/tenant/servers/{id}/containers/{container}/{action}": "tenant/servers",
 	"DELETE /api/tenant/servers/{id}/containers/{container}":        "tenant/servers",
+	"GET /api/tenant/apps":                                          "tenant/stacks",
+	"POST /api/tenant/apps/{source}/{app}/install":                  "tenant/stacks",
 	"GET /api/tenant/stacks":                                        "tenant/stacks",
 	"POST /api/tenant/stacks":                                       "tenant/stacks",
 	"GET /api/tenant/stacks/{id}":                                   "tenant/stacks",
 	"PUT /api/tenant/stacks/{id}":                                   "tenant/stacks",
 	"POST /api/tenant/stacks/{id}/{action}":                         "tenant/stacks",
 	"DELETE /api/tenant/stacks/{id}":                                "tenant/stacks",
+	"GET /api/tenant/secrets":                                       "tenant/secrets",
+	"POST /api/tenant/secrets":                                      "tenant/secrets",
+	"PUT /api/tenant/secrets/{id}":                                  "tenant/secrets",
+	"DELETE /api/tenant/secrets/{id}":                               "tenant/secrets",
+	"POST /api/tenant/secrets/{id}/reveal":                          "tenant/secrets",
+	"PUT /api/tenant/secret-settings":                               "tenant/secrets",
+	"POST /api/tenant/secret-requests/{id}/{action}":                "tenant/secrets",
 	"GET /api/tenant/branding":                                      "tenant/branding",
 	"PUT /api/tenant/branding":                                      "tenant/branding",
 	"GET /api/tenant/branding/{asset}":                              "tenant/branding",

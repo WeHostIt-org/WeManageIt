@@ -1,0 +1,11 @@
+.tour-panel {
+  position: fixed;
+  right: var(--space-16);
+  bottom: var(--space-16);
+  z-index: 50;
+  width: min(24rem, calc(100vw - 2 * var(--space-16)));
+  margin: 0;
+}
+.tour-panel h2:focus {
+  outline: none;
+}

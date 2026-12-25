@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
@@ -297,6 +298,7 @@ func (m *Module) runs(ctx context.Context, policy string, limit int, results boo
 		if err = rows.Scan(&r.ID, &r.JobID, &r.Trigger, &r.Status, &r.Error, &r.StartedAt, &r.FinishedAt, &added, &removed, &result); err != nil {
 			return nil, err
 		}
+		r.Explained = errsummary.Explain(r.Error)
 		_ = json.Unmarshal(added, &r.Added)
 		_ = json.Unmarshal(removed, &r.Removed)
 		if len(result) > 0 {

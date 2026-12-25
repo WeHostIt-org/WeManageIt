@@ -11,8 +11,11 @@ foreach ($secret in 'db_password', 'valkey_password') {
         [System.IO.File]::WriteAllText((Join-Path (Get-Location) ".secrets/$secret"), $secretText)
     }
 }
+# compose.yaml names no registry: .env does.
+$named = $env:WMI_REGISTRY -or ((Test-Path -LiteralPath '.env') -and (Select-String -LiteralPath '.env' -Pattern '^WMI_REGISTRY=.' -Quiet))
+if (-not $named) { throw 'Set WMI_REGISTRY in a .env file here to the registry that publishes WeManageIt (see compose.yaml)' }
 docker compose pull
-if ($LASTEXITCODE -ne 0) { throw 'Docker Compose pull failed; run docker login registry.wehostit.org first' }
+if ($LASTEXITCODE -ne 0) { throw 'Docker Compose pull failed; if the registry is private, run docker login first' }
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { throw 'Docker Compose startup failed' }
 docker compose logs app

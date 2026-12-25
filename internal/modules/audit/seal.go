@@ -5,8 +5,8 @@ import (
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,9 +90,13 @@ func (m *Module) sealIn(ctx context.Context, tx pgx.Tx) (int, error) {
 
 // sealRows seals up to 500 finished entries inside tx.
 func (m *Module) sealRows(ctx context.Context, tx pgx.Tx) (int, error) {
+	c, err := m.chain(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
 	var seq int64
 	var prev string
-	err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT seq FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_seq),
+	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT seq FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_seq),
  COALESCE((SELECT digest FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_digest) FROM audit_settings`).Scan(&seq, &prev)
 	if err != nil {
 		return 0, err
@@ -121,7 +125,7 @@ func (m *Module) sealRows(ctx context.Context, tx pgx.Tx) (int, error) {
 	}
 	for _, e := range list {
 		seq++
-		prev = digestOf(m.key, prev, seq, e)
+		prev = digestOf(c.key, prev, seq, e)
 		if _, err = tx.Exec(ctx, `UPDATE audit SET seq=$2,digest=$3 WHERE id=$1`, e.ID, seq, prev); err != nil {
 			return 0, err
 		}
@@ -142,6 +146,8 @@ type Verification struct {
 	// SigningKey is the Ed25519 public key (base64) that signs exported
 	// chain heads (audit.head entries).
 	SigningKey string `json:"signingKey"`
+	// Links are the replacements of the master key the chain went through.
+	Links []Link `json:"links"`
 }
 
 // Problem is a place where the chain does not hold.
@@ -165,12 +171,23 @@ type querier interface {
 }
 
 func (m *Module) verify(ctx context.Context, q querier) (Verification, error) {
-	v := Verification{Problems: []Problem{}, At: time.Now(), SigningKey: base64.StdEncoding.EncodeToString(m.signer.Public().(ed25519.PublicKey))}
+	v := Verification{Problems: []Problem{}, At: time.Now()}
+	c, err := m.chain(ctx, q)
+	if errors.Is(err, errKey) {
+		// The chain says it ends under a key that was replaced: somebody
+		// removed the link.
+		v.Problems = append(v.Problems, Problem{Reason: "the chain ends under a master key that is not in use"})
+		c.key, c.signer = m.Vault.Derive(chainPurpose), ed25519.NewKeyFromSeed(m.Vault.Derive(signerPurpose))
+	} else if err != nil {
+		return v, err
+	}
+	v.SigningKey, v.Links = public(c.signer), append([]Link{}, c.links...)
+	v.Problems = append(v.Problems, c.problems()...)
 	var prev, mac string
 	if err := q.QueryRow(ctx, `SELECT anchor_seq,anchor_digest,anchor_mac,(SELECT count(*) FROM audit WHERE seq IS NULL) FROM audit_settings`).Scan(&v.Anchor, &prev, &mac, &v.Unsealed); err != nil {
 		return v, err
 	}
-	if !hmac.Equal([]byte(mac), []byte(anchorMAC(m.key, v.Anchor, prev))) {
+	if !hmac.Equal([]byte(mac), []byte(anchorMAC(c.key, v.Anchor, prev))) {
 		v.Problems = append(v.Problems, Problem{Seq: v.Anchor, Reason: "the anchor was moved without the key"})
 	}
 	expected := v.Anchor + 1
@@ -192,7 +209,12 @@ func (m *Module) verify(ctx context.Context, q querier) (Verification, error) {
 			if *e.Seq != expected && len(v.Problems) < 50 {
 				v.Problems = append(v.Problems, Problem{Seq: expected, ID: e.ID, Reason: strconv.FormatInt(*e.Seq-expected, 10) + " entries missing before this one"})
 			}
-			if want := digestOf(m.key, prev, *e.Seq, e); want != e.Digest {
+			for _, l := range c.links {
+				if l.Seq == *e.Seq && l.Digest != e.Digest && len(v.Problems) < 50 {
+					v.Problems = append(v.Problems, Problem{Seq: *e.Seq, ID: e.ID, Reason: "entries before the master key was replaced were changed"})
+				}
+			}
+			if want := digestOf(c.keyAt(*e.Seq), prev, *e.Seq, e); want != e.Digest {
 				if len(v.Problems) < 50 {
 					v.Problems = append(v.Problems, Problem{Seq: *e.Seq, ID: e.ID, Reason: "the entry or one before it was changed"})
 				}
@@ -211,6 +233,9 @@ func (m *Module) verify(ctx context.Context, q querier) (Verification, error) {
 		if n < 5000 {
 			break
 		}
+	}
+	if n := len(c.links); n > 0 && max(v.HeadSeq, v.Anchor) < c.links[n-1].Seq {
+		v.Problems = append(v.Problems, Problem{Seq: c.links[n-1].Seq, Reason: "the entries up to this one are missing"})
 	}
 	v.OK = len(v.Problems) == 0
 	return v, nil
@@ -260,7 +285,11 @@ func (m *Module) Prune(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_seq=$1,anchor_digest=$2,anchor_mac=$3`, last, digest, anchorMAC(m.key, last, digest)); err != nil {
+	c, err := m.chain(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_seq=$1,anchor_digest=$2,anchor_mac=$3`, last, digest, anchorMAC(c.key, last, digest)); err != nil {
 		return 0, err
 	}
 	if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "retention", Action: "audit.prune", Resource: "audit", Outcome: "removed " + strconv.FormatInt(tag.RowsAffected(), 10) + " entries through #" + strconv.FormatInt(last, 10), Category: "change"}); err != nil {

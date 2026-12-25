@@ -1,6 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Dashboards against the real server: the first-run templates, widgets
 // reading real data, edit mode with the widget picker, settings, keyboard
@@ -49,7 +49,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-dashboard-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  await createWorkspace(page);
   await page.waitForURL(/#Overview|\/$/);
 
   // The Dashboard area comes first in the switcher.

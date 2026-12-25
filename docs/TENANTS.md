@@ -15,7 +15,7 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
 | Platform staff with the **Tenant Billing Links** right | Link tenants to an outside billing system, export usage for billing, turn billing signals and automatic suspension on or off, and hold or clear a tenant's overdue status |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
-| **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
+| **Tenant Admin** | Members, invitations, the security policy, sections, links and announcements, secrets, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
 | **Billing** | Read their tenant's overview, members, servers, logs, metrics, usage and billing status; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
@@ -57,7 +57,7 @@ People can sign in two ways:
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 - **At the tenant's own domain**, when it has one ([Your Own Domain](#your-own-domain)). The sign-in page shows the tenant's name, logo and sign-in text, and only the tenant's members can sign in, with a password and second factor. Single sign-on, passkey-only sign-in and creating an account stay at the usual address.
 
-Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members**, **ChatOps** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Stacks**, **Secrets**, **Logs**, **Web Analytics**, **Errors**, **Network** (your own [plan of prefixes, addresses and devices](NETWORK-INVENTORY.md#in-a-tenant)), **Notifications**, **Members**, **ChatOps** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. Overview also shows the links and announcements the tenant's Owners and Admins keep there with **Edit Links** ([Start page](START-PAGE.md#tenants)). **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
 
 ## Getting Started
 
@@ -126,12 +126,37 @@ Your containers' networks reach the internet, but not the server's own addresses
 The **Stacks** tab lists your Compose Stacks, by server, with their services. Viewers and Billing members can open a Stack to read its Compose file. Operators, Admins and Owners can:
 
 - **New Stack**: choose a server, a name and paste a Compose file. WeManageIt checks the file, saves it and deploys it.
+- **Install App**: install one of the apps your provider offers, with its settings. The server needs the app's images already; the form names them. It becomes a Stack like the others. Shown only when your provider offers apps.
 - **Edit**: change the Compose file and deploy it again.
 - **Deploy**, **Start**, **Stop** and **Restart** a Stack.
 - **Remove** a Stack: type its name to confirm. This takes its containers and networks down and forgets the Stack; choose **Also Remove Its Volumes** to remove its named volumes too.
 
-A Stack's Compose file is checked before anything runs. Every service needs `mem_limit`, `cpus` and `pids_limit` (or the same under `deploy.resources.limits`), and must use an image already on the server. These are refused: host paths and the Docker socket as volumes, privileged services, added capabilities (`NET_RAW` included: WeManageIt drops it from every service), devices and GPUs, host networking and the server's other namespaces, security options, sysctls and ulimits, other runtimes, ports below 1024 or on one of the server's addresses, ports another container already publishes, external networks and volumes, `extends`, `include`, `build`, `env_file`, secrets and configs, a project `name`, labels starting with `io.wemanageit.` or `com.docker.`, and labels of reverse proxies, schedulers and updaters (`traefik.`, `caddy`, `swag`, `com.github.nginx-proxy.`, `ofelia.`, `com.centurylinklabs.watchtower.`, `sablier.`), YAML anchors, merge keys, duplicate keys and tags, variables (write a dollar sign as `$$`), environment variables without a value, volume subpaths, health checks more often than once a second, a process limit above 100,000, more than 100 containers in one file (replicas together) and more than 100 published ports (ports the server chooses and replicas included). Your tenant has at most 8 networks on one server. Containers created on the Servers tab follow the same rules. A refused file is not saved, and the message says what to change. Stacks your provider made with other sources (bundles, files on the server or Git) are not shown in your tenant.
+A Stack's Compose file is checked before anything runs. Every service needs `mem_limit`, `cpus` and `pids_limit` (or the same under `deploy.resources.limits`), and must use an image already on the server. These are refused: host paths and the Docker socket as volumes, privileged services, added capabilities (`NET_RAW` included: WeManageIt drops it from every service), devices and GPUs, host networking and the server's other namespaces, security options, sysctls and ulimits, other runtimes, ports below 1024 or on one of the server's addresses, ports another container already publishes, external networks and volumes, `extends`, `include`, `build`, `env_file`, secrets and configs, a project `name`, labels starting with `io.wemanageit.` or `com.docker.`, and labels of reverse proxies, schedulers and updaters (`traefik.`, `caddy`, `swag`, `com.github.nginx-proxy.`, `ofelia.`, `com.centurylinklabs.watchtower.`, `sablier.`), YAML anchors, merge keys, duplicate keys and tags, variables other than [secrets](#secrets) (write a dollar sign as `$$`), environment variables without a value, volume subpaths, health checks more often than once a second, a process limit above 100,000, more than 100 containers in one file (replicas together) and more than 100 published ports (ports the server chooses and replicas included). Your tenant has at most 8 networks on one server. Containers created on the Servers tab follow the same rules. A refused file is not saved, and the message says what to change. Stacks your provider made with other sources (bundles, files on the server or Git) are not shown in your tenant.
 
+## Secrets
+
+The **Secrets** tab holds your tenant's passwords, tokens and keys. Every member sees their names, what uses them and when they last changed. Nobody sees a value in the list, and your provider's secrets and other tenants' are never listed or usable here.
+
+Owners and Admins can:
+
+- **Create Secret**: give a name and a purpose, then enter a value or have a random one generated. A generated value is not shown. A tenant keeps up to 200 secrets of at most 32 KB each.
+- **Edit Secret**: change the purpose or the value. The name stays, because Stacks refer to it.
+- **Reveal**: see the value, after a recent sign-in and with a written reason. Who asked, when and why are recorded in **Activity**, never the value. The value hides itself after 30 seconds.
+- **Require a Second Admin to Reveal**: every reveal then waits until another Owner or Admin approves it on this tab. The person who asked opens the value once, within 15 minutes of the approval. An unanswered request expires after a day. One Owner or Admin alone cannot turn it off: give a reason, and another one approves the request on this tab. If there is no other active Owner or Admin, it is turned off at once. Every Owner and Admin gets a notification when it is turned off.
+- **Delete Secret**: only when no Stack uses it. Type its name to confirm.
+
+To use a secret in a Stack, write its name as the value of an environment variable:
+
+```yaml
+services:
+  shop:
+    environment:
+      DB_PASSWORD: ${secret:DB_PASSWORD}
+```
+
+The Compose file keeps the reference. WeManageIt puts the value in only while it deploys the Stack, and removes it from the output and errors it shows, also where a program escaped it for JSON, YAML or a shell. References work in `environment` and nowhere else in the file. A Stack that names a secret you do not have is refused. After you change a value, deploy the Stacks that use it.
+
+Operators can put any of the tenant's secrets in a Stack, and what runs in the Stack can read them. Make someone an Operator only if they may use the secrets. Secrets cannot be changed or revealed with an API key.
 ## Logs
 
 The **Logs** tab searches the lines your containers wrote, newest first, on the servers offered to your tenant. Narrow it by server, by container or by text, and choose how far back to look (up to seven days). Only your own containers' lines are ever read: WeManageIt adds the filter itself, from which tenant created each container, and never from anything a container writes. Logs show only when your provider has Observe turned on.
@@ -189,6 +214,9 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores from the trash. Restoring a database snapshot of WeManageIt loads everything in it |
 | Flow Runs per Month | New runs are refused until the month ends (UTC) |
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
+| Error Events per Month | Further errors of the tenant's applications are refused until the month ends (UTC) |
+| Web Analytics Events per Month | Further visits and events of the tenant's sites are not counted until the month ends (UTC) |
+| Source Map Storage, Imported Web Analytics Rows | A source map or an import that would pass it is refused; without a limit here, the platform's own under **Platform Limits** on the Errors and Web Analytics pages applies. Source maps are in bytes |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
 | Containers per Server, Container Memory per Server, Container CPUs per Server, Container Disk per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused; for disk, once the tenant's containers and volumes there take the limit, new ones are refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory and disk are in bytes and CPUs in thousandths of a CPU |
 

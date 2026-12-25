@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Removing standalone containers: the disabled Remove that points to
 // Settings, the confirmation (Server, volumes, Stop and Remove with the name
@@ -170,8 +170,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-removal-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await createWorkspace(page);
   const env = JSON.parse(
     (
       await request("/environments", "POST", {

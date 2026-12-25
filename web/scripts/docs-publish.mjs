@@ -11,11 +11,12 @@
 //                         token is set, so the plan is the real one).
 //   VERSION               the release, for the commit message.
 //   DOCS_BUNDLE_DIR       default dist/docs-bundle.
-//   WEBSITE_PROJECT, WEBSITE_BRANCH, WEBSITE_DIR
-//                         default wehostit_staff/wemanageit-website, main,
-//                         wiki.
-//   CI_API_V4_URL         GitLab's API (set in CI); default
-//                         https://git.wehostit.org/api/v4.
+//   WEBSITE_PROJECT       the website's project, such as group/website;
+//                         required.
+//   WEBSITE_BRANCH, WEBSITE_DIR
+//                         default main, wiki.
+//   CI_API_V4_URL         GitLab's API (set in CI), such as
+//                         https://git.example.com/api/v4; required.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,11 +24,8 @@ import { fileURLToPath } from "node:url";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const env = process.env;
-const api = (env.CI_API_V4_URL || "https://git.wehostit.org/api/v4").replace(
-  /\/$/,
-  "",
-);
-const project = env.WEBSITE_PROJECT || "wehostit_staff/wemanageit-website";
+const api = (env.CI_API_V4_URL || "").replace(/\/$/, "");
+const project = env.WEBSITE_PROJECT || "";
 const branch = env.WEBSITE_BRANCH || "main";
 const dir = (env.WEBSITE_DIR || "wiki").replace(/^\/+|\/+$/g, "");
 const bundle = path.resolve(

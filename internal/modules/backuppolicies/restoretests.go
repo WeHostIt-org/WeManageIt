@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
@@ -81,26 +82,28 @@ func checkProbes(probes []agentprotocol.BackupProbe) error {
 // RestoreTest is a recorded restore test: passed only when the data came
 // back intact and was read back; the problems say otherwise.
 type RestoreTest struct {
-	ID            string     `json:"id"`
-	SnapshotID    string     `json:"snapshotId"`
-	Snapshot      string     `json:"snapshot"`
-	Repository    string     `json:"repository"`
-	PolicyID      string     `json:"policyId"`
-	Policy        string     `json:"policy"`
-	Server        string     `json:"server"`
-	JobID         string     `json:"jobId"`
-	Trigger       string     `json:"trigger"`
-	Status        string     `json:"status"`
-	Files         int        `json:"files"`
-	Verified      int        `json:"verified"`
-	VerifiedBytes int64      `json:"verifiedBytes"`
-	Problems      []string   `json:"problems"`
-	ProblemCount  int        `json:"problemCount"`
-	Error         string     `json:"error"`
-	CleanedUp     bool       `json:"cleanedUp"`
-	Seconds       float64    `json:"seconds"`
-	StartedAt     time.Time  `json:"startedAt"`
-	FinishedAt    *time.Time `json:"finishedAt"`
+	ID            string   `json:"id"`
+	SnapshotID    string   `json:"snapshotId"`
+	Snapshot      string   `json:"snapshot"`
+	Repository    string   `json:"repository"`
+	PolicyID      string   `json:"policyId"`
+	Policy        string   `json:"policy"`
+	Server        string   `json:"server"`
+	JobID         string   `json:"jobId"`
+	Trigger       string   `json:"trigger"`
+	Status        string   `json:"status"`
+	Files         int      `json:"files"`
+	Verified      int      `json:"verified"`
+	VerifiedBytes int64    `json:"verifiedBytes"`
+	Problems      []string `json:"problems"`
+	ProblemCount  int      `json:"problemCount"`
+	Error         string   `json:"error"`
+	// Explained is a common error in plain words.
+	Explained  *errsummary.Explanation `json:"explained,omitempty"`
+	CleanedUp  bool                    `json:"cleanedUp"`
+	Seconds    float64                 `json:"seconds"`
+	StartedAt  time.Time               `json:"startedAt"`
+	FinishedAt *time.Time              `json:"finishedAt"`
 	// Checks are the policy's recovery checks; Evidence is what the test
 	// proved, tied to the snapshot.
 	Checks   []agentprotocol.BackupCheckRun `json:"checks"`
@@ -334,6 +337,7 @@ func scanTest(row pgx.Row) (RestoreTest, error) {
 		&t.VerifiedBytes, &problems, &t.ProblemCount, &t.Error, &t.CleanedUp, &t.Seconds, &t.StartedAt, &t.FinishedAt, &checks, &evidence); err != nil {
 		return t, err
 	}
+	t.Explained = errsummary.Explain(t.Error)
 	t.Problems, t.Checks = []string{}, []agentprotocol.BackupCheckRun{}
 	_ = json.Unmarshal(problems, &t.Problems)
 	_ = json.Unmarshal(checks, &t.Checks)

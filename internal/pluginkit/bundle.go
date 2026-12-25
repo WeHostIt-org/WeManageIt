@@ -168,7 +168,11 @@ func Read(packed []byte) (*Bundle, error) {
 		}
 		files[name] = body
 	}
-	return fromFiles(files)
+	b, err := fromFiles(files)
+	if err == nil {
+		b.Manifest.From(SHA256(packed))
+	}
+	return b, err
 }
 
 // SHA256 is the hex digest catalogs list for a bundle.

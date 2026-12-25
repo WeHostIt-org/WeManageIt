@@ -328,6 +328,10 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
+  /** API 22: DHCP leases and DNS records for the network inventory. */
+  network?: { label: string; leases?: string; records?: string } | null;
+  /** API 23: ways to rotate a provider's token. */
+  secretRotators?: { id: string; label: string }[] | null;
   /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
   tools?: { id: string; label: string; description: string }[] | null;
   containment?: {
@@ -413,6 +417,14 @@ export function contributionLabels(m: Manifest) {
     out.push(
       `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection`,
     );
+  if (c.network)
+    out.push(
+      `Network Inventory › ${c.network.label}: ${[c.network.leases && "lists DHCP leases", c.network.records && "reads and changes DNS records an administrator asks for"].filter(Boolean).join(", ")}`,
+    );
+  for (const r of c.secretRotators ?? [])
+    out.push(
+      `Secrets › rotate “${r.label}”: gets the secrets an administrator rotates this way`,
+    );
   for (const t of c.tools ?? [])
     out.push(`Assistant, MCP clients and CLI › ${t.label} (reads only)`);
   return out;
@@ -457,6 +469,7 @@ export type NamedConnection = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  testExplained?: import("../../lib/errorSummary").Explanation;
   lastReadAt?: string | null;
   reads?: HandlerRead[];
   // workspace owns the connection; absent for an instance connection.
@@ -533,6 +546,7 @@ export type Installed = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  testExplained?: import("../../lib/errorSummary").Explanation;
   lastReadAt?: string | null;
   reads?: HandlerRead[];
   revision: number;
@@ -650,7 +664,8 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
     id: "official",
     label: "Official",
-    detail: "Published and signed by WeHostIt in its official catalog.",
+    detail:
+      "Published and signed by the WeManageIt project in its official catalog.",
   },
   {
     id: "private",
@@ -660,7 +675,8 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
     id: "community",
     label: "Community",
-    detail: "From a signed catalog you added; not reviewed by WeHostIt.",
+    detail:
+      "From a signed catalog you added; not reviewed by the WeManageIt project.",
   },
   {
     id: "local",

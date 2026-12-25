@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Recovery runs (docs/RECOVERY.md#running-a-plan): Start Run on a published
 // plan with a destructive step, the live run view with its next thing to do,
@@ -495,10 +495,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-runs-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   await page.route(/\/api\/recovery\//, recoveryAPI);
 
   // --- Start Run from the published plan ---

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform/timing"
 )
 
@@ -196,7 +197,7 @@ func dial(ctx context.Context, opts Options) (*conn, error) {
 	if opts.Dial != nil {
 		nc, err = opts.Dial(dctx, "tcp", opts.Address)
 	} else {
-		d := net.Dialer{Timeout: opts.Timeout}
+		d := netguard.Guard(&net.Dialer{Timeout: opts.Timeout})
 		nc, err = d.DialContext(dctx, "tcp", opts.Address)
 	}
 	if err != nil {

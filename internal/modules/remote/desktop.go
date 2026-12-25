@@ -109,8 +109,8 @@ const attachWithin = 20 * time.Second
 // through the connection's server's agent, so the same jump and host
 // rules apply as for SSH.
 func (m *Module) openDesktop(ctx context.Context, u platform.User, t *terminals.RemoteTarget, c Connection, agentID, terminalID string) (terminal.Session, error) {
-	set, gw, err := m.gateway(ctx)
-	if err != nil {
+	// Refused before the Credential is read when no gateway could use it.
+	if _, _, err := m.gateway(ctx); err != nil {
 		return nil, err
 	}
 	params := map[string]string{}
@@ -158,21 +158,33 @@ func (m *Module) openDesktop(ctx context.Context, u platform.User, t *terminals.
 			return nil, err
 		}
 	}
+	host, port := c.Host, c.Port
+	return m.throughGateway(ctx, u, t, c, terminalID, params, func(ctx context.Context) (net.Conn, error) { return m.Jump(ctx, agentID, host, port) })
+}
+
+// throughGateway opens a desktop that dial reaches. login are the values
+// of its login, and win over what the connection and rights decide.
+func (m *Module) throughGateway(ctx context.Context, u platform.User, t *terminals.RemoteTarget, c Connection, terminalID string, login map[string]string,
+	dial func(ctx context.Context) (net.Conn, error)) (terminal.Session, error) {
+	set, gw, err := m.gateway(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// The relay: guacd connects here, from its one address, and Core goes
 	// on through the agent.
 	relayAddr, source := relayFor(set, gw)
-	host, port := c.Host, c.Port
-	rl, err := newRelay(relayAddr, source, func(ctx context.Context) (net.Conn, error) { return m.Jump(ctx, agentID, host, port) })
+	rl, err := newRelay(relayAddr, source, dial)
 	if err != nil {
 		return nil, err
 	}
 	relayHost, relayPort := rl.addr()
-	params["hostname"], params["port"] = relayHost, strconv.Itoa(relayPort)
 	rights := guac.Rights{Clipboard: t.Clipboard, ClipboardBytes: int64(t.ClipboardKB) << 10, FileTransfer: t.FileTransfer,
 		TransferBytes: int64(t.TransferMB) << 20, Audio: t.Audio, Drive: t.Drive && t.FileTransfer && c.Protocol == "rdp", Resize: t.Resize}
-	for k, v := range desktopParams(c, rights, drivePath(terminalID, t.MaxDuration, time.Now())) {
+	params := desktopParams(c, rights, drivePath(terminalID, t.MaxDuration, time.Now()))
+	for k, v := range login {
 		params[k] = v
 	}
+	params["hostname"], params["port"] = relayHost, strconv.Itoa(relayPort)
 	if c.Protocol == "rdp" && c.Certificate == "ignore" {
 		_ = platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "remote.session.certificate.ignored",
 			Resource: "remote-connection:" + t.ID, Outcome: "success", Details: map[string]any{"terminal": terminalID}})

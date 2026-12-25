@@ -281,7 +281,8 @@ export function useSearchTypes(enabled = true) {
 }
 
 /** DetailPicker is the level control with a Choose Items toggle that
- * opens the checklist, for the palette and the search page. */
+ * opens the checklist, for the palette and the search page. It is folded
+ * under Advanced, whose line names the level in effect. */
 export function DetailPicker({
   types,
   compact = false,
@@ -298,7 +299,11 @@ export function DetailPicker({
     saveSearchDetail(p).catch((e) => setError(message(e)));
   };
   return (
-    <div className="search-detail">
+    <details className="search-detail">
+      <summary>
+        Advanced
+        <span className="muted"> Detail: {levelLabels[prefs.level]}</span>
+      </summary>
       <div className="search-detail-bar">
         <DetailLevelControl value={prefs} onChange={change} compact={compact} />
         <button
@@ -325,7 +330,7 @@ export function DetailPicker({
           />
         </div>
       )}
-    </div>
+    </details>
   );
 }
 

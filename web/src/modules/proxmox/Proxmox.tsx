@@ -59,6 +59,8 @@ type Integration = {
   name: string;
   url: string;
   tokenId: string;
+  /** Custom headers sent to the cluster; their values never come back. */
+  headerNames: string[];
   fingerprint: string;
   version: number;
   discoveredAt: string | null;
@@ -314,28 +316,39 @@ export default function Proxmox({
           label={`${current.name} sections`}
           tabs={[
             { id: "overview", label: "Overview" },
-            { id: "guests", label: "Guests", badge: guests.length },
-            { id: "nodes", label: "Nodes", badge: nodeCount },
+            {
+              id: "guests",
+              label: "Guests",
+              badge: guests.length,
+              group: "Inventory",
+            },
+            {
+              id: "nodes",
+              label: "Nodes",
+              badge: nodeCount,
+              group: "Inventory",
+            },
             {
               id: "storage",
               label: "Storage",
               badge: inventory.storage.length,
+              group: "Inventory",
             },
-            { id: "network", label: "Network" },
-            { id: "firewall", label: "Firewall" },
-            { id: "backups", label: "Backups" },
-            { id: "updates", label: "Updates" },
-            { id: "provisioning", label: "Provisioning" },
-            { id: "tasks", label: "Tasks" },
-            { id: "snapshots", label: "Snapshots" },
-            { id: "start-order", label: "Start Order" },
-            { id: "orphans", label: "Orphans" },
-            { id: "operations", label: "Operations" },
-            { id: "guest-settings", label: "Guest Settings" },
-            { id: "monitoring", label: "Monitoring" },
-            { id: "capacity", label: "Capacity" },
-            { id: "costs", label: "Costs" },
-            { id: "admin", label: "Administration" },
+            { id: "network", label: "Network", group: "Inventory" },
+            { id: "orphans", label: "Orphans", group: "Inventory" },
+            { id: "backups", label: "Backups", group: "Protect" },
+            { id: "snapshots", label: "Snapshots", group: "Protect" },
+            { id: "firewall", label: "Firewall", group: "Protect" },
+            { id: "updates", label: "Updates", group: "Protect" },
+            { id: "tasks", label: "Tasks", group: "Operate" },
+            { id: "operations", label: "Operations", group: "Operate" },
+            { id: "provisioning", label: "Provisioning", group: "Operate" },
+            { id: "start-order", label: "Start Order", group: "Operate" },
+            { id: "guest-settings", label: "Guest Settings", group: "Operate" },
+            { id: "monitoring", label: "Monitoring", group: "Usage" },
+            { id: "capacity", label: "Capacity", group: "Usage" },
+            { id: "costs", label: "Costs", group: "Usage" },
+            { id: "admin", label: "Administration", group: "Setup" },
           ]}
           active={tab}
           onChange={(t) => {
@@ -806,6 +819,73 @@ function NodesTable({
   );
 }
 
+type Header = { name: string; value: string };
+
+/** Headers a proxy in front of the cluster asks for. Saved values are hidden:
+ * an empty one keeps what is saved under that name. */
+function HeaderFields({
+  value,
+  onChange,
+  saved,
+}: {
+  value: Header[];
+  onChange: (v: Header[]) => void;
+  saved: string[];
+}) {
+  const update = (i: number, p: Partial<Header>) =>
+    onChange(value.map((h, j) => (j === i ? { ...h, ...p } : h)));
+  const kept = (name: string) =>
+    saved.some((s) => s.toLowerCase() === name.trim().toLowerCase());
+  return (
+    <fieldset>
+      <legend>Custom Headers</legend>
+      <p className="help-text">
+        Sent with every request to this cluster, for a reverse proxy that asks
+        for its own token. Values are stored as secrets and never shown again.
+      </p>
+      {value.map((h, i) => (
+        <div className="form-grid" key={i}>
+          <Field label={`Header ${i + 1} Name`}>
+            <input
+              className="mono"
+              value={h.name}
+              placeholder="X-Proxy-Token"
+              onChange={(e) => update(i, { name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label={`Header ${i + 1} Value`}>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={h.value}
+              placeholder={kept(h.name) ? "Saved · leave empty to keep" : ""}
+              onChange={(e) => update(i, { value: e.target.value })}
+              required={!kept(h.name)}
+            />
+          </Field>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Remove ${h.name || `header ${i + 1}`}`}
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={value.length >= 10}
+        onClick={() => onChange([...value, { name: "", value: "" }])}
+      >
+        <Plus size={16} />
+        Add Header
+      </button>
+    </fieldset>
+  );
+}
+
 function Editor({
   integration,
   onClose,
@@ -820,6 +900,9 @@ function Editor({
     [tokenId, setTokenId] = useState(integration?.tokenId ?? ""),
     [secret, setSecret] = useState(""),
     [fingerprint, setFingerprint] = useState(integration?.fingerprint ?? ""),
+    [headers, setHeaders] = useState<Header[]>(
+      (integration?.headerNames ?? []).map((name) => ({ name, value: "" })),
+    ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
@@ -832,6 +915,7 @@ function Editor({
         tokenId,
         tokenSecret: secret,
         fingerprint,
+        headers,
         version: integration?.version ?? 0,
       };
       const res = integration
@@ -901,6 +985,11 @@ function Editor({
             onChange={(e) => setFingerprint(e.target.value)}
           />
         </Field>
+        <HeaderFields
+          value={headers}
+          onChange={setHeaders}
+          saved={integration?.headerNames ?? []}
+        />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

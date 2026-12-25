@@ -96,7 +96,7 @@ func (p *PatchingPolicy) defaults() {
 }
 
 func (p PatchingPolicy) validate() error {
-	if _, ok := changeRank[p.Tags]; !ok || p.MaxPerImage < 1 || p.MaxPerImage > 5 || p.RecheckDays < 1 || p.RecheckDays > 365 {
+	if !slices.Contains([]string{"patch", "minor", "major"}, p.Tags) || p.MaxPerImage < 1 || p.MaxPerImage > 5 || p.RecheckDays < 1 || p.RecheckDays > 365 {
 		return errors.New("Patching needs tags patch, minor or major, 1–5 tags per image and a recheck of 1–365 days")
 	}
 	if p.Reboot != "window" && p.Reboot != "always" && p.Reboot != "never" {

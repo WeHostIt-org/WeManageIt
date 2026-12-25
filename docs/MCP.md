@@ -92,7 +92,7 @@ A client's tool list is computed for its person on every `tools/list`. A tool is
 3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.
 
-Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl`, plugin console or Proxmox guest console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, change AI settings, digests or previews, change [Work](WORK.md), set up a [Proxmox Backup Server](PBS.md), or reveal a Proxmox guest's break-glass credential or make a provisioning bootstrap token ([Proxmox provisioning](PROXMOX-PROVISIONING.md)); restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
+Secrets are never readable: no tool returns credentials, environment values or keys, the text and values of [config files](CONFIG-FILES.md#ai-clients) are left out unless an administrator allows them, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl`, plugin console or Proxmox guest console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, change AI settings, digests or previews, change [Work](WORK.md), set up a [Proxmox Backup Server](PBS.md), or reveal a Proxmox guest's break-glass credential or make a provisioning bootstrap token ([Proxmox provisioning](PROXMOX-PROVISIONING.md)); restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
 
 Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
 
@@ -104,11 +104,13 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 
 | Domain | Tools |
 | --- | --- |
+| Network Inventory | `wmi_network_search` (an address, MAC address or name) and `wmi_network_prefixes` (how full each prefix is): see [Network Inventory](NETWORK-INVENTORY.md) |
+| Devices | `wmi_devices_list` (state, system, updates and policy results of each device) and `wmi_devices_policies`: see [Devices](DEVICES.md) |
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map`; [readiness](READINESS.md): `wmi_readiness_overview`, `wmi_readiness_list`, `wmi_readiness_get` |
 | Deploy Policies | [`wmi_deploy_policies_list`, `wmi_deploy_policies_violations`, `wmi_deploy_policies_decisions`](DEPLOY-POLICIES.md) |
 | Status | `wmi_monitors_list`, [`wmi_journey_runs`](JOURNEYS.md) |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
-| Containers | `wmi_containers_list`, `wmi_containers_summary` |
+| Containers | `wmi_containers_list`, `wmi_containers_summary`, `wmi_updates_list_proposals` (image [update proposals](UPDATE-PROPOSALS.md); AI never applies them) |
 | Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |
 | Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace`, `wmi_slo_list`, `wmi_slo_get`, `wmi_slo_breaches`, `wmi_slo_report` |
 | Dashboards | `wmi_dashboards_list` |
@@ -119,14 +121,19 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
 | Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
-| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |
+| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
+| Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
+| Errors | `wmi_errors_projects`, `wmi_errors_issues`, `wmi_errors_issue`, `wmi_errors_event`: the applications whose errors are collected, their issues, and an event with its stack trace. Values come from applications and their users and are marked as data |
+| Web Analytics | `wmi_web_analytics_sites`, `wmi_web_analytics_report`: your websites, and the visits, sources, pages and goals of one of them. Values come from visitors' browsers and are marked as data |
+| Delivery Metrics | `wmi_delivery_metrics`, `wmi_delivery_metrics_deployments`: the four numbers of the services you may read, and the deployments behind them |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
 | Infrastructure as Code | `wmi_iac_list_projects` (without variables), `wmi_iac_list_runs`, `wmi_iac_get_run` (masked output), `wmi_iac_list_drift`, `wmi_iac_list_resources`. There is no tool to plan or apply, or to read state, outputs or plan files |
 | Proxmox | `wmi_proxmox_list_provisions`: a cluster's recent guest creations; `wmi_proxmox_plan_guest`: what creating a guest would do (name, node, address, actions, the bootstrap steps with secrets masked), creating nothing. No AI tool creates, changes or deletes a guest |
+| Secrets | `wmi_secrets_list`, `wmi_secrets_usage`, `wmi_secrets_exposures`: names, owners, findings, what uses a secret and where a value was found, for administrators; never a value. There is no tool to reveal, change or rotate one |
 | Plugins | `wmi_plugins_list_tools`: the read-only tools installed plugins offer; `wmi_plugins_run_tool`: run one, such as asking a reverse proxy plugin which route answers an address. WeManageIt lets a tool send only `GET` and `HEAD` requests to the connection's own addresses and keeps it from servers' files. Secrets in the answer and in errors are masked. No AI tool runs a plugin's actions |
 | Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
@@ -169,7 +176,7 @@ When it is approved, WeManageIt checks again that the kill switch is off, the ru
 
 ### Untrusted Text
 
-Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
+Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything. What applications report to Errors, visitors' browsers to Web Analytics and pipelines to Delivery Metrics carries a `note` that says so in the result itself, because anyone who can open a website may have written it. Tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
 
 ## Rate Limits
 

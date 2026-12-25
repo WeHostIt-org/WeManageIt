@@ -1,0 +1,3 @@
+The public half of the key supporter keys are signed with goes here, as PEM.
+Make a pair with: go run ./cmd/supporterkey new-key FILE (docs/SUPPORTER-KEY.md).
+Without one, this build accepts no supporter keys.

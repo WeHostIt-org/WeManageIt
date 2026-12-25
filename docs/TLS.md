@@ -119,7 +119,7 @@ Core reads its settings from its environment (a native installation also from `-
 | --- | --- |
 | `LISTEN_ADDR` | Address and port Core serves on. Default `127.0.0.1:8080`; the image sets `0.0.0.0:8080`. |
 | `DATA_DIR` | The vault's `master.key`, database snapshots and caches. Default `data`; the image sets `/data`. |
-| `MASTER_KEY_FILE` | Read the master key from this file instead of `DATA_DIR/master.key` (32 raw bytes, 64 hex digits or base64), such as a Docker or Kubernetes secret. It is never created: a missing file stops Core rather than starting with a new key. |
+| `MASTER_KEY_FILE` | Read the master key from this file instead of `DATA_DIR/master.key` (32 raw bytes, 64 hex digits or base64), such as a Docker or Kubernetes secret. It is never created: a missing file stops Core rather than starting with a new key. Core never writes to it, also when you [replace the key](MASTER-KEY.md). |
 | `WEB_DIR` | The built web app. The image sets `/app/web`; a native installation finds `web/` next to the server. |
 | `TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` or `Forwarded` header Core believes: CIDRs or addresses, comma or space separated, plus `private` and `cloudflare`. More can be added in the authentication settings. |
 | `WMI_LOG_LEVEL`, `WMI_LOG_FORMAT` | Core's own log: the least severe line written (`debug`, `info`, `warn`, `error`; default `info`) and `text` or `json` (default `text`). See [Core's own log](LOGS.md#cores-own-log). |
@@ -131,6 +131,7 @@ Core reads its settings from its environment (a native installation also from `-
 | `DENO_BIN`, `HELM_BIN`, `KUBECTL_BIN`, `OMNICTL_BIN`, `TRIVY_BINARY`, `UPTIME_CHROMIUM` | Other paths for the tools Core runs. |
 | `AGENT_DIR`, `WMI_AGENT_IMAGE` | Where Core finds the agent binaries it serves to install commands (the image sets `/app/agents`), and the agent image install commands use (default: the agent image at Core's version). |
 | `WMI_STACK_DIRS` | Comma-separated directories adopted Git Stacks on Core's own engine may keep running in, as the agent's `-stack-dirs` ([Adopted Stacks](AGENT-SETUP.md#adopted-stacks-and-their-directories)). |
+| `WMI_AGENT_IMAGE` | The agent image the install command for Docker names, when the build names no registry or you use a mirror ([Releases](RELEASES.md#where-a-build-comes-from)). |
 | `WMI_OFFICIAL_CATALOG_URL`, `WMI_OFFICIAL_CATALOG_KEY` | Another address and signing key for the official plugin catalog ([Plugins](PLUGINS.md)). |
 | `WMI_RUN_AS_ROOT`, `DOCKER_GID` | Image entrypoint only: keep running as root, or join this group for the Docker socket ([security/04-release-integrity.md](security/04-release-integrity.md)). |
 | `WMI_SECRETS_DIR` | Image entrypoint only: where it keeps Core's private copies of secret files the `wmi` user cannot read (default `/dev/shm/wmi-secrets` on a tmpfs, else `/run/wmi-secrets`). |

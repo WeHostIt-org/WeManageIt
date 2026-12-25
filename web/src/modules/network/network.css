@@ -1,0 +1,124 @@
+/* The network inventory: the prefix tree, a rack's drawing and the map. */
+.net-branch[data-depth="1"] {
+  padding-left: var(--space-16);
+}
+.net-branch[data-depth="2"] {
+  padding-left: var(--space-32);
+}
+.net-branch[data-depth="3"] {
+  padding-left: calc(var(--space-16) * 3);
+}
+.net-branch[data-depth="4"] {
+  padding-left: calc(var(--space-16) * 4);
+}
+.net-branch[data-depth="5"] {
+  padding-left: calc(var(--space-16) * 5);
+}
+.net-branch[data-depth="6"] {
+  padding-left: calc(var(--space-16) * 6);
+}
+.net-branch strong {
+  white-space: nowrap;
+}
+.net-used {
+  min-width: 9rem;
+}
+.net-used .meter-track i:not([class*="i"]) {
+  background: var(--cyan);
+}
+.net-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.net-uses {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.net-uses li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  justify-content: space-between;
+  padding: var(--space-8) var(--space-12);
+  overflow-wrap: anywhere;
+}
+.net-uses li + li {
+  border-top: 1px solid var(--line);
+}
+.net-taken {
+  margin: 0 0 var(--space-16);
+  padding-left: var(--space-20);
+}
+.net-rack {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-20);
+  max-width: 48rem;
+}
+.net-rack table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--line);
+}
+.net-rack caption {
+  padding-bottom: var(--space-6);
+  text-align: left;
+  font-weight: 600;
+}
+.net-rack tbody th,
+.net-rack tbody td {
+  padding: 0 var(--space-8);
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-size: var(--text-detail);
+}
+.net-rack tbody th {
+  width: 4rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.net-rack .net-taken-unit td {
+  background: color-mix(in srgb, var(--cyan) 16%, transparent);
+}
+.net-rack + p,
+.net-map + p {
+  margin-top: var(--space-12);
+}
+.net-map {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.net-map svg {
+  display: block;
+  margin: 0 auto;
+}
+.net-node rect {
+  fill: var(--surface-eef2ec);
+  stroke: var(--muted);
+}
+.net-node text {
+  fill: currentColor;
+  font-size: 0.8125rem;
+  text-anchor: middle;
+}
+.net-node text.muted {
+  fill: var(--muted);
+}
+.net-link {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.net-link.seen {
+  stroke-dasharray: 5 4;
+}

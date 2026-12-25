@@ -104,9 +104,9 @@ pub fn compare_versions(a: &str, b: &str) -> i32 {
 }
 
 const TIERS: [(&str, &str, &str, &str); 4] = [
-    ("official", "Official", "badge-check", "Published and signed by WeHostIt in its official catalog."),
+    ("official", "Official", "badge-check", "Published and signed by the WeManageIt project in its official catalog."),
     ("private", "Private catalog", "lock", "From a signed catalog your organization runs."),
-    ("community", "Community", "users", "From a signed catalog you added; not reviewed by WeHostIt."),
+    ("community", "Community", "users", "From a signed catalog you added; not reviewed by the WeManageIt project."),
     ("local", "Uploaded", "file-up", "Installed from a bundle file an administrator uploaded."),
 ];
 

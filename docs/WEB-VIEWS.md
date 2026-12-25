@@ -5,7 +5,7 @@
 - **Any address**, pasted or typed (`grafana.lan:3000` becomes `https://grafana.lan:3000/`; IP addresses and single names get `http://`).
 - **Web interfaces found on your servers**, from the containers you can see (below).
 
-Choose **Web Views** in the header's area switcher. It has three pages: **Boards**, **Web Apps** and, for administrators, **Embed Policy**.
+Choose **Web Views** in the [workspace switcher](WORKSPACE-SWITCHER.md). It has three pages: **Boards**, **Web Apps** and, for administrators, **Embed Policy**.
 
 ## Boards
 

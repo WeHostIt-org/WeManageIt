@@ -253,7 +253,7 @@ func (m *Module) takeOver(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(c)
 	id := platform.ID()
 	var version int
-	if err := m.DB.QueryRow(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition,configuration) VALUES($1,$2,$3,$4,$5) RETURNING version", id, environmentID, project, m.Vault.Seal(""), m.Vault.Seal(string(raw))).Scan(&version); err != nil {
+	if err := m.DB.QueryRow(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition,configuration,saved_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING version", id, environmentID, project, m.Vault.Seal(""), m.Vault.Seal(string(raw)), platform.CurrentUser(r).Username).Scan(&version); err != nil {
 		platform.Error(w, 409, "Could not save the Stack; it may have been saved meanwhile")
 		return
 	}

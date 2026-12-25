@@ -79,6 +79,9 @@ type invocation struct {
 	// those the connection names, those an administrator chose for this
 	// call, and those one chose for the connection before.
 	Environments []string
+	// Binds are the folders of a server an administrator chose for the
+	// connection, set by Run: a container may get no other.
+	Binds []chosenBind
 	// API 6: Workspace is the workspace the run is for (the scope's, else
 	// the connection's) and WorkspaceRole the caller's own role there;
 	// Owner is the connection's own workspace ("" for an instance
@@ -157,6 +160,9 @@ type Alert struct {
 // Host is what Core lends plugins beyond their storage. Server wiring
 // fills it; a nil function makes that host function unavailable.
 type Host struct {
+	// SecretFolders are where a server's agent keeps files with secrets;
+	// no plugin's container gets one.
+	SecretFolders func(ctx context.Context, environmentID string) ([]string, error)
 	// Raise raises an alert of type "plugin:<plugin>:<type>"; Resolve
 	// resolves it by key.
 	Raise   func(ctx context.Context, plugin string, a Alert) error
@@ -285,6 +291,9 @@ func hookGroup(fn string) string {
 // allowed says whether this run may call fn at all, before the manifest's
 // own host list is checked.
 func (inv invocation) allowed(fn string) error {
+	if inv.Contribution == rotatorRun && !rotatorReads[fn] {
+		return fmt.Errorf("%s is not for a rotation: it was given a secret, and may only answer with it", fn)
+	}
 	if inv.Tool && !toolReads[fn] {
 		return fmt.Errorf("%s is not for tools, which only read what the plugin's service answers", fn)
 	}
@@ -335,6 +344,9 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 	}
 	switch c.Fn {
 	case "log":
+		if inv.Contribution == rotatorRun {
+			return nil, nil
+		}
 		w := inv.Log
 		if w == nil {
 			w = logs
@@ -528,7 +540,16 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			if len(c.Args) > 1 {
 				spec = c.Args[1]
 			}
-			if err := checkContainer(spec); err != nil {
+			chosen := chosenOn(inv.Binds, c.str(0))
+			spec, err := checkContainer(spec, chosen)
+			if err == nil && m.Host.SecretFolders != nil && bindsChosen(spec) {
+				var folders []string
+				if folders, err = m.Host.SecretFolders(ctx, c.str(0)); err != nil {
+					return nil, fmt.Errorf("containers.deploy: could not check where the server keeps files with secrets: %w", err)
+				}
+				spec, err = checkContainer(spec, chosen, folders...)
+			}
+			if err != nil {
 				return nil, err
 			}
 			backup, err := m.Host.DeployContainer(ctx, c.str(0), spec, w)
@@ -586,59 +607,119 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 
 var auditAction = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,79}$`)
 
-// sensitiveBinds are host paths a plugin's container may not bind: the
-// whole filesystem, the kernel's and the container engine's.
-var sensitiveBinds = []string{"/", "/proc", "/sys", "/dev", "/boot", "/root", "/etc", "/run", "/var/run", "/var/lib/docker", "/var/run/docker.sock", "/run/docker.sock"}
+// chosenBind is a folder, or one file, on a server that an administrator
+// typed into a plugin's connection.
+type chosenBind struct {
+	server, path string
+	readOnly     bool
+}
+
+// chosenBinds are those of a connection. Only paths CheckFolders takes
+// count, none of the system's and none inside another the plugin may write
+// to, whatever the connection was saved with.
+func chosenBinds(p *pluginkit.Manifest, values map[string]string) []chosenBind {
+	out := []chosenBind{}
+	if p.API < 20 {
+		return out
+	}
+	for _, f := range p.Connection.Folders {
+		if clean, err := pluginkit.CleanFolderPath(f, values[f.Path]); err == nil && values[f.Server] != "" && p.Nested(f, values) == "" {
+			out = append(out, chosenBind{values[f.Server], clean, f.Write == ""})
+		}
+	}
+	return out
+}
+
+func chosenOn(list []chosenBind, server string) []chosenBind {
+	return slices.DeleteFunc(slices.Clone(list), func(b chosenBind) bool { return b.server != server })
+}
+
+// harmlessBinds are what containers commonly take from /etc. They get them
+// to read.
+var harmlessBinds = []string{"/etc/localtime", "/etc/timezone", "/etc/ssl/certs"}
+
+// touches says whether one path is, is in or holds a folder.
+func touches(clean, folder string) bool {
+	within := func(p, folder string) bool {
+		return p == folder || strings.HasPrefix(p, strings.TrimSuffix(folder, "/")+"/")
+	}
+	folder = path.Clean("/" + folder)
+	return folder != "/" && (within(clean, folder) || within(folder, clean))
+}
 
 // checkContainer refuses what a plugin's container could take the server
 // with: privileged mode and added capabilities, the host's namespaces, and
-// binds of / or the container engine's socket.
-func checkContainer(raw json.RawMessage) error {
-	var in struct {
-		Network string `json:"network"`
-		Mounts  []struct {
-			Type   string `json:"type"`
-			Source string `json:"source"`
-		} `json:"mounts"`
-		Args []string `json:"args"`
-	}
+// folders of the host. It may have named volumes, the folders an
+// administrator chose for the connection, and harmlessBinds to read. It
+// also refuses Shared Configuration: a plugin gets a secret only through
+// its connection, where an administrator named it. secretFolders are where
+// the server's agent keeps files, which nobody can choose. It answers the
+// container to deploy.
+func checkContainer(raw json.RawMessage, chosen []chosenBind, secretFolders ...string) (json.RawMessage, error) {
+	var in containers.CreateInput
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return errors.New("containers.deploy: the container is not valid")
+		return nil, errors.New("containers.deploy: the container is not valid")
 	}
 	refuse := func(what string) error {
 		return fmt.Errorf("containers.deploy: plugins may not deploy containers with %s", what)
 	}
 	if in.Network == "host" || strings.HasPrefix(in.Network, "container:") {
-		return refuse("the host's or another container's network")
+		return nil, refuse("the host's or another container's network")
 	}
-	for _, mt := range in.Mounts {
-		if mt.Type != "" && mt.Type != "bind" {
+	if len(in.Bindings) > 0 {
+		return nil, refuse("shared values; name the secret in the plugin's connection")
+	}
+	if in.Labels["io.wemanageit.shared-bindings"] != "" {
+		return nil, refuse("shared values in a label")
+	}
+	for i := range in.Mounts {
+		mt := &in.Mounts[i]
+		if (mt.Type == "" || mt.Type == "volume") && !strings.Contains(mt.Source, "/") {
 			continue
 		}
 		clean := path.Clean("/" + strings.TrimSpace(mt.Source))
-		if slices.Contains(sensitiveBinds, clean) || strings.HasSuffix(clean, ".sock") || strings.Contains(clean, "docker.sock") {
-			return refuse("a bind of " + clean)
+		if mt.Type != "bind" || slices.ContainsFunc(secretFolders, func(f string) bool { return touches(clean, f) }) {
+			return nil, refuse("a bind of " + clean)
 		}
+		if slices.Contains(harmlessBinds, clean) {
+			mt.Source, mt.ReadOnly = clean, true
+			continue
+		}
+		// Exactly the folder: what is in it is the container's to change,
+		// also into a link to somewhere else.
+		at := slices.IndexFunc(chosen, func(b chosenBind) bool { return b.path == clean })
+		if at < 0 {
+			return nil, refuse("a bind of " + clean + ": use a named volume, or a folder of the connection")
+		}
+		mt.Source, mt.ReadOnly = clean, mt.ReadOnly || chosen[at].readOnly
 	}
 	pairs, err := containers.ParseRunArgs(in.Args)
 	if err != nil {
-		return fmt.Errorf("containers.deploy: %v", err)
+		return nil, fmt.Errorf("containers.deploy: %v", err)
 	}
 	for _, p := range pairs {
 		switch p[0] {
 		case "privileged":
 			if p[1] == "true" {
-				return refuse("privileged mode")
+				return nil, refuse("privileged mode")
 			}
 		case "cap-add", "security-opt", "device", "device-cgroup-rule":
-			return refuse("--" + p[0])
+			return nil, refuse("--" + p[0])
 		case "pid", "ipc", "uts", "userns", "cgroupns":
 			if p[1] == "host" || strings.HasPrefix(p[1], "container:") {
-				return refuse("the host's " + p[0] + " namespace")
+				return nil, refuse("the host's " + p[0] + " namespace")
 			}
 		}
 	}
-	return nil
+	return json.Marshal(in)
+}
+
+// bindsChosen says whether a container gets a folder of the host other than
+// the harmless ones.
+func bindsChosen(raw json.RawMessage) bool {
+	var in containers.CreateInput
+	_ = json.Unmarshal(raw, &in)
+	return slices.ContainsFunc(in.Mounts, func(mt containers.Mount) bool { return mt.Type == "bind" && !slices.Contains(harmlessBinds, mt.Source) })
 }
 
 // environments are the servers a run's containers.* calls may change:
@@ -920,6 +1001,7 @@ func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manife
 	var pem []string
 	held := manifest.HeldFields()
 	inv, _ := invocationFrom(ctx)
+	ctx = consumer(ctx, manifest, inv.Connection, values)
 	for _, f := range manifest.Connection.Fields {
 		v := values[f.ID]
 		if held[f.ID] && !inv.Login && manifest.API >= 6 {

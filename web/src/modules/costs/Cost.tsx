@@ -70,6 +70,10 @@ import {
 } from "./model";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+import { NotSetUp, NothingFound } from "../../components/SetupChecklist";
+import { costSteps } from "../../lib/setupsteps";
+import CostBasis, { sourceCounts } from "./CostBasis";
+import { SettingScope } from "../../components/SettingsSection";
 
 const noAccess =
   "You need the View Costs right to see costs. An administrator can grant it under Access.";
@@ -252,6 +256,7 @@ export default function CostPage({
             onOpenServer={onOpenServer}
             onOpenStack={onOpenStack}
             onChanged={load}
+            onTab={setTab}
           />
         )}
         {dimensions[tab] && (
@@ -279,29 +284,54 @@ function Overview({
   onOpenServer,
   onOpenStack,
   onChanged,
+  onTab,
 }: {
   summary: CostSummary;
   trend: TrendMonth[];
+  onTab: (tab: string) => void;
   onOpenServer: (id: string) => void;
   onOpenStack: (id: string) => void;
   onChanged: () => void;
 }) {
   const chart = trendBars(trend);
-  if (
-    summary.sources.length <= 1 &&
-    amount(summary.spend) === 0 &&
-    amount(summary.lastMonth) === 0
-  )
-    return (
-      <Empty title="No Costs Yet">
-        <HelpTip as="span" doc="costs">
-          Costs come from provider plugins that report them and from manual
-          costs you add.
-        </HelpTip>
-      </Empty>
+  if (amount(summary.spend) === 0 && amount(summary.lastMonth) === 0) {
+    const { plugins } = sourceCounts(summary.sources),
+      manual = summary.sources
+        .filter((s) => s.kind === "manual")
+        .reduce((n, s) => n + s.lines, 0);
+    if (!summary.canManage)
+      return (
+        <Empty title="No Costs Yet">
+          <HelpTip as="span" doc="costs">
+            Costs come from provider plugins that report them and from manual
+            costs an administrator adds.
+          </HelpTip>
+        </Empty>
+      );
+    return plugins + manual === 0 ? (
+      <NotSetUp
+        title="No Source of Costs Yet"
+        steps={costSteps(
+          { plugins, manual, currency: summary.currency },
+          { manual: () => onTab("manual"), settings: () => onTab("settings") },
+        )}
+      >
+        Costs come from provider plugins that report them and from manual costs
+        you add.
+      </NotSetUp>
+    ) : (
+      <>
+        <NothingFound title="No Costs in These Months">
+          The sources are set up and reported nothing for{" "}
+          {monthName(summary.month)} or the month before.
+        </NothingFound>
+        <CostBasis summary={summary} onTab={onTab} />
+      </>
     );
+  }
   return (
     <div className="workspace-columns">
+      <CostBasis summary={summary} onTab={onTab} />
       <Panel title="Trend" meta="Last 13 months">
         <BarChart
           categories={chart.categories}
@@ -1455,6 +1485,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" changed={dirty} />
       <Panel title="Reporting">
         <div className="form-grid">
           <Field

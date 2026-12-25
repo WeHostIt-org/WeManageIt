@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel, openPage } from "./support.mjs";
+import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
 
 // Importing from a fake Komodo Core through the Import page: read, map,
 // select, apply and review results.
@@ -119,10 +119,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-import-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const env = await request("/environments", "POST", {
     name: "edge-01",
     endpoint: "unix:///var/run/docker.sock",

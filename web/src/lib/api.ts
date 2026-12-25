@@ -287,6 +287,8 @@ export type Settings = {
   maskEnvironment?: boolean;
   // The most Quick Access entries one person may keep; 0 or absent is 100.
   quickAccessLimit?: number;
+  // The workspace switcher of people who did not choose: new or classic.
+  switcher?: string;
   // The background health check (lib/healthpoll.ts), in seconds: how long
   // one environment may take (0 or absent is 5), and the wait before an
   // unreachable one is tried again (30), doubling up to the longest (300).
@@ -350,6 +352,10 @@ export type StackConfiguration = {
   hostFiles: string[];
   envFile: string;
   bindings: Record<string, string>;
+  // deliveries are the bindings containers read from a file, by variable.
+  deliveries?: Record<string, "file" | "memory">;
+  // secretOwner is the user:group that owns the files in memory.
+  secretOwner?: string;
   arguments: Record<string, string[]>;
   ignoredServices: string[];
   git?: StackGitSource;
@@ -497,6 +503,9 @@ export class ChangeRefused extends Error {
 export const changeRefusedEvent = "wmi-change-refused";
 /** Core answers 503 with X-WMI-Maintenance while it updates its database. */
 export const maintenanceEvent = "wmi-maintenance";
+/** A request that started an execution, whose id is the event's detail: the
+ * header follows it (modules/jobs/RunningExecutions.tsx). */
+export const executionStartedEvent = "wmi-execution-started";
 export async function api<T = unknown>(
   path: string,
   method = "GET",
@@ -620,6 +629,14 @@ async function request<T>(
       ...(retry > 0 ? { retryAfter: retry } : {}),
     });
   }
+  // Core answers accepted work with 202 and the execution's address.
+  const execution =
+    response.status === 202 &&
+    /^\/api\/jobs\/([\w-]+)$/.exec(response.headers.get("Location") ?? "");
+  if (execution)
+    window.dispatchEvent(
+      new CustomEvent(executionStartedEvent, { detail: execution[1] }),
+    );
   return { data, headers: response.headers };
 }
 

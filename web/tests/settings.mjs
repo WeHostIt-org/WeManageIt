@@ -1,7 +1,12 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import {
+  control,
+  createWorkspace,
+  fieldLabel,
+  skipWelcome,
+} from "./support.mjs";
 
 // Settings' category bar: each category's link and the Back button, the
 // filter, the prompt before unsaved changes are dropped (from a tab, Back
@@ -85,10 +90,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-settings-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await expect(page.getByText("Workspace area")).toBeVisible({
-    timeout: 30000,
-  });
+  await createWorkspace(page);
 
   // Routes: #settings opens General; each category has its own link; Back
   // returns; unknown categories fall back; ?card= brings a card into view.
@@ -206,7 +208,7 @@ try {
   const current = await request("/settings");
   await request("/settings", "PUT", { ...current, instanceName: "Live One" });
   await expect(name).toHaveValue("Live One", { timeout: 20000 });
-  await page.getByLabel("Refresh Interval (Seconds)").fill("42");
+  await page.getByLabel(control("Refresh Interval (Seconds)")).fill("42");
   await request("/settings", "PUT", { ...current, instanceName: "Live Two" });
   await expect(page.getByText(/Updated elsewhere/)).toBeVisible({
     timeout: 20000,
@@ -218,7 +220,7 @@ try {
   await expect(page.getByText(/Updated elsewhere/)).toBeHidden();
   // Saving Container Access keeps the name another card set.
   await tab("People & Access").click();
-  await page.getByLabel("Who Can Read Logs").selectOption("admin");
+  await page.getByLabel(control("Who Can Read Logs")).selectOption("admin");
   await page
     .getByRole("region", { name: "Container access" })
     .getByRole("button", { name: "Save Settings" })
@@ -262,9 +264,7 @@ try {
     .getByLabel(fieldLabel("Password"))
     .fill("browser-viewer-password-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(viewer.getByText("Workspace area")).toBeVisible({
-    timeout: 30000,
-  });
+  await skipWelcome(viewer);
   await viewer.goto(base + "/#settings");
   await expect.poll(() => hash(viewer)).toBe("#settings/account");
   assert.deepEqual(await tabs(viewer).allInnerTexts(), [

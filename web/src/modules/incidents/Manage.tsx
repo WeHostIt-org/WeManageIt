@@ -6,7 +6,7 @@ import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { SeverityTag, StateText } from "./Incidents";
 import {
-  duration,
+  metric,
   incidentHash,
   kindWord,
   type ContactMethod,
@@ -17,8 +17,9 @@ import {
 } from "./model";
 import { MyAvailability } from "./OnCallPeople";
 import { PushPanel } from "../notify/PushPanel";
-import { formatDateTime } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const contactKinds: [string, string, string[]][] = [
   ["email", "Email", ["address"]],
@@ -727,7 +728,11 @@ export function IncidentReports() {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="Incident Reports"
-        meta="Last 30 days"
+        meta={
+          report
+            ? `Last 30 days, ${formatDate(report.from)} to ${formatDate(report.to)}`
+            : "Last 30 days"
+        }
         actions={
           <label>
             Group by{" "}
@@ -767,12 +772,12 @@ export function IncidentReports() {
                   <tr key={g.key}>
                     <th scope="row">{g.key || "—"}</th>
                     <td>{g.count}</td>
-                    <td>{duration(g.mtta)}</td>
-                    <td>{duration(g.medianTta)}</td>
-                    <td>{duration(g.p90Tta)}</td>
-                    <td>{duration(g.mttr)}</td>
-                    <td>{duration(g.medianTtr)}</td>
-                    <td>{duration(g.p90Ttr)}</td>
+                    <td>{metric(g.mtta, g.acknowledged)}</td>
+                    <td>{metric(g.medianTta, g.acknowledged)}</td>
+                    <td>{metric(g.p90Tta, g.acknowledged)}</td>
+                    <td>{metric(g.mttr, g.resolved)}</td>
+                    <td>{metric(g.medianTtr, g.resolved)}</td>
+                    <td>{metric(g.p90Ttr, g.resolved)}</td>
                   </tr>
                 ))}
             </tbody>
@@ -807,7 +812,7 @@ export function IncidentReports() {
                     <td>{p.offHours}</td>
                     <td>{p.offHoursIncidents}</td>
                     <td>{p.acknowledged}</td>
-                    <td>{p.acknowledged ? duration(p.medianTta) : "—"}</td>
+                    <td>{metric(p.medianTta, p.acknowledged)}</td>
                     <td>{p.failed}</td>
                   </tr>
                 ))}
@@ -879,6 +884,8 @@ export function IncidentSettings() {
       <ResourceHeader title="Incident Settings" />
       <ErrorBox error={error} />
       <form className="inc-form" onSubmit={save}>
+        <SettingScope scope="instance" value={s} />
+
         {num(
           "groupMinutes",
           "Group signals about the same service within (minutes)",

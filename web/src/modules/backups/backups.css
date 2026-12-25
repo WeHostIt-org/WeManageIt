@@ -223,12 +223,6 @@
   gap: var(--space-4) var(--space-14);
   padding: var(--row-pad) var(--panel-pad);
 }
-.bk-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-8);
-}
 
 /* The 30-day chart's scale: divider gridlines at the tallest day and half
    of it, named in words below. */

@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -101,6 +102,81 @@ func TestBuiltinTemplatesRender(t *testing.T) {
 		}
 		if err = tpl.validate(); err != nil {
 			t.Errorf("%s: %v", tpl.Name, err)
+		}
+	}
+}
+
+// TestBuiltinTemplatesArePinned: a template starts exactly the image it was
+// checked with, and nothing it starts is open to the network by default.
+func TestBuiltinTemplatesArePinned(t *testing.T) {
+	list, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := regexp.MustCompile(`(?m)^\s*image: "?(\S+?)"?$`)
+	exact := regexp.MustCompile(`@sha256:[0-9a-f]{64}$|:RELEASE\.[0-9TZ-]+$`)
+	for _, tpl := range list {
+		// Every choice of a select is one a person can start.
+		choices := []map[string]string{{}}
+		for _, p := range tpl.Parameters {
+			options := []string{p.Default}
+			if len(p.Options) > 0 {
+				options = nil
+				for _, o := range p.Options {
+					options = append(options, o.Value)
+				}
+			}
+			if strings.HasPrefix(p.Default, "http://") {
+				t.Errorf("%s: %s is plain HTTP by default", tpl.Name, p.Name)
+			}
+			var next []map[string]string
+			for _, c := range choices {
+				for _, o := range options {
+					n := map[string]string{p.Name: o}
+					for k, v := range c {
+						n[k] = v
+					}
+					next = append(next, n)
+				}
+			}
+			choices = next
+		}
+		for _, values := range choices {
+			for k, v := range values {
+				if v == "" {
+					values[k] = "x"
+				}
+			}
+			out, err := Render(tpl.Definition, values)
+			if err != nil {
+				t.Fatalf("%s: %v", tpl.Name, err)
+			}
+			for _, m := range image.FindAllStringSubmatch(out, -1) {
+				if !exact.MatchString(m[1]) {
+					t.Errorf("%s runs %s, which can change", tpl.Name, m[1])
+				}
+			}
+		}
+		if tpl.Kind != "compose" || tpl.Name == "minecraft-java" {
+			continue // a game server is there to be reached
+		}
+		for _, line := range strings.Split(tpl.Definition, "\n") {
+			if regexp.MustCompile(`^\s*- "?\$\{\w*PORT\}:`).MatchString(line) && !strings.Contains(line, "SSH_PORT") {
+				t.Errorf("%s is open to the network by default: %s", tpl.Name, strings.TrimSpace(line))
+			}
+		}
+	}
+	// A value with YAML's own characters stays one value.
+	for _, tpl := range list {
+		if tpl.Name != "minecraft-java" {
+			continue
+		}
+		if !strings.Contains(tpl.Definition, `MOTD: "${MOTD}"`) {
+			t.Error("MOTD is not quoted")
+		}
+		out, err := Render(tpl.Definition, map[string]string{"EULA": "TRUE", "PORT": "25565", "MEMORY": "4G", "MOTD": "Tom: \"yes\" # ${X}\nEULA: \"FALSE\""})
+		if err != nil || strings.Contains(out, "\n      EULA: \"FALSE\"") {
+			t.Errorf("%v\n%s", err, out)
 		}
 	}
 }

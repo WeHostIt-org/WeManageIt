@@ -161,6 +161,10 @@ func scanSubscriber(row pgx.Row) (Subscriber, error) {
 // ensureUsers adds a subscriber for every person who has none: people are
 // subscribers automatically.
 func ensureUsers(ctx context.Context, q queryer) error {
+	// A demo's database is read-only (internal/demo): what is there stays.
+	if platform.DatabaseReadOnly(ctx) {
+		return nil
+	}
 	_, err := q.Exec(ctx, `INSERT INTO notify_subscribers(id,kind,user_id) SELECT gen_random_uuid(),'user',u.id FROM users u
  WHERE NOT EXISTS(SELECT 1 FROM notify_subscribers s WHERE s.user_id=u.id) ON CONFLICT DO NOTHING`)
 	return err
@@ -172,9 +176,11 @@ func userSubscribers(ctx context.Context, q queryer, userIDs []string) ([]string
 	if len(userIDs) == 0 {
 		return []string{}, nil
 	}
-	if _, err := q.Exec(ctx, `INSERT INTO notify_subscribers(id,kind,user_id) SELECT gen_random_uuid(),'user',u.id FROM users u
+	if !platform.DatabaseReadOnly(ctx) {
+		if _, err := q.Exec(ctx, `INSERT INTO notify_subscribers(id,kind,user_id) SELECT gen_random_uuid(),'user',u.id FROM users u
  WHERE u.id::text=ANY($1) AND NOT EXISTS(SELECT 1 FROM notify_subscribers s WHERE s.user_id=u.id) ON CONFLICT DO NOTHING`, userIDs); err != nil {
-		return nil, err
+			return nil, err
+		}
 	}
 	rows, err := q.Query(ctx, `SELECT s.id::text FROM notify_subscribers s JOIN users u ON u.id=s.user_id
  WHERE u.id::text=ANY($1) AND u.status='active' AND s.deleted_at IS NULL ORDER BY u.username`, userIDs)
@@ -636,9 +642,16 @@ func (m *Module) readUnsubscribe(token string) (string, string, bool) {
 	if err != nil || len(raw) != 48 || m.Vault == nil {
 		return "", "", false
 	}
-	mac := hmac.New(sha256.New, m.Vault.Derive("notify.unsubscribe"))
-	mac.Write(raw[:32])
-	if !hmac.Equal(mac.Sum(nil)[:16], raw[32:]) {
+	// Messages that were sent keep their links, so tokens made under a
+	// master key that was replaced still count. Whoever has such a key can
+	// unsubscribe somebody with it, and nothing more.
+	valid := false
+	for _, key := range m.Vault.DeriveEver("notify.unsubscribe") {
+		mac := hmac.New(sha256.New, key)
+		mac.Write(raw[:32])
+		valid = valid || hmac.Equal(mac.Sum(nil)[:16], raw[32:])
+	}
+	if !valid {
 		return "", "", false
 	}
 	s, _ := uuid.FromBytes(raw[:16])

@@ -251,7 +251,7 @@ func (m *Module) syncAs(ctx context.Context, env, id string, force bool) (GitSyn
 		if err != nil {
 			return GitSyncResult{}, errors.New("The cluster is no longer connected")
 		}
-		return m.runSync(ctx, e, c, m.AccessFor(ctx, u, env), s, false)
+		return m.runSync(platform.WithUser(ctx, u), e, c, m.AccessFor(ctx, u, env), s, false)
 	}()
 	if errors.Is(err, errUnchanged) {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE kube_git_syncs SET last_check=now() WHERE id::text=$1`, id)

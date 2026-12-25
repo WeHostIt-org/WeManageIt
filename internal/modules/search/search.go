@@ -85,8 +85,6 @@ type Module struct {
 	tails      tailCounter
 	mismatches atomic.Int64
 	disabled   atomic.Pointer[[]string]
-	cursorKey  []byte
-	blindKey   []byte
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -109,12 +107,6 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	m.trgm = trigram(ctx, db)
 	if err := migrate(ctx, db); err != nil {
 		return nil, err
-	}
-	if vault != nil {
-		m.cursorKey = vault.Derive("search-cursor")
-		m.blindKey = vault.Derive("search-blind-v1")
-	} else {
-		m.cursorKey, m.blindKey = []byte("search-cursor"), []byte("search-blind")
 	}
 	empty := []string{}
 	m.disabled.Store(&empty)
@@ -394,11 +386,20 @@ type sourceCursor struct {
 	Done bool      `json:"d,omitempty"`
 }
 
+// cursorKey signs cursors; one made before the master key was replaced is
+// refused, and the search starts at its first page.
+func (m *Module) cursorKey() []byte {
+	if m.Vault == nil {
+		return []byte("search-cursor")
+	}
+	return m.Vault.Derive("search-cursor")
+}
+
 // sealCursor signs a cursor with the query it belongs to, so it cannot be
 // replayed with another query.
 func (m *Module) sealCursor(q string, c cursor) string {
 	raw, _ := json.Marshal(c)
-	mac := hmac.New(sha256.New, m.cursorKey)
+	mac := hmac.New(sha256.New, m.cursorKey())
 	mac.Write([]byte(q))
 	mac.Write([]byte{0})
 	mac.Write(raw)
@@ -418,7 +419,7 @@ func (m *Module) openCursor(s, q string, c *cursor) bool {
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, m.cursorKey)
+	mac := hmac.New(sha256.New, m.cursorKey())
 	mac.Write([]byte(q))
 	mac.Write([]byte{0})
 	mac.Write(raw)

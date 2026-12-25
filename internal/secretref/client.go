@@ -81,6 +81,8 @@ func Pinned(caPEM string) (*http.Client, error) {
 	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 
+const cancelled = "the request was cancelled"
+
 // tokens caches AppRole client tokens until half their lease has passed.
 var tokens sync.Map
 
@@ -118,7 +120,7 @@ func (c *Client) Do(ctx context.Context, method, path, token string, body, out a
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return c.fail("the request was cancelled", false)
+			return c.fail(cancelled, false)
 		}
 		return c.fail("could not reach "+req.URL.Host, true)
 	}

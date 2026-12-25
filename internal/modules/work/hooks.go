@@ -1,9 +1,10 @@
 package work
 
 // Webhooks (WK5). A project's administrators add hooks:
-//   - gitlab: GitLab sends pipeline, deployment, merge request and push
-//     events; issue keys of the project in branch names, titles and commit
-//     messages get those as links (refs) on the issue.
+//   - gitlab and github: the forge sends pipeline, deployment, merge
+//     request and push events; issue keys of the project in branch names,
+//     titles and commit messages get those as links (refs) on the issue, and
+//     the project's rules may move it (dev.go).
 //   - generic: any system creates issues or comments, signed with
 //     HMAC-SHA256 of "<timestamp>.<body>" (X-WMI-Signature: sha256=<hex>,
 //     X-WMI-Timestamp: Unix seconds, X-WMI-Delivery: a unique ID).
@@ -34,7 +35,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,7 +61,7 @@ const (
 )
 
 // HookKinds are the kinds of webhook.
-var HookKinds = []string{"gitlab", "generic", "outbound"}
+var HookKinds = []string{"gitlab", "github", "generic", "outbound"}
 
 // Hook is a project's webhook. Secret is set only in the answer that made
 // or rotated it.
@@ -102,7 +102,7 @@ func scanHook(row pgx.Row) (Hook, error) {
 		h.Events = []string{}
 	}
 	if h.Kind != "outbound" {
-		h.Endpoint = "/api/work/hooks/" + h.ID
+		h.Endpoint = "/hooks/work/" + h.ID
 	}
 	return h, err
 }
@@ -148,7 +148,7 @@ func (m *Module) checkHook(ctx context.Context, p projectRow, caller Viewer, in 
 		return in, refuse(400, "Give the webhook a name of up to 80 characters")
 	}
 	if !slices.Contains(HookKinds, in.Kind) {
-		return in, refuse(400, "kind is gitlab, generic or outbound")
+		return in, refuse(400, "kind is gitlab, github, generic or outbound")
 	}
 	if in.Kind == "outbound" {
 		u, err := url.Parse(in.URL)
@@ -175,8 +175,8 @@ func (m *Module) checkHook(ctx context.Context, p projectRow, caller Viewer, in 
 		return in, refuse(400, "Choose a person who may create issues in this project; the webhook acts as them")
 	}
 	can := Evaluate(m.viewerOf(ctx, u), p.LeadID, p.rules)
-	if in.Kind == "gitlab" && !can["edit"] {
-		return in, refuse(400, "GitLab events link issues: the person the webhook acts as needs to edit issues in this project")
+	if (in.Kind == "gitlab" || in.Kind == "github") && !can["edit"] {
+		return in, refuse(400, "Git events link issues: the person the webhook acts as needs to edit issues in this project")
 	}
 	if in.Kind == "generic" && !can["create"] {
 		return in, refuse(400, "Choose a person who may create issues in this project; the webhook acts as them")
@@ -382,6 +382,18 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "This delivery was already taken")
 			return
 		}
+	case "github":
+		// The body signed with the secret, as GitHub, Gitea and Forgejo do.
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		if !hmac.Equal([]byte(r.Header.Get("X-Hub-Signature-256")), []byte("sha256="+hex.EncodeToString(mac.Sum(nil)))) {
+			refused()
+			return
+		}
+		if d := r.Header.Get("X-GitHub-Delivery"); !m.firstDelivery(ctx, h.ID, "github:"+d) {
+			platform.Error(w, 409, "This delivery was already taken, or has no ID")
+			return
+		}
 	default:
 		ts := r.Header.Get("X-WMI-Timestamp")
 		if !hmac.Equal([]byte(r.Header.Get("X-WMI-Signature")), []byte(sign(secret, ts, body))) || !m.fresh(ts) {
@@ -401,7 +413,7 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Webhook")
 		return
 	}
-	status, answer := m.deliverHook(ctx, h, projectID, r.Header.Get("X-Gitlab-Event"), body)
+	status, answer := m.deliverHook(ctx, h, projectID, r.Header.Get("X-GitHub-Event"), body)
 	_, _ = m.DB.Exec(ctx, `UPDATE work_hooks SET last_delivery_at=now(),last_status=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), h.ID, Cut(answer, 200))
 	if status >= 300 {
 		platform.Error(w, status, answer)
@@ -435,19 +447,30 @@ type GenericDelivery struct {
 	Body        string   `json:"body"`
 }
 
-func (m *Module) deliverHook(ctx context.Context, h Hook, projectID, gitlabEvent string, body []byte) (int, string) {
+func (m *Module) deliverHook(ctx context.Context, h Hook, projectID, event string, body []byte) (int, string) {
 	r, ok := m.asPerson(ctx, h.ActorID, "work.hook:"+h.ID)
 	if !ok {
 		return 409, "The webhook's person may no longer act here"
 	}
 	var key string
 	_ = m.DB.QueryRow(ctx, `SELECT key FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&key)
-	if h.Kind == "gitlab" {
-		n, err := m.gitlabEvent(r.Context(), r, key, gitlabEvent, body)
+	if h.Kind == "gitlab" || h.Kind == "github" {
+		refs, err := gitlabRefs(body)
+		if h.Kind == "github" {
+			refs, err = githubRefs(event, body)
+		}
 		if err != nil {
 			return 400, err.Error()
 		}
-		return 200, fmt.Sprintf("linked %d issues", n)
+		linked, moved, err := m.devEvent(r.Context(), r, projectID, key, refs)
+		if err != nil {
+			slog.Warn("work: a development event was not taken", "hook", h.ID, "error", err)
+			return 500, "The event could not be taken"
+		}
+		if moved > 0 {
+			return 200, fmt.Sprintf("linked %d issues, moved %d", linked, moved)
+		}
+		return 200, fmt.Sprintf("linked %d issues", linked)
 	}
 	var d GenericDelivery
 	if err := json.Unmarshal(body, &d); err != nil {
@@ -492,89 +515,6 @@ func apiMessage(b []byte) string {
 	}
 	_ = json.Unmarshal(b, &e)
 	return Cut(e.Error, 200)
-}
-
-// gitlabEvent links a GitLab event to the project's issues it names.
-func (m *Module) gitlabEvent(ctx context.Context, r *http.Request, key, event string, body []byte) (int, error) {
-	var e struct {
-		ObjectKind string `json:"object_kind"`
-		Ref        string `json:"ref"`
-		Project    struct {
-			WebURL string `json:"web_url"`
-		} `json:"project"`
-		ObjectAttributes struct {
-			ID     int64  `json:"id"`
-			IID    int64  `json:"iid"`
-			Title  string `json:"title"`
-			Ref    string `json:"ref"`
-			Status string `json:"status"`
-			URL    string `json:"url"`
-			Source string `json:"source_branch"`
-		} `json:"object_attributes"`
-		Commits []struct {
-			ID      string `json:"id"`
-			Message string `json:"message"`
-			URL     string `json:"url"`
-		} `json:"commits"`
-		// Deployment events.
-		DeploymentID  int64  `json:"deployment_id"`
-		Status        string `json:"status"`
-		Environment   string `json:"environment"`
-		DeployableURL string `json:"deployable_url"`
-		CommitTitle   string `json:"commit_title"`
-		Commit        struct {
-			Message string `json:"message"`
-		} `json:"commit"`
-	}
-	if err := json.Unmarshal(body, &e); err != nil {
-		return 0, fmt.Errorf("the body is not a GitLab event")
-	}
-	keys := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(key) + `-[0-9]{1,9}\b`)
-	type ref struct{ kind, ref, title, url, text string }
-	var refs []ref
-	a := e.ObjectAttributes
-	switch e.ObjectKind {
-	case "pipeline":
-		refs = append(refs, ref{"pipeline", strconv.FormatInt(a.ID, 10), "Pipeline " + strconv.FormatInt(a.ID, 10) + " " + a.Status, e.Project.WebURL + "/-/pipelines/" + strconv.FormatInt(a.ID, 10), a.Ref + " " + e.Commit.Message})
-	case "deployment":
-		refs = append(refs, ref{"deployment", strconv.FormatInt(e.DeploymentID, 10), "Deployment to " + e.Environment + " " + e.Status, e.DeployableURL, e.Ref + " " + e.CommitTitle})
-	case "merge_request":
-		refs = append(refs, ref{"merge_request", strconv.FormatInt(a.IID, 10), "!" + strconv.FormatInt(a.IID, 10) + " " + a.Title, a.URL, a.Title + " " + a.Source})
-	case "push":
-		branch := strings.TrimPrefix(e.Ref, "refs/heads/")
-		refs = append(refs, ref{"branch", branch, branch, e.Project.WebURL + "/-/tree/" + url.PathEscape(branch), branch})
-		for i, c := range e.Commits {
-			if i >= 20 {
-				break
-			}
-			first, _, _ := strings.Cut(c.Message, "\n")
-			refs = append(refs, ref{"commit", Cut(c.ID, 40), Cut(c.ID, 8) + " " + first, c.URL, c.Message})
-		}
-	default:
-		return 0, nil
-	}
-	linked, seen := map[string]bool{}, map[string]bool{}
-	for _, x := range refs {
-		u, err := url.Parse(x.url)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			x.url = ""
-		}
-		for _, k := range keys.FindAllString(Cut(x.text, 5000), 20) {
-			k = strings.ToUpper(k)
-			if !seen[k] {
-				if len(seen) >= maxHookKeys {
-					continue
-				}
-				seen[k] = true
-			}
-			code, _, err := m.callJSON(ctx, r, "POST", "/api/work/issues/"+url.PathEscape(k)+"/refs",
-				map[string]any{"kind": x.kind, "ref": Cut(x.ref, 300), "title": Cut(x.title, 300), "url": Cut(x.url, 2000)})
-			if err == nil && code < 300 {
-				linked[k] = true
-			}
-		}
-	}
-	return len(linked), nil
 }
 
 // postHooks queues an issue event for the project's outbound hooks that

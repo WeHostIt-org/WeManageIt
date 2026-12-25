@@ -7,6 +7,8 @@
 #      environment or in a .env file beside this one:
 #        WMI_REGISTRY=registry.example.com/wemanageit
 #      Log in first if it is private: docker login <registry host>
+#      Other machines reach it only when WMI_BIND names this host's address
+#      too (0.0.0.0 for all of them); without it only this host can.
 #   2. Put a database password in ./.secrets/db_password (mode 0600).
 #      Put a Valkey password in ./.secrets/valkey_password the same way.
 #   3. docker compose -f compose.status.yaml up -d
@@ -26,7 +28,7 @@ services:
     image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE:-wemonitorit}:${WMI_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "9387:8080"
+      - "${WMI_BIND:-127.0.0.1}:${WMI_PORT:-9387}:8080"
     environment:
       # Empty runs the image's own edition: status (WeMonitorIt) for the
       # wemonitorit image, full for server. See docs/EDITIONS.md.
@@ -62,11 +64,8 @@ services:
       - valkey_password
     volumes:
       - app-data:/data
-      # This host's Docker engine: container monitors through a Docker
-      # socket (Status → Docker Sockets) and in-app upgrades, which replace
-      # Core's container. Remove it to check containers only on other
-      # hosts' sockets and to upgrade with docker compose pull instead.
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Container monitors on this host (Status → Docker Sockets) and in-app
+      # upgrades need its Docker engine: compose.docker.yaml gives it.
       - db-socket:/var/run/postgresql
     depends_on:
       db:

@@ -18,11 +18,13 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/inventory"
+	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/platform"
 )
@@ -40,6 +42,8 @@ type readinessSources struct {
 	alerts     *alerts.Module
 	stacks     *stacks.Module
 	containers *containers.Module
+	swarm      *swarm.Module
+	kubernetes *kubernetes.Module
 	moves      *moves.Module
 	has        func(string) bool
 }
@@ -123,7 +127,8 @@ func (s readinessSources) flowName(ctx context.Context, id string) (string, bool
 }
 
 // gate refuses to deploy, create or start a stack, to create or replace a
-// container, and to move either, when it belongs to a service that falls
+// container, to move either, and to deploy to a Swarm or a Kubernetes
+// cluster, when it belongs to a service that falls
 // short of a rule that blocks (off until an operator turns one on).
 // It runs with the deployment, whatever started it, before anything
 // changes. The message does not name the service: who may deploy the stack
@@ -171,6 +176,41 @@ func (s readinessSources) gate(m *readiness.Module) {
 	if s.moves != nil {
 		s.moves.Ready = func(ctx context.Context, kind, id string) error {
 			return check(ctx, func() (string, string, error) { return kind, id, nil })
+		}
+	}
+	if s.swarm != nil {
+		next := s.swarm.Admit
+		s.swarm.Admit = func(ctx context.Context, d swarm.Deployment, out io.Writer) error {
+			for _, part := range [][2]string{{"swarm-service", d.Service}, {"swarm-stack", d.Stack}} {
+				if part[1] == "" {
+					continue
+				}
+				if err := check(ctx, func() (string, string, error) { return part[0], d.Swarm.ID + "/" + part[1], nil }); err != nil {
+					return err
+				}
+			}
+			if next != nil {
+				return next(ctx, d, out)
+			}
+			return nil
+		}
+	}
+	if s.kubernetes != nil {
+		next, gated := s.kubernetes.Admit, s.kubernetes.Gated
+		s.kubernetes.Gated = func(ctx context.Context) bool {
+			on, err := m.Blocks(ctx)
+			return on || err != nil || gated != nil && gated(ctx)
+		}
+		s.kubernetes.Admit = func(ctx context.Context, env string, objects []map[string]any, out io.Writer) error {
+			for _, w := range kubernetes.Workloads(objects) {
+				if err := check(ctx, func() (string, string, error) { return "k8s-object", env + "/" + w[1] + "/" + w[0] + "/" + w[2], nil }); err != nil {
+					return err
+				}
+			}
+			if next != nil {
+				return next(ctx, env, objects, out)
+			}
+			return nil
 		}
 	}
 	containerGate := s.containers.Gate

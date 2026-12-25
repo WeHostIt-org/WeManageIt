@@ -93,10 +93,6 @@ export type Addon = {
 
 export type AddonList = { version: number; addons: Addon[] };
 
-// Designs live in the repository; link to them on the main branch.
-const repository =
-  "https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/main/";
-
 export const addonExplainer =
   "Services WeManageIt can deploy and use directly. Unlike plugins, they don't manage an outside product; they extend Core.";
 
@@ -133,14 +129,7 @@ export function Integration({ addon }: { addon: Addon }) {
   return (
     <span className={"addon-integration " + i.state}>
       {i.design && i.state !== "available" ? (
-        <a
-          href={repository + i.design}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`Design: ${i.design}`}
-        >
-          {label}
-        </a>
+        <span title={`Design: ${i.design}`}>{label}</span>
       ) : (
         label
       )}
@@ -397,14 +386,7 @@ export function AddonDetail({
             {a.integration.design && (
               <p className="addon-design">
                 <FileText size={14} aria-hidden="true" />
-                Design:{" "}
-                <a
-                  href={repository + a.integration.design}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {a.integration.design}
-                </a>
+                Design: <code>{a.integration.design}</code>
               </p>
             )}
           </Panel>

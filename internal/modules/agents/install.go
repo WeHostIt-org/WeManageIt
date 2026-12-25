@@ -15,10 +15,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/origin"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
@@ -31,25 +34,22 @@ import (
 //go:embed install.sh
 var installScript []byte
 
-// DefaultAgentImage is the agent image the Docker install method runs,
-// tagged with Core's release version (latest for development builds).
-const DefaultAgentImage = "registry.wehostit.org/wehostit_staff/wemanageit/agent"
-
 // installPlatforms are the agent binaries Core serves to the install script.
 var installPlatforms = map[string]bool{"linux-amd64": true, "linux-arm64": true, "linux-arm": true}
 
 var release = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // agentImage is the image the Docker method runs: WMI_AGENT_IMAGE when set,
-// otherwise the default image at Core's version.
+// otherwise this build's image at Core's version, or "" when the build names
+// no registry (internal/origin).
 func agentImage() string {
 	if image := os.Getenv("WMI_AGENT_IMAGE"); image != "" {
 		return image
 	}
 	if release.MatchString(version.Version) {
-		return DefaultAgentImage + ":" + version.Version
+		return origin.Image("agent", version.Version)
 	}
-	return DefaultAgentImage + ":latest"
+	return origin.Image("agent", "latest")
 }
 
 // quote makes s one single-quoted shell word.
@@ -181,6 +181,10 @@ type installInput struct {
 	HostScripts bool
 	// Uptime runs uptime checks for Status (-uptime).
 	Uptime bool
+	// NetworkProbes measures the network for Network Quality
+	// (-network-probes); NetworkEchoPort also answers UDP echoes.
+	NetworkProbes   bool
+	NetworkEchoPort int
 	// SSHCertificates lets sshd trust the SSH Login certificates Core
 	// issues through step-ca (--ssh-certificates; systemd only).
 	SSHCertificates bool
@@ -203,6 +207,13 @@ type installInput struct {
 	// through Docker (-docker-restricted, Security 18). New installs
 	// get it unless it is false, which adds --no-docker-restricted.
 	DockerRestricted *bool
+	// Profile is server (when empty) or workstation, Shares what a
+	// workstation shows Core beyond the basics, and RemoteAssistance
+	// lets Core ask the person at it to share their screen
+	// (docs/DEVICES.md; systemd only).
+	Profile          string
+	Shares           []string
+	RemoteAssistance bool
 }
 
 // checkInstall checks an install request, fills in its defaults and returns
@@ -215,6 +226,9 @@ func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, er
 	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" {
 		return "", errors.New("Choose the systemd, docker or recovery install method")
 	}
+	if in.NetworkEchoPort < 0 || in.NetworkEchoPort > 65535 || (in.NetworkEchoPort > 0 && !in.NetworkProbes) {
+		return "", errors.New("The network echo port is a port from 1 to 65535, with network probes on")
+	}
 	if in.Method == "docker" && in.OSUpdates {
 		return "", errors.New("OS updates need the systemd service")
 	}
@@ -223,6 +237,15 @@ func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, er
 	}
 	if in.Method == "docker" && in.Terminal {
 		return "", errors.New("Host shells need the systemd service; in a container they open inside the agent container")
+	}
+	if in.Profile == "" {
+		in.Profile = agentprotocol.ProfileServer
+	}
+	if _, bad := agentprotocol.ParseShares(strings.Join(in.Shares, ",")); in.Profile != agentprotocol.ProfileServer && in.Profile != agentprotocol.ProfileWorkstation || bad != "" {
+		return "", errors.New("The profile is server or workstation, and a workstation shares only what docs/DEVICES.md lists")
+	}
+	if (in.Profile == agentprotocol.ProfileWorkstation || in.RemoteAssistance) && in.Method != "systemd" {
+		return "", errors.New("Workstations and remote assistance need the systemd service")
 	}
 	if in.Method == "recovery" {
 		// iPXE checks HTTPS certificates but has no way to check a digest of
@@ -288,6 +311,11 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	image := agentImage()
+	if in.Method == "docker" && image == "" {
+		platform.Error(w, 409, "Core does not know which agent image to install. Set WMI_AGENT_IMAGE on Core to your registry's agent image, or choose the system service.")
+		return
+	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		platform.Error(w, 500, "Could not generate key")
@@ -309,8 +337,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	if in.Method == "recovery" {
 		purpose = "recovery"
 	}
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10)`,
-		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery"); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10,$11)`,
+		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery", in.Profile); err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
 	}
@@ -325,17 +353,32 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--name", quote(in.Name))
 	}
 	if in.Method == "docker" {
-		args = append(args, "--image", quote(agentImage()))
+		args = append(args, "--image", quote(image))
 	}
 	if in.Method != "recovery" {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--host-scripts", in.HostScripts}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--host-scripts", in.HostScripts}, {"--uptime", in.Uptime}, {"--network-probes", in.NetworkProbes}, {"--network-echo-port " + strconv.Itoa(in.NetworkEchoPort), in.NetworkProbes && in.NetworkEchoPort > 0}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
 			{"--backup-commands", in.BackupCommands}, {"--plugin-relay", in.PluginRelay}, {"--projects", in.Projects && in.Method == "systemd"}, {"--compliance-tools", in.ComplianceTools && in.Method == "systemd"}, {"--file-connector nfs", in.FileConnector && in.Method == "systemd"}} {
 			if f.on {
 				args = append(args, f.flag)
 			}
+		}
+		if in.Profile == agentprotocol.ProfileWorkstation {
+			args = append(args, "--profile", in.Profile)
+			// Nothing chosen leaves the agent's own default.
+			if in.Shares != nil {
+				shares, _ := agentprotocol.ParseShares(strings.Join(in.Shares, ","))
+				list := strings.Join(shares, ",")
+				if list == "" {
+					list = "none"
+				}
+				args = append(args, "--share", list)
+			}
+		}
+		if in.RemoteAssistance {
+			args = append(args, "--remote-assistance")
 		}
 		if in.DockerRestricted != nil && !*in.DockerRestricted {
 			args = append(args, "--no-docker-restricted")

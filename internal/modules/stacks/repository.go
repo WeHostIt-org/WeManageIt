@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"wemanageit/internal/platform"
 )
 
 // RepositoryMove points a Git Stack at another saved repository: the
@@ -34,9 +36,9 @@ func (m *Module) MoveRepository(ctx context.Context, id string, mv RepositoryMov
 	if err != nil {
 		return err
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE stacks SET configuration=$2,repository_id=$3::uuid,version=version+1,updated_at=now(),
+	tag, err := m.DB.Exec(ctx, `UPDATE stacks SET configuration=$2,saved_by=COALESCE(NULLIF($6,''),saved_by),repository_id=$3::uuid,version=version+1,updated_at=now(),
  git_commit=CASE WHEN $4 THEN git_commit ELSE '' END,git_latest=CASE WHEN $4 THEN git_latest ELSE '' END WHERE id::text=$1 AND version=$5`,
-		id, m.Vault.Seal(string(raw)), mv.RepositoryID, mv.KeepCommit, s.Version)
+		id, m.Vault.Seal(string(raw)), mv.RepositoryID, mv.KeepCommit, s.Version, platform.ContextUser(ctx).Username)
 	if err != nil {
 		return errors.New("Could not save the Stack's repository")
 	}

@@ -77,6 +77,10 @@ type BackendConfig struct {
 	Region      string `json:"region,omitempty"`
 	AccessKeyID string `json:"accessKeyId,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
+	// DynamicRoles (OpenBao and Vault) are the database roles, as
+	// <mount>/<role>, whose short-lived accounts the backend's workspaces
+	// may borrow.
+	DynamicRoles []string `json:"dynamicRoles,omitempty"`
 }
 
 // Backend is an external secret backend as administrators read it.
@@ -97,10 +101,15 @@ type Backend struct {
 	Default bool `json:"default"`
 	// Managed is set for the OpenBao add-on's backend, which Core created
 	// and keeps: only its workspaces, prefixes and default can change.
-	Managed   bool      `json:"managed"`
-	Version   int       `json:"version"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	UpdatedBy string    `json:"updatedBy"`
+	Managed bool `json:"managed"`
+	// Capabilities are what Core can do with this kind of backend.
+	Capabilities Capabilities `json:"capabilities"`
+	// TransitKey wraps workspace keys, as <mount>/<key>; empty for none.
+	TransitKey string        `json:"transitKey"`
+	Health     BackendHealth `json:"health"`
+	Version    int           `json:"version"`
+	UpdatedAt  time.Time     `json:"updatedAt"`
+	UpdatedBy  string        `json:"updatedBy"`
 }
 
 // BackendInput creates or updates a backend. Secret left empty keeps the
@@ -125,18 +134,20 @@ const secretPrefix = "$secret:"
 
 var backendName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
-const backendColumns = `id::text,name,kind,config,secret<>'',workspaces::text[],prefixes,is_default,managed<>'',version,updated_at,updated_by`
+const backendColumns = `id::text,name,kind,config,secret<>'',workspaces::text[],prefixes,is_default,managed<>'',version,updated_at,updated_by,transit_key,health`
 
 func scanBackend(row pgx.Row) (Backend, error) {
 	var b Backend
-	var raw, prefixes []byte
-	err := row.Scan(&b.ID, &b.Name, &b.Kind, &raw, &b.HasSecret, &b.Workspaces, &prefixes, &b.Default, &b.Managed, &b.Version, &b.UpdatedAt, &b.UpdatedBy)
+	var raw, prefixes, health []byte
+	err := row.Scan(&b.ID, &b.Name, &b.Kind, &raw, &b.HasSecret, &b.Workspaces, &prefixes, &b.Default, &b.Managed, &b.Version, &b.UpdatedAt, &b.UpdatedBy, &b.TransitKey, &health)
 	if err == nil {
 		err = json.Unmarshal(raw, &b.Config)
 	}
 	if err == nil {
 		err = json.Unmarshal(prefixes, &b.Prefixes)
 	}
+	_ = json.Unmarshal(health, &b.Health)
+	b.Capabilities = capabilities(b.Kind)
 	if b.Workspaces == nil {
 		b.Workspaces = []string{}
 	}
@@ -154,7 +165,7 @@ func administrator(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 403, "Administrators manage secret backends")
 		return false
 	}
-	return true
+	return platforms(w, r)
 }
 
 func (m *Module) listBackends(w http.ResponseWriter, r *http.Request) {
@@ -205,6 +216,11 @@ func (in *BackendInput) check() error {
 		}
 		in.Prefixes[workspace] = prefix
 	}
+	roles, err := checkRoles(in.Kind, c.DynamicRoles)
+	if err != nil {
+		return err
+	}
+	c.DynamicRoles = roles
 	switch in.Kind {
 	case "vault", "openbao":
 		if c.Mount == "" {
@@ -248,7 +264,7 @@ func (in *BackendInput) check() error {
 }
 
 func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
-	if !administrator(w, r) {
+	if !own(w, r) {
 		return
 	}
 	var in BackendInput
@@ -263,9 +279,27 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 		var managed bool
 		var kind, name string
 		var raw []byte
-		if m.DB.QueryRow(ctx, `SELECT managed<>'',kind,name,config FROM secret_backends WHERE id::text=$1`, id).Scan(&managed, &kind, &name, &raw) == nil && managed {
-			in.Kind, in.Name, in.Secret = kind, name, ""
-			_ = json.Unmarshal(raw, &in.Config)
+		if m.DB.QueryRow(ctx, `SELECT managed<>'',kind,name,config FROM secret_backends WHERE id::text=$1`, id).Scan(&managed, &kind, &name, &raw) == nil {
+			roles := in.Config.DynamicRoles
+			var before BackendConfig
+			_ = json.Unmarshal(raw, &before)
+			switch {
+			case managed:
+				in.Kind, in.Name, in.Secret = kind, name, ""
+				in.Config = before
+				in.Config.DynamicRoles = roles
+			case in.Secret == "" && (in.Kind != kind || sentTo(in.Config) != sentTo(before)):
+				// The stored credentials would go to a server they were
+				// not given for.
+				platform.Error(w, 400, "Give the credentials again when you change where they are sent")
+				return
+			}
+			if in.Kind != kind {
+				if why, err := m.inUse(ctx, id); err != nil || why != "" {
+					platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+					return
+				}
+			}
 		}
 	}
 	in.Name = strings.TrimSpace(in.Name)
@@ -348,6 +382,18 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, b)
 }
 
+// sentTo is where a backend's credentials go.
+func sentTo(c BackendConfig) string {
+	return strings.Join([]string{c.Address, c.CACert, c.VaultURL, c.AuthorityHost, c.TenantID, c.Endpoint}, "\n")
+}
+
+func or(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
 func sealOrEmpty(v *platform.Vault, s string) string {
 	if s == "" {
 		return ""
@@ -356,7 +402,7 @@ func sealOrEmpty(v *platform.Vault, s string) string {
 }
 
 func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
-	if !administrator(w, r) {
+	if !own(w, r) {
 		return
 	}
 	var managed bool
@@ -364,11 +410,16 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This is the OpenBao add-on's backend; uninstall the add-on to remove it")
 		return
 	}
+	if why, err := m.inUse(r.Context(), r.PathValue("id")); err != nil || why != "" {
+		platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+		return
+	}
 	var name string
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM secret_backends WHERE id::text=$1 RETURNING name`, r.PathValue("id")).Scan(&name); err != nil {
 		platform.Error(w, 404, "Backend not found")
 		return
 	}
+	m.forgetBackend(r.Context(), r.PathValue("id"))
 	platform.Audit(m.DB, r, "secret.backend.delete", name, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -376,7 +427,7 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 // testBackend reads a key to check the backend's address and credentials;
 // it answers whether that worked, never with the value.
 func (m *Module) testBackend(w http.ResponseWriter, r *http.Request) {
-	if !administrator(w, r) {
+	if !own(w, r) {
 		return
 	}
 	var in BackendTest
@@ -548,9 +599,8 @@ func (m *Module) vault(ctx context.Context, c BackendConfig, credential, key str
 	return string(b), nil
 }
 
-// azure exchanges the client's credentials with Entra ID for a token and
-// reads the secret's current version.
-func (m *Module) azure(ctx context.Context, c BackendConfig, credential, key string) (string, error) {
+// azureToken exchanges the client's credentials with Entra ID for a token.
+func (m *Module) azureToken(ctx context.Context, c BackendConfig, credential string) (string, error) {
 	authority := strings.TrimRight(c.AuthorityHost, "/")
 	if authority == "" {
 		authority = "https://login.microsoftonline.com"
@@ -564,11 +614,20 @@ func (m *Module) azure(ctx context.Context, c BackendConfig, credential, key str
 	if err := m.send(req, &token); err != nil {
 		return "", fmt.Errorf("Entra ID sign-in failed: %w", err)
 	}
+	return token.AccessToken, nil
+}
+
+// azure reads a secret's current version.
+func (m *Module) azure(ctx context.Context, c BackendConfig, credential, key string) (string, error) {
+	token, err := m.azureToken(ctx, c, credential)
+	if err != nil {
+		return "", err
+	}
 	if !regexp.MustCompile(`^[0-9A-Za-z-]{1,127}$`).MatchString(key) {
 		return "", errors.New("Key Vault secret names are letters, digits and dashes")
 	}
-	req, _ = http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.VaultURL, "/")+"/secrets/"+key+"?api-version=7.4", nil)
-	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.VaultURL, "/")+"/secrets/"+key+"?api-version=7.4", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	var out struct {
 		Value string `json:"value"`
 	}

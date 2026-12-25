@@ -4,7 +4,7 @@ Plugins add integrations to WeManageIt. An installed plugin gets its own page un
 
 Plugins come from three places:
 
-- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository (Mailcow, Cloudflare, Pangolin and Proxmox Backup Server). Every installation lists it under Catalogs.
+- **WeManageIt's official catalog**: plugins maintained by the WeManageIt project in the wemanageit-plugins repository (Mailcow, Cloudflare, Pangolin and Proxmox Backup Server). An installation lists it under Catalogs when its build or `WMI_OFFICIAL_CATALOG_URL` names its address.
 - **Signed catalogs** an administrator adds.
 - **Bundle files** an administrator uploads.
 
@@ -14,11 +14,14 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 
 ## The Marketplace
 
-**Integrations → Marketplace** lists what can be installed:
+**Integrations → Marketplace** has three tabs, **Discover**, **Installed** and **Updates**. Beside the list are its filters, which scroll on their own; on a phone they are a row above it.
 
-- **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
-- **Installed** and **Updates**, with counts. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
-- **Catalogs**: where plugins come from.
+- **Discover**: everything that can be installed. It opens on a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
+- **Installed** and **Updates**, with counts. With plugins of two or more categories, each can be narrowed to one. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
+
+Discover's filters are:
+
+- **Core Add-Ons** and **Catalogs**: the services WeManageIt deploys itself, and where plugins come from.
 - **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
 - **Trust**: filters by where plugins come from.
 
@@ -38,12 +41,12 @@ A plugin's page has three tabs:
 
 | Trust | Where it comes from |
 | --- | --- |
-| Official | Published and signed by WeHostIt in its official catalog. |
+| Official | Published and signed by the WeManageIt project in its official catalog. |
 | Private catalog | A signed catalog your organization runs. |
-| Community | A signed catalog you added. WeHostIt has not reviewed it. |
+| Community | A signed catalog you added. The WeManageIt project has not reviewed it. |
 | Uploaded | A bundle file an administrator uploaded. |
 
-For anything other than Official, the review warns that WeHostIt has not reviewed the plugin.
+For anything other than Official, the review warns that the WeManageIt project has not reviewed the plugin.
 
 ### Installing, updating and uninstalling
 
@@ -63,7 +66,7 @@ For anything other than Official, the review warns that WeHostIt has not reviewe
 
 If the catalog changed after you opened the review, installing is refused and you review again.
 
-When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when WeHostIt publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
+When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when the WeManageIt project publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
 
 **Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
 
@@ -84,7 +87,7 @@ Retired official plugins:
 
 ### The official catalog
 
-WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
+The WeManageIt project publishes the official catalog from the wemanageit-plugins repository to that repository's package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public keys** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key. `WMI_OFFICIAL_CATALOG_KEY` may list several keys, separated by commas, for a key rotation.
@@ -130,10 +133,11 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
 
 - **Setup.** Until the plugin is connected, its page shows the setup panel.
-  - **Save and test** saves the settings and runs the plugin's connection test.
+  - **Before You Connect** lists what to have ready, what the plugin adds and the access it needs. Start with a login that can only read; the actions that need more are named.
+  - **Save** keeps the settings. **Test Connection** then runs the plugin's connection test with what is saved, so it waits until your changes are saved.
   - Settings are encrypted at rest.
   - A secret is never shown again; leave it blank to keep it.
-  - If the test fails, the panel stays open and shows the plugin's message.
+  - If the test fails, the panel stays open, shows the plugin's message and says that your settings are kept.
   - **Connection** in the header reopens the panel.
 - **Connection status.** The header keeps three facts apart, each with its time: that the connection is saved, the last test you ran, and the last time the plugin read live data. The state beside the name follows the newest of them:
   - **Connected** when the last test passed or live data was read since. **Not tested** shows only when there is no test and nothing has been read yet.
@@ -156,7 +160,7 @@ Every call to a handler that changes things is recorded in Activity as `plugin.c
 
 ## Official plugins
 
-Their source, tests and release notes are in [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins).
+Their source, tests and release notes are in wemanageit-plugins.
 
 ### Mailcow
 
@@ -222,13 +226,13 @@ It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in 
 
 ### Pangolin
 
-Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & Access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
+Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & Access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its README.
 
 Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>/<key>`.
 
 ### Proxmox Backup Server
 
-Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x through its API with an API token, pinning a self-signed certificate by its fingerprint: datastores, namespaces, snapshots and their files, verify, prune, sync and garbage collection jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, the subscription and the server. It uses plugin API 4: alerts for failed jobs and backups, full or unavailable datastores and expiring certificates, a webhook for PBS's own notifications, and Flow steps. A connection only reads until **Allow changes** is on. See [PBS.md](PBS.md) and its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pbs/README.md).
+Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x through its API with an API token, pinning a self-signed certificate by its fingerprint: datastores, namespaces, snapshots and their files, verify, prune, sync and garbage collection jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, the subscription and the server. It uses plugin API 4: alerts for failed jobs and backups, full or unavailable datastores and expiring certificates, a webhook for PBS's own notifications, and Flow steps. A connection only reads until **Allow changes** is on. See [PBS.md](PBS.md) and its README.
 
 Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the saved servers, **Backups** says they wait for the plugin, and installing it carries each one over as a read-only connection under its old ID.
 
@@ -245,7 +249,7 @@ Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per 
 
 The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1.
 
-Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its README.
 
 ### Traefik
 
@@ -265,6 +269,7 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cann
 - **Inbound**: a webhook source (API 4) runs its handler only for requests that prove they know a secret WeManageIt generated and keeps; the handler never sees it. An API 3 hook runs only for requests to its connection's address, which carries a key WeManageIt generated; the handler may check the caller further. A hook acts for nobody unless its manifest asks (see `hooks` below).
 - **Files**: handlers read only the plugin's own files. They cannot write files.
 - **Environment**: handlers run in Deno with no environment variables, no subprocesses, no remote or npm imports, and a 512 MB heap. On Linux they run as the unprivileged user nobody, inside bubblewrap where it is installed (with no network when they reach no host).
+- **When Core is busy**: before the first handler runs, Core tries out whether its Deno can keep plugins away from private and metadata addresses. If a busy server gives no answer in time, plugins that reach hosts directly do not run: their calls say so, and the next call after a short pause makes Core try again with more time. The pause starts at two seconds and never exceeds a minute. Nothing needs a restart. A Deno that is too old for this is asked again after ten minutes, so updating it is enough.
 - **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
 - **Time and size**:
   - read handlers stop after 30 seconds and changes after 2 minutes; jobs (API 3) after their `timeout`, up to an hour;
@@ -295,7 +300,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -498,7 +503,7 @@ type Ctx = {
 - **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
 - **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
 
-Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, and binds of `/`, system directories or a container engine's socket. `legacy.unseal` opens only values the plugin's former tables hold.
+Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, folders of the server, and shared values (`bindings`): name a secret in the plugin's connection instead. A container may mount named volumes; the exact folders an administrator chose for this connection on that server ([`connection.folders`](#folders-a-connection-names), read-only when the folder has no `write`), not a folder inside one, and not one inside another folder of the connection the plugin may change; and `/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs`, always read-only. A folder where the agent keeps files with secrets is refused even when it was chosen, and with an agent too old to say where that is, every chosen folder is. `legacy.unseal` opens only values the plugin's former tables hold.
 
 Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
 
@@ -1558,6 +1563,62 @@ A person runs up to 60 tools in any minute, counted over every Core of the insta
 
 Each card says **From Plugin** and the plugin's name. A tour runs no code and needs no consent.
 
+## DHCP leases and DNS records (API 22)
+
+`"api": 22` adds `contributes.network`, which connects a DHCP server or a DNS provider to the [Network Inventory](NETWORK-INVENTORY.md). Core names no provider: each instance connection of a plugin that contributes it is offered there.
+
+```json
+"contributes": { "network": { "label": "Example DNS", "leases": "leases", "records": "records", "apply": "applyRecords" } }
+```
+
+- **`label`** (1 to 40 characters) names it, beside the connection's name. Give `leases`, or `records` with `apply`, or all three.
+- **`leases`**, a read handler, answers `{ "leases": [{ "address", "mac", "name" }] }`: the addresses in use now, at most 50,000. `mac` and `name` are optional.
+- **`records`**, a read handler, answers `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl" }] }] }`: at most 500 zones and 50,000 records. Names are whole names (`web.example.com`), reverse zones included (`2.0.192.in-addr.arpa`). Core reads `A`, `AAAA` and `PTR` records and ignores the others.
+- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and answers `{ "results": [{ "ok", "error" }] }` in the same order. An empty `from` adds a record; otherwise the plugin changes the record `id` only while it still holds `from`, and says so when it does not. `key` is the same for every try of one request. Core never asks to delete a record.
+
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot. Core reads leases only once an administrator turns the source on, and calls `apply` only for records an administrator chose, by default after another administrator approved them. The plugin is listed for consent with `network:leases` and `network:dns`.
+
+## Rotating provider tokens (API 23)
+
+`contributes.secretRotators` adds ways to rotate a secret that a provider issues, such as an API token, to
+[Secrets](SECRETS.md#rotate-a-secret). An administrator picks one under **Rotation** on a secret, next to Core's own.
+The plugin can be neither updated nor uninstalled while one of its rotations is under way, so a rotation ends with
+the version it began with.
+
+```json
+{
+  "api": 23,
+  "egress": ["api.example.com"],
+  "contributes": {
+    "secretRotators": [{
+      "id": "api-token", "label": "Example API Token", "hosts": ["api.example.com"],
+      "settings": [{ "name": "days", "label": "Valid For (Days)" }],
+      "check": "tokenCheck", "create": "tokenCreate", "revoke": "tokenRevoke"
+    }]
+  }
+}
+```
+
+| Handler | Mode | Gets | Does |
+| --- | --- | --- | --- |
+| `check` | read | `{ settings, value }` | Fails unless the provider takes the token `value` |
+| `create` | write | `{ settings, value }` | Signs in with `value`, makes a token with the same rights and answers `{ value }`. The old token must keep working |
+| `revoke` | write | `{ settings, value, with }` | Signs in with the token `with` and ends `value`. One that is already gone is not an error |
+
+- The handlers reach only `hosts`, which `egress` lists too, and the addresses in settings marked `"egress": true`. Such a
+  setting is required and starts with `https://`. Settings are never secret, and at most 12.
+- Only Core runs them: the page, nodes, Flows and the call route cannot. They act for nobody and get no connection.
+- The plugin and the provider get the secret itself. Installing the plugin asks for consent to that, the approval of a
+  rotation names where the value goes, and where a reveal needs a second administrator the rotation waits for one.
+- A rotator is trusted with the value: Core cannot stop a plugin from sending it, in any form, to a host the rotator may
+  reach. Install one only from a publisher you would give the token to. To keep the value from ending up elsewhere, these
+  handlers read the plugin's own storage and nothing else: they write no storage, secrets, search entries, telemetry,
+  alerts or audit entries, and use no server folder. What they log is dropped, and what they say when they fail is replaced
+  by a fixed sentence.
+- A rotation goes on only with the plugin version it began with.
+- When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
+  give tokens a recognisable name for this.
+
 ## API
 
 | Route | Does |
@@ -1604,4 +1665,4 @@ See [openapi.json](openapi.json).
 - **Alert channels.** Plugins raise alerts but cannot add destinations for Alerters.
 - **Job handlers as Flow steps.** Flow steps run read and write handlers (up to 2 minutes); a job handler, with its Execution and log, is a Procedure step only.
 - **A warm worker pool.** Each handler call starts a Deno process (see [Handler start-up](#handler-start-up)).
-- **No review service.** Catalogs carry their publisher's trust; WeHostIt does not review community plugins.
+- **No review service.** Catalogs carry their publisher's trust; the WeManageIt project does not review community plugins.

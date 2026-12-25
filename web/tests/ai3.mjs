@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, signOut, createWorkspace } from "./support.mjs";
 
 // The built-in assistant against the real server and a fake local model
 // (docs/AI-ASSISTANT.md): a streamed reply on the AI Assistant page, a
@@ -130,10 +130,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai3-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).first().click();
-  await page
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(page);
   const call = async (method, path, data) => {
     const res = await page.request.fetch(base + path, {
       method,
@@ -254,8 +251,7 @@ try {
   await fab.click();
   await expect(panel).toContainText("Hello from the fake model.");
   await page.keyboard.press("Escape");
-  await page.locator("summary[aria-label^='Account:']").click();
-  await page.getByRole("button", { name: "Sign Out" }).click();
+  await signOut(page);
   await page.getByLabel(fieldLabel("Password")).waitFor();
   await page.getByLabel(fieldLabel("Username")).fill("ai3-admin");
   await page

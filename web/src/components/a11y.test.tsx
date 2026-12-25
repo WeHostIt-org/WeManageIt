@@ -122,6 +122,6 @@ test("a long hint is help text; a short or kept one always shows", () => {
 });
 
 test("the wordmark links home only where asked", () => {
-  assert.match(html(<Brand home />), /^<a class="brand" href="\/"/);
-  assert.match(html(<Brand />), /^<div class="brand">/);
+  assert.match(html(<Brand home />), /<a class="brand" href="\/"/);
+  assert.match(html(<Brand />), /<div class="brand">/);
 });

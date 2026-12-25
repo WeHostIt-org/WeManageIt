@@ -4,11 +4,12 @@ import path from "node:path";
 import { build as esbuild } from "esbuild";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { rootDocs, wikiText } from "./src/lib/release-notes";
 
 // wikiDocs serves virtual:wiki-docs, the Markdown of every docs/*.md but
 // the ones src/modules/wiki/catalog-spec.json excludes, every
-// docs/flow-nodes/*.md (as flow-nodes/<name>.md), and README.md, by path
-// below docs/. A glob cannot read its exclusions from the spec, and
+// docs/flow-nodes/*.md (as flow-nodes/<name>.md), README.md and
+// CHANGELOG.md, by path below docs/. A glob cannot read its exclusions from the spec, and
 // filtering a glob's result would still bundle the excluded files.
 function wikiDocs(): Plugin {
   const id = "virtual:wiki-docs";
@@ -24,7 +25,7 @@ function wikiDocs(): Plugin {
       const docs: Record<string, string> = {};
       const read = (file: string, full: string) => {
         this.addWatchFile(full);
-        docs[file] = fs.readFileSync(full, "utf8");
+        docs[file] = wikiText(file, fs.readFileSync(full, "utf8"));
       };
       for (const file of fs.readdirSync(path.join(repo, "docs")).sort())
         if (file.endsWith(".md") && !excluded.has(file))
@@ -33,7 +34,7 @@ function wikiDocs(): Plugin {
       for (const file of fs.readdirSync(nodes).sort())
         if (file.endsWith(".md"))
           read("flow-nodes/" + file, path.join(nodes, file));
-      read("README.md", path.join(repo, "README.md"));
+      for (const file of rootDocs) read(file, path.join(repo, file));
       this.addWatchFile(specFile);
       return `export default ${JSON.stringify(docs)};`;
     },

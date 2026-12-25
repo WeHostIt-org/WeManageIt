@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"time"
 
 	"wemanageit/internal/platform"
 )
@@ -21,14 +22,34 @@ type InstallRequest struct {
 	HostScripts    bool   `json:"hostScripts"`
 	Terminal       bool   `json:"terminal"`
 	AutoApprove    bool   `json:"autoApprove"`
+	// Devices also choose these (docs/DEVICES.md).
+	Core             string   `json:"core,omitempty"`
+	Tags             []string `json:"tags,omitempty"`
+	OSUpdates        bool     `json:"osUpdates,omitempty"`
+	Profile          string   `json:"profile,omitempty"`
+	Shares           []string `json:"shares,omitempty"`
+	RemoteAssistance bool     `json:"remoteAssistance,omitempty"`
+}
+
+// Installed is an install command with the key it holds.
+type Installed struct {
+	KeyID     string    `json:"keyId"`
+	Command   string    `json:"command"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // InstallCommand makes a one-use install command as actor would on the
 // Servers page, with the same checks and audit record.
 func (m *Module) InstallCommand(ctx context.Context, actor platform.User, in InstallRequest) (string, error) {
+	out, err := m.InstallFor(ctx, actor, in)
+	return out.Command, err
+}
+
+// InstallFor is InstallCommand with the key's ID and end.
+func (m *Module) InstallFor(ctx context.Context, actor platform.User, in InstallRequest) (Installed, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
-		return "", err
+		return Installed{}, err
 	}
 	r := httptest.NewRequest(http.MethodPost, "/api/agents/install", bytes.NewReader(body)).WithContext(platform.WithUser(ctx, actor))
 	r.Header.Set("Content-Type", "application/json")
@@ -36,15 +57,15 @@ func (m *Module) InstallCommand(ctx context.Context, actor platform.User, in Ins
 	w := httptest.NewRecorder()
 	m.createInstall(w, r)
 	var answer struct {
-		Command string `json:"command"`
-		Error   string `json:"error"`
+		Installed
+		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
 	if w.Code != http.StatusCreated || answer.Command == "" {
 		if answer.Error == "" {
 			answer.Error = "could not make the agent's install command"
 		}
-		return "", errors.New(answer.Error)
+		return Installed{}, errors.New(answer.Error)
 	}
-	return answer.Command, nil
+	return answer.Installed, nil
 }

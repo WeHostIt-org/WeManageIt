@@ -1,0 +1,34 @@
+schemaVersion: 1
+id: jellyfin
+name: Jellyfin
+version: "10.11.11"
+summary: Streams your films, series and music to any device
+categories: [media, music]
+icon: film
+links: {website: "https://jellyfin.org", source: "https://github.com/jellyfin/jellyfin", docs: "https://jellyfin.org/docs/"}
+licence: GPL-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 2048, cpus: 2, diskGb: 10}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8096", required: true}
+  - {name: MEDIA, label: Media Directory, default: media, required: true, description: "A directory on the server such as /srv/media, or media for a new Docker volume"}
+web: {service: app, port: 8096, portVariable: HTTP_PORT, healthPath: /health}
+backup: {volumes: [config]}
+notes: |
+  Open the page to finish the setup. Add your library from /media.
+compose: |
+  services:
+    app:
+      image: jellyfin/jellyfin:10.11.11@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:8096"]
+      environment:
+        JELLYFIN_PublishedServerUrl: ${APP_URL}
+      volumes:
+        - config:/config
+        - cache:/cache
+        - "${MEDIA}:/media:ro"
+  volumes:
+    config:
+    cache:
+    media:

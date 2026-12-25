@@ -240,6 +240,54 @@ func TestImpactWalk(t *testing.T) {
 	}
 }
 
+// A Stack's service and its containers, and a found database named after
+// its container, are one affected thing each.
+func TestImpactCountsEachThingOnce(t *testing.T) {
+	s := graphOf(map[string]string{"srv": "server", "stack": "stack", "s-web": "stack-service", "s-db": "stack-service", "s-off": "stack-service",
+		"web-1": "container", "web-2": "container", "db-1": "container", "found": "database", "ledger": "database"},
+		"stack runs-on srv", "s-web part-of stack", "s-db part-of stack", "s-off part-of stack",
+		"web-1 part-of stack", "web-2 part-of stack", "db-1 part-of stack", "web-1 part-of s-web", "web-2 part-of s-web", "db-1 part-of s-db",
+		"found runs-on db-1", "found part-of stack", "ledger runs-on db-1")
+	s.nodes["found"].name = "db-1"
+	s.attrs["s-db"] = attrs{criticality: 1}
+	s.effective()
+	run := func(target string, vis *visibility) (Impact, []string) {
+		t.Helper()
+		imp, err := (&Module{}).computeImpact(context.Background(), s, []string{target}, "upgrade", vis)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, i := range imp.Interrupted {
+			ids = append(ids, i.ID)
+			if i.ID == "db-1" && i.Criticality != 1 {
+				t.Fatalf("db-1 lost its criticality: %+v", i)
+			}
+		}
+		slices.Sort(ids)
+		return imp, ids
+	}
+	// A service without containers and a database with a name of its own stay.
+	if imp, ids := run("stack", nil); !slices.Equal(ids, []string{"db-1", "ledger", "s-off", "web-1", "web-2"}) || imp.Highest != 1 {
+		t.Fatalf("interrupted %v, highest %d", ids, imp.Highest)
+	}
+	// The database of the container acted on is the target itself.
+	if _, ids := run("db-1", nil); !slices.Equal(ids, []string{"ledger"}) {
+		t.Fatalf("interrupted %v", ids)
+	}
+	// Someone who may read the Stack and not the Server's containers sees
+	// the services; their containers are not counted again as hidden.
+	vis := &visibility{ids: map[string]bool{"stack": true, "s-web": true, "s-db": true, "s-off": true}}
+	if imp, ids := run("stack", vis); !slices.Equal(ids, []string{"s-db", "s-off", "s-web"}) || imp.Hidden != 1 {
+		t.Fatalf("interrupted %v, hidden %d", ids, imp.Hidden)
+	}
+	// Nor is a hidden thing counted twice.
+	vis = &visibility{ids: map[string]bool{"stack": true}}
+	if imp, ids := run("stack", vis); len(ids) != 0 || imp.Hidden != 5 {
+		t.Fatalf("interrupted %v, hidden %d", ids, imp.Hidden)
+	}
+}
+
 func TestImpactRedundancy(t *testing.T) {
 	s := graphOf(map[string]string{"node": "k8s-node", "c": "cluster", "ns": "k8s-namespace", "rep": "k8s-object", "single": "k8s-object"},
 		"node part-of c", "ns part-of c", "rep part-of ns", "single part-of ns")

@@ -1,0 +1,35 @@
+/* Devices: long lists of what a device reported, its shared screen, and the
+   order of a patch run. */
+.device-scroll {
+  max-height: 24rem;
+  overflow: auto;
+}
+.device-screen {
+  margin-top: var(--space-16);
+}
+/* The desktop scales down to the height it gets. */
+.device-screen .graphical-frame {
+  min-height: min(70vh, 45rem);
+}
+.device-order {
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  list-style: none;
+}
+.device-order li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--line);
+}
+.device-order li > :first-child {
+  flex: 1 1 12rem;
+}
+.device-findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

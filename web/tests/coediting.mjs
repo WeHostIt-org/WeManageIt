@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
 // Two people co-editing one Builder Flow against the real server, each in
 // a browser of their own: presence, selections, pointers and the field
@@ -71,11 +71,7 @@ async function shot(page, name) {
 const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const status = (page) => page.getByLabel("Flow status");
 async function openFlow(page, name) {
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page
-    .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Automation/ })
-    .click();
+  await openArea(page, "Automation");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Flows", exact: true })
@@ -95,10 +91,7 @@ try {
   await kyle
     .getByLabel(fieldLabel("Password"))
     .fill("browser-coediting-password-2026");
-  await kyle.getByRole("button", { name: "Create workspace" }).first().click();
-  await kyle
-    .getByRole("heading", { name: "Operations Overview", exact: true })
-    .waitFor();
+  await createWorkspace(kyle);
   await call(kyle, "/api/users", {
     username: "ava",
     password: "browser-coediting-password-ava",

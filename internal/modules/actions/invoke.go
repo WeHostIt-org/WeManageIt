@@ -249,9 +249,13 @@ func (m *Module) shared(ctx context.Context, job string, bindings map[string]str
 }
 
 // SecretParts are the pieces of a secret worth hiding on their own: the
-// value, and the password of a connection URL.
+// value, as it is and without the space around it, which is how a
+// connection is used, and the password of a connection URL.
 func SecretParts(v string) []string {
 	out := []string{v}
+	if t := strings.TrimSpace(v); t != v && t != "" {
+		out = append(out, t)
+	}
 	if u, err := url.Parse(strings.TrimSpace(v)); err == nil && u.User != nil {
 		if pw, ok := u.User.Password(); ok {
 			out = append(out, pw, url.QueryEscape(pw))
@@ -276,6 +280,11 @@ func (m *Module) saveResult(ctx context.Context, p payload, raw []byte, out io.W
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	if m.Jobs != nil && sharedvalues.Guarded(cleanup, p.Job) {
+		// People read results, so one cannot carry a secret that needs a
+		// second administrator.
+		raw = []byte(m.Jobs.MaskText(cleanup, p.Job, string(raw)))
+	}
 	_, _ = m.DB.Exec(cleanup, `UPDATE action_results SET result=$2::json WHERE job_id::text=$1`, p.Job, string(raw))
 }
 
@@ -313,6 +322,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	_, _ = m.DB.Exec(ctx, `INSERT INTO action_results(job_id,action_id,test,version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, p.Job, p.ActionID, p.Test, p.Version)
 	if p.Test {
 		fmt.Fprintln(out, "Test run of the draft.")
+	}
+	ctx, err := m.begin(ctx, p)
+	if err != nil {
+		return err
 	}
 	inputs, err := m.inputs(ctx, p)
 	if err != nil {

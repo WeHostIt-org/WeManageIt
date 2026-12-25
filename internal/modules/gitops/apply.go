@@ -9,6 +9,7 @@ import (
 	"strings"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type planExecution struct {
@@ -188,6 +189,9 @@ func (m *Module) applyStep(ctx context.Context, s Sync, ws *workspace, step Step
 	if step.Kind == "stack" && step.source != "" {
 		m.syncSource(ctx, ws, step.source, out)
 	}
+	// Whoever can push to the repository decides where a bound value goes.
+	ctx = sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "gitops", ID: s.ID + "/" + step.Kind + "/" + step.key, Name: step.Name + " of " + s.Name, User: actor,
+		Print: sharedvalues.Print(s.RepositoryID, step.envID, step.project, step.compose, step.input)})
 	switch step.Action {
 	case "retain":
 		return false, nil

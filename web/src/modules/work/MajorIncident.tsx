@@ -6,6 +6,7 @@ import { formatDateTime } from "../../lib/datetime";
 import { Button } from "../../components/Button";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { docsLink } from "./markdownEdit";
 import { can, type Issue } from "./model";
 import { usePeople } from "./ui";
 
@@ -155,7 +156,8 @@ export function MajorIncidentPanel({
           )}
           {mi.postmortem && (
             <p>
-              Postmortem: <a href={mi.postmortem.link}>{mi.postmortem.title}</a>
+              Postmortem:{" "}
+              <a href={docsLink(mi.postmortem.link)}>{mi.postmortem.title}</a>
             </p>
           )}
           <ol className="work-timeline">

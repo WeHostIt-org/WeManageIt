@@ -1,0 +1,32 @@
+schemaVersion: 1
+id: syncthing
+name: Syncthing
+version: "2.2.0"
+summary: Keeps folders in sync directly between your devices
+categories: [files]
+icon: sync
+links: {website: "https://syncthing.net", source: "https://github.com/syncthing/syncthing", docs: "https://docs.syncthing.net"}
+licence: MPL-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 10}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8384", required: true}
+  - {name: SYNC_PORT, label: Sync Port, type: port, default: "22000", required: true, description: Other devices connect here}
+web: {service: app, port: 8384, portVariable: HTTP_PORT, healthPath: /rest/noauth/health}
+backup: {volumes: [data]}
+notes: |
+  Set a user name and password under Settings, GUI as soon as it runs. Until then anyone who reaches the page can use it.
+compose: |
+  services:
+    app:
+      image: syncthing/syncthing:2.2.0@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078
+      restart: unless-stopped
+      ports:
+        - "${HTTP_PORT}:8384"
+        - "${SYNC_PORT}:22000/tcp"
+        - "${SYNC_PORT}:22000/udp"
+      environment:
+        STGUIADDRESS: "0.0.0.0:8384"
+      volumes: ["data:/var/syncthing"]
+  volumes:
+    data:

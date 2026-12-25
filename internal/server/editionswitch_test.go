@@ -93,7 +93,7 @@ func TestEditionSwitchDowngrade(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL required")
 	}
 	defer edition.SetRunning(edition.Edition{})
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()

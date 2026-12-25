@@ -36,7 +36,7 @@ Keys keep their limits: a key's role cannot exceed its owner's current role, the
 
 ```sh
 wmi stacks list
-wmi stacks deploy web                       # also start, stop, down, validate
+wmi stacks deploy web                       # also start, stop, restart, down, validate
 wmi stacks deploy web --services api,worker
 wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
@@ -71,6 +71,58 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Update proposals
+
+Newer image versions waiting for review (see [Update proposals](UPDATE-PROPOSALS.md)). `apply` merges a request, or queues
+the update of a Stack or container; `rollback` proposes a revert, or puts the previous version back.
+
+```sh
+wmi updates list                                    # --past for applied, closed and failed ones
+wmi updates show 3f6c…
+wmi updates apply 3f6c…
+wmi updates close 3f6c…                             # these versions are not proposed again
+wmi updates rollback 3f6c…
+```
+
+### Network inventory
+
+Prefixes, addresses and reservations (see [Network Inventory](NETWORK-INVENTORY.md)).
+
+```bash
+wmi network search 192.0.2.17                       # or a MAC address or a name
+wmi network prefixes                                # how full each is, and its next free address
+wmi network reserve 192.0.2.0/24 --key web-7        # the same key gives the same address
+wmi network release web-7
+wmi network import plan.csv --format csv --kind prefixes --preview
+wmi network export > network.json
+```
+
+### Devices
+
+Servers and workstations with an agent (see [Devices](DEVICES.md)).
+
+```bash
+wmi devices list
+wmi devices show 3f6c…                              # inventory, policies and what the agent can do
+wmi devices refresh 3f6c…                           # read it now, or when it connects
+wmi devices policies
+wmi devices assets --expiring                       # warranties that end soon or have ended
+wmi devices code laptop-07 --updates --assist       # prints an install command that works once
+wmi devices patch-runs
+wmi devices stop-patch-run 3f6c…
+```
+
+### Supply chain
+
+Components, image signatures and VEX statements (see [Supply Chain](SUPPLY-CHAIN.md)). `sbom` is made for build pipelines and needs an operator's API key; `-` reads standard input.
+
+```sh
+wmi supply-chain search openssl                     # or pkg:npm/lodash@4.17.21
+wmi supply-chain images                             # who signed what runs, and what it is built on
+wmi supply-chain sbom registry.example.com/team/web@sha256:… sbom.json --stack 7c1e…
+wmi supply-chain vex vendor.openvex.json            # administrators
+```
+
 ### Recovery
 
 Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These
@@ -84,6 +136,27 @@ wmi recovery run 3f6c…                              # one run's steps and what
 wmi recovery drills --plan 3f6c…                    # measured RTO and RPO of drills
 wmi recovery report --quarter 2026-Q4               # summary, trend and gaps
 wmi recovery report --format pdf --out q4.pdf       # also csv or json
+```
+
+[App catalogs](APP-CATALOG.md#making-a-catalog): `lint`, `index`, `sign`, `keygen` and `import` work on files and need no instance.
+
+```sh
+wmi catalog lint                          # check every app of the catalog in this directory
+wmi catalog index --name "Our Apps"       # write catalog.yaml, with a new serial when an app changed
+wmi catalog sign --key signing.key        # write catalog.yaml.sig
+wmi catalog import casaos docker-compose.yml > app.yaml
+wmi catalog list                          # apps of this instance; also installed, show, add, sync
+```
+
+[Start pages](START-PAGE.md):
+
+```sh
+wmi start list                            # the pages you may open
+wmi start show 3f6c...                    # its tiles with their states
+wmi start export 3f6c... > team.yaml      # and start import team.yaml --shared
+wmi start check 3f6c...                   # fails when an address does not answer
+wmi start link 3f6c... --name "Lobby" --days 30
+wmi start links 3f6c...                   # and start unlink <link id>
 ```
 
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
@@ -126,6 +199,20 @@ wmi report summary --format md             # also vulnerabilities, sboms, backup
 wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)
 ```
+
+Secrets (read-only, never a value; see [Secrets](SECRETS.md)):
+
+```sh
+wmi secrets list --finding any             # secrets that need attention
+wmi secrets usage DB_PASSWORD              # what uses a secret, and what needs a redeploy
+wmi secrets rotations                      # past rotations and how they ended
+wmi secrets access DB_PASSWORD             # who else may use, bind, reveal or manage it
+wmi secrets exposures                      # places a value was found in that should not have it
+wmi secrets files                          # config file trees
+wmi secrets deliveries                     # what each Server has of them
+```
+
+Revealing and rotating a secret need a recent sign-in in a browser, so they are on the Secrets page only.
 
 Firewalls (read-only; see [Firewall](FIREWALL.md#command-line)):
 
@@ -194,7 +281,7 @@ pages.
 - `ci-token` trades a CI job's own OIDC token, in `WMI_ID_TOKEN`, for a key that lasts minutes, and prints only the key: `WMI_API_KEY=$(wmi ci-token)`. `--minutes` shortens it. See [CI/CD workload federation](PERMISSIONS.md#cicd-workload-federation) and [Manage WeManageIt from Code](MANAGE-FROM-CODE.md#gitlab-ci).
 - `repositories test-restore REPOSITORY` restores a snapshot (the newest, or `--snapshot`) into a temporary folder on a server, reads every file back and removes it.
 - `readiness list`, `readiness show SERVICE` and `readiness overview` read the [readiness](READINESS.md) scorecards of the services you can see. `list` takes `--team`, `--tier` and `--below`. `readiness export` prints them as CSV or, with `--format json`, JSON, or writes them to `--out FILE`. `readiness evaluate` runs the checks now and needs the Manage readiness right.
-- `policy check FILE...` checks Compose files against the [deploy policies](DEPLOY-POLICIES.md#check-policy) that would apply (`--name`, `--server`, `--env-file`), or against rules in a file with `--policy FILE`, which needs no Core. It exits 1 when a rule asks for an approval or blocks; `--fail-on warn|approve|block` sets from which mode. `policy list`, `policy violations` and `policy decisions` read the policies, what runs and breaks them, and what was held.
+- `policy check FILE...` checks Compose files, or with `--type swarm` or `--type kubernetes` (and `--namespace`) Swarm stack files or Kubernetes manifests, against the [deploy policies](DEPLOY-POLICIES.md#check-policy) that would apply (`--name`, `--server`, `--env-file`), or against rules in a file with `--policy FILE`, which needs no Core. It exits 1 when a rule asks for an approval or blocks; `--fail-on warn|approve|block` sets from which mode. `policy list`, `policy violations` and `policy decisions` read the policies, what runs and breaks them, and what was held.
 - `journeys list`, `journeys runs MONITOR` (`--failed`) and `journeys show MONITOR RUN` read [journeys](JOURNEYS.md), named by name or ID, their runs and what each step did. `journeys test FILE` runs a journey from a `{type, spec}` file once, without saving it, and exits 1 when it fails. It needs an administrator key.
 - `slo list`, `slo show ID` and `slo breaches` read [Service Level Objectives](OBSERVABILITY.md#slos): their target, result, error budget left and when it was spent. `slo report` prints a report for `--month` or `--from` and `--to` as JSON or, with `--format`, CSV or PDF (which needs `--out FILE`).
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
@@ -375,6 +462,14 @@ docker compose exec app wmi admin promote alice                     # active sup
 - **Reset password:** sets a 12–72 byte password and signs the user out everywhere. When no password is entered, it generates and prints a temporary one. `--remove-mfa` is for a lost authenticator.
 - **Promote:** makes the account an active super administrator and signs it out: the way back in when no super administrator is left (see [Permissions](PERMISSIONS.md#super-administrators)). Existing API keys keep their own, possibly lower, role.
 - **Audit:** both commands write audit events with the actor `wmi-cli`.
+
+### Check an installation
+
+```sh
+docker compose exec app wmi admin self-check          # add --json for a program to read
+```
+
+Looks at the database, the encryption key, free disk space, the newest backup and whether Core answers, and says what to do about each problem. It changes nothing, contacts nothing outside the installation and prints no secret. It ends with an error when it finds a problem, but not for warnings.
 
 ### Database backup, restore and copy
 

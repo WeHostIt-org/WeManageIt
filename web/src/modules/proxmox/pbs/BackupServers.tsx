@@ -259,7 +259,11 @@ export default function BackupServers() {
           </button>
         </div>
       )}
-      {done && <p className="help-text">{done}</p>}
+      {done && (
+        <p className="help-text" role="status">
+          {done}
+        </p>
+      )}
       {servers?.length === 0 && !note && (
         <Empty
           title="No Backup Servers Yet"
@@ -343,7 +347,7 @@ export default function BackupServers() {
       {shown && (
         <Modal title={shown.title} wide onClose={() => setShown(null)}>
           <pre className="pbs-output">{shown.body}</pre>
-          <div className="modal-actions">
+          <div className="form-actions">
             <button onClick={() => setShown(null)}>Close</button>
           </div>
         </Modal>
@@ -1342,7 +1346,7 @@ function TypedConfirm({
             onChange={(e) => setTyped(e.target.value)}
           />
         </Field>
-        <div className="modal-actions">
+        <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
@@ -1516,7 +1520,7 @@ function Editor({
           and change the server&apos;s configuration, as far as the token&apos;s
           roles allow.
         </p>
-        <div className="modal-actions">
+        <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>

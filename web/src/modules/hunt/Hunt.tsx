@@ -260,7 +260,7 @@ function Results({
           narrower condition.
         </p>
       )}
-      {result.note && <p className="help-text">{result.note}</p>}
+      {result.note && <p className="muted">{result.note}</p>}
       <Panel
         title="Over Time"
         meta={`${formatDateTime(result.from)} to ${formatDateTime(result.to)}`}
@@ -272,6 +272,7 @@ function Results({
               ? "Matches over time, against the period before"
               : "Matches over time"
           }
+          at={result.to}
           categories={cats}
           series={[
             { label: "Matches", values: result.buckets.map((b) => b.count) },

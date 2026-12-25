@@ -12,6 +12,7 @@ import {
   fromPlugin,
   linkedTour,
   offered,
+  pagesTour,
   pageTours,
   pluginLink,
   pluginTour,
@@ -47,7 +48,11 @@ test("every tour target exists in the source as a data-tour attribute", () => {
     [...code.matchAll(/data-tour="([^"]+)"/g)].map((m) => m[1]),
   );
   const goals = ["monitor", "containers", "backup", "automate", "secure"];
-  const tours = [...goals.map((g) => coreTour([g], everything)), ...pageTours];
+  const tours = [
+    ...goals.map((g) => coreTour([g], everything)),
+    pagesTour,
+    ...pageTours,
+  ];
   for (const t of tours)
     for (const s of t.steps)
       for (const name of targetsOf(s))
@@ -56,7 +61,7 @@ test("every tour target exists in the source as a data-tour attribute", () => {
 
 test("tours have ids Core accepts, versions and distinct steps", () => {
   const ids = new Set<string>();
-  for (const t of [coreTour([], everything), ...pageTours]) {
+  for (const t of [coreTour([], everything), pagesTour, ...pageTours]) {
     assert.match(t.id, /^[a-z0-9][a-z0-9.:-]{0,79}$/);
     assert.ok(!ids.has(t.id), t.id);
     ids.add(t.id);
@@ -67,7 +72,7 @@ test("tours have ids Core accepts, versions and distinct steps", () => {
 });
 
 test("a tour's links lead to pages of this app", () => {
-  for (const t of [coreTour([], everything), ...pageTours])
+  for (const t of [coreTour([], everything), pagesTour, ...pageTours])
     for (const s of t.steps)
       for (const [, hash] of s.text.matchAll(/\]\(#([^)?]*)/g))
         assert.ok(
@@ -91,6 +96,34 @@ test("a step about a page the person cannot see is left out", () => {
   };
   assert.deepEqual(stepsFor(flows, all(seen)), []);
   assert.equal(stepsFor(flows, all()).length, 1);
+});
+
+test("the main pages' tour opens each page, and only those the person has", () => {
+  const pages = (shown: (p: Page) => boolean) =>
+    stepsFor(pagesTour, { ...all(shown), role: "viewer" }).map((s) => s.page);
+  assert.deepEqual(pages(everything), [
+    "Overview",
+    "Servers",
+    "Compose stacks",
+    "Monitors",
+    "Explore",
+    "Backups",
+    "Actions",
+    "Alerts",
+  ]);
+  for (const p of pages(everything)) assert.ok(p! in pageAreas, p);
+  assert.deepEqual(
+    pages((p) => p === "Alerts" || p === "Servers"),
+    ["Servers", "Alerts"],
+  );
+  assert.deepEqual(
+    pages(() => false),
+    [],
+  );
+  assert.equal(
+    findTour("pages", () => coreTour([], everything)),
+    pagesTour,
+  );
 });
 
 test("a step for a higher role or a missing module is left out", () => {
@@ -301,6 +334,11 @@ test("Core's checklist items all have words, and the other way round", () => {
     /\{key: "([^"]+)", (?:section: "([^"]+)")?/g,
   ))
     assert.equal(section ?? "", pageSection(itemTexts[key].page), key);
+  // Two-factor sign-in is in the person's own settings, not on Security.
+  assert.match(
+    itemTexts["two-factor"].hash ?? "",
+    /^#settings\/account\b.*sign-in/,
+  );
   for (const c of quickCards) assert.ok(c.page in pageAreas);
 });
 
@@ -364,6 +402,7 @@ test("What's New leaves out pages the person is not offered", () => {
 test("/welcome and /tour/<id> are links; anything else is not", () => {
   assert.equal(friendlyHash("/welcome"), "#Welcome");
   assert.equal(friendlyHash("/tour/core"), "#Welcome?tour=core");
+  assert.equal(friendlyHash("/tour/pages"), "#Welcome?tour=pages");
   assert.equal(friendlyHash("/tour/page:flows/"), "#Welcome?tour=page%3Aflows");
   for (const p of ["/", "/tour/", "/tour/<x>", "/welcome/x", "/apps/x"])
     assert.equal(friendlyHash(p), null, p);

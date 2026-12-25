@@ -11,6 +11,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 export type SecurityPolicy = {
   sessionHours: number;
@@ -89,6 +90,7 @@ function changed(before: unknown, after: unknown) {
 export function SecurityPolicyPanel() {
   const [summary, setSummary] = useState<Summary | null>(null),
     [policy, setPolicy] = useState<SecurityPolicy | null>(null),
+    [stored, setStored] = useState<SecurityPolicy | null>(null),
     [ops, setOps] = useState(""),
     [history, setHistory] = useState<Change[]>([]),
     [busy, setBusy] = useState(false),
@@ -103,6 +105,7 @@ export function SecurityPolicyPanel() {
       ]);
       setSummary(s);
       setPolicy(p);
+      setStored(p);
       setOps(p.stepUpOperations.join("\n"));
       setHistory(h);
       setError("");
@@ -231,6 +234,10 @@ export function SecurityPolicyPanel() {
       {policy && (
         <form className="identity-detail" onSubmit={save}>
           <Panel title="Sessions">
+            <SettingScope
+              scope="instance"
+              changed={differs(policy, stored, ["sessionHours", "idleMinutes"])}
+            />
             <div className="identity-form-grid">
               <Field
                 label="Sessions last (hours)"
@@ -269,6 +276,14 @@ export function SecurityPolicyPanel() {
             </div>
           </Panel>
           <Panel title="Factors">
+            <SettingScope
+              scope="instance"
+              changed={differs(policy, stored, [
+                "mfaRoles",
+                "phishingResistantRoles",
+                "passwordless",
+              ])}
+            />
             <fieldset className="identity-checks">
               <legend>A second factor is required for</legend>
               {roles.map((r) => (
@@ -337,6 +352,10 @@ export function SecurityPolicyPanel() {
               </button>
             }
           >
+            <SettingScope
+              scope="instance"
+              changed={!!stored && ops !== stored.stepUpOperations.join("\n")}
+            />
             <Field
               label="Operations that need a fresh confirmation"
               keepHint
@@ -351,6 +370,14 @@ export function SecurityPolicyPanel() {
             </Field>
           </Panel>
           <Panel title="Temporary Elevation and History">
+            <SettingScope
+              scope="instance"
+              changed={differs(policy, stored, [
+                "twoPersonAdmin",
+                "maxElevationMinutes",
+                "historyDays",
+              ])}
+            />
             <div className="identity-form-grid">
               <Field label="Longest elevation (minutes)" hint="15–480.">
                 <input
