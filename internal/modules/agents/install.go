@@ -21,6 +21,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/origin"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
@@ -33,25 +34,22 @@ import (
 //go:embed install.sh
 var installScript []byte
 
-// DefaultAgentImage is the agent image the Docker install method runs,
-// tagged with Core's release version (latest for development builds).
-const DefaultAgentImage = "registry.wehostit.org/wehostit_staff/wemanageit/agent"
-
 // installPlatforms are the agent binaries Core serves to the install script.
 var installPlatforms = map[string]bool{"linux-amd64": true, "linux-arm64": true, "linux-arm": true}
 
 var release = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // agentImage is the image the Docker method runs: WMI_AGENT_IMAGE when set,
-// otherwise the default image at Core's version.
+// otherwise this build's image at Core's version, or "" when the build names
+// no registry (internal/origin).
 func agentImage() string {
 	if image := os.Getenv("WMI_AGENT_IMAGE"); image != "" {
 		return image
 	}
 	if release.MatchString(version.Version) {
-		return DefaultAgentImage + ":" + version.Version
+		return origin.Image("agent", version.Version)
 	}
-	return DefaultAgentImage + ":latest"
+	return origin.Image("agent", "latest")
 }
 
 // quote makes s one single-quoted shell word.
@@ -313,6 +311,11 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	image := agentImage()
+	if in.Method == "docker" && image == "" {
+		platform.Error(w, 409, "Core does not know which agent image to install. Set WMI_AGENT_IMAGE on Core to your registry's agent image, or choose the system service.")
+		return
+	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		platform.Error(w, 500, "Could not generate key")
@@ -350,7 +353,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--name", quote(in.Name))
 	}
 	if in.Method == "docker" {
-		args = append(args, "--image", quote(agentImage()))
+		args = append(args, "--image", quote(image))
 	}
 	if in.Method != "recovery" {
 		for _, f := range []struct {

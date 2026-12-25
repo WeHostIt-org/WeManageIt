@@ -44,8 +44,11 @@ type Module struct {
 	// Live holds the terminal sockets agents serve, and terminals they
 	// carry, so revoking an agent closes them; nil uses platform.Live.
 	Live *platform.Registry
-	ca   *x509.Certificate
-	key  ed25519.PrivateKey
+	// Simulate, when set, answers every task itself and nothing reaches an
+	// agent: a demo's servers do not exist (internal/demo).
+	Simulate func(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error)
+	ca       *x509.Certificate
+	key      ed25519.PrivateKey
 	// taskKey signs every task delivered to agents.
 	taskKey ed25519.PrivateKey
 	// enrollments limits enrolment attempts per client address.

@@ -100,6 +100,7 @@ import (
 	"wemanageit/internal/modules/rightsizing"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/runbooks"
+	"wemanageit/internal/modules/sampledata"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/secanalytics"
@@ -152,6 +153,8 @@ import (
 
 type App struct {
 	http.Handler
+	// SampleData is the sample data view's process; Stop it on shutdown.
+	SampleData *sampledata.Module
 	// State is the cache of each Server's last known state; Run it on
 	// every Core.
 	State *statecache.Cache
@@ -3820,6 +3823,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// the release Core runs, which Core serves next to the binaries.
 	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
+	// Sample data an administrator can look around in (docs/SAMPLE-DATA.md):
+	// a second, read-only process over a schema of its own.
+	sampleModule := sampledata.New(db, secure, webDir, sampleUnavailable(opts))
+	sampleModule.Register(private)
+	lead("sampledata", func(ctx context.Context) error {
+		go func() {
+			if err := sampleModule.Clean(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("Sample data from an earlier run could not be removed", "error", err)
+			}
+		}()
+		return nil
+	})
 	// The web app and WeManageIt Desktop report errors they catch to Core's log.
 	clienterrors.New().Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
@@ -4047,7 +4062,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
@@ -4081,11 +4096,27 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	return app, nil
 }
 
+// sampleUnavailable says why a Core cannot show sample data, "" when it can.
+func sampleUnavailable(o Options) string {
+	switch {
+	case os.Getenv("WMI_DEMO") != "" && os.Getenv("WMI_DEMO") != "off":
+		return "This is a demo already"
+	case o.HighAvailability:
+		return "Sample data runs beside one Core only, and this installation has several (high availability)"
+	case !o.Edition.IsFull():
+		return "Sample data shows the full WeManageIt, and this is one of its standalone apps"
+	}
+	return ""
+}
+
 // Close stops the background work New started without HighAvailability;
 // work started with StartLeader stops with its own context.
 func (a *App) Close() {
 	if a.stopLeader != nil {
 		a.stopLeader()
+	}
+	if a.SampleData != nil {
+		a.SampleData.Stop()
 	}
 }
 

@@ -4,7 +4,7 @@ WeManageIt reaches environments in several ways. Source product names identify r
 
 | Method | Use it for | Set up |
 |---|---|---|
-| Local socket | Docker on the Core host | `unix:///var/run/docker.sock` |
+| Local socket | Docker on the Core host, when Core was given its socket (`compose.docker.yaml`) | `unix:///var/run/docker.sock` |
 | Docker over TLS | A remote Docker API secured with client certificates | **Infrastructure → Environments → Connect Environment → Docker engine** |
 | Standard agent | Linux servers; the agent connects out to Core and stays connected | **Connect Environment → Linux server (install script)**, or [AGENT-SETUP.md](AGENT-SETUP.md) |
 | **Async agent** (Edge Async) | Servers on intermittent, metered or outbound-only links | Agent with `-async -checkin 5m` |

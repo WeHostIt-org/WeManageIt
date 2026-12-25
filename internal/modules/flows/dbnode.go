@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
+
+	"wemanageit/internal/netguard"
 )
 
 // The Database node runs SQL on a PostgreSQL, MySQL, MariaDB or SQL
@@ -694,6 +696,9 @@ func sqlValue(v any, dbType string) any {
 // so a resource saved by someone who is not an administrator never
 // reaches Core's private networks or loopback.
 func openSQL(kind, dsn, token string, dialer *net.Dialer) (*sql.DB, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	var db *sql.DB
 	var err error
 	switch kind {

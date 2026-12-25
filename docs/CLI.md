@@ -449,6 +449,14 @@ docker compose exec app wmi admin promote alice                     # active sup
 - **Promote:** makes the account an active super administrator and signs it out: the way back in when no super administrator is left (see [Permissions](PERMISSIONS.md#super-administrators)). Existing API keys keep their own, possibly lower, role.
 - **Audit:** both commands write audit events with the actor `wmi-cli`.
 
+### Check an installation
+
+```sh
+docker compose exec app wmi admin self-check          # add --json for a program to read
+```
+
+Looks at the database, the encryption key, free disk space, the newest backup and whether Core answers, and says what to do about each problem. It changes nothing, contacts nothing outside the installation and prints no secret. It ends with an error when it finds a problem, but not for warnings.
+
 ### Database backup, restore and copy
 
 ```sh

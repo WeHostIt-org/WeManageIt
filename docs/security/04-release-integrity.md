@@ -89,7 +89,7 @@ Verifying an image by hand:
 
 ```bash
 cosign verify --key internal/releasekey/release-signing.pub --insecure-ignore-tlog=true \
-  registry.wehostit.org/wehostit_staff/wemanageit/server@sha256:<digest from the release notes>
+  registry.example.com/wemanageit/server@sha256:<digest from the release notes>
 ```
 
 ### CI (H8)

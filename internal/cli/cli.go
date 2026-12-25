@@ -379,6 +379,8 @@ Tenants (platform staff with Tenant administration; see docs/TENANTS.md):
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
   admin promote <username>    Make a user an active super administrator
+  admin self-check [--json]   Check this installation: Core, its key, database,
+                              backups and clock. Changes nothing
   admin database backup [--dir DIR] [--keep N] [--out FILE|-]
   admin database restore <FILE> | --latest [--dir DIR] [--yes]
                               Replace every table; refuses while Core is running

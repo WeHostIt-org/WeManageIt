@@ -46,7 +46,9 @@ Parameters:
     Description: A Secrets Manager secret whose value is the Valkey AUTH token.
   Image:
     Type: String
-    Default: registry.wehostit.org/wehostit_staff/wemanageit/server:1
+    Description: Core's image with its version and digest from the release notes, such as registry.example.com/wemanageit/server:1.4.2@sha256:...
+    AllowedPattern: '.+@sha256:[0-9a-f]{64}'
+    ConstraintDescription: must be an image with its sha256 digest
   RepositoryCredentialsArn:
     Type: String
     Default: ""

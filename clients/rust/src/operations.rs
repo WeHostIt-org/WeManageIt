@@ -4152,7 +4152,7 @@ impl Client {
 
     /// Read the Marketplace.
     ///
-    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. An installation whose build or WMI_OFFICIAL_CATALOG_URL names it has the official catalog (official, tier official), published by the WeManageIt project; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
     ///
     /// `GET /api/marketplace` · requires administrator.
     pub async fn read_marketplace(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4190,7 +4190,7 @@ impl Client {
 
     /// Set a plugin catalog's read token.
     ///
-    /// Sets or (with an empty token) clears the token sent when reading a catalog behind authentication, such as the official catalog in WeHostIt's GitLab package registry. tokenType is deploy (Deploy-Token header, the default), private (PRIVATE-TOKEN, for GitLab personal, project or group access tokens) or bearer. The token is encrypted, never returned (tokenSaved says one is saved) and only sent to the catalog's own host. The catalog is then fetched again; 400 when that fails, with the token kept. Audited.
+    /// Sets or (with an empty token) clears the token sent when reading a catalog behind authentication, such as a private mirror of the official catalog. tokenType is deploy (Deploy-Token header, the default), private (PRIVATE-TOKEN, for GitLab personal, project or group access tokens) or bearer. The token is encrypted, never returned (tokenSaved says one is saved) and only sent to the catalog's own host. The catalog is then fetched again; 400 when that fails, with the token kept. Audited.
     ///
     /// `PUT /api/marketplace/catalogs/{id}/token` · requires administrator.
     ///
@@ -22843,6 +22843,72 @@ impl Client {
         self.call("POST", &crate::path("/api/jobs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
+    /// Read the sample data's state.
+    ///
+    /// state off, starting, ready or failed (with error). unavailable says why this Core cannot offer it, empty when it can.
+    ///
+    /// `GET /api/sample-data` · requires administrator.
+    pub async fn read_sample_data_s_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/sample-data", query, None).await
+    }
+
+    /// Make the sample data.
+    ///
+    /// Starts a second, read-only WeManageIt over invented data in a database schema of its own; it never reads or changes this installation's data. Poll GET until state is ready. Audited.
+    ///
+    /// `POST /api/sample-data` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn make_sample_data(&self) -> Result<Value> {
+        self.call("POST", "/api/sample-data", &[], None).await
+    }
+
+    /// Remove the sample data.
+    ///
+    /// Ends it and drops its schema. It also ends after two hours without use and when Core restarts. Audited.
+    ///
+    /// `DELETE /api/sample-data` · requires administrator.
+    pub async fn remove_sample_data(&self) -> Result<Value> {
+        self.call("DELETE", "/api/sample-data", &[], None).await
+    }
+
+    /// Open the sample data.
+    ///
+    /// Sets a cookie that shows this browser the sample data instead of the installation, until Leave Sample Data (GET /sample-data/leave). 409 until it is ready.
+    ///
+    /// `POST /api/sample-data/enter` · requires administrator.
+    pub async fn open_sample_data(&self) -> Result<Value> {
+        self.call("POST", "/api/sample-data/enter", &[], None).await
+    }
+
+    /// Read the supporter badge.
+    ///
+    /// Whether this installation has a supporter key, with its name and date. A key shows a badge and unlocks nothing; it is checked offline.
+    ///
+    /// `GET /api/supporter` · requires any role.
+    pub async fn read_supporter_badge(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supporter", query, None).await
+    }
+
+    /// Add a supporter key.
+    ///
+    /// 400 when the key is not a valid one, 409 when this build cannot check keys. The key is never sent back. Audited.
+    ///
+    /// `PUT /api/supporter` · requires administrator.
+    ///
+    /// Body schema: `SupporterInput` in the OpenAPI contract.
+    pub async fn add_supporter_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/supporter", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove the supporter key.
+    ///
+    /// Takes the badge away. Audited.
+    ///
+    /// `DELETE /api/supporter` · requires administrator.
+    pub async fn remove_supporter_key(&self) -> Result<Value> {
+        self.call("DELETE", "/api/supporter", &[], None).await
+    }
+
     /// Read telemetry settings.
     ///
     /// Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
@@ -22854,7 +22920,7 @@ impl Client {
 
     /// Turn telemetry on or off.
     ///
-    /// collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+    /// collector must be an https address of your own; there is no default, and it may be empty while telemetry is off. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
     ///
     /// `PUT /api/telemetry` · requires administrator.
     ///

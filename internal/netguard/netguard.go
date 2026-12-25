@@ -133,7 +133,7 @@ func IsLoopback(ip netip.Addr) bool {
 // are always refused; private, loopback, link-local and carrier-grade NAT
 // addresses only unless allowPrivate (an address an administrator typed).
 func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
-	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
+	return Guard(&net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -149,7 +149,7 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 			return ErrPrivate
 		}
 		return nil
-	}}
+	}})
 }
 
 // PrivateOnlyDialer dials private and loopback addresses only, never
@@ -157,7 +157,7 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 // they stay on the private network, checked against the address actually
 // dialled.
 func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
-	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
+	return Guard(&net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -171,5 +171,5 @@ func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
 			return ErrNotPrivate
 		}
 		return nil
-	}}
+	}})
 }

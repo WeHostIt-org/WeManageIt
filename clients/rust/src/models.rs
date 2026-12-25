@@ -8177,6 +8177,8 @@ pub struct AuthStatus {
     pub api_level: i64,
     #[serde(rename = "approval")]
     pub approval: bool,
+    #[serde(rename = "demo")]
+    pub demo: AuthStatusDemo,
     #[serde(rename = "desktop")]
     pub desktop: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[serde(rename = "edition")]
@@ -8195,6 +8197,19 @@ pub struct AuthStatus {
     pub registration: bool,
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    #[serde(rename = "tour")]
+    pub tour: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AuthStatusDemo {
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "resetsAt")]
+    pub resets_at: ::std::string::String,
+    #[serde(rename = "sandbox")]
+    pub sandbox: bool,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -92656,6 +92671,18 @@ pub struct SSHServerInput {
     pub workspace: ::std::string::String,
 }
 
+/// `SampleData` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SampleData {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "unavailable")]
+    pub unavailable: ::std::string::String,
+}
+
 /// `SavedSearch` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -98033,6 +98060,30 @@ pub struct SupplyChainVEXInput {
     pub status: ::std::string::String,
     #[serde(rename = "vulnerability")]
     pub vulnerability: ::std::string::String,
+}
+
+/// `Supporter` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct Supporter {
+    #[serde(rename = "addedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub added_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "supporter")]
+    pub supporter: bool,
+}
+
+/// `SupporterInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupporterInput {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
 }
 
 /// `Swarm` in the OpenAPI contract.

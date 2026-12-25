@@ -4,7 +4,7 @@ Plugins add integrations to WeManageIt. An installed plugin gets its own page un
 
 Plugins come from three places:
 
-- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository (Mailcow, Cloudflare, Pangolin and Proxmox Backup Server). Every installation lists it under Catalogs.
+- **WeManageIt's official catalog**: plugins maintained by the WeManageIt project in the wemanageit-plugins repository (Mailcow, Cloudflare, Pangolin and Proxmox Backup Server). An installation lists it under Catalogs when its build or `WMI_OFFICIAL_CATALOG_URL` names its address.
 - **Signed catalogs** an administrator adds.
 - **Bundle files** an administrator uploads.
 
@@ -38,12 +38,12 @@ A plugin's page has three tabs:
 
 | Trust | Where it comes from |
 | --- | --- |
-| Official | Published and signed by WeHostIt in its official catalog. |
+| Official | Published and signed by the WeManageIt project in its official catalog. |
 | Private catalog | A signed catalog your organization runs. |
-| Community | A signed catalog you added. WeHostIt has not reviewed it. |
+| Community | A signed catalog you added. The WeManageIt project has not reviewed it. |
 | Uploaded | A bundle file an administrator uploaded. |
 
-For anything other than Official, the review warns that WeHostIt has not reviewed the plugin.
+For anything other than Official, the review warns that the WeManageIt project has not reviewed the plugin.
 
 ### Installing, updating and uninstalling
 
@@ -63,7 +63,7 @@ For anything other than Official, the review warns that WeHostIt has not reviewe
 
 If the catalog changed after you opened the review, installing is refused and you review again.
 
-When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when WeHostIt publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
+When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when the WeManageIt project publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
 
 **Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
 
@@ -84,7 +84,7 @@ Retired official plugins:
 
 ### The official catalog
 
-WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
+The WeManageIt project publishes the official catalog from the wemanageit-plugins repository to that repository's package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public keys** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key. `WMI_OFFICIAL_CATALOG_KEY` may list several keys, separated by commas, for a key rotation.
@@ -156,7 +156,7 @@ Every call to a handler that changes things is recorded in Activity as `plugin.c
 
 ## Official plugins
 
-Their source, tests and release notes are in [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins).
+Their source, tests and release notes are in wemanageit-plugins.
 
 ### Mailcow
 
@@ -222,13 +222,13 @@ It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in 
 
 ### Pangolin
 
-Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & Access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
+Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & Access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its README.
 
 Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>/<key>`.
 
 ### Proxmox Backup Server
 
-Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x through its API with an API token, pinning a self-signed certificate by its fingerprint: datastores, namespaces, snapshots and their files, verify, prune, sync and garbage collection jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, the subscription and the server. It uses plugin API 4: alerts for failed jobs and backups, full or unavailable datastores and expiring certificates, a webhook for PBS's own notifications, and Flow steps. A connection only reads until **Allow changes** is on. See [PBS.md](PBS.md) and its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pbs/README.md).
+Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x through its API with an API token, pinning a self-signed certificate by its fingerprint: datastores, namespaces, snapshots and their files, verify, prune, sync and garbage collection jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, the subscription and the server. It uses plugin API 4: alerts for failed jobs and backups, full or unavailable datastores and expiring certificates, a webhook for PBS's own notifications, and Flow steps. A connection only reads until **Allow changes** is on. See [PBS.md](PBS.md) and its README.
 
 Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the saved servers, **Backups** says they wait for the plugin, and installing it carries each one over as a read-only connection under its old ID.
 
@@ -245,7 +245,7 @@ Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per 
 
 The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1.
 
-Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its README.
 
 ### Traefik
 
@@ -1619,4 +1619,4 @@ See [openapi.json](openapi.json).
 - **Alert channels.** Plugins raise alerts but cannot add destinations for Alerters.
 - **Job handlers as Flow steps.** Flow steps run read and write handlers (up to 2 minutes); a job handler, with its Execution and log, is a Procedure step only.
 - **A warm worker pool.** Each handler call starts a Deno process (see [Handler start-up](#handler-start-up)).
-- **No review service.** Catalogs carry their publisher's trust; WeHostIt does not review community plugins.
+- **No review service.** Catalogs carry their publisher's trust; the WeManageIt project does not review community plugins.

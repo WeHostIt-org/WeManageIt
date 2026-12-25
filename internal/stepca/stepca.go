@@ -28,6 +28,8 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/netguard"
 )
 
 // Provisioner is one of Core's JWK provisioners: its name in step-ca and
@@ -97,7 +99,7 @@ func New(url, name, rootPEM string, dial func(ctx context.Context, network, addr
 	if !pool.AppendCertsFromPEM([]byte(rootPEM)) {
 		return nil, errors.New("The step-ca root certificate is not valid PEM")
 	}
-	t := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: name, MinVersion: tls.VersionTLS12}, ResponseHeaderTimeout: 15 * time.Second}
+	t := netguard.Transport(&http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: name, MinVersion: tls.VersionTLS12}, ResponseHeaderTimeout: 15 * time.Second})
 	if dial != nil {
 		t.DialContext = dial
 	}

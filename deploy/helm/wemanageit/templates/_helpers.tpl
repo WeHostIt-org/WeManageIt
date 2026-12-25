@@ -13,3 +13,10 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- define "wemanageit.valkeyAddress" -}}
 {{- if .Values.valkey.address -}}{{ .Values.valkey.address }}{{- else -}}{{ include "wemanageit.name" . }}-valkey:6379{{- end -}}
 {{- end -}}
+{{- /* An image from the values: named, and by digest unless tags are allowed. */ -}}
+{{- define "wemanageit.image" -}}
+{{- $image := index .values .name -}}
+{{- if not $image }}{{ fail (printf "Set image.%s to your release's image with its digest" .name) }}{{ end -}}
+{{- if not (or .values.allowTags (contains "@sha256:" $image)) }}{{ fail (printf "image.%s has no @sha256: digest; add it, or set image.allowTags" .name) }}{{ end -}}
+{{- $image -}}
+{{- end -}}

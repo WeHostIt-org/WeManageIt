@@ -70,9 +70,10 @@ export function Telemetry() {
         Anonymous Telemetry
       </h3>
       <p className="muted">
-        Once a week it sends a random installation ID, versions, counts in
-        ranges and which features are used. Never names, addresses, credentials,
-        backup contents or vulnerability findings.{" "}
+        WeManageIt never sends anything to its makers. This report goes only to
+        a collector you run: once a week, a random installation ID, versions,
+        counts in ranges and which features are used. Never names, addresses,
+        credentials, backup contents or vulnerability findings.{" "}
         <HelpTip as="span" doc="settings.telemetry">
           Turning it off forgets the ID.
         </HelpTip>
@@ -82,7 +83,7 @@ export function Telemetry() {
       {notice && <p role="status">{notice}</p>}
       <Field
         label="Collector"
-        hint="An https address that receives the report."
+        hint="An https address of your own that receives the report."
       >
         <input
           value={collector}
@@ -93,7 +94,7 @@ export function Telemetry() {
         <input
           type="checkbox"
           checked={s.enabled}
-          disabled={busy}
+          disabled={busy || (!s.enabled && !collector.trim())}
           onChange={(e) => void save(e.target.checked)}
         />
         Send anonymous telemetry weekly

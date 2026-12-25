@@ -16,6 +16,7 @@ spec:
         {{- include "wemanageit.labels" . | nindent 8 }}
         app.kubernetes.io/component: backup-agent
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- range . }}
@@ -24,7 +25,7 @@ spec:
       {{- end }}
       containers:
         - name: agent
-          image: {{ .Values.image.agent }}
+          image: {{ include "wemanageit.image" (dict "values" .Values.image "name" "agent") | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: NODE_NAME

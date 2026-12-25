@@ -19,6 +19,8 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
+
+	"wemanageit/internal/netguard"
 )
 
 // decode is a message body as the run sees it: JSON values parsed, other
@@ -40,6 +42,9 @@ func decode(b []byte) any {
 func websocketListener(m *Module, ctx context.Context, t Trigger) error {
 	secret, err := m.secret(ctx, t)
 	if err != nil {
+		return err
+	}
+	if err := netguard.Refused(); err != nil {
 		return err
 	}
 	opts := &websocket.DialOptions{HTTPHeader: http.Header{}}
@@ -78,6 +83,9 @@ func websocketListener(m *Module, ctx context.Context, t Trigger) error {
 func mqttListener(m *Module, ctx context.Context, t Trigger) error {
 	secret, err := m.secret(ctx, t)
 	if err != nil {
+		return err
+	}
+	if err := netguard.Refused(); err != nil {
 		return err
 	}
 	opts := mqtt.NewClientOptions().AddBroker(str(t.Config, "broker")).SetClientID("wmi-" + t.ID[:8] + "-" + t.ID[len(t.ID)-12:]).
@@ -193,6 +201,9 @@ func natsListener(m *Module, ctx context.Context, t Trigger) error {
 		return err
 	}
 	failed := make(chan error, 1)
+	if err := netguard.Refused(); err != nil {
+		return err
+	}
 	opts := []nats.Option{nats.Name("WeManageIt trigger " + t.Name), nats.NoReconnect(), nats.Timeout(30 * time.Second),
 		nats.ClosedHandler(func(*nats.Conn) {
 			select {
@@ -247,6 +258,9 @@ func natsListener(m *Module, ctx context.Context, t Trigger) error {
 func amqpListener(m *Module, ctx context.Context, t Trigger) error {
 	secret, err := m.secret(ctx, t)
 	if err != nil {
+		return err
+	}
+	if err := netguard.Refused(); err != nil {
 		return err
 	}
 	address := str(t.Config, "url")

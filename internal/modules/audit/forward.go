@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
 )
@@ -549,7 +550,7 @@ func (m *Module) send(ctx context.Context, d Destination, header string, batch [
 		}
 		client := m.client
 		if roots != nil {
-			client = &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
+			client = &http.Client{Timeout: 15 * time.Second, Transport: netguard.Transport(&http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}})}
 		}
 		res, err := client.Do(req)
 		if err != nil {
@@ -561,7 +562,7 @@ func (m *Module) send(ctx context.Context, d Destination, header string, batch [
 		}
 		return nil
 	}
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second})
 	var conn net.Conn
 	var err error
 	switch d.Transport {

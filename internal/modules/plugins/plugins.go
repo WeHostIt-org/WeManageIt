@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
+	build "wemanageit/internal/origin"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
@@ -36,7 +37,7 @@ CREATE TABLE IF NOT EXISTS plugin_uploads(id uuid PRIMARY KEY,bundle bytea NOT N
  created_at timestamptz NOT NULL DEFAULT now());`
 
 // Tiers say how far a plugin is trusted: official plugins come from
-// WeHostIt's signed catalog; other catalogs are community or, for an
+// the project's signed catalog; other catalogs are community or, for an
 // organization's own, private; uploaded bundles are local.
 const (
 	TierOfficial  = "official"
@@ -116,7 +117,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Deno: func() string { return "deno" },
 		HTTP: &http.Client{Timeout: 30 * time.Second, CheckRedirect: redirect}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second,
-		OfficialURL: DefaultOfficialURL, OfficialKey: DefaultOfficialKey}, nil
+		OfficialURL: build.Plugins(), OfficialKey: DefaultOfficialKey}, nil
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

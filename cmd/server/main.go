@@ -15,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"wemanageit/internal/demo"
 	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/flows"
@@ -81,6 +82,13 @@ func main() {
 			fatal("Reading the settings file failed", "error", err)
 		}
 	}
+	if len(os.Args) > 1 && os.Args[1] == checkUpgradeCommand {
+		if err := checkUpgrade(); err != nil {
+			fmt.Fprintln(os.Stderr, "check-upgrade:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// Signals stop Core, and so does the Windows service manager when it
 	// runs Core as a service.
 	quit := make(chan os.Signal, 1)
@@ -100,6 +108,12 @@ func main() {
 			}
 		}
 	}
+	// The read-only demo is a Core of its own kind (docs/DEMO.md).
+	if on, err := demo.Enabled(); err != nil {
+		fatal("Invalid demo settings", "error", err)
+	} else if on {
+		os.Exit(runDemo(quit))
+	}
 	// Outbound HTTP through Go's default transport is traced while
 	// OpenTelemetry export is on (Settings â†’ OpenTelemetry).
 	tracing.Install()
@@ -114,6 +128,9 @@ func main() {
 		fatal("Database startup failed", "error", err)
 	}
 	defer db.Close()
+	if err = refuseDemoData(context.Background(), db); err != nil {
+		fatal("This database cannot be used", "error", err)
+	}
 	// Valkey keeps each Server's last known state and Core's shared state
 	// (docs/CACHE.md). Core requires it: it does not start without it.
 	valkeyOpts, err := valkeyOptions()
@@ -406,6 +423,7 @@ func main() {
 			_ = s.Shutdown(ctx)
 		}
 		_ = srv.Shutdown(ctx)
+		app.SampleData.Shut(ctx)
 	}()
 	if tlsOn {
 		var l net.Listener

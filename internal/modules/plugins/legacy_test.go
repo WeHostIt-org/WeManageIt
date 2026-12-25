@@ -18,7 +18,7 @@ import (
 // the plugin repository. WMI_TEST_PBS_PLUGIN names the real plugin's
 // directory to install that instead.
 const pbsManifest = `{
- "id":"wemanageit.pbs","name":"Proxmox Backup Server","version":"1.0.0","publisher":"WeHostIt","summary":"PBS","category":"storage","license":"AGPL-3.0-only","api":4,
+ "id":"wemanageit.pbs","name":"Proxmox Backup Server","version":"1.0.0","publisher":"WeManageIt","summary":"PBS","category":"storage","license":"AGPL-3.0-only","api":4,
  "connection":{"multiple":true,"test":"test","fields":[
   {"id":"url","label":"Address","type":"url","required":true},
   {"id":"tokenId","label":"API token ID","type":"text","required":true},

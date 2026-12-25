@@ -73,12 +73,51 @@
           "label": "Deploying Core"
         },
         {
+          "file": "INSTALL.md",
+          "label": "One-line installer and packages",
+          "published": false
+        },
+        {
+          "file": "DISTRIBUTION.md",
+          "label": "How WeManageIt is distributed",
+          "published": false
+        },
+        {
           "file": "NATIVE.md",
           "label": "Native installation"
         },
         {
           "file": "UPGRADES.md",
           "label": "Upgrades"
+        },
+        {
+          "file": "CHANGELOG.md",
+          "label": "Release notes",
+          "title": "Release Notes",
+          "summary": "What changed in each release, newest first.",
+          "published": false
+        },
+        {
+          "file": "TOUR.md",
+          "label": "Guided tour",
+          "published": false
+        },
+        {
+          "file": "SAMPLE-DATA.md",
+          "label": "Sample data",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "STARTER-KITS.md",
+          "label": "Starter kits",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "DEMO.md",
+          "label": "Read-only demo",
+          "published": false
         },
         {
           "file": "EDITIONS.md",
@@ -118,6 +157,32 @@
           "label": "Releases and images"
         },
         {
+          "file": "FAQ.md",
+          "label": "Questions and answers",
+          "published": false
+        },
+        {
+          "file": "SUPPORT.md",
+          "label": "Support and versions",
+          "published": false
+        },
+        {
+          "file": "SUPPORTER-KEY.md",
+          "label": "Supporter key",
+          "published": false,
+          "pages": ["Settings"]
+        },
+        {
+          "file": "ROADMAP.md",
+          "label": "Roadmap",
+          "published": false
+        },
+        {
+          "file": "COMPARISON.md",
+          "label": "Comparison",
+          "published": false
+        },
+        {
           "file": "DESKTOP.md",
           "label": "WeManageIt Desktop"
         },
@@ -125,6 +190,57 @@
           "file": "HIGH-AVAILABILITY.md",
           "label": "High availability",
           "pages": ["Settings"]
+        }
+      ]
+    },
+    {
+      "title": "Moving to WeManageIt",
+      "description": "Bring stacks, monitors, scripts and dashboards over from other tools.",
+      "entries": [
+        {
+          "file": "MIGRATING.md",
+          "label": "Migrating to WeManageIt",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-KOMODO.md",
+          "label": "Migrating From Komodo",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PORTAINER.md",
+          "label": "Migrating From Portainer",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-UPTIME-KUMA.md",
+          "label": "Migrating From Uptime Kuma",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-WINDMILL.md",
+          "label": "Migrating From Windmill",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-GRAFANA.md",
+          "label": "Migrating From Grafana",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-NOVU.md",
+          "label": "Migrating From Novu",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-PTERODACTYL.md",
+          "label": "Migrating From Pterodactyl",
+          "published": false
+        },
+        {
+          "file": "MIGRATING-FROM-VAULTWARDEN.md",
+          "label": "Migrating From Vaultwarden",
+          "published": false
         }
       ]
     },

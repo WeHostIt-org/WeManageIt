@@ -16,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -183,7 +184,7 @@ func (m *Module) serveProxy(w http.ResponseWriter, r *http.Request, e environmen
 				p.Out.Header.Set("Authorization", "Bearer "+c.Token)
 			}
 		},
-		Transport:     &http.Transport{TLSClientConfig: cfg, Proxy: http.ProxyFromEnvironment},
+		Transport:     netguard.Transport(&http.Transport{TLSClientConfig: cfg, Proxy: http.ProxyFromEnvironment}),
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			failed = true

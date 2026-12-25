@@ -1417,6 +1417,10 @@ const reportsPerMinute = 30
 // allow counts a person's request of a kind in the database (so every
 // Core shares the count) and refuses past perMinute in a minute.
 func (m *Module) allow(ctx context.Context, userID, kind string, perMinute int) error {
+	// A demo limits its visitors itself, and its database is read-only.
+	if platform.DatabaseReadOnly(ctx) {
+		return nil
+	}
 	var n int
 	if err := m.DB.QueryRow(ctx, `INSERT INTO work_rate(tenant_id,user_id,kind,window_start,count) VALUES($1,$2,$3,date_trunc('minute',now()),1)
  ON CONFLICT(tenant_id,user_id,kind) DO UPDATE SET count=CASE WHEN work_rate.window_start=date_trunc('minute',now()) THEN work_rate.count+1 ELSE 1 END,window_start=date_trunc('minute',now())

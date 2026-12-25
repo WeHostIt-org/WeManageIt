@@ -995,6 +995,9 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	}
 }
 func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) (*pending, error) {
+	if m.Simulate != nil {
+		return nil, errors.New("This server is simulated and runs nothing")
+	}
 	// A tenant's task is prepared and checked against the workload policy
 	// (tenantwork.go), or refused before anything is queued. Core's own
 	// bookkeeping of it then runs as the platform; the task carries the
@@ -1157,6 +1160,9 @@ type streamBody struct {
 
 func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
 func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
+	if m.Simulate != nil {
+		return m.Simulate(ctx, id, task)
+	}
 	// Until the agent's first answer; a stream's body is not counted.
 	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	// A server not offered to a tenant is not woken for it either.

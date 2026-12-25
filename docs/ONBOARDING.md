@@ -98,7 +98,7 @@ Without an option, `reset` starts your own onboarding again. The other two need 
 
 ## Sample Data
 
-The welcome page offers a switch, **Explore with sample data**, on servers that have the sample data sandbox. On servers without it the switch does not show.
+The welcome page offers administrators a switch, **Explore with sample data**. It makes the same read-only [sample data](SAMPLE-DATA.md) as **Settings → Updates & Platform → Sample Data**, and turning it off removes it. The switch does not show on a server that cannot run the sample data.
 
 ## In A Tenant
 

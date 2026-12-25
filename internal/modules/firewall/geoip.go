@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -273,7 +274,7 @@ func (m *Module) refreshGeo(ctx context.Context, force bool) error {
 // guardedFetch downloads over HTTPS, refusing private, loopback and
 // metadata addresses after name resolution.
 func guardedFetch(ctx context.Context, u string) ([]byte, error) {
-	dialer := &net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
+	dialer := netguard.Guard(&net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
 		h, _, err := net.SplitHostPort(addr)
 		if err != nil {
 			return err
@@ -283,7 +284,7 @@ func guardedFetch(ctx context.Context, u string) ([]byte, error) {
 			return errors.New("refusing a private address")
 		}
 		return nil
-	}}
+	}})
 	client := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: dialer.DialContext, TLSHandshakeTimeout: 15 * time.Second},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" || len(via) > 3 {

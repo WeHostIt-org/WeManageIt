@@ -2,7 +2,7 @@
 
 **Settings → Updates & Platform → Versions** shows the version Core runs, the newest release, and the version and platform each agent reported (older than Core, current, or newer). Agents report their version with every request to Core.
 
-The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check Now** asks it once; **Check for a new release daily** asks it once a day (on by default; turning it off is kept across upgrades). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
+The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the one your build came from ([Releases](RELEASES.md#where-a-build-comes-from)) by default. A build that names none checks nothing until you save an address. **Check Now** asks it once; **Check for a new release daily** asks it once a day (on by default; turning it off is kept across upgrades). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
 
 **Private projects.** While the project is private, its feed answers anonymous requests with *404 Project Not Found*, so the check fails until the feed can be read. Either enter an **Access token** and **Save Feed** (a GitLab personal, project or group access token with `read_api` scope, or a GitHub token), or point the feed at a public mirror of the releases. The token is sent as `Authorization: Bearer`, only to the feed's host (Go drops it on a redirect to another host). It is sealed with the master key and never shown again. It is forgotten when the feed moves to another host; **Remove Token** clears it. In-app upgrades need a working feed, because the signed manifest naming the image digests comes from the release description.
 
@@ -23,11 +23,11 @@ When Core or an agent runs the `:latest` image (or an untagged one, which means 
 **Upgrade Now** (beside the newer release) asks to confirm, then **Upgrade Core**:
 
 1. Optionally (**Back up the Core database first**, on by default) backs up the Core database, as **Back Up Now** does, so the upgrade can be undone (migrations only run forward).
-2. Pulls the image with the credentials from **Registries** that apply everywhere. For the private registry, add `registry.wehostit.org` there with a `read_registry` token; the error says so when the pull is refused.
+2. Pulls the image with the credentials from **Registries** that apply everywhere. For a private registry, add its address (the host in `WMI_REGISTRY`) there with a `read_registry` token; the error says so when the pull is refused.
 3. Starts a short-lived helper container (`wmi-upgrade-…`) from the new image, with Core's Docker socket. The helper stops Core, creates its replacement with the same configuration (Compose labels, ports, volumes, networks and secrets included; what the old image supplied, such as its environment and health check, comes from the new image), and waits until it reports healthy. Then it removes the old container. If the new one does not become healthy within 3 minutes, it puts the old container back and starts it.
 4. The browser shows an upgrade page through the restart: it reconnects when the new version answers `/readyz`, then reloads the interface. The new Core reads the helper's log and exit code, records the outcome in Activity and on the page, and removes the helper.
 
-Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgrade runs at a time.
+Core needs `/var/run/docker.sock` mounted, which `compose.docker.yaml` does and `compose.yaml` alone does not. It is as much as root on the host. Only one upgrade runs at a time.
 
 **Upgrade agents** (**Upgrade** per agent, or **Upgrade N Agents** for every agent older than Core): available once Core runs the newest release and the feed has given its signed manifest. Until then the page says why (Core is behind, or the release check failed) and offers no upgrade that would be refused. It also lists what older agents lack, by the release that brought it. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
 
@@ -84,7 +84,9 @@ curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --upgrad
 
 ## Anonymous telemetry
 
-**Settings → Observability → Anonymous Telemetry** is **off** unless an administrator turns it on. When on, Core sends one report a week to the collector (an https address; the project's by default, or your own) as JSON, at most 4 KB. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
+WeManageIt never reports to its makers: no release contains an address of ours that an installation sends anything to by itself, and none will.
+
+For organisations that run many installations, **Settings → Observability → Anonymous Telemetry** can send a small report to a collector **you** run. It is **off** and has no address until an administrator enters one. When on, Core sends one report a week to that https address as JSON, at most 4 KB. An installation that still had the address earlier releases filled in is turned off when Core starts. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
 
 ```json
 {
@@ -110,6 +112,35 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 - **Database migrations run forward only**, when the new Core starts. To go back, restore the database snapshot taken before the upgrade and start the previous version (see [Database backup and restore](BACKUPS.md)).
 - One Core is active at a time (its job dispatcher holds a lock; with [high availability](HIGH-AVAILABILITY.md), standbys wait), so upgrading Core is a short interruption, usually under a minute. Agents keep their workloads running and reconnect on their own; scheduled work waits and runs when Core is back.
 
+## Supported upgrade paths
+
+| From | To | How |
+|---|---|---|
+| Any 1.x | The newest 1.x | Directly. No release in between is needed |
+| 1.x | 2.x | First the last 1.x, then 2.x. The release notes of 2.0 name what to do between them |
+| A newer version | An older one | Not supported in place. Restore the backup made before the upgrade |
+| A standalone app | The full WeManageIt | Directly, on the same database, at the same version or newer |
+| The full WeManageIt | A standalone app | Not supported in place. Use [Sections](SECTIONS.md) to hide what you do not need |
+
+An upgrade changes the database when the new Core first starts. The changes only go forward, which is why going back means restoring a backup.
+
+The installer does the whole path in one command: it checks, tries the new version on a copy of the database, backs up the database, and only then upgrades. If the new version does not start, it says so, and its `rollback` command puts back the old version and its data. It does not copy `master.key`: keep a copy of that yourself. See [Upgrade and go back](INSTALL.md#upgrade-and-go-back).
+
+## Try an upgrade first
+
+The installer does this by itself. By hand, with Docker Compose, let the new version update a copy of the database. Your installation keeps running and is not changed:
+
+```sh
+docker compose exec db sh -c 'createdb -U wmi wemanageit_trial && pg_dump -U wmi -Fc --exclude-schema="*_sample" --exclude-schema="*_sample_telemetry" wemanageit | pg_restore -U wmi --no-owner -d wemanageit_trial'
+docker compose pull app
+docker compose run --rm --no-deps -e DATABASE_NAME=wemanageit_trial app check-upgrade
+docker compose exec db dropdb -U wmi wemanageit_trial
+```
+
+- `check-upgrade` ends with an error when an update of the database fails, and says which.
+- It runs only on a database whose name ends with `_trial`, starts no server and does no work: no schedules, notifications or connections.
+- The copy needs about as much free space as the database. It holds the same private data, so remove it afterwards.
+
 ## Database updates before Core starts
 
 Before it starts, Core checks its PostgreSQL and, when needed, updates it while it serves only a progress page. The web app shows **Updating the Database** in place of sign-in (or of the workspace, if it was open), with each step, a progress bar and an estimate, and opens WeManageIt when it is done; an in-app upgrade's page shows the same steps. Nothing on it can be changed, and it names no table, index or value. `/readyz` answers 200 `migrating` meanwhile ([Health probes](API.md#health-probes)), so the in-app upgrade does not roll Core back, and every other API answers 503 until Core starts. Your Servers and their workloads keep running.
@@ -134,7 +165,7 @@ If Core cannot start safely, for example when a text index cannot be rebuilt and
 1. **Read the release notes** for the new version, from the link on Settings → Updates & Platform → Versions.
 2. **Check it is healthy now:** `GET /readyz` answers 200 (see [Health probes](API.md#health-probes)), and nothing important is running in **Automation → Executions**. **Pause Queue** there to let running work finish first.
 3. **Back up the database** and keep the copy off Core: `wmi backups create` then `wmi backups download latest --out pre-upgrade.sql.gz` (or **Backup & Recovery → Backups → Core Database → Back Up Now** and download it). Keep `master.key` too.
-4. **Upgrade:** with Docker Compose, keep `:latest` or set the `app` service's `image:` line to the new version (`compose.yaml` does not read `WEMANAGEIT_IMAGE`; the Swarm stack does), and run `docker compose pull app && docker compose up -d app`. For a native install, replace the binary and the web directory and restart the service.
+4. **Upgrade:** with Docker Compose, keep `:latest` or set `WMI_TAG` in `.env` to the new version (the Swarm stack reads `WEMANAGEIT_IMAGE` instead), and run `docker compose pull app && docker compose up -d app`. For a native install, replace the binary and the web directory and restart the service.
 5. **Wait until ready:** poll `/readyz` until it answers 200 (`docker compose ps` shows the container healthy, since the image's health check uses it). If it stays 503, its checks say what is wrong.
 6. **Verify:** sign in, Settings → Updates & Platform → Versions shows the new version, **Infrastructure → Servers** are online, and **Resume Queue** if you paused it.
 
@@ -147,6 +178,13 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 - **Next release: Work webhooks have a new address.** GitLab and other systems could not deliver to `/api/work/hooks/<id>`, because Core asks for a header there that they do not send. Incoming webhooks now have the address `/hooks/work/<id>`: copy it from the project's **Integrations** tab into the sender. Secrets stay the same, and the old address keeps working for senders that send `X-WMI-Request: 1`. See [Work](WORK.md#webhooks).
 - **Next release: Errors.** On its first start Core adds ten tables whose names begin with `error_`. Nothing is collected until a project is added. A reverse proxy with a sign-in of its own must let `/hooks/errors/` through. See [Errors](ERROR-TRACKING.md).
 - **Next release: Web Analytics.** On its first start Core adds nine tables whose names begin with `web_analytics_`. Nothing is collected until a site is added. Counting from an access log needs agents of this release. See [Web Analytics](WEB-ANALYTICS.md).
+- **Next release: the Compose files name no registry, publish to this host only and leave the Docker socket out.** A running installation does not change until you take the new `compose.yaml` (or an edition's file). **Before you do, put this in the `.env` file beside it**, or Core does not start, other machines and agents lose it, and it can no longer manage this host:
+  - `WMI_REGISTRY=` the registry and path your images come from now: the part before `/server` in the old `image:` line. The edition files had this already.
+  - `WMI_BIND=0.0.0.0` to keep answering on every address, or better this host's own address. It covers the HTTPS port and the SFTP port. Without it only this host reaches them.
+  - `COMPOSE_FILE=compose.yaml:compose.docker.yaml` to keep Core's access to this host's Docker engine, for a **Local socket** environment and in-app upgrades. Copy `compose.docker.yaml` too, and read its warning. With an edition's file, name that file first.
+  - Then `docker compose config` shows the result before `docker compose up -d` applies it. `compose.agent.yaml` needs `WMI_REGISTRY` too.
+  - **Docker Swarm:** `WEMANAGEIT_IMAGE` must be set, and the socket line in the stack file is a comment until you uncomment it. **Helm:** set `image.server` (and `image.agent`) to an image with its digest; `image.allowTags: true` accepts a tag. **AWS Fargate:** the `Image` parameter has no default any more.
+  - An installation that is running keeps its release feed, its official plugin catalog and its agents' images. A Core that names no registry ([Releases](RELEASES.md#where-a-build-comes-from)) needs `WMI_AGENT_IMAGE` to write the install command for an agent in Docker.
 - **Next release: the official plugin catalog moves to the `v3` channel.** WeManageIt 1.35 and earlier read the `v2` channel, which is now frozen: it keeps offering the plugins and versions it listed, so those installations keep a working Marketplace, but they see no plugins or versions published later, and the Marketplace notes `WeManageIt offers wemanageit.newer-plugins 1.0.0 needs plugin API 999; update WeManageIt to install it.` **Update WeManageIt to see newer plugins.** After the upgrade, WeManageIt reads the official catalog afresh from `v3` (indexes up to 64 MiB) the next time the Marketplace opens; installed plugins are not touched. A `WMI_OFFICIAL_CATALOG_URL` that points at a mirror of `v2` keeps working but stays frozen: point it at a mirror of `v3`. See [The official catalog](PLUGINS.md#the-official-catalog).
 - **Next release: groundwork for multi-tenancy.** Nothing you can see changes. On its first start Core adds a `tenant_id` column (owned by the built-in platform tenant) and row-level security policies to most of its tables, without rewriting them, and four tables of its own (`tenants`, `tenant_members`, `tenancy_tables`, `tenancy_settings`). Where Core's database role may create roles (the bundled PostgreSQL, or a role with `CREATEROLE`) it also creates the role `wemanageit_app` for later use; native installs and databases you run yourself can skip it for now. A database role other than Core's that sets `app.tenant_id` would be filtered by the new policies; nothing does today. See [TENANCY.md](TENANCY.md#database-roles), which also gives the SQL that removes all of it.
 - **Next release: tenants.** Nothing changes until an administrator turns tenancy on under **Security & access → Tenants** and creates a tenant: everyone keeps signing in and working as before, as the platform's people. Core adds four tables (`tenant_invitations`, `tenant_sessions`, `tenant_policies`, `tenant_support_access`) and a few columns to `tenants` and `tenant_members` on its first start. Two new rights, **Tenant administration** and **Tenant support access**, are separated from administration when duties are separated, so grant them to whoever runs tenants. Every signed-in request now checks the person's tenant memberships, one extra small database round trip. A tenant's members can reach only their tenant's own pages until each module is scoped by tenant in a later release, and API keys work in the platform only. See [Tenants](TENANTS.md) and [TENANCY.md](TENANCY.md#what-tn2-puts-in-place).

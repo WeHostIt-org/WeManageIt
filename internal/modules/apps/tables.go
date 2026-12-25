@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -255,6 +256,9 @@ func compile(t Table, in TableInput) (string, []any, error) {
 }
 
 func postgresRun(ctx context.Context, dsn, action, statement string, args []any) (any, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		return nil, err
@@ -289,6 +293,9 @@ func postgresRun(ctx context.Context, dsn, action, statement string, args []any)
 }
 
 func mysqlRun(ctx context.Context, dsn, action, statement string, args []any) (any, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err

@@ -24,6 +24,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/live"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -350,7 +351,7 @@ func parseFeed(body []byte, limit int) (entries []netip.Prefix, skipped int, tru
 // feedFetch downloads a feed. With a header (a token), redirects are
 // refused, so the token reaches only the address given.
 func feedFetch(ctx context.Context, u string, header http.Header) ([]byte, error) {
-	dialer := &net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
+	dialer := netguard.Guard(&net.Dialer{Timeout: 15 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
 		h, _, err := net.SplitHostPort(addr)
 		if err != nil {
 			return err
@@ -360,7 +361,7 @@ func feedFetch(ctx context.Context, u string, header http.Header) ([]byte, error
 			return errors.New("refusing a private address")
 		}
 		return nil
-	}}
+	}})
 	client := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: dialer.DialContext, TLSHandshakeTimeout: 15 * time.Second},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(header) > 0 || req.URL.Scheme != "https" || len(via) > 3 {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -77,7 +78,7 @@ func directoryConn(ctx context.Context, p Provider, s providerSecret) (*ldap.Con
 	if err != nil {
 		return nil, nil, err
 	}
-	conn, err := ldap.DialURL(p.Issuer, ldap.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}), ldap.DialWithTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}))
+	conn, err := ldap.DialURL(p.Issuer, ldap.DialWithDialer(netguard.Guard(&net.Dialer{Timeout: 10 * time.Second})), ldap.DialWithTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}))
 	if err != nil {
 		return nil, nil, err
 	}

@@ -63,7 +63,7 @@ const ExtensionSchema = "wmi_ext"
 func trigram(ctx context.Context, db *pgxpool.Pool) string {
 	find := func() string {
 		var schema string
-		_ = db.QueryRow(ctx, `SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm'`).Scan(&schema)
+		_ = db.QueryRow(ctx, `SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm' AND has_schema_privilege(n.oid,'USAGE')`).Scan(&schema)
 		return schema
 	}
 	if s := find(); s != "" {

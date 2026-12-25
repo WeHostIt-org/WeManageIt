@@ -36,6 +36,7 @@ var fullLeaderLoops = []string{
 var fullLeaderModules = []string{
 	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "push", "fail2ban",
 	"firewall", "runbooks", "docs", "work", "notify", "chatops", "appcatalog", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "rightsizing", "observability", "stepca", "databases", "netquality", "deliverymetrics", "webanalytics", "errortracking", "readiness", "recovery", "teleport",
+	"sampledata",
 }
 
 func loopNames(loops []Loop) []string {

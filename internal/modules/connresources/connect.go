@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	mssql "github.com/microsoft/go-mssqldb"
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/s3"
 )
@@ -161,6 +162,9 @@ func scrub(message string, value map[string]any) string {
 }
 
 func (m *Module) check(ctx context.Context, kind string, v map[string]any) error {
+	if err := netguard.Refused(); err != nil {
+		return err
+	}
 	switch kind {
 	case "postgresql":
 		c, err := m.connect(ctx, kind, v)

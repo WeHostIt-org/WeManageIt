@@ -268,7 +268,7 @@ fn demo() -> Value {
     // areas (plugin API 9).
     let cat = |id: &str, label: &str, definition: &str, group: &str| json!({"id": id, "label": label, "definition": definition, "group": group});
     let man = |id: &str, name: &str, category: &str, summary: &str, page: bool, area: &str| {
-        json!({"id": id, "name": name, "version": "1.0.0", "publisher": "WeHostIt", "summary": summary, "category": category, "api": 9, "license": "MIT",
+        json!({"id": id, "name": name, "version": "1.0.0", "publisher": "WeManageIt", "summary": summary, "category": category, "api": 9, "license": "MIT",
             "page": if page { json!({"title": name, "tabs": []}) } else { Value::Null }, "area": area, "handlers": {}})
     };
     let offer = |m: Value, tier: &str| json!({"manifest": m, "tier": tier, "sourceName": "WeManageIt", "operations": [], "digest": "sha256:9f1c…"});

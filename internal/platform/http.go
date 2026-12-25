@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/platform/timing"
 )
 
@@ -170,6 +171,18 @@ func RequireRole(w http.ResponseWriter, r *http.Request, roles ...string) bool {
 		}
 	}
 	Error(w, 403, "You do not have permission for this operation")
+	return false
+}
+
+// RequirePlatformAdmin admits an administrator acting in the platform
+// tenant, and nobody acting in, or belonging only to, another tenant: for
+// what belongs to the whole installation. Tenants are already kept to the
+// routes opened to them (tenancy.OpenRoutes); this holds without that gate.
+func RequirePlatformAdmin(w http.ResponseWriter, r *http.Request, refusal string) bool {
+	if CurrentUser(r).Role == "admin" && tenant.Of(r.Context()) == tenant.Platform && tenant.Staff(r.Context()) {
+		return true
+	}
+	Error(w, 403, refusal)
 	return false
 }
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -167,7 +168,7 @@ func (m *Module) gateway(ctx context.Context) (GatewaySettings, Gateway, error) 
 // settings name one, else in the clear (Core's own host only, as gateway
 // checked).
 func dialGateway(ctx context.Context, set GatewaySettings, g Gateway) (net.Conn, error) {
-	d := net.Dialer{Timeout: 10 * time.Second}
+	d := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second})
 	if set.Fingerprint == "" {
 		if !g.Local {
 			return nil, errors.New("guacd on another server needs TLS")
@@ -194,7 +195,7 @@ func dialGateway(ctx context.Context, set GatewaySettings, g Gateway) (net.Conn,
 			return nil
 		},
 	}
-	td := tls.Dialer{NetDialer: &d, Config: cfg}
+	td := tls.Dialer{NetDialer: d, Config: cfg}
 	return td.DialContext(ctx, "tcp", g.Address)
 }
 func (m *Module) readGateway(w http.ResponseWriter, r *http.Request) {

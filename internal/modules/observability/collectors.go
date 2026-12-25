@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/telemetry/collector"
 	"wemanageit/internal/telemetry/ingest"
@@ -616,7 +617,7 @@ func gatewayProxy(target *url.URL) *httputil.ReverseProxy {
 	protocols.SetUnencryptedHTTP2(true)
 	transport := &http.Transport{
 		Protocols:             &protocols,
-		DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           netguard.Guard(&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		ResponseHeaderTimeout: 30 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
 	}

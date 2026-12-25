@@ -29,8 +29,14 @@
 #                    the release signing key (scripts/release-sign.sh).
 #   IMAGE_PLATFORMS  defaults to linux/amd64,linux/arm64.
 #   WEBSITE_DOCS_TOKEN
-#                    project access token on wehostit_staff/wemanageit-website
-#                    (api scope) for publish-docs; masked and protected.
+#                    project access token on the website's project (api scope)
+#                    for publish-docs; masked and protected.
+#   WEBSITE_PROJECT  the website's project, such as group/website.
+#   OFFICIAL_CATALOG_URL
+#                    the official plugin catalog's index (HTTPS) that released
+#                    builds read; empty: none until an administrator adds one.
+#                    With this pipeline's registry and release feed it is the
+#                    one build-time setting ORIGIN (internal/origin).
 #
 # RELEASE_TOKEN and the COSIGN_* variables belong to the protected `release`
 # environment, so only the release job on a protected branch sees them; see
@@ -398,6 +404,21 @@ web-checks:
     reports:
       codequality: gl-docs-health.json
     expire_in: 1 week
+
+# The installer, the agent's packages and the Proxmox script, in temporary
+# directories with stand-ins for Docker, systemd and Proxmox.
+installer-checks:
+  stage: test
+  dependencies: []
+  needs: []
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends dash dpkg-dev gpg rpm shellcheck
+    - shellcheck --severity=warning --shell=sh deploy/install/*.sh deploy/packages/agent/*.sh deploy/packages/agent/wemanageit-agent-setup scripts/installer-compose.sh scripts/package-*.sh scripts/release-files.sh
+    - shellcheck --severity=warning deploy/proxmox/*.sh
+    - dash deploy/install/test.sh
+    - dash deploy/packages/agent/test.sh
+    - dash deploy/proxmox/test.sh
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
@@ -873,6 +894,8 @@ release:
   variables:
     GIT_DEPTH: 0
     GIT_STRATEGY: clone
+    # Lists what is in each image; pinned, since it reads the whole image.
+    SBOM_IMAGE: docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
   script:
     # jq reads the pushed indexes (scripts/release-check-index.sh).
     - apk add --no-cache git curl jq
@@ -901,6 +924,8 @@ release:
       for image in $EDITION_IMAGES; do RELEASE_IMAGES="$RELEASE_IMAGES,$(image_name "$image")"; done
       export RELEASE_IMAGES
     - echo "Publishing $RELEASE_IMAGES"
+    # Where this build comes from: its images, release feed and catalog.
+    - ORIGIN="images=${SERVER_IMAGE%/*},feed=$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases/permalink/latest${OFFICIAL_CATALOG_URL:+,plugins=$OFFICIAL_CATALOG_URL}"
     - ./dist/release plan -out release
     # release.env is dotenv, not shell: RELEASE_REASON has unquoted spaces.
     # It is only set when nothing is released, so check before sourcing.
@@ -928,7 +953,7 @@ release:
     - |
       for image in server agent runner $EDITION_IMAGES; do
         # Smoke-test the native build before publishing anything.
-        docker buildx build $(sh scripts/image-args.sh "$image") --build-arg VERSION="$VERSION" --load --tag "wmi-$image:release" .
+        docker buildx build $(sh scripts/image-args.sh "$image") --build-arg VERSION="$VERSION" --build-arg ORIGIN="$ORIGIN" --load --tag "wmi-$image:release" .
         sh scripts/smoke-image.sh "$(sh scripts/image-args.sh --kind "$image")" "wmi-$image:release" "$VERSION" "$(sh scripts/image-args.sh --edition "$image")"
       done
     - |
@@ -954,7 +979,13 @@ release:
           meta="/tmp/wmi-$image-$(echo "${platform#linux/}" | tr / -).json"
           for attempt in 1 2 3; do
             rm -f "$meta"
-            if docker buildx build $args --platform "$platform" --build-arg VERSION="$VERSION" \
+            # Each image carries its software bill of materials and, in the
+            # shortest form (mode=min), how it was built: mode=max would also
+            # publish every build argument and step
+            # (docs/RELEASES.md#check-a-release). The index check below counts
+            # these attestations in.
+            if docker buildx build $args --platform "$platform" --build-arg VERSION="$VERSION" --build-arg ORIGIN="$ORIGIN" \
+              --provenance=mode=min --sbom="generator=$SBOM_IMAGE" \
               --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
               --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
               --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
@@ -1005,6 +1036,8 @@ release:
     # Upload WeManageIt Desktop's installers from the desktop jobs and write
     # the manifest's desktop section, which signing includes.
     - sh scripts/release-desktop.sh release dist
+    # The installer and the agent's packages: job artifacts, not uploaded.
+    - sh scripts/release-files.sh release
     # Sign the images (the standalone apps' from release/edition-images.txt)
     # and add their signed digests to the release notes, which in-app
     # upgrades require.
@@ -1020,14 +1053,14 @@ release:
       - release/manifest.json
       - release/manifest.sig
       - release/desktop.json
+      - release/files/
     reports:
       dotenv: release/release.env
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
 
 # Publishes the released version's docs to the website: its wiki/ folder
-# (wehostit_staff/wemanageit-website, main) is made to match the bundle in
-# one commit. RELEASE and VERSION come from the release job's release.env.
+# (WEBSITE_PROJECT, main) is made to match the bundle in one commit. RELEASE and VERSION come from the release job's release.env.
 # WEBSITE_DOCS_TOKEN (masked, protected) is a project access token on the
 # website repository with api scope; without it the job only says so. See
 # docs/RELEASES.md.

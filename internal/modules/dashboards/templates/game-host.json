@@ -1,0 +1,438 @@
+{
+  "name": "Game Host",
+  "description": "Game servers in containers: CPU, memory and network of each, restarts and whether players can connect",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "variables": [
+    {
+      "type": "query",
+      "name": "server",
+      "label": "Server",
+      "datasource": {
+        "uid": "wmi-metrics",
+        "type": "prometheus"
+      },
+      "query": "label_values(wmi_host_cpu_percent, server)",
+      "definition": "label_values(wmi_host_cpu_percent, server)",
+      "multi": true,
+      "includeAll": true,
+      "allValue": ".*",
+      "current": {
+        "text": [
+          "All"
+        ],
+        "value": [
+          "$__all"
+        ]
+      },
+      "refresh": 2,
+      "sort": 1
+    }
+  ],
+  "widgets": [
+    {
+      "id": "busiest-cpu",
+      "type": "obs.stat",
+      "title": "Busiest Server",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "The highest CPU use of any server now.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max(wmi_host_cpu_percent{server=~\"$server\"})",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 75
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "most-memory",
+      "type": "obs.stat",
+      "title": "Most Memory In Use",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "The server with the least free memory.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max(wmi_host_memory_used_percent{server=~\"$server\"})",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 80
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "restarts",
+      "type": "obs.stat",
+      "title": "Container Restarts",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Restarts by Docker in the last day.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum(increase(wmi_container_restarts_total[1d])) or vector(0)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 1
+                },
+                {
+                  "color": "red",
+                  "value": 10
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "container-cpu",
+      "type": "obs.timeseries",
+      "title": "Busiest Containers",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "CPU cores used by the ten busiest containers.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "topk(10, sum by (name) (rate(container_cpu_usage_seconds_total[5m])))",
+            "legendFormat": "{{name}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "container-memory",
+      "type": "obs.timeseries",
+      "title": "Largest Containers",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Memory of the ten largest containers.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "topk(10, sum by (name) (container_memory_working_set_bytes))",
+            "legendFormat": "{{name}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "bytes",
+            "min": 0
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "network",
+      "type": "obs.timeseries",
+      "title": "Network",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Traffic of the ten containers that send the most.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "topk(10, sum by (name) (rate(container_network_transmit_bytes_total[5m])))",
+            "legendFormat": "{{name}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "Bps",
+            "min": 0
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "cpu",
+      "type": "obs.timeseries",
+      "title": "CPU",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "CPU in use on each server.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "wmi_host_cpu_percent{server=~\"$server\"}",
+            "legendFormat": "{{server}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "min": 0,
+            "max": 100
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "monitors",
+      "type": "monitors",
+      "config": {
+        "limit": 25,
+        "beats": true
+      }
+    },
+    {
+      "id": "alerts",
+      "type": "alerts",
+      "config": {
+        "limit": 25
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      {
+        "i": "busiest-cpu",
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "most-memory",
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "restarts",
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "i": "container-cpu",
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "container-memory",
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "network",
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "cpu",
+        "x": 6,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "monitors",
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 9
+      },
+      {
+        "i": "alerts",
+        "x": 6,
+        "y": 20,
+        "w": 6,
+        "h": 9
+      }
+    ]
+  }
+}

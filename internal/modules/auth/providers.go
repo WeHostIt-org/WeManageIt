@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -352,7 +353,7 @@ func providerClient(s providerSecret) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &http.Client{Timeout: 15 * time.Second, Transport: httpsTransport{&http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+	return &http.Client{Timeout: 15 * time.Second, Transport: httpsTransport{netguard.Transport(&http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}})}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 func (m *Module) oauthConfig(ctx context.Context, p Provider, s providerSecret) (*oauth2.Config, *oidc.Provider, *http.Client, error) {
 	settings, err := m.settings(ctx)

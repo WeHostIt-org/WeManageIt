@@ -117,6 +117,10 @@ func cleanComment(body string) (string, error) {
 // within max for the window. The count is kept in the database, so it
 // holds across Core nodes.
 func (m *Module) hit(ctx context.Context, q querier, key string, max int, window time.Duration) (bool, error) {
+	// A demo limits its visitors itself, and its database is read-only.
+	if platform.DatabaseReadOnly(ctx) {
+		return true, nil
+	}
 	var hits int
 	err := q.QueryRow(ctx, `INSERT INTO docs_limits(tenant_id,key,window_start,hits) VALUES($1,$2,now(),1)
  ON CONFLICT (tenant_id,key) DO UPDATE SET

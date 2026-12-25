@@ -137,6 +137,10 @@ docker_restricted=
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
 unit=$root/etc/systemd/system/wemanageit-agent.service
+# The apt and rpm packages keep the unit where packages do.
+if [ ! -e "$unit" ] && [ -e "$root/usr/lib/systemd/system/wemanageit-agent.service" ]; then
+	unit=$root/usr/lib/systemd/system/wemanageit-agent.service
+fi
 dropins=$root/etc/systemd/system/wemanageit-agent.service.d
 identity=$root/var/lib/wemanageit-agent/identity.json
 binary=$root/usr/local/bin/wemanageit-agent
@@ -633,7 +637,8 @@ install_systemd() {
 	} >/etc/wemanageit/agent.env
 	chmod 0600 /etc/wemanageit/agent.env
 
-	cat >/etc/systemd/system/wemanageit-agent.service <<'UNIT'
+	unit=/etc/systemd/system/wemanageit-agent.service
+	cat >"$unit" <<'UNIT'
 [Unit]
 Description=WeManageIt outbound server agent
 After=network-online.target docker.service

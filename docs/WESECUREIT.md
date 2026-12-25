@@ -2,7 +2,7 @@
 
 WeSecureIt is the Vulnerabilities edition of WeManageIt: scans of the images your containers run and of your servers' own packages, findings with priorities, exceptions and gates, the software inventory, and fixes behind approvals, as an app of its own. It is the same Core as the full WeManageIt, started as the `vulnerabilities` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, Procedures and Schedules, in-app upgrades and database snapshots. It runs with Docker Compose: Core, its PostgreSQL database, and an agent on every Server whose packages you scan.
 
-WeSecureIt makes every SBOM and runs every match itself, with [Trivy](https://trivy.dev), which its image carries. Images are read from Docker engines: the host WeSecureIt runs on through its Docker socket, other hosts through their agents. A server's own packages are read by its agent.
+WeSecureIt makes every SBOM and runs every match itself, with [Trivy](https://trivy.dev), which its image carries. Images are read from Docker engines: the host WeSecureIt runs on through its Docker socket if you give it that, other hosts through their agents. A server's own packages are read by its agent.
 
 ## What You Need
 
@@ -51,11 +51,22 @@ WeSecureIt opens on Vulnerabilities. Settings → About says which app this is a
 
 | Service | What it is |
 |---|---|
-| `app` | WeSecureIt: the `wesecureit` image, with Trivy, on port 9387. It mounts the host's Docker socket to scan this host's images, to replace its containers' images when a fix runs, and for in-app upgrades, which replace Core's container. Remove that line to scan only through agents and to upgrade by hand. |
+| `app` | WeSecureIt: the `wesecureit` image, with Trivy, on port 9387. It has no access to the host's Docker engine unless you add `compose.docker.yaml` ([below](#other-machines-and-the-docker-engine)). Scans of this host's images without an agent, fixes that replace its containers' images and in-app upgrades need it. |
 | `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. It holds the settings, users, SBOMs, findings, exceptions, plans and their runs. |
 | `agent` | Only with `--profile agent`: the agent for this host, from the same `agent` image as every edition, reading the host's package databases. See [Enrol Agents](#enrol-agents). |
 
 Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeSecureIt runs neither.
+
+### Other machines and the Docker engine
+
+Only this host can open port 9387 until `.env` says otherwise:
+
+```sh
+WMI_BIND=192.0.2.10                                # this host's address, or 0.0.0.0 for all of them
+COMPOSE_FILE=compose.vulnerabilities.yaml:compose.docker.yaml   # only to give it this host's Docker engine
+```
+
+The second line is as much as root on this host, for everyone who administers it. `compose.docker.yaml` says what it does. With `COMPOSE_FILE` set, leave `-f compose.vulnerabilities.yaml` out of the commands here.
 
 ## Enrol Agents
 
@@ -103,7 +114,7 @@ On each other Server, create an onboarding key the same way, then either:
 
 ## Scanning
 
-1. Add the Docker engines to scan under **Servers**: this host as a **Local socket** (`unix:///var/run/docker.sock`, [Connections](CONNECTIONS.md)), other hosts through their agents. Registries WeSecureIt should pull from for fixes go under **Registries**.
+1. Add the Docker engines to scan under **Servers**: this host as a **Local socket** (`unix:///var/run/docker.sock`, with `compose.docker.yaml`; [Connections](CONNECTIONS.md)), other hosts through their agents. Registries WeSecureIt should pull from for fixes go under **Registries**.
 2. **Vulnerabilities** scans each Server's images, and its packages when its agent has `-host-root`, when their images change (on by default) and on demand. [Scans](VULNERABILITIES.md#scans) and [Reading results](VULNERABILITIES.md#reading-results) describe the results.
 3. **Policy** sets priorities, due dates, triage rules and gates ([Prioritization](VULNERABILITIES.md#prioritization), [Gates](VULNERABILITIES.md#gates)); **Exceptions** records accepted risks.
 

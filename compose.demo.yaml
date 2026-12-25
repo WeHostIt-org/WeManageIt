@@ -1,0 +1,122 @@
+# A read-only public demo of WeManageIt (docs/DEMO.md): invented data, open
+# to anyone, nothing can be changed, no way out to other networks.
+#
+# It is an installation of its own. Never add it to a real one: it shares no
+# volume, network, secret or Docker socket with anything.
+#
+#   1. In a .env file beside this one, set the images' registry, the version,
+#      the demo's public name and the proxy image you checked:
+#        WMI_REGISTRY=registry.example.com/wemanageit
+#        WMI_VERSION=1.0.0
+#        DEMO_HOST=demo.example.com
+#        CADDY_IMAGE=caddy:2-alpine@sha256:<digest>
+#   2. Put a new database password in ./.secrets/demo_db_password (mode 0600):
+#        (umask 077; mkdir -p .secrets; openssl rand -hex 32 > .secrets/demo_db_password)
+#   3. docker compose -f compose.demo.yaml up -d
+name: wemanageit-demo
+services:
+  demo:
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY}/server:${WMI_VERSION:?set WMI_VERSION}
+    # The demo ends itself when its data is due to be made afresh, and this
+    # starts it again. No request can cause it.
+    restart: always
+    environment:
+      WMI_DEMO: "on"
+      # Hours until the sample data is made afresh, 0 to 168 (0: never).
+      WMI_DEMO_RESET_HOURS: ${WMI_DEMO_RESET_HOURS:-6}
+      # API requests a minute for each visitor, 30 to 6000.
+      WMI_DEMO_RATE: ${WMI_DEMO_RATE:-600}
+      # Where the banner's button leads; empty shows no button.
+      WMI_DEMO_LINK: ${WMI_DEMO_LINK:-}
+      LISTEN_ADDR: 0.0.0.0:8080
+      # The proxy below is the only one whose visitor addresses are believed.
+      TRUSTED_PROXIES: 172.31.250.2/32
+      DATABASE_HOST: /var/run/postgresql
+      DATABASE_PASSWORD_FILE: /run/secrets/demo_db_password
+    secrets:
+      - demo_db_password
+    volumes:
+      - demo-db-socket:/var/run/postgresql
+    networks:
+      # An internal network: no route to anywhere but the proxy.
+      demo:
+        ipv4_address: 172.31.250.3
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    # Core has no capabilities. These only let the image's start script copy
+    # the password file for the unprivileged wmi user and switch to it.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+  db:
+    image: pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+    command: ["postgres", "-c", "listen_addresses=", "-c", "max_locks_per_transaction=256"]
+    restart: always
+    environment:
+      POSTGRES_USER: wmi
+      POSTGRES_DB: wemanageit
+      POSTGRES_PASSWORD_FILE: /run/secrets/demo_db_password
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
+    secrets:
+      - demo_db_password
+    volumes:
+      - demo-db-socket:/var/run/postgresql
+    # The data lives in memory: the demo writes it again at every start.
+    tmpfs:
+      - /var/lib/postgresql:size=1500m
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wmi -d wemanageit"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    mem_limit: 2g
+  proxy:
+    # HTTPS for DEMO_HOST. The only container with a network that leads out,
+    # which it needs for its certificate; it forwards to the demo and to
+    # nothing else.
+    image: ${CADDY_IMAGE:?set CADDY_IMAGE to a Caddy image with its digest}
+    command: ["caddy", "reverse-proxy", "--from", "${DEMO_HOST:?set DEMO_HOST}", "--to", "demo:8080"]
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      default:
+      demo:
+        ipv4_address: 172.31.250.2
+    volumes:
+      - demo-proxy:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: 256m
+networks:
+  default:
+  demo:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/29
+volumes:
+  demo-db-socket:
+  demo-proxy:
+secrets:
+  demo_db_password:
+    file: ./.secrets/demo_db_password

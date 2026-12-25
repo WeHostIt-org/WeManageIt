@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // Tunnels carry a TCP connection a standby accepted for a protocol
@@ -51,7 +53,7 @@ func (m *Module) Tunnel(ctx context.Context, path, client string) (net.Conn, err
 			host = net.JoinHostPort(u.Hostname(), "80")
 		}
 	}
-	d := &net.Dialer{Timeout: 10 * time.Second}
+	d := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second})
 	raw, err := d.DialContext(ctx, "tcp", host)
 	if err != nil {
 		return nil, err
