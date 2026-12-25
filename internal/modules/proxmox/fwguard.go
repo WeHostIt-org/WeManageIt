@@ -504,7 +504,7 @@ func (m *Module) freshClient(ctx context.Context, id string) (*Client, error) {
 	}
 	t := &http.Transport{TLSClientConfig: pinnedTLS(fingerprint, "The cluster's certificate does not match the pinned fingerprint"),
 		DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext, DisableKeepAlives: true, TLSHandshakeTimeout: 15 * time.Second}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(t, address, headers)}}, nil
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(t, address, headers), CheckRedirect: noRedirect}}, nil
 }
 
 // plainLine says s fits n bytes on one line, without control characters.

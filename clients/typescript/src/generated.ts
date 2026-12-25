@@ -16487,7 +16487,7 @@ export interface Operations {
   listFlows(query?: Query): Promise<Flow[]>;
   /**
    * Create a Flow.
-   * kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions). Saving a graph whose CrowdSec: Ban Address bans without an Approval needs the Block and Unblock Addresses right, and a recent sign-in when that is new or its settings change.
+   * kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions). Saving a graph whose CrowdSec: Ban Address bans without an Approval needs an administrator in their own right (not delegated, no AI client), and a recent sign-in whenever its graph changes.
    * `POST /api/flows` · requires administrator.
    */
   createFlow(body: FlowInput): Promise<Flow>;

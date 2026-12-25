@@ -1,10 +1,66 @@
 package flows
 
 import (
+	"context"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"wemanageit/internal/platform"
 )
+
+// TestMayAllowUnattended: only a person with a role of their own, who may
+// ban, where a recent sign-in can be asked for.
+func TestMayAllowUnattended(t *testing.T) {
+	u := platform.User{ID: "u", Role: "admin"}
+	can := true
+	m := &Module{StepUp: func(http.ResponseWriter, *http.Request) bool { return true }, WMI: &WMI{MayBan: func(_ context.Context, id string) bool { return can && id == "u" }}}
+	ctx := t.Context()
+	if !m.mayAllowUnattended(ctx, u) || !m.mayAllowUnattended(platform.WithDelegation(ctx, platform.Delegation{Grant: "g", Role: "admin"}), u) {
+		t.Fatal("an administrator may not")
+	}
+	for name, ctx := range map[string]context.Context{
+		"delegated": platform.WithDelegation(ctx, platform.Delegation{Grant: "workspace:w:flows", Role: "operator"}),
+		"raised":    platform.WithDelegation(ctx, platform.Delegation{Role: "operator"}),
+		"a Flow":    platform.WithFlowRun(ctx, "f"),
+	} {
+		if m.mayAllowUnattended(ctx, u) {
+			t.Errorf("%s may", name)
+		}
+	}
+	can = false
+	if m.mayAllowUnattended(ctx, u) {
+		t.Error("someone who may not ban may")
+	}
+	can, m.StepUp = true, nil
+	if m.mayAllowUnattended(ctx, u) {
+		t.Error("allowed without a sign-in to ask for")
+	}
+}
+
+// TestGateBinding: an Approval is bound to what the operations are, not to
+// how they read or are ordered.
+func TestGateBinding(t *testing.T) {
+	a, b := gateOp{Label: "Ban x on Edge", Exact: "f1"}, gateOp{Label: "Stop web", Method: "POST", Path: "/api/stacks/1/stop"}
+	same := gateBinding([]gateOp{a, b})
+	renamed := a
+	renamed.Label = "Ban x on Renamed"
+	if gateBinding([]gateOp{b, renamed}) != same {
+		t.Error("a name or the order changes it")
+	}
+	other := b
+	other.Path = "/api/stacks/2/stop"
+	for _, ops := range [][]gateOp{{a}, {a, b, b}, {a, other}, {{Label: a.Label, Exact: "f2"}, b}} {
+		if gateBinding(ops) == same {
+			t.Errorf("%+v is bound alike", ops)
+		}
+	}
+	if !slices.IsSorted(strings.Split(same, "\n")) {
+		t.Error("not sorted")
+	}
+}
 
 // TestUnattendedLimits: off by default, plain values only, and a ban
 // outside any limit is named.

@@ -576,7 +576,7 @@ func (c *Client) upload(ctx context.Context, p string, fields map[string]string,
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Authorization", c.token)
-	client := &http.Client{Transport: c.http.Transport}
+	client := &http.Client{Transport: c.http.Transport, CheckRedirect: noRedirect}
 	if c.cache != nil {
 		// An upload is a change: the next page reads the storage live.
 		defer c.cache.Forget(context.WithoutCancel(ctx), perfcache.Proxmox, Scope(c.id))

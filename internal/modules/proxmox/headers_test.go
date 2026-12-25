@@ -64,7 +64,7 @@ func TestHeaderTransport(t *testing.T) {
 	seen := []string{}
 	pve := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path+" "+r.Header.Get("X-Proxy-Token"))
-		if r.URL.Path == "/away" {
+		if strings.HasSuffix(r.URL.Path, "/away") {
 			http.Redirect(w, r, other.URL, 302)
 		}
 		if r.URL.Path == "/again" {
@@ -91,6 +91,16 @@ func TestHeaderTransport(t *testing.T) {
 	}
 	if elsewhere == nil || elsewhere.Get("X-Proxy-Token") != "" {
 		t.Fatalf("another address got %v", elsewhere)
+	}
+	// The cluster's client follows no redirect at all.
+	elsewhere = nil
+	client.CheckRedirect = noRedirect
+	c := &Client{base: pve.URL, token: "PVEAPIToken=x", http: client}
+	if _, err := client.Get(pve.URL + "/away"); err != nil || elsewhere != nil {
+		t.Fatalf("followed a redirect: %v %v", err, elsewhere)
+	}
+	if err := c.Get(t.Context(), "/away", nil); err == nil || !strings.Contains(err.Error(), "does not follow") || elsewhere != nil {
+		t.Fatalf("followed a redirect: %v %v", err, elsewhere)
 	}
 	if withHeaders(base, pve.URL, nil) != http.RoundTripper(base) {
 		t.Fatal("no headers, yet the transport is wrapped")

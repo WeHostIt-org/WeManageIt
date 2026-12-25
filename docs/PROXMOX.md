@@ -26,7 +26,7 @@ The desktop app has the same **Add Cluster** form, on the Proxmox page.
 
 ### Custom headers
 
-A cluster behind a reverse proxy may need a header of the proxy's own on every request, such as an access token. **Custom Headers** in the cluster's form adds up to 10. WeManageIt sends them with everything it asks of that cluster: polling, changes, uploads and consoles. They go to the cluster's own address only, so a redirect to another address never carries them.
+A cluster behind a reverse proxy may need a header of the proxy's own on every request, such as an access token. **Custom Headers** in the cluster's form adds up to 10. WeManageIt sends them with everything it asks of that cluster: polling, changes, uploads and consoles. They go to the cluster's own address only. WeManageIt follows no redirect from a cluster: enter the address it answers at itself.
 
 Values are treated as secrets. They are sealed like the token's secret, never shown again, and never written to a log or Activity, which records only the names. When you edit the cluster, leave a value empty to keep it. When its address or fingerprint changes, enter each value again or remove the header.
 

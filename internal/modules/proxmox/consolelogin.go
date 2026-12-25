@@ -6,8 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"wemanageit/internal/platform"
 )
 
@@ -45,11 +43,11 @@ func (l *consoleLogin) userData(doc map[string]any) error {
 	if l == nil {
 		return nil
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(l.password), bcrypt.DefaultCost)
+	hash, err := hashPassword(l.password)
 	if err != nil {
 		return errors.New("Could not make the console password")
 	}
-	doc["chpasswd"] = map[string]any{"expire": false, "users": []any{map[string]any{"name": "root", "password": string(hash), "type": "hash"}}}
+	doc["chpasswd"] = map[string]any{"expire": false, "users": []any{map[string]any{"name": "root", "password": hash, "type": "hash"}}}
 	return nil
 }
 
@@ -77,7 +75,8 @@ func (m *Module) setConsoleAccount(ctx context.Context, l *consoleLogin, cluster
 	return nil
 }
 
-// dropConsoleLogin forgets the password of a guest that was never made.
+// dropConsoleLogin forgets a password no guest was given: the guest was
+// never made, or refused its configuration.
 func (m *Module) dropConsoleLogin(ctx context.Context, l *consoleLogin, cluster string, vmid int) {
 	if l != nil {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret=$3`, cluster, vmid, l.sealed)

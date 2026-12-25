@@ -125,7 +125,7 @@ if [ -n {{loginServer|q}} ]; then tailscale up --authkey {{authKey|q}} --login-s
 		Params: []StepParam{
 			{Name: "lapiUrl", Label: "Local API URL", Type: "text", Required: true, Hint: "The central Local API, such as http://crowdsec.example.com:8080"},
 			{Name: "enrolKey", Label: "Machine Password", Type: "secret", Hint: "The password the machine was registered with on the Local API (cscli machines add). Leave it blank to use an auto-registration token"},
-			{Name: "registrationToken", Label: "Auto-Registration Token", Type: "secret", Hint: "The token in the Local API's api.server.auto_registration settings: the guest registers itself with it. Not used when a machine password is given"},
+			{Name: "registrationToken", Label: "Auto-Registration Token", Type: "secret", Hint: "The token in the Local API's api.server.auto_registration settings: the guest registers itself with it. It is one secret for every guest, and is in the script each guest runs. Not used when a machine password is given"},
 			{Name: "machine", Label: "Machine Name", Type: "text", Default: "{{guest.name}}", Hint: "The name it was registered under, or registers itself under"},
 		},
 		Apply: `set -e

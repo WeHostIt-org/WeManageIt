@@ -197,7 +197,7 @@ func (crowdsecBanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		}
 		seen[plan.Fingerprint] = i
 		planned = append(planned, plannedBan{i, plan})
-		ops = append(ops, gateOp{Label: plan.label(), Method: http.MethodPost, Path: "/api/crowdsec/ban"})
+		ops = append(ops, gateOp{Label: plan.label(), Method: http.MethodPost, Path: "/api/crowdsec/ban", Exact: plan.Fingerprint})
 	}
 	what := ""
 	if len(ops) == 1 {

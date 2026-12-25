@@ -850,8 +850,11 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	if err = m.keepConsoleLogin(ctx, console, cluster, created, in.Name); err != nil {
 		return err
 	}
+	// A guest can be made and still refuse the configuration that holds the
+	// password; then there is none to reveal.
+	consoleSet := false
 	defer func() {
-		if vmid == 0 && err != nil {
+		if !consoleSet && err != nil {
 			m.dropConsoleLogin(context.WithoutCancel(ctx), console, cluster, created)
 		}
 	}()
@@ -861,6 +864,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_bootstrap_tokens SET expires_at=$2 WHERE id::text=$1`, tokenID, m.now())
 		}
 	}()
+	consoleAccount := "root"
 	ipconfig := "ip=dhcp"
 	if in.IPMode != "dhcp" {
 		ipconfig = fmt.Sprintf("ip=%s/%d", in.Address, prefixLen(in.CIDR))
@@ -927,9 +931,6 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			config.Set("cicustom", "user="+settings.SnippetStorage+":snippets/"+file)
 			// Removed once the guest's bootstrap reports it finished.
 			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet=$2,snippet_server=$3 WHERE id::text=$1`, j.Provision, dir+"/"+file, server)
-			if console != nil {
-				note("Console login set for root; reveal its password on the guest's Onboarding tab.")
-			}
 			note("Cloud-init user-data written to %s:snippets/%s; it runs the bootstrap on first boot.", settings.SnippetStorage, file)
 			fetch = ""
 		} else if console != nil {
@@ -942,10 +943,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 				return errors.New("Could not read the guest's configuration: " + err.Error())
 			}
 			config.Set("cipassword", console.password)
-			if err = m.setConsoleAccount(ctx, console, cluster, vmid, clean(current.User, 64)); err != nil {
+			consoleAccount = clean(current.User, 64)
+			if err = m.setConsoleAccount(ctx, console, cluster, vmid, consoleAccount); err != nil {
 				return err
 			}
-			note("Console login set for %s; reveal its password on the guest's Onboarding tab.", firstNonEmpty(clean(current.User, 64), "the image's own user"))
 		}
 		var cfgUpid string
 		if err = c.Post(ctx, fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(in.Node), vmid), config, &cfgUpid); err != nil {
@@ -956,6 +957,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 				return err
 			}
 		}
+		consoleSet = true
 		note("Configured %d cores, %d MiB, %s, %s.", in.Cores, in.MemoryMiB, netdev, ipconfig)
 		if in.DiskGiB > 0 {
 			if err = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {"scsi0"}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
@@ -992,9 +994,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		}
 		vmid = created
 		made()
-		if console != nil {
-			note("Console login set for root; reveal its password on the guest's Onboarding tab.")
-		}
+		consoleSet = true
+	}
+	if console != nil {
+		note("Console login set for %s; reveal its password on the guest's Onboarding tab.", firstNonEmpty(consoleAccount, "the image's own user"))
 	}
 	if in.Start || in.Profile != "" {
 		var upid string

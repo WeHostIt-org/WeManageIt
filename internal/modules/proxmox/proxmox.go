@@ -567,8 +567,13 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 		// Every connection passes the outbound address guard (transport.go):
 		// the address an administrator typed may be private, cloud
 		// metadata never.
-		http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint"), address, headers)}}, name, nil
+		http: &http.Client{Timeout: 30 * time.Second, Transport: withHeaders(sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint"), address, headers),
+			CheckRedirect: noRedirect}}, name, nil
 }
+
+// noRedirect answers a redirect as it is: Proxmox sends none, and following
+// one could repeat a request, with its token, somewhere else.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // Delete removes something through an API path, reading the answer's
 // data (often a task's UPID) into out when it is not nil.
@@ -684,6 +689,8 @@ func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, 
 		return "", fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
 	case res.StatusCode == 403:
 		return "", fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
+	case res.StatusCode >= 300 && res.StatusCode < 400:
+		return "", fmt.Errorf("The cluster's address answered %s with a redirect, which WeManageIt does not follow; enter the address the cluster itself answers at", p)
 	case res.StatusCode != 200:
 		return "", fmt.Errorf("Proxmox answered %s for %s%s", res.Status, p, pveReason(res, raw))
 	}
