@@ -458,7 +458,13 @@ func (m *Module) carryOut(ctx context.Context, id, by string) error {
 	}
 	finish := func(state, message string) error {
 		rows, _ := json.Marshal(c.Rows)
-		tag, err := m.DB.Exec(ctx, `UPDATE ipam_dns_changes SET state=$2,message=$3,changes=$4::jsonb,finished_at=$5 WHERE id::text=$1 AND state='running'`, id, state, clip(message, 1000), string(rows), m.now())
+		// One transaction: a change that shows as finished is audited.
+		tx, err := m.DB.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		tag, err := tx.Exec(ctx, `UPDATE ipam_dns_changes SET state=$2,message=$3,changes=$4::jsonb,finished_at=$5 WHERE id::text=$1 AND state='running'`, id, state, clip(message, 1000), string(rows), m.now())
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
@@ -466,7 +472,10 @@ func (m *Module) carryOut(ctx context.Context, id, by string) error {
 		if state != "applied" {
 			outcome = "failed"
 		}
-		return platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: by, Action: "ipam.dns.apply", Resource: id, Outcome: outcome, Details: map[string]any{"records": c.Rows}})
+		if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: by, Action: "ipam.dns.apply", Resource: id, Outcome: outcome, Details: map[string]any{"records": c.Rows}}); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
 	report, err := m.drift(ctx)
 	if err != nil {
