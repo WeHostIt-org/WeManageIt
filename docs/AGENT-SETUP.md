@@ -192,6 +192,19 @@ Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on 
 - If an initial enrolment response is lost, inspect Servers before retrying; a server record may already exist. Revoke/forget it before fresh enrolment. Duplicate names and failed transactions do not consume key uses.
 - Hosts offline past certificate expiry need fresh enrolment, unless **Renewal Grace** (**Settings → Security → Agent Certificates**, off by default) lets them renew with the expired certificate for that many days. The signing CA lasts five years (authorities created by older versions keep their ten); root CA replacement requires an operator migration and re-enrolment. Automatic rotation covers agent leaf keys/certificates, not the root.
 
+### Uninstall
+
+```bash
+curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --uninstall
+```
+
+This stops the service, removes the [config files with secrets](#config-files-with-secrets) Core delivered into the server's
+memory, and then the service and the binary. Add `--method docker` for a container. `/etc/wemanageit` and
+`/var/lib/wemanageit-agent` stay, with the agent's identity and the files of your projects: delete them yourself when you do
+not need them. Revoke the server in Core too.
+
+If you remove the agent by hand, stop it and then empty `/run/wemanageit-files`, or restart the server.
+
 ## Protocol and limits
 
 Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. When the agent reaches Core directly, the connection is also **mutual TLS**: agents offer the protocol name `wmi-agent/1`, Core then asks for their identity certificate in the handshake and verifies it against the agent authority, and refuses a signed request whose agent differs from the connection's. Browsers never offer that name, so they are never asked for a certificate. Through a TLS-terminating proxy, the signatures alone authenticate agents. **Servers** shows how each server last connected, under **Reaches Core over** on its card: mutual TLS, TLS (an agent older than mutual TLS, still accepted), HTTPS to a reverse proxy, or plain HTTP. **Edit Server → Require mutual TLS once the Server has used it** then refuses that server's requests without its client certificate, against a proxy that strips it or a stolen key used through a TLS-terminating path. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
@@ -348,6 +361,30 @@ Whatever Core asks, the agent refuses loopback, link-local, multicast and cloud 
 - **ICMP** probes and paths need unprivileged ping sockets (`net.ipv4.ping_group_range`) or `CAP_NET_RAW`. TCP probes need neither.
 - **UDP** probes need the target's agent to answer: start it with `-network-echo-port <port>` (`--network-echo-port` in the installer, **Network Echo Port** in the options) and open that UDP port to the group's Servers. All the Servers of a group use the same port, which the group names. It answers only requests signed for its own groups in the last 30 seconds, so the Servers' clocks must be right, with answers no larger than the requests.
 - In a container, use `network_mode: host`; otherwise the agent measures from the container's network.
+
+## Config files with secrets
+
+With `-secret-files /run/wemanageit-files` (or `WMI_SECRET_FILES`), Core may write [config files](CONFIG-FILES.md) that contain secrets
+into that folder. WeManageIt cannot turn this on. The folder must be in memory (`tmpfs`), like everything under `/run`; the agent
+refuses one on a disk. It writes nowhere else, follows no links, and removes the files when the assignment ends, when Core has
+not been heard for the time Core set, or when the agent is stopped: those that are sensitive, unless Core's settings say otherwise.
+
+- **systemd:** set `WMI_SECRET_FILES` in `/etc/wemanageit/agent.env`. The unit makes the folder with `RuntimeDirectory=`. When
+  the agent crashes or is killed, the unit's `ExecStopPost=` runs `wemanageit-agent -drop-secret-files`, which removes what the
+  agent would have. It reads the folder from `WMI_SECRET_FILES`, so one named only by the flag is emptied when the agent
+  starts again. A unit from an older installation has no such line: add it, or run the installer again.
+- **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with
+  `d /run/wemanageit-files 0711 root root` in `/etc/tmpfiles.d/wemanageit.conf`:
+
+  ```yaml
+      volumes:
+        - /run/wemanageit-files:/run/wemanageit-files
+  ```
+
+  A container that is killed empties the folder when it starts again, before it takes new files. Keep its
+  `restart: unless-stopped`, and empty the folder yourself when you remove the container with `docker rm -f`.
+
+Swap can move memory to a disk. Encrypt it or turn it off on servers that hold secrets.
 
 ## Host firewall changes
 

@@ -48,12 +48,13 @@ import (
 // API 18 lets an event type be a change in WeManageIt's change timeline
 // (events[].change, see api18.go).
 // API 20 adds folders a connection names on a server (folders.go) and
-// tools the assistant, MCP clients and the CLI may run (tools.go). 19 is
-// kept for a feature that lands beside it; it does not need it.
+// tools the assistant, MCP clients and the CLI may run (tools.go). 19 was never released.
 // API 21 adds a tour of the plugin's page (tour.go).
 // API 22 adds DHCP leases and DNS records for the network inventory (see
 // network.go).
-const API = 22
+// API 23 adds ways to rotate a provider's token for Secrets Management
+// (see api23.go).
+const API = 23
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -119,7 +120,17 @@ type Manifest struct {
 	// Consoles are live consoles Core relays to the browser (API 12,
 	// api12.go).
 	Consoles []Console `json:"consoles,omitempty"`
+	// code is the bundle's SHA-256: the manifest's own digest does not
+	// change with the handlers.
+	code string
 }
+
+// Code is the SHA-256 of the bundle the manifest came in, empty when it
+// came in none.
+func (m *Manifest) Code() string { return m.code }
+
+// From notes it for a manifest that was stored apart from its bundle.
+func (m *Manifest) From(sha256 string) { m.code = sha256 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
 // names wmi ops lists. Each call acts as the administrator using the plugin
@@ -664,6 +675,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
 	m.api18Problems(bad)
+	m.api23Problems(handler, bad)
 	m.siteRouteProblems(handler, bad)
 	m.networkProblems(handler, bad)
 	m.folderProblems(conn, bad)

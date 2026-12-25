@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // WeManageIt nodes call Core's own API in the coordinator, as the person
@@ -86,7 +87,7 @@ func orName(s, def string) string {
 // wmiContext is ctx as u alone: any delegation that let the run start is
 // dropped, and changes it makes are an automation's.
 func wmiContext(ctx context.Context, u platform.User) context.Context {
-	ctx = platform.WithoutDelegation(ctx)
+	ctx = sharedvalues.Own(platform.WithoutDelegation(ctx))
 	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
 	return platform.WithUser(ctx, u)
 }

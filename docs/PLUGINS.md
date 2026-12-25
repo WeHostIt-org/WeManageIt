@@ -300,7 +300,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -503,7 +503,7 @@ type Ctx = {
 - **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
 - **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
 
-Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, and binds of `/`, system directories or a container engine's socket. `legacy.unseal` opens only values the plugin's former tables hold.
+Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, folders of the server, and shared values (`bindings`): name a secret in the plugin's connection instead. A container may mount named volumes; the exact folders an administrator chose for this connection on that server ([`connection.folders`](#folders-a-connection-names), read-only when the folder has no `write`), not a folder inside one, and not one inside another folder of the connection the plugin may change; and `/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs`, always read-only. A folder where the agent keeps files with secrets is refused even when it was chosen, and with an agent too old to say where that is, every chosen folder is. `legacy.unseal` opens only values the plugin's former tables hold.
 
 Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
 
@@ -1577,6 +1577,47 @@ Each card says **From Plugin** and the plugin's name. A tour runs no code and ne
 - **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and answers `{ "results": [{ "ok", "error" }] }` in the same order. An empty `from` adds a record; otherwise the plugin changes the record `id` only while it still holds `from`, and says so when it does not. `key` is the same for every try of one request. Core never asks to delete a record.
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot. Core reads leases only once an administrator turns the source on, and calls `apply` only for records an administrator chose, by default after another administrator approved them. The plugin is listed for consent with `network:leases` and `network:dns`.
+
+## Rotating provider tokens (API 23)
+
+`contributes.secretRotators` adds ways to rotate a secret that a provider issues, such as an API token, to
+[Secrets](SECRETS.md#rotate-a-secret). An administrator picks one under **Rotation** on a secret, next to Core's own.
+The plugin can be neither updated nor uninstalled while one of its rotations is under way, so a rotation ends with
+the version it began with.
+
+```json
+{
+  "api": 23,
+  "egress": ["api.example.com"],
+  "contributes": {
+    "secretRotators": [{
+      "id": "api-token", "label": "Example API Token", "hosts": ["api.example.com"],
+      "settings": [{ "name": "days", "label": "Valid For (Days)" }],
+      "check": "tokenCheck", "create": "tokenCreate", "revoke": "tokenRevoke"
+    }]
+  }
+}
+```
+
+| Handler | Mode | Gets | Does |
+| --- | --- | --- | --- |
+| `check` | read | `{ settings, value }` | Fails unless the provider takes the token `value` |
+| `create` | write | `{ settings, value }` | Signs in with `value`, makes a token with the same rights and answers `{ value }`. The old token must keep working |
+| `revoke` | write | `{ settings, value, with }` | Signs in with the token `with` and ends `value`. One that is already gone is not an error |
+
+- The handlers reach only `hosts`, which `egress` lists too, and the addresses in settings marked `"egress": true`. Such a
+  setting is required and starts with `https://`. Settings are never secret, and at most 12.
+- Only Core runs them: the page, nodes, Flows and the call route cannot. They act for nobody and get no connection.
+- The plugin and the provider get the secret itself. Installing the plugin asks for consent to that, the approval of a
+  rotation names where the value goes, and where a reveal needs a second administrator the rotation waits for one.
+- A rotator is trusted with the value: Core cannot stop a plugin from sending it, in any form, to a host the rotator may
+  reach. Install one only from a publisher you would give the token to. To keep the value from ending up elsewhere, these
+  handlers read the plugin's own storage and nothing else: they write no storage, secrets, search entries, telemetry,
+  alerts or audit entries, and use no server folder. What they log is dropped, and what they say when they fail is replaced
+  by a fixed sentence.
+- A rotation goes on only with the plugin version it began with.
+- When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
+  give tokens a recognisable name for this.
 
 ## API
 

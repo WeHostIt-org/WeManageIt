@@ -456,6 +456,14 @@ ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_owner uuid REFERENCES users(id) ON DELETE SET NULL;
 -- Where Relocate Stack moved a Stack, and the old directories still kept.
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS relocation jsonb NOT NULL DEFAULT '{}';
+-- Who last changed what a Stack runs.
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS saved_by text NOT NULL DEFAULT '';
+-- The Shared Configuration values Core made a container with, by the ID its
+-- engine gave it (containers/record.go).
+CREATE TABLE IF NOT EXISTS container_bindings (
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, container_id text NOT NULL,
+ name text NOT NULL, bindings jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(environment_id,container_id)
+);
 -- A Git Stack's deploys: commit, actor and a sealed record of its files,
 -- env keys and rendered configuration (the last ten are kept).
 CREATE TABLE IF NOT EXISTS stack_deployments (

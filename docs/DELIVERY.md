@@ -28,7 +28,7 @@ Static route files (uploaded with a static HTTP route) are not part of definitio
 
 Every deployment keeps a version of what changed: saving an Action, Flow, App, route, Schedule or Trigger, or a shared variable. It records the deploy message (from the Action deploy message, `X-WMI-Message` on API calls, the Git commit, or the promotion), the author and the time. Saving with no change keeps no version.
 
-**Automation → Versions** lists them per workspace. **Compare or Redeploy** shows the difference with the version before, or with what is deployed now. **Redeploy** makes an earlier version current again, as a new version, under the workspace's protection. Variables keep their value history; secret values are never shown, only a fingerprint of each change, and a redeploy restores the earlier secret.
+**Automation → Versions** lists them per workspace. **Compare or Redeploy** shows the difference with the version before, or with what is deployed now. **Redeploy** makes an earlier version current again, as a new version, under the workspace's protection. Variables keep their value history; secret values are never shown, only a fingerprint of each change, made with a key so that nobody can test guesses against it, and a redeploy restores the earlier secret.
 
 `wmi versions list|diff|redeploy`, `/api/item-versions`.
 

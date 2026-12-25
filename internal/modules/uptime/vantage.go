@@ -1110,7 +1110,7 @@ func (m *Module) buildPlans(ctx context.Context) error {
 			if err != nil {
 				continue
 			}
-			if m.fillJourney(ctx, &l.spec) != nil {
+			if m.fillJourney(ctx, &l.spec, journeyPlace{id, l.name, a.id, a.name}) != nil {
 				// Without its Credentials no agent checks it: that is no
 				// answer rather than a false down.
 				continue

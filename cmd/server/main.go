@@ -17,6 +17,7 @@ import (
 	"time"
 	"wemanageit/internal/demo"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/kubernetes"
@@ -163,6 +164,14 @@ func main() {
 	if err != nil {
 		fatal("Opening the vault failed", "error", err)
 	}
+	// The database says which key its secrets need now, if the master key
+	// was replaced (docs/MASTER-KEY.md).
+	keyCtx, cancelKey := context.WithTimeout(context.Background(), time.Minute)
+	keys, err := keyring.New(keyCtx, db, vault, keyring.Files{Dir: get("DATA_DIR", "data"), External: os.Getenv("MASTER_KEY_FILE")})
+	cancelKey()
+	if err != nil {
+		fatal("Opening the master key failed", "error", err)
+	}
 	b := make([]byte, 24)
 	if _, err = rand.Read(b); err != nil {
 		fatal("Generating the setup token failed", "error", err)
@@ -249,7 +258,7 @@ func main() {
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, ValkeyCache: valkeyCache, StartLeaderLater: true})
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, ValkeyCache: valkeyCache, StartLeaderLater: true, Keyring: keys})
 	if err != nil {
 		fatal("Core startup failed", "error", err)
 	}
@@ -306,6 +315,10 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	go app.Keyring.Run(workerCtx)
+	if app.Has("secrets") {
+		go app.Secrets.KeepKnown(workerCtx)
+	}
 	// Every Core, active or standby, connects to the Valkey in its
 	// configuration. Jobs, live updates and sign-in limits share state
 	// through it, so it runs in every edition, with or without the add-on

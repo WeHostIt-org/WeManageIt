@@ -74,7 +74,7 @@ func (m *Module) exchangeToken(ctx context.Context, s stored, t Type, v map[stri
 	if err = tx.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id::text=$1 FOR SHARE`, s.WorkspaceID).Scan(&sealedKey); err != nil {
 		return "", errors.New("Could not load the workspace key")
 	}
-	key, err := m.open(sealedKey)
+	key, err := m.open(ctx, sealedKey)
 	if err != nil {
 		return "", err
 	}

@@ -612,6 +612,11 @@ func (r *mover) container() error {
 			return containers.ErrOtherContent
 		}
 	}
+	if len(r.source.bindings) > 0 && r.m.Record != nil {
+		if err := r.m.Record(r.ctx, r.in.Destination, created.ID, name, r.source.bindings); err != nil {
+			return err
+		}
+	}
 	if err := r.copyData(map[string]string{c.in.ID: created.ID}); err != nil {
 		return err
 	}

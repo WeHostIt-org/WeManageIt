@@ -284,6 +284,16 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)
 
+Secrets (read-only, metadata only, see docs/SECRETS.md):
+  secrets list [--finding KIND|any] [--json]
+                              Every secret, where it is kept and what needs attention
+  secrets usage [NAME] [--server ID] [--json]
+                              What uses each secret
+  secrets rotations [NAME] [--json]
+                              Past rotations and how they ended
+  secrets access [NAME] [--json]
+                              Who may use, bind, reveal or manage a secret, and where
+
 Recent Changes (see docs/CHANGE-TIMELINE.md):
   changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N]
                               What changed, newest first (the last 24 hours by default)
@@ -462,6 +472,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "firewall":
 		err = c.firewall(ctx, args[1:])
+	case "secrets":
+		err = c.secrets(ctx, args[1:])
 	case "security":
 		err = c.security(ctx, args[1:])
 	case "backups", "backup":

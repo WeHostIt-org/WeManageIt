@@ -152,7 +152,7 @@ INSERT INTO module_migrations VALUES('git',3);`); err != nil {
 	}
 	m := &Module{DB: db, Vault: vault, Jobs: q, Environments: e, Stacks: s}
 	if s != nil {
-		s.GitFetch, s.GitRepository = m.FetchStack, m.StackRepository
+		s.GitFetch, s.GitRepository, s.GitPlace = m.FetchStack, m.StackRepository, m.StackPlace
 	}
 	return m, nil
 }

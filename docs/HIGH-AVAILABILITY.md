@@ -76,7 +76,7 @@ Core connects to the first host that accepts writes.
 
 ## Shared files
 
-- `DATA_DIR/master.key` must be the same everywhere.
+- `DATA_DIR/master.key` must be the same everywhere. To replace it on every Core, see [The master key](MASTER-KEY.md).
 - Store `DATA_DIR`'s other contents on storage every Core reaches when you use features that keep files there: database backups (`DATA_DIR/backups`), Actions code (`DATA_DIR/actions`) and the Deno cache. On Kubernetes, use a ReadWriteMany volume. With Docker or native installs, use NFS or SMB.
 - Without shared storage, those files exist only on the Core that wrote them. Executions run on the active Core, so they reach only that Core's files.
 

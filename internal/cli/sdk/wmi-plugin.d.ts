@@ -187,6 +187,12 @@ export interface NetworkChanges { key: string; changes: { zone: string; id: stri
 /** What a network apply handler returns, in the order of the changes. */
 export interface NetworkChanged { results: { ok: boolean; error?: string }[] }
 
+/** What a secret rotator's handlers get (contributes.secretRotators, API 23). value is the token to check, to copy or to end; with is the token to sign in with when one is ended. */
+export interface SecretRotatorInput { settings: Record<string, string>; value: string; with?: string }
+
+/** What a secret rotator's create handler returns: the new token. */
+export interface SecretRotatorMade { value: string }
+
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 
 /** Item is what Flow nodes pass along: a JSON object and the input item it came from. */

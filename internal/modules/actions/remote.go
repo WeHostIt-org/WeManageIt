@@ -73,6 +73,9 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		return Package{}, errors.New("Container sandboxes run on a Docker server from Core; workers run process sandboxes")
 	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO action_results(job_id,action_id,test,version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, p.Job, p.ActionID, p.Test, p.Version)
+	if ctx, err = m.begin(ctx, p); err != nil {
+		return Package{}, err
+	}
 	inputs, err := m.inputs(ctx, p)
 	if err != nil {
 		return Package{}, err

@@ -75,6 +75,9 @@ type ExecutionOptions struct {
 	// of: its containers still run from there, and this run creates all of
 	// them again from the copy.
 	RelocatedFrom string `json:"relocatedFrom,omitempty"`
+	// Consumer is the Stack as what gets the files with secrets. Core reads
+	// it.
+	Consumer *sharedvalues.Consumer `json:"consumer,omitempty"`
 }
 
 var (
@@ -216,9 +219,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	values := []string{}
 	if in.Options != nil {
-		for _, v := range in.Options.Variables {
-			values = append(values, v)
-		}
+		values = append(values, unmasked(in.Options.Variables)...)
 		if sc, ok := in.Options.Configuration.script(in.Options.Run); ok {
 			values = append(values, scriptSecrets(sc, in.Options.CommandEnv)...)
 		}
@@ -284,6 +285,17 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				}
 			}()
 		}
+	}
+	placed, err := m.placeSecrets(ctx, &in)
+	if err != nil {
+		return err
+	}
+	if in.Action == "deploy" && len(in.Options.selected()) == 0 {
+		defer func() {
+			if result == nil {
+				placed(ctx)
+			}
+		}()
 	}
 	if in.Action == "deploy" || in.Action == "create" {
 		if err := checkRestrictions(in); err != nil {
@@ -595,6 +607,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			return err
 		}
 	}
+	if base, err = withSecrets(in, dir, base); err != nil {
+		return err
+	}
 	// With restrictions, the configuration Compose resolves (every file,
 	// include and env file, every variable expanded as Compose expands it)
 	// is checked before anything runs.
@@ -606,10 +621,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	for _, step := range steps {
 		// A Git Stack keeps the configuration Compose is about to apply.
 		if step[0] == "up" && in.Action == "deploy" && in.Options != nil && in.Options.Configuration.Source == "git" {
-			values := []string{}
-			for _, v := range in.Options.Variables {
-				values = append(values, v)
-			}
+			values := unmasked(in.Options.Variables)
 			for _, v := range parseEnv(in.Options.Configuration.EnvFile) {
 				values = append(values, v)
 			}

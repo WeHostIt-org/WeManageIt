@@ -19,6 +19,7 @@ import (
 	"time"
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
@@ -104,6 +105,7 @@ import (
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/secanalytics"
+	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -240,6 +242,8 @@ type App struct {
 	Push *push.Module
 	// IaC runs infrastructure plans (docs/IAC.md); tests swap its runner.
 	IaC *iac.Module
+	// Secrets is Secrets Management (its inventory, for tests).
+	Secrets *secrets.Module
 	// Notifications routes events to Channels, people and incidents.
 	Notifications *notify.Module
 	// Runbooks holds Runbooks and their runs.
@@ -275,6 +279,8 @@ type App struct {
 	StartPage *startpage.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
+	// Keyring replaces the master key; Run on every Core.
+	Keyring *keyring.Module
 	// Performance is the performance layer's settings; Run its flush of
 	// batched writes on every Core (docs/PERFORMANCE.md).
 	Performance *performance.Module
@@ -314,6 +320,10 @@ type Options struct {
 	// after New (Actions.APIBase, Plugins, Certificates) are in place before
 	// any background work reads them.
 	StartLeaderLater bool
+	// Keyring is the master key's ring, which cmd/server opens before
+	// anything reads a sealed value. Without it New opens one that cannot
+	// replace the key, for lack of a place to keep it.
+	Keyring *keyring.Module
 }
 
 // Edition is the edition Core runs.
@@ -399,9 +409,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Every module prepares its tables here. On a busy or slow database a
 	// new install needs well over half a minute, so the limit only catches
-	// a database that has stopped answering.
-	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 5*time.Minute)
+	// a database that has stopped answering; one on a very busy disk was
+	// still at work after five minutes.
+	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancelMigration()
+	keys := opts.Keyring
+	if keys == nil {
+		var err error
+		if keys, err = keyring.New(migrationCtx, db, vault, keyring.Files{}); err != nil {
+			return nil, err
+		}
+	}
 	queue, err := jobs.New(migrationCtx, db, vault)
 	if err != nil {
 		return nil, err
@@ -551,6 +569,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_", "wemanageit.pbs": "pbs_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(route("containers", private))
+	if err := containerModule.RecordDeployed(migrationCtx); err != nil {
+		return nil, err
+	}
 	// Each Server's last known state, answered at once and refreshed in
 	// the background (docs/CACHE.md).
 	stateCache, err := newStateCache(migrationCtx, db, vault, opts)
@@ -2436,6 +2457,19 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
 	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Check: containerModule.Check, Guard: automationModule.Locked}
+	moveModule.Bound = func(ctx context.Context, environmentID, container string) (map[string]string, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		for _, b := range list {
+			if b.Name == strings.TrimPrefix(container, "/") {
+				if b.Unconfirmed {
+					return nil, containers.ErrUnconfirmed
+				}
+				return b.Bindings, nil
+			}
+		}
+		return nil, err
+	}
+	moveModule.Record, moveModule.StackConsumer = containerModule.RecordBindings, stackModule.ConsumerOn
 	moveModule.Rules = func(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
 		if containerModule.Rules == nil {
 			return nil
@@ -3305,6 +3339,146 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	secAnalytics.Register(route("secanalytics", private))
 	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
+	// Secrets Management (docs/SECRETS.md): the inventory of what the other
+	// modules keep, revealing and rotating it. It holds no values itself.
+	secretsModule, err := secrets.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
+	pluginModule.Host.SecretFolders = func(ctx context.Context, server string) ([]string, error) {
+		list, err := secretsModule.Folders(ctx, server)
+		if err != nil {
+			return nil, err
+		}
+		root, err := agentModule.SecretRoot(ctx, server)
+		if root != "" {
+			list = append(list, root)
+		}
+		return list, err
+	}
+	secretsModule.Raise, secretsModule.Resolve, secretsModule.Remind = alertModule.Raise, alertModule.Resolve, alertModule.Notify
+	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		out := make([]secrets.Container, len(list))
+		for i, c := range list {
+			out[i] = secrets.Container(c)
+		}
+		return out, err
+	}
+	secretsModule.Credentials = func(ctx context.Context, visit func(secrets.CredentialValue)) error {
+		return connModule.EachSecret(ctx, func(id, field, value string) {
+			visit(secrets.CredentialValue{ID: id, Field: field, Value: value})
+		})
+	}
+	secretsModule.Texts = func(ctx context.Context, visit func(secrets.Text)) []string {
+		skipped := gitModule.Texts(ctx, func(repository, path, body string) {
+			visit(secrets.Text{Kind: "git", Place: repository, Detail: path, Body: body})
+		})
+		rows, err := db.Query(ctx, `SELECT id::text FROM environments WHERE tenant_id=1 AND kind<>'kubernetes'`)
+		if err != nil {
+			return skipped
+		}
+		servers, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, id := range servers {
+			err := containerModule.Texts(ctx, id, func(t containers.Text) {
+				kind := "env"
+				if t.File {
+					kind = "file"
+				}
+				visit(secrets.Text{Kind: kind, ServerID: id, Place: t.Container, Detail: t.Detail, Body: t.Body, Bound: t.Bound})
+			})
+			if err != nil {
+				skipped = append(skipped, id)
+			}
+		}
+		return skipped
+	}
+	secretsModule.PluginRotators = func(ctx context.Context) ([]secrets.PluginRotator, error) {
+		list, err := pluginModule.SecretRotators(ctx)
+		out := []secrets.PluginRotator{}
+		for _, r := range list {
+			out = append(out, secrets.PluginRotator{Plugin: r.Plugin, Name: r.Name, Digest: r.Digest, SecretRotator: r.Rotator})
+		}
+		return out, err
+	}
+	pluginModule.Busy = secretsModule.PluginBusy
+	secretsModule.RunRotator = func(ctx context.Context, p secrets.PluginRotator, handler string, args map[string]any, hosts, values []string) (json.RawMessage, error) {
+		return pluginModule.RunSecretRotator(ctx, p.Plugin, p.Digest, handler, args, hosts, values)
+	}
+	secretsModule.Deliver = agentModule.SecretFiles
+	agentModule.Connected = secretsModule.ServerConnected
+	secretsModule.Reload = func(ctx context.Context, server string, x secrets.FileReload) error {
+		return containerModule.Tell(ctx, server, x.Container, x.Signal)
+	}
+	secretsModule.ApprovalOpen, secretsModule.ApprovalRehearse = approvalModule.Open, approvalModule.Rehearse
+	secretsModule.Jobs = queue
+	secretsModule.Keyring = keys
+	keys.Movers["action codebases"], keys.Movers["workspace keys in a backend"] = actionModule.Reseal, connModule.Reseal
+	// What is under a key derived from the master key moves as well.
+	keys.Derived["session recordings"], keys.Derived["files of flow runs"] = remoteModule.Rekey, flowModule.RekeyBinary
+	keys.Derived["search index"], keys.Derived["fingerprints"] = searchModule.Rekey, secretsModule.Rekey
+	keys.Committing = append(keys.Committing, auditModule.Relink)
+	// Backends are checked, and the accounts they lend renewed and ended,
+	// by the module that keeps them.
+	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
+	connModule.Agree = secretsModule.Agree
+	connModule.Alert = func(ctx context.Context, open bool, key, id, name, level, title, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: level, ResourceKind: "secret_backend", ResourceID: id, ResourceName: name, Title: title, Message: message})
+	}
+	lead("connresources", func(ctx context.Context) error { go connModule.Run(ctx); return nil })
+	stackModule.SecretFiles = func(ctx context.Context, in stacks.SecretFiles) (stacks.SecretFilesState, error) {
+		dir, changed, done, err := secretsModule.PlaceStackFiles(ctx, secrets.StackFiles(in))
+		return stacks.SecretFilesState{Dir: dir, Changed: changed, Done: done}, err
+	}
+	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
+	secretsModule.MayDeploy = func(ctx context.Context, u secrets.Usage) error {
+		if u.Kind != "stack" {
+			return nil
+		}
+		return stackModule.Agreed(ctx, u.Ref)
+	}
+	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", err
+		}
+		dsn, _, err := connModule.Connection(ctx, workspaces.DefaultID, actor, job, credential, dialect)
+		return dsn, err
+	}
+	secretsModule.SignIn = func(ctx context.Context, job, credential string) (string, string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", "", err
+		}
+		return connModule.HTTPSignIn(ctx, workspaces.DefaultID, actor, job, credential)
+	}
+	secretsModule.Fields = connModule
+	if has("changes") {
+		secretsModule.Frozen = func(ctx context.Context, tx pgx.Tx, c secrets.Change) (func(job string) error, error) {
+			origin := "manual"
+			if c.Automatic {
+				origin = "schedule"
+			}
+			// Decided and recorded like every other change: a refusal, an
+			// override and an approved change request leave their entry.
+			_, record, err := changeModule.Decide(ctx, tx, changes.Request{Kind: secrets.JobKind, Resource: c.Resource, Label: c.Label, Servers: c.Servers, Actor: c.Actor, Origin: origin})
+			return record, err
+		}
+	}
+	queue.HandleLong(secrets.JobKind, secretsModule.HandleJob, secrets.RotationLimit)
+	approvalModule.RegisterKind(secrets.ApprovalKind, approvals.Kind{StepUp: true, Permit: secretsModule.ApprovalPermit, Resolved: secretsModule.ApprovalResolved})
+	secretsModule.Watch()
+	secretsModule.Register(route("secrets", private))
+	lead("secrets", func(ctx context.Context) error { go secretsModule.Run(ctx); return nil })
+	// Every edition finishes a replacement of the master key that was started.
+	lead("settings", func(ctx context.Context) error { go keys.RunWorker(ctx); return nil })
+	if has("secrets") {
+		stackModule.ValueInUse = secretsModule.InUse
+	}
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
@@ -3729,7 +3903,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
+	recoveryModule.Vault = vault
+	keys.Derived["recovery plans and runs"] = recoveryModule.Rekey
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
@@ -3975,6 +4150,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		tenancyModule.StartPage, tenancyModule.SaveStartPage = startModule.Tenant, startModule.SaveTenant
 	}
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
+	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenBound
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
 		if err != nil {
@@ -4062,7 +4238,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Readiness: readinessModule}
+	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule, Readiness: readinessModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

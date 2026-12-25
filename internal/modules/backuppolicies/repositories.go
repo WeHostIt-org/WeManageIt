@@ -360,6 +360,7 @@ func (m *Module) draftDestination(ctx context.Context, id string, in RepositoryI
 	if err != nil {
 		return agentprotocol.BackupDestination{}, err
 	}
+	ctx = toRepository(ctx, id, in.Name, in.Kind, in.Config, strings.TrimSpace(in.URL))
 	password, saved := in.Password, map[string]string{}
 	if id != "" {
 		var sealedPassword, sealedEnv string

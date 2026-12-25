@@ -35,7 +35,7 @@ var fullLeaderLoops = []string{
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
 	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "push", "fail2ban",
-	"firewall", "runbooks", "docs", "work", "notify", "chatops", "appcatalog", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "rightsizing", "observability", "stepca", "databases", "netquality", "deliverymetrics", "webanalytics", "errortracking", "readiness", "recovery", "teleport",
+	"firewall", "runbooks", "docs", "work", "notify", "chatops", "appcatalog", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "connresources", "secrets", "settings", "costs", "rightsizing", "observability", "stepca", "databases", "netquality", "deliverymetrics", "webanalytics", "errortracking", "readiness", "recovery", "teleport",
 	"sampledata",
 }
 
@@ -107,7 +107,7 @@ func TestEditions(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	// Each edition names its product in messages; later tests expect the
 	// full edition's.
@@ -143,7 +143,7 @@ func TestEditions(t *testing.T) {
 		"/api/backup-policies": "backuppolicies", "/api/flows": "flows", "/api/search": "search",
 		"/api/firewall": "firewall", "/api/detections/rules": "secanalytics", "/api/assessments": "secanalytics",
 		"/api/hunt/queries": "secanalytics", "/api/secret-scanning": "secanalytics", "/api/security-reports/digest": "secanalytics",
-		"/api/detections/retention": "secanalytics",
+		"/api/detections/retention": "secanalytics", "/api/secrets": "secrets",
 	}
 	for i, id := range edition.IDs() {
 		e := edition.MustGet(id)

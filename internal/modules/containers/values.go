@@ -2,7 +2,6 @@ package containers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -12,7 +11,8 @@ import (
 
 const bindingsLabel = "io.wemanageit.shared-bindings"
 
-// Only reference names are stored on the container. Values are never labels.
+// Only reference names are stored on the container, for people to read:
+// what Core acts on is its own record (record.go). Values are never labels.
 func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput, error) {
 	if len(in.Bindings) == 0 {
 		return in, nil
@@ -20,7 +20,10 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	if m.Jobs == nil {
 		return in, errors.New("Shared value storage unavailable")
 	}
-	values, err := sharedvalues.Resolve(ctx, m.DB, m.Jobs.Vault, in.Bindings)
+	// They come from a request, where whoever named them was asked
+	// (workspaces.NewBindings), or from Core's record of one. A label is never
+	// read for this.
+	values, err := sharedvalues.Resolve(sharedvalues.Settled(ctx), m.DB, m.Jobs.Vault, in.Bindings)
 	if err != nil {
 		return in, err
 	}
@@ -42,6 +45,22 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	in.Env = env
 	return in, nil
 }
+
+// pinBindings writes an empty bindings label on a container that binds
+// nothing. An image can carry the label too, and a later update would
+// otherwise bind what the image asks for.
+func pinBindings(in CreateInput, config map[string]any) {
+	if len(in.Bindings) > 0 {
+		return
+	}
+	switch labels := config["Labels"].(type) {
+	case map[string]string:
+		labels[bindingsLabel] = ""
+	case map[string]any:
+		labels[bindingsLabel] = ""
+	}
+}
+
 func boundValues(in CreateInput, env []string) []string {
 	out := []string{}
 	for _, entry := range env {
@@ -63,28 +82,4 @@ func untrustedLabels(in *inspection) bool {
 		labels[k] = stringValue(v)
 	}
 	return workload.LabelsUntrusted(labels, in.Name)
-}
-
-func readBindings(in *inspection, out *CreateInput) error {
-	if untrustedLabels(in) {
-		delete(out.Labels, bindingsLabel)
-		return nil
-	}
-	raw := stringValue(object(in.Config["Labels"])[bindingsLabel])
-	if raw == "" {
-		return nil
-	}
-	if len(raw) > 32768 || json.Unmarshal([]byte(raw), &out.Bindings) != nil || sharedvalues.Validate(out.Bindings) != nil {
-		return errors.New("Invalid shared value binding metadata")
-	}
-	delete(out.Labels, bindingsLabel)
-	env := []string{}
-	for _, entry := range out.Env {
-		key, _, _ := strings.Cut(entry, "=")
-		if _, bound := out.Bindings[key]; !bound {
-			env = append(env, entry)
-		}
-	}
-	out.Env = env
-	return nil
 }

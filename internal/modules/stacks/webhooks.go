@@ -26,7 +26,7 @@ func (m *Module) RefreshDefinition(ctx context.Context, id string, version int, 
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE stacks SET definition=$3,version=version+1,updated_at=now() WHERE id=$1 AND version=$2`, id, version, m.Vault.Seal(definition))
+	tag, err := tx.Exec(ctx, `UPDATE stacks SET definition=$3,saved_by=$4,version=version+1,updated_at=now() WHERE id=$1 AND version=$2`, id, version, m.Vault.Seal(definition), actor.Username)
 	if err != nil || tag.RowsAffected() != 1 {
 		return errors.New("Stack changed while refreshing; retry after reviewing it")
 	}

@@ -63,7 +63,9 @@ func main() {
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
 	flag.StringVar(&config.Checkouts, "checkouts", "", "Directory for repository checkouts from Core; their on-clone, on-pull and run scripts run as this agent's user. Disabled when empty")
+	flag.StringVar(&config.SecretFiles, "secret-files", os.Getenv("WMI_SECRET_FILES"), "Directory in memory (tmpfs), such as /run/wemanageit-files, for configuration files with secrets from Core; nothing is written when it is on a disk. Disabled when empty")
 	flag.StringVar(&config.Projects, "projects", os.Getenv("WMI_PROJECTS"), "Directory for Git Stacks and Compose projects deployed with their Git repository's files, so relative paths resolve; their Compose files can build and mount from it. Disabled when empty")
+	dropSecretFiles := flag.Bool("drop-secret-files", false, "Remove the configuration files that go when the agent stops, and exit: for a service manager to run after an agent that was killed. The directory is WMI_SECRET_FILES or -secret-files, else /run/wemanageit-files")
 	stackDirs := flag.String("stack-dirs", os.Getenv("WMI_STACK_DIRS"), "Comma-separated directories adopted Git Stacks may keep running in (such as /etc/komodo/stacks): Core writes a Stack's repository files into its working directory below one, keeping every file the repository does not track. Under systemd, also make them writable with ReadWritePaths=")
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
@@ -93,6 +95,14 @@ func main() {
 	flag.BoolVar(&config.RemoteAssistance, "remote-assistance", os.Getenv("WMI_REMOTE_ASSISTANCE") == "true", "Allow Core to ask the person at this computer to share their screen. They are asked every time, see it while it lasts and can stop it. Needs an X11 desktop, x11vnc, and zenity or kdialog. Core cannot turn this on")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
+	if *dropSecretFiles {
+		dir := config.SecretFiles
+		if dir == "" {
+			dir = "/run/wemanageit-files"
+		}
+		agent.DropSecretFiles(dir)
+		return
+	}
 	var err error
 	if config.FileConnector, err = fileconnector.Enabled(*fileConnector); err != nil {
 		fatal("Invalid -file-connector", "error", err)

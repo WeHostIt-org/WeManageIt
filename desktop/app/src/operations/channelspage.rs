@@ -46,7 +46,7 @@ pub const ALERT_TYPES: [(&str, &str); 26] = [
     ("observability_rule", "Observe alert rule"),
     ("observability_datasource", "Observe data source failing"),
     ("observability_report", "Scheduled dashboard report"),
-    ("secret_backend", "OpenBao sealed or unreachable"),
+    ("secret_backend", "Secrets backend needs attention"),
     ("fail2ban", "Fail2ban ban spike or stopped"),
     ("change_freeze", "Change freeze started or overridden"),
     ("cost_budget", "Cost budget or cost source"),

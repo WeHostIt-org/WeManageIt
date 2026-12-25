@@ -414,7 +414,12 @@ func (a *fakeAgent) compose(tenant int64, task agentprotocol.Task) agentprotocol
 			return a.violate("an unreadable Compose file reached the agent")
 		}
 		need, _ := workload.ComposeFootprint(task.Definition)
+		out := "deployed " + task.Project + "\n"
 		for svc, s := range doc.Services {
+			// Careless output repeats the environment; Core must hide it.
+			if env, ok := s["environment"].(map[string]any); ok {
+				out += fmt.Sprintln(svc, env)
+			}
 			name := task.Project + "-" + svc + "-1"
 			id := fakeID(name)
 			mem := need.Memory / max(need.Containers, 1)
@@ -426,7 +431,7 @@ func (a *fakeAgent) compose(tenant int64, task agentprotocol.Task) agentprotocol
 			name := task.Project + "_" + v
 			a.volumes[name] = &fakeObject{ID: name, Name: name, Labels: map[string]string{workload.Label: label, "com.docker.compose.project": task.Project}}
 		}
-		return reply(200, "deployed "+task.Project+"\n")
+		return reply(200, out)
 	case "down":
 		for id, c := range a.containers {
 			if c.Labels["com.docker.compose.project"] == task.Project {
@@ -645,6 +650,8 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	if stackRows != 0 {
 		t.Fatalf("a refused Compose file was saved (%d rows)", stackRows)
 	}
+
+	f.tenantSecrets(cover, clean, agent, server, alphaID, ann, otto, vera, ben, annKey, svc)
 
 	// A Stack.
 	shop := svc("    volumes: [\"data:/data\"]\nvolumes:\n  data: {}\n")

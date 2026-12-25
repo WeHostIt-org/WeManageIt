@@ -365,6 +365,19 @@ func (m *Module) Check(ctx context.Context, workspaceID string, groups []string,
 // Open starts waiting for an approval, or returns the one already open
 // under the same key.
 func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
+	return m.open(ctx, q, false)
+}
+
+// Rehearse does the work of Open and leaves nothing behind, for a caller
+// whose answer may not take less time when there is nothing to approve.
+func (m *Module) Rehearse(ctx context.Context, q Request) error {
+	if _, err := m.open(ctx, q, true); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
+func (m *Module) open(ctx context.Context, q Request, rehearse bool) (Approval, error) {
 	if q.Key == "" || len(q.Key) > 300 {
 		return Approval{}, errors.New("an approval needs a name of up to 300 characters")
 	}
@@ -402,12 +415,24 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	}
 	// Who may answer is decided now: joining a group later does not make
 	// someone an approver of an approval already waiting.
-	tag, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return Approval{}, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,$18,
  ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
  ON CONFLICT (kind,run_id,key) DO NOTHING`,
 		platform.ID(), q.WorkspaceID, q.Kind, q.RunID, q.Key, q.SourceID, q.SourceName, q.Title, q.Description, form, q.RequireAuth, q.DisallowSelf,
 		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds(), q.Roles, q.StepUp)
+	if err == nil {
+		if rehearse {
+			err = tx.Rollback(ctx)
+		} else {
+			err = tx.Commit(ctx)
+		}
+	}
 	if err != nil {
 		return Approval{}, err
 	}

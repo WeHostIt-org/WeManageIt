@@ -22,9 +22,9 @@ import (
 	"wemanageit/internal/s3"
 )
 
-// dialects maps SQL Action dialects to the resource types that connect
-// to them.
-var dialects = map[string]string{"postgresql": "postgresql", "mysql": "mysql", "mssql": "mssql"}
+// dialects maps SQL Action dialects, and what rotates passwords, to the
+// resource types that connect to them.
+var dialects = map[string]string{"postgresql": "postgresql", "mysql": "mysql", "mssql": "mssql", "redis": "redis"}
 
 func text(v map[string]any, k string) string {
 	switch t := v[k].(type) {
@@ -62,7 +62,7 @@ func dbHost(host string) error {
 // DSN builds a connection string for a database resource.
 func DSN(kind string, v map[string]any) (string, error) {
 	switch kind {
-	case "postgresql", "mysql", "mssql":
+	case "postgresql", "mysql", "mssql", "redis":
 		if err := dbHost(text(v, "host")); err != nil {
 			return "", err
 		}
@@ -93,6 +93,12 @@ func DSN(kind string, v map[string]any) (string, error) {
 			q.Set("encrypt", e)
 		}
 		u.RawQuery = q.Encode()
+		return u.String(), nil
+	case "redis":
+		u := url.URL{Scheme: "redis", Host: hostPort(v, "6379"), User: url.UserPassword(text(v, "user"), text(v, "password"))}
+		if v["tls"] == true {
+			u.Scheme = "rediss"
+		}
 		return u.String(), nil
 	}
 	return "", fmt.Errorf("%s resources are not SQL databases", kind)

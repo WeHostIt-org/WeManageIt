@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Journeys are monitors whose check is a list of steps (internal/probe).
@@ -194,7 +197,7 @@ func (m *Module) ownJourney(ctx context.Context, user string, in *MonitorInput, 
 			if json.Unmarshal(b, &ref) != nil {
 				return errors.New("The journey's Credentials are not valid")
 			}
-			if _, err := m.Credential(ctx, ref); err != nil {
+			if _, err := m.Credential(sharedvalues.Checking(ctx), ref); err != nil {
 				return fmt.Errorf("The Credential for %s: %w", ref.Name, err)
 			}
 		}
@@ -232,9 +235,42 @@ func sameJourney(a, b json.RawMessage) bool {
 	return ok && ok2 && reflect.DeepEqual(x, y)
 }
 
+// journeyPlace is what a journey's Credentials are read for: the monitor,
+// and the agent they go to, if not Core.
+type journeyPlace struct{ id, name, agent, agentName string }
+
+// consumer is the journey as something that is given secrets. Its steps,
+// hosts, proxy and browser decide where they go. Of its own secrets only
+// the names count, since the print is stored.
+func (p journeyPlace) consumer(s *probe.Spec, user string) sharedvalues.Consumer {
+	j := *s.Journey
+	names := slices.Sorted(maps.Keys(j.Secrets))
+	j.Secrets, j.Credentials = nil, slices.Clone(j.Credentials)
+	for i := range j.Credentials {
+		j.Credentials[i].User = ""
+	}
+	proxy := ""
+	if s.Proxy != nil {
+		proxy = fmt.Sprintf("%s://%s:%d", s.Proxy.Protocol, s.Proxy.Host, s.Proxy.Port)
+	}
+	browser := s.RemoteBrowser
+	if u, err := url.Parse(browser); err == nil {
+		browser = u.Scheme + "://" + u.Host
+	}
+	c := sharedvalues.Consumer{Kind: "monitor", ID: p.id, Name: p.name, User: platform.User{ID: user},
+		Print: sharedvalues.Print(s.Type, j, names, proxy, browser, s.IgnoreTLS, s.AllowMetadata, p.agent)}
+	if c.ID == "" {
+		c.ID = "test"
+	}
+	if p.agent != "" {
+		c.ID, c.Name = c.ID+"/"+p.agent, c.Name+" on "+p.agentName
+	}
+	return c
+}
+
 // fillJourney reads a journey's Credentials into its secrets, just before
 // it runs or goes to an agent.
-func (m *Module) fillJourney(ctx context.Context, s *probe.Spec) error {
+func (m *Module) fillJourney(ctx context.Context, s *probe.Spec, p journeyPlace) error {
 	if s.Journey == nil || len(s.Journey.Credentials) == 0 {
 		return nil
 	}
@@ -247,7 +283,11 @@ func (m *Module) fillJourney(ctx context.Context, s *probe.Spec) error {
 		if m.Credential == nil {
 			return errors.New("there is no Credentials store")
 		}
-		v, err := m.Credential(ctx, c)
+		v, err := m.Credential(sharedvalues.WithConsumer(ctx, p.consumer(s, c.User)), c)
+		if sharedvalues.Waiting(err) {
+			// Whoever may read the monitor sees this: no name of the secret.
+			return fmt.Errorf("another administrator has to agree before this journey gets the Credential for %s", c.Name)
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "Uptime: a journey's Credential could not be read", "secret", c.Name, "error", err)
 			return fmt.Errorf("the Credential for %s cannot be read", c.Name)
@@ -558,7 +598,11 @@ func (m *Module) testJourney(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The journey's settings are not valid")
 		return
 	}
-	if err := m.fillJourney(ctx, &ps); err != nil {
+	place := journeyPlace{name: "Test of a journey"}
+	if before != nil {
+		place = journeyPlace{id: before.ID, name: before.Name}
+	}
+	if err := m.fillJourney(ctx, &ps, place); err != nil {
 		platform.Error(w, 400, sentence(err.Error()))
 		return
 	}

@@ -330,6 +330,8 @@ export type Contributes = {
   siteRoute?: { label: string; apply: string; remove: string } | null;
   /** API 22: DHCP leases and DNS records for the network inventory. */
   network?: { label: string; leases?: string; records?: string } | null;
+  /** API 23: ways to rotate a provider's token. */
+  secretRotators?: { id: string; label: string }[] | null;
   /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
   tools?: { id: string; label: string; description: string }[] | null;
   containment?: {
@@ -418,6 +420,10 @@ export function contributionLabels(m: Manifest) {
   if (c.network)
     out.push(
       `Network Inventory › ${c.network.label}: ${[c.network.leases && "lists DHCP leases", c.network.records && "reads and changes DNS records an administrator asks for"].filter(Boolean).join(", ")}`,
+    );
+  for (const r of c.secretRotators ?? [])
+    out.push(
+      `Secrets › rotate “${r.label}”: gets the secrets an administrator rotates this way`,
     );
   for (const t of c.tools ?? [])
     out.push(`Assistant, MCP clients and CLI › ${t.label} (reads only)`);

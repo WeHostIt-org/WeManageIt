@@ -136,9 +136,32 @@ func (m *Manifest) CheckFolders(values map[string]string) error {
 			if strings.TrimSpace(values[f.Server]) == "" {
 				return fmt.Errorf("%s is on a server, so choose the server too", f.Label)
 			}
+			if in := m.Nested(f, values); in != "" {
+				return fmt.Errorf("%s is inside %s, which the plugin may change: choose a folder outside it", f.Label, in)
+			}
 		}
 	}
 	return nil
+}
+
+// Nested is the label of another folder of the connection, on the same
+// server, that a folder lies inside of and the plugin may write to. Whoever
+// writes there can put a link to any place of the server where the folder
+// was.
+func (m *Manifest) Nested(f Folder, values map[string]string) string {
+	p, err := CleanFolderPath(f, values[f.Path])
+	if err != nil {
+		return ""
+	}
+	for _, o := range m.Connection.Folders {
+		if o.Write == "" || o.File || strings.TrimSpace(values[o.Server]) != strings.TrimSpace(values[f.Server]) {
+			continue
+		}
+		if at, err := CleanFolderPath(o, values[o.Path]); err == nil && strings.HasPrefix(p, strings.TrimSuffix(at, "/")+"/") {
+			return o.Label
+		}
+	}
+	return ""
 }
 
 // folderProblems checks connection.folders.

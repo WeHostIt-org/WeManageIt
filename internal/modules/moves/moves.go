@@ -29,7 +29,9 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type Module struct {
@@ -56,6 +58,13 @@ type Module struct {
 	// for a Git deployment, inside the move's execution.
 	StackCompose func(ctx context.Context, id, action string, out io.Writer) error
 	GitCompose   func(ctx context.Context, id, action string, out io.Writer) error
+	// Bound are the shared values and references a container gets.
+	Bound func(ctx context.Context, environmentID, container string) (map[string]string, error)
+	// Record notes them for the container made at the destination.
+	Record func(ctx context.Context, environmentID, id, name string, bindings map[string]string) error
+	// StackConsumer is a Stack as what gets its secrets once it is on another
+	// Server.
+	StackConsumer func(ctx context.Context, id, environmentID string) (sharedvalues.Consumer, error)
 	// Guard refuses moving workloads managed only from Git automation.
 	Guard platform.Guard
 	// Wait is how long a moved workload has to run and become healthy.
@@ -281,23 +290,31 @@ type source struct {
 	// scripted is a Stack with Stack commands (stacks.StackCommand), which
 	// run programs on the Server they are on.
 	scripted bool
+	bindings map[string]string
+	// print stands for what runs with them, for an approval.
+	print string
 }
 
 func (m *Module) source(ctx context.Context, in Request) (source, error) {
 	s := source{kind: in.Kind, id: in.ID}
 	switch in.Kind {
 	case "stack":
-		var sealed string
-		if err := m.DB.QueryRow(ctx, `SELECT name,environment_id::text,configuration FROM stacks WHERE id::text=$1`, in.ID).Scan(&s.name, &s.env, &sealed); err != nil {
+		var sealed, definition string
+		if err := m.DB.QueryRow(ctx, `SELECT name,environment_id::text,configuration,definition FROM stacks WHERE id::text=$1`, in.ID).Scan(&s.name, &s.env, &sealed, &definition); err != nil {
 			return s, errors.New("Stack not found")
 		}
+		// Sealed as they are, they change when the Stack is saved.
+		s.print = sharedvalues.Print(definition, sealed)
 		s.project = s.name
 		if sealed != "" {
 			if raw, err := m.Vault.Open(sealed); err == nil {
 				var c stacks.Configuration
-				if json.Unmarshal([]byte(raw), &c) == nil && c.Source == "host" {
-					s.hostFiles = c.HostFiles
-					s.scripted = c.HasScripts()
+				if json.Unmarshal([]byte(raw), &c) == nil {
+					s.bindings = c.References()
+					if c.Source == "host" {
+						s.hostFiles = c.HostFiles
+						s.scripted = c.HasScripts()
+					}
 				}
 			}
 		}
@@ -315,6 +332,13 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 			return s, errors.New("Name the container and its environment")
 		}
 		s.env, s.name = in.EnvironmentID, in.Container
+		if m.Bound != nil {
+			var err error
+			if s.bindings, err = m.Bound(ctx, s.env, s.name); err != nil {
+				return s, errors.New("Could not read which secrets the container uses")
+			}
+			s.print = sharedvalues.Print(s.bindings)
+		}
 	default:
 		return s, errors.New("Move a stack, a Git deployment or a container")
 	}
@@ -631,6 +655,26 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(p.Blockers) > 0 {
 		platform.Error(w, 409, "This move cannot run: "+strings.Join(p.Blockers, "; "))
+		return
+	}
+	// Its secrets go to another Server with it, so whoever moves it needs
+	// the same rights as to bind them there.
+	place := sharedvalues.Place{Server: in.Destination, Content: s.print}
+	if s.kind == "stack" {
+		place.Stack, place.StackID = s.name, s.id
+		if m.StackConsumer != nil && len(s.bindings) > 0 {
+			c, err := m.StackConsumer(r.Context(), s.id, in.Destination)
+			if err != nil {
+				platform.Error(w, 409, err.Error())
+				return
+			}
+			place.For = &c
+		}
+	} else {
+		place.Container = s.name
+	}
+	if err := workspaces.NewBindings(r.Context(), m.DB, nil, s.bindings, place); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	env, _, _ := m.Environments.Get(r.Context(), s.env)

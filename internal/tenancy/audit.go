@@ -92,6 +92,7 @@ BEGIN
   END IF;
  END LOOP;
 END $$;
+DROP TABLE IF EXISTS tenant_secret_requests, tenant_secret_settings, tenant_secrets;
 DROP TABLE IF EXISTS tenant_billing_events, tenant_billing_signals, tenant_billing_links, tenant_billing_settings;
 DROP TABLE IF EXISTS tenant_domain_sessions, tenant_branding, tenant_domains, tenant_onboarding;
 DROP TABLE IF EXISTS tenant_node_shares, tenant_nodes, tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;

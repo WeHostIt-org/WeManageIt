@@ -71,6 +71,7 @@ export function grants(m: Manifest) {
       flowTemplates?: { id: string }[];
       siteRoute?: unknown;
       network?: { leases?: string; apply?: string };
+      secretRotators?: { id: string }[];
       tools?: { id: string }[];
     };
   };
@@ -98,6 +99,10 @@ export function grants(m: Manifest) {
     if (lc?.network?.leases) out.push("network:leases");
     if (lc?.network?.apply) out.push("network:dns");
   }
+  // API 23 (pluginkit grants23): each way to rotate a secret, which gets it.
+  if (m.api >= 23)
+    for (const r of lc?.secretRotators ?? [])
+      out.push(`secret-rotator:${r.id}`);
   // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,
   // writing it, and each tool the assistant and other clients may run.
   if (m.api >= 20) {

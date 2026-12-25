@@ -188,6 +188,7 @@ export const tenantSectionKeys = [
   "tenant/overview",
   "tenant/servers",
   "tenant/stacks",
+  "tenant/secrets",
   "tenant/logs",
   "tenant/web-analytics",
   "tenant/errors",

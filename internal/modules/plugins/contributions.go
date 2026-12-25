@@ -28,8 +28,8 @@ type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	// Kind is containerPanel, identityTab, procedureStep, syncKind,
-	// containment, alert, flowStep, event, publish, mesh, siteRoute or
-	// network.
+	// containment, alert, flowStep, event, publish, mesh, siteRoute,
+	// network or secretRotator.
 	Kind  string `json:"kind"`
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
@@ -149,6 +149,9 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		if c.Network != nil && p.Manifest.API >= 22 {
 			add("network", "", c.Network.Label, nil)
+		}
+		for _, r := range p.Manifest.SecretRotators() {
+			add("secretRotator", pluginkit.NotifyKind(p.ID, r.ID), r.Label, nil)
 		}
 		for _, a := range c.Alerts {
 			add("alert", AlertType(p.ID, a.Type), a.Label, nil)

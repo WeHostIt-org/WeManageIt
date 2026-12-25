@@ -100,6 +100,9 @@ type Contributes struct {
 	// Network lists DHCP leases and keeps DNS records for the network
 	// inventory (API 22, network.go).
 	Network *Network `json:"network,omitempty"`
+	// SecretRotators rotate tokens a provider issues, for Secrets
+	// Management (API 23, api23.go).
+	SecretRotators []SecretRotator `json:"secretRotators,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
 	// run by name (API 20, tools.go).
 	Tools []Tool `json:"tools,omitempty"`
@@ -285,6 +288,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants15()...)
 	out = append(out, m.grants16()...)
 	out = append(out, m.grants17()...)
+	out = append(out, m.grants23()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
 	out = append(out, m.grants22()...)

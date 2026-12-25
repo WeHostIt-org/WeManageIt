@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Stack commands: each lifecycle action of a Stack of host files with a
@@ -328,6 +329,9 @@ func (m *Module) resolveCommandEnv(ctx context.Context, sc StackCommand) (map[st
 	}
 	if len(refs) == 0 {
 		return out, nil
+	}
+	if err := sharedvalues.Handover(ctx, refs...); err != nil {
+		return nil, err
 	}
 	resolved, err := secretref.Resolve(ctx, m.DB, m.Vault, refs)
 	if err != nil {

@@ -24,6 +24,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 	if err != nil {
 		return err
 	}
+	pinBindings(in, config)
 	redactor := sharedvalues.NewRedactor(out, boundValues(in, in.Env))
 	out = redactor
 	defer redactor.Finish(&result)
@@ -51,7 +52,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 		return err
 	}
 	defer e.Close()
-	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config, content: content}, out)
+	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config, content: content, record: m.recorder(env.ID, in)}, out)
 }
 
 // converge inspects the current container, if any, immediately before changing it.
@@ -69,6 +70,7 @@ func converge(ctx context.Context, e *Engine, run containerExecution, out io.Wri
 		if run.Config, err = replacementConfig(old, in); err != nil {
 			return err
 		}
+		pinBindings(in, run.Config)
 		run.Original = old
 		run.Revision = revision(old)
 	}

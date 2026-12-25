@@ -19,11 +19,16 @@ type ComposeFile struct {
 }
 type Configuration struct {
 	// Source is "editor" (or empty), "host" or "git".
-	Source          string              `json:"source"`
-	Files           []ComposeFile       `json:"files"`
-	HostFiles       []string            `json:"hostFiles"`
-	EnvFile         string              `json:"envFile"`
-	Bindings        map[string]string   `json:"bindings"`
+	Source    string            `json:"source"`
+	Files     []ComposeFile     `json:"files"`
+	HostFiles []string          `json:"hostFiles"`
+	EnvFile   string            `json:"envFile"`
+	Bindings  map[string]string `json:"bindings"`
+	// Deliveries are the bindings a container reads from a file, by their
+	// variable: "file" or "memory" (deliveries.go). SecretOwner is the
+	// user and group ID that own the files in memory.
+	Deliveries      map[string]string   `json:"deliveries,omitempty"`
+	SecretOwner     string              `json:"secretOwner,omitempty"`
 	Arguments       map[string][]string `json:"arguments"`
 	IgnoredServices []string            `json:"ignoredServices"`
 	// Git is the repository a Git Stack deploys from (gitsource.go).
@@ -169,6 +174,9 @@ func validateConfiguration(c Configuration, definition string) error {
 			return errors.New("Shared value bindings require valid, non-reserved variable names")
 		}
 	}
+	if err := validateDeliveries(c); err != nil {
+		return err
+	}
 	for _, name := range c.IgnoredServices {
 		if !serviceName.MatchString(name) {
 			return errors.New("Invalid ignored service name")
@@ -229,7 +237,7 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	var s Stack
 	var config string
 	var relocation []byte
-	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation)
+	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation,saved_by FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation, &s.SavedBy)
 	if err != nil {
 		return s, err
 	}
@@ -252,7 +260,7 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 // env lines whose value is a bao:// reference. Compose takes the process
 // environment over the env file, so a resolved reference is passed like a
 // binding and the env file keeps the reference, never the value. A
-// binding of the same name wins.
+// binding of the same name wins. ctx says what they are for (given).
 func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]string, error) {
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
 	if err != nil {
@@ -260,11 +268,15 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 	}
 	refs := envReferences(c.EnvFile)
 	if len(refs) == 0 {
+		c.deliver(values)
 		return values, nil
 	}
 	list := []string{}
 	for _, r := range refs {
 		list = append(list, r)
+	}
+	if err = sharedvalues.Handover(ctx, list...); err != nil {
+		return nil, err
 	}
 	resolved, err := secretref.Resolve(ctx, m.DB, m.Vault, list)
 	if err != nil {
@@ -275,6 +287,7 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 			values[key] = resolved[r]
 		}
 	}
+	c.deliver(values)
 	return values, nil
 }
 
@@ -283,6 +296,26 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 // be saved while it is sealed.
 func (m *Module) check(ctx context.Context, c Configuration) error {
 	return sharedvalues.Check(ctx, m.DB, c.Bindings)
+}
+
+// References are every Shared Value and bao:// reference the configuration
+// names: its bindings, and what its env file and commands refer to.
+func (c Configuration) References() map[string]string {
+	out := map[string]string{}
+	for k, v := range c.Bindings {
+		out[k] = v
+	}
+	for k, v := range envReferences(c.EnvFile) {
+		out["env "+k] = v
+	}
+	for name, command := range c.Commands {
+		for k, v := range command.Env {
+			if secretref.Is(v) {
+				out["command "+name+" "+k] = strings.TrimSpace(v)
+			}
+		}
+	}
+	return out
 }
 
 // envReference is an env value without its quotes.

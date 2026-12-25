@@ -7,11 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
@@ -65,7 +68,13 @@ func (m *Module) callTable(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 400, CallResult{Error: err.Error()})
 		return
 	}
-	values, err := sharedvalues.Resolve(r.Context(), m.DB, m.Vault, map[string]string{"CONNECTION": t.Connection})
+	values, err := sharedvalues.Resolve(sharedvalues.WithConsumer(r.Context(), tableConsumer(a, t)), m.DB, m.Vault, map[string]string{"CONNECTION": t.Connection})
+	if sharedvalues.Waiting(err) {
+		// Which secret it is concerns administrators, who find it under
+		// Approvals.
+		platform.JSON(w, 503, CallResult{Error: "The table's connection waits for the approval of a second administrator"})
+		return
+	}
 	if err != nil {
 		platform.JSON(w, 503, CallResult{Error: "The table's connection is unavailable"})
 		return
@@ -79,12 +88,50 @@ func (m *Module) callTable(w http.ResponseWriter, r *http.Request) {
 		out, err = postgresRun(ctx, strings.TrimSpace(values["CONNECTION"]), in.Action, statement, args)
 	}
 	if err != nil {
-		platform.JSON(w, 400, CallResult{Error: "The database refused: " + err.Error()})
+		platform.JSON(w, 400, CallResult{Error: databaseError(err)})
 		return
 	}
 	raw, _ := json.Marshal(out)
 	platform.JSON(w, 200, CallResult{Result: raw})
 }
+
+func sorted(list []string) []string { return slices.Sorted(slices.Values(list)) }
+
+// tableConsumer is a table of an app as what gets its connection. The
+// connection, what may be done with the table and who may open the app
+// decide where the values go, so they are its print.
+// Whoever deployed the app asks for an agreement and does not count for
+// one, and neither does who wrote it.
+func tableConsumer(a App, t Table) sharedvalues.Consumer {
+	c := sharedvalues.Consumer{Kind: "app", ID: a.ID + "/" + t.Name, Name: a.Name + " (table " + t.Name + ")", Print: sharedvalues.Print(a.ID, t.Table, t.Dialect, t.Connection, sorted(t.Operations), sorted(t.Columns), a.Access, sorted(a.Settings.GuestProviders), sorted(a.Settings.GuestGroups))}
+	if a.publisher != nil {
+		c.User.ID = *a.publisher
+	}
+	for _, name := range []string{a.Publisher, a.UpdatedBy} {
+		if name != "" {
+			c.Editors = append(c.Editors, name)
+		}
+	}
+	return c
+}
+
+// databaseError says what went wrong without the driver's words: they can
+// repeat the connection string, or a value of a row.
+func databaseError(err error) string {
+	var pg *pgconn.PgError
+	var my *mysql.MySQLError
+	switch {
+	case errors.As(err, &pg) && sqlState.MatchString(pg.Code):
+		return "The database refused this (SQLSTATE " + pg.Code + ")"
+	case errors.As(err, &my):
+		return fmt.Sprintf("The database refused this (error %d)", my.Number)
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The database did not answer in time"
+	}
+	return "The database could not be reached with the table's connection"
+}
+
+var sqlState = regexp.MustCompile(`^[0-9A-Z]{5}$`)
 
 // quote quotes an identifier (or schema.name) for the dialect.
 func quote(dialect, name string) string {

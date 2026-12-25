@@ -115,7 +115,7 @@ export const alertTypes: [string, string][] = [
   ["observability_rule", "Observe alert rule"],
   ["observability_datasource", "Observe data source failing"],
   ["observability_report", "Scheduled dashboard report"],
-  ["secret_backend", "OpenBao sealed or unreachable"],
+  ["secret_backend", "Secrets backend needs attention"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
   ["crowdsec_decision_spike", "CrowdSec decision spike"],
   ["crowdsec_protected_banned", "CrowdSec banned a protected address"],
@@ -148,6 +148,11 @@ export const alertTypes: [string, string][] = [
   ["security_case_overdue", "Security Case overdue"],
   ["security_secret_leak", "Secret seen in logs"],
   ["security_report", "Security report"],
+  ["secret_expiring", "Secret expired or expiring"],
+  ["secret_stale", "Secrets not rotated"],
+  ["secret_unused", "Secrets unused"],
+  ["secret_rotation", "Secret rotation failed"],
+  ["secret_break_glass", "Secret revealed with break-glass"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

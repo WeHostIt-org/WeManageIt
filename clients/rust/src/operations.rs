@@ -1260,7 +1260,7 @@ impl Client {
 
     /// Read editable container definition.
     ///
-    /// May contain secrets. Use returned revision for replacement.
+    /// May contain secrets. Use returned revision for replacement. unconfirmed names the variables whose shared value only the container's label says: Core has no record that it set them and gives the container no value until a replacement with them is saved.
     ///
     /// `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
     pub async fn read_editable_container_definition(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -8732,6 +8732,606 @@ impl Client {
         self.call("PUT", "/api/secret-scanning/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List secrets.
+    ///
+    /// Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.
+    ///
+    /// `GET /api/secrets` · requires administrator.
+    pub async fn list_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets", query, None).await
+    }
+
+    /// Create a secret.
+    ///
+    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+    ///
+    /// `POST /api/secrets` · requires administrator.
+    ///
+    /// Body schema: `SecretCreateInput` in the OpenAPI contract.
+    pub async fn create_secret_2<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Scan secrets now.
+    ///
+    /// Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.
+    ///
+    /// `POST /api/secrets/scan` · requires administrator.
+    pub async fn scan_secrets_now(&self) -> Result<Value> {
+        self.call("POST", "/api/secrets/scan", &[], None).await
+    }
+
+    /// Read the secrets usage map.
+    ///
+    /// Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.
+    ///
+    /// `GET /api/secrets/usages` · requires administrator.
+    pub async fn read_secrets_usage_map(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets/usages", query, None).await
+    }
+
+    /// Read the secrets settings.
+    ///
+    /// Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations, how long a value stays on the page and how many days a stuck rotation keeps its values. pending is a request to turn a second approver off that waits for another administrator, or null.
+    ///
+    /// `GET /api/secrets/settings` · requires administrator.
+    pub async fn read_secrets_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets/settings", query, None).await
+    }
+
+    /// Save the secrets settings.
+    ///
+    /// Current version required (409). Turning a second approver off needs a recent sign-in, a reason and the approval of another administrator: it then answers 202, saves the rest and leaves it on (pending) until that approval. With no other active administrator it is done at once and every administrator is notified. 409 while such a request waits. Audited as secret.settings, secret.settings.request and secret.settings.unapproved.
+    ///
+    /// `PUT /api/secrets/settings` · requires administrator.
+    ///
+    /// Body schema: `SecretsSettingsInput` in the OpenAPI contract.
+    pub async fn save_secrets_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/secrets/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a secret's details.
+    ///
+    /// Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.
+    ///
+    /// `GET /api/secrets/{id}` · requires administrator.
+    pub async fn read_secret_s_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a secret's details.
+    ///
+    /// Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.
+    ///
+    /// `PUT /api/secrets/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretUpdateInput` in the OpenAPI contract.
+    pub async fn change_secret_s_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secrets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a change to a secret.
+    ///
+    /// Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish. AI clients and delegated administrators start no scan: they get what the last one saw.
+    ///
+    /// `GET /api/secrets/{id}/impact` · requires administrator.
+    pub async fn preview_change_to_secret(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}/impact", &[("id", id)]), query, None).await
+    }
+
+    /// Reveal a secret.
+    ///
+    /// Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.
+    ///
+    /// `POST /api/secrets/{id}/reveal` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn reveal_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/reveal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Open an approved reveal.
+    ///
+    /// Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.
+    ///
+    /// `POST /api/secrets/{id}/reveal/{request}/open` · requires administrator.
+    pub async fn open_approved_reveal(&self, id: &str, request: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/reveal/{request}/open", &[("id", id), ("request", request)]), &[], None).await
+    }
+
+    /// Delete a secret.
+    ///
+    /// Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.
+    ///
+    /// `POST /api/secrets/{id}/delete` · requires administrator.
+    ///
+    /// Body schema: `SecretDeleteInput` in the OpenAPI contract.
+    pub async fn delete_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/delete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who has access to secrets.
+    ///
+    /// What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.
+    ///
+    /// `GET /api/secret-access` · requires administrator.
+    pub async fn list_who_has_access_to_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access", query, None).await
+    }
+
+    /// List what access can name.
+    ///
+    /// People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.
+    ///
+    /// `GET /api/secret-access/choices` · requires administrator.
+    pub async fn list_what_access_can_name(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access/choices", query, None).await
+    }
+
+    /// Read your access to secrets.
+    ///
+    /// What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.
+    ///
+    /// `GET /api/secret-access/mine` · requires any role.
+    pub async fn read_your_access_to_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access/mine", query, None).await
+    }
+
+    /// Ask for access to a secret.
+    ///
+    /// Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). A name that is no secret gets the same answer, and is listed under your own access like one that waits: only an administrator is told (404). Guests and service accounts may not ask. Audited as secret.access.request.
+    ///
+    /// `POST /api/secret-access/requests` · requires any role.
+    ///
+    /// Body schema: `SecretAccessRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_access_to_secret<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-access/requests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End access to a secret.
+    ///
+    /// Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.
+    ///
+    /// `DELETE /api/secret-access/{grant}` · requires any role.
+    pub async fn end_access_to_secret(&self, grant: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-access/{grant}", &[("grant", grant)]), &[], None).await
+    }
+
+    /// List who has access to a secret.
+    ///
+    /// As GET /api/secret-access, for one secret with its whole history.
+    ///
+    /// `GET /api/secrets/{id}/access` · requires administrator.
+    pub async fn list_who_has_access_to_secret(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// Grant access to a secret.
+    ///
+    /// Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.
+    ///
+    /// `POST /api/secrets/{id}/access` · requires administrator.
+    ///
+    /// Body schema: `SecretAccessInput` in the OpenAPI contract.
+    pub async fn grant_access_to_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reveal a secret in an emergency.
+    ///
+    /// Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.
+    ///
+    /// `POST /api/secrets/{id}/break-glass` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn reveal_secret_in_emergency<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/break-glass", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the master key state.
+    ///
+    /// Key IDs, never a key: the phase (idle, prepared, running, verified or reverting), progress, the verification report by table, which Cores have the new key, earlier replacements and a step that waits for another administrator.
+    ///
+    /// `GET /api/secrets/master-key` · requires administrator.
+    pub async fn read_master_key_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets/master-key", query, None).await
+    }
+
+    /// Prepare a new master key.
+    ///
+    /// Administrators in their own right, with a recent sign-in and a reason (all four steps). Core writes a new key to DATA_DIR/master.key.next; nothing is sealed with it yet. 409 while another replacement is under way.
+    ///
+    /// `POST /api/secrets/master-key/prepare` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn prepare_new_master_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/master-key/prepare", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start moving secrets to the new master key.
+    ///
+    /// New values are sealed with the new key and the others are moved in the background. 202 when it waits for another administrator. 409 until every running Core has the new key.
+    ///
+    /// `POST /api/secrets/master-key/start` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn start_moving_secrets_to_new_master_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/master-key/start", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Commit the new master key.
+    ///
+    /// Only once a complete read found no value under the old key (phase verified). 202 when it waits for another administrator. It cannot be undone.
+    ///
+    /// `POST /api/secrets/master-key/commit` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn commit_new_master_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/master-key/commit", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Go back to the old master key.
+    ///
+    /// Any time before the commit. Values are moved back in the background.
+    ///
+    /// `POST /api/secrets/master-key/revert` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn go_back_to_old_master_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/master-key/revert", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get the reference that names a secret.
+    ///
+    /// For administrators and holders of the Use, Bind or Manage right. A reference, never the value.
+    ///
+    /// `GET /api/secret-references/{name}` · requires any role.
+    pub async fn get_reference_that_names_secret(&self, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secret-references/{name}", &[("name", name)]), query, None).await
+    }
+
+    /// Ask for a rotation by the secret's policy.
+    ///
+    /// For administrators and holders of the Manage right. It waits for another administrator unless the policy is automatic.
+    ///
+    /// `POST /api/secret-references/{name}/rotate` · requires any role.
+    ///
+    /// Body schema: `SecretRotationReason` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_rotation_by_secret_s_policy<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-references/{name}/rotate", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List config file trees.
+    ///
+    /// `GET /api/config-trees` · requires administrator.
+    pub async fn list_config_file_trees(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/config-trees", query, None).await
+    }
+
+    /// Create a config file tree.
+    ///
+    /// Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.
+    ///
+    /// `POST /api/config-trees` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeInput` in the OpenAPI contract.
+    pub async fn create_config_file_tree<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/config-trees", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a config file tree.
+    ///
+    /// Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.
+    ///
+    /// `GET /api/config-trees/{id}` · requires administrator.
+    pub async fn read_config_file_tree(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/config-trees/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Save a new version of a config file tree.
+    ///
+    /// version is the one the change was made from. A sensitive file with keep keeps its content.
+    ///
+    /// `PUT /api/config-trees/{id}` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeInput` in the OpenAPI contract.
+    pub async fn save_new_version_of_config_file_tree<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/config-trees/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive or bring back a config file tree.
+    ///
+    /// Its versions stay. 409 while it is assigned or has children.
+    ///
+    /// `POST /api/config-trees/{id}/archive` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeArchive` in the OpenAPI contract.
+    pub async fn archive_or_bring_back_config_file_tree<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/archive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Name a config file version.
+    ///
+    /// number 0 is the current one.
+    ///
+    /// `POST /api/config-trees/{id}/checkpoints` · requires administrator.
+    ///
+    /// Body schema: `ConfigCheckpointInput` in the OpenAPI contract.
+    pub async fn name_config_file_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/checkpoints", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a config file version.
+    ///
+    /// Makes a new version from the old one.
+    ///
+    /// `POST /api/config-trees/{id}/restore` · requires administrator.
+    ///
+    /// Body schema: `ConfigRestoreInput` in the OpenAPI contract.
+    pub async fn restore_config_file_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Compare config file versions.
+    ///
+    /// from and to are version numbers. The text of a sensitive file is not in the answer.
+    ///
+    /// `GET /api/config-trees/{id}/compare` · requires administrator.
+    pub async fn compare_config_file_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/config-trees/{id}/compare", &[("id", id)]), query, None).await
+    }
+
+    /// List config file assignments.
+    ///
+    /// With the state on every Server and what waits for a release.
+    ///
+    /// `GET /api/config-assignments` · requires administrator.
+    pub async fn list_config_file_assignments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/config-assignments", query, None).await
+    }
+
+    /// Assign a config file tree.
+    ///
+    /// To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.
+    ///
+    /// `POST /api/config-assignments` · requires administrator.
+    ///
+    /// Body schema: `ConfigAssignmentInput` in the OpenAPI contract.
+    pub async fn assign_config_file_tree<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/config-assignments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release config files to production.
+    ///
+    /// 202 when it waits for another administrator. The Change Calendar is asked.
+    ///
+    /// `POST /api/config-assignments/{id}/release` · requires administrator.
+    ///
+    /// Body schema: `ConfigReleaseInput` in the OpenAPI contract.
+    pub async fn release_config_files_to_production<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-assignments/{id}/release", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a config file assignment.
+    ///
+    /// The files are removed from the Servers at the next contact.
+    ///
+    /// `POST /api/config-assignments/{id}/end` · requires administrator.
+    pub async fn end_config_file_assignment(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-assignments/{id}/end", &[("id", id)]), &[], None).await
+    }
+
+    /// List approved uses of secrets.
+    ///
+    /// Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.
+    ///
+    /// `GET /api/secret-handovers` · requires administrator.
+    pub async fn list_approved_uses_of_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-handovers", query, None).await
+    }
+
+    /// Revoke an approved use.
+    ///
+    /// Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.
+    ///
+    /// `DELETE /api/secret-handovers/{id}` · requires administrator.
+    pub async fn revoke_approved_use(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-handovers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Approve Servers a tag pulled in.
+    ///
+    /// The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.
+    ///
+    /// `POST /api/secret-targets` · requires administrator.
+    ///
+    /// Body schema: `SecretTargetsInput` in the OpenAPI contract.
+    pub async fn approve_servers_tag_pulled_in<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check config files on Servers.
+    ///
+    /// `POST /api/config-deliveries/sync` · requires administrator.
+    pub async fn check_config_files_on_servers(&self) -> Result<Value> {
+        self.call("POST", "/api/config-deliveries/sync", &[], None).await
+    }
+
+    /// List where secrets were found.
+    ///
+    /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
+    ///
+    /// `GET /api/secret-exposures` · requires administrator.
+    pub async fn list_where_secrets_were_found(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-exposures", query, None).await
+    }
+
+    /// Search for exposed secrets now.
+    ///
+    /// Runs in the background; settings say how often it runs by itself.
+    ///
+    /// `POST /api/secret-exposures/search` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn search_for_exposed_secrets_now(&self) -> Result<Value> {
+        self.call("POST", "/api/secret-exposures/search", &[], None).await
+    }
+
+    /// Check a text for secrets.
+    ///
+    /// Before a text is saved where many people read: what looks like a secret and on which line, never the secret. Matches with the inventory are only made for strong values.
+    ///
+    /// `POST /api/secret-check` · requires any role.
+    ///
+    /// Body schema: `SecretTextInput` in the OpenAPI contract.
+    pub async fn check_text_for_secrets<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a report for auditors.
+    ///
+    /// kind is rotation, access, reveals or exceptions; days 1-3650 (90 by default); format=csv downloads it. Metadata only. Audited as secret.report.
+    ///
+    /// `GET /api/secret-reports/{kind}` · requires administrator.
+    pub async fn read_report_for_auditors(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secret-reports/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Export secrets.
+    ///
+    /// Administrators in their own right, with a recent sign-in and a reason. The file is sealed with the passphrase (at least 14 characters; Argon2id and AES-256-GCM), which Core does not keep. With values it counts as a reveal of each secret: 202 when it waits for another administrator, then send it again.
+    ///
+    /// `POST /api/secrets/export` · requires administrator.
+    ///
+    /// Body schema: `SecretExportInput` in the OpenAPI contract.
+    pub async fn export_secrets<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/export", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import secrets.
+    ///
+    /// Administrators in their own right, with a recent sign-in. Without apply it answers what it would do. A value that exists stays unless replace is set.
+    ///
+    /// `POST /api/secrets/import` · requires administrator.
+    ///
+    /// Body schema: `SecretImportInput` in the OpenAPI contract.
+    pub async fn import_secrets<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read where secrets can be kept.
+    ///
+    /// The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+    ///
+    /// `GET /api/secret-stores` · requires administrator.
+    pub async fn read_where_secrets_can_be_kept(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-stores", query, None).await
+    }
+
+    /// Move a secret to another store.
+    ///
+    /// store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+    ///
+    /// `POST /api/secrets/{id}/store` · requires administrator.
+    ///
+    /// Body schema: `SecretStoreInput` in the OpenAPI contract.
+    pub async fn move_secret_to_another_store<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/store", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Give a secret in a backend a new value.
+    ///
+    /// Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+    ///
+    /// `POST /api/secrets/{id}/value` · requires administrator.
+    ///
+    /// Body schema: `SecretValueInput` in the OpenAPI contract.
+    pub async fn give_secret_in_backend_new_value<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/value", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a secret's rotation.
+    ///
+    /// Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
+    ///
+    /// `GET /api/secrets/{id}/rotation` · requires administrator.
+    pub async fn read_secret_s_rotation(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}/rotation", &[("id", id)]), query, None).await
+    }
+
+    /// Save a secret's rotation policy.
+    ///
+    /// How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.
+    ///
+    /// `PUT /api/secrets/{id}/rotation` · requires administrator.
+    ///
+    /// Body schema: `SecretRotationPolicy` in the OpenAPI contract.
+    pub async fn save_secret_s_rotation_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secrets/{id}/rotation", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a secret.
+    ///
+    /// Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings require one for rotations or for reveals. 409 while another rotation of it is not finished. Audited as secret.rotate.
+    ///
+    /// `POST /api/secrets/{id}/rotate` · requires administrator.
+    ///
+    /// Body schema: `SecretRotateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn rotate_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/rotate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List rotations.
+    ///
+    /// The last 100 of every secret, newest first, without their steps.
+    ///
+    /// `GET /api/secret-rotations` · requires administrator.
+    pub async fn list_rotations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-rotations", query, None).await
+    }
+
+    /// List the ways to rotate.
+    ///
+    /// Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.
+    ///
+    /// `GET /api/secret-rotations/rotators` · requires administrator.
+    pub async fn list_ways_to_rotate(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-rotations/rotators", query, None).await
+    }
+
+    /// Read a rotation.
+    ///
+    /// With its steps, never a value.
+    ///
+    /// `GET /api/secret-rotations/{run}` · requires administrator.
+    pub async fn read_rotation(&self, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secret-rotations/{run}", &[("run", run)]), query, None).await
+    }
+
+    /// Settle a rotation.
+    ///
+    /// For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle, and for rollback and revoke once Core destroyed the values (keepsValues false). Audited as secret.rotate.rollback, .revoke or .close.
+    ///
+    /// `POST /api/secret-rotations/{run}/resolve` · requires administrator.
+    ///
+    /// Body schema: `SecretRotationResolve` in the OpenAPI contract.
+    pub async fn settle_rotation<B: Serialize + ?Sized>(&self, run: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-rotations/{run}/resolve", &[("run", run)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate what a Server used.
+    ///
+    /// Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.
+    ///
+    /// `POST /api/secret-rotations/incident` · requires administrator.
+    ///
+    /// Body schema: `SecretIncidentInput` in the OpenAPI contract.
+    pub async fn rotate_what_server_used<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-rotations/incident", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the security digest.
     ///
     /// days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.
@@ -16165,11 +16765,49 @@ impl Client {
 
     /// List secret backends.
     ///
-    /// Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+    /// Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).
     ///
     /// `GET /api/secret-backends` · requires administrator.
     pub async fn list_secret_backends(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/secret-backends", query, None).await
+    }
+
+    /// Check every secret backend now.
+    ///
+    /// Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.
+    ///
+    /// `POST /api/secret-backends/check` · requires administrator.
+    pub async fn check_every_secret_backend_now(&self) -> Result<Value> {
+        self.call("POST", "/api/secret-backends/check", &[], None).await
+    }
+
+    /// Wrap workspace keys with transit.
+    ///
+    /// Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (<mount>/<key>) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.
+    ///
+    /// `POST /api/secret-backends/{id}/transit` · requires administrator.
+    ///
+    /// Body schema: `SecretTransitInput` in the OpenAPI contract.
+    pub async fn wrap_workspace_keys_with_transit<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-backends/{id}/transit", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List lent database accounts.
+    ///
+    /// Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.
+    ///
+    /// `GET /api/secret-leases` · requires administrator.
+    pub async fn list_lent_database_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-leases", query, None).await
+    }
+
+    /// End a lent database account.
+    ///
+    /// Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.
+    ///
+    /// `POST /api/secret-leases/{id}/revoke` · requires administrator.
+    pub async fn end_lent_database_account(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-leases/{id}/revoke", &[("id", id)]), &[], None).await
     }
 
     /// Create a secret backend.

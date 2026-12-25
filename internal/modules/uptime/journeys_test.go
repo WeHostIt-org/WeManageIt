@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"wemanageit/internal/probe"
+	"wemanageit/internal/sharedvalues"
 )
 
 func journeySpec(t *testing.T, raw string) map[string]any {
@@ -140,15 +141,68 @@ func TestFillJourney(t *testing.T) {
 	}}
 	s := probe.Spec{Journey: &probe.Journey{Secrets: map[string]string{"A": "own"}, Credentials: []probe.JourneyCredential{{Name: "B", Credential: "c"}}}}
 	kept := s.Journey
-	if err := m.fillJourney(context.Background(), &s); err != nil || s.Journey.Secrets["A"] != "own" || s.Journey.Secrets["B"] != "from-store" || len(s.Journey.Credentials) != 0 {
+	if err := m.fillJourney(context.Background(), &s, journeyPlace{id: "m", name: "Checkout"}); err != nil || s.Journey.Secrets["A"] != "own" || s.Journey.Secrets["B"] != "from-store" || len(s.Journey.Credentials) != 0 {
 		t.Fatalf("%v %+v", err, s.Journey)
 	}
 	if len(kept.Secrets) != 1 || len(kept.Credentials) != 1 {
 		t.Fatalf("the stored journey was changed: %+v", kept)
 	}
 	s = probe.Spec{Journey: &probe.Journey{Credentials: []probe.JourneyCredential{{Name: "B", Credential: "gone"}}}}
-	if err := m.fillJourney(context.Background(), &s); err == nil || strings.Contains(err.Error(), "secret-name") {
+	if err := m.fillJourney(context.Background(), &s, journeyPlace{id: "m", name: "Checkout"}); err == nil || strings.Contains(err.Error(), "secret-name") {
 		t.Fatalf("%v", err)
+	}
+}
+
+type waiting struct{ error }
+
+func (waiting) Waiting() bool { return true }
+
+// A journey is what a second administrator agrees to: asked again when its
+// steps, proxy or place change, not for who runs it, and never on a save.
+func TestJourneyConsumer(t *testing.T) {
+	var list []sharedvalues.Consumer
+	sharedvalues.SetHandover(func(_ context.Context, c sharedvalues.Consumer, _ []string) error {
+		list = append(list, c)
+		return waiting{errors.New("the Credential db-root waits")}
+	})
+	t.Cleanup(func() { sharedvalues.SetHandover(nil) })
+	m := &Module{Credential: func(ctx context.Context, _ probe.JourneyCredential) (string, error) {
+		return "value", sharedvalues.Handover(ctx, "credential:c")
+	}}
+	run := func(url, user, own, proxy string, p journeyPlace) string {
+		s := probe.Spec{Type: probe.TypeJourney, Journey: &probe.Journey{Steps: []probe.JourneyStep{{Name: "a", URL: url}},
+			Secrets: map[string]string{"OWN": own}, Credentials: []probe.JourneyCredential{{Name: "PASSWORD", Credential: "c", User: user}}}}
+		if proxy != "" {
+			s.Proxy = &probe.Proxy{Protocol: "http", Host: proxy, Port: 3128}
+		}
+		err := m.fillJourney(context.Background(), &s, p)
+		if err == nil || strings.Contains(err.Error(), "db-root") || !strings.Contains(err.Error(), "another administrator has to agree") || len(s.Journey.Credentials) != 1 {
+			t.Fatal(err)
+		}
+		c := list[len(list)-1]
+		if c.Kind != "monitor" || c.User.ID != user {
+			t.Fatalf("%+v", c)
+		}
+		return c.ID + " " + c.Print
+	}
+	core := journeyPlace{id: "m", name: "Checkout"}
+	first := run("https://a.example.com", "ada", "one", "", core)
+	if run("https://a.example.com", "bob", "two", "", core) != first {
+		t.Fatal("the value of its own secret or the person counted")
+	}
+	for name, other := range map[string]string{
+		"steps": run("https://b.example.com", "ada", "one", "", core),
+		"proxy": run("https://a.example.com", "ada", "one", "proxy.example.com", core),
+		"agent": run("https://a.example.com", "ada", "one", "", journeyPlace{"m", "Checkout", "s1", "web-1"}),
+	} {
+		if other == first {
+			t.Fatalf("not asked again for another: %s", name)
+		}
+	}
+	asked := len(list)
+	in := MonitorInput{Type: probe.TypeJourney, Spec: json.RawMessage(`{"journey":{"steps":[{"name":"a","url":"https://a.example.com"}],"credentials":[{"name":"C","workspaceId":"w","credentialId":"c","field":"password"}]}}`)}
+	if err := m.ownJourney(context.Background(), "ada", &in, nil); err != nil || len(list) != asked {
+		t.Fatalf("a save asked: %v", err)
 	}
 }
 

@@ -9,7 +9,6 @@ package audit
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,8 +52,6 @@ type Module struct {
 	// QueryFilter rewrites a request's recorded query parameters (search
 	// redacts the text people search for, or leaves it out).
 	QueryFilter func(ctx context.Context, path string, query map[string]any)
-	key         []byte
-	signer      ed25519.PrivateKey
 	started     time.Time
 	wake        chan struct{}
 	ops         func() []Operation
@@ -84,7 +81,6 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
-	key := vault.Derive("audit-chain")
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='audit' AND version=2)`).Scan(&exists); err != nil {
 		return nil, err
 	}
@@ -99,14 +95,22 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 		if err = tx.QueryRow(ctx, `SELECT anchor_seq,anchor_digest FROM audit_settings`).Scan(&seq, &digest); err != nil {
 			return nil, err
 		}
-		if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_mac=$1`, anchorMAC(key, seq, digest)); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_mac=$1`, anchorMAC(vault.Derive(chainPurpose), seq, digest)); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='audit' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, segmentSchema); err != nil {
 			return nil, err
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, key: key, signer: ed25519.NewKeyFromSeed(vault.Derive("audit-head-signing")), started: time.Now(), wake: make(chan struct{}, 1), client: &http.Client{Timeout: 15 * time.Second}}
+	m := &Module{DB: db, Vault: vault, started: time.Now(), wake: make(chan struct{}, 1), client: &http.Client{Timeout: 15 * time.Second}}
 	m.ops = sync.OnceValue(func() []Operation {
 		if m.Operations == nil {
 			return nil

@@ -25,6 +25,8 @@ import { appendReference } from "../connections/references";
 import { cleanCommands } from "./commands";
 import { StackCommands } from "./StackCommands";
 import { HelpTip } from "../../components/HelpTip";
+import { BindingDeliveries } from "./BindingDeliveries";
+import { keptDeliveries } from "./deliveries";
 const EnvEditor = lazy(() => import("./EnvEditor"));
 // EnvFile is the .env box, in the script editor.
 function EnvFile(props: ComponentProps<typeof EnvEditor>) {
@@ -77,6 +79,7 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
   const trimmed = (list: string[]) => list.map((s) => s.trim()).filter(Boolean);
   const out: StackConfiguration = {
     ...c,
+    ...keptDeliveries(c),
     hostFiles: trimmed(c.hostFiles),
     ignoredServices: trimmed(c.ignoredServices),
     arguments: Object.fromEntries(
@@ -1092,6 +1095,7 @@ export function StackSettings({
                   placeholder="DATABASE_PASSWORD=PRODUCTION_DB_PASSWORD"
                 />
               </Field>
+              <BindingDeliveries value={value} onChange={onChange} />
             </SettingRow>
             {stack && (
               <SettingRow

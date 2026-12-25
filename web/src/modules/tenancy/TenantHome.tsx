@@ -20,6 +20,7 @@ import { LogsPanel, ServersPanel } from "./workloads";
 import { StacksPanel } from "./stacks";
 import Errors from "../errors/Errors";
 import WebAnalytics from "../webanalytics/WebAnalytics";
+import { SecretsPanel } from "./TenantSecrets";
 import {
   assetURL,
   BrandingPanel,
@@ -173,6 +174,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "welcome", label: "Welcome" },
   { id: "servers", label: "Servers" },
   { id: "stacks", label: "Stacks" },
+  { id: "secrets", label: "Secrets" },
   { id: "logs", label: "Logs" },
   { id: "web-analytics", label: "Web Analytics" },
   { id: "errors", label: "Errors" },
@@ -368,6 +370,9 @@ export function TenantShell({
           )}
           {active === "servers" && <ServersPanel canWrite={operate} />}
           {active === "stacks" && <StacksPanel canWrite={operate} />}
+          {active === "secrets" && (
+            <SecretsPanel manage={manage && !readOnly} />
+          )}
           {active === "logs" && <LogsPanel />}
           {active === "web-analytics" && (
             <WebAnalytics user={user} tenant readOnly={readOnly} />

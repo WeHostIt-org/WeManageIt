@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/statecache"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/tenancy/workload"
 )
 
 type Module struct {
@@ -328,12 +329,14 @@ func BuildConfig(in CreateInput) (map[string]any, error) {
 		}
 		host["NetworkMode"] = in.Network
 	}
+	// Only a tenant's own container keeps the mark of a tenant: on another
+	// it would keep Core from trusting what Core put there.
 	labels := map[string]string{"io.wemanageit.managed": "true"}
 	for k, v := range in.Labels {
 		if k == "" || strings.ContainsRune(k+v, 0) || strings.HasPrefix(k, "com.docker.compose.") || strings.HasPrefix(k, "com.docker.swarm.") {
 			return nil, &validationError{"Invalid or orchestration-owned label"}
 		}
-		if k != "io.wemanageit.managed" && k != bindingsLabel && k != argsLabel && k != buildLabel {
+		if k != "io.wemanageit.managed" && k != bindingsLabel && k != argsLabel && k != buildLabel && (k != workload.Label || workload.OwnerOf(v, in.Name) != 0) {
 			labels[k] = v
 		}
 	}

@@ -258,6 +258,9 @@ type Layer struct {
 	Open func(purpose, id, sealed string) (string, bool, error)
 	// KeyMAC hashes what names an answer in its key (Vault.Derive).
 	KeyMAC []byte
+	// Key, when set, gives KeyMAC anew for each use: it changes when the
+	// master key is replaced, and what is cached is then made again.
+	Key func() []byte
 	// Settings reads the current settings; nil uses Defaults.
 	Settings func() Settings
 
@@ -343,7 +346,11 @@ func errorCategory(err error) string {
 
 // mac is an HMAC of parts under KeyMAC, in hex, n characters long.
 func (l *Layer) mac(n int, parts ...string) string {
-	h := hmac.New(sha256.New, l.KeyMAC)
+	key := l.KeyMAC
+	if l.Key != nil {
+		key = l.Key()
+	}
+	h := hmac.New(sha256.New, key)
 	for _, p := range parts {
 		h.Write([]byte(p))
 		h.Write([]byte{0})

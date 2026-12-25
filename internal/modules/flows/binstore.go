@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS flow_binary_refs (
  file_id uuid NOT NULL, job_id uuid REFERENCES flow_runs(job_id) ON DELETE CASCADE, flow_id uuid,
  UNIQUE (file_id, job_id), UNIQUE (file_id, flow_id)
 );
+ALTER TABLE flow_binary_blobs ADD COLUMN IF NOT EXISTS key_id text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS flow_binary_refs_file ON flow_binary_refs(file_id);
 CREATE INDEX IF NOT EXISTS flow_binary_refs_job ON flow_binary_refs(job_id);
 `
@@ -265,12 +266,32 @@ func (m *Module) backend(ctx context.Context, name string) (blobBackend, error) 
 	return s3Backend{c: c, prefix: prefix}, nil
 }
 
+// binaryKeys are the keys that encrypt blobs and name them. Reading also
+// takes the other key of a replacement of the master key (binaryReadKeys).
 func (m *Module) binaryKeys() (enc, id []byte) {
 	if m.Vault == nil {
 		k := sha256.Sum256([]byte("wemanageit test binary key"))
 		return k[:], k[:]
 	}
-	return m.Vault.Derive("flow-binary-data"), m.Vault.Derive("flow-binary-id")
+	return m.Vault.Derive(binDataPurpose), m.Vault.Derive("flow-binary-id")
+}
+
+const binDataPurpose = "flow-binary-data"
+
+func (m *Module) binaryReadKeys() [][]byte {
+	if m.Vault == nil {
+		k, _ := m.binaryKeys()
+		return [][]byte{k}
+	}
+	return m.Vault.DeriveAccepted(binDataPurpose)
+}
+
+// binaryKeyID names the master key of the blobs written now.
+func (m *Module) binaryKeyID() string {
+	if m.Vault == nil {
+		return ""
+	}
+	return m.Vault.ID()
 }
 
 // encWriter encrypts a stream in chunks: magic, an 8-byte nonce prefix,
@@ -339,29 +360,36 @@ func (e *encWriter) Close() error { return e.seal(true) }
 
 // decReader opens what encWriter wrote.
 type decReader struct {
-	r    *bufio.Reader
-	c    io.Closer
+	r *bufio.Reader
+	c io.Closer
+	// aead is the key that opened the first chunk, one of keys.
 	aead cipher.AEAD
+	keys []cipher.AEAD
 	base []byte
 	n    uint32
 	out  []byte
 	done bool
 }
 
-func newDecReader(rc io.ReadCloser, key []byte) (*decReader, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
+func newDecReader(rc io.ReadCloser, keys ...[]byte) (*decReader, error) {
+	d := &decReader{c: rc}
+	for _, key := range keys {
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return nil, err
+		}
+		aead, err := cipher.NewGCM(block)
+		if err != nil {
+			return nil, err
+		}
+		d.keys = append(d.keys, aead)
 	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	d := &decReader{r: bufio.NewReaderSize(rc, binChunk+aead.Overhead()+1), c: rc, aead: aead}
+	d.aead = d.keys[0]
+	d.r = bufio.NewReaderSize(rc, binChunk+d.aead.Overhead()+1)
 	head := make([]byte, len(binMagic)+8)
 	if _, err := io.ReadFull(d.r, head); err != nil || string(head[:len(binMagic)]) != string(binMagic) {
 		rc.Close()
-		return nil, errors.New("the stored file is damaged")
+		return nil, errBlobDamaged
 	}
 	d.base = head[len(binMagic):]
 	return d, nil
@@ -378,8 +406,10 @@ func (d *decReader) Read(p []byte) (int, error) {
 		switch {
 		case err == io.ErrUnexpectedEOF:
 			last = true
+		case err != nil && err != io.EOF:
+			return 0, err
 		case err != nil:
-			return 0, errors.New("the stored file is damaged")
+			return 0, errBlobDamaged
 		default:
 			if _, perr := d.r.Peek(1); perr == io.EOF {
 				last = true
@@ -394,8 +424,12 @@ func (d *decReader) Read(p []byte) (int, error) {
 			ad[0] = 1
 		}
 		plain, oerr := d.aead.Open(nil, nonce, sealed[:n], ad)
+		for i := 1; oerr != nil && d.n == 1 && i < len(d.keys); i++ {
+			d.aead = d.keys[i]
+			plain, oerr = d.aead.Open(nil, nonce, sealed[:n], ad)
+		}
 		if oerr != nil {
-			return 0, errors.New("the stored file is damaged")
+			return 0, errBlobDamaged
 		}
 		d.out, d.done = plain, last
 	}
@@ -517,10 +551,15 @@ func (m *Module) openBinary(ctx context.Context, f BinaryFile) (io.ReadCloser, e
 	}
 	rc, err := be.get(ctx, f.blob)
 	if err != nil {
+		// It may have moved to a new master key since f was read.
+		if now, e := m.index().file(ctx, f.ID); e == nil && now.blob != f.blob {
+			rc, err = be.get(ctx, now.blob)
+		}
+	}
+	if err != nil {
 		return nil, fmt.Errorf("could not read the stored file: %w", err)
 	}
-	enc, _ := m.binaryKeys()
-	return newDecReader(rc, enc)
+	return newDecReader(rc, m.binaryReadKeys()...)
 }
 
 // readBinary reads a whole file into memory, up to limit bytes.
@@ -768,7 +807,7 @@ func (p pgIndex) hasBlob(ctx context.Context, hash string) bool {
 }
 
 func (p pgIndex) addBlob(ctx context.Context, hash, store string, size int64) error {
-	_, err := p.m.DB.Exec(ctx, `INSERT INTO flow_binary_blobs(hash,store,size) VALUES($1,$2,$3) ON CONFLICT (hash) DO UPDATE SET created_at=now()`, hash, store, size)
+	_, err := p.m.DB.Exec(ctx, `INSERT INTO flow_binary_blobs(hash,store,size,key_id) VALUES($1,$2,$3,$4) ON CONFLICT (hash) DO UPDATE SET created_at=now()`, hash, store, size, p.m.binaryKeyID())
 	return err
 }
 

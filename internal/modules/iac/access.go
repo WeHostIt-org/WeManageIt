@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
 )
 
 // person is an active account with its own role, read again whenever a
@@ -154,7 +155,7 @@ func (m *Module) refAllowed(ctx context.Context, u platform.User, workspace, ref
 	var ok bool
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values v WHERE v.name=$1 AND ($3 OR v.name=ANY(COALESCE((SELECT shared_values FROM workspaces w WHERE w.id::text=$2),'{}'))))`,
 		ref, workspace, u.Role == "admin").Scan(&ok)
-	if !ok {
+	if !ok && len(sharedvalues.NotGranted(ctx, m.DB, u.ID, sharedvalues.Bind, []string{ref}, sharedvalues.Place{Workspace: workspace})) > 0 {
 		return fmt.Errorf("Shared Value %s is not available to the project's workspace", ref)
 	}
 	return nil

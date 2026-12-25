@@ -51,9 +51,12 @@ func (m *Module) PrepareRedeploy(ctx context.Context, environmentID, name string
 	if id == "" {
 		return jobs.Prepared{}, errors.New("Container " + name + " no longer exists")
 	}
-	old, err := inspectContainer(ctx, e, id)
+	old, err := m.inspectBound(ctx, e, environmentID, id)
 	if err != nil {
 		return jobs.Prepared{}, err
+	}
+	if old.unconfirmed() != nil {
+		return jobs.Prepared{}, ErrUnconfirmed
 	}
 	in, err := inputFromInspection(old)
 	if err != nil {
@@ -68,6 +71,7 @@ func (m *Module) PrepareRedeploy(ctx context.Context, environmentID, name string
 	if err != nil {
 		return jobs.Prepared{}, err
 	}
+	pinBindings(in, config)
 	payload := containerExecution{Input: in, Environment: env, TLS: tls, Config: config, Original: old, Revision: revision(old)}
 	return jobs.Prepare("container.replace", containerResource(env.Endpoint), name+" · "+env.Name, payload)
 }

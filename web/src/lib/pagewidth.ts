@@ -124,6 +124,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Cases: "wide",
   Assessments: "wide",
   Hunt: "full",
+  Secrets: "wide",
   "Secret Scanning": "wide",
   "Security Reports": "bounded",
   CrowdSec: "wide",

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/approvals"
@@ -55,6 +56,10 @@ type Module struct {
 	// WayIn holds this way onto a Server to the access policies of its own
 	// connection (remote.Module.WayIn): an error refuses it.
 	WayIn func(r *http.Request, environmentID string) error
+	// Busy says why a plugin cannot be replaced or removed now, for example
+	// because a rotation is under way with it. It is asked with the
+	// plugin's row locked.
+	Busy  func(ctx context.Context, tx pgx.Tx, plugin string) error
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
 	Jobs  *jobs.Module
@@ -199,6 +204,7 @@ func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 	if err := json.Unmarshal(manifest, &p.Manifest); err != nil {
 		return p, nil, err
 	}
+	p.Manifest.From(p.SHA256)
 	placeArea(&p, area)
 	values := map[string]string{}
 	if sealed != "" {
@@ -315,12 +321,35 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 
 // uninstall removes a plugin with its connection. Its page, handlers and
 // saved values go; nothing it changed in the systems it reached is undone.
+// busy locks a plugin's row and asks Busy.
+func (m *Module) busy(ctx context.Context, tx pgx.Tx, id string) error {
+	var have bool
+	if err := tx.QueryRow(ctx, `SELECT true FROM plugins WHERE id=$1 FOR UPDATE`, id).Scan(&have); errors.Is(err, pgx.ErrNoRows) || m.Busy == nil {
+		return nil
+	} else if err != nil {
+		return errors.New("Could not read the installed plugin")
+	}
+	return m.Busy(ctx, tx, id)
+}
+
 func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	id := r.PathValue("id")
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugins WHERE id=$1`, id)
+	var tag pgconn.CommandTag
+	var busy error
+	err := pgx.BeginFunc(r.Context(), m.DB, func(tx pgx.Tx) (err error) {
+		if busy = m.busy(r.Context(), tx, id); busy != nil {
+			return busy
+		}
+		tag, err = tx.Exec(r.Context(), `DELETE FROM plugins WHERE id=$1`, id)
+		return err
+	})
+	if busy != nil {
+		platform.Error(w, 409, busy.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not uninstall the plugin")
 		return

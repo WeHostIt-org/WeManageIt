@@ -435,6 +435,8 @@ type Checkin struct {
 	Interval int
 	Snapshot map[string]json.RawMessage
 	Observe  string `json:",omitempty"`
+	// SecretFiles is as in a Poll.
+	SecretFiles string `json:",omitempty"`
 }
 
 // CheckinReply asks the agent to stay connected until Core lets it sleep.

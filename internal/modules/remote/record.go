@@ -217,7 +217,7 @@ func (m *Module) rule(ctx context.Context, rec *recording) (rule, error) {
 
 // canRecord says why a recording cannot start, or "".
 func (m *Module) canRecord(ctx context.Context, ru rule) string {
-	if m.seal == nil {
+	if m.vault == nil {
 		return "This Core cannot seal recordings"
 	}
 	var used int64
@@ -423,8 +423,8 @@ func (r *recording) track(ctx context.Context, req *http.Request, ru rule, cols,
 	}
 	id := ""
 	if ru.record {
-		if err = tx.QueryRow(ctx, `INSERT INTO remote_recordings(session_id,required,input_recorded,cols,rows,created_at,updated_at,tenant_id)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$6,$7) RETURNING id::text`, session, ru.required, ru.input, cols, rows, m.now(), int64(r.tenant)).Scan(&id); err != nil {
+		if err = tx.QueryRow(ctx, `INSERT INTO remote_recordings(session_id,required,input_recorded,cols,rows,created_at,updated_at,tenant_id,key_id)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$6,$7,$8) RETURNING id::text`, session, ru.required, ru.input, cols, rows, m.now(), int64(r.tenant), m.vault.ID()).Scan(&id); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(ctx, `UPDATE remote_sessions SET recording_id=$1::uuid WHERE id=$2::uuid`, id, session); err != nil {
@@ -796,11 +796,15 @@ func (r *recording) store(evs []event, now time.Time) error {
 	if state != "recording" {
 		return errors.New("the recording is no longer open")
 	}
-	sealed, err := r.m.seal.seal(id, seq, bind, plain)
+	keys := r.m.sealers()
+	if len(keys) == 0 {
+		return errors.New("no master key")
+	}
+	sealed, err := keys[0].seal(id, seq, bind, plain)
 	if err != nil {
 		return err
 	}
-	mac := r.m.seal.link(id, seq, bind, prev, sealed)
+	mac := keys[0].link(id, seq, bind, prev, sealed)
 	if _, err = tx.Exec(ctx, `INSERT INTO remote_recording_chunks(recording_id,seq,data,mac,events,raw_bytes,first_ms,tenant_id) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)`,
 		id, seq, sealed, mac, len(evs), raw, evs[0].ms, int64(r.tenant)); err != nil {
 		return err

@@ -49,6 +49,8 @@ It names its resources as:
 | Sites and prefixes | What the [Network Inventory](NETWORK-INVENTORY.md#who-can-do-what) has in the site or the prefix. Execute reserves addresses, write changes. Settings, discovery and DNS stay with administrators |
 | Databases | Watching the database live on the Databases page. Adding, changing and removing databases stay with administrators, and Core's own databases are never covered ([Databases](DATABASES.md#who-sees-what)) |
 
+Write on a server lets its holder save Stacks and containers there, not use every secret in them: each secret needs its own [access](SECRETS.md#who-may-use-a-secret).
+
 Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
 
 | Permission | Allows |

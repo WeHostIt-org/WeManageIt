@@ -119,7 +119,7 @@ Core reads its settings from its environment (a native installation also from `-
 | --- | --- |
 | `LISTEN_ADDR` | Address and port Core serves on. Default `127.0.0.1:8080`; the image sets `0.0.0.0:8080`. |
 | `DATA_DIR` | The vault's `master.key`, database snapshots and caches. Default `data`; the image sets `/data`. |
-| `MASTER_KEY_FILE` | Read the master key from this file instead of `DATA_DIR/master.key` (32 raw bytes, 64 hex digits or base64), such as a Docker or Kubernetes secret. It is never created: a missing file stops Core rather than starting with a new key. |
+| `MASTER_KEY_FILE` | Read the master key from this file instead of `DATA_DIR/master.key` (32 raw bytes, 64 hex digits or base64), such as a Docker or Kubernetes secret. It is never created: a missing file stops Core rather than starting with a new key. Core never writes to it, also when you [replace the key](MASTER-KEY.md). |
 | `WEB_DIR` | The built web app. The image sets `/app/web`; a native installation finds `web/` next to the server. |
 | `TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` or `Forwarded` header Core believes: CIDRs or addresses, comma or space separated, plus `private` and `cloudflare`. More can be added in the authentication settings. |
 | `WMI_LOG_LEVEL`, `WMI_LOG_FORMAT` | Core's own log: the least severe line written (`debug`, `info`, `warn`, `error`; default `info`) and `text` or `json` (default `text`). See [Core's own log](LOGS.md#cores-own-log). |

@@ -749,6 +749,19 @@
           "label": "TLS and environment security"
         },
         {
+          "file": "SECRETS.md",
+          "label": "Secrets",
+          "pages": ["Secrets"]
+        },
+        {
+          "file": "CONFIG-FILES.md",
+          "label": "Config files"
+        },
+        {
+          "file": "MASTER-KEY.md",
+          "label": "The master key"
+        },
+        {
           "file": "TELEPORT.md",
           "label": "Teleport"
         },

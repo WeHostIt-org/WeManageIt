@@ -642,9 +642,16 @@ func (m *Module) readUnsubscribe(token string) (string, string, bool) {
 	if err != nil || len(raw) != 48 || m.Vault == nil {
 		return "", "", false
 	}
-	mac := hmac.New(sha256.New, m.Vault.Derive("notify.unsubscribe"))
-	mac.Write(raw[:32])
-	if !hmac.Equal(mac.Sum(nil)[:16], raw[32:]) {
+	// Messages that were sent keep their links, so tokens made under a
+	// master key that was replaced still count. Whoever has such a key can
+	// unsubscribe somebody with it, and nothing more.
+	valid := false
+	for _, key := range m.Vault.DeriveEver("notify.unsubscribe") {
+		mac := hmac.New(sha256.New, key)
+		mac.Write(raw[:32])
+		valid = valid || hmac.Equal(mac.Sum(nil)[:16], raw[32:])
+	}
+	if !valid {
 		return "", "", false
 	}
 	s, _ := uuid.FromBytes(raw[:16])

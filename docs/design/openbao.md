@@ -65,7 +65,7 @@ configs:
 
 **Init (one click, from the add-on page once the container is healthy).** Core calls `POST /v1/sys/init` with 5 key shares and a threshold of 3, then uses the root token **only during this setup** to:
 1. Enable `kv-v2` at `secret/` and the `approle` auth method. Enable a `file` audit device to stdout, so Bao's own audit reaches Service logs.
-2. Create the policies `wmi-core` (read `secret/data/*`, list `secret/metadata/*`) and `wmi-snapshot` (read `sys/storage/raft/snapshot`).
+2. Create the policies `wmi-core` (create, read, update and delete `secret/data/*`, list `secret/metadata/*`) and `wmi-snapshot` (read `sys/storage/raft/snapshot`).
 3. Create an AppRole `wmi-core`. Its role ID and secret ID become an ordinary **secret backend row** (`kind = 'openbao'`, `managed = true`, named `openbao`), so the existing backend code, workspace lists and Test read apply unchanged.
 4. Create the snapshot token as a periodic orphan token whose **ID is the `SNAPSHOT_TOKEN` generated at install**. Bao allows a root token to set a token's ID, so no redeploy is needed.
 5. **Revoke the root token.** A new one can be made later with `bao operator generate-root` and the unseal keys.

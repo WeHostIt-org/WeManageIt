@@ -285,6 +285,26 @@ func TestVolumeManagement(t *testing.T) {
 		}
 	}
 
+	// One that gets a secret another administrator has to agree to is not
+	// made again with another mount before they did.
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO container_bindings(environment_id,container_id,name,bindings) VALUES($1,$2,'web','{"TOKEN":"LIVE_TOKEN"}')`, env.ID, volumeWebID)
+	call(admin, "PUT", "/api/shared-values/LIVE_TOKEN", map[string]any{"value": "Kt6yHb3qVx9mDs5rJw8n", "secret": true, "version": 0}, 200)
+	second := map[string]any{}
+	json.Unmarshal(call(admin, "GET", "/api/secrets/settings", nil, 200), &second)
+	delete(second, "pending")
+	second["secondApprover"] = true
+	call(admin, "POST", "/api/users", map[string]string{"username": "vol-second", "password": "vol-second-password", "role": "admin"}, 201)
+	call(admin, "PUT", "/api/secrets/settings", second, 200)
+	if msg := string(call(admin, "POST", base+"/media/attach", map[string]any{"container": "web", "target": "/media"}, 403)); !strings.Contains(msg, "agree to LIVE_TOKEN") {
+		t.Fatal(msg)
+	}
+
 	// Removal is refused while a container uses the volume.
 	if msg := string(call(admin, "DELETE", base+"/data", nil, 409)); !strings.Contains(msg, "Remove the containers") {
 		t.Fatal(msg)

@@ -1688,7 +1688,7 @@
     "Method": "GET",
     "Path": "/api/environments/{id}/containers/{container}/definition",
     "Title": "Read editable container definition",
-    "Note": "May contain secrets. Use returned revision for replacement.",
+    "Note": "May contain secrets. Use returned revision for replacement. unconfirmed names the variables whose shared value only the container's label says: Core has no record that it set them and gives the container no value until a replacement with them is saved.",
     "Access": "admin",
     "Input": "",
     "Output": "ContainerDefinition",
@@ -12089,6 +12089,785 @@
     "Status": 200
   },
   {
+    "Name": "listSecrets",
+    "Method": "GET",
+    "Path": "/api/secrets",
+    "Title": "List secrets",
+    "Note": "Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretInventory",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSecret2",
+    "Method": "POST",
+    "Path": "/api/secrets",
+    "Title": "Create a secret",
+    "Note": "Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.",
+    "Access": "admin",
+    "Input": "SecretCreateInput",
+    "Output": "SecretEntry",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "scanSecretsNow",
+    "Method": "POST",
+    "Path": "/api/secrets/scan",
+    "Title": "Scan secrets now",
+    "Note": "Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretInventory",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretsUsageMap",
+    "Method": "GET",
+    "Path": "/api/secrets/usages",
+    "Title": "Read the secrets usage map",
+    "Note": "Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretEdge[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretsSettings",
+    "Method": "GET",
+    "Path": "/api/secrets/settings",
+    "Title": "Read the secrets settings",
+    "Note": "Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations, how long a value stays on the page and how many days a stuck rotation keeps its values. pending is a request to turn a second approver off that waits for another administrator, or null.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretsSettings",
+    "Method": "PUT",
+    "Path": "/api/secrets/settings",
+    "Title": "Save the secrets settings",
+    "Note": "Current version required (409). Turning a second approver off needs a recent sign-in, a reason and the approval of another administrator: it then answers 202, saves the rest and leaves it on (pending) until that approval. With no other active administrator it is done at once and every administrator is notified. 409 while such a request waits. Audited as secret.settings, secret.settings.request and secret.settings.unapproved.",
+    "Access": "admin",
+    "Input": "SecretsSettingsInput",
+    "Output": "SecretsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretSDetails",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}",
+    "Title": "Read a secret's details",
+    "Note": "Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSecretSDetails",
+    "Method": "PUT",
+    "Path": "/api/secrets/{id}",
+    "Title": "Change a secret's details",
+    "Note": "Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.",
+    "Access": "admin",
+    "Input": "SecretUpdateInput",
+    "Output": "SecretEntry",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewChangeToSecret",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/impact",
+    "Title": "Preview a change to a secret",
+    "Note": "Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish. AI clients and delegated administrators start no scan: they get what the last one saw.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretImpact",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revealSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/reveal",
+    "Title": "Reveal a secret",
+    "Note": "Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "SecretRevealed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "openApprovedReveal",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/reveal/{request}/open",
+    "Title": "Open an approved reveal",
+    "Note": "Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRevealed",
+    "Params": [
+      "id",
+      "request"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/delete",
+    "Title": "Delete a secret",
+    "Note": "Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.",
+    "Access": "admin",
+    "Input": "SecretDeleteInput",
+    "Output": "SecretDeleted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoHasAccessToSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-access",
+    "Title": "List who has access to secrets",
+    "Note": "What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccess[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatAccessCanName",
+    "Method": "GET",
+    "Path": "/api/secret-access/choices",
+    "Title": "List what access can name",
+    "Note": "People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccessChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourAccessToSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-access/mine",
+    "Title": "Read your access to secrets",
+    "Note": "What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretMyAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForAccessToSecret",
+    "Method": "POST",
+    "Path": "/api/secret-access/requests",
+    "Title": "Ask for access to a secret",
+    "Note": "Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). A name that is no secret gets the same answer, and is listed under your own access like one that waits: only an administrator is told (404). Guests and service accounts may not ask. Audited as secret.access.request.",
+    "Access": "user",
+    "Input": "SecretAccessRequest",
+    "Output": "SecretAccess",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "endAccessToSecret",
+    "Method": "DELETE",
+    "Path": "/api/secret-access/{grant}",
+    "Title": "End access to a secret",
+    "Note": "Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoHasAccessToSecret",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/access",
+    "Title": "List who has access to a secret",
+    "Note": "As GET /api/secret-access, for one secret with its whole history.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccess[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "grantAccessToSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/access",
+    "Title": "Grant access to a secret",
+    "Note": "Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.",
+    "Access": "admin",
+    "Input": "SecretAccessInput",
+    "Output": "SecretAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "revealSecretInEmergency",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/break-glass",
+    "Title": "Reveal a secret in an emergency",
+    "Note": "Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "SecretRevealed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readMasterKeyState",
+    "Method": "GET",
+    "Path": "/api/secrets/master-key",
+    "Title": "Read the master key state",
+    "Note": "Key IDs, never a key: the phase (idle, prepared, running, verified or reverting), progress, the verification report by table, which Cores have the new key, earlier replacements and a step that waits for another administrator.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prepareNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/prepare",
+    "Title": "Prepare a new master key",
+    "Note": "Administrators in their own right, with a recent sign-in and a reason (all four steps). Core writes a new key to DATA_DIR/master.key.next; nothing is sealed with it yet. 409 while another replacement is under way.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startMovingSecretsToNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/start",
+    "Title": "Start moving secrets to the new master key",
+    "Note": "New values are sealed with the new key and the others are moved in the background. 202 when it waits for another administrator. 409 until every running Core has the new key.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "commitNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/commit",
+    "Title": "Commit the new master key",
+    "Note": "Only once a complete read found no value under the old key (phase verified). 202 when it waits for another administrator. It cannot be undone.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "goBackToOldMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/revert",
+    "Title": "Go back to the old master key",
+    "Note": "Any time before the commit. Values are moved back in the background.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getReferenceThatNamesSecret",
+    "Method": "GET",
+    "Path": "/api/secret-references/{name}",
+    "Title": "Get the reference that names a secret",
+    "Note": "For administrators and holders of the Use, Bind or Manage right. A reference, never the value.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReference",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askForRotationBySecretSPolicy",
+    "Method": "POST",
+    "Path": "/api/secret-references/{name}/rotate",
+    "Title": "Ask for a rotation by the secret's policy",
+    "Note": "For administrators and holders of the Manage right. It waits for another administrator unless the policy is automatic.",
+    "Access": "user",
+    "Input": "SecretRotationReason",
+    "Output": "SecretAskedRotation",
+    "Params": [
+      "name"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listConfigFileTrees",
+    "Method": "GET",
+    "Path": "/api/config-trees",
+    "Title": "List config file trees",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTree[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-trees",
+    "Title": "Create a config file tree",
+    "Note": "Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.",
+    "Access": "admin",
+    "Input": "ConfigTreeInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readConfigFileTree",
+    "Method": "GET",
+    "Path": "/api/config-trees/{id}",
+    "Title": "Read a config file tree",
+    "Note": "Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveNewVersionOfConfigFileTree",
+    "Method": "PUT",
+    "Path": "/api/config-trees/{id}",
+    "Title": "Save a new version of a config file tree",
+    "Note": "version is the one the change was made from. A sensitive file with keep keeps its content.",
+    "Access": "admin",
+    "Input": "ConfigTreeInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveOrBringBackConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/archive",
+    "Title": "Archive or bring back a config file tree",
+    "Note": "Its versions stay. 409 while it is assigned or has children.",
+    "Access": "admin",
+    "Input": "ConfigTreeArchive",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "nameConfigFileVersion",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/checkpoints",
+    "Title": "Name a config file version",
+    "Note": "number 0 is the current one.",
+    "Access": "admin",
+    "Input": "ConfigCheckpointInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "restoreConfigFileVersion",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/restore",
+    "Title": "Restore a config file version",
+    "Note": "Makes a new version from the old one.",
+    "Access": "admin",
+    "Input": "ConfigRestoreInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareConfigFileVersions",
+    "Method": "GET",
+    "Path": "/api/config-trees/{id}/compare",
+    "Title": "Compare config file versions",
+    "Note": "from and to are version numbers. The text of a sensitive file is not in the answer.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTreeChange[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConfigFileAssignments",
+    "Method": "GET",
+    "Path": "/api/config-assignments",
+    "Title": "List config file assignments",
+    "Note": "With the state on every Server and what waits for a release.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigAssignment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "assignConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-assignments",
+    "Title": "Assign a config file tree",
+    "Note": "To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.",
+    "Access": "admin",
+    "Input": "ConfigAssignmentInput",
+    "Output": "ConfigAssignment",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "releaseConfigFilesToProduction",
+    "Method": "POST",
+    "Path": "/api/config-assignments/{id}/release",
+    "Title": "Release config files to production",
+    "Note": "202 when it waits for another administrator. The Change Calendar is asked.",
+    "Access": "admin",
+    "Input": "ConfigReleaseInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endConfigFileAssignment",
+    "Method": "POST",
+    "Path": "/api/config-assignments/{id}/end",
+    "Title": "End a config file assignment",
+    "Note": "The files are removed from the Servers at the next contact.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listApprovedUsesOfSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-handovers",
+    "Title": "List approved uses of secrets",
+    "Note": "Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretHandover[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeApprovedUse",
+    "Method": "DELETE",
+    "Path": "/api/secret-handovers/{id}",
+    "Title": "Revoke an approved use",
+    "Note": "Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "approveServersTagPulledIn",
+    "Method": "POST",
+    "Path": "/api/secret-targets",
+    "Title": "Approve Servers a tag pulled in",
+    "Note": "The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.",
+    "Access": "admin",
+    "Input": "SecretTargetsInput",
+    "Output": "SecretStoreResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkConfigFilesOnServers",
+    "Method": "POST",
+    "Path": "/api/config-deliveries/sync",
+    "Title": "Check config files on Servers",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigAssignment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhereSecretsWereFound",
+    "Method": "GET",
+    "Path": "/api/secret-exposures",
+    "Title": "List where secrets were found",
+    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretExposures",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchForExposedSecretsNow",
+    "Method": "POST",
+    "Path": "/api/secret-exposures/search",
+    "Title": "Search for exposed secrets now",
+    "Note": "Runs in the background; settings say how often it runs by itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretSearchStarted",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "checkTextForSecrets",
+    "Method": "POST",
+    "Path": "/api/secret-check",
+    "Title": "Check a text for secrets",
+    "Note": "Before a text is saved where many people read: what looks like a secret and on which line, never the secret. Matches with the inventory are only made for strong values.",
+    "Access": "user",
+    "Input": "SecretTextInput",
+    "Output": "SecretTextFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readReportForAuditors",
+    "Method": "GET",
+    "Path": "/api/secret-reports/{kind}",
+    "Title": "Read a report for auditors",
+    "Note": "kind is rotation, access, reveals or exceptions; days 1-3650 (90 by default); format=csv downloads it. Metadata only. Audited as secret.report.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretReport",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportSecrets",
+    "Method": "POST",
+    "Path": "/api/secrets/export",
+    "Title": "Export secrets",
+    "Note": "Administrators in their own right, with a recent sign-in and a reason. The file is sealed with the passphrase (at least 14 characters; Argon2id and AES-256-GCM), which Core does not keep. With values it counts as a reveal of each secret: 202 when it waits for another administrator, then send it again.",
+    "Access": "admin",
+    "Input": "SecretExportInput",
+    "Output": "SecretExported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importSecrets",
+    "Method": "POST",
+    "Path": "/api/secrets/import",
+    "Title": "Import secrets",
+    "Note": "Administrators in their own right, with a recent sign-in. Without apply it answers what it would do. A value that exists stays unless replace is set.",
+    "Access": "admin",
+    "Input": "SecretImportInput",
+    "Output": "SecretImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhereSecretsCanBeKept",
+    "Method": "GET",
+    "Path": "/api/secret-stores",
+    "Title": "Read where secrets can be kept",
+    "Note": "The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretStore",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "moveSecretToAnotherStore",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/store",
+    "Title": "Move a secret to another store",
+    "Note": "store backend writes a Shared Configuration secret's value to a new key (path as \u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.",
+    "Access": "admin",
+    "Input": "SecretStoreInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "giveSecretInBackendNewValue",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/value",
+    "Title": "Give a secret in a backend a new value",
+    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
+    "Access": "admin",
+    "Input": "SecretValueInput",
+    "Output": "SecretEntry",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretSRotation",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/rotation",
+    "Title": "Read a secret's rotation",
+    "Note": "Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretSRotationPolicy",
+    "Method": "PUT",
+    "Path": "/api/secrets/{id}/rotation",
+    "Title": "Save a secret's rotation policy",
+    "Note": "How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.",
+    "Access": "admin",
+    "Input": "SecretRotationPolicy",
+    "Output": "SecretRotationPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/rotate",
+    "Title": "Rotate a secret",
+    "Note": "Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings require one for rotations or for reveals. 409 while another rotation of it is not finished. Audited as secret.rotate.",
+    "Access": "admin",
+    "Input": "SecretRotateInput",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listRotations",
+    "Method": "GET",
+    "Path": "/api/secret-rotations",
+    "Title": "List rotations",
+    "Note": "The last 100 of every secret, newest first, without their steps.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotationRun[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWaysToRotate",
+    "Method": "GET",
+    "Path": "/api/secret-rotations/rotators",
+    "Title": "List the ways to rotate",
+    "Note": "Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotator[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRotation",
+    "Method": "GET",
+    "Path": "/api/secret-rotations/{run}",
+    "Title": "Read a rotation",
+    "Note": "With its steps, never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "settleRotation",
+    "Method": "POST",
+    "Path": "/api/secret-rotations/{run}/resolve",
+    "Title": "Settle a rotation",
+    "Note": "For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle, and for rollback and revoke once Core destroyed the values (keepsValues false). Audited as secret.rotate.rollback, .revoke or .close.",
+    "Access": "admin",
+    "Input": "SecretRotationResolve",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWhatServerUsed",
+    "Method": "POST",
+    "Path": "/api/secret-rotations/incident",
+    "Title": "Rotate what a Server used",
+    "Note": "Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.",
+    "Access": "admin",
+    "Input": "SecretIncidentInput",
+    "Output": "SecretIncidentPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readSecurityDigest",
     "Method": "GET",
     "Path": "/api/security-reports/digest",
@@ -22077,11 +22856,63 @@
     "Method": "GET",
     "Path": "/api/secret-backends",
     "Title": "List secret backends",
-    "Note": "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).",
+    "Note": "Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).",
     "Access": "admin",
     "Input": "",
     "Output": "SecretBackend[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkEverySecretBackendNow",
+    "Method": "POST",
+    "Path": "/api/secret-backends/check",
+    "Title": "Check every secret backend now",
+    "Note": "Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretBackend[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "wrapWorkspaceKeysWithTransit",
+    "Method": "POST",
+    "Path": "/api/secret-backends/{id}/transit",
+    "Title": "Wrap workspace keys with transit",
+    "Note": "Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (\u003cmount\u003e/\u003ckey\u003e) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.",
+    "Access": "admin",
+    "Input": "SecretTransitInput",
+    "Output": "SecretTransitResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLentDatabaseAccounts",
+    "Method": "GET",
+    "Path": "/api/secret-leases",
+    "Title": "List lent database accounts",
+    "Note": "Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretLease[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "endLentDatabaseAccount",
+    "Method": "POST",
+    "Path": "/api/secret-leases/{id}/revoke",
+    "Title": "End a lent database account",
+    "Note": "Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

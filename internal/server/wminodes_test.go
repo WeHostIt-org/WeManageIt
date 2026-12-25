@@ -191,7 +191,7 @@ func TestWMINodes(t *testing.T) {
 	for typ, want := range map[string]string{"wmi.procedure": "wmi/Run Procedure", "wmi.stack": "wmi/Stack", "wmi.server.command": "wmi/Run Command on Server",
 		"wmi.incident": "wmi/Incident", "wmi.page": "wmi/Page On-Call", "wmi.alert": "wmi/Send Alert", "wmi.runbook": "wmi/Start Runbook", "wmi.change.check": "wmi/Check Change Calendar", "wmi.slo": "wmi/Get SLO Status", "wmi.readiness": "wmi/Get Readiness",
 		"wmi.observe.query": "wmi/Query Observe", "wmi.observe.write": "wmi/Write to Observe", "wmi.inventory": "wmi/Search Inventory", "trigger.wmi": "trigger/WeManageIt Event",
-		"core.approval": "wmi/Wait for Approval", "wmi.action": "wmi/Run Action"} {
+		"core.approval": "wmi/Wait for Approval", "wmi.action": "wmi/Run Action", "wmi.secret": "wmi/Secret"} {
 		if titles[typ] != want {
 			t.Errorf("node type %s is %q, want %q", typ, titles[typ], want)
 		}

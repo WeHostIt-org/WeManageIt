@@ -52,6 +52,11 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		add(c.Network.Records)
 		add(c.Network.Apply)
 	}
+	for _, r := range m.SecretRotators() {
+		add(r.Check)
+		add(r.Create)
+		add(r.Revoke)
+	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)
 	}

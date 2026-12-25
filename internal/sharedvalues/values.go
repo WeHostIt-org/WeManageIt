@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
@@ -41,6 +42,13 @@ func Validate(bindings map[string]string) error {
 	return nil
 }
 
+// onUse hears the names of values a caller resolved, for Secrets
+// Management's last use. It never sees a value.
+var onUse atomic.Pointer[func(db *pgxpool.Pool, names []string)]
+
+// OnUse sets who hears which values are resolved; it must not block.
+func OnUse(f func(db *pgxpool.Pool, names []string)) { onUse.Store(&f) }
+
 // Value is a resolved Shared Value; Secret is set for secrets and
 // references, whose values are hidden.
 type Value struct {
@@ -54,6 +62,9 @@ func Lookup(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, names 
 	out := map[string]Value{}
 	if len(names) == 0 {
 		return out, nil
+	}
+	if err := Handover(ctx, names...); err != nil {
+		return nil, err
 	}
 	if db == nil || vault == nil {
 		return nil, errors.New("Shared value storage unavailable")
@@ -101,6 +112,9 @@ func Lookup(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, names 
 			return nil, fmt.Errorf("Shared value %s is missing", n)
 		}
 	}
+	if f := onUse.Load(); f != nil {
+		(*f)(db, names)
+	}
 	return out, nil
 }
 
@@ -126,6 +140,9 @@ func Resolve(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, bindi
 	}
 	values, err := Lookup(ctx, db, vault, names)
 	if err != nil {
+		return nil, err
+	}
+	if err = Handover(ctx, refs...); err != nil {
 		return nil, err
 	}
 	resolved, err := secretref.Resolve(ctx, db, vault, refs)

@@ -190,6 +190,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Cases: "secanalytics",
   Assessments: "secanalytics",
   Hunt: "secanalytics",
+  Secrets: "secrets",
   "Secret Scanning": "secanalytics",
   "Security Reports": "secanalytics",
   CrowdSec: "crowdsec",

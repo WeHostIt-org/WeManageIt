@@ -31,6 +31,7 @@ var kinds = map[string]string{
 	"appcatalog.update":            Updates,
 	"template.kubernetes":          Deploys,
 	"container.create":             Deploys,
+	"secret.rotate":                Deploys, // deploys what uses the secret again
 	"container.replace":            Deploys,
 	"app.build":                    Deploys,
 	"workload.move":                Deploys,

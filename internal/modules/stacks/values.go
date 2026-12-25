@@ -4,11 +4,32 @@ import (
 	"net/http"
 	"strings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretref"
 )
 
+// ownAdmin requires an administrator of the platform acting as themselves,
+// as Secrets does: not a role somebody was raised to, a tenant's
+// administrator or an AI client.
+func ownAdmin(w http.ResponseWriter, r *http.Request) bool {
+	ctx := r.Context()
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients may not manage shared values")
+		return false
+	}
+	if tenant.Of(ctx) != tenant.Platform {
+		platform.Error(w, 403, "This belongs to the platform")
+		return false
+	}
+	if d, ok := platform.DelegationFrom(ctx); ok && d.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
+		platform.Error(w, 403, "This needs an administrator")
+		return false
+	}
+	return platform.RequireRole(w, r, "admin")
+}
+
 func (m *Module) listValues(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !ownAdmin(w, r) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT name,value,secret,reference,version FROM stack_values ORDER BY name`)
@@ -50,7 +71,7 @@ func (m *Module) listValues(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !ownAdmin(w, r) {
 		return
 	}
 	var in struct {
@@ -126,7 +147,7 @@ func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]int{"version": version})
 }
 func (m *Module) deleteValue(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !ownAdmin(w, r) {
 		return
 	}
 	var in struct {
@@ -134,6 +155,12 @@ func (m *Module) deleteValue(w http.ResponseWriter, r *http.Request) {
 	}
 	if !platform.Decode(w, r, &in) {
 		return
+	}
+	if m.ValueInUse != nil {
+		if err := m.ValueInUse(r.Context(), r.PathValue("name")); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {

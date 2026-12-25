@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // DuplicateInput creates a copy of a container under a new name.
@@ -110,7 +112,7 @@ func (m *Module) duplicate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.Close()
-	old, err := inspectContainer(r.Context(), e, r.PathValue("container"))
+	old, err := m.inspectBound(r.Context(), e, env.ID, r.PathValue("container"))
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
@@ -119,12 +121,21 @@ func (m *Module) duplicate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose a new name for the copy")
 		return
 	}
+	// The copy gets the same secrets in another place.
+	if old.unconfirmed() != nil {
+		platform.Error(w, 409, ErrUnconfirmed.Error())
+		return
+	}
 	config := duplicateConfig(old, in.KeepPorts)
+	if err := workspaces.NewBindings(r.Context(), m.DB, nil, old.bound, sharedvalues.Place{Server: env.ID, Container: in.Name, Content: sharedvalues.Print(revision(old), in)}); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	if err := env.Security.CheckContainer(env.Name, config); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
 	}
-	payload := containerExecution{Input: CreateInput{Name: in.Name, Image: stringValue(old.Config["Image"]), Start: in.Start}, Environment: env, TLS: tls, Config: config}
+	payload := containerExecution{Input: CreateInput{Name: in.Name, Image: stringValue(old.Config["Image"]), Start: in.Start, Bindings: old.bound}, Environment: env, TLS: tls, Config: config}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "container.create", containerResource(env.Endpoint), in.Name+" · copy of "+strings.TrimPrefix(old.Name, "/")+" · "+env.Name, payload)
 	jobs.Accepted(w, j, err)
 }

@@ -60,6 +60,8 @@ func (m *Module) dav() *davCache {
 	if m.davCache == nil {
 		key := make([]byte, 32)
 		if m.Vault != nil {
+			// Only names entries in this process's memory; it need not follow
+			// the master key.
 			key = m.Vault.Derive("fileshare.dav-cache")
 		}
 		m.davCache = &davCache{key: key, items: map[string]*davItem{}, locks: webdav.NewMemLS()}

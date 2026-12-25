@@ -1207,7 +1207,7 @@ class Operations:
     def read_editable_container_definition(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read editable container definition.
 
-        May contain secrets. Use returned revision for replacement.
+        May contain secrets. Use returned revision for replacement. unconfirmed names the variables whose shared value only the container's label says: Core has no record that it set them and gives the container no value until a replacement with them is saved.
 
         ``GET /api/environments/{id}/containers/{container}/definition`` · requires administrator.
         """
@@ -8368,6 +8368,576 @@ class Operations:
         """
         return self.call("PUT", "/api/secret-scanning/settings", None, body)
 
+    def list_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secrets.
+
+        Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.
+
+        ``GET /api/secrets`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets", query, None)
+
+    def create_secret_2(self, body: Any) -> Any:
+        """Create a secret.
+
+        Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+
+        ``POST /api/secrets`` · requires administrator.
+        Body schema: ``SecretCreateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets", None, body)
+
+    def scan_secrets_now(self) -> Any:
+        """Scan secrets now.
+
+        Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.
+
+        ``POST /api/secrets/scan`` · requires administrator.
+        """
+        return self.call("POST", "/api/secrets/scan", None, None)
+
+    def read_secrets_usage_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the secrets usage map.
+
+        Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.
+
+        ``GET /api/secrets/usages`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets/usages", query, None)
+
+    def read_secrets_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the secrets settings.
+
+        Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations, how long a value stays on the page and how many days a stuck rotation keeps its values. pending is a request to turn a second approver off that waits for another administrator, or null.
+
+        ``GET /api/secrets/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets/settings", query, None)
+
+    def save_secrets_settings(self, body: Any) -> Any:
+        """Save the secrets settings.
+
+        Current version required (409). Turning a second approver off needs a recent sign-in, a reason and the approval of another administrator: it then answers 202, saves the rest and leaves it on (pending) until that approval. With no other active administrator it is done at once and every administrator is notified. 409 while such a request waits. Audited as secret.settings, secret.settings.request and secret.settings.unapproved.
+
+        ``PUT /api/secrets/settings`` · requires administrator.
+        Body schema: ``SecretsSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/secrets/settings", None, body)
+
+    def read_secret_s_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a secret's details.
+
+        Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.
+
+        ``GET /api/secrets/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}", {"id": id}), query, None)
+
+    def change_secret_s_details(self, id: str, body: Any) -> Any:
+        """Change a secret's details.
+
+        Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.
+
+        ``PUT /api/secrets/{id}`` · requires administrator.
+        Body schema: ``SecretUpdateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secrets/{id}", {"id": id}), None, body)
+
+    def preview_change_to_secret(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview a change to a secret.
+
+        Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish. AI clients and delegated administrators start no scan: they get what the last one saw.
+
+        ``GET /api/secrets/{id}/impact`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/impact", {"id": id}), query, None)
+
+    def reveal_secret(self, id: str, body: Any) -> Any:
+        """Reveal a secret.
+
+        Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.
+
+        ``POST /api/secrets/{id}/reveal`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/reveal", {"id": id}), None, body)
+
+    def open_approved_reveal(self, id: str, request: str) -> Any:
+        """Open an approved reveal.
+
+        Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.
+
+        ``POST /api/secrets/{id}/reveal/{request}/open`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/reveal/{request}/open", {"id": id, "request": request}), None, None)
+
+    def delete_secret(self, id: str, body: Any) -> Any:
+        """Delete a secret.
+
+        Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.
+
+        ``POST /api/secrets/{id}/delete`` · requires administrator.
+        Body schema: ``SecretDeleteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/delete", {"id": id}), None, body)
+
+    def list_who_has_access_to_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who has access to secrets.
+
+        What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.
+
+        ``GET /api/secret-access`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-access", query, None)
+
+    def list_what_access_can_name(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what access can name.
+
+        People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.
+
+        ``GET /api/secret-access/choices`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-access/choices", query, None)
+
+    def read_your_access_to_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your access to secrets.
+
+        What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.
+
+        ``GET /api/secret-access/mine`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-access/mine", query, None)
+
+    def ask_for_access_to_secret(self, body: Any) -> Any:
+        """Ask for access to a secret.
+
+        Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). A name that is no secret gets the same answer, and is listed under your own access like one that waits: only an administrator is told (404). Guests and service accounts may not ask. Audited as secret.access.request.
+
+        ``POST /api/secret-access/requests`` · requires any role.
+        Body schema: ``SecretAccessRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/secret-access/requests", None, body)
+
+    def end_access_to_secret(self, grant: str) -> Any:
+        """End access to a secret.
+
+        Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.
+
+        ``DELETE /api/secret-access/{grant}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/secret-access/{grant}", {"grant": grant}), None, None)
+
+    def list_who_has_access_to_secret(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who has access to a secret.
+
+        As GET /api/secret-access, for one secret with its whole history.
+
+        ``GET /api/secrets/{id}/access`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/access", {"id": id}), query, None)
+
+    def grant_access_to_secret(self, id: str, body: Any) -> Any:
+        """Grant access to a secret.
+
+        Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.
+
+        ``POST /api/secrets/{id}/access`` · requires administrator.
+        Body schema: ``SecretAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/access", {"id": id}), None, body)
+
+    def reveal_secret_in_emergency(self, id: str, body: Any) -> Any:
+        """Reveal a secret in an emergency.
+
+        Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.
+
+        ``POST /api/secrets/{id}/break-glass`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/break-glass", {"id": id}), None, body)
+
+    def read_master_key_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the master key state.
+
+        Key IDs, never a key: the phase (idle, prepared, running, verified or reverting), progress, the verification report by table, which Cores have the new key, earlier replacements and a step that waits for another administrator.
+
+        ``GET /api/secrets/master-key`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets/master-key", query, None)
+
+    def prepare_new_master_key(self, body: Any) -> Any:
+        """Prepare a new master key.
+
+        Administrators in their own right, with a recent sign-in and a reason (all four steps). Core writes a new key to DATA_DIR/master.key.next; nothing is sealed with it yet. 409 while another replacement is under way.
+
+        ``POST /api/secrets/master-key/prepare`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/master-key/prepare", None, body)
+
+    def start_moving_secrets_to_new_master_key(self, body: Any) -> Any:
+        """Start moving secrets to the new master key.
+
+        New values are sealed with the new key and the others are moved in the background. 202 when it waits for another administrator. 409 until every running Core has the new key.
+
+        ``POST /api/secrets/master-key/start`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/master-key/start", None, body)
+
+    def commit_new_master_key(self, body: Any) -> Any:
+        """Commit the new master key.
+
+        Only once a complete read found no value under the old key (phase verified). 202 when it waits for another administrator. It cannot be undone.
+
+        ``POST /api/secrets/master-key/commit`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/master-key/commit", None, body)
+
+    def go_back_to_old_master_key(self, body: Any) -> Any:
+        """Go back to the old master key.
+
+        Any time before the commit. Values are moved back in the background.
+
+        ``POST /api/secrets/master-key/revert`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/master-key/revert", None, body)
+
+    def get_reference_that_names_secret(self, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get the reference that names a secret.
+
+        For administrators and holders of the Use, Bind or Manage right. A reference, never the value.
+
+        ``GET /api/secret-references/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/secret-references/{name}", {"name": name}), query, None)
+
+    def ask_for_rotation_by_secret_s_policy(self, name: str, body: Any) -> Any:
+        """Ask for a rotation by the secret's policy.
+
+        For administrators and holders of the Manage right. It waits for another administrator unless the policy is automatic.
+
+        ``POST /api/secret-references/{name}/rotate`` · requires any role.
+        Body schema: ``SecretRotationReason`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/secret-references/{name}/rotate", {"name": name}), None, body)
+
+    def list_config_file_trees(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List config file trees.
+
+        ``GET /api/config-trees`` · requires administrator.
+        """
+        return self.call("GET", "/api/config-trees", query, None)
+
+    def create_config_file_tree(self, body: Any) -> Any:
+        """Create a config file tree.
+
+        Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.
+
+        ``POST /api/config-trees`` · requires administrator.
+        Body schema: ``ConfigTreeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/config-trees", None, body)
+
+    def read_config_file_tree(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a config file tree.
+
+        Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.
+
+        ``GET /api/config-trees/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/config-trees/{id}", {"id": id}), query, None)
+
+    def save_new_version_of_config_file_tree(self, id: str, body: Any) -> Any:
+        """Save a new version of a config file tree.
+
+        version is the one the change was made from. A sensitive file with keep keeps its content.
+
+        ``PUT /api/config-trees/{id}`` · requires administrator.
+        Body schema: ``ConfigTreeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/config-trees/{id}", {"id": id}), None, body)
+
+    def archive_or_bring_back_config_file_tree(self, id: str, body: Any) -> Any:
+        """Archive or bring back a config file tree.
+
+        Its versions stay. 409 while it is assigned or has children.
+
+        ``POST /api/config-trees/{id}/archive`` · requires administrator.
+        Body schema: ``ConfigTreeArchive`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/archive", {"id": id}), None, body)
+
+    def name_config_file_version(self, id: str, body: Any) -> Any:
+        """Name a config file version.
+
+        number 0 is the current one.
+
+        ``POST /api/config-trees/{id}/checkpoints`` · requires administrator.
+        Body schema: ``ConfigCheckpointInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/checkpoints", {"id": id}), None, body)
+
+    def restore_config_file_version(self, id: str, body: Any) -> Any:
+        """Restore a config file version.
+
+        Makes a new version from the old one.
+
+        ``POST /api/config-trees/{id}/restore`` · requires administrator.
+        Body schema: ``ConfigRestoreInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/restore", {"id": id}), None, body)
+
+    def compare_config_file_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Compare config file versions.
+
+        from and to are version numbers. The text of a sensitive file is not in the answer.
+
+        ``GET /api/config-trees/{id}/compare`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/config-trees/{id}/compare", {"id": id}), query, None)
+
+    def list_config_file_assignments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List config file assignments.
+
+        With the state on every Server and what waits for a release.
+
+        ``GET /api/config-assignments`` · requires administrator.
+        """
+        return self.call("GET", "/api/config-assignments", query, None)
+
+    def assign_config_file_tree(self, body: Any) -> Any:
+        """Assign a config file tree.
+
+        To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.
+
+        ``POST /api/config-assignments`` · requires administrator.
+        Body schema: ``ConfigAssignmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/config-assignments", None, body)
+
+    def release_config_files_to_production(self, id: str, body: Any) -> Any:
+        """Release config files to production.
+
+        202 when it waits for another administrator. The Change Calendar is asked.
+
+        ``POST /api/config-assignments/{id}/release`` · requires administrator.
+        Body schema: ``ConfigReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-assignments/{id}/release", {"id": id}), None, body)
+
+    def end_config_file_assignment(self, id: str) -> Any:
+        """End a config file assignment.
+
+        The files are removed from the Servers at the next contact.
+
+        ``POST /api/config-assignments/{id}/end`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/config-assignments/{id}/end", {"id": id}), None, None)
+
+    def list_approved_uses_of_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List approved uses of secrets.
+
+        Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.
+
+        ``GET /api/secret-handovers`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-handovers", query, None)
+
+    def revoke_approved_use(self, id: str) -> Any:
+        """Revoke an approved use.
+
+        Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.
+
+        ``DELETE /api/secret-handovers/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/secret-handovers/{id}", {"id": id}), None, None)
+
+    def approve_servers_tag_pulled_in(self, body: Any) -> Any:
+        """Approve Servers a tag pulled in.
+
+        The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.
+
+        ``POST /api/secret-targets`` · requires administrator.
+        Body schema: ``SecretTargetsInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-targets", None, body)
+
+    def check_config_files_on_servers(self) -> Any:
+        """Check config files on Servers.
+
+        ``POST /api/config-deliveries/sync`` · requires administrator.
+        """
+        return self.call("POST", "/api/config-deliveries/sync", None, None)
+
+    def list_where_secrets_were_found(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List where secrets were found.
+
+        Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
+
+        ``GET /api/secret-exposures`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-exposures", query, None)
+
+    def search_for_exposed_secrets_now(self) -> Any:
+        """Search for exposed secrets now.
+
+        Runs in the background; settings say how often it runs by itself.
+
+        ``POST /api/secret-exposures/search`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/secret-exposures/search", None, None)
+
+    def check_text_for_secrets(self, body: Any) -> Any:
+        """Check a text for secrets.
+
+        Before a text is saved where many people read: what looks like a secret and on which line, never the secret. Matches with the inventory are only made for strong values.
+
+        ``POST /api/secret-check`` · requires any role.
+        Body schema: ``SecretTextInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-check", None, body)
+
+    def read_report_for_auditors(self, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a report for auditors.
+
+        kind is rotation, access, reveals or exceptions; days 1-3650 (90 by default); format=csv downloads it. Metadata only. Audited as secret.report.
+
+        ``GET /api/secret-reports/{kind}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secret-reports/{kind}", {"kind": kind}), query, None)
+
+    def export_secrets(self, body: Any) -> Any:
+        """Export secrets.
+
+        Administrators in their own right, with a recent sign-in and a reason. The file is sealed with the passphrase (at least 14 characters; Argon2id and AES-256-GCM), which Core does not keep. With values it counts as a reveal of each secret: 202 when it waits for another administrator, then send it again.
+
+        ``POST /api/secrets/export`` · requires administrator.
+        Body schema: ``SecretExportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/export", None, body)
+
+    def import_secrets(self, body: Any) -> Any:
+        """Import secrets.
+
+        Administrators in their own right, with a recent sign-in. Without apply it answers what it would do. A value that exists stays unless replace is set.
+
+        ``POST /api/secrets/import`` · requires administrator.
+        Body schema: ``SecretImportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets/import", None, body)
+
+    def read_where_secrets_can_be_kept(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read where secrets can be kept.
+
+        The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+
+        ``GET /api/secret-stores`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-stores", query, None)
+
+    def move_secret_to_another_store(self, id: str, body: Any) -> Any:
+        """Move a secret to another store.
+
+        store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+
+        ``POST /api/secrets/{id}/store`` · requires administrator.
+        Body schema: ``SecretStoreInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/store", {"id": id}), None, body)
+
+    def give_secret_in_backend_new_value(self, id: str, body: Any) -> Any:
+        """Give a secret in a backend a new value.
+
+        Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+
+        ``POST /api/secrets/{id}/value`` · requires administrator.
+        Body schema: ``SecretValueInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/value", {"id": id}), None, body)
+
+    def read_secret_s_rotation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a secret's rotation.
+
+        Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
+
+        ``GET /api/secrets/{id}/rotation`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/rotation", {"id": id}), query, None)
+
+    def save_secret_s_rotation_policy(self, id: str, body: Any) -> Any:
+        """Save a secret's rotation policy.
+
+        How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.
+
+        ``PUT /api/secrets/{id}/rotation`` · requires administrator.
+        Body schema: ``SecretRotationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secrets/{id}/rotation", {"id": id}), None, body)
+
+    def rotate_secret(self, id: str, body: Any) -> Any:
+        """Rotate a secret.
+
+        Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings require one for rotations or for reveals. 409 while another rotation of it is not finished. Audited as secret.rotate.
+
+        ``POST /api/secrets/{id}/rotate`` · requires administrator.
+        Body schema: ``SecretRotateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/rotate", {"id": id}), None, body)
+
+    def list_rotations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List rotations.
+
+        The last 100 of every secret, newest first, without their steps.
+
+        ``GET /api/secret-rotations`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-rotations", query, None)
+
+    def list_ways_to_rotate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the ways to rotate.
+
+        Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.
+
+        ``GET /api/secret-rotations/rotators`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-rotations/rotators", query, None)
+
+    def read_rotation(self, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a rotation.
+
+        With its steps, never a value.
+
+        ``GET /api/secret-rotations/{run}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secret-rotations/{run}", {"run": run}), query, None)
+
+    def settle_rotation(self, run: str, body: Any) -> Any:
+        """Settle a rotation.
+
+        For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle, and for rollback and revoke once Core destroyed the values (keepsValues false). Audited as secret.rotate.rollback, .revoke or .close.
+
+        ``POST /api/secret-rotations/{run}/resolve`` · requires administrator.
+        Body schema: ``SecretRotationResolve`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-rotations/{run}/resolve", {"run": run}), None, body)
+
+    def rotate_what_server_used(self, body: Any) -> Any:
+        """Rotate what a Server used.
+
+        Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.
+
+        ``POST /api/secret-rotations/incident`` · requires administrator.
+        Body schema: ``SecretIncidentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-rotations/incident", None, body)
+
     def read_security_digest(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the security digest.
 
@@ -15502,11 +16072,48 @@ class Operations:
     def list_secret_backends(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List secret backends.
 
-        Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+        Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).
 
         ``GET /api/secret-backends`` · requires administrator.
         """
         return self.call("GET", "/api/secret-backends", query, None)
+
+    def check_every_secret_backend_now(self) -> Any:
+        """Check every secret backend now.
+
+        Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.
+
+        ``POST /api/secret-backends/check`` · requires administrator.
+        """
+        return self.call("POST", "/api/secret-backends/check", None, None)
+
+    def wrap_workspace_keys_with_transit(self, id: str, body: Any) -> Any:
+        """Wrap workspace keys with transit.
+
+        Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (<mount>/<key>) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.
+
+        ``POST /api/secret-backends/{id}/transit`` · requires administrator.
+        Body schema: ``SecretTransitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-backends/{id}/transit", {"id": id}), None, body)
+
+    def list_lent_database_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List lent database accounts.
+
+        Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.
+
+        ``GET /api/secret-leases`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-leases", query, None)
+
+    def end_lent_database_account(self, id: str) -> Any:
+        """End a lent database account.
+
+        Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.
+
+        ``POST /api/secret-leases/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/secret-leases/{id}/revoke", {"id": id}), None, None)
 
     def create_secret_backend(self, body: Any) -> Any:
         """Create a secret backend.
