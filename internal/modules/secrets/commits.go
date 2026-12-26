@@ -353,9 +353,20 @@ func CommitLock(repository string) string { return ":wmi.secrets.commits:" + rep
 // scanLocked scans one repository, unless another Core does so now or has
 // just done it.
 func (m *Module) scanLocked(ctx context.Context, s Settings, key []byte, without []*regexp.Regexp, id, name string) error {
-	lock, err := platform.LockConn(ctx, m.DB, CommitLock(id), false)
-	if err != nil || lock == nil {
-		return err
+	take := m.LockRepository
+	if take == nil {
+		take = func(ctx context.Context, key string) (*pgx.Conn, error) {
+			return platform.LockConn(ctx, m.DB, key, false)
+		}
+	}
+	lock, err := take(ctx, CommitLock(id))
+	if err != nil {
+		// It stays due. The others do not wait for it.
+		slog.Warn("Secrets: could not take the lock for scanning a repository's commits", "repository", name, "error", err)
+		return ctx.Err()
+	}
+	if lock == nil {
+		return nil
 	}
 	defer lock.Close(context.WithoutCancel(ctx))
 	var since string

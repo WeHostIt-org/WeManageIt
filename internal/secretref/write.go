@@ -88,7 +88,8 @@ func (c *Client) Set(ctx context.Context, r Ref, value string, create bool) (Met
 		return Meta{}, c.fail("the secret "+r.Location()+" has no key "+r.Key, false)
 	}
 	data[r.Key] = value
-	return c.put(ctx, r, data, meta.Version)
+	meta, err = c.put(ctx, r, data, meta.Version)
+	return meta, settle(ctx, c, r, value, create, sent(err))
 }
 
 // Drop deletes one key. When it was the only one, the secret's current

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/platform"
@@ -130,6 +132,25 @@ func TestSecretsCommits(t *testing.T) {
 	_ = lock.Close(f.ctx)
 	if scan(); len(reads) != 1 {
 		t.Fatalf("the push was forgotten: %v", reads)
+	}
+	// One whose lock cannot be taken does not hold up the others, and is
+	// read later.
+	for _, stuck := range []string{repo, other} {
+		due()
+		f.app.Secrets.LockRepository = func(ctx context.Context, key string) (*pgx.Conn, error) {
+			if key == secrets.CommitLock(stuck) {
+				return nil, errors.New("too many connections")
+			}
+			return platform.LockConn(ctx, f.app.Auth.DB, key, false)
+		}
+		reads = nil
+		if scan(); len(reads) != 1 || strings.HasPrefix(reads[0], stuck) {
+			t.Fatalf("with one lock out of reach: %v", reads)
+		}
+		f.app.Secrets.LockRepository, reads = nil, nil
+		if scan(); len(reads) != 1 || !strings.HasPrefix(reads[0], stuck) {
+			t.Fatalf("it is not read later: %v", reads)
+		}
 	}
 	mark := func(id, status, note string, want int) {
 		t.Helper()

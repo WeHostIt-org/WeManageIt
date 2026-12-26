@@ -77,7 +77,7 @@ type BackendConfig struct {
 	AccessKeyID string `json:"accessKeyId,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
 	// AllowPrivate (Azure and AWS) lets Core reach a private address, such
-	// as a private endpoint's or an outgoing proxy's.
+	// as a private endpoint's, and go through an outgoing proxy.
 	AllowPrivate bool `json:"allowPrivate,omitempty"`
 	// DynamicRoles (OpenBao and Vault) are the database roles, as
 	// <mount>/<role>, whose short-lived accounts the backend's workspaces
@@ -568,7 +568,7 @@ func (m *Module) client() *http.Client {
 	if m.BackendClient != nil {
 		return m.BackendClient
 	}
-	return secretref.CloudHTTP(true)
+	return secretref.OwnHTTP()
 }
 
 // fetch reads a key from a backend: for Vault and AWS a JSON field may

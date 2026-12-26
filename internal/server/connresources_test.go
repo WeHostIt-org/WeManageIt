@@ -420,4 +420,46 @@ func TestConnectionResources(t *testing.T) {
 	if leaks != 0 {
 		t.Fatalf("%d audit records hold a secret", leaks)
 	}
+
+	// An Entra ID app sends its secret over https, and to a private address
+	// only when an administrator allowed that one.
+	entra := func(who *http.Client, name, typ string, value map[string]any, want int) string {
+		t.Helper()
+		in := map[string]any{"tenantId": "t", "clientId": "c", "clientSecret": "entra-secret-55"}
+		for k, v := range value {
+			in[k] = v
+		}
+		b := call(who, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": name, "type": typ, "value": in}, want)
+		if want != 200 {
+			return ""
+		}
+		return idOf(b)
+	}
+	const inside = "https://127.0.0.1:1"
+	entra(root, "entra-http", "entra_id", map[string]any{"authorityHost": "http://login.example.com"}, 400)
+	entra(dana, "entra-private", "entra_id", map[string]any{"authorityHost": inside, "allowPrivate": true}, 400)
+	entra(root, "entra-ref", "entra_id", map[string]any{"authorityHost": "$var:CORE_DB_PASSWORD", "allowPrivate": true}, 400)
+	entra(dana, "entra-refused", "entra_id", map[string]any{"authorityHost": inside}, 200)
+	allowedID := entra(root, "entra-allowed", "entra_id", map[string]any{"authorityHost": inside, "allowPrivate": true}, 200)
+	change := func(host string, want int) {
+		t.Helper()
+		var now struct{ Version int }
+		json.Unmarshal(call(dana, "GET", "/api/connection-resources/"+allowedID, nil, 200), &now)
+		call(dana, "PUT", "/api/connection-resources/"+allowedID, map[string]any{"name": "entra-allowed", "value": map[string]any{"tenantId": "t2", "clientId": "c", "authorityHost": host, "allowPrivate": true}, "version": now.Version}, want)
+	}
+	change("https://127.0.0.1:2", 400)
+	change(inside, 200)
+	// A type somebody made does not get around it.
+	call(dana, "POST", "/api/resource-types", map[string]any{"workspaceId": ws, "name": "own_entra", "title": "Own", "schema": map[string]any{"properties": map[string]any{
+		"tenantId": map[string]any{"type": "string"}, "clientId": map[string]any{"type": "string"}, "clientSecret": map[string]any{"type": "string", "format": "password"},
+		"authorityHost": map[string]any{"type": "string"}, "allowPrivate": map[string]any{"type": "boolean"}}}}, 200)
+	entra(dana, "entra-own", "own_entra", map[string]any{"authorityHost": inside, "allowPrivate": true}, 200)
+	for name, want := range map[string]string{"entra-refused": "is a private address", "entra-own": "is a private address", "entra-allowed": "could not reach"} {
+		id := idOf(call(dana, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": name + "-db", "type": "postgresql",
+			"value": map[string]any{"host": "127.0.0.1", "port": 1.0, "user": "app", "dbname": "x", "auth": "entra-id", "identity": "$res:" + name}}, 200))
+		json.Unmarshal(call(root, "POST", "/api/connection-resources/"+id+"/test", nil, 200), &tested)
+		if tested.OK || !strings.Contains(tested.Message, want) || strings.Contains(tested.Message, "entra-secret-55") {
+			t.Errorf("%s: %+v", name, tested)
+		}
+	}
 }

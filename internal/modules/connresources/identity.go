@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"wemanageit/internal/secretref"
 )
 
 // Cloud database identities: a database resource's authentication can be
@@ -95,7 +97,7 @@ func (m *Module) connect(ctx context.Context, kind string, v map[string]any) (Co
 		if err != nil {
 			return Connection{}, err
 		}
-		token, err := m.EntraToken(ctx, text(id, "authorityHost"), text(id, "tenantId"), text(id, "clientId"), text(id, "clientSecret"), entraScopes[kind])
+		token, err := m.EntraToken(ctx, id["allowPrivate"] == true, text(id, "authorityHost"), text(id, "tenantId"), text(id, "clientId"), text(id, "clientSecret"), entraScopes[kind])
 		if err != nil {
 			return Connection{}, err
 		}
@@ -182,15 +184,42 @@ func mac(key []byte, data string) []byte {
 	return h.Sum(nil)
 }
 
+// checkEntra checks where an entra_id resource sends its client secret.
+// Core signs in there itself, so only an administrator lets that be a
+// private address, and only for the authority host they saw.
+func checkEntra(admin bool, v, previous map[string]any) error {
+	host, _ := v["authorityHost"].(string)
+	if !isReference(host) {
+		if err := checkCloudURL("The authority host", host, false); err != nil {
+			return err
+		}
+	}
+	if v["allowPrivate"] != true {
+		return nil
+	}
+	if isReference(host) {
+		return errors.New("Allow Private Addresses needs the authority host itself, not a reference to it")
+	}
+	was, _ := previous["authorityHost"].(string)
+	if !admin && (previous["allowPrivate"] != true || was != host) {
+		return errors.New("Only an administrator allows private addresses, and again when the authority host changes")
+	}
+	return nil
+}
+
 // EntraToken gets an access token for scope with an app's client
-// credentials.
-func (m *Module) EntraToken(ctx context.Context, authority, tenant, client, secret, scope string) (string, error) {
+// credentials, which it sends over https only. allowPrivate is for an
+// authority that an administrator allowed in a private network.
+func (m *Module) EntraToken(ctx context.Context, allowPrivate bool, authority, tenant, client, secret, scope string) (string, error) {
 	if tenant == "" || client == "" || secret == "" {
 		return "", errors.New("The entra_id resource needs a tenant ID, a client ID and a client secret")
 	}
 	authority = strings.TrimRight(authority, "/")
 	if authority == "" {
 		authority = "https://login.microsoftonline.com"
+	}
+	if err := checkCloudURL("The authority host", authority, true); err != nil {
+		return "", fmt.Errorf("Entra ID sign-in failed: %w", err)
 	}
 	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {client}, "client_secret": {secret}, "scope": {scope}}
 	req, err := http.NewRequestWithContext(ctx, "POST", authority+"/"+url.PathEscape(tenant)+"/oauth2/v2.0/token", strings.NewReader(form.Encode()))
@@ -201,7 +230,11 @@ func (m *Module) EntraToken(ctx context.Context, authority, tenant, client, secr
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
-	if err := m.sendVia(m.client(), req, &token); err != nil {
+	hc := m.BackendClient
+	if hc == nil {
+		hc = secretref.CloudHTTP(allowPrivate)
+	}
+	if err := m.sendVia(hc, req, &token); err != nil {
 		return "", fmt.Errorf("Entra ID sign-in failed: %w", err)
 	}
 	if token.AccessToken == "" {

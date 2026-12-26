@@ -41,6 +41,38 @@ const keptSchema = `
 ALTER TABLE secret_inventory ADD COLUMN kept text NOT NULL DEFAULT '';
 INSERT INTO module_migrations VALUES('secrets',22);`
 
+// KeptBackfill marks what Core put into a backend before it kept that mark:
+// a secret whose reference is still the one a create or a move out wrote,
+// by the audit trail. Anything that touched the name since, or, for a
+// create, any backend, leaves it unmarked, and it has to be adopted. For a
+// move the request says which backend it was at which address; mayChange
+// compares that with today's.
+var KeptBackfill = strings.ReplaceAll(`DO $do$ BEGIN
+IF EXISTS(SELECT 1 FROM secret_inventory WHERE source='shared' AND reference AND kept='' AND gone_at IS NULL) THEN
+UPDATE secret_inventory i SET kept=x.kept FROM (
+ SELECT s.id,CASE WHEN a.action='secret.store' THEN
+   (SELECT concat(q.t->>'reference',E'\n',q.t->>'backend',E'\n',q.t->>'address',E'\n',q.t->>'account') FROM
+     (SELECT target::jsonb t FROM secret_requests WHERE secret_id=s.id AND kind='store' AND state='done' AND target<>'' AND done_at<=a.created_at+interval '1 minute' ORDER BY done_at DESC LIMIT 1) q
+    WHERE q.t->>'reference'=s.detail)
+  ELSE
+   (SELECT concat(s.detail,E'\n',b.id,E'\n',CASE b.kind WHEN 'azure' THEN rtrim(b.config->>'vaultUrl','/')
+      WHEN 'aws' THEN COALESCE(NULLIF(rtrim(b.config->>'endpoint','/'),''),'https://secretsmanager.'||(b.config->>'region')||'.amazonaws.com')
+      ELSE b.config->>'address' END,E'\n',CASE b.kind WHEN 'aws' THEN concat(b.config->>'region',' ',b.config->>'accessKeyId') END)
+    FROM (SELECT * FROM secret_backends WHERE CASE split_part(s.detail,'://',1) WHEN 'bao' THEN kind IN ('openbao','vault')
+        ELSE kind=CASE split_part(s.detail,'://',1) WHEN 'azurekv' THEN 'azure' WHEN 'awssm' THEN 'aws' END AND name=split_part(split_part(s.detail,'://',2),'/',1) END
+      ORDER BY is_default DESC,(managed<>'') DESC,name LIMIT 1) b
+    WHERE b.updated_at<=a.created_at AND NOT EXISTS(SELECT 1 FROM audit o WHERE o.id>a.id AND (o.action IN ('secret.backend.save','secret.backend.delete') OR o.action LIKE 'addon.%' AND o.resource ILIKE '%openbao%')))
+  END kept
+ FROM secret_inventory s CROSS JOIN LATERAL (
+  SELECT * FROM audit o WHERE COALESCE(to_jsonb(o)->>'tenant_id','PLATFORM')='PLATFORM'
+   AND (o.resource='shared/'||s.name AND o.action IN ('secret.create','secret.store','secret.import','secret.delete','secret.delete.forced') OR o.resource=s.name AND o.action LIKE 'stack-value.%')
+  ORDER BY o.id DESC LIMIT 1) a
+ WHERE s.source='shared' AND s.reference AND s.kept='' AND s.gone_at IS NULL AND a.outcome='success'
+  AND (a.action='secret.create' OR a.action='secret.store' AND COALESCE(a.details->'after'->>'reference',a.details->>'reference')=s.detail
+   AND COALESCE(a.details->'after'->>'store',a.details->>'store')<>'core')
+) x WHERE x.id=i.id AND x.kept IS NOT NULL;
+END IF; END $do$;`, "PLATFORM", tenant.Platform.String())
+
 var _ = platform.AuditSecrets("POST /api/secrets/{id}/value", "value")
 
 func (m *Module) registerStore(mux *http.ServeMux) {
@@ -439,6 +471,11 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 	if err != nil {
 		return errors.New("Could not read the secret")
 	}
+	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref)
+	if err != nil {
+		return err
+	}
+	defer release()
 	wrote, err := c.Set(ctx, ref, value, true)
 	if err != nil {
 		return err
@@ -462,9 +499,12 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 // undone takes back a value Core just created in a backend, and adds to why
 // when it could not.
 func undone(ctx context.Context, c secretref.Store, ref secretref.Ref, wrote secretref.Meta, why string) error {
+	var race *secretref.Race
 	switch err := c.Undo(context.WithoutCancel(ctx), ref, wrote); {
+	case errors.As(err, &race):
+		why += " " + race.Error()
 	case errors.Is(err, secretref.ErrChanged):
-		why += " Somebody changed the copy at " + ref.String() + " since, so it was left there."
+		why += " Somebody changed the copy at " + ref.String() + " since, so it was left there. They may have read the value: rotate it where it is in use, or choose another."
 	case err != nil:
 		why += " The copy at " + ref.String() + " could not be deleted: delete it there."
 	}
@@ -689,6 +729,11 @@ func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref,
 	if err != nil {
 		return err
 	}
+	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref)
+	if err != nil {
+		return err
+	}
+	defer release()
 	wrote, err := c.Set(ctx, ref, value, true)
 	if err != nil {
 		return err

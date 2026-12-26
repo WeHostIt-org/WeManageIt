@@ -317,11 +317,21 @@ func (m *Module) createSecret(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	meta, err := c.Create(r.Context(), mount, path, in.Data)
 	ref := secretref.Ref{Mount: mount, Path: path, Key: first}
+	release, err := secretref.Lock(r.Context(), m.DB, c.B.ID, ref)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	defer release()
+	meta, err := c.Create(r.Context(), mount, path, in.Data)
 	if err != nil {
 		platform.Audit(m.DB, r, "secret.reference.create", ref.Location(), "failed")
-		platform.Error(w, 409, err.Error())
+		text := err.Error()
+		if !secretref.Refused(err) {
+			text = strings.TrimRight(text, ". ") + ". The secret may have been written all the same: look at " + ref.Location() + " before you try again."
+		}
+		platform.Error(w, 409, text)
 		return
 	}
 	platform.Audit(m.DB, r, "secret.reference.create", ref.Location(), "success")

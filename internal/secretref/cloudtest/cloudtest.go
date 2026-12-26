@@ -29,6 +29,9 @@ type AzureSecret struct {
 	Old     []AzureSecret `json:"-"`
 	// Off: the version is disabled.
 	Off bool `json:"-"`
+	// NotBefore and Expires are its dates, 0 for none.
+	NotBefore int64 `json:"-"`
+	Expires   int64 `json:"-"`
 }
 
 // Add makes s the current version of a secret.
@@ -69,9 +72,13 @@ type Cloud struct {
 	// version: somebody else was faster. After runs once after the next new
 	// Key Vault version.
 	After func(c *Cloud)
-	// NoList refuses to list a secret's versions.
-	NoList bool
-	Before func(c *Cloud)
+	// NoList refuses to list a secret's versions, NoPatch to change one and
+	// NoPut to make one.
+	NoList, NoPatch, NoPut bool
+	// Lose carries out the next write and breaks before it answers. Broken
+	// then refuses everything after it.
+	Lose, Broken bool
+	Before       func(c *Cloud)
 	// Refuse answers every request with this status and a message that
 	// repeats the request.
 	Refuse   int
@@ -114,6 +121,17 @@ func (c *Cloud) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	target := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), "secretsmanager.")
 	c.Requests = append(c.Requests, strings.TrimSpace(r.Method+" "+r.URL.Path+" "+target))
+	if c.Lose && (r.Method == "PUT" || target == "CreateSecret" || target == "PutSecretValue") {
+		c.Lose = false
+		unheard := w
+		w = httptest.NewRecorder()
+		defer func() {
+			reply(unheard, 502, map[string]string{})
+			if c.Broken {
+				c.Refuse = 500
+			}
+		}()
+	}
 	switch {
 	case c.Refuse != 0:
 		reply(w, c.Refuse, map[string]any{"__type": "SomeException", "message": string(raw), "error": map[string]string{"code": "BadParameter", "message": string(raw)}})
@@ -143,9 +161,11 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 		return
 	}
 	type attributes struct {
-		Updated int64 `json:"updated"`
-		Created int64 `json:"created"`
-		Enabled bool  `json:"enabled"`
+		Updated   int64 `json:"updated"`
+		Created   int64 `json:"created"`
+		Enabled   bool  `json:"enabled"`
+		NotBefore int64 `json:"nbf,omitempty"`
+		Expires   int64 `json:"exp,omitempty"`
 	}
 	type item struct {
 		ID string `json:"id"`
@@ -155,7 +175,7 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 	describe := func(s AzureSecret) item {
 		var n int64
 		_, _ = fmt.Sscanf(s.Version, "v%d", &n)
-		return item{"https://" + r.Host + "/secrets/" + name + "/" + s.Version, s, attributes{time.Now().Unix(), n, !s.Off}}
+		return item{"https://" + r.Host + "/secrets/" + name + "/" + s.Version, s, attributes{time.Now().Unix(), n, !s.Off, s.NotBefore, s.Expires}}
 	}
 	if r.Method == "PUT" && c.Before != nil {
 		before := c.Before
@@ -163,6 +183,14 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 		before(c)
 	}
 	s, ok := c.Azure[name]
+	if version == "versions" && c.NoList || r.Method == "PATCH" && c.NoPatch || r.Method == "PUT" && c.NoPut {
+		fail(403, "Forbidden")
+		return
+	}
+	if !ok && version == "versions" {
+		reply(w, 200, map[string]any{"value": []item{}})
+		return
+	}
 	if !ok && r.Method != "PUT" {
 		fail(404, "SecretNotFound")
 		return
@@ -174,10 +202,6 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 	}
 	switch {
 	case r.Method == "GET" && version == "versions":
-		if c.NoList {
-			fail(403, "Forbidden")
-			return
-		}
 		list := []item{}
 		for _, v := range append(slices.Clone(s.Old), s) {
 			v.Value = ""
@@ -207,6 +231,11 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 		}
 		s = AzureSecret{}
 		_ = json.Unmarshal(raw, &s)
+		var dates struct {
+			Attributes attributes `json:"attributes"`
+		}
+		_ = json.Unmarshal(raw, &dates)
+		s.NotBefore, s.Expires = dates.Attributes.NotBefore, dates.Attributes.Expires
 		s = c.Add(name, s)
 		if after := c.After; after != nil {
 			c.After = nil

@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/secretref"
+	"wemanageit/internal/secretref/baotest"
 	"wemanageit/internal/secretref/cloudtest"
 )
 
@@ -260,10 +262,109 @@ func TestCloudUndo(t *testing.T) {
 			t.Error("Core changed a value that was current")
 		}
 		delete(c.Azure, "race")
-		// Without the right to list versions Core cannot tell.
-		c.NoList = true
+		// Theirs keeps its dates, and what cannot be put right is said.
+		c.Before = func(c *cloudtest.Cloud) {
+			c.Add("race", cloudtest.AzureSecret{Value: theirs, NotBefore: 1700000000, Expires: 1900000000})
+			c.NoPatch = true
+		}
 	})
-	if _, err := azure.Set(ctx, race, mine, true); err != nil {
+	_, err := azure.Set(ctx, race, mine, true)
+	if !errors.Is(err, secretref.ErrTaken) || !strings.Contains(err.Error(), "can still be read there in version") || !strings.Contains(err.Error(), "rotate it") {
+		t.Errorf("Core's version is still enabled: %v", err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if s := c.Azure["race"]; s.Value != theirs || s.NotBefore != 1700000000 || s.Expires != 1900000000 {
+			t.Errorf("theirs lost its dates: %d %d", s.NotBefore, s.Expires)
+		}
+		delete(c.Azure, "race")
+		c.NoPatch = false
+		c.Before = func(c *cloudtest.Cloud) {
+			first(c)
+			c.After = func(c *cloudtest.Cloud) { c.NoPut = true }
+		}
+	})
+	if _, err = azure.Set(ctx, race, mine, true); !errors.Is(err, secretref.ErrTaken) || !strings.Contains(err.Error(), "is still the current value of their secret") || !strings.Contains(err.Error(), "rotate it") || strings.Contains(err.Error(), mine) {
+		t.Errorf("Core's value is still current: %v", err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if c.Azure["race"].Value != mine {
+			t.Error("the case is not what the message says")
+		}
+		delete(c.Azure, "race")
+		// Without the right to list versions Core could not tell, so it does
+		// not write.
+		c.NoPut, c.NoList, c.Requests = false, true, nil
+	})
+	if _, err = azure.Set(ctx, race, mine, true); err == nil || !strings.Contains(err.Error(), "List permission") {
+		t.Errorf("%v", err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if _, ok := c.Azure["race"]; ok || slices.ContainsFunc(c.Requests, func(r string) bool { return strings.HasPrefix(r, "PUT") }) {
+			t.Errorf("it was written: %v", c.Requests)
+		}
+		// The right is taken away between the two looks.
+		c.NoList = false
+		c.After = func(c *cloudtest.Cloud) { c.NoList = true }
+	})
+	var left *secretref.Left
+	if _, err = azure.Set(ctx, race, mine, true); !errors.As(err, &left) || !strings.Contains(err.Error(), "azurekv://vault/race") {
+		t.Errorf("a copy is left and nobody is told: %v", err)
+	}
+}
+
+// TestCloudUnheard: a write whose answer is lost is looked up, and taken
+// back if it landed. What cannot be taken back is reported.
+func TestCloudUnheard(t *testing.T) {
+	ctx := context.Background()
+	backoff := secretref.Backoff
+	secretref.Backoff = []time.Duration{time.Millisecond}
+	defer func() { secretref.Backoff = backoff }()
+	const mine, theirs = "Vq7dTz4mRk9wXc2p", "Hn8vBs3jWe5yQa7t"
+	fake, azure, aws := clouds(t)
+	bao := baotest.NewReady("root")
+	defer bao.Close()
+	bao.Put("secret/web", map[string]any{"other": "stays"})
+	vault, err := secretref.NewClient(secretref.Backend{ID: "b1", Name: "bao", Address: "https://bao.example.com:8200", Credential: "root"}, bao.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		c.AWS["fields"] = &cloudtest.AWSSecret{Versions: map[string]string{"v1": `{"port":1}`}, Stages: map[string]string{"AWSCURRENT": "v1"}}
+	})
+	for name, x := range map[string]struct {
+		s secretref.Store
+		r string
+	}{"azure": {azure, "azurekv://vault/a"}, "aws": {aws, "awssm://store/a"}, "aws field": {aws, "awssm://store/fields#token"}, "vault": {vault, "bao://secret/web#token"}} {
+		fake.Set(func(c *cloudtest.Cloud) { c.Lose = true })
+		bao.Set(func(b *baotest.Bao) { b.Lose = true })
+		_, err := x.s.Set(ctx, ref(t, x.r), mine, true)
+		var left *secretref.Left
+		if err == nil || errors.As(err, &left) || errors.Is(err, secretref.ErrTaken) || strings.Contains(err.Error(), mine) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if v, _, err := x.s.Get(ctx, ref(t, x.r)); err == nil {
+			t.Errorf("%s: a copy is left: %d characters", name, len(v))
+		}
+	}
+	bao.Set(func(b *baotest.Bao) {
+		if b.Secrets["secret/web"]["other"] != "stays" {
+			t.Error("the key next to it is gone")
+		}
+	})
+	// Somebody else writes right after.
+	fake.Set(func(c *cloudtest.Cloud) {
+		c.Lose, c.After = true, func(c *cloudtest.Cloud) { c.Add("both", cloudtest.AzureSecret{Value: theirs}) }
+	})
+	if _, err = azure.Set(ctx, ref(t, "azurekv://vault/both"), mine, true); !errors.Is(err, secretref.ErrTaken) || !strings.Contains(err.Error(), "earlier version") {
 		t.Error(err)
+	}
+	// The service answers nothing any more.
+	for i, r := range []string{"azurekv://vault/lost", "awssm://store/lost"} {
+		fake.Set(func(c *cloudtest.Cloud) { c.Lose, c.Broken, c.Refuse = true, true, 0 })
+		_, err := []secretref.Store{azure, aws}[i].Set(ctx, ref(t, r), mine, true)
+		var left *secretref.Left
+		if !errors.As(err, &left) || !strings.Contains(err.Error(), r) || strings.Contains(err.Error(), mine) {
+			t.Errorf("%s: %v", r, err)
+		}
 	}
 }

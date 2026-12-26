@@ -15,7 +15,7 @@ Built-in types:
 | `postgresql` | host, port, user, auth, password, identity, dbname, sslmode |
 | `mysql` | host, port, user, auth, password, identity, database, tls |
 | `mssql` | host, port, user, auth, password, identity, database, encrypt |
-| `entra_id` | tenantId, clientId, clientSecret, authorityHost (an Entra ID app, for [cloud database identities](#cloud-database-identities)) |
+| `entra_id` | tenantId, clientId, clientSecret, authorityHost, allowPrivate (an Entra ID app, for [cloud database identities](#cloud-database-identities)) |
 | `s3` | bucket, region, endpoint, accessKeyId, secretAccessKey, pathStyle (Amazon S3, Cloudflare R2, MinIO) |
 | `azure_blob` | accountName, accountKey, container, endpoint |
 | `gcs` | bucket, serviceAccountKey |
@@ -73,7 +73,7 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 | Azure Key Vault | Vault URL, tenant ID, client ID, optional authority host for sovereign clouds | The client secret (Entra ID client credentials) | A secret name: `db-password` |
 | AWS Secrets Manager | Region, access key ID, optional endpoint (LocalStack, VPC endpoints) | The secret access key (requests are signed with Signature Version 4) | A name or ARN, optionally `#field` of its JSON: `prod/db#password` |
 
-- Azure and AWS addresses have to be `https`, for reading too. Core does not call an address in a private network unless you tick **Allow Private Addresses** on that backend: for a private endpoint, or when Core reaches the cloud through an outgoing proxy. It never calls the address where a cloud gives machines their credentials.
+- Azure and AWS addresses have to be `https`, for reading too. Core does not call an address in a private network unless you tick **Allow Private Addresses** on that backend: for a private endpoint, or when Core reaches the cloud through an outgoing proxy. It never calls link-local addresses, or those where a cloud gives machines their credentials. Behind a proxy Core cannot see which address a name leads to: that is up to the proxy. It refuses an address in a private network that is written in the URL itself, so add a private endpoint to `NO_PROXY`. OpenBao and HashiCorp Vault may be on any private network.
 - Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. Somebody who acts as an administrator only through a role they were given for a while is held to the list of the workspace. The list is checked when a resource is saved and again at each run.
 - A value is fetched from the backend for each run that uses the resource. It is never stored, and it is hidden in the run's output.
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
@@ -162,6 +162,7 @@ Database resources sign in with a password by default. **Authentication** `dynam
 
 - A new token is made for each connection, and it is hidden in the run's output like the connection string.
 - Both identities need TLS. PostgreSQL connections use at least `require`, and MySQL connections turn TLS on and send the token as a cleartext password over it, as RDS and Azure expect.
+- Core signs in to Entra ID over `https` only. It does not call an authority host in a private network, or go through an outgoing proxy, unless **Allow Private Addresses** is on in the `entra_id` resource. Only administrators turn it on, and again when the authority host changes; the host then has to be written there, not a reference. A resource with an `http` authority host, or a Core that reaches Entra ID through a proxy, needs this change after the update.
 - The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
 - SQL Actions and **Test Connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
 

@@ -83,10 +83,13 @@ func Pinned(caPEM string) (*http.Client, error) {
 		}
 		t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: noRedirect}, nil
 }
 
-const cancelled = "the request was cancelled"
+const (
+	cancelled = "the request was cancelled"
+	notJSON   = "answered something that is not JSON"
+)
 
 // tokens caches AppRole client tokens until half their lease has passed.
 var tokens sync.Map
@@ -155,7 +158,7 @@ func (c *Client) Do(ctx context.Context, method, path, token string, body, out a
 		return nil
 	}
 	if json.Unmarshal(raw, out) != nil {
-		return c.fail("answered something that is not JSON", false)
+		return c.fail(notJSON, false)
 	}
 	return nil
 }

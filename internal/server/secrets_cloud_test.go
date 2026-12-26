@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/secrets"
@@ -92,6 +93,61 @@ func TestSecretsClouds(t *testing.T) {
 	create("NO_SUCH", "nowhere", "a", 400)
 	create("NO_DEFAULT", "", "secret/a#b", 400)
 
+	// What an earlier version created is Core's, as far as its records say.
+	keptAs := func(name string) (kept string) {
+		t.Helper()
+		if err := db.QueryRow(f.ctx, `SELECT kept FROM secret_inventory WHERE name=$1 AND source='shared' AND gone_at IS NULL`, name).Scan(&kept); err != nil {
+			t.Fatal(err)
+		}
+		return kept
+	}
+	backfilled := func(name string, want bool) {
+		t.Helper()
+		was := keptAs(name)
+		if was == "" {
+			t.Fatalf("%s is not marked", name)
+		}
+		f.exec(`UPDATE secret_inventory SET kept='' WHERE name=$1`, name)
+		f.exec(secrets.KeptBackfill)
+		if got := keptAs(name); want && got != was || !want && got != "" {
+			t.Errorf("%s: %q, not %q", name, got, was)
+		}
+		f.exec(`UPDATE secret_inventory SET kept=$2 WHERE name=$1`, name, was)
+	}
+	note := func(action, resource string) {
+		f.exec(`INSERT INTO audit(actor,action,resource,outcome) VALUES('root',$1,$2,'success')`, action, resource)
+	}
+	backfilled("SHOP_API", true)
+	backfilled("SHOP_TOKEN", true)
+	note("stack-value.save", "SHOP_TOKEN")
+	backfilled("SHOP_TOKEN", false)
+	backfilled("SHOP_API", true)
+	note("secret.backend.save", "vault")
+	backfilled("SHOP_API", false)
+
+	// Two do not create one secret at once.
+	release, err := secretref.Lock(f.ctx, db, backends["vault"].ID, secretref.Ref{Kind: secretref.Azure, Mount: "vault", Path: "Shop-Twice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := make(chan struct{})
+	go func() {
+		defer close(created)
+		create("SHOP_TWICE", "vault", "shop-twice", 201)
+	}()
+	select {
+	case <-created:
+		t.Fatal("it did not wait for the other one")
+	case <-time.After(500 * time.Millisecond):
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if _, ok := c.Azure["shop-twice"]; ok {
+			t.Error("it was written while somebody else creates it")
+		}
+	})
+	release()
+	<-created
+
 	// A new value.
 	for _, s := range []secrets.Secret{x, y} {
 		body := f.call(f.admin, "POST", "/api/secrets/"+s.ID+"/value", map[string]any{"value": second, "reason": "The provider changed it"}, 200)
@@ -130,6 +186,12 @@ func TestSecretsClouds(t *testing.T) {
 	if plain, _ = f.vault.Open(plain); plain != "awssm://store/shop/moved" {
 		t.Fatal("Core still holds something other than the reference")
 	}
+
+	backfilled("MOVE_ME", true)
+	note("secret.backend.save", "store")
+	backfilled("MOVE_ME", true)
+	note("stack-value.save", "MOVE_ME")
+	backfilled("MOVE_ME", false)
 
 	// A backend keeps its name and stays while a secret is kept in it.
 	f.call(f.admin, "POST", "/api/secrets/scan", nil, 200)

@@ -63,6 +63,9 @@ type Bao struct {
 	Transit map[string]int
 	// Down makes every request fail with 500 (a broken server).
 	Down bool
+	// Lose carries out the next write of a secret and breaks before it
+	// answers.
+	Lose bool
 }
 
 // New starts a fake that is not initialised.
@@ -262,6 +265,12 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/v1/")
+	if b.Lose && r.Method == "POST" && strings.Contains(path, "/data/") {
+		b.Lose = false
+		unheard := w
+		w = httptest.NewRecorder()
+		defer func() { reply(unheard, 502, errorsOf("gateway")) }()
+	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	str := func(k string) string { s, _ := body[k].(string); return s }

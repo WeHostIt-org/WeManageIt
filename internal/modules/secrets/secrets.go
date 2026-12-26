@@ -64,7 +64,8 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema, revokedSchema, commitsSchema, loggedSchema, keptSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema, revokedSchema, commitsSchema, loggedSchema, keptSchema,
+	KeptBackfill + "\nINSERT INTO module_migrations VALUES('secrets',23);"}
 
 // Container is a container that gets Shared Configuration values, as Core
 // recorded it, or as its label says.
@@ -86,6 +87,9 @@ type Module struct {
 	// StepUp requires a recent sign-in in a browser session, and answers
 	// the request when there is none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// LockRepository holds the scan of a repository to one Core
+	// (platform.LockConn when nil).
+	LockRepository func(ctx context.Context, key string) (*pgx.Conn, error)
 	// Limited counts attempts per key (ten a minute).
 	Limited func(key string) bool
 	// Containers lists a Server's containers with shared bindings; tenant

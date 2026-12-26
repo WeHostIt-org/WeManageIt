@@ -370,8 +370,12 @@ one here, choose **Let Core Change It**. It needs an administrator in their own 
 administrator, it goes ahead and is recorded. Once it is approved, choose it again.
 
 The permission is for that reference and that backend's address. It ends when either changes, and when the secret is
-deleted. Values that were created in a backend before the update to this version need it once, because Core did not note
-then who created them.
+deleted.
+
+Versions before this one did not note who created a value. The update marks those that Core's records show it created or
+moved there: the last entry in the audit trail for the secret is that change, its reference is still the same, and so is
+the backend's address. For a secret that was created in a backend, no backend may have been saved, removed or reinstalled since
+either. All others need **Let Core Change It** once, also those whose entries are no longer kept.
 
 ### Paths in each backend
 
@@ -385,14 +389,24 @@ The word after `azurekv://` and `awssm://` is the backend's name in WeManageIt. 
 A backend that a secret is kept in cannot be renamed or removed.
 
 - **Azure Key Vault** makes a new version for each value, and keeps the content type and the tags. The secret of a certificate
-  is not changed. Key Vault cannot check that nobody else wrote at the same moment, but every version stays in its history.
-  After Core creates a secret, it lists its versions. If somebody else created the same name at that moment, Core makes
-  their value current again, disables its own and says that the name is taken. Without the right to list, it cannot tell.
+  is not changed. A new value has no expiry and no start date, even if the one before had. Key Vault cannot check that nobody
+  else wrote at the same moment, but every version stays in its history. So Core lists a secret's versions before it creates
+  one and again after. If somebody else created the same name at that moment, Core makes their value current again, with its
+  dates, and disables its own. Without the **List** permission on secrets it could not tell, so it creates nothing.
 - **AWS Secrets Manager** gets a new version, which becomes the current one only if nobody changed the secret since Core read
   it. Other fields of a JSON secret stay. Binary secrets are not supported.
 
 When Core cannot finish what it began, it deletes the copy it just wrote, but only while that is still the current version.
 If somebody changed it since, Core leaves it and says where it is.
+
+Only one request at a time creates a secret at the same place in a backend, over all Cores. Others wait for up to 30 seconds.
+For whoever writes there without Core, the message says what is there now:
+
+- Somebody else wrote at the same moment, and Core's value could be read in their secret, or still can. Rotate that value
+  where it is in use, or choose another one.
+- Core's value is still the current one in their secret, because it could not be put right. Do that there first.
+- The backend did not answer, or not clearly. Core looks whether the value arrived and deletes it again. If it cannot, it
+  names the place where a copy may be left, which nothing in Core refers to.
 
 ## Secrets backends
 
@@ -407,7 +421,8 @@ and how it is:
 | AWS Secrets Manager | Yes | Yes | Yes | No | No |
 
 What Core can do still depends on what its account is allowed there. In Azure, give the app the role **Key Vault Secrets
-Officer** on the vault, or **Key Vault Secrets User** to only read. In AWS, allow `secretsmanager:GetSecretValue`, and to write
+Officer** on the vault, or **Key Vault Secrets User** to only read. With access policies it needs Get, List, Set and Delete on
+secrets. In AWS, allow `secretsmanager:GetSecretValue`, and to write
 also `CreateSecret`, `PutSecretValue`, `UpdateSecretVersionStage` and `DeleteSecret`, on the names Core may use. For OpenBao and
 Vault it is the policy of the token or AppRole:
 

@@ -313,7 +313,8 @@ function BackendForm({
             </label>
             <p id="cn-private-hint" className="muted small">
               For a private endpoint, or when Core reaches the cloud through an
-              outgoing proxy. Every address has to be https.
+              outgoing proxy. Every address has to be https. Link-local
+              addresses stay blocked.
             </p>
           </>
         )}

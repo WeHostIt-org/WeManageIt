@@ -276,6 +276,11 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 			out[k] = v
 		}
 	}
+	if in.Type == "entra_id" {
+		if err = checkEntra(ownAdmin(ctx, u), out, previous); err != nil {
+			return nil, "", err
+		}
+	}
 	if raw, _ := json.Marshal(out); len(raw) > maxValue {
 		return nil, "", errors.New("Keep the resource under 64 KiB")
 	}
@@ -588,6 +593,15 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 		}
 		if text, ok := v.(string); ok && secret {
 			masks = append(masks, text)
+		}
+		if id, ok := v.(map[string]any); ok && k == "identity" && slices.Contains(databaseTypes, s.Type) {
+			// Only an entra_id resource has been through checkEntra. A type
+			// that somebody made may have a field of the same name.
+			named, _ := s.raw[k].(string)
+			var typ string
+			if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE workspace_id::text=$1 AND name=$2`, workspace, strings.TrimPrefix(named, resPrefix)).Scan(&typ) != nil || typ != "entra_id" {
+				delete(id, "allowPrivate")
+			}
 		}
 		out[k] = v
 	}
