@@ -2,6 +2,22 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.47.0 — 2026-12-26
+
+### Features
+
+- Add the official logos of WeManageIt and its standalone apps ([`104b6076`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/104b6076d75bde7a967aa0ef73e51b4314d1ac04))
+
+### Fixes and improvements
+
+- Show the official logo in the web app ([`a10ac271`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a10ac271252dc933935f9361a36eae870596c88a))
+- Start PDF reports with the running edition's logo ([`17c6e35b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/17c6e35b6ea16e5ccd02a0067d8f4e83394f3817))
+
+### Documentation, tests and tooling
+
+- Test the logo on maintenance, upgrade and tenant pages and in system colours ([`f1451c81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1451c817786e44b0c88df16ca356a72f14760b8))
+- Show the official logo in the README's banner ([`252fdf67`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/252fdf676df59663b7b312d1d1775a3158d1541a))
+
 ## 1.46.1 — 2026-12-26
 
 ### Fixes and improvements
