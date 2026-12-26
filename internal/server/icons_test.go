@@ -16,7 +16,7 @@ import (
 // edition answers the same addresses with its own files and name.
 func TestEditionIcons(t *testing.T) {
 	web := filepath.Join("..", "..", "web", "public")
-	files := []string{"favicon.svg", "favicon.ico", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "maskable-512.png"}
+	files := []string{"favicon.svg", "favicon.ico", "icon.svg", "logo-light.svg", "logo-dark.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "maskable-512.png"}
 	types := map[string]string{".svg": "image/svg+xml", ".ico": "image/x-icon", ".png": "image/png"}
 	seen := map[string]string{}
 	tags := map[string]string{}
