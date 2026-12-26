@@ -40,7 +40,10 @@ func TestSecretsStackFiles(t *testing.T) {
 	if f.hosts.read(f.env, folder, "DB_PASSWORD") != first || f.hosts.read(f.env, folder, "TOKEN") != "(none)" {
 		t.Fatal("not what was asked for is in memory")
 	}
-	if x := f.hosts.folders[f.env][folder][0]; x.Mode != 0o400 || x.UID != 1000 || x.GID != 1000 {
+	f.hosts.mu.Lock()
+	x := f.hosts.folders[f.env][folder][0]
+	f.hosts.mu.Unlock()
+	if x.Mode != 0o400 || x.UID != 1000 || x.GID != 1000 {
 		t.Fatalf("mode %o, owner %d:%d", x.Mode, x.UID, x.GID)
 	}
 	place(false)
@@ -55,11 +58,11 @@ func TestSecretsStackFiles(t *testing.T) {
 	place(true)
 
 	// Offline: the deployment stops before Compose runs.
-	f.hosts.offline[f.env] = true
+	f.hosts.setOffline(f.env, true)
 	if _, _, _, err := f.app.Secrets.PlaceStackFiles(f.ctx, files); err == nil {
 		t.Fatal("deployed without its file")
 	}
-	f.hosts.offline[f.env] = false
+	f.hosts.setOffline(f.env, false)
 
 	// Another folder of this name cannot be taken by an assignment.
 	tree := f.tree("POST", "", map[string]any{"name": "app", "files": []any{text("a.conf", "x")}}, 201)
