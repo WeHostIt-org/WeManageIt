@@ -395,7 +395,7 @@ func (m *Module) keepIn(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not record the move")
 		return
 	}
-	if err = m.moveOut(ctx, x, t); err != nil {
+	if err = m.moveOut(ctx, x, t, u.ID); err != nil {
 		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.store", resource, "failure", map[string]any{"store": t.Name, "reference": t.Reference}))
 		platform.Error(w, 409, err.Error())
 		return
@@ -437,7 +437,7 @@ func (m *Module) storeAnswered(ctx context.Context, a approvals.Approval, secret
 	if err != nil {
 		return
 	}
-	if err = m.moveOut(ctx, x, t); err == nil {
+	if err = m.moveOut(ctx, x, t, userID); err == nil {
 		return
 	}
 	entry.Outcome, entry.Details = "failure", map[string]any{"approver": a.Responder, "store": t.Name, "reference": t.Reference}
@@ -450,7 +450,7 @@ func (m *Module) storeAnswered(ctx context.Context, a approvals.Approval, secret
 // moveOut writes a value to the backend, reads it back, and only then
 // replaces the one in Core by its reference. If anything fails the value
 // stays in Core and the copy is deleted again.
-func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
+func (m *Module) moveOut(ctx context.Context, x Secret, t target, by string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	c, ref, err := m.openTarget(ctx, t)
@@ -471,7 +471,7 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 	if err != nil {
 		return errors.New("Could not read the secret")
 	}
-	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref)
+	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref, by)
 	if err != nil {
 		return err
 	}
@@ -720,7 +720,7 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 
 // createKept makes a new secret in the backend, with its reference in
 // Shared Configuration.
-func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref, t target, value, actor string) error {
+func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref, t target, value string, by platform.User) error {
 	if err := sharedvalues.CheckSecretName(ctx, m.DB, name, false); err != nil {
 		return err
 	}
@@ -729,7 +729,7 @@ func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref,
 	if err != nil {
 		return err
 	}
-	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref)
+	release, err := secretref.Lock(ctx, m.DB, t.Backend, ref, by.ID)
 	if err != nil {
 		return err
 	}
@@ -742,7 +742,7 @@ func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref,
 		if _, err := tx.Exec(ctx, `INSERT INTO stack_values(name,value,secret,reference) VALUES($1,$2,true,true)`, name, m.Vault.Seal(ref.String())); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack-value.save',$2,'success')`, actor, name)
+		_, err := tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack-value.save',$2,'success')`, by.Username, name)
 		return err
 	})
 	if err != nil {

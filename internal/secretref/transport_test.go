@@ -24,7 +24,7 @@ func TestCloudProxy(t *testing.T) {
 	at, _ := url.Parse(proxy.URL)
 	through := cloudHTTP(true, func(*http.Request) (*url.URL, error) { return at, nil })
 	for _, host := range []string{"10.0.0.5", "192.168.1.1:8443", "127.0.0.1", "[::1]", "[fd12::1]", "[::ffff:10.0.0.5]", "10.0.0.5.", "localhost", "vault.localhost", "2130706433", "0x7f.1", "127.1", "0177.0.0.1",
-		"169.254.169.254", "169.254.170.2", "[fe80::1]", "[fd00:ec2::23]", "192.0.0.192", "100.100.100.200"} {
+		"\uff11\uff10.0.0.5", "10\u30020.0.5", "%EF%BC%91%EF%BC%90.0.0.5", "\u2460\u24ea.0.0.5", "\uff4cocalhost", "169.254.169.254", "169.254.170.2", "[fe80::1]", "[fd00:ec2::23]", "192.0.0.192", "100.100.100.200"} {
 		_, err := through.Post("https://"+host+"/", "text/plain", strings.NewReader("value"))
 		if err == nil || Blocked(err) == "" {
 			t.Errorf("%s: %v", host, err)

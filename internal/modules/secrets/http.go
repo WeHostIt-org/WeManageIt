@@ -648,7 +648,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		if _, ok := m.backendAgreed(w, r, "the new secret "+in.Name+" as "+ref.String()+" in "+t.place(), ""); !ok {
 			return
 		}
-		err = m.createKept(ctx, in.Name, ref, t, in.Value, u.Username)
+		err = m.createKept(ctx, in.Name, ref, t, in.Value, u)
 		t.Reference = ref.String()
 		kept = t.kept()
 	default:

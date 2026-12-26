@@ -183,6 +183,20 @@ func TestKeyUnder(t *testing.T) {
 	}
 }
 
+// TestCloudURL: a host that turns into another one when it is sent is not
+// saved.
+func TestCloudURL(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://vault.example.com": true, "https://10.0.0.5:8443": true, "https://xn--bcher-kva.example.com": true, "": false,
+		"http://vault.example.com": false, "https://u:p@vault.example.com": false, "https://\uff11\uff10.0.0.5": false, "https://%EF%BC%91%EF%BC%90.0.0.5": false,
+		"https://10\u30020.0.5": false, "https://b\u00fccher.example.com": false, "https://vault\u200b.example.com": false,
+	} {
+		if err := checkCloudURL("The address", raw, true); (err == nil) != ok {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+}
+
 // TestCloudBackendClosed: a backend saved long ago with http is not read, and
 // one at a private address only when that is allowed.
 func TestCloudBackendClosed(t *testing.T) {

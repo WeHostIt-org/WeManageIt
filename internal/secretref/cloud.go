@@ -209,12 +209,23 @@ func (t *cloudTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.Transport.RoundTrip(req)
 }
 
+// PlainHost says whether a host is written in ASCII only. Go turns other
+// digits and dots, such as full-width ones, into plain ones when it sends a
+// request, so that a name would become an address after it was checked. A
+// name in another script can be written as xn--.
+func PlainHost(host string) bool {
+	return !strings.ContainsFunc(host, func(r rune) bool { return r <= ' ' || r >= 0x7f })
+}
+
 var errProxied = errors.New("private address behind a proxy")
 
 // proxied refuses a host that a proxy must not be asked for: a private or
 // metadata address, also in the short, octal and hexadecimal ways to write
 // one that Go does not read but a proxy may.
 func proxied(host string) error {
+	if !PlainHost(host) {
+		return errProxied
+	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if err = netguard.CheckCloud(ip, false); errors.Is(err, netguard.ErrPrivate) {

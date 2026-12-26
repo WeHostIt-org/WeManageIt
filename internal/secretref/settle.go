@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,7 +32,11 @@ func (e *Race) Is(target error) bool { return target == ErrTaken }
 // one request at a time over all Cores. The services cannot all be asked to
 // create only. It waits for its turn; call what it returns when the secret
 // is there and referred to, or is gone again.
-func Lock(ctx context.Context, db *pgxpool.Pool, backend string, r Ref) (func(), error) {
+//
+// Each lock has a database connection of its own. So requests for one place
+// wait here first, and only the one whose turn it is on this Core connects;
+// and who, the person who asks, has at most maxCreates at a time.
+func Lock(ctx context.Context, db *pgxpool.Pool, backend string, r Ref, who string) (func(), error) {
 	path := r.Location()
 	if r.Kind != "" {
 		path = r.Path
@@ -41,13 +46,77 @@ func Lock(ctx context.Context, db *pgxpool.Pool, backend string, r Ref) (func(),
 	}
 	// The connection is named after its lock, so the path is not in it.
 	sum := sha256.Sum256([]byte(backend + "\n" + path))
+	key := hex.EncodeToString(sum[:12])
 	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	conn, err := platform.LockConn(wait, db, ":wmi.secrets.create:"+hex.EncodeToString(sum[:12]), true)
+	leave, err := creating.enter(wait, key, who)
 	if err != nil {
-		return nil, errors.New("Could not make sure that nobody else creates this secret now. Try again.")
+		return nil, err
 	}
-	return func() { _ = conn.Close(context.WithoutCancel(ctx)) }, nil
+	conn, err := platform.LockConn(wait, db, ":wmi.secrets.create:"+key, true)
+	if err != nil {
+		leave()
+		return nil, errBusy
+	}
+	return func() {
+		_ = conn.Close(context.WithoutCancel(ctx))
+		leave()
+	}, nil
+}
+
+// maxCreates is how many secrets one person creates in backends at a time,
+// with those that wait.
+const maxCreates = 4
+
+var (
+	errBusy    = errors.New("Could not make sure that nobody else creates this secret now. Try again.")
+	errTooMany = errors.New("You are creating several secrets in a backend already. Wait until they are done, then try again.")
+	creating   = queue{turns: map[string]*turn{}, people: map[string]int{}}
+)
+
+// queue lets one request at a time through for each key.
+type queue struct {
+	mu     sync.Mutex
+	turns  map[string]*turn
+	people map[string]int
+}
+
+type turn struct {
+	free chan struct{} // Holds one item while somebody has the turn.
+	used int
+}
+
+func (q *queue) enter(ctx context.Context, key, who string) (func(), error) {
+	q.mu.Lock()
+	if q.people[who] >= maxCreates {
+		q.mu.Unlock()
+		return nil, errTooMany
+	}
+	q.people[who]++
+	t := q.turns[key]
+	if t == nil {
+		t = &turn{free: make(chan struct{}, 1)}
+		q.turns[key] = t
+	}
+	t.used++
+	q.mu.Unlock()
+	forget := func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if q.people[who]--; q.people[who] == 0 {
+			delete(q.people, who)
+		}
+		if t.used--; t.used == 0 {
+			delete(q.turns, key)
+		}
+	}
+	select {
+	case t.free <- struct{}{}:
+		return sync.OnceFunc(func() { <-t.free; forget() }), nil
+	case <-ctx.Done():
+		forget()
+		return nil, errBusy
+	}
 }
 
 // unsettled is the failure of a write that may have landed all the same.

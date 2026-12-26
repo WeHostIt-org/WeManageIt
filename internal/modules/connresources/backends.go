@@ -208,8 +208,12 @@ func checkCloudURL(name, raw string, required bool) error {
 	if err := checkURL(name, raw, required); err != nil || raw == "" {
 		return err
 	}
-	if u, _ := url.Parse(raw); u.Scheme != "https" || u.User != nil {
+	u, _ := url.Parse(raw)
+	if u.Scheme != "https" || u.User != nil {
 		return fmt.Errorf("%s must be an https address, without a name or password in it", name)
+	}
+	if !secretref.PlainHost(u.Host) {
+		return fmt.Errorf("%s must have a host in plain letters and digits. Write a name in another script in its xn-- form", name)
 	}
 	return nil
 }

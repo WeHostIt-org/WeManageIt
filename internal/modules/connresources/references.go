@@ -318,7 +318,7 @@ func (m *Module) createSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref := secretref.Ref{Mount: mount, Path: path, Key: first}
-	release, err := secretref.Lock(r.Context(), m.DB, c.B.ID, ref)
+	release, err := secretref.Lock(r.Context(), m.DB, c.B.ID, ref, platform.CurrentUser(r).ID)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return

@@ -400,6 +400,7 @@ When Core cannot finish what it began, it deletes the copy it just wrote, but on
 If somebody changed it since, Core leaves it and says where it is.
 
 Only one request at a time creates a secret at the same place in a backend, over all Cores. Others wait for up to 30 seconds.
+One person can have four such requests at a time on each Core.
 For whoever writes there without Core, the message says what is there now:
 
 - Somebody else wrote at the same moment, and Core's value could be read in their secret, or still can. Rotate that value
@@ -442,6 +443,12 @@ path "transit/keys/wemanageit/rotate" { capabilities = ["update"] }
 The [OpenBao add-on](ADDONS.md#openbao) sets up the first two lines. One that was initialised by an earlier version may only create and
 read: add `update` and `delete` to its `wmi-core` policy yourself. For database accounts and transit, enable those
 engines in OpenBao and add their lines.
+
+Core connects to OpenBao and Vault directly, with one exception: if Core has an outgoing proxy (`HTTPS_PROXY` or `HTTP_PROXY`),
+reading a [`$secret:` reference](AUTOMATION-RESOURCES.md#external-secret-backends) goes through it. List the backend's host in
+`NO_PROXY`, or give the backend its CA certificate: Core then goes there directly and trusts only that CA. Over `https` a
+proxy sees only the host name, unless Core's system trusts a certificate the proxy made. Over `http` it can read Core's
+token and every value, so use `https`.
 
 ### Health
 

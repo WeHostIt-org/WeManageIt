@@ -126,7 +126,7 @@ func TestSecretsClouds(t *testing.T) {
 	backfilled("SHOP_API", false)
 
 	// Two do not create one secret at once.
-	release, err := secretref.Lock(f.ctx, db, backends["vault"].ID, secretref.Ref{Kind: secretref.Azure, Mount: "vault", Path: "Shop-Twice"})
+	release, err := secretref.Lock(f.ctx, db, backends["vault"].ID, secretref.Ref{Kind: secretref.Azure, Mount: "vault", Path: "Shop-Twice"}, "somebody else")
 	if err != nil {
 		t.Fatal(err)
 	}
