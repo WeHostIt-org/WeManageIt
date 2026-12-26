@@ -8,7 +8,7 @@
   flex: 1 0 auto;
 }
 @media (min-width: 801px) {
-  /* The wordmark is in the header; the sidebar starts under it. */
+  /* The logo is in the header; the sidebar starts under it. */
   .app-shell[data-header="new"] > .sidebar {
     top: var(--app-header-bottom, 0);
     padding-top: var(--space-8);
@@ -76,16 +76,12 @@ body.dg-kiosk .app-header {
 
 /* ---- where you are ------------------------------------------------------ */
 .head-brand .brand {
-  font-family: "Press Start 2P", monospace;
-  font-size: 0.75rem;
-  font-weight: 400;
-  font-synthesis: none;
-  line-height: 1.6;
-  letter-spacing: 0;
-  color: var(--foreground);
+  min-height: 44px;
   padding: 0 var(--space-8);
-  text-decoration: none;
-  white-space: nowrap;
+}
+.head-brand .brand-family {
+  margin-top: 0;
+  line-height: 1;
 }
 .app-header .head-area {
   flex: 0 1 auto;
@@ -402,8 +398,11 @@ body.dg-kiosk .app-header {
 
 /* ---- as it narrows ----------------------------------------------------------- */
 @container head (max-width: 80rem) {
-  .head-brand {
+  .head-brand .brand-full {
     display: none;
+  }
+  .head-brand .brand-mark {
+    display: block;
   }
 }
 @container head (max-width: 70rem) {

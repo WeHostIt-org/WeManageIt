@@ -421,11 +421,16 @@ export function editionHome(
   return (homes[e.id] ?? []).find(ok) ?? "My notifications";
 }
 
-/** productParts splits a We…It product name into its three coloured parts
- * for the wordmark: WeMonitorIt is We, Monitor, It. */
-export function productParts(product: string): [string, string, string] {
-  const m = /^We(.+)It$/.exec(product);
-  return m ? ["We", m[1], "It"] : ["", product, ""];
+/** productName is the name to show for the app. A page opened by its own link
+ * (an approval, a form) does not ask for the status, so a browser new to a
+ * standalone app only knows its name from the page's head, where Core wrote
+ * it (internal/server/icons.go). */
+export function productName(e: Edition): string {
+  if (isStandalone(e)) return e.product;
+  const meta = globalThis.document?.querySelector?.(
+    'meta[name="apple-mobile-web-app-title"]',
+  );
+  return meta?.getAttribute("content") || e.product;
 }
 
 // What each standalone app runs, for the About card: "This app runs the

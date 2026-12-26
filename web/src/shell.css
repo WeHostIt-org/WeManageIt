@@ -334,7 +334,7 @@
   flex: 0 1 auto;
   min-width: 2rem;
 }
-.tenancy-shell > .tenancy-topbar > .tenancy-marks img {
+.tenancy-shell > .tenancy-topbar > .tenancy-marks > img {
   display: block;
   max-height: 2rem;
   max-width: min(10rem, 30vw);
@@ -381,8 +381,14 @@
     max-width: 8rem;
   }
   /* The tenant's own logo is the mark that matters on a phone. */
-  .tenancy-shell > .tenancy-topbar > .tenancy-marks:has(img) > .brand {
+  .tenancy-shell > .tenancy-topbar > .tenancy-marks:has(> img) > .brand {
     display: none;
+  }
+  .tenancy-shell > .tenancy-topbar .brand-full {
+    display: none;
+  }
+  .tenancy-shell > .tenancy-topbar .brand-mark {
+    display: block;
   }
   .tenancy-shell > .tenancy-topbar .tenancy-sign-out {
     width: 40px;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
+  Brand,
   Badge,
   Empty,
   ErrorBox,
@@ -722,12 +723,7 @@ export function ApprovalPage() {
   }
   return (
     <main className="approval-page">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <ErrorBox error={error} />
       {!info ? (
         !error && <LoadingPlaceholder label="Loading…" />

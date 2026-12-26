@@ -28,14 +28,6 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
 }
-.upgrade-card .brand {
-  font-family: "Press Start 2P", monospace;
-  font-size: min(0.875rem, 6vw);
-  font-weight: 400;
-  font-synthesis: none;
-  line-height: 1.6;
-  color: var(--foreground);
-}
 .upgrade-mark {
   display: grid;
   place-items: center;

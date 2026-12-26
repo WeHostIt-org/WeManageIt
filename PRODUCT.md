@@ -55,7 +55,7 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 
 ## Brand Commitments
 
-- The name is **WeManageIt**, with a text wordmark after the product's icon; Press Start 2P is used for the brand mark only. The README tagline is "Infrastructure, together."
+- The name is **WeManageIt**, shown as the official logo: the server-box icon and the pixel wordmark in one file, for light and for dark backgrounds. The README tagline is "Infrastructure, together."
 - The interface is meant to be modern, friendly and usable. Visual authority is DESIGN.md (Graphite).
 
 ## Evidence on Hand

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-pdf/fpdf"
+	"wemanageit/internal/pdflogo"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -551,6 +552,7 @@ func (rep QuarterReport) PDF() ([]byte, error) {
 		pdf.CellFormat(0, 6, tr(fmt.Sprintf("%s - generated %s by %s - page %d", title, generated, rep.GeneratedBy, pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
+	pdflogo.Draw(pdf)
 	pdf.SetFont("Helvetica", "B", 20)
 	pdf.SetTextColor(20, 20, 20)
 	pdf.CellFormat(0, 14, tr(title), "", 1, "L", false, 0, "")

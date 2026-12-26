@@ -255,7 +255,7 @@ export function TenantShell({
     <div className="tenancy-shell" {...brandStyle(brand)}>
       <header className="tenancy-topbar">
         <div className="tenancy-marks">
-          <Brand />
+          <Brand compact />
           <TenantLogo
             src={assetURL("/tenant/branding", "logo", brand)}
             name={current.name}

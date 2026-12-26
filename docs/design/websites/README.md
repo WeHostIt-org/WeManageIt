@@ -4,7 +4,7 @@
 
 Interactive design concept for a proposed seventh workspace area, **Websites**: editing a site the team already runs in a WeManageIt-managed container. Git holds the source; Docker runs the built image. Product context is in [PRODUCT.md](../../../PRODUCT.md); the visual system is unchanged Graphite ([DESIGN.md](../../../DESIGN.md)).
 
-Open `index.html` from a local static server rooted at the repository (the wordmark font loads from `web/public/fonts`). Game artwork is drawn locally as placeholders.
+Open `index.html` from a local static server rooted at the repository (the wordmark font loads from `web/_discard/fonts`). Game artwork is drawn locally as placeholders.
 
 ## What it shows
 
