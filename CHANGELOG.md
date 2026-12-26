@@ -2,6 +2,12 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.47.1 — 2026-12-26
+
+### Fixes and improvements
+
+- Keep One Page Width On Every Tab ([`a0b0bbb8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a0b0bbb8223bd0fa6361208d0a3febecfdc91dc1))
+
 ## 1.47.0 — 2026-12-26
 
 ### Features
