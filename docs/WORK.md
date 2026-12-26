@@ -41,7 +41,7 @@ A project opens with its name and key over these tabs. Star it with the star bes
 
 On a narrow window the tabs scroll sideways, with a button at each end, and the sections of a settings page become a list to choose from.
 
-Each section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or, for canned responses, your own account and the desks you share one with.
+Each section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or, for canned responses, your own account and the desks you share one with. Each section of Project Settings names the project, except releases across projects and automation rules, which name their own projects. A form shows **Unsaved changes** until you save it or put the values back.
 
 **Links.** A tab's address is `#work-project/<KEY>/<tab>`, such as `#work-project/OPS/board`, with its board or filters after it, so a view can be shared or pinned. Addresses from before projects had tabs still work: `#Work boards`, `#Backlog` and the like open the project they name, else the one you opened last, else **Projects**; `#Issues` with filters but no project opens **All Issues**.
 

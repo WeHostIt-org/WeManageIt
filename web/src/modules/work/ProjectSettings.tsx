@@ -5,7 +5,8 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Facts, Panel, Status } from "../../components/workspace";
-import { differs, SettingScope } from "../../components/SettingsSection";
+import { differs } from "../../components/SettingsSection";
+import { edited, ProjectScope } from "./ProjectScope";
 import { WorkRules } from "./Automation";
 import { ProjectBoards } from "./Boards";
 import {
@@ -200,9 +201,8 @@ function ProjectForm({
   }
   return (
     <Panel title="Details">
-      <SettingScope
-        scope="workspace"
-        detail={"in " + project.name}
+      <ProjectScope
+        project={project}
         changed={differs(form, project, [
           "name",
           "description",
@@ -346,14 +346,10 @@ function ProjectRules({ project }: { project: Project }) {
   const set = (i: number, r: Rule) =>
     setList(list.map((x, n) => (n === i ? r : x)));
   if (!rules) return <ErrorBox error={error} />;
-  const edited = differs({ rules: list }, { rules: rules.rules });
+  const unsaved = differs({ rules: list }, { rules: rules.rules });
   return (
     <Panel title="People and Access" meta={String(list.length)}>
-      <SettingScope
-        scope="workspace"
-        detail={"in " + project.name}
-        changed={edited}
-      />
+      <ProjectScope project={project} changed={unsaved} />
       <p className="help-text">
         The lead and administrators hold every right. A rule gives people,
         groups or everyone signed in a set of rights; a deny rule takes every
@@ -459,7 +455,7 @@ function ProjectRules({ project }: { project: Project }) {
         path={path + "/preview"}
         people={who.people}
         rules={list}
-        edited={edited}
+        edited={unsaved}
       />
     </Panel>
   );
@@ -701,6 +697,7 @@ function Components({ project }: { project: Project }) {
   }
   return (
     <Panel title="Components" meta={list ? String(list.length) : undefined}>
+      <ProjectScope project={project} />
       <p className="help-text">
         Parts of what the project looks after; issues name the components they
         touch.
@@ -845,6 +842,10 @@ function ProjectWorkflowsPanel({
     form?.types.find((t) => t.typeId === id)?.workflowId ?? "";
   return (
     <Panel title="Workflows">
+      <ProjectScope
+        project={project}
+        changed={admin && edited(form, current)}
+      />
       <p className="help-text">
         The statuses and transitions this project's issues follow. Changing a
         workflow moves the issues onto it at once; an issue whose status the new
@@ -968,6 +969,7 @@ function Versions({ project }: { project: Project }) {
   return (
     <>
       <Panel title="Versions" meta={list ? String(list.length) : undefined}>
+        <ProjectScope project={project} />
         <p className="help-text">Releases issues are fixed in or found in.</p>
         <p className="work-note" role="status">
           {said}
@@ -1087,6 +1089,7 @@ function PluginPanelsSwitch({ project }: { project: Project }) {
       title="Plugin Panels"
       meta={state ? (state.effective ? "Shown" : "Hidden") : undefined}
     >
+      <ProjectScope project={project} />
       <p className="help-text">
         Plugins granted an issue panel in Work Settings read issue keys,
         summaries, types, statuses and labels. By default they are shown when

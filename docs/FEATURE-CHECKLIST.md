@@ -3824,6 +3824,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
 - [x] WMI-4230 — Every section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or the person's own account.
+- [x] WMI-4233 — Every section of Project Settings says what it applies to, and its forms mark unsaved changes until they are saved or put back.
 - [x] WMI-4231 — A settings section opened from a link, and a setting that takes the keyboard focus, are never hidden under the bar at the top of Settings, at every width.
 
 **User Experience: UX-P18 Linked Observe Drill-Downs**

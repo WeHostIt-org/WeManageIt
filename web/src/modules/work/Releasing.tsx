@@ -6,6 +6,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import { can, issueHash, type Project, type Version } from "./model";
 import { workHash } from "../../lib/workroute";
 
@@ -285,6 +286,10 @@ export function SharedReleases({ project }: { project: Project }) {
         )
       }
     >
+      <SettingScope
+        scope="workspace"
+        detail="in the projects each release names"
+      />
       <p className="help-text">
         One release of versions from several projects, with one date.
       </p>

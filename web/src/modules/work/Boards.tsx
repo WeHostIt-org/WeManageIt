@@ -36,6 +36,7 @@ import { laneOf, neighbours, passes } from "./board";
 import { workHash } from "../../lib/workroute";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
+import { ProjectScope } from "./ProjectScope";
 import RowMenu from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
 import { useVisit, useWorkProjects } from "./store";
@@ -528,6 +529,7 @@ export function ProjectBoards({ project }: { project: Project }) {
         )
       }
     >
+      <ProjectScope project={project} />
       <ErrorBox error={error} />
       {!boards ? (
         !error && <LoadingPlaceholder label="Loading boards" />

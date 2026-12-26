@@ -6,6 +6,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { ProjectScope } from "./ProjectScope";
 import {
   can,
   priorities,
@@ -66,6 +67,7 @@ export function IssueTemplates({
         )
       }
     >
+      <ProjectScope project={project} />
       {!list && !error && (
         <LoadingPlaceholder label="Loading issue templates" />
       )}
