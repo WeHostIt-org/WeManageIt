@@ -153,6 +153,7 @@ export const alertTypes: [string, string][] = [
   ["secret_unused", "Secrets unused"],
   ["secret_rotation", "Secret rotation failed"],
   ["secret_break_glass", "Secret revealed with break-glass"],
+  ["secret_committed", "Secret in a Git commit"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

@@ -7,12 +7,13 @@ import { useList } from "../../lib/liststate";
 import { Button } from "../../components/Button";
 import { ErrorBox } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
+import { Commits } from "./Commits";
 import { Loaded } from "./Loaded";
 
 export type Exposure = {
   secretId: string;
   secretName: string;
-  kind: "env" | "file" | "git" | "stack";
+  kind: "env" | "file" | "git" | "stack" | "log";
   serverId: string;
   place: string;
   detail: string;
@@ -38,6 +39,7 @@ const kinds: Record<Exposure["kind"], string> = {
   file: "Mounted File",
   git: "Git Repository",
   stack: "Stack",
+  log: "Observe Logs",
 };
 
 /** split keeps what docker inspect shows, one entry a container, apart from
@@ -192,6 +194,7 @@ export function ExposureTab({
                 </ul>
               )}
             </Panel>
+            <Commits />
           </>
         );
       }}

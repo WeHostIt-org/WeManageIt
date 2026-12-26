@@ -27,6 +27,8 @@ func TestSecretsCommands(t *testing.T) {
 			w.Write([]byte(`[{"id":"g","secretName":"DB_PASSWORD","principalKind":"group","principalName":"Web Team","rights":["bind"],"appliesKind":"host_group","appliesName":"edge","state":"active"}]`))
 		case "/api/secret-exposures":
 			w.Write([]byte(`{"items":[{"secretName":"DB_PASSWORD","kind":"git","place":"shop","detail":".env:3","bound":false,"firstSeen":"2026-01-02T08:00:00Z"}]}`))
+		case "/api/secret-commits":
+			w.Write([]byte(`{"enabled":true,"items":[{"repository":"shop","path":"prod/.env","line":3,"kindLabel":"Password or secret value","commit":"0123456789abcdef0123456789abcdef01234567","status":"false_positive","foundAt":"2026-01-02T08:00:00Z"}]}`))
 		case "/api/config-trees":
 			w.Write([]byte(`[{"path":"shop/production","version":4,"files":2,"assignments":1,"updatedAt":"2026-01-02T08:00:00Z","updatedBy":"admin","archivedAt":null}]`))
 		case "/api/config-assignments":
@@ -50,6 +52,8 @@ func TestSecretsCommands(t *testing.T) {
 		{[]string{"rotations", "OTHER", "--json"}, "[]", "DB_PASSWORD", 0},
 		{[]string{"access", "DB_PASSWORD"}, "host group edge", "", 0},
 		{[]string{"exposures"}, "written there", "", 0},
+		{[]string{"commits"}, "prod/.env:3", "0123456789abcdef", 0},
+		{[]string{"commits", "--json"}, `"status": "false_positive"`, "", 0},
 		{[]string{"files"}, "shop/production", "", 0},
 		{[]string{"deliveries"}, "does not exist", "web-2", 0},
 		{[]string{"deliveries", "other", "--json"}, "[]", "web-1", 0},

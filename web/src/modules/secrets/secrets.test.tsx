@@ -269,6 +269,12 @@ test("settings are checked and their changes named", () => {
     healthMinutes: 5,
     tokenDays: 7,
     searchHours: 24,
+    logSeenDays: 30,
+    commitScan: false,
+    commitMinutes: 15,
+    commitLimit: 200,
+    commitEntropy: true,
+    commitExclude: "",
     bindNeedsGrant: true,
     hostGroupTags: "",
     backendApprover: false,
@@ -283,6 +289,18 @@ test("settings are checked and their changes named", () => {
   };
   assert.deepEqual(settingsProblems(s), []);
   assert.equal(settingsProblems({ ...s, hideSeconds: 1 }).length, 1);
+  assert.equal(settingsProblems({ ...s, commitLimit: 1001 }).length, 1);
+  assert.equal(
+    settingsProblems({ ...s, commitExclude: "a\n".repeat(101) }).length,
+    1,
+  );
+  assert.deepEqual(
+    settingsChanges(s, { ...s, commitScan: true, commitExclude: "x/" }),
+    [
+      "Scan new commits for secrets",
+      "Change the paths the scan of commits leaves out",
+    ],
+  );
   assert.deepEqual(settingsChanges(s, { ...s, secondApprover: false }), [
     "A reveal no longer needs a second administrator",
   ]);

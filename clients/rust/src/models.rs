@@ -94799,6 +94799,152 @@ pub struct SecretBackendTest {
     pub key: ::std::string::String,
 }
 
+/// `SecretCommitFinding` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitFinding {
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "commitAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "foundAt")]
+    pub found_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "kindLabel")]
+    pub kind_label: ::std::string::String,
+    #[serde(rename = "line")]
+    pub line: i64,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "repositoryId")]
+    pub repository_id: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "statusAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusBy")]
+    pub status_by: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "whole")]
+    pub whole: bool,
+}
+
+/// `SecretCommitRepositoryInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitRepositoryInput {
+    #[serde(rename = "excluded")]
+    pub excluded: bool,
+}
+
+/// `SecretCommitScan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitScan {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<SecretCommitScanItemsItem>>,
+    #[serde(rename = "more")]
+    pub more: bool,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<SecretCommitScanRepositoriesItem>>,
+    #[serde(rename = "scanning")]
+    pub scanning: bool,
+}
+
+/// `SecretCommitScanInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitScanInput {
+    #[serde(rename = "again", skip_serializing_if = "::std::option::Option::is_none")]
+    pub again: ::std::option::Option<bool>,
+    #[serde(rename = "repositoryId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repository_id: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitScanItemsItem {
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "commitAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "foundAt")]
+    pub found_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "kindLabel")]
+    pub kind_label: ::std::string::String,
+    #[serde(rename = "line")]
+    pub line: i64,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "repositoryId")]
+    pub repository_id: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "statusAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusBy")]
+    pub status_by: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "whole")]
+    pub whole: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitScanRepositoriesItem {
+    #[serde(rename = "branch")]
+    pub branch: ::std::string::String,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commits")]
+    pub commits: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "excluded")]
+    pub excluded: bool,
+    #[serde(rename = "head")]
+    pub head: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
+    #[serde(rename = "partial")]
+    pub partial: bool,
+    #[serde(rename = "scannedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanned_at: ::std::option::Option<::std::string::String>,
+}
+
+/// `SecretCommitStatusInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretCommitStatusInput {
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
 /// `SecretCreateInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -95609,6 +95755,8 @@ pub struct SecretOverview {
     pub enabled: bool,
     #[serde(rename = "falsePositives")]
     pub false_positives: i64,
+    #[serde(rename = "inventory")]
+    pub inventory: bool,
     #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub kinds: ::std::option::Option<::std::vec::Vec<SecretOverviewKindsItem>>,
     #[serde(rename = "maskAtIngest")]
@@ -96109,6 +96257,8 @@ pub struct SecretSettings {
     pub alerts_per_day: ::std::option::Option<i64>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "inventory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inventory: ::std::option::Option<bool>,
     #[serde(rename = "maskAtIngest", skip_serializing_if = "::std::option::Option::is_none")]
     pub mask_at_ingest: ::std::option::Option<bool>,
     #[serde(rename = "version")]
@@ -96289,6 +96439,16 @@ pub struct SecretsSettings {
     pub bind_needs_grant: bool,
     #[serde(rename = "breakGlass")]
     pub break_glass: bool,
+    #[serde(rename = "commitEntropy")]
+    pub commit_entropy: bool,
+    #[serde(rename = "commitExclude")]
+    pub commit_exclude: ::std::string::String,
+    #[serde(rename = "commitLimit")]
+    pub commit_limit: i64,
+    #[serde(rename = "commitMinutes")]
+    pub commit_minutes: i64,
+    #[serde(rename = "commitScan")]
+    pub commit_scan: bool,
     #[serde(rename = "expiringDays")]
     pub expiring_days: i64,
     #[serde(rename = "filesApprover")]
@@ -96311,6 +96471,8 @@ pub struct SecretsSettings {
     pub host_group_tags: ::std::string::String,
     #[serde(rename = "leaseHours")]
     pub lease_hours: i64,
+    #[serde(rename = "logSeenDays")]
+    pub log_seen_days: i64,
     #[serde(rename = "maxConsumers")]
     pub max_consumers: i64,
     #[serde(rename = "notifyOwner")]
@@ -96357,6 +96519,16 @@ pub struct SecretsSettingsInput {
     pub bind_needs_grant: ::std::option::Option<bool>,
     #[serde(rename = "breakGlass", skip_serializing_if = "::std::option::Option::is_none")]
     pub break_glass: ::std::option::Option<bool>,
+    #[serde(rename = "commitEntropy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_entropy: ::std::option::Option<bool>,
+    #[serde(rename = "commitExclude", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_exclude: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commitLimit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_limit: ::std::option::Option<i64>,
+    #[serde(rename = "commitMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "commitScan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_scan: ::std::option::Option<bool>,
     #[serde(rename = "expiringDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub expiring_days: ::std::option::Option<i64>,
     #[serde(rename = "filesApprover", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96379,6 +96551,8 @@ pub struct SecretsSettingsInput {
     pub host_group_tags: ::std::option::Option<::std::string::String>,
     #[serde(rename = "leaseHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub lease_hours: ::std::option::Option<i64>,
+    #[serde(rename = "logSeenDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_seen_days: ::std::option::Option<i64>,
     #[serde(rename = "maxConsumers", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_consumers: ::std::option::Option<i64>,
     #[serde(rename = "notifyOwner", skip_serializing_if = "::std::option::Option::is_none")]

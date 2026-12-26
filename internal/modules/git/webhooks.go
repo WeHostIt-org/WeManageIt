@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -126,6 +127,9 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	if !pushEvent(repo.Provider, r.Header) || event.Ref != "refs/heads/"+repo.Branch || event.Deleted || event.After == strings.Repeat("0", 40) || repo.Commit != "" {
 		platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "Only pushes to the configured unpinned branch trigger work"})
 		return
+	}
+	if m.Pushed != nil {
+		go m.Pushed(context.WithoutCancel(r.Context()), repo.ID)
 	}
 	digest := sha256.Sum256(body)
 	key := hex.EncodeToString(digest[:])

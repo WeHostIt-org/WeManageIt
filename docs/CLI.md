@@ -209,6 +209,7 @@ wmi secrets rotations                      # past rotations and how they ended
 wmi secrets access DB_PASSWORD             # who else may use, bind, reveal or manage it
 wmi secrets exposures                      # places a value was found in that should not have it
 wmi secrets files                          # config file trees
+wmi secrets commits                        # what looks like a secret in the commits of repositories
 wmi secrets deliveries                     # what each Server has of them
 ```
 

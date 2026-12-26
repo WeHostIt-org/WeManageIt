@@ -34,6 +34,8 @@ type Module struct {
 	Probe func(ctx context.Context, environmentID string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error)
 	// Guard refuses manual changes to repositories managed only from Git.
 	Guard platform.Guard
+	// Pushed hears of a verified push to a repository's branch.
+	Pushed func(ctx context.Context, repositoryID string)
 }
 type Account struct {
 	// Kind is "" (a token), github-app or gitlab-project.

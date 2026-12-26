@@ -153,9 +153,39 @@ the container can read it. [Bound values as files](STACKS.md#bound-values-as-fil
 [config files](CONFIG-FILES.md) keep a value out of the environment.
 
 Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
-search. Very short and very common values are not searched for. Places Core could not read are named. Core looks at the
-current files of a repository, not at its history, and at running and stopped containers of the platform's own Servers,
+search. Very short and very common values are not searched for. Places Core could not read are named. This search looks
+at the current files of a repository ([new commits](#secrets-in-commits) have a scan of their own), and at running and stopped containers of the platform's own Servers,
 not of tenants.
+
+### Secrets in commits
+
+The search above knows only the values in the inventory. The scan of commits finds others: it reads the lines that each new
+commit adds to the platform's Git repositories, and reports what looks like a private key, an access key, a token, a
+password, a connection string or a random string. It is off until you turn on **Scan New Commits for Secrets** under
+**Settings**, because it fetches every repository regularly.
+
+- **When.** Right after a push that a [webhook](GIT.md) announces, for repositories and for Stacks from Git, and otherwise
+  every 15 minutes. **Scan Now** does it at once.
+- **What.** The branch the repository is set to. The first scan reads the last 200 commits, and the files as they were
+  before those. Later scans read only what is new. A push with more commits than that, or with very large changes, is read in
+  part, and the list of repositories says so. Other branches, binary files and Git LFS files are not read.
+- **What it shows.** Under **Exposure**, the kind, the repository, the path, the line and the commit. Core never stores,
+  shows or logs the value: it keeps a keyed fingerprint, so the same value in the same file is reported once.
+- **What to do.** [Rotate](#rotate-a-secret) the secret. Deleting the line is not enough, because the value stays in the
+  history. Then **Mark** the finding as **Rotated**, **Not a Secret**, or **Accepted** with a note. It stays marked when the
+  repository is read again.
+
+An [alert](ALERTS.md) for each repository stays open while a finding is open. Lock files, certificates, public keys,
+checksums and encrypted values are not reported. If it still reports too much, add paths to **Paths to Leave Out**, turn off
+**Report Random-Looking Strings**, or **Leave Out** a repository. A scan by pattern misses some secrets, so do not take an
+empty list as proof.
+
+### Secrets in logs
+
+Turn on **Look for Secrets From the Inventory** under [Secret Scanning](SECRET-SCANNING.md#secrets-from-the-inventory), and
+Core also looks for these values in new lines of Observe's logs. **Exposure** then lists the secret, the Server and the
+container or service, for 30 days after it was last seen. Set the days under **Settings**. The entry goes away earlier when
+you rotate the secret.
 
 When you save a Docs page or a Work issue that seems to have a secret in it, the page warns and names the line before it
 is saved. You can save it anyway.
@@ -601,6 +631,7 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Set a new value in a backend | The same, with a recent sign-in and a reason; another administrator's approval when the settings ask for it | `secret.value`, `secret.backend.value.request` |
 | Replace the [master key](MASTER-KEY.md) | The same, with a recent sign-in and a reason; another administrator's approval to start and to commit where a reveal needs it | `secret.master_key.*` |
 | Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
+| Scan commits, leave a repository out, mark a finding | Administrators in their own right | `secret.commit.scan`, `secret.commit.repository`, `secret.commit.status` |
 | Search for exposed values, make a report | Administrators | `secret.search`, `secret.report` |
 | Export and import | Administrators in their own right; with a recent sign-in and a reason; with values also another administrator's approval where a reveal needs it | `secret.export`, `secret.export.request`, `secret.import` |
 | Change, assign and release [config files](CONFIG-FILES.md) | Administrators in their own right; assigning and releasing with a recent sign-in and a reason, production releases with another administrator's approval | `secret.files.*` |
@@ -624,5 +655,5 @@ The page covers the platform's own secrets. A tenant's data is not in it: tenant
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-handovers`, `/api/secret-exposures`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-handovers`, `/api/secret-exposures`, `/api/secret-commits`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

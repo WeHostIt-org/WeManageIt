@@ -1989,6 +1989,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
 - [x] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
 - [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
+- [x] WMI-4220 — Scan of each new commit of Git repositories for values that look like secrets, by pattern and entropy, off by default, that starts after a push and never stores or shows a value.
+- [x] WMI-4221 — Findings in commits can be marked rotated, not a secret or accepted and stay marked, with an alert per repository, and paths and repositories to leave out.
+- [x] WMI-4222 — Search of Observe's new log lines for the values of the inventory, in the forms programs write them, off by default; findings do not name the secret, and Exposure does for administrators.
 - [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
 - [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
 - [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash, and a Stack's files go when their approval is revoked.

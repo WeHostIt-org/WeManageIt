@@ -168,6 +168,9 @@ func (m *Module) stackHook(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "Only pushes to the Stack's unpinned branch trigger work"})
 		return
 	}
+	if m.Pushed != nil && branchOf(*g, repo) == repo.Branch {
+		go m.Pushed(context.WithoutCancel(r.Context()), repo.ID)
+	}
 	var user platform.User
 	if owner == "" || m.DB.QueryRow(r.Context(), `SELECT id,username,role FROM users WHERE id::text=$1 AND status='active'`, owner).Scan(&user.ID, &user.Username, &user.Role) != nil || user.Role != "admin" {
 		platform.Error(w, 403, "The administrator who set this webhook's secret is no longer active; set it again")

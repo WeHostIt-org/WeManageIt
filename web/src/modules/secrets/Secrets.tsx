@@ -813,8 +813,53 @@ function SettingsTab() {
             checked={s.alerts}
             onChange={(e) => setS({ ...s, alerts: e.target.checked })}
           />{" "}
-          Alert About Expiring, Unused and Not Rotated Secrets
+          Alert About Expiring, Unused, Not Rotated and Committed Secrets
         </label>
+      </Panel>
+      <Panel title="Commits">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.commitScan}
+            onChange={(e) => setS({ ...s, commitScan: e.target.checked })}
+          />
+          <span className="secret-option">
+            Scan New Commits for Secrets
+            <small className="help-text">
+              Core reads what each new commit of its Git repositories adds, also
+              right after a push that a webhook announces. Exposure lists what
+              it finds, without the value.
+            </small>
+          </span>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.commitEntropy}
+            onChange={(e) => setS({ ...s, commitEntropy: e.target.checked })}
+          />
+          <span className="secret-option">
+            Report Random-Looking Strings
+            <small className="help-text">
+              Finds keys of no known kind. Turn it off if it reports too much.
+            </small>
+          </span>
+        </label>
+        <div className="form-grid">
+          {numbers("commits")}
+          <Field
+            label="Paths to Leave Out"
+            hint="One per line, such as testdata/ or *.lock. Two stars stand for any folders."
+          >
+            <textarea
+              rows={3}
+              maxLength={20000}
+              spellCheck={false}
+              value={s.commitExclude}
+              onChange={(e) => setS({ ...s, commitExclude: e.target.value })}
+            />
+          </Field>
+        </div>
       </Panel>
       <Panel title="Revealing">
         <Field label="Require a Second Administrator">

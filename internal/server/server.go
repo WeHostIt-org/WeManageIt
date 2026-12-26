@@ -3395,6 +3395,37 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return skipped
 	}
+	secretsModule.Commits = secrets.CommitSource{
+		Repositories: func(ctx context.Context) ([]secrets.CommitRepo, error) {
+			list, err := gitModule.ScanRepos(ctx)
+			out := make([]secrets.CommitRepo, len(list))
+			for i, r := range list {
+				out[i] = secrets.CommitRepo(r)
+			}
+			return out, err
+		},
+		Read: func(ctx context.Context, id, since string, limit int, visit func(secrets.CommitText)) (secrets.CommitRead, error) {
+			read, err := gitModule.CommitTexts(ctx, id, since, limit, func(t gitmodule.CommitText) { visit(secrets.CommitText(t)) })
+			return secrets.CommitRead(read), err
+		},
+	}
+	gitModule.Pushed = secretsModule.CommitPushed
+	// Security analytics' scan of logs can look for the inventory's values.
+	secAnalytics.Inventory = func(ctx context.Context) ([]secanalytics.KnownSecret, error) {
+		list, err := secretsModule.KnownValues(ctx)
+		out := make([]secanalytics.KnownSecret, len(list))
+		for i, x := range list {
+			out[i] = secanalytics.KnownSecret(x)
+		}
+		return out, err
+	}
+	secAnalytics.Logged = func(ctx context.Context, list []secanalytics.LoggedSecret) error {
+		out := make([]secrets.Logged, len(list))
+		for i, x := range list {
+			out[i] = secrets.Logged(x)
+		}
+		return secretsModule.NoteLogged(ctx, out)
+	}
 	secretsModule.PluginRotators = func(ctx context.Context) ([]secrets.PluginRotator, error) {
 		list, err := pluginModule.SecretRotators(ctx)
 		out := []secrets.PluginRotator{}

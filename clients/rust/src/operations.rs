@@ -8714,7 +8714,7 @@ impl Client {
 
     /// Read the secret scanning settings.
     ///
-    /// Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
+    /// Whether the scanner reads Observe's logs (off by default), whether the scan looks for the values of Secrets' inventory (inventory, off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
     ///
     /// `GET /api/secret-scanning/settings` · requires administrator.
     pub async fn read_secret_scanning_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -8723,7 +8723,7 @@ impl Client {
 
     /// Save the secret scanning settings.
     ///
-    /// alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.
+    /// alertsPerDay 0-200. Turning inventory on needs an administrator in their own right. Current version required (409). Audited (secrets.settings) with before and after.
     ///
     /// `PUT /api/secret-scanning/settings` · requires administrator.
     ///
@@ -9176,6 +9176,49 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn search_for_exposed_secrets_now(&self) -> Result<Value> {
         self.call("POST", "/api/secret-exposures/search", &[], None).await
+    }
+
+    /// List what the scan of commits found.
+    ///
+    /// Values that look like secrets, by pattern or entropy, in the commits of the platform's Git repositories: repository, path, line, kind and commit, never the value. whole marks what was there in the oldest commit read. repositories says how far each was read; partial that more had changed than one scan reads. enabled is whether the settings turn the scan on (off by default).
+    ///
+    /// `GET /api/secret-commits` · requires administrator.
+    pub async fn list_what_scan_of_commits_found(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-commits", query, None).await
+    }
+
+    /// Scan commits now.
+    ///
+    /// Every repository, or the one named. again reads the last commits as if the repository had never been read. Runs in the background. 409 while the settings leave the scan off. Not for delegated administrators or AI clients. Audited as secret.commit.scan.
+    ///
+    /// `POST /api/secret-commits/scan` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitScanInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn scan_commits_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-commits/scan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Leave a repository out of the scan of commits.
+    ///
+    /// excluded true leaves it out and closes its alert; its findings stay. Not for delegated administrators or AI clients. Audited as secret.commit.repository.
+    ///
+    /// `PUT /api/secret-commits/repositories/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitRepositoryInput` in the OpenAPI contract.
+    pub async fn leave_repository_out_of_scan_of_commits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secret-commits/repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark a finding of the scan of commits.
+    ///
+    /// status is open, rotated, false_positive or accepted, which needs a note. The same value at the same path stays marked. A secret in the note is masked. Not for delegated administrators or AI clients. Audited as secret.commit.status.
+    ///
+    /// `POST /api/secret-commits/{id}/status` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitStatusInput` in the OpenAPI contract.
+    pub async fn mark_finding_of_scan_of_commits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-commits/{id}/status", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Check a text for secrets.

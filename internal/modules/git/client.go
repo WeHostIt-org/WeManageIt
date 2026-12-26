@@ -25,6 +25,8 @@ type Tree struct {
 	run    func(limit int, args ...string) (string, error)
 	// exec runs git with standard input and extra environment.
 	exec func(limit int, stdin []byte, env []string, args ...string) (string, error)
+	// stream runs git and writes what it prints to w, however long.
+	stream func(w io.Writer, args ...string) error
 	// archive writes "git archive" output for the fetched commit.
 	archive func(w io.Writer) error
 	// stop ends a size watch (OpenTreeLimited).
@@ -164,8 +166,8 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 	for i, kv := range config {
 		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
 	}
-	t.archive = func(w io.Writer) error {
-		cmd := exec.CommandContext(ctx, "git", "archive", "--format=tar", t.commit)
+	t.stream = func(w io.Writer, args ...string) error {
+		cmd := exec.CommandContext(ctx, "git", args...)
 		platform.IsolateCommand(cmd)
 		cmd.Dir = dir
 		cmd.Env = env
@@ -176,9 +178,16 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return errors.New("Could not archive the repository: " + err.Error())
+			return err
 		}
 		return nil
+	}
+	t.archive = func(w io.Writer) error {
+		err := t.stream(w, "archive", "--format=tar", t.commit)
+		if err != nil && ctx.Err() == nil {
+			return errors.New("Could not archive the repository: " + err.Error())
+		}
+		return err
 	}
 	t.exec = func(limit int, stdin []byte, extra []string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
