@@ -105,7 +105,12 @@ const gatewayView = {
 
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.WMI_BROWSER || undefined,
+  ...(process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER
+    ? {
+        executablePath:
+          process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER,
+      }
+    : { channel: "msedge" }),
 });
 async function session(role, width = 1440, height = 900) {
   const calls = [];
