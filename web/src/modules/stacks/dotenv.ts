@@ -19,7 +19,7 @@ export const dotenv = {
     value: [
       [/^/, { token: "", next: "@pop" }],
       [/\s+#.*$/, "comment"],
-      [/bao:\/\/\S+/, "keyword"],
+      [/(bao|azurekv|awssm):\/\/\S+/, "keyword"],
       [/"/, { token: "string", next: "@double" }],
       [/'/, { token: "string", next: "@single" }],
       [variable, "variable"],

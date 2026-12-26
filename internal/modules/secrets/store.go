@@ -20,8 +20,8 @@ import (
 )
 
 // Phase SM4: where a secret is kept. A Shared Configuration secret is kept
-// in Core, or in the default OpenBao or Vault backend, with only its
-// bao:// reference in Core. Either way it has the same name, uses and
+// in Core, or in a backend with only its reference in Core: the default
+// OpenBao or Vault one, an Azure Key Vault or AWS Secrets Manager. Either way it has the same name, uses and
 // rights here, and this page creates, changes and deletes it.
 //
 // Moving a value out of Core shows it to whoever may read that path in the
@@ -50,20 +50,53 @@ type Store struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Address string `json:"address"`
+	// Choices are all of them. The one above is the default OpenBao or
+	// Vault one, which needs no name.
+	Choices []StoreChoice `json:"choices"`
+}
+
+// StoreChoice is a backend a secret can be kept in.
+type StoreChoice struct {
+	// Backend names it in requests; empty is the default one.
+	Backend   string `json:"backend"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Address   string `json:"address"`
+	Available bool   `json:"available"`
+	Message   string `json:"message"`
+	// Prefix starts its references; a path goes after it.
+	Prefix string `json:"prefix"`
 }
 
 func (m *Module) stores(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	info, err := secretref.Default(r.Context(), m.DB)
+	choice := func(info secretref.Info, backend string) StoreChoice {
+		c := StoreChoice{Backend: backend, Name: info.Name, Kind: info.Kind, Address: info.Address, Available: true, Prefix: secretref.SchemeOf(info.Kind)}
+		if backend != "" {
+			c.Prefix += backend + "/"
+		}
+		if u, err := url.Parse(info.Address); err != nil || u.Scheme != "https" {
+			c.Available, c.Message = false, info.Name+" is not reached over https, so secrets are not sent to it"
+		}
+		return c
+	}
+	out := Store{Choices: []StoreChoice{}}
+	if info, err := secretref.Default(r.Context(), m.DB); err != nil {
+		out.Message = err.Error()
+	} else {
+		c := choice(info, "")
+		out.Available, out.Message, out.Name, out.Kind, out.Address = c.Available, c.Message, c.Name, c.Kind, c.Address
+		out.Choices = append(out.Choices, c)
+	}
+	clouds, err := secretref.Clouds(r.Context(), m.DB)
 	if err != nil {
-		platform.JSON(w, 200, Store{Message: err.Error()})
+		platform.Error(w, 500, err.Error())
 		return
 	}
-	out := Store{Available: true, Name: info.Name, Kind: info.Kind, Address: info.Address}
-	if u, err := url.Parse(info.Address); err != nil || u.Scheme != "https" {
-		out.Available, out.Message = false, info.Name+" is not reached over https, so secrets are not sent to it"
+	for _, info := range clouds {
+		out.Choices = append(out.Choices, choice(info, info.Name))
 	}
 	platform.JSON(w, 200, out)
 }
@@ -71,9 +104,11 @@ func (m *Module) stores(w http.ResponseWriter, r *http.Request) {
 // target is where an approved request goes. The approver agreed to this
 // backend at this address: if either changed since, nothing is sent.
 type target struct {
-	Backend   string `json:"backend"`
-	Name      string `json:"name"`
-	Address   string `json:"address"`
+	Backend string `json:"backend"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Account is the region and the access key there (AWS).
+	Account   string `json:"account,omitempty"`
 	Reference string `json:"reference"`
 	// Drop also deletes the value in the backend.
 	Drop bool `json:"drop"`
@@ -86,35 +121,72 @@ func (t target) text() string {
 
 var errMoved = errors.New("The secrets backend changed since this was asked. Ask again.")
 
-// openStore is the default backend, able to take a value.
-func (m *Module) openStore(ctx context.Context) (*secretref.Client, target, error) {
-	c, info, err := secretref.Open(ctx, m.DB, m.Vault)
+// openStore is the backend with this name, or the default one when it is
+// empty, able to take a value.
+func (m *Module) openStore(ctx context.Context, backend string) (secretref.Store, target, error) {
+	c, info, err := secretref.OpenStore(ctx, m.DB, m.Vault, backend)
 	if err != nil {
 		return nil, target{}, err
 	}
-	return c, target{Backend: info.ID, Name: info.Name, Address: info.Address}, c.Secure()
+	return c, target{Backend: info.ID, Name: info.Name, Address: info.Address, Account: info.Account}, c.Secure()
+}
+
+// refStore is the backend a reference names.
+func (m *Module) refStore(ctx context.Context, ref secretref.Ref) (secretref.Store, target, error) {
+	c, t, err := m.openStore(ctx, ref.Backend())
+	if cloud, ok := c.(*secretref.Cloud); err == nil && ok && cloud.Kind != ref.Kind {
+		err = errMoved
+	}
+	return c, t, err
+}
+
+// place words where a value goes, for whoever approves it.
+func (t target) place() string {
+	s := t.Name + " at " + t.Address
+	if t.Account != "" {
+		s += " (" + t.Account + ")"
+	}
+	return s
 }
 
 // openTarget opens the backend a request named, if it is still that one.
-func (m *Module) openTarget(ctx context.Context, t target) (*secretref.Client, secretref.Ref, error) {
+func (m *Module) openTarget(ctx context.Context, t target) (secretref.Store, secretref.Ref, error) {
 	ref, err := secretref.Parse(t.Reference)
 	if err != nil {
 		return nil, ref, err
 	}
-	c, now, err := m.openStore(ctx)
-	if err == nil && (now.Backend != t.Backend || now.Address != t.Address) {
+	c, now, err := m.refStore(ctx, ref)
+	if err == nil && (now.Backend != t.Backend || now.Address != t.Address || now.Account != t.Account) {
 		err = errMoved
 	}
 	return c, ref, err
 }
 
-// parsePath reads <mount>/<path>#<key>, with or without bao://.
-func parsePath(s string) (secretref.Ref, error) {
+// parsePath reads a path in the named backend, with or without what starts
+// its references: <mount>/<path>#<key> in the default one, <name> in Key
+// Vault and <name>#<field> in Secrets Manager.
+func (m *Module) parsePath(ctx context.Context, backend, s string) (secretref.Ref, error) {
+	start := secretref.Prefix
+	if backend != "" {
+		clouds, err := secretref.Clouds(ctx, m.DB)
+		if err != nil {
+			return secretref.Ref{}, err
+		}
+		i := slices.IndexFunc(clouds, func(x secretref.Info) bool { return x.Name == backend })
+		if i < 0 {
+			return secretref.Ref{}, errors.New("Choose a backend that Core can write to")
+		}
+		start = secretref.SchemeOf(clouds[i].Kind) + backend + "/"
+	}
 	s = strings.TrimSpace(s)
 	if !secretref.Is(s) {
-		s = secretref.Prefix + strings.TrimPrefix(s, "/")
+		s = start + strings.TrimPrefix(s, "/")
 	}
-	return secretref.Parse(s)
+	ref, err := secretref.Parse(s)
+	if err == nil && ref.Backend() != backend {
+		err = errors.New("The path names another backend than the one chosen")
+	}
+	return ref, err
 }
 
 // sealedRow is a Shared Configuration secret as stored.
@@ -145,9 +217,12 @@ func (m *Module) referenceOf(ctx context.Context, name string) (secretref.Ref, e
 // StoreInput says where a secret is to be kept: core, or backend with the
 // path of a new key there.
 type StoreInput struct {
-	Store  string `json:"store"`
-	Path   string `json:"path"`
-	Reason string `json:"reason"`
+	Store string `json:"store"`
+	// Backend is an Azure or AWS backend by name; empty is the default
+	// OpenBao or Vault one.
+	Backend string `json:"backend"`
+	Path    string `json:"path"`
+	Reason  string `json:"reason"`
 }
 
 // StoreResult answers it: moved, or waiting for another administrator.
@@ -205,12 +280,12 @@ func (m *Module) keepIn(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, StoreResult{State: "moved"})
 		return
 	}
-	ref, err := parsePath(in.Path)
+	ref, err := m.parsePath(ctx, in.Backend, in.Path)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	_, t, err := m.openStore(ctx)
+	_, t, err := m.refStore(ctx, ref)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
@@ -226,7 +301,7 @@ func (m *Module) keepIn(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	if s.needsSecond(x) {
-		what := "Core writes its value to " + t.Name + " at " + t.Address + ", as " + t.Reference + ". Whoever may read that path there can then see it."
+		what := "Core writes its value to " + t.place() + ", as " + t.Reference + ". Whoever may read that path there can then see it."
 		if err := m.ask(ctx, r, x, id, "store", reason, "Keep the secret "+x.Name+" in "+t.Name, what, "secret.store.request", resource, t.text()); err != nil {
 			notAsked(w, err)
 			return
@@ -332,11 +407,11 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 		}
 		return err
 	}
-	data, _, err := c.Read(ctx, ref.Mount, ref.Path)
+	back, _, err := c.Get(ctx, ref)
 	if err != nil {
 		return undo(err)
 	}
-	if back, _ := secretref.Value(data, ref.Key); back != value {
+	if back != value {
 		return undo(errors.New("The backend did not return what was written."))
 	}
 	return undoIf(m.swap(ctx, x.Ref, sealed, ref.String(), true), undo)
@@ -359,7 +434,7 @@ func (m *Module) moveIn(ctx context.Context, r *http.Request, x Secret, reason s
 	if err != nil {
 		return err
 	}
-	if _, _, err = m.openStore(ctx); err != nil {
+	if _, _, err = m.refStore(ctx, ref); err != nil {
 		return err
 	}
 	values, err := secretref.Resolve(ctx, m.DB, m.Vault, []string{ref.String()})
@@ -451,15 +526,16 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	resource := SourceShared + "/" + x.Name
 	ref, err := m.referenceOf(ctx, x.Ref)
-	var c *secretref.Client
+	var c secretref.Store
+	var t target
 	if err == nil {
-		c, _, err = m.openStore(ctx)
+		c, t, err = m.refStore(ctx, ref)
 	}
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	approver, ok := m.backendAgreed(w, r, x.Name+" at "+ref.String(), reason)
+	approver, ok := m.backendAgreed(w, r, x.Name+" as "+ref.String()+" in "+t.place(), reason)
 	if !ok {
 		return
 	}
@@ -482,15 +558,12 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 
 // createKept makes a new secret in the backend, with its reference in
 // Shared Configuration.
-func (m *Module) createKept(ctx context.Context, name, path, value, actor string) error {
+func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref, t target, value, actor string) error {
 	if err := sharedvalues.CheckSecretName(ctx, m.DB, name, false); err != nil {
 		return err
 	}
-	ref, err := parsePath(path)
-	if err != nil {
-		return err
-	}
-	c, _, err := m.openStore(ctx)
+	t.Reference = ref.String()
+	c, _, err := m.openTarget(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -554,7 +627,7 @@ func (m *Module) dropTarget(ctx context.Context, x Secret) (target, error) {
 	if len(names) > 0 {
 		return target{}, errors.New("The value in the backend is read by others too: " + strings.Join(names[:min(3, len(names))], ", ") + ". Delete only the secret here.")
 	}
-	_, t, err := m.openStore(ctx)
+	_, t, err := m.refStore(ctx, ref)
 	t.Reference, t.Drop = ref.String(), true
 	return t, err
 }

@@ -708,7 +708,7 @@ func (in *VariableInput) check() error {
 	case "reference":
 		in.Reference = strings.TrimSpace(in.Reference)
 		if in.Reference == "" {
-			return errors.New("Give a Shared Value's name or a bao:// reference")
+			return errors.New("Give a Shared Value's name or a secret reference such as bao://secret/web/db#password")
 		}
 		in.Value, in.Sensitive = "", true
 	default:

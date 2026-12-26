@@ -260,8 +260,8 @@ func TestSecretsBackendUse(t *testing.T) {
 		f.call(f.admin, "POST", "/api/secret-backends", b, 200)
 	}
 	list := backends(f.call(f.admin, "GET", "/api/secret-backends", nil, 200))
-	all, read := connresources.Capabilities{Read: true, Write: true, Rotate: true, Dynamic: true, Transit: true}, connresources.Capabilities{Read: true}
-	for name, want := range map[string]connresources.Capabilities{"bao": all, "hashi": all, "azure": read, "aws": read} {
+	all, cloud := connresources.Capabilities{Read: true, Write: true, Rotate: true, Dynamic: true, Transit: true}, connresources.Capabilities{Read: true, Write: true, Rotate: true}
+	for name, want := range map[string]connresources.Capabilities{"bao": all, "hashi": all, "azure": cloud, "aws": cloud} {
 		if list[name].Capabilities != want {
 			t.Errorf("%s can %+v", name, list[name].Capabilities)
 		}

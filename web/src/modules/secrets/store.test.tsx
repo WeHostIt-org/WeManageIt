@@ -7,10 +7,12 @@ import {
   movedText,
   type Lease,
 } from "../connections/BackendUse";
-import type { Store } from "./model";
+import type { StoreChoice } from "./model";
 import { MoveView } from "./Store";
 
-const store: Store = {
+const store: StoreChoice = {
+  backend: "",
+  prefix: "bao://",
   available: true,
   message: "",
   name: "bao",
@@ -21,7 +23,10 @@ const move = (props: Partial<Parameters<typeof MoveView>[0]>) =>
   renderToStaticMarkup(
     <MoveView
       secret={{ name: "TOKEN", reference: false, detail: "" }}
-      store={store}
+      choices={[store]}
+      message=""
+      backend=""
+      onBackend={() => {}}
       secondApprover={false}
       path=""
       onPath={() => {}}
@@ -36,10 +41,20 @@ test("moving a secret out says who can then see it", () => {
   assert.ok(!html.includes("Another administrator"));
   assert.ok(move({ secondApprover: true }).includes("Another administrator"));
   const none = move({
-    store: { ...store, available: false, message: "There is no backend" },
+    choices: [{ ...store, available: false, message: "There is no backend" }],
   });
   assert.ok(none.includes("There is no backend"));
   assert.ok(!none.includes("Path in the Backend"));
+  assert.ok(move({ choices: [], message: "None" }).includes("None"));
+  const azure = move({
+    choices: [
+      store,
+      { ...store, backend: "main", name: "main", kind: "azure" },
+    ],
+    backend: "main",
+  });
+  assert.ok(azure.includes("Secret Name") && azure.includes("<select"));
+  assert.ok(!html.includes("<select"));
   assert.ok(
     move({
       secret: { name: "T", reference: true, detail: "bao://secret/a#t" },

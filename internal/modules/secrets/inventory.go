@@ -241,13 +241,21 @@ func (m *Module) readShared(ctx context.Context, tenanted bool) ([]found, error)
 		}
 		if f.reference {
 			// The reference is an address, not the secret.
-			f.backend, f.detail, f.mark = "openbao", plain, m.fingerprint(plain)
+			f.backend, f.detail, f.mark = backendOf(plain), plain, m.fingerprint(plain)
 		} else if p, ok := m.observe("value", plain); ok {
 			f.prints, f.mark = append(f.prints, p), p.value
 		}
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// backendOf is the kind of backend a reference names.
+func backendOf(reference string) string {
+	if r, err := secretref.Parse(reference); err == nil && r.Kind != "" {
+		return r.Kind
+	}
+	return "openbao"
 }
 
 // Scan rebuilds the inventory and the usage map. People's own entries
@@ -316,7 +324,7 @@ func (m *Module) Scan(ctx context.Context) error {
 		return err
 	}
 	for _, r := range refs {
-		all = append(all, found{source: SourceReference, ref: r, name: strings.TrimPrefix(r, secretref.Prefix), backend: "openbao", reference: true, detail: r})
+		all = append(all, found{source: SourceReference, ref: r, name: r[strings.Index(r, "://")+3:], backend: backendOf(r), reference: true, detail: r})
 	}
 	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.secrets.scan'))`); err != nil {

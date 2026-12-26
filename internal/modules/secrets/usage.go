@@ -61,7 +61,7 @@ var (
 	sharedRef   = regexp.MustCompile(`\$var:([A-Za-z_][A-Za-z0-9_]{0,127})`)
 	resourceRef = regexp.MustCompile(`\$res:([A-Za-z0-9][A-Za-z0-9_./-]{0,127})`)
 	braceRef    = regexp.MustCompile(`\$\{secret:([A-Za-z_][A-Za-z0-9_]{0,127})\}`)
-	backendRef  = regexp.MustCompile(`bao://[^\s"'\\<>]+`)
+	backendRef  = regexp.MustCompile(`(?:bao|azurekv|awssm)://[^\s"'\\<>]+`)
 )
 
 // index finds inventory entries by the ways documents name them.
@@ -86,7 +86,7 @@ func newIndex(all []found) index {
 }
 
 // references lists the secrets a document names: "shared:NAME",
-// "credential:ID" and "reference:bao://...".
+// "credential:ID" and "reference:bao://..." or another backend's.
 func (x index) references(workspace, body string) []string {
 	hits := map[string]bool{}
 	inText := func(s string) {

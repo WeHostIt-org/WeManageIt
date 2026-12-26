@@ -246,11 +246,21 @@ func (m *Module) testReference(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	admin, _, ok := m.referenceScope(w, r, in.WorkspaceID)
+	ctx := r.Context()
+	var admin, ok bool
+	if ref, err := secretref.Parse(in.Reference); err == nil && ref.Kind != "" {
+		// Allowed checks the backend it names, not the default one.
+		admin = workspaces.Caller(ctx).Role == "admin" && !workspaces.Delegated(ctx)
+		ok = admin || in.WorkspaceID != "" && workspaces.Exists(ctx, m.DB, in.WorkspaceID) && workspaces.CallerDevelops(ctx, m.DB, in.WorkspaceID)
+		if !ok {
+			platform.Error(w, 403, "Workspace admins and developers use secret references in their workspace")
+		}
+	} else {
+		admin, _, ok = m.referenceScope(w, r, in.WorkspaceID)
+	}
 	if !ok {
 		return
 	}
-	ctx := r.Context()
 	if err := secretref.Allowed(ctx, m.DB, admin, in.WorkspaceID, in.Reference); err != nil {
 		platform.JSON(w, 200, secretref.TestResult{Message: err.Error()})
 		return

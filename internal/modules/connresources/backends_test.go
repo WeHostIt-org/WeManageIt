@@ -127,7 +127,7 @@ func TestSecretReferences(t *testing.T) {
 			t.Fatalf("%s: %v", ref, got)
 		}
 	}
-	if err := checkReference("$secret:vault/x", nil, func(string) bool { return false }); err == nil {
+	if err := checkReference("$secret:vault/x", nil, func(string, string) bool { return false }); err == nil {
 		t.Fatal("a backend that does not serve the workspace is refused")
 	}
 	in := BackendInput{Kind: "vault", Config: BackendConfig{Address: "https://vault.example"}}

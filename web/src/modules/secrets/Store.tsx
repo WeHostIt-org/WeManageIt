@@ -1,35 +1,39 @@
-// Where a secret is kept: in Core, or in the default OpenBao or Vault
-// backend with only its bao:// reference in Core. Moving one out shows its
-// value to whoever may read that path there, so the dialog says so and asks
-// what a reveal asks.
+// Where a secret is kept: in Core, or in a backend with only its reference
+// in Core. Moving one out shows its value to whoever may read that path
+// there, so the dialog says so and asks what a reveal asks.
 import { useState } from "react";
 import { api, message } from "../../lib/api";
 import { useList } from "../../lib/liststate";
 import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { ReasonField } from "./Rotation";
-import { reasonProblem, type Secret, type Store } from "./model";
+import {
+  pathHelp,
+  reasonProblem,
+  type Secret,
+  type Store,
+  type StoreChoice,
+} from "./model";
 
 /** PathField is where in the backend the value goes. */
 export function PathField({
+  kind,
   value,
   onChange,
 }: {
+  kind: string;
   value: string;
   onChange: (path: string) => void;
 }) {
+  const help = pathHelp(kind);
   return (
-    <Field
-      label="Path in the Backend"
-      hint="mount/path#key, such as secret/shop/api#token."
-      keepHint
-    >
+    <Field label={help.label} hint={help.hint} keepHint>
       <input
         required
         maxLength={512}
         autoComplete="off"
         spellCheck={false}
-        placeholder="secret/shop/api#token"
+        placeholder={help.example}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -94,13 +98,19 @@ export function ValueFields({
 /** MoveView is the question before a secret changes its place. */
 export function MoveView({
   secret,
-  store,
+  choices,
+  message: none,
+  backend,
+  onBackend,
   secondApprover,
   path,
   onPath,
 }: {
   secret: Pick<Secret, "name" | "reference" | "detail">;
-  store: Store;
+  choices: StoreChoice[];
+  message: string;
+  backend: string;
+  onBackend: (backend: string) => void;
   secondApprover: boolean;
   path: string;
   onPath: (path: string) => void;
@@ -113,24 +123,46 @@ export function MoveView({
         the backend if you no longer need it.
       </p>
     );
-  if (!store.available)
+  const store = choices.find((c) => c.backend === backend) ?? choices[0];
+  if (!store)
     return (
       <p className="notice warning" role="status">
-        {store.message}
+        {none}
       </p>
+    );
+  const choose = choices.length > 1 && (
+    <Field label="Backend">
+      <select value={store.backend} onChange={(e) => onBackend(e.target.value)}>
+        {choices.map((c) => (
+          <option key={c.backend} value={c.backend}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  if (!store.available)
+    return (
+      <>
+        {choose}
+        <p className="notice warning" role="status">
+          {store.message}
+        </p>
+      </>
     );
   return (
     <>
+      {choose}
       <p>
         Core writes the value to {store.name} and keeps only a reference to it.
         The name and everything that uses it stay the same.
       </p>
       <p className="notice warning" role="status">
-        Whoever may read this path in {store.name} can then see the value.
+        Whoever may read it in {store.name} can then see the value.
         {secondApprover &&
           " Another administrator has to approve it under Approvals first."}
       </p>
-      <PathField value={path} onChange={onPath} />
+      <PathField kind={store.kind} value={path} onChange={onPath} />
     </>
   );
 }
@@ -148,10 +180,15 @@ export function MoveDialog({
 }) {
   const read = useList<Store>("/secret-stores");
   const [path, setPath] = useState(""),
+    [backend, setBackend] = useState<string | null>(null),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const store = read.data,
+  const choices = read.data?.choices ?? [],
+    store =
+      choices.find((c) => c.backend === backend) ??
+      choices.find((c) => c.available) ??
+      choices[0],
     out = !secret.reference;
   async function move() {
     setBusy(true);
@@ -159,7 +196,9 @@ export function MoveDialog({
       const got = await api<{ state: "moved" | "waiting" }>(
         `/secrets/${secret.id}/store`,
         "POST",
-        out ? { store: "backend", path, reason } : { store: "core", reason },
+        out
+          ? { store: "backend", backend: store?.backend ?? "", path, reason }
+          : { store: "core", reason },
       );
       onDone(got.state);
     } catch (e) {
@@ -183,10 +222,13 @@ export function MoveDialog({
         }}
       >
         <ErrorBox error={error || (read.error ? message(read.error) : "")} />
-        {store && (
+        {read.data && (
           <MoveView
             secret={secret}
-            store={store}
+            choices={choices}
+            message={read.data.message}
+            backend={store?.backend ?? ""}
+            onBackend={setBackend}
             secondApprover={secondApprover}
             path={path}
             onPath={setPath}
@@ -203,7 +245,9 @@ export function MoveDialog({
             busy={busy}
             busyLabel="Moving…"
             disabled={
-              !store || (out && !store.available) || !!reasonProblem(reason)
+              !read.data ||
+              (out && !store?.available) ||
+              !!reasonProblem(reason)
             }
           >
             {out && secondApprover ? "Ask to Move Secret" : "Move Secret"}

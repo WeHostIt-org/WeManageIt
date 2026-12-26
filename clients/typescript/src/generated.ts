@@ -1913,7 +1913,7 @@ export type SecretCommitRepositoryInput = { excluded: boolean; };
 export type SecretCommitScan = { enabled: boolean; items: ({ commit: string; commitAt: string | null; foundAt: string; id: string; kind: string; kindLabel: string; line: number; note: string; path: string; repository: string; repositoryId: string; status: string; statusAt: string | null; statusBy: string; url: string; whole: boolean; })[] | null; more: boolean; repositories: ({ branch: string; checkedAt: string | null; commits: number; error: string; excluded: boolean; head: string; id: string; name: string; open: number; partial: boolean; scannedAt: string | null; })[] | null; scanning: boolean; };
 export type SecretCommitScanInput = { again?: boolean; repositoryId?: string; };
 export type SecretCommitStatusInput = { note?: string; status: string; };
-export type SecretCreateInput = { expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; ownerKind?: string; ownerRef?: string; path?: string; production?: boolean; purpose?: string; sensitivity?: string; store?: string; value?: string; };
+export type SecretCreateInput = { backend?: string; expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; ownerKind?: string; ownerRef?: string; path?: string; production?: boolean; purpose?: string; sensitivity?: string; store?: string; value?: string; };
 export type SecretDeleteInput = { backend?: boolean; confirm: string; force?: boolean; reason: string; };
 export type SecretDeleted = { requestId: string; state: string; };
 export type SecretDetail = { breakGlass: boolean; hideSeconds: number; requests: ({ approver: string; breakGlass: boolean; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; })[] | null; secondApprover: boolean; secret: { backend: string; canDelete: boolean; canReveal: boolean; canRotate: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; }; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
@@ -1955,8 +1955,8 @@ export type SecretSearchStarted = { started: boolean; };
 export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; inventory?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecretStatusInput = { note?: string; status: string; };
-export type SecretStore = { address: string; available: boolean; kind: string; message: string; name: string; };
-export type SecretStoreInput = { path?: string; reason: string; store: string; };
+export type SecretStore = { address: string; available: boolean; choices: ({ address: string; available: boolean; backend: string; kind: string; message: string; name: string; prefix: string; })[] | null; kind: string; message: string; name: string; };
+export type SecretStoreInput = { backend?: string; path?: string; reason: string; store: string; };
 export type SecretStoreResult = { requestId: string; state: string; };
 export type SecretTargetsInput = { id: string; kind: string; reason: string; targets: string[] | null; };
 export type SecretTextFinding = { line: number; what: string; };
@@ -7915,7 +7915,7 @@ export interface Operations {
   listSecrets(query?: Query): Promise<SecretInventory>;
   /**
    * Create a secret.
-   * Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+   * Saves a secret in Shared Configuration, given or generated (16 to 256 characters). store backend, with backend and path as in /api/secrets/{id}/store, keeps the value there. The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
    * `POST /api/secrets` · requires administrator.
    */
   createSecret2(body: SecretCreateInput): Promise<SecretEntry>;
@@ -8225,13 +8225,13 @@ export interface Operations {
   importSecrets(body: SecretImportInput): Promise<SecretImported>;
   /**
    * Read where secrets can be kept.
-   * The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+   * The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https. choices lists every backend a secret can be kept in, the Azure Key Vault and AWS Secrets Manager ones too: backend is its name in requests, empty for the default one, and prefix what its references begin with.
    * `GET /api/secret-stores` · requires administrator.
    */
   readWhereSecretsCanBeKept(query?: Query): Promise<SecretStore>;
   /**
    * Move a secret to another store.
-   * store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+   * store backend writes a Shared Configuration secret's value to a new key in a backend, reads it back and keeps only its reference in Core. backend names an Azure or AWS one, with path as <name>, or <name>#<field> in AWS; without it the value goes to the default backend, with path as <mount>/<path>#<key>. store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
    * `POST /api/secrets/{id}/store` · requires administrator.
    */
   moveSecretToAnotherStore(id: string, body: SecretStoreInput): Promise<SecretStoreResult>;
@@ -12895,11 +12895,11 @@ export interface Operations {
    */
   listSecretSKeys(query?: Query): Promise<SecretReferenceKeys>;
   /**
-   * Test a bao:// reference.
-   * Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+   * Test a reference to a secret backend.
+   * Resolves a bao://, azurekv:// or awssm:// reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
    * `POST /api/secret-references/test` · requires any role.
    */
-  testBaoReference(body: SecretReferenceTest): Promise<SecretReferenceTestResult>;
+  testReferenceToSecretBackend(body: SecretReferenceTest): Promise<SecretReferenceTestResult>;
   /**
    * Create an OpenBao secret.
    * Writes a new KV version 2 secret at path (<mount>/<path>) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.
@@ -24645,7 +24645,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testAIProviderSKey: ["POST","/api/ai/providers/{provider}/test",["provider"],true],
   testApprovalNotice: ["POST","/api/approvals/settings/test",[],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
-  testBaoReference: ["POST","/api/secret-references/test",[],true],
   testBinaryDataStore: ["POST","/api/flows/settings/binary/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
@@ -24668,6 +24667,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testProxmoxBackupServer: ["POST","/api/proxmox-pbs/{id}/test",["id"],false],
   testRedactionRules: ["POST","/api/ai/redaction/test",[],true],
+  testReferenceToSecretBackend: ["POST","/api/secret-references/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],

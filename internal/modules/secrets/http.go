@@ -590,6 +590,8 @@ type CreateInput struct {
 	ExpiresOn   *time.Time `json:"expiresOn"`
 	Store       string     `json:"store,omitempty"`
 	Path        string     `json:"path,omitempty"`
+	// Backend is as in StoreInput.
+	Backend string `json:"backend,omitempty"`
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
@@ -621,10 +623,20 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		if !m.stepUp(w, r) {
 			return
 		}
-		if _, ok := m.backendAgreed(w, r, in.Name+" at "+in.Path, ""); !ok {
+		ref, perr := m.parsePath(ctx, in.Backend, in.Path)
+		if perr != nil {
+			platform.Error(w, 400, perr.Error())
 			return
 		}
-		err = m.createKept(ctx, in.Name, in.Path, in.Value, u.Username)
+		_, t, perr := m.refStore(ctx, ref)
+		if perr != nil {
+			platform.Error(w, 400, perr.Error())
+			return
+		}
+		if _, ok := m.backendAgreed(w, r, in.Name+" as "+ref.String()+" in "+t.place(), ""); !ok {
+			return
+		}
+		err = m.createKept(ctx, in.Name, ref, t, in.Value, u.Username)
 	default:
 		err = errors.New("A secret is kept in core or in the backend")
 	}

@@ -58,6 +58,8 @@ A text field can hold a reference instead of a value:
 | `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace (`PUT /api/workspaces/{id}/shared-values`; there is no page for it yet), as for Action bindings. |
 | `$secret:backend/key` | A secret in an [external secret backend](#external-secret-backends). Workspace members refer only to backends that serve their workspace. |
 | `bao://mount/path#key` | A secret in the [default OpenBao or Vault backend](#bao-references). `#key` defaults to `value`. |
+| `azurekv://backend/name` | A secret in the Azure Key Vault backend with this name. |
+| `awssm://backend/name#field` | A secret in the AWS Secrets Manager backend with this name, or one field of its JSON. |
 
 References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
 
@@ -76,7 +78,8 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
 - **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
-- `$secret:` references only read. Core writes to the default OpenBao or HashiCorp Vault backend with **New Secret** in the reference picker, see below, and for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept).
+- `$secret:` references only read. Core writes to a backend for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept), and to the default OpenBao or HashiCorp Vault one with **New Secret** in the reference picker, see below.
+- A workspace's **path prefix** limits its members to one folder: of `bao://` references, and of everything in an Azure or AWS backend. In Azure, which has no folders, it means names that begin with the prefix and a dash.
 - The list shows what Core can do with each backend and its [health](SECRETS.md#health). OpenBao and HashiCorp Vault can also lend [database accounts](SECRETS.md#database-accounts-for-a-run) and [wrap workspace keys](SECRETS.md#workspace-keys-wrapped-by-transit).
 - When you change where a backend's credentials are sent, give the credentials again.
 - Use **OpenBao** as the kind for an OpenBao server you run yourself. It takes the same settings as HashiCorp Vault. For Vault and OpenBao, a **CA certificate** pins the server's certificate instead of trusting the system's CAs.
@@ -87,7 +90,7 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 
 References work in these places:
 
-- **Shared Values** of type **OpenBao reference**, and so in every binding that uses them.
+- **Shared Values** of type **Reference**, and so in every binding that uses them.
 - **Stack env** lines, `KEY=bao://…`. They are read at each deploy and given to Compose; Core never stores the values.
 - **Action and Procedure secret inputs.**
 - **Plugin secret settings.**
@@ -98,6 +101,8 @@ Each value is read when it is used, once per run, and hidden in the run's output
 - Browse the default backend's folders and secrets, then choose a key.
 - **Test Reference** reports only whether the reference resolves, with the secret's version and how long the read took. It is recorded as `secret.reference.test`.
 - **New Secret** writes a new secret. It never replaces an existing one, and the values are not shown again. It is recorded as `secret.reference.create`, with the values redacted.
+
+`azurekv://<backend>/<name>` and `awssm://<backend>/<name>#<field>` name a secret in an Azure Key Vault or AWS Secrets Manager backend, by the backend's name, and work in the same places. Type them: the picker browses the default backend only. **Test Reference** works for them too.
 
 Administrators acting as themselves may use the whole default backend. Workspace admins and developers may use it only through a workspace that the backend lists, and only under that workspace's **path prefix** when one is set. Core checks this when a reference is saved and again at each run.
 
@@ -193,7 +198,7 @@ Resources also appear in the workspace catalog as kind `resource`.
 
 ## Not included yet
 
-- Writing secrets into Azure Key Vault and AWS Secrets Manager, Vault's JWT authentication and Azure workload identity federation.
+- Vault's JWT authentication and Azure workload identity federation.
 - Cloud identities for app tables, which still connect with a Shared configuration secret; managed identities and workload identity federation.
 - OAuth1 and mTLS client certificate credentials ([Credentials](CREDENTIALS.md#not-included-yet)).
 - Importing types from Windmill Hub.

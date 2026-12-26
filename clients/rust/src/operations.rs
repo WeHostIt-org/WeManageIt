@@ -8743,7 +8743,7 @@ impl Client {
 
     /// Create a secret.
     ///
-    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). store backend, with backend and path as in /api/secrets/{id}/store, keeps the value there. The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
     ///
     /// `POST /api/secrets` · requires administrator.
     ///
@@ -9265,7 +9265,7 @@ impl Client {
 
     /// Read where secrets can be kept.
     ///
-    /// The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+    /// The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https. choices lists every backend a secret can be kept in, the Azure Key Vault and AWS Secrets Manager ones too: backend is its name in requests, empty for the default one, and prefix what its references begin with.
     ///
     /// `GET /api/secret-stores` · requires administrator.
     pub async fn read_where_secrets_can_be_kept(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9274,7 +9274,7 @@ impl Client {
 
     /// Move a secret to another store.
     ///
-    /// store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+    /// store backend writes a Shared Configuration secret's value to a new key in a backend, reads it back and keeps only its reference in Core. backend names an Azure or AWS one, with path as <name>, or <name>#<field> in AWS; without it the value goes to the default backend, with path as <mount>/<path>#<key>. store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
     ///
     /// `POST /api/secrets/{id}/store` · requires administrator.
     ///
@@ -16922,14 +16922,14 @@ impl Client {
         self.call("GET", "/api/secret-references/keys", query, None).await
     }
 
-    /// Test a bao:// reference.
+    /// Test a reference to a secret backend.
     ///
-    /// Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+    /// Resolves a bao://, azurekv:// or awssm:// reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
     ///
     /// `POST /api/secret-references/test` · requires any role.
     ///
     /// Body schema: `SecretReferenceTest` in the OpenAPI contract.
-    pub async fn test_bao_reference<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+    pub async fn test_reference_to_secret_backend<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/secret-references/test", &[], Some(serde_json::to_value(body)?)).await
     }
 

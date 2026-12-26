@@ -325,13 +325,14 @@ administrator approves.
 
 ## Where a secret is kept
 
-A Shared Configuration secret is kept in Core, encrypted, or in the default OpenBao or HashiCorp Vault
-[backend](AUTOMATION-RESOURCES.md#external-secret-backends). Core then holds only its `bao://` reference, and the
-backend is the store of record. You choose this for each secret. Its name, owner, uses and access stay the same.
+A Shared Configuration secret is kept in Core, encrypted, or in a
+[backend](AUTOMATION-RESOURCES.md#external-secret-backends): the default OpenBao or HashiCorp Vault one, an Azure Key Vault,
+or AWS Secrets Manager. Core then holds only a reference to it, and the backend is the store of record. You choose this for
+each secret. Its name, owner, uses and access stay the same.
 
 | Action | What it does |
 | --- | --- |
-| **Create Secret** with the backend under **Keep It In** | Writes a new key at the path you give, as `mount/path#key`. It never replaces a key that exists |
+| **Create Secret** with the backend under **Keep It In** | Writes a new key at the [path you give](#paths-in-each-backend). It never replaces one that exists |
 | **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay |
 | **Move to Backend** | Writes the value to a new key, reads it back, and only then replaces the value in Core by the reference |
 | **Move to Core** | Reads the value back into Core. The copy in the backend stays |
@@ -340,14 +341,32 @@ backend is the store of record. You choose this for each secret. Its name, owner
 Each needs an administrator in their own right, a recent sign-in and, except for creating, a reason. **Move to
 Backend shows the value to whoever may read that path in the backend**, so it follows the rules of a
 [reveal](#reveal-a-secret): where a second administrator is required, one has to approve it, and the owner is told. The
-approval names the backend, its address and the path. If the backend changed since, nothing is sent. Creating a secret in
+approval names the backend, its address (and the account, for AWS) and the path. If the backend changed since, nothing is
+sent. Creating a secret in
 the backend, or giving one there a new value, needs no approval, because Core never kept that value. **Settings → New
 Values in a Backend Need a Second Administrator** (off by default) changes that: the request names the secret and the
 path, Core keeps no value while it waits, and you give the value again once it is approved.
 
 Core sends a value only over https with a certificate it can verify. A backend with an `http` address can still be read,
 as before, but not written to. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
-stays recoverable in the backend for as long as its KV version 2 mount keeps old versions.
+stays recoverable in the backend for as long as its KV version 2 mount keeps old versions, for the vault's retention period
+in Azure, and for 30 days in AWS. Until then Azure and AWS do not let the name be used again.
+
+### Paths in each backend
+
+| Backend | Path | Reference |
+| --- | --- | --- |
+| OpenBao, HashiCorp Vault | `mount/path#key` | `bao://secret/shop/api#token` |
+| Azure Key Vault | The name: letters, digits and dashes | `azurekv://main/shop-api-token` |
+| AWS Secrets Manager | The name, optionally with `#field` for one field of a JSON secret | `awssm://main/shop/api#token` |
+
+The word after `azurekv://` and `awssm://` is the backend's name in WeManageIt. The references work wherever `bao://` ones do.
+A backend that a secret is kept in cannot be renamed or removed.
+
+- **Azure Key Vault** makes a new version for each value, and keeps the content type and the tags. The secret of a certificate
+  is not changed. Key Vault cannot check that nobody else wrote at the same moment, but every version stays in its history.
+- **AWS Secrets Manager** gets a new version, which becomes the current one only if nobody changed the secret since Core read
+  it. Other fields of a JSON secret stay. Binary secrets are not supported.
 
 ## Secrets backends
 
@@ -358,10 +377,13 @@ and how it is:
 | --- | --- | --- | --- | --- | --- |
 | OpenBao | Yes | Yes | Yes | Yes | Yes |
 | HashiCorp Vault | Yes | Yes | Yes | Yes | Yes |
-| Azure Key Vault | Yes | No | No | No | No |
-| AWS Secrets Manager | Yes | No | No | No | No |
+| Azure Key Vault | Yes | Yes | Yes | No | No |
+| AWS Secrets Manager | Yes | Yes | Yes | No | No |
 
-What Core can do still depends on the policy of its token or AppRole there:
+What Core can do still depends on what its account is allowed there. In Azure, give the app the role **Key Vault Secrets
+Officer** on the vault, or **Key Vault Secrets User** to only read. In AWS, allow `secretsmanager:GetSecretValue`, and to write
+also `CreateSecret`, `PutSecretValue`, `UpdateSecretVersionStage` and `DeleteSecret`, on the names Core may use. For OpenBao and
+Vault it is the policy of the token or AppRole:
 
 ```hcl
 path "secret/data/*"      { capabilities = ["create", "read", "update", "delete"] }

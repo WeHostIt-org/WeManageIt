@@ -218,7 +218,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	mayUse := func(name string) bool {
 		return u.Role == "admin" || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
 	}
-	mayRead := func(backend string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend) }
+	mayRead := func(backend, key string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend, key) }
 	// What the schema checks: given values, and stored secrets as kept.
 	check := map[string]any{}
 	for k, v := range in.Value {
@@ -290,13 +290,13 @@ func isReference(s string) bool {
 // the Shared configuration value it names: administrators bind any, and
 // workspace members only those an administrator allowed for the workspace
 // (workspaces.MayUseSharedValues), as for Action bindings.
-func checkReference(s string, mayUse func(name string) bool, mayRead func(backend string) bool) error {
+func checkReference(s string, mayUse func(name string) bool, mayRead func(backend, key string) bool) error {
 	if strings.HasPrefix(s, secretPrefix) {
-		backend, _, ok := splitSecret(s)
+		backend, key, ok := splitSecret(s)
 		if !ok {
 			return errors.New("name a backend and a key: $secret:backend/key")
 		}
-		if !mayRead(backend) {
+		if !mayRead(backend, key) {
 			return errors.New("secret backend " + backend + " does not exist or does not serve this workspace")
 		}
 		return nil
@@ -652,7 +652,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	if backend, key, ok := splitSecret(ref); ok {
 		// Checked for each run too: the backend may since have stopped
 		// serving the workspace.
-		if !m.backendAllowed(ctx, u, workspace, backend) {
+		if !m.backendAllowed(ctx, u, workspace, backend, key) {
 			return nil, false, fmt.Errorf("Secret backend %s does not serve this workspace", backend)
 		}
 		if err := sharedvalues.Handover(ctx, ref); err != nil {

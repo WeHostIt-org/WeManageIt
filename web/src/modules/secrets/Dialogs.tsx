@@ -145,7 +145,8 @@ export function CreateDialog({
 }) {
   const [name, setName] = useState(""),
     [input, setInput] = useState({ generate: true, length: 32, value: "" }),
-    [store, setStore] = useState<"core" | "backend">("core"),
+    // The backend's name with a colon before it, or core.
+    [store, setStore] = useState("core"),
     [path, setPath] = useState(""),
     [meta, setMeta] = useState<Meta>({
       owner: "",
@@ -158,15 +159,18 @@ export function CreateDialog({
     }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const backend = useList<Store>("/secret-stores").data;
+  const choices = (useList<Store>("/secret-stores").data?.choices ?? []).filter(
+    (c) => c.available,
+  );
+  const kept = choices.find((c) => ":" + c.backend === store);
   async function save() {
     setBusy(true);
     try {
       const got = await api<{ state?: string }>("/secrets", "POST", {
         name,
         ...input,
-        store,
-        ...(store === "backend" && { path }),
+        store: kept ? "backend" : "core",
+        ...(kept && { backend: kept.backend, path }),
         ...body(meta),
       });
       onSaved(name, got.state === "waiting");
@@ -198,18 +202,19 @@ export function CreateDialog({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        {backend?.available && (
+        {choices.length > 0 && (
           <Field label="Keep It In">
-            <select
-              value={store}
-              onChange={(e) => setStore(e.target.value as typeof store)}
-            >
+            <select value={store} onChange={(e) => setStore(e.target.value)}>
               <option value="core">Core, Encrypted</option>
-              <option value="backend">{backend.name}</option>
+              {choices.map((c) => (
+                <option key={c.backend} value={":" + c.backend}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </Field>
         )}
-        {store === "backend" && <PathField value={path} onChange={setPath} />}
+        {kept && <PathField kind={kept.kind} value={path} onChange={setPath} />}
         <ValueFields {...input} onChange={setInput} />
         <MetaFields value={meta} onChange={setMeta} />
         <div className="form-actions">

@@ -56,7 +56,7 @@ func capabilities(kind string) Capabilities {
 	case "openbao", "vault":
 		return Capabilities{Read: true, Write: true, Rotate: true, Dynamic: true, Transit: true}
 	case "azure", "aws":
-		return Capabilities{Read: true}
+		return Capabilities{Read: true, Write: true, Rotate: true}
 	}
 	return Capabilities{}
 }
@@ -124,7 +124,7 @@ func (m *Module) openBackend(ctx context.Context, which string) (*secretref.Clie
 		return nil, c, "", errors.New("There is no such secret backend")
 	}
 	if kind != "openbao" && kind != "vault" {
-		return nil, c, id, fmt.Errorf("Secret backend %s can only be read", name)
+		return nil, c, id, fmt.Errorf("Secret backend %s is not an OpenBao or Vault server", name)
 	}
 	_ = json.Unmarshal(raw, &c)
 	credential, err := m.Vault.Open(sealed)

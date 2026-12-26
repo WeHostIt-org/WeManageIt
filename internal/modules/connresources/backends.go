@@ -294,6 +294,12 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "Give the credentials again when you change where they are sent")
 				return
 			}
+			if in.Kind != kind || strings.TrimSpace(in.Name) != name {
+				if why, err := m.named(ctx, kind, name); err != nil || why != "" {
+					platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+					return
+				}
+			}
 			if in.Kind != kind {
 				if why, err := m.inUse(ctx, id); err != nil || why != "" {
 					platform.Error(w, 409, or(why, "Could not check what uses the backend"))
@@ -414,7 +420,13 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, or(why, "Could not check what uses the backend"))
 		return
 	}
-	var name string
+	var name, kind string
+	if m.DB.QueryRow(r.Context(), `SELECT name,kind FROM secret_backends WHERE id::text=$1`, r.PathValue("id")).Scan(&name, &kind) == nil {
+		if why, err := m.named(r.Context(), kind, name); err != nil || why != "" {
+			platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+			return
+		}
+	}
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM secret_backends WHERE id::text=$1 RETURNING name`, r.PathValue("id")).Scan(&name); err != nil {
 		platform.Error(w, 404, "Backend not found")
 		return
@@ -422,6 +434,27 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 	m.forgetBackend(r.Context(), r.PathValue("id"))
 	platform.Audit(m.DB, r, "secret.backend.delete", name, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// named says why an Azure or AWS backend has to keep its name: references
+// name it. The inventory knows them.
+func (m *Module) named(ctx context.Context, kind, name string) (string, error) {
+	if kind != secretref.Azure && kind != secretref.AWS {
+		return "", nil
+	}
+	var known bool
+	if err := m.DB.QueryRow(ctx, `SELECT to_regclass('secret_inventory') IS NOT NULL`).Scan(&known); err != nil || !known {
+		return "", err
+	}
+	var used string
+	err := m.DB.QueryRow(ctx, `SELECT name FROM secret_inventory WHERE reference AND gone_at IS NULL AND starts_with(detail,$1) ORDER BY source<>'shared',name LIMIT 1`, secretref.SchemeOf(kind)+name+"/").Scan(&used)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "The secret " + used + " is kept in this backend. Move it to Core first, or remove the reference to it.", nil
 }
 
 // testBackend reads a key to check the backend's address and credentials;
@@ -466,14 +499,24 @@ func splitSecret(ref string) (backend, key string, ok bool) {
 }
 
 // backendAllowed reports whether a workspace's resources may refer to a
-// backend: administrators' always, members' when the backend lists the
-// workspace.
-func (m *Module) backendAllowed(ctx context.Context, u platform.User, workspace, name string) bool {
+// backend's key: administrators' always, members' when the backend lists the
+// workspace and, for Azure and AWS, the key is under its prefix.
+func (m *Module) backendAllowed(ctx context.Context, u platform.User, workspace, name, key string) bool {
 	var listed []string
-	if m.DB.QueryRow(ctx, `SELECT workspaces::text[] FROM secret_backends WHERE name=$1`, name).Scan(&listed) != nil {
+	var kind, prefix string
+	if m.DB.QueryRow(ctx, `SELECT workspaces::text[],kind,COALESCE(prefixes->>$2,'') FROM secret_backends WHERE name=$1`, name, workspace).Scan(&listed, &kind, &prefix) != nil {
 		return false
 	}
-	return u.Role == "admin" || slices.Contains(listed, workspace)
+	if u.Role == "admin" {
+		return true
+	}
+	if prefix = strings.Trim(prefix, "/"); prefix != "" && (kind == secretref.Azure || kind == secretref.AWS) {
+		path, _ := field(key, "")
+		if !(secretref.Ref{Kind: kind, Path: path}).Under(prefix) {
+			return false
+		}
+	}
+	return slices.Contains(listed, workspace)
 }
 
 // client is the HTTP client for backends.
@@ -481,7 +524,8 @@ func (m *Module) client() *http.Client {
 	if m.BackendClient != nil {
 		return m.BackendClient
 	}
-	return &http.Client{Timeout: 20 * time.Second}
+	// No redirects: a credential stays with the server it was given for.
+	return &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // fetch reads a key from a backend: for Vault and AWS a JSON field may

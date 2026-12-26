@@ -94949,6 +94949,8 @@ pub struct SecretCommitStatusInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretCreateInput {
+    #[serde(rename = "backend", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backend: ::std::option::Option<::std::string::String>,
     #[serde(rename = "expiresOn", skip_serializing_if = "::std::option::Option::is_none")]
     pub expires_on: ::std::option::Option<::std::string::String>,
     #[serde(rename = "generate", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96295,6 +96297,8 @@ pub struct SecretStore {
     pub address: ::std::string::String,
     #[serde(rename = "available")]
     pub available: bool,
+    #[serde(rename = "choices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub choices: ::std::option::Option<::std::vec::Vec<SecretStoreChoicesItem>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "message")]
@@ -96303,10 +96307,31 @@ pub struct SecretStore {
     pub name: ::std::string::String,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretStoreChoicesItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "backend")]
+    pub backend: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "prefix")]
+    pub prefix: ::std::string::String,
+}
+
 /// `SecretStoreInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretStoreInput {
+    #[serde(rename = "backend", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backend: ::std::option::Option<::std::string::String>,
     #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,
     #[serde(rename = "reason")]

@@ -154,15 +154,48 @@ export type Settings = {
   version: number;
 };
 
-/** Store is the default OpenBao or Vault backend, where a secret can be kept
- * instead of in Core. */
+/** StoreChoice is a backend where a secret can be kept. backend names it in
+ * requests: empty is the default OpenBao or Vault one. */
+export type StoreChoice = {
+  backend: string;
+  name: string;
+  kind: string;
+  address: string;
+  available: boolean;
+  message: string;
+  prefix: string;
+};
+
+/** Store is where a secret can be kept instead of in Core: the default
+ * OpenBao or Vault backend, and every choice. */
 export type Store = {
   available: boolean;
   message: string;
   name: string;
   kind: string;
   address: string;
+  choices: StoreChoice[];
 };
+
+/** pathHelp words a path for a kind of backend. */
+export const pathHelp = (kind: string) =>
+  kind === "azure"
+    ? {
+        label: "Secret Name",
+        hint: "Letters, digits and dashes, such as shop-api-token.",
+        example: "shop-api-token",
+      }
+    : kind === "aws"
+      ? {
+          label: "Secret Name",
+          hint: "Such as shop/api. Add #field to keep it as one field of a JSON secret: shop/api#token.",
+          example: "shop/api#token",
+        }
+      : {
+          label: "Path in the Backend",
+          hint: "mount/path#key, such as secret/shop/api#token.",
+          example: "secret/shop/api#token",
+        };
 
 /** SettingsView is the settings in force, with a request to stop requiring
  * a second administrator that waits for another one. */
