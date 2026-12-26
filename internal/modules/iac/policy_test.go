@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,6 +122,14 @@ func TestPolicyStopped(t *testing.T) {
 		if _, ok := readVerdict([]byte(out)); ok != want {
 			t.Errorf("%q: %v", out, ok)
 		}
+	}
+
+	// What a child writes comes through io.Copy: its first line still ends
+	// the time it has to start, and what Core keeps is bounded.
+	calls := 0
+	out := &childOutput{capped: capped{max: 5}, started: func() { calls++ }}
+	if _, err := io.Copy(out, struct{ io.Reader }{strings.NewReader("0123456789\n0123456789\n")}); err != nil || calls != 1 || out.String() != "01234" {
+		t.Errorf("started %d times, kept %q, %v", calls, out.String(), err)
 	}
 
 	// A host too busy to start the evaluator is not a slow policy.
