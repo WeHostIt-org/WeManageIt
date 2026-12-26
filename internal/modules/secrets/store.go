@@ -535,7 +535,7 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	approver, ok := m.backendAgreed(w, r, x.Name+" as "+ref.String()+" in "+t.place(), reason)
+	approver, ok := m.backendAgreed(w, r, "a new value of "+x.Name+" as "+ref.String()+" in "+t.place(), reason)
 	if !ok {
 		return
 	}

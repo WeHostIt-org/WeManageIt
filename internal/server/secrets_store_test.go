@@ -578,6 +578,8 @@ func TestSecretsBackendApprover(t *testing.T) {
 	if f.kept("secret/shop/api", "token") != kept || f.kept("secret/shop/else", "token") != "" {
 		t.Fatal("not written where it was approved")
 	}
+	// Nor is an approval to create one an approval to change it: the other
+	// administrator's request for the same path still waits.
 	path, value := "/api/secrets/"+x.ID+"/value", map[string]any{"value": second, "reason": "The provider changed it"}
 	f.call(f.admin, "POST", path, value, 202)
 	f.approve(f.other, "approve", 200)

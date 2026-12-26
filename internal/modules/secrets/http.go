@@ -633,7 +633,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, perr.Error())
 			return
 		}
-		if _, ok := m.backendAgreed(w, r, in.Name+" as "+ref.String()+" in "+t.place(), ""); !ok {
+		// Not the words of a new value: agreeing to one is not agreeing to
+		// the other.
+		if _, ok := m.backendAgreed(w, r, "the new secret "+in.Name+" as "+ref.String()+" in "+t.place(), ""); !ok {
 			return
 		}
 		err = m.createKept(ctx, in.Name, ref, t, in.Value, u.Username)
