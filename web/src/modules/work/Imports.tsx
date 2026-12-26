@@ -10,6 +10,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import { ReviewDialog } from "../../components/ReviewStep";
 import { importReview } from "./importReview";
 import {
@@ -84,6 +85,10 @@ export function ImportsPanel({ admin }: { admin: boolean }) {
           </Button>
         }
       >
+        <SettingScope
+          scope="workspace"
+          detail="in the project each import names"
+        />
         <p className="help-text">
           Bring issues from GitLab, Jira, Trello, Linear or GitHub into a
           project. Each import is checked first: the check shows what would be
@@ -797,6 +802,7 @@ function ConfigPanel() {
   }
   return (
     <Panel title="Projects and Workflows From YAML">
+      <SettingScope scope="workspace" detail="in the projects the file names" />
       <p className="help-text">
         A project&apos;s configuration (a project&apos;s Settings, Export
         Configuration) or a workflow (Workflows, Download YAML) can be shared as

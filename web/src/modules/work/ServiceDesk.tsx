@@ -9,6 +9,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import {
   can,
   deskApi,
@@ -1740,6 +1741,7 @@ export function SLACalendars({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every service desk" />
       <p className="help-text">
         Business hours and holidays in a time zone; SLAs on a calendar count
         only that time.
@@ -1917,6 +1919,7 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
   }));
   return (
     <>
+      <SettingScope scope="workspace" detail="in every service desk" />
       <Panel
         title="Organisations"
         meta={orgs ? String(orgs.length) : undefined}
@@ -2173,6 +2176,10 @@ export function CannedResponses() {
         </Button>
       }
     >
+      <SettingScope
+        scope="account"
+        detail="and the desks you share a response with"
+      />
       <p className="help-text">
         Replies you use often. Shared ones belong to a desk and are offered to
         its agents.

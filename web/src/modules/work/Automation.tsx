@@ -4,6 +4,7 @@ import { formatDateTime } from "../../lib/datetime";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import "./work.css";
 
 type WorkRule = {
@@ -69,6 +70,10 @@ export function WorkRules({ project }: { project?: string }) {
         </a>
       }
     >
+      <SettingScope
+        scope="workspace"
+        detail="in the projects each rule names, or in all"
+      />
       <p className="help-text">
         Rules are Flows that start on Work events or a schedule and change
         issues as the person who saved them.

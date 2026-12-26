@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import {
   categoryLabels,
   offered,
@@ -122,10 +123,11 @@ export function Workflows({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every Work project" />
       <p className="help-text">
         A workflow is the statuses an issue moves through and the transitions
-        between them. Projects choose one for each issue type under Work
-        Projects, Manage, Workflows.
+        between them. Each project chooses one for each issue type in its
+        Project Settings, under Workflows.
       </p>
       <ErrorBox error={error} />
       {!list ? (

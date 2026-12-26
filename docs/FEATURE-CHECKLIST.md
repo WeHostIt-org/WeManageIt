@@ -3823,6 +3823,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
 - [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
+- [x] WMI-4230 — Every section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or the person's own account.
+- [x] WMI-4231 — A settings section opened from a link, and a setting that takes the keyboard focus, are never hidden under the bar at the top of Settings, at every width.
+
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 
 - [x] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
@@ -3834,6 +3837,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-3120 — Loading, completion and errors are announced to screen readers.
 - [x] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
 - [x] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+- [x] WMI-4232 — The shell's accessibility test covers both headers: the account menu's names, its focus and its way to Appearance & Reading, and the classic header's panel, on wide and narrow windows.
 
 **User Experience: UX-P20 Adaptive Page Width**
 
