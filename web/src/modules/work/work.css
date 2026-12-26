@@ -1,4 +1,9 @@
 /* Work workspace (prefix work-). Graphite tokens only. */
+/* A short tab keeps the room of the scrollbar a long one has, so the page
+   does not shift between them. */
+:root:has(.work-page) {
+  scrollbar-gutter: stable;
+}
 .work-page {
   display: grid;
   /* Wide content (a long tab row, a diagram) scrolls inside, not the page. */
