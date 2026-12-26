@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { edited, ProjectScope } from "./ProjectScope";
 import { NoticeWording } from "./Customers";
 import {
   workApi,
@@ -108,11 +109,17 @@ export function ProjectNotificationsPanel({ project }: { project: Project }) {
 
 function NotifyRulesPanel({ project }: { project: Project }) {
   const [data, setData] = useState<ProjectNotifications | null>(null);
+  const [saved, setSaved] = useState<ProjectNotifications | null>(null);
+  // take shows what Core has.
+  const take = (d: ProjectNotifications) => {
+    setData(d);
+    setSaved(d);
+  };
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
   useEffect(() => {
     api<ProjectNotifications>(base(project) + "/notifications")
-      .then(setData)
+      .then(take)
       .catch((e) => setError(message(e)));
   }, [project.key]);
   if (!data)
@@ -132,7 +139,7 @@ function NotifyRulesPanel({ project }: { project: Project }) {
     setError("");
     setSaid("");
     try {
-      setData(
+      take(
         await api<ProjectNotifications>(
           base(project) + "/notifications",
           "PUT",
@@ -147,17 +154,23 @@ function NotifyRulesPanel({ project }: { project: Project }) {
   async function mute(muted: boolean) {
     setError("");
     try {
-      setData(
-        await api<ProjectNotifications>(base(project) + "/mute", "PUT", {
-          muted,
-        }),
+      const now = await api<ProjectNotifications>(
+        base(project) + "/mute",
+        "PUT",
+        { muted },
       );
+      // Rules changed here and not saved yet stay as they are.
+      setData((d) => d && { ...d, muted: now.muted });
     } catch (e) {
       setError(message(e));
     }
   }
   return (
     <Panel title="Notifications">
+      <ProjectScope
+        project={project}
+        changed={edited(data.rules, saved?.rules)}
+      />
       <p className="help-text">
         Who hears of each change in this project. Assignment and mentions always
         reach the person named, and nobody hears of their own change. Each
@@ -236,12 +249,18 @@ export function AlertIntakePanel({
   types: IssueType[];
 }) {
   const [data, setData] = useState<AlertIntake | null>(null);
+  const [saved, setSaved] = useState<AlertIntake | null>(null);
+  // take shows what Core has.
+  const take = (d: AlertIntake) => {
+    setData(d);
+    setSaved(d);
+  };
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
   const admin = useInstanceAdmin();
   useEffect(() => {
     api<AlertIntake>(base(project) + "/alert-intake")
-      .then(setData)
+      .then(take)
       .catch((e) => setError(message(e)));
   }, [project.key]);
   if (!data)
@@ -261,7 +280,7 @@ export function AlertIntakePanel({
     setError("");
     setSaid("");
     try {
-      setData(
+      take(
         await api<AlertIntake>(base(project) + "/alert-intake", "PUT", data),
       );
       setSaid("Saved the alert intake.");
@@ -271,6 +290,7 @@ export function AlertIntakePanel({
   }
   return (
     <Panel title="Alert Intake">
+      <ProjectScope project={project} changed={edited(data, saved)} />
       <p className="help-text">
         Open an issue for each alert (security detections are alerts too) or
         recovery run that needs someone. Repeats and escalations comment on the
@@ -465,6 +485,7 @@ export function HooksPanel({ project }: { project: Project }) {
   }
   return (
     <Panel title="Webhooks" meta={list ? String(list.length) : undefined}>
+      <ProjectScope project={project} />
       <p className="help-text">
         GitLab and GitHub events link pipelines, deployments, merge requests and
         commits to the issues they name; Gitea and Forgejo send GitHub events.
@@ -631,12 +652,20 @@ const devEvents: [string, string][] = [
 /** DevRulesPanel moves issues when their code moves. */
 export function DevRulesPanel({ project }: { project: Project }) {
   const [rules, setRules] = useState<DevRule[] | null>(null);
+  const [saved, setSaved] = useState<DevRule[] | null>(null);
+  // take shows what Core has.
+  const take = (d: DevRule[]) => {
+    setRules(d);
+    setSaved(d);
+  };
+  // An event without a status has no rule.
+  const moving = (l: DevRule[] | null) => l?.filter((r) => r.statusId);
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
   useEffect(() => {
     api<DevRule[]>(base(project) + "/dev-rules")
-      .then(setRules)
+      .then(take)
       .catch((e) => setError(message(e)));
     workApi
       .statuses()
@@ -658,11 +687,11 @@ export function DevRulesPanel({ project }: { project: Project }) {
   async function save() {
     setError("");
     try {
-      setRules(
+      take(
         await api<DevRule[]>(
           base(project) + "/dev-rules",
           "PUT",
-          (rules ?? []).filter((r) => r.statusId),
+          moving(rules) ?? [],
         ),
       );
       setSaid("Saved the development rules.");
@@ -672,6 +701,10 @@ export function DevRulesPanel({ project }: { project: Project }) {
   }
   return (
     <Panel title="Development Rules">
+      <ProjectScope
+        project={project}
+        changed={edited(moving(rules), moving(saved))}
+      />
       <p className="help-text">
         Move an issue when a GitLab or GitHub webhook names it. The issue moves
         as the webhook's person, through a transition they may use; finished
@@ -749,11 +782,17 @@ export function EmailInPanel({
   types: IssueType[];
 }) {
   const [data, setData] = useState<EmailIn | null>(null);
+  const [saved, setSaved] = useState<EmailIn | null>(null);
+  // take shows what Core has.
+  const take = (d: EmailIn) => {
+    setData(d);
+    setSaved(d);
+  };
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
   useEffect(() => {
     api<EmailIn>(base(project) + "/email-in")
-      .then(setData)
+      .then(take)
       .catch((e) => setError(message(e)));
   }, [project.key]);
   if (!data)
@@ -767,7 +806,7 @@ export function EmailInPanel({
     setError("");
     setSaid("");
     try {
-      setData(await api<EmailIn>(base(project) + "/email-in", "PUT", data));
+      take(await api<EmailIn>(base(project) + "/email-in", "PUT", data));
       setSaid("Saved email in.");
     } catch (e) {
       setError(message(e));
@@ -775,6 +814,7 @@ export function EmailInPanel({
   }
   return (
     <Panel title="Email In">
+      <ProjectScope project={project} changed={edited(data, saved)} />
       <p className="help-text">
         An Email trigger starts a Flow whose Work Issue node (operation email)
         hands each message here. Mail from the senders listed creates an issue,
@@ -919,6 +959,12 @@ type ChatSettings = { alerterId: string; events: string[]; alerter?: string };
 export function ChatPanel({ project }: { project: Project }) {
   const admin = useInstanceAdmin();
   const [chat, setChat] = useState<ChatSettings | null>(null);
+  const [saved, setSaved] = useState<ChatSettings | null>(null);
+  // take shows what Core has.
+  const take = (d: ChatSettings) => {
+    setChat(d);
+    setSaved(d);
+  };
   const [alerters, setAlerters] = useState<
     { id: string; name: string; kind: string; enabled: boolean }[]
   >([]);
@@ -928,7 +974,7 @@ export function ChatPanel({ project }: { project: Project }) {
   useEffect(() => {
     if (!admin) return;
     api<ChatSettings>(path)
-      .then(setChat)
+      .then(take)
       .catch((e) => setError(message(e)));
     // Only enabled chat Alerters can carry a project's posts.
     Promise.all([
@@ -956,7 +1002,7 @@ export function ChatPanel({ project }: { project: Project }) {
     setError("");
     setSaid("");
     try {
-      setChat(
+      take(
         await api<ChatSettings>(path, "PUT", {
           alerterId: chat.alerterId,
           events: chat.events,
@@ -969,6 +1015,7 @@ export function ChatPanel({ project }: { project: Project }) {
   }
   return (
     <Panel title="Chat">
+      <ProjectScope project={project} changed={edited(chat, saved)} />
       <p className="help-text">
         Posts this project&apos;s issue events to a chat channel through a chat
         Alerter (set up under Alerts). A post names the issue, its summary and

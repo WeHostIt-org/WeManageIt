@@ -12069,7 +12069,7 @@
     "Method": "GET",
     "Path": "/api/secret-scanning/settings",
     "Title": "Read the secret scanning settings",
-    "Note": "Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).",
+    "Note": "Whether the scanner reads Observe's logs (off by default), whether the scan looks for the values of Secrets' inventory (inventory, off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).",
     "Access": "admin",
     "Input": "",
     "Output": "SecretSettings",
@@ -12081,7 +12081,7 @@
     "Method": "PUT",
     "Path": "/api/secret-scanning/settings",
     "Title": "Save the secret scanning settings",
-    "Note": "alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.",
+    "Note": "alertsPerDay 0-200. Turning inventory on needs an administrator in their own right. Current version required (409). Audited (secrets.settings) with before and after.",
     "Access": "admin",
     "Input": "SecretSettings",
     "Output": "SecretSettings",
@@ -12105,7 +12105,7 @@
     "Method": "POST",
     "Path": "/api/secrets",
     "Title": "Create a secret",
-    "Note": "Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.",
+    "Note": "Saves a secret in Shared Configuration, given or generated (16 to 256 characters). store backend, with backend and path as in /api/secrets/{id}/store, keeps the value there. The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.",
     "Access": "admin",
     "Input": "SecretCreateInput",
     "Output": "SecretEntry",
@@ -12652,7 +12652,7 @@
     "Method": "GET",
     "Path": "/api/secret-exposures",
     "Title": "List where secrets were found",
-    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.",
+    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value. coarse entries are of secrets the caller may not reveal alone: they have no detail unless bound, and their times are only days, so that they do not show which secrets have the same value.",
     "Access": "admin",
     "Input": "",
     "Output": "SecretExposures",
@@ -12670,6 +12670,58 @@
     "Output": "SecretSearchStarted",
     "Params": [],
     "Status": 202
+  },
+  {
+    "Name": "listWhatScanOfCommitsFound",
+    "Method": "GET",
+    "Path": "/api/secret-commits",
+    "Title": "List what the scan of commits found",
+    "Note": "Values that look like secrets, by pattern or entropy, in the commits of the platform's Git repositories: repository, path, line, kind and commit, never the value. whole marks what was there in the oldest commit read. repositories says how far each was read; partial that more had changed than one scan reads. enabled is whether the settings turn the scan on (off by default).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretCommitScan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "scanCommitsNow",
+    "Method": "POST",
+    "Path": "/api/secret-commits/scan",
+    "Title": "Scan commits now",
+    "Note": "Every repository, or the one named. again reads the last commits as if the repository had never been read. Runs in the background. 409 while the settings leave the scan off. Not for delegated administrators or AI clients. Audited as secret.commit.scan.",
+    "Access": "admin",
+    "Input": "SecretCommitScanInput",
+    "Output": "SecretSearchStarted",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "leaveRepositoryOutOfScanOfCommits",
+    "Method": "PUT",
+    "Path": "/api/secret-commits/repositories/{id}",
+    "Title": "Leave a repository out of the scan of commits",
+    "Note": "excluded true leaves it out and closes its alert; its findings stay. Not for delegated administrators or AI clients. Audited as secret.commit.repository.",
+    "Access": "admin",
+    "Input": "SecretCommitRepositoryInput",
+    "Output": "SecretCommitScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markFindingOfScanOfCommits",
+    "Method": "POST",
+    "Path": "/api/secret-commits/{id}/status",
+    "Title": "Mark a finding of the scan of commits",
+    "Note": "status is open, rotated, false_positive or accepted, which needs a note. The same value at the same path stays marked. A secret in the note is masked. Not for delegated administrators or AI clients. Audited as secret.commit.status.",
+    "Access": "admin",
+    "Input": "SecretCommitStatusInput",
+    "Output": "SecretCommitFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "checkTextForSecrets",
@@ -12726,7 +12778,7 @@
     "Method": "GET",
     "Path": "/api/secret-stores",
     "Title": "Read where secrets can be kept",
-    "Note": "The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.",
+    "Note": "The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https. choices lists every backend a secret can be kept in, the Azure Key Vault and AWS Secrets Manager ones too: backend is its name in requests, empty for the default one, and prefix what its references begin with.",
     "Access": "admin",
     "Input": "",
     "Output": "SecretStore",
@@ -12738,9 +12790,23 @@
     "Method": "POST",
     "Path": "/api/secrets/{id}/store",
     "Title": "Move a secret to another store",
-    "Note": "store backend writes a Shared Configuration secret's value to a new key (path as \u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.",
+    "Note": "store backend writes a Shared Configuration secret's value to a new key in a backend, reads it back and keeps only its reference in Core. backend names an Azure or AWS one, with path as \u003cname\u003e, or \u003cname\u003e#\u003cfield\u003e in AWS; without it the value goes to the default backend, with path as \u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e. store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.",
     "Access": "admin",
     "Input": "SecretStoreInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "letCoreChangeValueItDidNotCreate",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/adopt",
+    "Title": "Let Core change a value it did not create",
+    "Note": "For a secret whose reference somebody typed: Core only reads such a value until another administrator agrees that it may change and delete it there. Answers 202 with state waiting while the approval is open; send the same again once it is approved, and state is adopted. It holds for that reference and that backend's address only. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.adopt.",
+    "Access": "admin",
+    "Input": "SecretAdoptInput",
     "Output": "SecretStoreResult",
     "Params": [
       "id"
@@ -12752,7 +12818,7 @@
     "Method": "POST",
     "Path": "/api/secrets/{id}/value",
     "Title": "Give a secret in a backend a new value",
-    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
+    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. 409 for a value Core did not create, until it is adopted. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
     "Access": "admin",
     "Input": "SecretValueInput",
     "Output": "SecretEntry",
@@ -22920,7 +22986,7 @@
     "Method": "POST",
     "Path": "/api/secret-backends",
     "Title": "Create a secret backend",
-    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e).",
+    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e). Addresses of Azure and AWS have to be https; config.allowPrivate lets Core call private ones.",
     "Access": "admin",
     "Input": "SecretBackendInput",
     "Output": "SecretBackend",
@@ -23006,11 +23072,11 @@
     "Status": 200
   },
   {
-    "Name": "testBaoReference",
+    "Name": "testReferenceToSecretBackend",
     "Method": "POST",
     "Path": "/api/secret-references/test",
-    "Title": "Test a bao:// reference",
-    "Note": "Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.",
+    "Title": "Test a reference to a secret backend",
+    "Note": "Resolves a bao://, azurekv:// or awssm:// reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.",
     "Access": "user",
     "Input": "SecretReferenceTest",
     "Output": "SecretReferenceTestResult",

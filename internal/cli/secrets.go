@@ -14,7 +14,7 @@ import (
 // past rotations. No answer holds a value. Revealing and rotating need a
 // recent sign-in in a browser, so they are on the Secrets page only.
 func (c *CLI) secrets(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json] | exposures [--json] | files [--json] | deliveries [FOLDER] [--json]")
+	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json] | exposures [--json] | commits [--json] | files [--json] | deliveries [FOLDER] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -27,7 +27,7 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) > 1 || len(rest) == 1 && (args[0] == "list" || args[0] == "exposures" || args[0] == "files") {
+	if len(rest) > 1 || len(rest) == 1 && (args[0] == "list" || args[0] == "exposures" || args[0] == "commits" || args[0] == "files") {
 		return usage
 	}
 	name := ""
@@ -146,6 +146,31 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 			rows = append(rows, []string{x.SecretName, x.Kind, x.Place, x.Detail, what, when(&x.FirstSeen)})
 		}
 		c.table("SECRET\tFOUND IN\tPLACE\tWHERE\tWHY\tSINCE", rows)
+		return nil
+	case "commits":
+		var v struct {
+			Enabled bool `json:"enabled"`
+			Items   []struct {
+				Repository string    `json:"repository"`
+				Path       string    `json:"path"`
+				Line       int       `json:"line"`
+				KindLabel  string    `json:"kindLabel"`
+				Commit     string    `json:"commit"`
+				Status     string    `json:"status"`
+				FoundAt    time.Time `json:"foundAt"`
+			} `json:"items"`
+		}
+		if err = c.api(ctx, "GET", "/api/secret-commits", nil, &v); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(v.Items)
+		}
+		rows := [][]string{}
+		for _, x := range v.Items {
+			rows = append(rows, []string{x.Repository, x.Path + ":" + strconv.Itoa(x.Line), x.KindLabel, x.Commit[:min(12, len(x.Commit))], strings.ReplaceAll(x.Status, "_", " "), when(&x.FoundAt)})
+		}
+		c.table("REPOSITORY\tPLACE\tLOOKS LIKE\tCOMMIT\tSTATUS\tFOUND", rows)
 		return nil
 	case "files":
 		var v []struct {

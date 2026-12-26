@@ -130,6 +130,10 @@ type Module struct {
 	// Logs reads Observe's logs; nil where the edition runs no Observe, and
 	// rules over logs then wait.
 	Logs LogReader
+	// Inventory reads the strong values Secrets keeps, and Logged hears
+	// which of them were in log lines (the secrets module).
+	Inventory func(ctx context.Context) ([]KnownSecret, error)
+	Logged    func(ctx context.Context, list []LoggedSecret) error
 	// FIMScan asks a Server's agent for a file integrity scan (the agents
 	// module); nil leaves file integrity monitoring off.
 	FIMScan func(ctx context.Context, agent string, in agentprotocol.FIMScanRequest) (agentprotocol.FIMScan, error)

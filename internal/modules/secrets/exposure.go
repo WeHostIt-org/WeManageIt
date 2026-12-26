@@ -26,6 +26,12 @@ CREATE TABLE secret_exposures(
  first_seen timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(secret_id,kind,server_id,place,detail));
 INSERT INTO module_migrations VALUES('secrets',7);`
 
+// loggedSchema is migration 21: values seen in log lines.
+const loggedSchema = `
+ALTER TABLE secret_exposures DROP CONSTRAINT secret_exposures_kind_check;
+ALTER TABLE secret_exposures ADD CONSTRAINT secret_exposures_kind_check CHECK(kind IN ('env','file','git','stack','log'));
+INSERT INTO module_migrations VALUES('secrets',21);`
+
 // Text is something Core may look for secrets in: an environment entry or a
 // mounted file of a container, or a file of a Git repository.
 type Text struct {
@@ -42,13 +48,16 @@ type Text struct {
 type Exposure struct {
 	SecretID   string    `json:"secretId"`
 	SecretName string    `json:"secretName"`
-	Kind       string    `json:"kind"` // env, file, git or stack
+	Kind       string    `json:"kind"` // env, file, git, stack or log
 	ServerID   string    `json:"serverId"`
 	Place      string    `json:"place"`
 	Detail     string    `json:"detail"`
 	Bound      bool      `json:"bound"`
 	FirstSeen  time.Time `json:"firstSeen"`
 	SeenAt     time.Time `json:"seenAt"`
+	// Coarse: whoever reads this may not reveal the secret alone, so the
+	// detail is left out and the times are only days.
+	Coarse bool `json:"coarse"`
 }
 
 // Exposures is what the last search found and when it ended.
@@ -141,7 +150,7 @@ func (m *Module) Search(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	_, err = m.DB.Exec(ctx, `DELETE FROM secret_exposures WHERE seen_at<$1 AND NOT (server_id<>'' AND server_id=ANY($2) OR kind='git' AND place=ANY($2))`, began, skipped)
+	_, err = m.DB.Exec(ctx, `DELETE FROM secret_exposures WHERE seen_at<$1 AND kind<>'log' AND NOT (server_id<>'' AND server_id=ANY($2) OR kind='git' AND place=ANY($2))`, began, skipped)
 	if err == nil {
 		_, err = m.DB.Exec(ctx, `DELETE FROM secret_mentions WHERE seen_at<$1 AND NOT repository=ANY($2)`, began, skipped)
 	}
@@ -199,17 +208,61 @@ func (m *Module) exposures(ctx context.Context) (Exposures, error) {
 	} else {
 		out.Searching = true
 	}
-	err := m.DB.QueryRow(ctx, `SELECT (value->>'at')::timestamptz,ARRAY(SELECT jsonb_array_elements_text(value->'skipped')) FROM settings WHERE key='secrets.search'`).Scan(&out.SearchedAt, &out.Skipped)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return out, err
-	}
-	rows, err := m.DB.Query(ctx, `SELECT x.secret_id::text,s.name,x.kind,x.server_id,x.place,x.detail,x.bound,x.first_seen,x.seen_at FROM secret_exposures x JOIN secret_inventory s ON s.id=x.secret_id WHERE s.gone_at IS NULL ORDER BY x.bound,x.kind,x.place,x.detail LIMIT 2000`)
+	s, err := m.settings(ctx, m.DB)
 	if err != nil {
 		return out, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Exposure])
-	out.Items = append(out.Items, list...)
+	err = m.DB.QueryRow(ctx, `SELECT (value->>'at')::timestamptz,ARRAY(SELECT jsonb_array_elements_text(value->'skipped')) FROM settings WHERE key='secrets.search'`).Scan(&out.SearchedAt, &out.Skipped)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT x.secret_id::text,s.name,x.kind,x.server_id,x.place,x.detail,x.bound,x.first_seen,x.seen_at,s.source='shared' AND NOT s.reference,s.production FROM secret_exposures x JOIN secret_inventory s ON s.id=x.secret_id WHERE s.gone_at IS NULL ORDER BY x.bound,x.kind,x.place,s.name,x.detail LIMIT 2000`)
+	if err != nil {
+		return out, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x Exposure, err error) {
+		var held, production bool
+		err = row.Scan(&x.SecretID, &x.SecretName, &x.Kind, &x.ServerID, &x.Place, &x.Detail, &x.Bound, &x.FirstSeen, &x.SeenAt, &held, &production)
+		x.Coarse = !(held && mayAlone(ctx, s, production))
+		return x, err
+	})
+	out.Items = append(out.Items, coarsened(list)...)
 	return out, err
+}
+
+// coarsened leaves out what would tell that two secrets have the same value:
+// both would be on the same line, or in the same log line at the same
+// moment. It is left out for every secret whoever reads this may not reveal
+// alone, found together with another or not, since leaving it out only then
+// would tell the same. A variable bound to its secret by name says nothing.
+func coarsened(list []Exposure) []Exposure {
+	out := []Exposure{}
+	at := map[Exposure]int{}
+	for _, x := range list {
+		if !x.Coarse {
+			out = append(out, x)
+			continue
+		}
+		if !x.Bound {
+			x.Detail = ""
+		}
+		x.FirstSeen, x.SeenAt = x.FirstSeen.UTC().Truncate(24*time.Hour), x.SeenAt.UTC().Truncate(24*time.Hour)
+		k := x
+		k.FirstSeen, k.SeenAt = time.Time{}, time.Time{}
+		i, ok := at[k]
+		if !ok {
+			at[k] = len(out)
+			out = append(out, x)
+			continue
+		}
+		if x.FirstSeen.Before(out[i].FirstSeen) {
+			out[i].FirstSeen = x.FirstSeen
+		}
+		if x.SeenAt.After(out[i].SeenAt) {
+			out[i].SeenAt = x.SeenAt
+		}
+	}
+	return out
 }
 
 func (m *Module) searchNow(w http.ResponseWriter, r *http.Request) {
@@ -341,4 +394,53 @@ func (m *Module) checkText(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	platform.JSON(w, 200, out)
+}
+
+// Known is a secret of the inventory with its value, for the scan of logs
+// inside this process.
+type Known struct{ ID, Value string }
+
+// KnownValues are the inventory's strong values. Weak ones are left out, so
+// that nobody can write a guess to a log and learn that it was right.
+func (m *Module) KnownValues(ctx context.Context) ([]Known, error) {
+	known := m.known.Load()
+	if known == nil || m.now().Sub(known.at) > knownFor {
+		if err := m.RefreshKnown(ctx); err != nil {
+			return nil, err
+		}
+		known = m.known.Load()
+	}
+	if known == nil {
+		return nil, nil
+	}
+	out := make([]Known, len(known.list))
+	for i, n := range known.list {
+		out[i] = Known{n.secret, n.value}
+	}
+	return out, nil
+}
+
+// Logged is a secret that was in a log line.
+type Logged struct {
+	ID, Server, Origin string
+	At                 time.Time
+}
+
+// NoteLogged lists the secrets seen in logs with the other exposures.
+func (m *Module) NoteLogged(ctx context.Context, list []Logged) error {
+	ctx = tenant.AsPlatform(ctx)
+	for _, x := range list {
+		if _, err := m.DB.Exec(ctx, `INSERT INTO secret_exposures(secret_id,kind,server_id,place,detail,first_seen,seen_at) SELECT id,'log',$2,$3,'Log line',$4,$4 FROM secret_inventory WHERE id::text=$1
+ ON CONFLICT(secret_id,kind,server_id,place,detail) DO UPDATE SET seen_at=GREATEST(secret_exposures.seen_at,EXCLUDED.seen_at)`, x.ID, x.Server, or(x.Origin, "Logs"), x.At); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DropLogged forgets what was seen in logs long ago, or before the secret
+// got its present value.
+func (m *Module) DropLogged(ctx context.Context, days int) error {
+	_, err := m.DB.Exec(ctx, `DELETE FROM secret_exposures x USING secret_inventory s WHERE s.id=x.secret_id AND x.kind='log' AND (x.seen_at<$1 OR x.seen_at<s.changed_at)`, m.now().Add(-time.Duration(days)*24*time.Hour))
+	return err
 }

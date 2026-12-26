@@ -32,7 +32,7 @@ func perfLogLines(n int) []*Record {
 func TestSecretScanBudget(t *testing.T) {
 	recs := perfLogLines(secretRead)
 	start := time.Now()
-	found := scanLines(bytes.Repeat([]byte{1}, 32), recs)
+	found := scanLines(bytes.Repeat([]byte{1}, 32), recs, true, nil)
 	budget(t, fmt.Sprintf("Scanning %d log lines (%d secrets)", len(recs), len(found)), time.Since(start), time.Second)
 	if len(found) != secretRead/50 {
 		t.Fatalf("found %d", len(found))

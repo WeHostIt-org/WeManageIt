@@ -37,6 +37,7 @@ often, and the line with every secret masked.
 | Password or secret value | Values given to names such as `password`, `secret`, `token`, `api_key`, and `-p` or `--password` on command lines |
 | Random-looking string | Long strings of mixed letters and digits with high entropy |
 | WeManageIt token | WeManageIt's own API and agent tokens |
+| Secret from the inventory | A value kept in [Secrets](SECRETS.md), when **Look for Secrets From the Inventory** is on |
 
 Detection is by pattern and entropy. Placeholders and references are not reported: `${DB_PASSWORD}`, `$SECRET`,
 `<your key>`, `{{ .token }}`, `changeme`, `xxxx` and the like. Hashes, container IDs and UUIDs are not taken for
@@ -48,6 +49,8 @@ Administrators open **Settings**:
 
 - **Scan Observe's Logs**: every minute, the lines that arrived since the last scan (up to 50,000 a scan; a backlog is
   read over the next scans) are checked. The first scan reads the last hour.
+- **Look for Secrets From the Inventory**: the same scan looks for the values in Shared Configuration, whatever they look
+  like, also when the option above is off. It is off by default. See [below](#secrets-from-the-inventory).
 - **Mask Secrets as Logs Arrive**: see below.
 - **Alerts a Day**: new findings raise at most this many alerts in 24 hours (20 by default, 0 to 200). Findings past
   it are still recorded, and the page says the cap was reached.
@@ -75,10 +78,26 @@ Marking findings needs an operator, the **Detection rules** or **Security analys
 write access to the finding's Server; findings of no Server are marked by administrators. Every change is audited (`secrets.finding.status`) and resolves the finding's
 alert. Notes are at most 500 characters, with credentials in them masked.
 
+## Secrets from the inventory
+
+A pattern does not recognise every secret: a passphrase of plain words looks like text. Core knows the values it keeps
+itself, so it can look for exactly those, as they are and as programs write them in JSON, YAML, shells, addresses and
+Base64. The values are in memory during the scan and are not written anywhere.
+
+- The finding says **Secret from the inventory**, with the masked line. The mask goes to the end of the word the value is
+  in. When only one line of a longer value was recognised, such as a private key, nothing of the line is shown. It does not name the secret, because more people
+  read this page than the inventory. Administrators see the name under **Secrets → Exposure**, for 30 days after it was last
+  seen, or as many as **List Values Seen in Logs For** says in Secrets' settings.
+- Values under 16 characters and weak ones are not looked for. Otherwise somebody could write guesses to a log and learn
+  which one is right. Secrets that are references to a backend are not looked for either, because Core does not keep
+  their values.
+- Only new lines are read, not the logs from before you turned it on.
+- A value that masking at ingest took out of the line is still recognised. One that the agent masked on the Server is not.
+
 ## Alerts
 
 A new finding raises **Secret seen in logs** (`security_secret_leak`): critical for private keys, cloud, Git hosting,
-payment, API and WeManageIt keys, warning for the rest. The alert names the kind, the Server and where the line came
+payment, API and WeManageIt keys and secrets from the inventory, warning for the rest. The alert names the kind, the Server and where the line came
 from; it never holds the line or the secret. It resolves when the finding is marked resolved or a false positive.
 
 ## Masking at ingest

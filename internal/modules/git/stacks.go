@@ -178,6 +178,9 @@ func (m *Module) stackHook(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]string{"status": "duplicate", "jobId": prior})
 		return
 	}
+	if m.Pushed != nil && branchOf(*g, repo) == repo.Branch {
+		go m.Pushed(context.WithoutCancel(r.Context()), repo.ID)
+	}
 	var job jobs.Job
 	if action == "refresh" {
 		job, err = m.Jobs.Enqueue(r.Context(), user, "git.stack-refresh", "git-stack:"+s.ID, s.Name+" · webhook refresh", stackRefresh{StackID: s.ID, Commit: event.After})

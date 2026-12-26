@@ -18,17 +18,23 @@ var (
 	ErrMetadata   = errors.New("cloud metadata address blocked")
 	ErrPrivate    = errors.New("private network address blocked")
 	ErrNotPrivate = errors.New("only private network addresses may be reached for a local AI provider")
+	ErrLinkLocal  = errors.New("link-local address blocked")
 )
 
 // metadataAddrs are the cloud instance metadata endpoints (AWS, GCP, Azure,
-// OpenStack and DigitalOcean share 169.254.169.254; AWS's IPv6 one; Alibaba
-// Cloud's; Azure's wire server). A check reaches them only when its monitor allows it.
+// OpenStack and DigitalOcean share 169.254.169.254; Alibaba Cloud's; Azure's
+// wire server; Oracle Cloud's). A check reaches them only when its monitor
+// allows it.
 var metadataAddrs = []netip.Addr{
 	netip.MustParseAddr("169.254.169.254"),
-	netip.MustParseAddr("fd00:ec2::254"),
 	netip.MustParseAddr("100.100.100.200"),
 	netip.MustParseAddr("168.63.129.16"),
+	netip.MustParseAddr("192.0.0.192"),
 }
+
+// metadataV6 is where AWS has its services for instances over IPv6: the
+// metadata at ::254, and others next to it that also hand out credentials.
+var metadataV6 = netip.MustParsePrefix("fd00:ec2::/32")
 
 // sharedAddrs is carrier-grade NAT space (RFC 6598), private in practice.
 var sharedAddrs = netip.MustParsePrefix("100.64.0.0/10")
@@ -70,9 +76,12 @@ func embeddedV4(ip netip.Addr) (netip.Addr, bool) {
 // IsMetadata says whether ip is a cloud metadata endpoint, also when
 // reached through a NAT64 or 6to4 address.
 func IsMetadata(ip netip.Addr) bool {
-	ip = ip.Unmap()
+	ip = ip.Unmap().WithZone("")
 	if v4, ok := embeddedV4(ip); ok {
 		ip = v4
+	}
+	if metadataV6.Contains(ip) {
+		return true
 	}
 	for _, m := range metadataAddrs {
 		if ip == m {
@@ -117,6 +126,17 @@ func IsLocal(ip netip.Addr) bool {
 		ip.IsInterfaceLocalMulticast() || specialAddrs[0].Contains(ip)
 }
 
+// IsLinkLocal says whether ip is on this machine's own link, also when
+// written as an IPv4-mapped, NAT64 or 6to4 address. Clouds have more
+// services for their machines there than the metadata one.
+func IsLinkLocal(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if v4, ok := embeddedV4(ip); ok {
+		ip = v4
+	}
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
+}
+
 // IsLoopback is ip.IsLoopback, also when written as an IPv4-mapped, NAT64
 // or 6to4 address.
 func IsLoopback(ip netip.Addr) bool {
@@ -133,6 +153,37 @@ func IsLoopback(ip netip.Addr) bool {
 // are always refused; private, loopback, link-local and carrier-grade NAT
 // addresses only unless allowPrivate (an address an administrator typed).
 func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
+	return checkedDialer(timeout, func(ip netip.Addr) error {
+		switch {
+		case IsMetadata(ip):
+			return ErrMetadata
+		case !allowPrivate && IsPrivate(ip):
+			return ErrPrivate
+		}
+		return nil
+	})
+}
+
+// CloudDialer is GuardedDialer for a cloud's public services, which are
+// never link-local: those addresses are refused even with allowPrivate.
+func CloudDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
+	return checkedDialer(timeout, func(ip netip.Addr) error { return CheckCloud(ip, allowPrivate) })
+}
+
+// CheckCloud is what CloudDialer asks about an address.
+func CheckCloud(ip netip.Addr, allowPrivate bool) error {
+	switch {
+	case IsMetadata(ip):
+		return ErrMetadata
+	case IsLinkLocal(ip):
+		return ErrLinkLocal
+	case !allowPrivate && IsPrivate(ip):
+		return ErrPrivate
+	}
+	return nil
+}
+
+func checkedDialer(timeout time.Duration, check func(netip.Addr) error) *net.Dialer {
 	return Guard(&net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -142,13 +193,7 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 		if err != nil {
 			return err
 		}
-		switch {
-		case IsMetadata(ip):
-			return ErrMetadata
-		case !allowPrivate && IsPrivate(ip):
-			return ErrPrivate
-		}
-		return nil
+		return check(ip)
 	}})
 }
 

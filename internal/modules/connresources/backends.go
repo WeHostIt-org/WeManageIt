@@ -17,7 +17,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"wemanageit/internal/awssig"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/secretref"
@@ -77,6 +76,9 @@ type BackendConfig struct {
 	Region      string `json:"region,omitempty"`
 	AccessKeyID string `json:"accessKeyId,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
+	// AllowPrivate (Azure and AWS) lets Core reach a private address, such
+	// as a private endpoint's, and go through an outgoing proxy.
+	AllowPrivate bool `json:"allowPrivate,omitempty"`
 	// DynamicRoles (OpenBao and Vault) are the database roles, as
 	// <mount>/<role>, whose short-lived accounts the backend's workspaces
 	// may borrow.
@@ -201,6 +203,21 @@ func checkURL(name, raw string, required bool) error {
 	return nil
 }
 
+// checkCloudURL is checkURL for a service that is never called without TLS.
+func checkCloudURL(name, raw string, required bool) error {
+	if err := checkURL(name, raw, required); err != nil || raw == "" {
+		return err
+	}
+	u, _ := url.Parse(raw)
+	if u.Scheme != "https" || u.User != nil {
+		return fmt.Errorf("%s must be an https address, without a name or password in it", name)
+	}
+	if !secretref.PlainHost(u.Host) {
+		return fmt.Errorf("%s must have a host in plain letters and digits. Write a name in another script in its xn-- form", name)
+	}
+	return nil
+}
+
 func (in *BackendInput) check() error {
 	c := &in.Config
 	if in.Default && in.Kind != "vault" && in.Kind != "openbao" {
@@ -216,11 +233,23 @@ func (in *BackendInput) check() error {
 		}
 		in.Prefixes[workspace] = prefix
 	}
+	if in.Kind == secretref.Azure {
+		for a, x := range in.Prefixes {
+			for b, y := range in.Prefixes {
+				if a < b && secretref.Overlap(x, y) {
+					return fmt.Errorf("The prefixes %s and %s reach the same secrets, because Key Vault names have no folders: a dash ends a prefix wherever it stands. Give each workspace one that no other begins with", min(x, y), max(x, y))
+				}
+			}
+		}
+	}
 	roles, err := checkRoles(in.Kind, c.DynamicRoles)
 	if err != nil {
 		return err
 	}
 	c.DynamicRoles = roles
+	if in.Kind != secretref.Azure && in.Kind != secretref.AWS {
+		c.AllowPrivate = false
+	}
 	switch in.Kind {
 	case "vault", "openbao":
 		if c.Mount == "" {
@@ -238,10 +267,10 @@ func (in *BackendInput) check() error {
 			}
 		}
 	case "azure":
-		if err := checkURL("The vault URL", c.VaultURL, true); err != nil {
+		if err := checkCloudURL("The vault URL", c.VaultURL, true); err != nil {
 			return err
 		}
-		if err := checkURL("The authority host", c.AuthorityHost, false); err != nil {
+		if err := checkCloudURL("The authority host", c.AuthorityHost, false); err != nil {
 			return err
 		}
 		if c.TenantID == "" || c.ClientID == "" {
@@ -254,7 +283,7 @@ func (in *BackendInput) check() error {
 		if c.AccessKeyID == "" {
 			return errors.New("Give the access key ID")
 		}
-		if err := checkURL("The endpoint", c.Endpoint, false); err != nil {
+		if err := checkCloudURL("The endpoint", c.Endpoint, false); err != nil {
 			return err
 		}
 	default:
@@ -293,6 +322,12 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 				// not given for.
 				platform.Error(w, 400, "Give the credentials again when you change where they are sent")
 				return
+			}
+			if in.Kind != kind || strings.TrimSpace(in.Name) != name {
+				if why, err := m.named(ctx, kind, name); err != nil || why != "" {
+					platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+					return
+				}
 			}
 			if in.Kind != kind {
 				if why, err := m.inUse(ctx, id); err != nil || why != "" {
@@ -414,7 +449,13 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, or(why, "Could not check what uses the backend"))
 		return
 	}
-	var name string
+	var name, kind string
+	if m.DB.QueryRow(r.Context(), `SELECT name,kind FROM secret_backends WHERE id::text=$1`, r.PathValue("id")).Scan(&name, &kind) == nil {
+		if why, err := m.named(r.Context(), kind, name); err != nil || why != "" {
+			platform.Error(w, 409, or(why, "Could not check what uses the backend"))
+			return
+		}
+	}
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM secret_backends WHERE id::text=$1 RETURNING name`, r.PathValue("id")).Scan(&name); err != nil {
 		platform.Error(w, 404, "Backend not found")
 		return
@@ -422,6 +463,27 @@ func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 	m.forgetBackend(r.Context(), r.PathValue("id"))
 	platform.Audit(m.DB, r, "secret.backend.delete", name, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// named says why an Azure or AWS backend has to keep its name: references
+// name it. The inventory knows them.
+func (m *Module) named(ctx context.Context, kind, name string) (string, error) {
+	if kind != secretref.Azure && kind != secretref.AWS {
+		return "", nil
+	}
+	var known bool
+	if err := m.DB.QueryRow(ctx, `SELECT to_regclass('secret_inventory') IS NOT NULL`).Scan(&known); err != nil || !known {
+		return "", err
+	}
+	var used string
+	err := m.DB.QueryRow(ctx, `SELECT name FROM secret_inventory WHERE reference AND gone_at IS NULL AND starts_with(detail,$1) ORDER BY source<>'shared',name LIMIT 1`, secretref.SchemeOf(kind)+name+"/").Scan(&used)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "The secret " + used + " is kept in this backend. Move it to Core first, or remove the reference to it.", nil
 }
 
 // testBackend reads a key to check the backend's address and credentials;
@@ -465,23 +527,52 @@ func splitSecret(ref string) (backend, key string, ok bool) {
 	return backend, key, ok && backendName.MatchString(backend) && key != "" && len(key) <= 512
 }
 
-// backendAllowed reports whether a workspace's resources may refer to a
-// backend: administrators' always, members' when the backend lists the
-// workspace.
-func (m *Module) backendAllowed(ctx context.Context, u platform.User, workspace, name string) bool {
-	var listed []string
-	if m.DB.QueryRow(ctx, `SELECT workspaces::text[] FROM secret_backends WHERE name=$1`, name).Scan(&listed) != nil {
-		return false
-	}
-	return u.Role == "admin" || slices.Contains(listed, workspace)
+// ownAdmin says whether u is an administrator who acts in their own right,
+// not with a role raised for one request.
+func ownAdmin(ctx context.Context, u platform.User) bool {
+	return u.Role == "admin" && !workspaces.Delegated(ctx)
 }
 
-// client is the HTTP client for backends.
+// backendAllowed reports whether a workspace's resources may refer to a
+// backend's key: administrators' always, others' when the backend lists the
+// workspace and the key is under the workspace's prefix.
+func (m *Module) backendAllowed(ctx context.Context, u platform.User, workspace, name, key string) bool {
+	var listed []string
+	var kind, prefix, mount string
+	if m.DB.QueryRow(ctx, `SELECT workspaces::text[],kind,COALESCE(prefixes->>$2,''),COALESCE(config->>'mount','') FROM secret_backends WHERE name=$1`, name, workspace).Scan(&listed, &kind, &prefix, &mount) != nil {
+		return false
+	}
+	return ownAdmin(ctx, u) || slices.Contains(listed, workspace) && keyUnder(kind, mount, key, strings.Trim(prefix, "/"))
+}
+
+// keyUnder says whether a $secret: key is under a workspace's prefix. For
+// OpenBao and Vault the prefix starts with the mount, as it does for bao://
+// references, and a path that could mean another one on the server is not
+// under any.
+func keyUnder(kind, mount, key, prefix string) bool {
+	if prefix == "" {
+		return true
+	}
+	path, _ := field(key, "")
+	if kind == secretref.Azure || kind == secretref.AWS {
+		return (secretref.Ref{Kind: kind, Path: path}).Under(prefix)
+	}
+	location := strings.Trim(mount, "/") + "/" + strings.TrimLeft(path, "/")
+	for _, part := range strings.Split(location, "/") {
+		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, "%?\\") {
+			return false
+		}
+	}
+	return within(location, prefix)
+}
+
+// client is the HTTP client for OpenBao and Vault, which are mostly on the
+// network Core is on.
 func (m *Module) client() *http.Client {
 	if m.BackendClient != nil {
 		return m.BackendClient
 	}
-	return &http.Client{Timeout: 20 * time.Second}
+	return secretref.OwnHTTP()
 }
 
 // fetch reads a key from a backend: for Vault and AWS a JSON field may
@@ -517,11 +608,12 @@ func (m *Module) fetch(ctx context.Context, name, key string) (string, error) {
 	return value, nil
 }
 
-func (m *Module) send(req *http.Request, into any) error { return m.sendVia(m.client(), req, into) }
-
 func (m *Module) sendVia(hc *http.Client, req *http.Request, into any) error {
 	res, err := hc.Do(req)
 	if err != nil {
+		if why := secretref.Blocked(err); why != "" {
+			return errors.New(req.URL.Host + " " + why)
+		}
 		return fmt.Errorf("could not reach %s", req.URL.Host)
 	}
 	defer res.Body.Close()
@@ -599,76 +691,42 @@ func (m *Module) vault(ctx context.Context, c BackendConfig, credential, key str
 	return string(b), nil
 }
 
-// azureToken exchanges the client's credentials with Entra ID for a token.
-func (m *Module) azureToken(ctx context.Context, c BackendConfig, credential string) (string, error) {
-	authority := strings.TrimRight(c.AuthorityHost, "/")
-	if authority == "" {
-		authority = "https://login.microsoftonline.com"
+// cloud is a client for an Azure or AWS backend.
+func (m *Module) cloud(name, kind string, c BackendConfig, credential string) *secretref.Cloud {
+	out := &secretref.Cloud{Name: name, Kind: kind, VaultURL: c.VaultURL, Tenant: c.TenantID, ClientID: c.ClientID, Authority: c.AuthorityHost,
+		Region: c.Region, AccessKey: c.AccessKeyID, Endpoint: c.Endpoint, Credential: credential, AllowPrivate: c.AllowPrivate, HTTP: m.BackendClient}
+	if out.HTTP == nil {
+		out.HTTP = secretref.CloudHTTP(c.AllowPrivate)
 	}
-	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {c.ClientID}, "client_secret": {credential}, "scope": {"https://vault.azure.net/.default"}}
-	req, _ := http.NewRequestWithContext(ctx, "POST", authority+"/"+url.PathEscape(c.TenantID)+"/oauth2/v2.0/token", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	var token struct {
-		AccessToken string `json:"access_token"`
-	}
-	if err := m.send(req, &token); err != nil {
-		return "", fmt.Errorf("Entra ID sign-in failed: %w", err)
-	}
-	return token.AccessToken, nil
+	return out
 }
+
+var azureKey = regexp.MustCompile(`^[0-9A-Za-z-]{1,127}$`)
 
 // azure reads a secret's current version.
 func (m *Module) azure(ctx context.Context, c BackendConfig, credential, key string) (string, error) {
-	token, err := m.azureToken(ctx, c, credential)
-	if err != nil {
-		return "", err
-	}
-	if !regexp.MustCompile(`^[0-9A-Za-z-]{1,127}$`).MatchString(key) {
+	if !azureKey.MatchString(key) {
 		return "", errors.New("Key Vault secret names are letters, digits and dashes")
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.VaultURL, "/")+"/secrets/"+key+"?api-version=7.4", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	var out struct {
-		Value string `json:"value"`
-	}
-	if err := m.send(req, &out); err != nil {
-		return "", err
-	}
-	return out.Value, nil
+	return m.read(ctx, secretref.Azure, c, credential, secretref.Ref{Kind: secretref.Azure, Path: key})
 }
 
-// aws calls GetSecretValue, signed with Signature Version 4.
+// aws reads a secret, or one field of a JSON one.
 func (m *Module) aws(ctx context.Context, c BackendConfig, credential, key string) (string, error) {
-	endpoint := strings.TrimRight(c.Endpoint, "/")
-	if endpoint == "" {
-		endpoint = "https://secretsmanager." + c.Region + ".amazonaws.com"
-	}
 	id, name := field(key, "")
-	body, _ := json.Marshal(map[string]string{"SecretId": id})
-	req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
-	req.Header.Set("X-Amz-Target", "secretsmanager.GetSecretValue")
-	awssig.Sign(req, body, c.AccessKeyID, credential, c.Region, "secretsmanager", time.Now())
-	var out struct {
-		SecretString string `json:"SecretString"`
+	return m.read(ctx, secretref.AWS, c, credential, secretref.Ref{Kind: secretref.AWS, Path: id, Key: name})
+}
+
+// read is one read; its error leaves out the backend, which the caller names.
+func (m *Module) read(ctx context.Context, kind string, c BackendConfig, credential string, r secretref.Ref) (string, error) {
+	v, _, err := m.cloud("", kind, c, credential).Get(ctx, r)
+	return v, reason(err)
+}
+
+func reason(err error) error {
+	var e *secretref.Error
+	if errors.As(err, &e) {
+		return errors.New(e.Reason)
 	}
-	if err := m.send(req, &out); err != nil {
-		return "", err
-	}
-	if name == "" {
-		return out.SecretString, nil
-	}
-	var fields map[string]any
-	if json.Unmarshal([]byte(out.SecretString), &fields) != nil {
-		return "", errors.New("the secret is not JSON, so it has no field " + name)
-	}
-	v, ok := fields[name]
-	if !ok {
-		return "", fmt.Errorf("the secret has no field %s", name)
-	}
-	if s, ok := v.(string); ok {
-		return s, nil
-	}
-	b, _ := json.Marshal(v)
-	return string(b), nil
+	return err
 }

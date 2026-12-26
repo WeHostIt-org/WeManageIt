@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // Backend is an OpenBao or Vault backend with its credential opened: a
@@ -38,6 +40,8 @@ type Backend struct {
 type Meta struct {
 	Version   int       `json:"version"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// id is the version in Azure and AWS, for Undo.
+	id string
 }
 
 // Client talks to one backend.
@@ -71,6 +75,7 @@ func NewClient(b Backend, hc *http.Client) (*Client, error) {
 func Pinned(caPEM string) (*http.Client, error) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
+	t.DialContext = netguard.GuardedDialer(true, 10*time.Second).DialContext
 	if strings.TrimSpace(caPEM) != "" {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM([]byte(caPEM)) {
@@ -78,10 +83,13 @@ func Pinned(caPEM string) (*http.Client, error) {
 		}
 		t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: noRedirect}, nil
 }
 
-const cancelled = "the request was cancelled"
+const (
+	cancelled = "the request was cancelled"
+	notJSON   = "answered something that is not JSON"
+)
 
 // tokens caches AppRole client tokens until half their lease has passed.
 var tokens sync.Map
@@ -150,7 +158,7 @@ func (c *Client) Do(ctx context.Context, method, path, token string, body, out a
 		return nil
 	}
 	if json.Unmarshal(raw, out) != nil {
-		return c.fail("answered something that is not JSON", false)
+		return c.fail(notJSON, false)
 	}
 	return nil
 }

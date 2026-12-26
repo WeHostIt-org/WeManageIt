@@ -17,7 +17,11 @@ import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Status } from "../../components/workspace";
-import { isReference, parseReference as parse } from "./references";
+import {
+  isBrowsable,
+  isReference,
+  parseReference as parse,
+} from "./references";
 import "./connections.css";
 
 export { isReference };
@@ -214,7 +218,7 @@ export function ReferencePicker({
   onPick: (reference: string) => void;
   onClose: () => void;
 }) {
-  const start = isReference(value) ? parse(value) : null;
+  const start = isBrowsable(value) ? parse(value) : null;
   const [backend, setBackend] = useState<Backend | null>(null),
     [folder, setFolder] = useState<Folder | null>(null),
     [location, setLocation] = useState(start ? parent(start.path) : ""),
@@ -386,7 +390,7 @@ export function ReferencePicker({
           <>
             <Field
               label="Reference"
-              hint="Or type a reference: bao://<mount>/<path>#<key>"
+              hint="Or type a reference: bao://<mount>/<path>#<key>, azurekv://<backend>/<name> or awssm://<backend>/<name>#<field>"
             >
               <input
                 spellCheck={false}

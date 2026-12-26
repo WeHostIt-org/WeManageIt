@@ -49,7 +49,7 @@ func TestRDSToken(t *testing.T) {
 }
 
 func TestCloudIdentityConnections(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		if r.URL.Path != "/tenant-1/oauth2/v2.0/token" || r.Form.Get("client_secret") != "app-secret" {
 			w.WriteHeader(401)
@@ -89,6 +89,19 @@ func TestCloudIdentityConnections(t *testing.T) {
 	bad := map[string]any{"tenantId": "tenant-1", "clientId": "client-1", "clientSecret": "wrong", "authorityHost": srv.URL}
 	if _, err = m.connect(ctx, "postgresql", map[string]any{"host": "s", "user": "u", "auth": "entra-id", "identity": bad}); err == nil || !strings.Contains(err.Error(), "Entra ID") {
 		t.Fatalf("refused sign-in %v", err)
+	}
+	// The secret goes out over https only, and into Core's own network only
+	// if that is allowed.
+	real := &Module{}
+	for _, x := range []struct {
+		host  string
+		allow bool
+		want  string
+	}{{"http://login.example.com", false, "https"}, {"http://login.example.com", true, "https"}, {srv.URL, false, "Allow Private Addresses"}, {srv.URL, true, "could not reach"}, {"https://169.254.169.254", true, "metadata"}} {
+		id := map[string]any{"tenantId": "tenant-1", "clientId": "client-1", "clientSecret": "app-secret", "authorityHost": x.host, "allowPrivate": x.allow}
+		if _, err = real.connect(ctx, "postgresql", map[string]any{"host": "s", "user": "u", "auth": "entra-id", "identity": id}); err == nil || !strings.Contains(err.Error(), x.want) || strings.Contains(err.Error(), "app-secret") {
+			t.Errorf("%s %v: %v", x.host, x.allow, err)
+		}
 	}
 	if c, err = m.connect(ctx, "postgresql", map[string]any{"host": "s", "user": "u", "password": "pw", "dbname": "d"}); err != nil || !strings.Contains(c.DSN, "u:pw@") {
 		t.Fatalf("password %s %v", c.DSN, err)

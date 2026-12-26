@@ -19,14 +19,18 @@ import (
 	"strings"
 )
 
-// Prefix starts every reference.
+// Prefix starts every reference to OpenBao or Vault. Those to a cloud's
+// backend are in cloud.go.
 const Prefix = "bao://"
 
 // DefaultKey is the key read when a reference names none.
 const DefaultKey = "value"
 
-// Ref is a parsed reference.
+// Ref is a parsed reference. For a cloud's backend Mount is its name, Path
+// the secret's and Key a field, or empty for all of it.
 type Ref struct {
+	// Kind is azure or aws, and empty for OpenBao and Vault.
+	Kind  string `json:"kind,omitempty"`
 	Mount string `json:"mount"`
 	Path  string `json:"path"`
 	Key   string `json:"key"`
@@ -39,14 +43,22 @@ var (
 )
 
 // Is reports whether s is meant as a reference (it may still be malformed).
-func Is(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), Prefix) }
+func Is(s string) bool {
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, Prefix) || strings.HasPrefix(s, SchemeOf(Azure)) || strings.HasPrefix(s, SchemeOf(AWS))
+}
 
 // Parse reads a reference. The mount and each path segment are letters,
 // digits and _ . @ + = -; the key letters, digits and _ . -.
 func Parse(s string) (Ref, error) {
+	for _, kind := range []string{Azure, AWS} {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(s), SchemeOf(kind)); ok {
+			return parseCloud(kind, rest)
+		}
+	}
 	rest, ok := strings.CutPrefix(strings.TrimSpace(s), Prefix)
 	if !ok {
-		return Ref{}, errors.New("A reference starts with bao://")
+		return Ref{}, errors.New("A reference starts with bao://, azurekv:// or awssm://")
 	}
 	if len(rest) > 512 {
 		return Ref{}, errors.New("Keep references under 512 characters")
@@ -75,7 +87,21 @@ func Parse(s string) (Ref, error) {
 }
 
 // String is the canonical reference.
-func (r Ref) String() string { return Prefix + r.Mount + "/" + r.Path + "#" + r.Key }
+func (r Ref) String() string {
+	s := SchemeOf(r.Kind) + r.Mount + "/" + r.Path
+	if r.Kind != "" && r.Key == "" {
+		return s
+	}
+	return s + "#" + r.Key
+}
+
+// Backend is the name of the backend it reads, empty for the default one.
+func (r Ref) Backend() string {
+	if r.Kind == "" {
+		return ""
+	}
+	return r.Mount
+}
 
 // Location is <mount>/<path>, which workspace path prefixes match.
 func (r Ref) Location() string { return r.Mount + "/" + r.Path }
@@ -83,7 +109,9 @@ func (r Ref) Location() string { return r.Mount + "/" + r.Path }
 // Error is a failed read: the backend, why, and whether retrying may help.
 type Error struct {
 	Backend string
-	Reason  string
+	// Label is what kind of backend it is, OpenBao when empty.
+	Label  string
+	Reason string
 	// Sealed is set when the backend answered that it is sealed.
 	Sealed bool
 	// Temporary errors (unreachable, HTTP 5xx) are retried.
@@ -99,7 +127,11 @@ func (e *Error) Error() string {
 		}
 		return fmt.Sprintf("OpenBao (%s) is sealed; unseal it on its server", e.Backend)
 	}
-	return fmt.Sprintf("OpenBao (%s): %s", e.Backend, e.Reason)
+	label := e.Label
+	if label == "" {
+		label = "OpenBao"
+	}
+	return fmt.Sprintf("%s (%s): %s", label, e.Backend, e.Reason)
 }
 
 // Sealed reports whether err is a sealed backend.

@@ -63,8 +63,8 @@ func (m *Module) secretInputsAllowed(ctx context.Context, p payload, bindings ma
 	if refWorkspace == "" {
 		refWorkspace = workspaces.DefaultID
 	}
-	// A bao:// reference is checked against the default OpenBao backend's
-	// workspaces and path prefixes, for each run.
+	// A reference is checked against its backend's workspaces and path
+	// prefixes, for each run.
 	for _, name := range p.Schema.Secrets() {
 		if ref, _ := p.Arguments[name].(string); secretref.Is(ref) {
 			if err := secretref.Allowed(ctx, m.DB, false, refWorkspace, ref); err != nil {

@@ -1010,6 +1010,7 @@ refuse /api/secret-access
 refuse /api/secret-access/choices
 refuse /api/secret-access/mine
 allow  /api/secret-backends
+refuse /api/secret-commits
 refuse /api/secret-exposures
 refuse /api/secret-handovers
 refuse /api/secret-leases

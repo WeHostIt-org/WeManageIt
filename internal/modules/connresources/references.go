@@ -246,11 +246,21 @@ func (m *Module) testReference(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	admin, _, ok := m.referenceScope(w, r, in.WorkspaceID)
+	ctx := r.Context()
+	var admin, ok bool
+	if ref, err := secretref.Parse(in.Reference); err == nil && ref.Kind != "" {
+		// Allowed checks the backend it names, not the default one.
+		admin = workspaces.Caller(ctx).Role == "admin" && !workspaces.Delegated(ctx)
+		ok = admin || in.WorkspaceID != "" && workspaces.Exists(ctx, m.DB, in.WorkspaceID) && workspaces.CallerDevelops(ctx, m.DB, in.WorkspaceID)
+		if !ok {
+			platform.Error(w, 403, "Workspace admins and developers use secret references in their workspace")
+		}
+	} else {
+		admin, _, ok = m.referenceScope(w, r, in.WorkspaceID)
+	}
 	if !ok {
 		return
 	}
-	ctx := r.Context()
 	if err := secretref.Allowed(ctx, m.DB, admin, in.WorkspaceID, in.Reference); err != nil {
 		platform.JSON(w, 200, secretref.TestResult{Message: err.Error()})
 		return
@@ -307,11 +317,21 @@ func (m *Module) createSecret(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	meta, err := c.Create(r.Context(), mount, path, in.Data)
 	ref := secretref.Ref{Mount: mount, Path: path, Key: first}
+	release, err := secretref.Lock(r.Context(), m.DB, c.B.ID, ref, platform.CurrentUser(r).ID)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	defer release()
+	meta, err := c.Create(r.Context(), mount, path, in.Data)
 	if err != nil {
 		platform.Audit(m.DB, r, "secret.reference.create", ref.Location(), "failed")
-		platform.Error(w, 409, err.Error())
+		text := err.Error()
+		if !secretref.Refused(err) {
+			text = strings.TrimRight(text, ". ") + ". The secret may have been written all the same: look at " + ref.Location() + " before you try again."
+		}
+		platform.Error(w, 409, text)
 		return
 	}
 	platform.Audit(m.DB, r, "secret.reference.create", ref.Location(), "success")

@@ -1710,7 +1710,7 @@ function VariableForm({
           <Field
             label="Reference"
             required
-            hint="A Shared Value's name or a bao:// reference the project's workspace may use; read each run."
+            hint="A Shared Value's name or a secret reference (bao://, azurekv:// or awssm://) the project's workspace may use; read each run."
           >
             <input
               required

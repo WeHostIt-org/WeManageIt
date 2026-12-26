@@ -36,8 +36,9 @@ type Config = {
   accessKeyId?: string;
   endpoint?: string;
   dynamicRoles?: string[];
+  allowPrivate?: boolean;
 };
-type TextKey = Exclude<keyof Config, "dynamicRoles">;
+type TextKey = Exclude<keyof Config, "dynamicRoles" | "allowPrivate">;
 type Backend = {
   id: string;
   name: string;
@@ -287,7 +288,7 @@ function BackendForm({
             {text(
               "accessKeyId",
               "Access key ID",
-              "Needs secretsmanager:GetSecretValue",
+              "Needs secretsmanager:GetSecretValue, and more to write: see Help",
               true,
             )}
             {text(
@@ -296,6 +297,26 @@ function BackendForm({
               "Only for LocalStack or a VPC endpoint",
             )}
           </div>
+        )}
+        {!vaultLike(kind) && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                aria-describedby="cn-private-hint"
+                checked={!!config.allowPrivate}
+                onChange={(e) =>
+                  setConfig({ ...config, allowPrivate: e.target.checked })
+                }
+              />
+              Allow Private Addresses
+            </label>
+            <p id="cn-private-hint" className="muted small">
+              For a private endpoint, or when Core reaches the cloud through an
+              outgoing proxy. Every address has to be https. Link-local
+              addresses stay blocked.
+            </p>
+          </>
         )}
         <div className="field cn-secret" hidden={managed}>
           <label>
@@ -320,8 +341,10 @@ function BackendForm({
           <HelpTip doc="connections" className="muted small">
             Members of these workspaces may refer to this backend in their
             resources. Administrators' resources may always.
-            {vaultLike(kind) &&
-              " A path prefix limits a workspace's bao:// references to one folder."}
+            {" A path prefix limits a workspace's references to one folder"}
+            {kind === "azure"
+              ? ", or to names that begin with it and a dash."
+              : "."}
           </HelpTip>
           {workspaces.map((w) => (
             <div className="cn-workspace-row" key={w.id}>
@@ -339,7 +362,7 @@ function BackendForm({
                 />
                 {w.name}
               </label>
-              {vaultLike(kind) && allowed.includes(w.id) && (
+              {allowed.includes(w.id) && (
                 <input
                   aria-label={`Path prefix for ${w.name}`}
                   placeholder="Any path · or secret/team-a"

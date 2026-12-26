@@ -435,9 +435,15 @@ func Fingerprint(key []byte, kind, value string) string {
 	return hex.EncodeToString(h.Sum(nil))[:24]
 }
 
+// Inventory is the kind of a value Core keeps itself. Find does not report
+// it: who knows the values looks for them.
+const Inventory = "inventory"
+
 // Label is a kind in words, for people.
 func Label(kind string) string {
 	switch kind {
+	case Inventory:
+		return "Secret from the inventory"
 	case PrivateKey:
 		return "Private key"
 	case CloudKey:

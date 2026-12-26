@@ -118,9 +118,10 @@ var Builtins = []Type{
 			"encrypt": {Type: "string", Title: "Encryption", Enum: []any{"true", "false", "strict"}, Default: "true"},
 		})},
 	{Name: "entra_id", Title: "Entra ID app", Description: "An app registration in Microsoft Entra ID, signing in with its client secret; Azure databases use it as their identity.",
-		Schema: object([]string{"tenantId", "clientId", "clientSecret", "authorityHost"}, []string{"tenantId", "clientId", "clientSecret"}, map[string]*actions.Schema{
+		Schema: object([]string{"tenantId", "clientId", "clientSecret", "authorityHost", "allowPrivate"}, []string{"tenantId", "clientId", "clientSecret"}, map[string]*actions.Schema{
 			"tenantId": str("Tenant ID", ""), "clientId": str("Client ID", ""), "clientSecret": secret("Client secret", ""),
-			"authorityHost": str("Authority host", "For sovereign clouds; https://login.microsoftonline.com when empty."),
+			"authorityHost": str("Authority host", "For sovereign clouds; https://login.microsoftonline.com when empty. It has to be https."),
+			"allowPrivate":  flag("Allow Private Addresses", "For an authority host in a private network, or when Core reaches it through an outgoing proxy. Only administrators turn it on."),
 		})},
 	{Name: "s3", Title: "S3 bucket", Description: "An Amazon S3 bucket, or a bucket on an S3-compatible store such as Cloudflare R2 or MinIO.", Testable: true,
 		Schema: object([]string{"bucket", "region", "endpoint", "accessKeyId", "secretAccessKey", "pathStyle"}, []string{"bucket", "accessKeyId", "secretAccessKey"}, map[string]*actions.Schema{

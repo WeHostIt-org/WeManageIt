@@ -1582,21 +1582,21 @@ export function SharedValues({ close }: { close?: () => void }) {
               Variable (visible to administrators)
             </option>
             <option value="reference">
-              OpenBao reference (read from OpenBao when used)
+              Reference (read from a secret backend when used)
             </option>
           </select>
         </Field>
         {type === "reference" ? (
           <Field
             label="Reference"
-            hint="bao://<mount>/<path>#<key>, read from the default backend."
+            hint="bao://<mount>/<path>#<key> in the default backend, azurekv://<backend>/<name> or awssm://<backend>/<name>#<field>."
           >
             <div className="sr-field">
               <input
                 required
                 spellCheck={false}
                 placeholder="bao://secret/web/db#password"
-                pattern="\s*bao://.+"
+                pattern="\s*(bao|azurekv|awssm)://.+"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
               />

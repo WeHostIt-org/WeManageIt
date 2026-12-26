@@ -15,7 +15,7 @@ Built-in types:
 | `postgresql` | host, port, user, auth, password, identity, dbname, sslmode |
 | `mysql` | host, port, user, auth, password, identity, database, tls |
 | `mssql` | host, port, user, auth, password, identity, database, encrypt |
-| `entra_id` | tenantId, clientId, clientSecret, authorityHost (an Entra ID app, for [cloud database identities](#cloud-database-identities)) |
+| `entra_id` | tenantId, clientId, clientSecret, authorityHost, allowPrivate (an Entra ID app, for [cloud database identities](#cloud-database-identities)) |
 | `s3` | bucket, region, endpoint, accessKeyId, secretAccessKey, pathStyle (Amazon S3, Cloudflare R2, MinIO) |
 | `azure_blob` | accountName, accountKey, container, endpoint |
 | `gcs` | bucket, serviceAccountKey |
@@ -58,6 +58,8 @@ A text field can hold a reference instead of a value:
 | `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace (`PUT /api/workspaces/{id}/shared-values`; there is no page for it yet), as for Action bindings. |
 | `$secret:backend/key` | A secret in an [external secret backend](#external-secret-backends). Workspace members refer only to backends that serve their workspace. |
 | `bao://mount/path#key` | A secret in the [default OpenBao or Vault backend](#bao-references). `#key` defaults to `value`. |
+| `azurekv://backend/name` | A secret in the Azure Key Vault backend with this name. |
+| `awssm://backend/name#field` | A secret in the AWS Secrets Manager backend with this name, or one field of its JSON. |
 
 References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
 
@@ -71,12 +73,15 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 | Azure Key Vault | Vault URL, tenant ID, client ID, optional authority host for sovereign clouds | The client secret (Entra ID client credentials) | A secret name: `db-password` |
 | AWS Secrets Manager | Region, access key ID, optional endpoint (LocalStack, VPC endpoints) | The secret access key (requests are signed with Signature Version 4) | A name or ARN, optionally `#field` of its JSON: `prod/db#password` |
 
-- Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. The list is checked when a resource is saved and again at each run.
+- Azure and AWS addresses have to be `https`, for reading too. Core does not call an address in a private network unless you tick **Allow Private Addresses** on that backend: for a private endpoint, or when Core reaches the cloud through an outgoing proxy. It never calls link-local addresses, or those where a cloud gives machines their credentials. Behind a proxy Core cannot see which address a name leads to: that is up to the proxy. It refuses an address in a private network that is written in the URL itself, so add a private endpoint to `NO_PROXY`. Hosts are written in plain letters and digits; a name in another script needs its `xn--` form. OpenBao and HashiCorp Vault may be on any private network; see [how they work with a proxy](SECRETS.md#secrets-backends).
+- Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. Somebody who acts as an administrator only through a role they were given for a while is held to the list of the workspace. The list is checked when a resource is saved and again at each run.
 - A value is fetched from the backend for each run that uses the resource. It is never stored, and it is hidden in the run's output.
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
 - **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
-- `$secret:` references only read. Core writes to the default OpenBao or HashiCorp Vault backend with **New Secret** in the reference picker, see below, and for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept).
+- `$secret:` references only read. Core writes to a backend for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept), and to the default OpenBao or HashiCorp Vault one with **New Secret** in the reference picker, see below.
+- A workspace's **path prefix** limits its members to one folder, for every reference to the backend. For OpenBao and HashiCorp Vault it begins with the mount: `secret/team-a`. In Azure, which has no folders, it means names that begin with the prefix and a dash. So two workspaces cannot have the prefixes `team` and `team-a` in one Azure backend, nor the same one: the first would reach what the second keeps there.
+- Before this version the prefix did not hold for `$secret:` references to OpenBao and HashiCorp Vault. A resource that names a key outside its workspace's prefix now fails at its next run: move the key, or change the prefix.
 - The list shows what Core can do with each backend and its [health](SECRETS.md#health). OpenBao and HashiCorp Vault can also lend [database accounts](SECRETS.md#database-accounts-for-a-run) and [wrap workspace keys](SECRETS.md#workspace-keys-wrapped-by-transit).
 - When you change where a backend's credentials are sent, give the credentials again.
 - Use **OpenBao** as the kind for an OpenBao server you run yourself. It takes the same settings as HashiCorp Vault. For Vault and OpenBao, a **CA certificate** pins the server's certificate instead of trusting the system's CAs.
@@ -87,7 +92,7 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 
 References work in these places:
 
-- **Shared Values** of type **OpenBao reference**, and so in every binding that uses them.
+- **Shared Values** of type **Reference**, and so in every binding that uses them.
 - **Stack env** lines, `KEY=bao://…`. They are read at each deploy and given to Compose; Core never stores the values.
 - **Action and Procedure secret inputs.**
 - **Plugin secret settings.**
@@ -98,6 +103,8 @@ Each value is read when it is used, once per run, and hidden in the run's output
 - Browse the default backend's folders and secrets, then choose a key.
 - **Test Reference** reports only whether the reference resolves, with the secret's version and how long the read took. It is recorded as `secret.reference.test`.
 - **New Secret** writes a new secret. It never replaces an existing one, and the values are not shown again. It is recorded as `secret.reference.create`, with the values redacted.
+
+`azurekv://<backend>/<name>` and `awssm://<backend>/<name>#<field>` name a secret in an Azure Key Vault or AWS Secrets Manager backend, by the backend's name, and work in the same places. Type them: the picker browses the default backend only. **Test Reference** works for them too.
 
 Administrators acting as themselves may use the whole default backend. Workspace admins and developers may use it only through a workspace that the backend lists, and only under that workspace's **path prefix** when one is set. Core checks this when a reference is saved and again at each run.
 
@@ -155,6 +162,7 @@ Database resources sign in with a password by default. **Authentication** `dynam
 
 - A new token is made for each connection, and it is hidden in the run's output like the connection string.
 - Both identities need TLS. PostgreSQL connections use at least `require`, and MySQL connections turn TLS on and send the token as a cleartext password over it, as RDS and Azure expect.
+- Core signs in to Entra ID over `https` only. It does not call an authority host in a private network, or go through an outgoing proxy, unless **Allow Private Addresses** is on in the `entra_id` resource. Only administrators turn it on, and again when the authority host changes; the host then has to be written there, not a reference. A resource with an `http` authority host, or a Core that reaches Entra ID through a proxy, needs this change after the update.
 - The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
 - SQL Actions and **Test Connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
 
@@ -193,7 +201,7 @@ Resources also appear in the workspace catalog as kind `resource`.
 
 ## Not included yet
 
-- Writing secrets into Azure Key Vault and AWS Secrets Manager, Vault's JWT authentication and Azure workload identity federation.
+- Vault's JWT authentication and Azure workload identity federation.
 - Cloud identities for app tables, which still connect with a Shared configuration secret; managed identities and workload identity federation.
 - OAuth1 and mTLS client certificate credentials ([Credentials](CREDENTIALS.md#not-included-yet)).
 - Importing types from Windmill Hub.

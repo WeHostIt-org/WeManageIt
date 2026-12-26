@@ -114,6 +114,7 @@ var moduleRules = map[string]string{
 	"/api/secret-references/{}":                   "secrets",
 	"/api/secret-exposures":                       "secrets",
 	"/api/secret-check":                           "secrets",
+	"/api/secret-commits":                         "secrets",
 	"/api/secret-reports":                         "secrets",
 	"/api/config-trees":                           "secrets",
 	"/api/config-assignments":                     "secrets",

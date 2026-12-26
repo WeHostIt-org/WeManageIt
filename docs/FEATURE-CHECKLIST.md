@@ -1992,6 +1992,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
 - [x] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
 - [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
+- [x] WMI-4220 — Scan of each new commit of Git repositories for values that look like secrets, by pattern and entropy, off by default, that starts after a push and never stores or shows a value.
+- [x] WMI-4221 — Findings in commits can be marked rotated, not a secret or accepted and stay marked, with an alert per repository, and paths and repositories to leave out.
+- [x] WMI-4222 — Search of Observe's new log lines for the values of the inventory, in the forms programs write them, off by default; findings do not name the secret, and Exposure does for administrators.
+- [x] WMI-4223 — Creating, updating and deleting secrets in Azure Key Vault and AWS Secrets Manager from WeManageIt, with the backend as the store of record when chosen per secret, under the rules of a reveal.
+- [x] WMI-4224 — `azurekv://` and `awssm://` references wherever `bao://` ones work, limited to the workspaces and path prefixes of the backend they name.
+- [x] WMI-4225 — Core changes or deletes a value in a secret backend only when it created it there, or once another administrator agreed that it may.
+- [x] WMI-4226 — Azure Key Vault and AWS Secrets Manager backends are read and written over https only, and in private networks only when an administrator allows it for the backend; link-local and metadata addresses never are, also not through a proxy.
+- [x] WMI-4227 — Creating a secret in a backend is held to one request per place over all Cores, takes back a copy whose write was not confirmed, and says when somebody else could read the value.
 - [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
 - [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
 - [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash, and a Stack's files go when their approval is revoked.
@@ -3823,6 +3831,10 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
 - [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
+- [x] WMI-4230 — Every section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or the person's own account.
+- [x] WMI-4233 — Every section of Project Settings says what it applies to, and its forms mark unsaved changes until they are saved or put back.
+- [x] WMI-4231 — A settings section opened from a link, and a setting that takes the keyboard focus, are never hidden under the bar at the top of Settings, at every width.
+
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 
 - [x] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
@@ -3834,6 +3846,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-3120 — Loading, completion and errors are announced to screen readers.
 - [x] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
 - [x] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+- [x] WMI-4232 — The shell's accessibility test covers both headers: the account menu's names, its focus and its way to Appearance & Reading, and the classic header's panel, on wide and narrow windows.
 
 **User Experience: UX-P20 Adaptive Page Width**
 

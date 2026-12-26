@@ -216,9 +216,9 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 		}
 	}
 	mayUse := func(name string) bool {
-		return u.Role == "admin" || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
+		return ownAdmin(ctx, u) || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
 	}
-	mayRead := func(backend string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend) }
+	mayRead := func(backend, key string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend, key) }
 	// What the schema checks: given values, and stored secrets as kept.
 	check := map[string]any{}
 	for k, v := range in.Value {
@@ -227,7 +227,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 				return nil, "", fmt.Errorf("%s: references fill text fields only", k)
 			}
 			if secretref.Is(s) {
-				if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", in.WorkspaceID, s); err != nil {
+				if err := secretref.Allowed(ctx, m.DB, ownAdmin(ctx, u), in.WorkspaceID, s); err != nil {
 					return nil, "", fmt.Errorf("%s: %w", k, err)
 				}
 			} else if err := checkReference(s, mayUse, mayRead); err != nil {
@@ -276,6 +276,11 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 			out[k] = v
 		}
 	}
+	if in.Type == "entra_id" {
+		if err = checkEntra(ownAdmin(ctx, u), out, previous); err != nil {
+			return nil, "", err
+		}
+	}
 	if raw, _ := json.Marshal(out); len(raw) > maxValue {
 		return nil, "", errors.New("Keep the resource under 64 KiB")
 	}
@@ -290,13 +295,13 @@ func isReference(s string) bool {
 // the Shared configuration value it names: administrators bind any, and
 // workspace members only those an administrator allowed for the workspace
 // (workspaces.MayUseSharedValues), as for Action bindings.
-func checkReference(s string, mayUse func(name string) bool, mayRead func(backend string) bool) error {
+func checkReference(s string, mayUse func(name string) bool, mayRead func(backend, key string) bool) error {
 	if strings.HasPrefix(s, secretPrefix) {
-		backend, _, ok := splitSecret(s)
+		backend, key, ok := splitSecret(s)
 		if !ok {
 			return errors.New("name a backend and a key: $secret:backend/key")
 		}
-		if !mayRead(backend) {
+		if !mayRead(backend, key) {
 			return errors.New("secret backend " + backend + " does not exist or does not serve this workspace")
 		}
 		return nil
@@ -589,6 +594,15 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 		if text, ok := v.(string); ok && secret {
 			masks = append(masks, text)
 		}
+		if id, ok := v.(map[string]any); ok && k == "identity" && slices.Contains(databaseTypes, s.Type) {
+			// Only an entra_id resource has been through checkEntra. A type
+			// that somebody made may have a field of the same name.
+			named, _ := s.raw[k].(string)
+			var typ string
+			if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE workspace_id::text=$1 AND name=$2`, workspace, strings.TrimPrefix(named, resPrefix)).Scan(&typ) != nil || typ != "entra_id" {
+				delete(id, "allowPrivate")
+			}
+		}
 		out[k] = v
 	}
 	if text(out, "auth") == "dynamic" && slices.Contains(databaseTypes, s.Type) {
@@ -652,7 +666,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	if backend, key, ok := splitSecret(ref); ok {
 		// Checked for each run too: the backend may since have stopped
 		// serving the workspace.
-		if !m.backendAllowed(ctx, u, workspace, backend) {
+		if !m.backendAllowed(ctx, u, workspace, backend, key) {
 			return nil, false, fmt.Errorf("Secret backend %s does not serve this workspace", backend)
 		}
 		if err := sharedvalues.Handover(ctx, ref); err != nil {
@@ -663,7 +677,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	}
 	if secretref.Is(ref) {
 		// Checked for each run too, like $secret: references.
-		if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", workspace, ref); err != nil {
+		if err := secretref.Allowed(ctx, m.DB, ownAdmin(ctx, u), workspace, ref); err != nil {
 			return nil, false, err
 		}
 		if err := sharedvalues.Handover(ctx, ref); err != nil {
@@ -678,7 +692,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	name := strings.TrimPrefix(ref, varPrefix)
 	// Checked again for each run: an administrator may since have taken the
 	// value off the workspace's list.
-	if u.Role != "admin" {
+	if !ownAdmin(ctx, u) {
 		var allowed bool
 		_ = m.DB.QueryRow(ctx, `SELECT $2=ANY(shared_values) FROM workspaces WHERE id::text=$1`, workspace, name).Scan(&allowed)
 		if !allowed && len(sharedvalues.NotGranted(ctx, m.DB, u.ID, sharedvalues.Use, []string{name}, sharedvalues.Place{Workspace: workspace})) > 0 {
