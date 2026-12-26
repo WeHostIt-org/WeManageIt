@@ -110,6 +110,7 @@ func TestPolicyStopped(t *testing.T) {
 		{failed, "runtime: out of memory: cannot allocate 67108864-byte block (503316480 in use)\nfatal error: out of memory\n", "more than 512 MB of memory"},
 		{failed, "runtime: VirtualAlloc of 8388608 bytes failed with errno=1455\nfatal error: out of memory\n", "more than 512 MB of memory"},
 		{failed, "fatal error: runtime: cannot allocate memory\n", "more than 512 MB of memory"},
+		{errors.New("exit status 66"), "==23777==ERROR: ThreadSanitizer failed to allocate 0x8000000 (134217728) bytes at address 218040000000 (errno: 12)\n", "more than 512 MB of memory"},
 		{failed, "runtime: epollcreate failed with 24\nfatal error: runtime: netpollinit failed\n", "its evaluator failed"},
 		{errors.New("signal: killed"), "", "short of memory"},
 		{nil, "", "its evaluator failed"},

@@ -61,12 +61,14 @@ func TestPolicyBuiltinsAllowList(t *testing.T) {
 // process with a memory limit: a policy that builds a huge value fails, and
 // Core goes on.
 func TestPolicyMemoryBounded(t *testing.T) {
-	// Memory stops it, not the time: values of a megabyte each reach the
-	// limit in moments on a busy machine too.
+	// Memory stops it, not the time: copies of a megabyte reach the limit
+	// in moments on a busy machine too. (Only the first is formatted, which
+	// is slow under the race detector.)
 	defer SetPolicyTimeout(maxPolicyTimeout)()
 	src := `package wmi
 deny contains "big" if {
-	xs := [sprintf("%01000000d", [x]) | some x in numbers.range(1, 100000)]
+	pad := sprintf("%01000000d", [0])
+	xs := [concat("-", [pad, sprintf("%d", [x])]) | some x in numbers.range(1, 100000)]
 	count(xs) > 0
 }`
 	start := time.Now()

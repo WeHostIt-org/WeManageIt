@@ -359,9 +359,10 @@ func readVerdict(out []byte) (childResult, bool) {
 
 // stoppedError says why a child that no time limit stopped gave no verdict,
 // from how it ended and what the Go runtime wrote. What is not a limit is
-// logged, as the person who saved the policy can do nothing about it.
+// logged, as the person who saved the policy can do nothing about it. In a
+// race-detector build the detector may be the one that meets the limit.
 func stoppedError(runErr error, stderr string) error {
-	for _, s := range []string{"out of memory", "cannot allocate memory", "errno=1455", "cannot map pages in arena", "error code: 12)"} {
+	for _, s := range []string{"out of memory", "ThreadSanitizer failed to allocate", "cannot allocate memory", "errno=1455", "cannot map pages in arena", "error code: 12)"} {
 		if strings.Contains(stderr, s) {
 			return fmt.Errorf("The policy used more than %d MB of memory", policyMemory>>20)
 		}
