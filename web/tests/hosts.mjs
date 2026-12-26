@@ -379,14 +379,13 @@ try {
   assert.equal(download.suggestedFilename(), "motd");
   assert.equal(fs.readFileSync(await download.path(), "utf8"), "Hello, host\n");
   await page.getByRole("button", { name: "root", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "The agent cannot read this path",
-  );
+  const failure = page.locator(".error[role=alert]");
+  await expect(failure).toHaveText("The agent cannot read this path");
   await page
     .locator(".file-crumbs")
     .getByRole("button", { name: "/", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
   await page.getByRole("tab", { name: "PCI devices" }).click();
   await expect(page.getByText("AD102 [GeForce RTX 4090]")).toBeVisible();
   await expect(page.getByText("Device 15fa")).toBeVisible();
