@@ -115,6 +115,8 @@ func TestSecretsDisclosure(t *testing.T) {
 	stack["name"], stack["configuration"] = "shop3", map[string]any{"bindings": map[string]string{"T": "TEST_TOKEN"}}
 	f.refused(f.admin, "POST", "/api/stacks", stack, 403, "agree to TEST_TOKEN")
 	f.sweep()
+	f.hosts.mu.Lock()
 	raw, _ := json.Marshal(f.hosts.told)
+	f.hosts.mu.Unlock()
 	f.clean("reloads", raw)
 }

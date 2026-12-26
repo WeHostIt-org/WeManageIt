@@ -84,7 +84,7 @@ export function ResourceHeader({
               {mark}
               <h1>{title}</h1>
               {kind && <span className="kind-tag">{kind}</span>}
-              <PageStar />
+              <PageStar title={title} />
             </div>
             {meta && <p className="resource-meta">{meta}</p>}
           </div>

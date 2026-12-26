@@ -316,15 +316,19 @@ func (m *Module) TenantCompose(ctx context.Context, id, action, project, definit
 	return out.String(), err
 }
 
-// limitedBuffer keeps the first MiB written to it.
-type limitedBuffer struct{ strings.Builder }
+// limitedBuffer keeps the first MiB written to it. The builder is a named
+// field, as an embedded one's WriteString would let io.WriteString go
+// around Write and so around the limit.
+type limitedBuffer struct{ buf strings.Builder }
+
+func (b *limitedBuffer) String() string { return b.buf.String() }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := 1<<20 - b.Len(); room > 0 {
+	if room := 1<<20 - b.buf.Len(); room > 0 {
 		if len(p) > room {
-			b.Builder.Write(p[:room])
+			b.buf.Write(p[:room])
 		} else {
-			b.Builder.Write(p)
+			b.buf.Write(p)
 		}
 	}
 	return len(p), nil

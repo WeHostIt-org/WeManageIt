@@ -11,7 +11,9 @@ import {
 } from "./support.mjs";
 
 // Run only against a fresh, dedicated test workspace. This creates test accounts.
-const base = process.env.WMI_BASE_URL;
+// Core takes no IP address as its public origin, so the workspace is opened,
+// and saved in the sign-in settings, as localhost.
+const base = process.env.WMI_BASE_URL?.replace("//127.0.0.1", "//localhost");
 const token = process.env.WMI_SETUP_TOKEN;
 if (!base || !token)
   throw new Error(

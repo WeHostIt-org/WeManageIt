@@ -1,3 +1,5 @@
+import { ItemStar } from "../../components/QuickAccessStar";
+import { serverItem } from "../../lib/quickaccess";
 import { useCallback, useState, type FormEvent } from "react";
 import { CloudFields, OmniPanel, type CloudAuth } from "../kubernetes/Cloud";
 import {
@@ -766,7 +768,12 @@ export default function Environments({
                         : "Checking"}
                   </Badge>
                 </div>
-                <h3>{e.name}</h3>
+                <div className="title-with-star">
+                  <h3>{e.name}</h3>
+                  {e.kind !== "kubernetes" && (
+                    <ItemStar item={serverItem(e.id)} name={e.name} />
+                  )}
+                </div>
                 <p className="mono endpoint">{e.endpoint}</p>
                 <p className="environment-kind">
                   {e.kind === "kubernetes"

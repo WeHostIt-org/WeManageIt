@@ -217,8 +217,13 @@ import {
   pluginTour,
   stepsFor,
 } from "./modules/onboarding/tours";
-import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
+  usePinView,
+  useStarItem,
+  useStarPage,
+} from "./components/QuickAccessStar";
+import {
+  detailItem,
   loadQuickAccess,
   pinnedEntry,
   quickAccess,
@@ -227,6 +232,7 @@ import {
 } from "./lib/quickaccess";
 import FavouritesBlock from "./components/FavouritesBlock";
 import { useLive } from "./lib/live";
+import { stackOf, stacksHash } from "./modules/stacks/address";
 import { forgetBrowser, refreshDevice } from "./lib/push";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
@@ -831,10 +837,6 @@ export default function App() {
     [refreshing, setRefreshing] = useState(false),
     [terminal, setTerminal] = useState<TerminalRequest | null>(null),
     [cluster, setCluster] = useState(""),
-    [stackFocus, setStackFocus] = useState<{
-      stack: string;
-      service?: string;
-    }>(),
     [containerQuery, setContainerQuery] = useState(""),
     // Automation workspaces (not product areas): the selected one scopes
     // Actions, Procedures, Schedules and the workspace pages.
@@ -971,12 +973,14 @@ export default function App() {
   useLive(["api:/me/quick-access"], () => loadQuickAccess(), {
     enabled: !!user && user.kind !== "share",
   });
-  // The open page's title gets the Quick Access star; a resource page, the
-  // Wiki and Page Not Found have none.
+  // The open page's title gets the Quick Access star, and a resource page's
+  // the resource's own; the Wiki and Page Not Found have none.
   // A Work project has its own star.
   useStarPage(
     user && !detail && !wiki && !missing && !isProjectPage(page) ? page : null,
   );
+  const openItem = detail ? detailItem(detail) : null;
+  useStarItem(user && !wiki ? openItem : null);
   // How long each page takes to show its data, kept in this browser
   // (lib/pagetiming.ts; Settings, Performance).
   usePageTiming(
@@ -1143,7 +1147,7 @@ export default function App() {
     : detail.kind === "server"
       ? environments.find((e) => e.id === detail.environment)?.name
       : detail.kind === "stack"
-        ? detail.stack
+        ? stacks.find((s) => s.id === detail.stack)?.name
         : detail.kind === "container"
           ? detail.container
           : detail.kind === "workload"
@@ -1743,9 +1747,11 @@ export default function App() {
       const e = environments.find((e) => e.id === r.id);
       if (e?.kind === "kubernetes") return openCluster(r.id);
     }
-    if (r.kind === "stack") setStackFocus({ stack: r.id });
+    if (r.kind === "stack") return openStack(r.id);
     go(kindPages[r.kind]);
   }
+  // openStack opens a Stack beside the list of Stacks.
+  const openStack = (id: string) => guarded(() => openLink(stacksHash(id)));
   // openLink follows an in-app link (#monitor/…, #wiki/…, a page) the way
   // the address bar would.
   function openLink(hash: string) {
@@ -2706,7 +2712,10 @@ export default function App() {
       : parent
         ? [
             { label: pageTitle(parent), onClick: () => go(parent) },
-            ...(detailName ? [{ label: detailName }] : []),
+            // A Stack is known by its ID until its name has loaded.
+            ...(detailName || detail.kind === "stack"
+              ? [{ label: detailName || "Stack" }]
+              : []),
           ]
         : [{ label: pluginTitle ?? pageTitle(page) }];
   // Plugins with a page: Integrations lists every one, other areas those
@@ -2718,7 +2727,9 @@ export default function App() {
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
   // The sidebar opens a page afresh, without what another page handed it.
   function openFromNav(p: Page) {
-    setStackFocus(undefined);
+    // With a Stack open beside it, that is the list alone.
+    if (p === "Compose stacks" && stackOf(location.hash))
+      history.pushState(null, "", pageHash(p));
     setContainerQuery("");
     setFindingFocus(undefined);
     setBackupServer(undefined);
@@ -2859,7 +2870,7 @@ export default function App() {
           iconOf={(p) => servedNav.find(([x]) => x === p)?.[1]}
           isCurrent={(e: QuickAccessEntry) =>
             e.kind === "view"
-              ? location.hash === e.href
+              ? location.hash === e.href || (!wiki && openItem?.href === e.href)
               : // A pinned view of the page, when open, is the current one.
                 !detail &&
                 !wiki &&
@@ -3276,7 +3287,7 @@ export default function App() {
                         setSelected(i.environmentId);
                         setContainerQuery(i.resourceName ?? "");
                       } else if (i.page === "Compose stacks" && i.resourceId)
-                        setStackFocus({ stack: i.resourceId });
+                        return openStack(i.resourceId);
                       go(
                         allNav.some(([p]) => p === i.page)
                           ? (i.page as Page)
@@ -3347,7 +3358,6 @@ export default function App() {
                     checks={checks}
                     onConnect={() => setConnect(true)}
                     onTerminal={openTerminal}
-                    focus={stackFocus}
                     onOpen={(id) =>
                       openDetail({
                         kind: "stack",

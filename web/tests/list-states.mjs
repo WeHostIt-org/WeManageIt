@@ -42,6 +42,7 @@ import Alerts from ${src("modules/alerts/Alerts")};
 import { Events } from ${src("modules/notify/Events")};
 import Executions from ${src("modules/jobs/Executions")};
 import Inbox from ${src("components/NotificationInbox")};
+import { HealthBanner, InstanceHealth } from ${src("modules/alerts/HealthBanner")};
 installLoadingSignals();
 setCacheScope("u1:admin");
 const user = { id: "u1", username: "ada", role: "admin" };
@@ -59,6 +60,7 @@ const pages = {
   alerts: () => <Alerts user={{ ...user, role: "operator" }} />,
   events: () => <Events user={user} />,
   executions: () => <Executions username="ada" />,
+  health: () => <><HealthBanner onAlerts={no} /><InstanceHealth /></>,
   inbox: () => <header className="topbar"><div className="header-actions" style={{ marginLeft: "auto" }}><Inbox refreshSeconds={600} canEvents onAlerts={no} onSettings={no} onEvents={no} /></div></header>,
 };
 const Page = pages[new URLSearchParams(location.search).get("page")];
@@ -207,6 +209,82 @@ await check("Overview: pending, failed, then Retry by keyboard", async () => {
   await p.keyboard.press("Enter");
   await see(p, "Every Fleet Starts with One");
   await absent(p, "Environments are down");
+  await p.close();
+});
+
+await check("Overview: a warning is counted, not called nothing", async () => {
+  const p = await open("overview", {
+    "/environments": [],
+    "/summary": { servers: { total: 0, offline: 0 } },
+    "/attention": {
+      items: [
+        {
+          source: "alert",
+          id: "alert:1",
+          level: "warning",
+          title: "Data volume: 7.5% free",
+          detail: "",
+          reason: "Warning",
+          page: "Alerts",
+          at: new Date(),
+        },
+      ],
+      unavailable: [],
+      generatedAt: new Date(),
+    },
+  });
+  await see(p, "None critical");
+  await absent(p, /^Nothing open$/);
+  await p.close();
+});
+
+await check("Health banner: a long path fits a phone", async () => {
+  const detail =
+    "7.5% free (70.0 GiB of 931.5 GiB) on the volume of /srv/" +
+    "a_long_folder_name_with_no_place_to_break_a_line".repeat(2);
+  const at = new Date().toISOString();
+  const p = await open("health", {
+    "/health/instance": {
+      checkedAt: at,
+      checks: [
+        {
+          key: "health:disk",
+          title: "Data volume",
+          ok: false,
+          level: "warning",
+          detail,
+          action: "Free space.",
+          since: at,
+        },
+      ],
+      alerts: [
+        {
+          id: 1,
+          check: "health:disk",
+          level: "warning",
+          title: "Data volume: " + detail,
+          message: "Free space.",
+          startedAt: at,
+          acknowledged: false,
+          acknowledgedBy: [],
+        },
+      ],
+    },
+  });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await see(p, "Instance Health");
+  await shot(p, "health-banner-phone");
+  for (const part of [".health-banner", ".instance-health"])
+    assert.ok(
+      await p
+        .locator(part)
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.getBoundingClientRect().right <= innerWidth,
+        ),
+      part + " is wider than the screen",
+    );
   await p.close();
 });
 

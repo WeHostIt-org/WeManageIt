@@ -1,3 +1,5 @@
+import { ItemStar } from "../../components/QuickAccessStar";
+import { containerItem } from "../../lib/quickaccess";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import ContainerEditor from "./ContainerEditor";
 import ContainerActions from "./ContainerActions";
@@ -364,6 +366,10 @@ export default function Containers({
                       ) : (
                         <strong>{nameOf(c)}</strong>
                       )}
+                      <ItemStar
+                        item={containerItem(selected, nameOf(c))}
+                        name={nameOf(c)}
+                      />
                       <CellLine label="Image" mono>
                         {c.Image}
                       </CellLine>

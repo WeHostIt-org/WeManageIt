@@ -359,9 +359,10 @@ func readVerdict(out []byte) (childResult, bool) {
 
 // stoppedError says why a child that no time limit stopped gave no verdict,
 // from how it ended and what the Go runtime wrote. What is not a limit is
-// logged, as the person who saved the policy can do nothing about it.
+// logged, as the person who saved the policy can do nothing about it. In a
+// race-detector build the detector may be the one that meets the limit.
 func stoppedError(runErr error, stderr string) error {
-	for _, s := range []string{"out of memory", "cannot allocate memory", "errno=1455", "cannot map pages in arena", "error code: 12)"} {
+	for _, s := range []string{"out of memory", "ThreadSanitizer failed to allocate", "cannot allocate memory", "errno=1455", "cannot map pages in arena", "error code: 12)"} {
 		if strings.Contains(stderr, s) {
 			return fmt.Errorf("The policy used more than %d MB of memory", policyMemory>>20)
 		}
@@ -405,14 +406,20 @@ func (c *childOutput) Write(p []byte) (int, error) {
 }
 
 // capped keeps at most max bytes of what is written, and drops the rest.
+// The buffer is a named field on purpose: an embedded one brings its
+// ReadFrom along, which io.Copy (and so os/exec) prefers to Write, and then
+// neither max nor childOutput's started ever applied.
 type capped struct {
-	bytes.Buffer
+	buf bytes.Buffer
 	max int
 }
 
+func (c *capped) Bytes() []byte  { return c.buf.Bytes() }
+func (c *capped) String() string { return c.buf.String() }
+
 func (c *capped) Write(p []byte) (int, error) {
-	if room := c.max - c.Len(); room > 0 {
-		c.Buffer.Write(p[:min(len(p), room)])
+	if room := c.max - c.buf.Len(); room > 0 {
+		c.buf.Write(p[:min(len(p), room)])
 	}
 	return len(p), nil
 }

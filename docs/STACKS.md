@@ -12,6 +12,8 @@ Choose a Stack to open it in the editor, or **New Compose Stack** to start one. 
 - **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
 - **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
+- The open Stack is in the address too, as `stack=` and its ID. A reload or a link opens that Stack beside the list, and Back and Forward move between the Stacks you opened and the list, asking first when there are unsaved changes. Without `stack=` the page shows the list. A link to a Stack that is no longer saved shows the list and says so.
+- The star at the end of a Stack's row, and beside its name once it is open, keeps the Stack in [Quick Access](QUICK-ACCESS.md#star-one-item).
 - A Git Stack whose running configuration differs from its repository is marked **Drifted from Git** under its name. Open it for **Review Git Differences**: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
 
 ### Git drift and image updates
@@ -215,11 +217,20 @@ Compose's `up` pulls only images that are missing on the Server. A Stack that fo
 
 ## Services, health and import
 
-**Services** shows each service of the open Stack on one line: its name, its state in words, its image, its published ports and **Logs**. The menu beside it has the rest: **Restart**, **Deploy**, **Start**, **Pull Image**, **Ignore for Health** (or **Include in Health**) and, apart from them, **Stop**. Choose a service's name to open its line and see each container with its status, image, ports and **Terminal**. With more than 10 services, **Find a Service** searches names and images. On a narrow screen a line folds, and nothing scrolls sideways. The list follows the Stack's executions.
+**Services** shows each service of the open Stack on two lines. The first has its name and, at the end, how long it is up and its state in words. The second has its container (a link to the container's page), its image and its published ports and, at the end, its buttons:
+
+- **Deploy** applies the saved definition to the service, and **Pull** gets its image again.
+- **Restart** when the service runs, or **Start** when none of its containers does.
+- **Stop** stops its containers.
+- **More** has **Ignore for Health** (or **Include in Health**) and **Logs**.
+
+Where the list is narrow the buttons show only their icons; their names stay as tooltips and for screen readers. While the Stack has unsaved changes, or its Server cannot be reached, the first four are unavailable and the page says why.
+
+Choose a service's name to see each of its containers with its status, image, ports and **Terminal**. With more than 10 services, **Find a Service** searches names and images. On a phone each part has its own line, and nothing scrolls sideways. The list follows the Stack's executions.
 
 ### Restart
 
-**Restart** beside **Deploy** and **Stop** restarts every container the Stack has; **Restart** in a service's menu restarts that service's containers. It is an execution like the others: the same administrators or people with execute on the Stack may run it, the same change windows, approvals and Git-only locks hold it, it waits its turn behind the Stack's other work, and Activity records it.
+**Restart** beside **Deploy** and **Stop** restarts every container the Stack has; **Restart** on a running service restarts that service's containers. It is an execution like the others: the same administrators or people with execute on the Stack may run it, the same change windows, approvals and Git-only locks hold it, it waits its turn behind the Stack's other work, and Activity records it.
 
 A restart runs `docker compose restart` by the project's name. It reads no Compose file, fetches nothing from Git and applies no saved change: containers restart as they are, with a short interruption. Choose **Deploy** to apply changes. A service the Stack does not have is refused. A Stack's [Commands](#commands) do not replace Restart. An agent from before this version answers that it must be updated; nothing stops.
 

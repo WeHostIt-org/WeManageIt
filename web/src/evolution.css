@@ -3240,6 +3240,8 @@ input[type="file"]::file-selector-button {
   min-width: 0;
   display: grid;
   gap: var(--space-4);
+  /* Core names volumes and hosts by paths with no place to break. */
+  overflow-wrap: anywhere;
 }
 .health-banner.critical strong {
   color: var(--status-bad);
@@ -3272,6 +3274,7 @@ input[type="file"]::file-selector-button {
   padding: 0;
   display: grid;
   gap: var(--space-12);
+  overflow-wrap: anywhere;
 }
 .instance-checks li + li {
   border-top: 1px solid var(--divider);

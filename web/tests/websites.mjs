@@ -1,7 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { createWorkspace, fieldLabel } from "./support.mjs";
 
 // The Websites workspace in a browser, against the real server: connecting
 // a site through its form (with the server's own validation), preview and
@@ -255,10 +255,7 @@ try {
   await admin
     .getByLabel(fieldLabel("Password"))
     .fill("browser-sites-password-2026");
-  await Promise.all([
-    admin.waitForResponse((r) => r.url().endsWith("/api/auth/setup") && r.ok()),
-    admin.getByRole("button", { name: "Create workspace" }).first().click(),
-  ]);
+  await createWorkspace(admin);
   const account = await call(admin, "POST", "/api/git/accounts", {
     name: "gitlab",
     address: "https://git.example.com",
@@ -291,22 +288,28 @@ try {
     .first()
     .click();
   const form = admin.getByRole("dialog");
-  await form.getByLabel("Name").fill("Example Shop");
-  await form.getByLabel("Domains").fill("example.com\nwww.example.com");
-  await form.getByLabel(fieldLabel("Server")).selectOption({ label: "web-01" });
-  await form.getByLabel("Container or Compose service").fill("public_website");
+  await form.getByLabel(fieldLabel("Name")).fill("Example Shop");
   await form
-    .getByLabel("Image repository")
+    .getByLabel(fieldLabel("Domains"))
+    .fill("example.com\nwww.example.com");
+  await form.getByLabel(fieldLabel("Server")).selectOption({ label: "web-01" });
+  await form
+    .getByLabel(fieldLabel("Container or Compose service"))
+    .fill("public_website");
+  await form
+    .getByLabel(fieldLabel("Image repository"))
     .fill("registry.example.com/acme/public_website:latest");
-  await form.getByLabel("Check address").fill("https://example.com/health");
-  await form.getByLabel("Dockerfile").fill("docker/Dockerfile");
-  await form.getByLabel("Port").fill("8080");
+  await form
+    .getByLabel(fieldLabel("Check address"))
+    .fill("https://example.com/health");
+  await form.getByLabel(fieldLabel("Dockerfile")).fill("docker/Dockerfile");
+  await form.getByLabel(fieldLabel("Port")).fill("8080");
   await form.getByRole("button", { name: "Connect website" }).first().click();
   await expect(
     form.getByText("Use the image repository without a tag"),
   ).toBeVisible();
   await form
-    .getByLabel("Image repository")
+    .getByLabel(fieldLabel("Image repository"))
     .fill("registry.example.com/acme/public_website");
   await form.getByRole("button", { name: "Connect website" }).first().click();
   await expect(form).toBeHidden();
@@ -326,7 +329,9 @@ try {
   const previews = admin.locator("section", {
     has: admin.getByRole("heading", { name: "Previews" }),
   });
-  await previews.getByLabel("Preview domain").fill(new URL(base).hostname);
+  await previews
+    .getByLabel(fieldLabel("Preview domain"))
+    .fill(new URL(base).hostname);
   await previews.getByRole("button", { name: "Save" }).click();
   await expect(
     // A test Core on "localhost" is refused earlier: not a domain name.
@@ -334,7 +339,9 @@ try {
       /Use a domain apart from WeManageIt's own address|is not a domain name/,
     ),
   ).toBeVisible();
-  await previews.getByLabel("Preview domain").fill("preview.example.test");
+  await previews
+    .getByLabel(fieldLabel("Preview domain"))
+    .fill("preview.example.test");
   await previews.getByRole("button", { name: "Save" }).click();
   await expect(previews.getByText("Saved")).toBeVisible();
 
@@ -343,9 +350,9 @@ try {
     has: admin.getByRole("heading", { name: "People" }),
   });
   await people
-    .getByLabel("Add a person")
+    .getByLabel(fieldLabel("Add a person"))
     .selectOption({ label: "site-editor" });
-  await people.getByLabel("Role").selectOption("editor");
+  await people.getByLabel(fieldLabel("Role")).selectOption("editor");
   await people.getByRole("button", { name: "Add" }).click();
   await expect(
     people.getByRole("cell", { name: "site-editor", exact: true }).first(),
@@ -375,7 +382,7 @@ try {
   await expect(nav.getByRole("button", { name: "Code" })).toHaveCount(0);
   await expect(editor.getByRole("heading", { name: "Content" })).toBeVisible();
   await editor
-    .getByLabel("Story")
+    .getByLabel(fieldLabel("Story"))
     .fill("Started by gamers who wanted lag-free servers.");
   await expect(editor.getByText("Saved", { exact: true })).toBeVisible();
   assert.deepEqual(
@@ -401,7 +408,7 @@ try {
   ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Publish" })).toHaveCount(0);
   await panel
-    .getByLabel("Note for the reviewer")
+    .getByLabel(fieldLabel("Note for the reviewer"))
     .fill("Story for the About page");
   await panel.getByRole("button", { name: "Request review" }).click();
   await expect(panel.getByText("Waiting for review")).toBeVisible();
@@ -423,7 +430,9 @@ try {
   await expect(admin.getByText("Story for the About page")).toBeVisible();
   await adminPanel.getByRole("button", { name: "Approve" }).click();
   await expect(adminPanel.getByText("Approved by site-admin")).toBeVisible();
-  await adminPanel.getByLabel("Commit message").fill("Write the About story");
+  await adminPanel
+    .getByLabel(fieldLabel("Commit message"))
+    .fill("Write the About story");
   await shot(admin, "changes");
   await adminPanel.getByRole("button", { name: "Publish" }).click();
   await expect(
@@ -454,7 +463,10 @@ try {
   for (const page of ["Content", "Changes", "Releases", "Preview", "Sites"]) {
     await editor.goto(base + "/#" + page);
     await expect(
-      editor.getByRole("heading", { name: page, exact: true }).first(),
+      // The "?" beside a title is part of the heading's name.
+      editor
+        .getByRole("heading", { name: new RegExp("^" + page + "\\b") })
+        .first(),
     ).toBeVisible();
     const overflow = await editor.evaluate(
       () =>

@@ -81,6 +81,7 @@ import {
 import {
   entryArea,
   entryHref,
+  entryKind,
   entryTitle,
   pageOfKey,
   paletteFavourites,
@@ -437,7 +438,7 @@ export function useSearch({
             key: "fav-" + e.id,
             label: entryTitle(e),
             sub: [
-              e.kind === "view" ? "Pinned View" : "Favourite",
+              entryKind(e),
               e.label && page ? pageTitle(page) : "",
               area ? areaTitle(area) : "",
             ]
