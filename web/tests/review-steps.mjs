@@ -150,8 +150,9 @@ async function open(name, answers, width = 1280) {
     // A review only reads: it is asked for with a POST.
     if (route.request().method() !== "GET" && !at.endsWith("/review"))
       page.sent.push({ to: `${route.request().method()} ${at}`, body });
-    const a =
-      typeof answers[at] === "function" ? answers[at](body) : answers[at];
+    const a = await (typeof answers[at] === "function"
+      ? answers[at](body)
+      : answers[at]);
     if (a?.refuse)
       return route.fulfill({ status: 400, json: { error: a.refuse } });
     return a === undefined
@@ -392,6 +393,81 @@ for (const width of [1280, 390])
       await p.close();
     },
   );
+
+// errorInView waits until the focus is on an error that shows whole, not
+// under the title of its dialog.
+const errorInView = (page) =>
+  page.waitForFunction(() => {
+    const e = document.activeElement;
+    if (e?.getAttribute("role") !== "alert") return false;
+    const r = e.getBoundingClientRect(),
+      at = (y) => e.contains(document.elementFromPoint(r.left + 20, y));
+    return at(r.top + 2) && at(r.bottom - 2);
+  });
+const away = "Cannot connect to Docker: edge does not answer";
+
+for (const width of [1280, 390])
+  await check(
+    `A failed review at ${width}px brings its error into view`,
+    async () => {
+      let answer = () => ({ refuse: away });
+      const p = await open(
+        "container",
+        {
+          "/builds": [],
+          "/environments/s1/containers/review": () => answer(),
+        },
+        width,
+      );
+      await p.getByLabel(/^Name/).fill("shop");
+      await p
+        .getByLabel(/^Image/)
+        .first()
+        .fill("nginx:1");
+      // Twice: the same error again is shown again.
+      for (let i = 0; i < 2; i++) {
+        await p.getByLabel("Labels", { exact: true }).focus();
+        await button(p, "Review Container").click();
+        await errorInView(p);
+        assert.ok((await focused(p)).includes(away));
+        await shot(p, `container-failed-${width}`);
+      }
+
+      // Someone typing again when it fails keeps their place.
+      let release;
+      answer = () => new Promise((r) => (release = () => r({ refuse: away })));
+      await p.getByLabel("Labels", { exact: true }).focus();
+      await button(p, "Review Container").click();
+      while (!release) await p.waitForTimeout(20);
+      await p.evaluate(() => document.dispatchEvent(new Event("input")));
+      release();
+      await p.getByText(away).waitFor({ state: "attached" });
+      assert.notEqual(
+        await p.evaluate(() => document.activeElement?.getAttribute("role")),
+        "alert",
+      );
+      await p.close();
+    },
+  );
+
+await check("Another long form brings its error into view too", async () => {
+  const p = await open("policies", {
+    "/backup-policies": [],
+    "/backup-repositories": [
+      { id: "r1", name: "Offsite", url: "s3:example", envKeys: [], version: 1 },
+    ],
+    "/backup-policies/review": { refuse: away },
+  });
+  await button(p, "New Policy").first().click();
+  await p.getByLabel(/^Name/).first().fill("Nightly");
+  await p
+    .getByLabel(/^Paths/)
+    .first()
+    .fill("/srv");
+  await button(p, "Review Policy").click();
+  await errorInView(p);
+  await p.close();
+});
 
 await check(
   "Replace a container: the review asks for understanding",
