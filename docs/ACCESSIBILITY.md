@@ -98,9 +98,10 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 
 ### Settings
 
-- A settings section says what it applies to: **This Browser**, **Your Account**, **This Workspace** (your own tenant, where an instance has several) or **Everyone on This Instance**.
+- A settings section says what it applies to: **This Browser**, **Your Account**, **This Workspace** (your own tenant, where an instance has several) or **Everyone on This Instance**. In [Work Settings](WORK.md#pages) it adds where in Work: every project, every service desk, or the projects an entry names.
 - **Unsaved changes** shows in the section you changed, and goes when you save or put the value back. Screen readers announce it.
 - Fields sit in one, two or three columns by the width of the page, and labels wrap instead of being cut off.
+- The bar with the categories and the search stays at the top. A section you open from a link, and a field you reach with the keyboard, stop below it, also on a phone where the bar has two rows.
 
 ### Form errors
 

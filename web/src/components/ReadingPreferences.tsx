@@ -25,8 +25,8 @@ export default function ReadingPreferences() {
     >
       <h2 id="reading-title">Appearance &amp; Reading</h2>
       <HelpTip doc="help" className="muted">
-        Saved in this browser. The Accessibility button in the header has the
-        same settings.
+        Saved in this browser. Accessibility in your account menu opens this
+        page; in the classic header it is a button with the same settings.
       </HelpTip>
       <div className="reading-columns">
         <div>
