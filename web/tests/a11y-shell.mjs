@@ -1,15 +1,17 @@
 // Names, focus and announcements in the app's shell, a tab strip, a dialog,
-// a table and the Accessibility panel, in a real browser against the built
-// app (npm run build), with Core's API mocked.
+// a table and the way to the reading settings from either header, in a real
+// browser against the built app (npm run build), with Core's API mocked.
 //
 //   node tests/a11y-shell.mjs [dist]
 //
-// WMI_SHOTS names a folder for screenshots.
+// WMI_BROWSER_EXECUTABLE picks the browser (default: Edge); WMI_SHOTS names
+// a folder for screenshots.
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { accountMenu } from "./support.mjs";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.resolve(process.argv[2] || path.join(web, "dist"));
@@ -68,8 +70,12 @@ const settings = {
 
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.WMI_BROWSER || undefined,
+  ...(process.env.WMI_BROWSER_EXECUTABLE
+    ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
+    : { channel: "msedge" }),
 });
+// The header the person uses: new or classic.
+let switcher = "new";
 async function session(role) {
   const calls = [];
   const context = await browser.newContext({
@@ -99,6 +105,8 @@ async function session(role) {
       });
     if (p === "/me")
       return json({ id: "u1", username: "alex", role, displayName: "Alex" });
+    if (p === "/me/sections")
+      return json({ hidden: [], sidebarCollapsed: false, locks: {}, switcher });
     if (p === "/events") return route.abort();
     if (p === "/tenancy/me") return route.fulfill({ status: 404 });
     if (p === "/auth/status") return json({ setupRequired: false });
@@ -277,12 +285,72 @@ await page.waitForFunction(() =>
   window.said.some((x) => /Policy saved/.test(x)),
 );
 
-// The Accessibility panel: bounded, with Close and Reset always in view.
-for (const [width, height] of [
+const sizes = [
   [1440, 560],
   [390, 640],
-]) {
+];
+// The new header: Accessibility is in the account menu, which stays in the
+// window, gives the focus back, and opens Appearance & Reading.
+for (const [width, height] of sizes) {
   await page.setViewportSize({ width, height });
+  await open(page, errors, "#Access%20policies", "Access Policies");
+  await accountMenu(page);
+  const item = page.getByRole("button", { name: "Accessibility", exact: true });
+  await item.waitFor();
+  assert.deepEqual(await unnamed(), [], "every control in the menu has a name");
+  await page.keyboard.press("Escape");
+  await item.waitFor({ state: "hidden" });
+  assert.ok(
+    await page
+      .getByLabel(/^Account:/)
+      .evaluate((e) => e === document.activeElement),
+    "the focus returns to the account button",
+  );
+  await page.keyboard.press("Enter");
+  await item.scrollIntoViewIfNeeded();
+  await shot(page, `a11y-account-${width}.png`);
+  await item.focus();
+  await page.keyboard.press("Enter");
+  const title = page.getByRole("heading", { name: "Appearance & Reading" });
+  await title.waitFor();
+  await page.waitForFunction(() => {
+    // Not under the bar that stays at the top of Settings either.
+    const e = document.querySelector("#reading-title");
+    const r = e.getBoundingClientRect();
+    return [r.top + 2, r.bottom - 2].every((y) =>
+      e.contains(document.elementFromPoint(r.left + 8, y)),
+    );
+  });
+  // Nor is a setting that takes the focus on the way back up.
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press(i < 20 ? "Tab" : "Shift+Tab");
+    const under = await page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e.closest(".settings-card") || e.matches(".settings-card"))
+        return "";
+      const bar = document
+        .querySelector(".settings-bar")
+        .getBoundingClientRect();
+      return e.getBoundingClientRect().top < bar.bottom ? e.outerHTML : "";
+    });
+    assert.equal(under, "", "a focused setting is under the sticky bar");
+  }
+  assert.deepEqual(await unnamed(), [], "every reading setting has a name");
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    "the reading settings do not scroll sideways",
+  );
+  await shot(page, `a11y-reading-${width}.png`);
+}
+
+// The classic header has the Accessibility panel: bounded, with Close and
+// Reset always in view.
+switcher = "classic";
+for (const [width, height] of sizes) {
+  await page.setViewportSize({ width, height });
+  await page.goto("about:blank");
   await open(page, errors, "#Access%20policies", "Access Policies");
   let button = page.getByRole("button", { name: "Accessibility", exact: true });
   if (!(await button.isVisible().catch(() => false))) {

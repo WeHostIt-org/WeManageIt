@@ -404,6 +404,7 @@ function Types({ admin, max }: { admin: boolean; max: number }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every Work project" />
       <p className="help-text">
         A type's level places it in the hierarchy: sub-tasks sit under standard
         issues, standard issues under epics, and epics under any higher levels.
@@ -542,6 +543,7 @@ function Statuses({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every Work project" />
       <p className="help-text">
         Every status belongs to a category: to do, in progress or done. Moving
         an issue into a done status resolves it.
@@ -664,6 +666,7 @@ function LinkTypes({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every Work project" />
       <ErrorBox error={error} />
       {list && (
         <ul className="work-list">
@@ -852,6 +855,10 @@ function Fields({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope
+        scope="workspace"
+        detail="in the projects each field names, or in all"
+      />
       <p className="help-text">
         Fields add what your issues need to hold. A field applies to the
         projects and issue types you choose, or to all of them.

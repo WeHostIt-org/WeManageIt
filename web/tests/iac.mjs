@@ -325,7 +325,12 @@ const checkDetail = {
 
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.WMI_BROWSER || undefined,
+  ...(process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER
+    ? {
+        executablePath:
+          process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER,
+      }
+    : { channel: "msedge" }),
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },

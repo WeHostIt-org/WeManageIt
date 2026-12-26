@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import { workApi, type Project } from "./model";
 
 type SchemeUse = {
@@ -77,6 +78,10 @@ export function Schemes({ admin }: { admin: boolean }) {
         </Button>
       }
     >
+      <SettingScope
+        scope="workspace"
+        detail="in the projects a scheme is applied to"
+      />
       <p className="help-text">
         A scheme keeps one project&apos;s rights, notifications, workflows and
         screens, to apply to others.

@@ -9,6 +9,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
+import { SettingScope } from "../../components/SettingsSection";
 import {
   can,
   deskApi,
@@ -47,6 +48,7 @@ import {
   RaiseRequest,
 } from "./Customers";
 import { Participants } from "./Participants";
+import { edited, ProjectScope } from "./ProjectScope";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -139,6 +141,12 @@ function DeskSettings({
   onChange?: () => void;
 }) {
   const [d, setD] = useState<Desk | null>(null);
+  const [saved, setSaved] = useState<Desk | null>(null);
+  // take shows what Core has.
+  const take = (d: Desk) => {
+    setD(d);
+    setSaved(d);
+  };
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
   const [schedules, setSchedules] = useState<{ id: string; name: string }[]>(
@@ -152,7 +160,7 @@ function DeskSettings({
       .catch(() => setStatuses([]));
     deskApi
       .desk(project.key)
-      .then(setD)
+      .then(take)
       .catch((e) => setError(message(e)));
     api<{ id: string; name: string }[]>("/oncall/schedules")
       .then((l) => setSchedules(Array.isArray(l) ? l : []))
@@ -169,7 +177,7 @@ function DeskSettings({
         r.onerror = () => bad(new Error("The file could not be read."));
         r.readAsDataURL(file);
       });
-      setD(
+      take(
         await api<Desk>(
           "/work/projects/" + encodeURIComponent(project.key) + "/desk/logo",
           "PUT",
@@ -184,7 +192,7 @@ function DeskSettings({
   async function clearLogo() {
     setError("");
     try {
-      setD(
+      take(
         await api<Desk>(
           "/work/projects/" +
             encodeURIComponent(project.key) +
@@ -208,7 +216,7 @@ function DeskSettings({
     setError("");
     setSaid("");
     try {
-      setD(await deskApi.saveDesk(project.key, d!));
+      take(await deskApi.saveDesk(project.key, d!));
       setSaid("Saved the service desk.");
       // The project's Queues tab comes and goes with its desk.
       onChange?.();
@@ -218,6 +226,7 @@ function DeskSettings({
   }
   return (
     <Panel title="Service Desk">
+      <ProjectScope project={project} changed={edited(d, saved)} />
       <p className="help-text">
         Customers raise requests on the support portal at{" "}
         <a href="/support/">/support/</a>. Agents work them here as issues; only
@@ -468,6 +477,7 @@ function DeskAccessPanel({ project }: { project: Project }) {
     list.some((a) => a.kind === k && a.principalId === id);
   return (
     <Panel title="Who May Use It" meta={String(list.length)}>
+      <ProjectScope project={project} />
       <p className="help-text">
         People who may browse the project always may. Add organisations and
         customers here.
@@ -599,6 +609,7 @@ function RequestTypes({
         )
       }
     >
+      <ProjectScope project={project} />
       <p className="help-text">
         What customers choose on the portal. Each opens an issue of its type
         with the form's fields.
@@ -990,6 +1001,7 @@ function SLAs({ project, admin }: { project: Project; admin: boolean }) {
         )
       }
     >
+      <ProjectScope project={project} />
       <p className="help-text">
         Goals for the time to the first public reply and to resolution, in
         business time on a calendar or in all hours without one. The assignee
@@ -1250,6 +1262,7 @@ function QueuesEditor({
         )
       }
     >
+      <ProjectScope project={project} />
       <p className="help-text">
         Saved views of the desk's requests, worked from the project's{" "}
         <a href={workHash(project.key, "queues")}>Queues</a> tab. Each is a WQL
@@ -1740,6 +1753,7 @@ export function SLACalendars({ admin }: { admin: boolean }) {
         )
       }
     >
+      <SettingScope scope="workspace" detail="in every service desk" />
       <p className="help-text">
         Business hours and holidays in a time zone; SLAs on a calendar count
         only that time.
@@ -1917,6 +1931,7 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
   }));
   return (
     <>
+      <SettingScope scope="workspace" detail="in every service desk" />
       <Panel
         title="Organisations"
         meta={orgs ? String(orgs.length) : undefined}
@@ -2173,6 +2188,10 @@ export function CannedResponses() {
         </Button>
       }
     >
+      <SettingScope
+        scope="account"
+        detail="and the desks you share a response with"
+      />
       <p className="help-text">
         Replies you use often. Shared ones belong to a desk and are offered to
         its agents.

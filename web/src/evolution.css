@@ -3539,6 +3539,11 @@ input[type="file"]::file-selector-button {
   background: var(--canvas);
   border-bottom: 1px solid var(--divider);
 }
+/* Room for the sticky bar above a card brought into view, and above a
+   control that takes the focus. It is taller where the bar wraps. */
+:root:has(.settings-bar) {
+  scroll-padding-top: 4.5rem;
+}
 .settings-tabs {
   flex: 1;
   min-width: 0;
@@ -3624,8 +3629,6 @@ input[type="file"]::file-selector-button {
 }
 .settings-card {
   min-width: 0;
-  /* Room for the sticky bar above a card brought into view. */
-  scroll-margin-top: 4.5rem;
   border-radius: 9px;
   outline: none;
   transition: box-shadow 0.3s;
@@ -3674,6 +3677,9 @@ input[type="file"]::file-selector-button {
     flex-wrap: wrap;
     gap: 0;
   }
+  :root:has(.settings-bar) {
+    scroll-padding-top: 8.5rem;
+  }
   .settings-filter {
     flex: 1 1 100%;
     padding-block: var(--space-4) var(--space-10);
@@ -3691,6 +3697,9 @@ input[type="file"]::file-selector-button {
     display: flex;
     flex: 1 1 100%;
     margin: var(--space-8) 0 var(--space-4);
+  }
+  :root:has(.settings-bar) {
+    scroll-padding-top: 10rem;
   }
 }
 

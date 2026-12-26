@@ -76,10 +76,15 @@ function catalogue(manage) {
   };
 }
 
-// WMI_BROWSER names a browser to use instead of Playwright's own.
+// WMI_BROWSER_EXECUTABLE (or WMI_BROWSER) picks the browser; default Edge.
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.WMI_BROWSER || undefined,
+  ...(process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER
+    ? {
+        executablePath:
+          process.env.WMI_BROWSER_EXECUTABLE || process.env.WMI_BROWSER,
+      }
+    : { channel: "msedge" }),
 });
 async function session(role) {
   const calls = [];

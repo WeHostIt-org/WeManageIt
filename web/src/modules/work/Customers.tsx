@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { edited, ProjectScope } from "./ProjectScope";
 import { call } from "../../files-portal/api";
 import {
   defaultValues,
@@ -319,6 +320,15 @@ type NoticeTexts = { texts: Record<string, NoticeText>; kinds: string[] };
 /** NoticeWording gives a project's notices their own words. */
 export function NoticeWording({ project }: { project: Project }) {
   const [data, setData] = useState<NoticeTexts | null>(null);
+  const [saved, setSaved] = useState<NoticeTexts | null>(null);
+  // take shows what Core has.
+  const take = (d: NoticeTexts) => {
+    setData(d);
+    setSaved(d);
+  };
+  // An empty wording is the usual one.
+  const worded = (d: NoticeTexts | null) =>
+    Object.entries(d?.texts ?? {}).filter(([, t]) => t.title || t.body);
   const [kind, setKind] = useState("commented");
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
@@ -326,7 +336,7 @@ export function NoticeWording({ project }: { project: Project }) {
   const admin = can(project, "administer") && !project.archivedAt;
   useEffect(() => {
     api<NoticeTexts>(path)
-      .then(setData)
+      .then(take)
       .catch((e) => setError(message(e)));
   }, [path]);
   if (!data) return <ErrorBox error={error} />;
@@ -342,6 +352,10 @@ export function NoticeWording({ project }: { project: Project }) {
       .replaceAll("{status}", "In Progress");
   return (
     <Panel title="Wording">
+      <ProjectScope
+        project={project}
+        changed={edited(worded(data), worded(saved))}
+      />
       <p className="help-text">
         Empty fields keep the usual words. Use {"{key}"}, {"{summary}"},{" "}
         {"{actor}"}, {"{project}"} and {"{status}"} for the issue's own.
@@ -391,7 +405,7 @@ export function NoticeWording({ project }: { project: Project }) {
                 setError("");
                 setSaid("");
                 try {
-                  setData(
+                  take(
                     await api<NoticeTexts>(path, "PUT", {
                       texts: data.texts,
                       kinds: [],

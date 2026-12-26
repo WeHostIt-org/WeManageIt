@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { ProjectScope } from "./ProjectScope";
 import {
   can,
   workApi,
@@ -104,6 +105,7 @@ export function SecurityLevels({ project }: { project: Project }) {
         )
       }
     >
+      <ProjectScope project={project} />
       <p className="help-text">
         An issue with a level is seen only by the level's people and groups, its
         reporter and assignee, the project lead and administrators. Sprint
