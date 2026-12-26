@@ -1,0 +1,64 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  isKey,
+  joinable,
+  named,
+  parentQuery,
+  parentTypes,
+  splitLabels,
+} from "./issueFields";
+import type { IssueType, Sprint } from "./model";
+
+const type = (id: string, level: number, archived = false) =>
+  ({ id, name: id, level, archived }) as IssueType;
+
+test("a parent is one level above, and a standard issue for a sub-task", () => {
+  const types = [
+    type("Initiative", 2),
+    type("Epic", 1),
+    type("Task", 0),
+    type("Old", 0, true),
+    type("Story", 0),
+    type("Sub-task", -1),
+  ];
+  const used = ["Epic", "Task", "Old", "Sub-task"];
+  const names = (level: number) =>
+    parentTypes(types, level, used).map((t) => t.id);
+  assert.deepEqual(names(-1), ["Task"]);
+  assert.deepEqual(names(0), ["Epic"]);
+  assert.deepEqual(names(1), []);
+});
+
+test("a parent search cannot leave its quotes", () => {
+  assert.equal(
+    parentQuery("OPS", [type("Epic", 1)], ' pay" OR key = "X'),
+    'project = "OPS" AND type IN ("Epic") AND summary ~ "pay  OR key =  X" ORDER BY updated DESC',
+  );
+  assert.ok(isKey("ops-12"));
+  assert.ok(!isKey("ops 12"));
+});
+
+test("labels are split on spaces and commas, each once", () => {
+  assert.deepEqual(splitLabels(" web, api  web\tdb "), ["web", "api", "db"]);
+  assert.deepEqual(splitLabels("  "), []);
+});
+
+test("closed sprints take no issues, and started ones need Manage Sprints", () => {
+  const list = [
+    { id: "a", state: "active" },
+    { id: "b", state: "future" },
+    { id: "c", state: "closed" },
+  ] as Sprint[];
+  assert.deepEqual(
+    joinable(list, false).map((s) => s.id),
+    ["b"],
+  );
+  assert.deepEqual(
+    joinable(list, true).map((s) => s.id),
+    ["a", "b"],
+  );
+});
+
+test("names stand for ids, also for one that is gone", () => {
+  assert.equal(named(["1", "2"], [{ id: "1", name: "API" }]), "API, Unknown");
+});

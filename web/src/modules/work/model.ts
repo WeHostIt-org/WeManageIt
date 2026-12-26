@@ -395,6 +395,7 @@ export type Issue = IssueRow & {
   componentIds: string[] | null;
   fixVersionIds: string[] | null;
   affectedVersionIds: string[] | null;
+  sprintName?: string;
   originalEstimate: number | null;
   remainingEstimate: number | null;
   timeSpent: number;
@@ -636,9 +637,17 @@ export const templates: Record<string, { label: string; hint: string }> = {
     label: "Software",
     hint: "Initiatives, epics, stories, tasks, bugs and sub-tasks.",
   },
+  scrum: {
+    label: "Scrum",
+    hint: "Epics, stories, tasks, bugs and sub-tasks, planned in sprints.",
+  },
   kanban: {
     label: "Kanban",
     hint: "Epics, tasks, bugs and sub-tasks on one flow.",
+  },
+  bugs: {
+    label: "Bug Tracking",
+    hint: "Epics, bugs, tasks and sub-tasks, triaged before they are worked on.",
   },
   tasks: { label: "Tasks", hint: "Tasks and sub-tasks." },
   incident: {
@@ -891,6 +900,7 @@ export const systemFieldLabels: Record<string, string> = {
   labels: "Labels",
   components: "Components",
   fixVersions: "Fix Versions",
+  affectedVersions: "Affected Versions",
   dueDate: "Due Date",
   startDate: "Start Date",
   description: "Description",

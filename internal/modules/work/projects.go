@@ -54,15 +54,27 @@ type ProjectInput struct {
 	Version      int      `json:"version"`
 }
 
+// schemaV35 leaves which project templates exist to Templates, so adding
+// one needs no change of the table.
+const schemaV35 = `
+ALTER TABLE work_projects DROP CONSTRAINT IF EXISTS work_projects_template_check;
+ALTER TABLE work_projects ADD CONSTRAINT work_projects_template_check CHECK(template ~ '^[a-z][a-z-]{1,39}$');
+INSERT INTO module_migrations VALUES('work',35) ON CONFLICT DO NOTHING;`
+
 // Templates are the project templates and the issue types each enables.
 var Templates = map[string][]string{
 	"software": {"Initiative", "Epic", "Story", "Task", "Bug", "Sub-task"},
+	"scrum":    {"Epic", "Story", "Task", "Bug", "Sub-task"},
 	"kanban":   {"Epic", "Task", "Bug", "Sub-task"},
+	"bugs":     {"Epic", "Bug", "Task", "Sub-task"},
 	"tasks":    {"Task", "Sub-task"},
 	"incident": {"Incident", "Problem", "Change", "Task", "Sub-task"},
 	// servicedesk turns the service desk on (desk.go).
 	"servicedesk": {"Task", "Incident", "Problem", "Change", "Sub-task"},
 }
+
+// templateBoards is the kind of board each template's project starts with.
+var templateBoards = map[string]string{"software": "scrum", "scrum": "scrum", "kanban": "kanban", "bugs": "kanban", "tasks": "kanban", "incident": "kanban", "servicedesk": "kanban"}
 
 // Rules are a project's rights with the fingerprint to send when changing
 // them.
@@ -279,7 +291,7 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := Templates[in.Template]; !ok {
-		platform.Error(w, 400, "template must be software, kanban, tasks or incident")
+		platform.Error(w, 400, "template must be software, scrum, kanban, bugs, tasks, incident or servicedesk")
 		return
 	}
 	if in.LeadID == "" {
@@ -303,6 +315,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
 	leadName, _ := m.person(ctx, in.LeadID)
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -322,6 +339,9 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		}
 		// Problems and changes follow their own built-in workflows.
 		if err := assignTypeWorkflows(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := firstBoardTx(ctx, tx, statuses, id, templateBoards[in.Template], v.Name); err != nil {
 			return err
 		}
 		// The creator administers the project they made, also when they

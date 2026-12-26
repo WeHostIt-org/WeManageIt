@@ -163,6 +163,32 @@
   /* Wide enough that a label stays on one line, its "?" beside it. */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   gap: var(--space-4) var(--gap);
+  /* A field keeps its height beside a taller one, such as Labels. */
+  align-items: start;
+}
+/* Issue forms' pickers: a control with what is chosen below it. */
+.work-pick-many {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.work-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  padding-left: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
 }
 .work-form .work-wide {
   grid-column: 1 / -1;
