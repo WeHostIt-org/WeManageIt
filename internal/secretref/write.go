@@ -88,7 +88,8 @@ func (c *Client) Set(ctx context.Context, r Ref, value string, create bool) (Met
 		return Meta{}, c.fail("the secret "+r.Location()+" has no key "+r.Key, false)
 	}
 	data[r.Key] = value
-	return c.put(ctx, r, data, meta.Version)
+	meta, err = c.put(ctx, r, data, meta.Version)
+	return meta, settle(ctx, c, r, value, create, sent(err))
 }
 
 // Drop deletes one key. When it was the only one, the secret's current
@@ -114,6 +115,24 @@ func (c *Client) Drop(ctx context.Context, r Ref) error {
 	delete(data, r.Key)
 	_, err = c.put(ctx, r, data, meta.Version)
 	return err
+}
+
+// Undo is Drop, if the secret's current version is still the one Core
+// wrote.
+func (c *Client) Undo(ctx context.Context, r Ref, wrote Meta) error {
+	if err := c.Secure(); err != nil {
+		return err
+	}
+	_, now, err := c.Read(ctx, r.Mount, r.Path)
+	switch {
+	case missing(err):
+		return nil
+	case err != nil:
+		return err
+	case wrote.Version == 0 || now.Version != wrote.Version:
+		return ErrChanged
+	}
+	return c.Drop(ctx, r)
 }
 
 // Health is a backend's own state, read without a token.

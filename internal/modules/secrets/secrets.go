@@ -64,7 +64,8 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema, revokedSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema, stackFilesSchema, handoverSchema, stackConsumerSchema, revokedSchema, commitsSchema, loggedSchema, keptSchema,
+	KeptBackfill + "\nINSERT INTO module_migrations VALUES('secrets',23);"}
 
 // Container is a container that gets Shared Configuration values, as Core
 // recorded it, or as its label says.
@@ -86,6 +87,9 @@ type Module struct {
 	// StepUp requires a recent sign-in in a browser session, and answers
 	// the request when there is none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// LockRepository holds the scan of a repository to one Core
+	// (platform.LockConn when nil).
+	LockRepository func(ctx context.Context, key string) (*pgx.Conn, error)
 	// Limited counts attempts per key (ten a minute).
 	Limited func(key string) bool
 	// Containers lists a Server's containers with shared bindings; tenant
@@ -129,6 +133,8 @@ type Module struct {
 	// Texts visits what the search may read on Servers and in Git, and
 	// answers with the Servers and repositories it could not read.
 	Texts func(ctx context.Context, visit func(Text)) (skipped []string)
+	// Commits reads the commits of Git repositories.
+	Commits CommitSource
 	// Deliver sends config files into a Server's memory, or asks what is
 	// there. Reload tells a container about changed ones.
 	Deliver func(ctx context.Context, server, action string, in agentprotocol.SecretFiles) (agentprotocol.SecretFilesState, error)
@@ -142,6 +148,9 @@ type Module struct {
 	scanning sync.Mutex
 	// searching: a search for exposed values runs.
 	searching sync.Mutex
+	// committing: a scan of commits runs. commitWake starts one.
+	committing sync.Mutex
+	commitWake chan struct{}
 	// known are the values a text is checked against; knowing: they are
 	// being read.
 	known   atomic.Pointer[knownSet]
@@ -177,7 +186,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}, rotators: rotators(), filesWake: make(chan struct{}, 1)}, nil
+	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}, rotators: rotators(), filesWake: make(chan struct{}, 1), commitWake: make(chan struct{}, 1)}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -278,6 +287,19 @@ type Settings struct {
 	// SearchHours is how often Core looks for the inventory's values outside
 	// the place they are kept in; 0 is never.
 	SearchHours int `json:"searchHours"`
+	// LogSeenDays is how long a value seen in Observe's logs stays listed.
+	LogSeenDays int `json:"logSeenDays"`
+	// CommitScan reads each new commit of the Git repositories and looks for
+	// values that look like secrets; off until somebody turns it on.
+	// CommitMinutes is how often Core asks a repository that sends no
+	// webhook, CommitLimit how many commits it reads at a time.
+	CommitScan    bool `json:"commitScan"`
+	CommitMinutes int  `json:"commitMinutes"`
+	CommitLimit   int  `json:"commitLimit"`
+	// CommitEntropy also reports random-looking strings of no known kind.
+	CommitEntropy bool `json:"commitEntropy"`
+	// CommitExclude are paths that are not read, one a line.
+	CommitExclude string `json:"commitExclude"`
 	// FilesApprover: releasing config files to a production assignment needs
 	// a second administrator.
 	FilesApprover bool `json:"filesApprover"`
@@ -314,7 +336,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, LeaseHours: 24, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24, FilesDropSensitive: true}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, LeaseHours: 24, SearchHours: 24, LogSeenDays: 30, CommitMinutes: 15, CommitLimit: 200, CommitEntropy: true, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24, FilesDropSensitive: true}
 }
 
 func (s Settings) validate() error {
@@ -336,6 +358,12 @@ func (s Settings) validate() error {
 		return errors.New("What a host group's tag begins with has at most 40 characters, without spaces or commas")
 	case !in(s.SearchHours, 0, 720):
 		return errors.New("Look for exposed values every 1 to 720 hours, or 0 for never")
+	case !in(s.LogSeenDays, 1, 365):
+		return errors.New("List values seen in logs for 1 to 365 days")
+	case !in(s.CommitMinutes, 1, 1440):
+		return errors.New("Ask repositories for new commits every 1 to 1,440 minutes")
+	case !in(s.CommitLimit, 1, 1000):
+		return errors.New("Read 1 to 1,000 commits at a time")
 	case !in(s.FilesMinutes, 1, 1440):
 		return errors.New("Check config files every 1 to 1,440 minutes")
 	case !in(s.FilesKeepHours, 0, 8760):
@@ -347,7 +375,8 @@ func (s Settings) validate() error {
 	case !in(s.HealthMinutes, 1, 1440), !in(s.TokenDays, 1, 90):
 		return errors.New("Backends are checked every 1 to 1,440 minutes, and a token's end is reported 1 to 90 days before")
 	}
-	return nil
+	_, err := commitGlobs(s.CommitExclude)
+	return err
 }
 
 type querier interface {
@@ -427,9 +456,29 @@ func (m *Module) stepUp(w http.ResponseWriter, r *http.Request) bool {
 	return m.StepUp(w, r)
 }
 
+// runCommits scans commits every minute that a repository is due, and at
+// once after a push that this Core heard of.
+func (m *Module) runCommits(ctx context.Context) {
+	t := time.NewTimer(40 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-m.commitWake:
+		}
+		if err := m.ScanCommits(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("Secrets: the commit scan did not finish", "error", err)
+		}
+		t.Reset(time.Minute)
+	}
+}
+
 // Run keeps the inventory and the alerts current on the leading Core.
 func (m *Module) Run(ctx context.Context) {
 	go m.runFiles(ctx)
+	go m.runCommits(ctx)
 	t := time.NewTimer(20 * time.Second)
 	defer t.Stop()
 	var last time.Time
@@ -457,6 +506,9 @@ func (m *Module) Run(ctx context.Context) {
 			continue
 		}
 		last = m.now()
+		if err := m.DropLogged(ctx, s.LogSeenDays); err != nil && ctx.Err() == nil {
+			slog.Warn("Secrets: old exposures in logs were not removed", "error", err)
+		}
 		if err := m.Scan(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("Secrets: the inventory scan did not finish", "error", err)
 			continue

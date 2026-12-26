@@ -89,7 +89,7 @@ func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
 	if in.Reference {
 		in.Secret = true
 		if in.Value == nil {
-			platform.Error(w, 400, "Give the bao:// reference")
+			platform.Error(w, 400, "Give a reference that starts with bao://, azurekv:// or awssm://")
 			return
 		}
 		ref, err := secretref.Parse(*in.Value)

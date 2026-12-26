@@ -76,7 +76,7 @@ func (f *secretsFixture) clean(what string, b []byte) {
 // approvals, executions and the audit trail and fails on a planted value.
 func (f *secretsFixture) sweep() {
 	f.t.Helper()
-	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "secret_access_grants", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs", "secret_admin_requests", "secret_handovers", "secret_runs", "action_results", "flow_runs", "flow_node_runs", "secret_exposures", "config_trees", "config_versions", "config_assignments", "config_deliveries"} {
+	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "secret_access_grants", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs", "secret_admin_requests", "secret_handovers", "secret_runs", "action_results", "flow_runs", "flow_node_runs", "secret_exposures", "secret_commit_scans", "secret_commit_findings", "settings", "config_trees", "config_versions", "config_assignments", "config_deliveries"} {
 		rows, err := f.app.Auth.DB.Query(f.ctx, `SELECT to_jsonb(t)::text FROM `+table+` t`)
 		if err != nil {
 			f.t.Fatal(err)
@@ -535,13 +535,13 @@ func TestSecretsOwnRight(t *testing.T) {
 		}
 		if name == "a tenant" {
 			for _, p := range []string{"/api/secrets", "/api/secrets/settings", "/api/secrets/usages", "/api/secrets/master-key", path, path + "/impact", path + "/access", path + "/rotation", "/api/secret-access", "/api/secret-access/choices?kind=user", "/api/secret-access/mine",
-				"/api/secret-exposures", "/api/config-trees", "/api/config-trees/x", "/api/config-trees/x/compare?from=1&to=2", "/api/config-assignments", "/api/secret-references/API_TOKEN", "/api/secret-reports/reveals", "/api/secret-rotations",
+				"/api/secret-exposures", "/api/secret-commits", "/api/config-trees", "/api/config-trees/x", "/api/config-trees/x/compare?from=1&to=2", "/api/config-assignments", "/api/secret-references/API_TOKEN", "/api/secret-reports/reveals", "/api/secret-rotations",
 				"/api/secret-rotations/rotators", "/api/secret-rotations/x", "/api/secret-stores"} {
 				if w := send(ctx, "GET", p, ""); w.Code != 403 {
 					t.Errorf("%s: GET %s answers %d", name, p, w.Code)
 				}
 			}
-			for _, p := range []string{"/api/config-trees", "/api/config-assignments", "/api/config-deliveries/sync", "/api/secret-targets", "/api/secrets", "/api/secrets/export", "/api/secrets/import", "/api/secret-exposures/search", "/api/secrets/master-key/prepare"} {
+			for _, p := range []string{"/api/config-trees", "/api/config-assignments", "/api/config-deliveries/sync", "/api/secret-targets", "/api/secrets", "/api/secrets/export", "/api/secrets/import", "/api/secret-exposures/search", "/api/secret-commits/scan", "/api/secrets/master-key/prepare"} {
 				if w := send(ctx, "POST", p, "{}"); w.Code != 403 {
 					t.Errorf("%s: POST %s answers %d", name, p, w.Code)
 				}

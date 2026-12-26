@@ -27,7 +27,7 @@ func TestRetry(t *testing.T) {
 
 	bao.Down = true
 	calls := 0
-	_, err := retry(ctx, c, func() (map[string]any, error) { calls++; return read() })
+	_, err := retry(ctx, c.B.Managed, func() (map[string]any, error) { calls++; return read() })
 	if err == nil || calls != 3 {
 		t.Fatalf("temporary: %d calls, %v", calls, err)
 	}
@@ -45,12 +45,12 @@ func TestRetry(t *testing.T) {
 		}
 		return false
 	}
-	if _, err = retry(ctx, c, read); err == nil || !Sealed(err) || asked != 1 {
+	if _, err = retry(ctx, c.B.Managed, read); err == nil || !Sealed(err) || asked != 1 {
 		t.Fatalf("sealed: asked %d, %v", asked, err)
 	}
 
 	calls = 0
-	_, err = retry(ctx, c, func() (map[string]any, error) {
+	_, err = retry(ctx, c.B.Managed, func() (map[string]any, error) {
 		calls++
 		_, _, err := c.Read(ctx, "secret", "missing")
 		return nil, err

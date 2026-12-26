@@ -215,6 +215,8 @@ func TestWebhookAuthenticationDeduplicationAndOwner(t *testing.T) {
 	if send(`{"ref":"refs/heads/other"}`, secret).Code != 202 {
 		t.Fatal("branch filter failed")
 	}
+	pushes := make(chan string, 20)
+	m.Pushed = func(_ context.Context, id string) { pushes <- id }
 	var wg sync.WaitGroup
 	results := make(chan *httptest.ResponseRecorder, 12)
 	for i := 0; i < 12; i++ {
@@ -236,6 +238,16 @@ func TestWebhookAuthenticationDeduplicationAndOwner(t *testing.T) {
 	}
 	if accepted != 1 || duplicates != 11 {
 		t.Fatal(accepted, duplicates)
+	}
+	// A delivery that is sent again does not make Core read the repository
+	// again.
+	if got := <-pushes; got != id {
+		t.Fatal(got)
+	}
+	select {
+	case <-pushes:
+		t.Fatal("a repeated delivery counts as another push")
+	case <-time.After(200 * time.Millisecond):
 	}
 	var count int
 	_ = m.DB.QueryRow(context.Background(), `SELECT count(*) FROM jobs`).Scan(&count)

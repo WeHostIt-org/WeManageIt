@@ -39,7 +39,7 @@ import { MasterKeyTab } from "./MasterKey";
 import { ReportsTab } from "./Reports";
 import RevealDialog from "./RevealDialog";
 import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
-import { MoveDialog, ValueDialog } from "./Store";
+import { AdoptDialog, MoveDialog, ValueDialog } from "./Store";
 import {
   counts,
   findingLabels,
@@ -323,7 +323,7 @@ export function RequestsTable({
 
 type Dialog =
   | { kind: "create" }
-  | { kind: "edit" | "delete" | "move" | "value"; secret: Secret }
+  | { kind: "edit" | "delete" | "move" | "value" | "adopt"; secret: Secret }
   | { kind: "reveal"; secret: Secret; request?: undefined }
   | { kind: "glass"; secret: Secret }
   | { kind: "open"; secret: Secret; request: string };
@@ -382,11 +382,19 @@ function DetailView({
               more={[
                 ...(s.source === "shared" && s.reference
                   ? [
-                      {
-                        label: "Set a New Value",
-                        icon: KeyRound,
-                        onSelect: () => onDialog({ kind: "value", secret: s }),
-                      },
+                      s.managed
+                        ? {
+                            label: "Set a New Value",
+                            icon: KeyRound,
+                            onSelect: () =>
+                              onDialog({ kind: "value", secret: s }),
+                          }
+                        : {
+                            label: "Let Core Change It",
+                            icon: KeyRound,
+                            onSelect: () =>
+                              onDialog({ kind: "adopt", secret: s }),
+                          },
                     ]
                   : []),
                 ...(s.source === "shared"
@@ -813,8 +821,53 @@ function SettingsTab() {
             checked={s.alerts}
             onChange={(e) => setS({ ...s, alerts: e.target.checked })}
           />{" "}
-          Alert About Expiring, Unused and Not Rotated Secrets
+          Alert About Expiring, Unused, Not Rotated and Committed Secrets
         </label>
+      </Panel>
+      <Panel title="Commits">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.commitScan}
+            onChange={(e) => setS({ ...s, commitScan: e.target.checked })}
+          />
+          <span className="secret-option">
+            Scan New Commits for Secrets
+            <small className="help-text">
+              Core reads what each new commit of its Git repositories adds, also
+              right after a push that a webhook announces. Exposure lists what
+              it finds, without the value.
+            </small>
+          </span>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.commitEntropy}
+            onChange={(e) => setS({ ...s, commitEntropy: e.target.checked })}
+          />
+          <span className="secret-option">
+            Report Random-Looking Strings
+            <small className="help-text">
+              Finds keys of no known kind. Turn it off if it reports too much.
+            </small>
+          </span>
+        </label>
+        <div className="form-grid">
+          {numbers("commits")}
+          <Field
+            label="Paths to Leave Out"
+            hint="One per line, such as testdata/ or *.lock. Two stars stand for any folders."
+          >
+            <textarea
+              rows={3}
+              maxLength={20000}
+              spellCheck={false}
+              value={s.commitExclude}
+              onChange={(e) => setS({ ...s, commitExclude: e.target.value })}
+            />
+          </Field>
+        </div>
       </Panel>
       <Panel title="Revealing">
         <Field label="Require a Second Administrator">
@@ -1265,6 +1318,19 @@ function AdminPage({ environments }: { environments: Environment[] }) {
           secret={dialog.secret}
           onClose={() => setDialog(null)}
           onDone={(waiting) => done(waiting ? askedAgain : "New value saved.")}
+        />
+      )}
+      {dialog?.kind === "adopt" && (
+        <AdoptDialog
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onDone={(waiting) =>
+            done(
+              waiting
+                ? "Another administrator has to approve this under Approvals. Do the same again once it is approved."
+                : `Core can now change “${dialog.secret.name}” in the backend.`,
+            )
+          }
         />
       )}
       {dialog?.kind === "glass" && (

@@ -35,6 +35,8 @@ type Info struct {
 	Managed    bool              `json:"managed"`
 	Workspaces []string          `json:"workspaces"`
 	Prefixes   map[string]string `json:"prefixes"`
+	// Account tells apart accounts at the same address (AWS).
+	Account string `json:"-"`
 }
 
 type row struct {
@@ -117,6 +119,17 @@ func Allowed(ctx context.Context, db *pgxpool.Pool, admin bool, workspace, refer
 	if admin {
 		return nil
 	}
+	if ref.Kind != "" {
+		_, info, err := cloudNamed(ctx, db, ref.Mount)
+		// Whether a backend of this name exists is for those who may use it.
+		if err != nil || !slices.Contains(info.Workspaces, workspace) {
+			return fmt.Errorf("This workspace may not read from the secret backend %s; ask an administrator to allow it", ref.Mount)
+		}
+		if prefix := strings.Trim(info.Prefixes[workspace], "/"); prefix != "" && !ref.Under(prefix) {
+			return fmt.Errorf("This workspace may read only secrets under %s in %s", prefix, info.Name)
+		}
+		return checkKind(ref, info)
+	}
 	info, err := Default(ctx, db)
 	if err != nil {
 		return err
@@ -132,7 +145,7 @@ func Allowed(ctx context.Context, db *pgxpool.Pool, admin bool, workspace, refer
 
 // retry runs fn, again after each Backoff while it fails temporarily, and
 // once more after unsealing a sealed add-on.
-func retry[T any](ctx context.Context, c *Client, fn func() (T, error)) (T, error) {
+func retry[T any](ctx context.Context, managed string, fn func() (T, error)) (T, error) {
 	unsealed := false
 	for attempt := 0; ; attempt++ {
 		v, err := fn()
@@ -140,9 +153,9 @@ func retry[T any](ctx context.Context, c *Client, fn func() (T, error)) (T, erro
 		if err == nil || !errors.As(err, &e) {
 			return v, err
 		}
-		if e.Sealed && !unsealed && c.B.Managed != "" && Unseal != nil {
+		if e.Sealed && !unsealed && managed != "" && Unseal != nil {
 			unsealed = true
-			if Unseal(ctx, c.B.Managed) {
+			if Unseal(ctx, managed) {
 				continue
 			}
 		}
@@ -157,7 +170,7 @@ func retry[T any](ctx context.Context, c *Client, fn func() (T, error)) (T, erro
 	}
 }
 
-// Resolve reads references from the default backend, each secret once,
+// Resolve reads references from their backends, each secret once,
 // and returns their values by reference as given. Any failure fails the
 // whole resolve, naming the reference's location (never a value).
 func Resolve(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, references []string) (map[string]string, error) {
@@ -165,13 +178,23 @@ func Resolve(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, refer
 	if len(references) == 0 {
 		return out, nil
 	}
-	parsed := map[string]Ref{}
+	parsed, clouds := map[string]Ref{}, map[string]Ref{}
 	for _, s := range references {
 		r, err := Parse(s)
 		if err != nil {
 			return nil, err
 		}
-		parsed[s] = r
+		if r.Kind != "" {
+			clouds[s] = r
+		} else {
+			parsed[s] = r
+		}
+	}
+	if err := resolveCloud(ctx, db, vault, clouds, out); err != nil {
+		return nil, err
+	}
+	if len(parsed) == 0 {
+		return out, nil
 	}
 	c, _, err := Open(ctx, db, vault)
 	if err != nil {
@@ -181,7 +204,7 @@ func Resolve(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, refer
 	for s, r := range parsed {
 		data, ok := secrets[r.Location()]
 		if !ok {
-			data, err = retry(ctx, c, func() (map[string]any, error) {
+			data, err = retry(ctx, c.B.Managed, func() (map[string]any, error) {
 				d, _, err := c.Read(ctx, r.Mount, r.Path)
 				return d, err
 			})
@@ -227,26 +250,25 @@ func Test(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, referenc
 		return finish(err)
 	}
 	out.Reference = ref.String()
-	c, info, err := Open(ctx, db, vault)
+	store, info, err := OpenStore(ctx, db, vault, ref.Backend())
 	if err != nil {
 		return finish(err)
 	}
 	out.Backend = info.Name
-	type read struct {
-		data map[string]any
-		meta Meta
+	managed := ""
+	if c, ok := store.(*Client); ok {
+		managed = c.B.Managed
+	} else if err = checkKind(ref, info); err != nil {
+		return finish(err)
 	}
-	got, err := retry(ctx, c, func() (read, error) {
-		d, m, err := c.Read(ctx, ref.Mount, ref.Path)
-		return read{d, m}, err
+	meta, err := retry(ctx, managed, func() (Meta, error) {
+		_, meta, err := store.Get(ctx, ref)
+		return meta, err
 	})
 	if err != nil {
 		return finish(err)
 	}
-	if _, ok := Value(got.data, ref.Key); !ok {
-		return finish(&Error{Backend: c.B.Name, Reason: fmt.Sprintf("the secret %s has no key %s", ref.Location(), ref.Key)})
-	}
-	out.OK, out.Message, out.Version, out.UpdatedAt = true, "Resolved", got.meta.Version, got.meta.UpdatedAt
+	out.OK, out.Message, out.Version, out.UpdatedAt = true, "Resolved", meta.Version, meta.UpdatedAt
 	return finish(nil)
 }
 

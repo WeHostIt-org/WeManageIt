@@ -9,6 +9,7 @@ export type SecretKindCount = { kind: string; label: string; open: number };
 export type SecretOverview = {
   enabled: boolean;
   maskAtIngest: boolean;
+  inventory: boolean;
   available: boolean;
   open: number;
   new24h: number;
@@ -49,6 +50,7 @@ export type SecretFinding = {
 export type SecretSettings = {
   enabled: boolean;
   maskAtIngest: boolean;
+  inventory: boolean;
   alertsPerDay: number;
   version: number;
 };
@@ -62,6 +64,7 @@ export const criticalKinds = [
   "payment_key",
   "platform_token",
   "api_key",
+  "inventory",
 ];
 
 /** statusText says a finding's state in words, with a tone that only
@@ -86,7 +89,7 @@ export function kindTone(kind: string): Tone {
 export function scannerState(o: SecretOverview): { text: string; tone: Tone } {
   if (!o.available)
     return { text: "Not available: no Observe logs here", tone: "unknown" };
-  if (!o.enabled) return { text: "Off", tone: "neutral" };
+  if (!o.enabled && !o.inventory) return { text: "Off", tone: "neutral" };
   if (o.scan.note.startsWith("Reading logs failed"))
     return { text: "Failing", tone: "bad" };
   return { text: "On", tone: "good" };
@@ -115,6 +118,12 @@ export function settingsChanges(
       b.enabled
         ? "The scanner starts reading Observe's logs every minute"
         : "The scanner stops; findings already recorded stay",
+    );
+  if (a.inventory !== b.inventory)
+    out.push(
+      b.inventory
+        ? "The scan also looks for the secrets of the inventory"
+        : "The scan no longer looks for the secrets of the inventory",
     );
   if (a.maskAtIngest !== b.maskAtIngest)
     out.push(

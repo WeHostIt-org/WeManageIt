@@ -582,6 +582,9 @@ func (m *Module) catalog() []spec {
 		{Tool: Tool{Name: "wmi_secrets_exposures", Title: "List Exposed Secrets", Description: "Places a secret's value was found in outside the place it is kept in. Places and lines, never a value.",
 			InputSchema: obj(withPaging(map[string]any{})), Annotations: readOnly()},
 			Domain: "secrets", Tier: "read", Node: "security-access/secrets", Cap: "read.config", Probe: "GET /api/secret-exposures", read: masked(reader("/api/secret-exposures"))},
+		{Tool: Tool{Name: "wmi_secrets_commits", Title: "List Secrets in Commits", Description: "Values that look like secrets in the commits of Git repositories: repository, path, line, kind and commit. Never a value.",
+			InputSchema: obj(withPaging(map[string]any{})), Annotations: readOnly()},
+			Domain: "secrets", Tier: "read", Node: "security-access/secrets", Cap: "read.config", Probe: "GET /api/secret-commits", read: masked(reader("/api/secret-commits"))},
 		// Recovery: read only; runs and drills are people's work.
 		{Tool: Tool{Name: "wmi_recovery_overview", Title: "Read Recovery Readiness", Description: "Recovery readiness: the score, services by protection and the least ready services.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},

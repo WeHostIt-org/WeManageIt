@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,8 @@ type SecretScanState struct {
 type SecretOverview struct {
 	Enabled      bool `json:"enabled"`
 	MaskAtIngest bool `json:"maskAtIngest"`
+	// Inventory: it also looks for the values Core keeps.
+	Inventory bool `json:"inventory"`
 	// Available is false where the edition keeps no Observe logs.
 	Available     bool              `json:"available"`
 	Open          int               `json:"open"`
@@ -76,12 +79,12 @@ func (m *Module) secretOverview(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read secret findings")
 		return
 	}
-	o := SecretOverview{Enabled: s.Enabled, MaskAtIngest: s.MaskAtIngest, Available: m.Logs != nil, CanTriage: m.mayTriage(ctx, u), CanSettings: realAdmin(ctx, u), Kinds: []SecretKindCount{}}
+	o := SecretOverview{Enabled: s.Enabled, MaskAtIngest: s.MaskAtIngest, Inventory: s.Inventory, Available: m.Logs != nil, CanTriage: m.mayTriage(ctx, u), CanSettings: realAdmin(ctx, u), Kinds: []SecretKindCount{}}
 	if o.Open, o.New24h, o.Resolved, o.FalsePositive, o.ByKind, err = m.secretCounts(ctx, sc); err != nil {
 		platform.Error(w, 500, "Could not read secret findings")
 		return
 	}
-	for _, k := range secretscan.Kinds {
+	for _, k := range append(slices.Clone(secretscan.Kinds), secretscan.Inventory) {
 		o.Kinds = append(o.Kinds, SecretKindCount{Kind: k, Label: secretscan.Label(k)})
 	}
 	m.mu.Lock()
@@ -108,7 +111,7 @@ func (m *Module) listSecrets(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "status is open, resolved, false_positive or all")
 		return
 	}
-	if f.Kind != "" && !contains(secretscan.Kinds, f.Kind) {
+	if f.Kind != "" && f.Kind != secretscan.Inventory && !contains(secretscan.Kinds, f.Kind) {
 		platform.Error(w, 400, "Unknown kind")
 		return
 	}
@@ -251,6 +254,11 @@ func (m *Module) saveSecretSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if before.Version != in.Version {
 		platform.Error(w, 409, "The secret scanning settings changed since you opened them; reload and try again")
+		return
+	}
+	// The scan then opens every secret, so a right alone does not turn it on.
+	if in.Inventory && !before.Inventory && !realAdmin(ctx, platform.CurrentUser(r)) {
+		platform.Error(w, 403, "Looking for the inventory's secrets needs an administrator in their own right")
 		return
 	}
 	in.Version++

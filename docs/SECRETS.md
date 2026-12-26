@@ -153,9 +153,45 @@ the container can read it. [Bound values as files](STACKS.md#bound-values-as-fil
 [config files](CONFIG-FILES.md) keep a value out of the environment.
 
 Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
-search. Very short and very common values are not searched for. Places Core could not read are named. Core looks at the
-current files of a repository, not at its history, and at running and stopped containers of the platform's own Servers,
+search. Very short and very common values are not searched for. Places Core could not read are named.
+
+You see the variable, the line and the exact time only for secrets that you could [reveal](#reveal-a-secret) alone. For the
+others (where a second administrator is required, and the secrets kept elsewhere) Exposure names the place and the day,
+because two secrets on the same line would have the same value. Variables bound on purpose are always named.
+
+This search looks
+at the current files of a repository ([new commits](#secrets-in-commits) have a scan of their own), and at running and stopped containers of the platform's own Servers,
 not of tenants.
+
+### Secrets in commits
+
+The search above knows only the values in the inventory. The scan of commits finds others: it reads the lines that each new
+commit adds to the platform's Git repositories, and reports what looks like a private key, an access key, a token, a
+password, a connection string or a random string. It is off until you turn on **Scan New Commits for Secrets** under
+**Settings**, because it fetches every repository regularly.
+
+- **When.** Right after a push that a [webhook](GIT.md) announces, for repositories and for Stacks from Git, and otherwise
+  every 15 minutes. **Scan Now** does it at once.
+- **What.** The branch the repository is set to. The first scan reads the last 200 commits, and the files as they were
+  before those. Later scans read only what is new. A push with more commits than that, or with very large changes, is read in
+  part, and the list of repositories says so. Other branches, binary files and Git LFS files are not read.
+- **What it shows.** Under **Exposure**, the kind, the repository, the path, the line and the commit. Core never stores,
+  shows or logs the value: it keeps a keyed fingerprint, so the same value in the same file is reported once.
+- **What to do.** [Rotate](#rotate-a-secret) the secret. Deleting the line is not enough, because the value stays in the
+  history. Then **Mark** the finding as **Rotated**, **Not a Secret**, or **Accepted** with a note. It stays marked when the
+  repository is read again.
+
+An [alert](ALERTS.md) for each repository stays open while a finding is open. Lock files, certificates, public keys,
+checksums and encrypted values are not reported. If it still reports too much, add paths to **Paths to Leave Out**, turn off
+**Report Random-Looking Strings**, or **Leave Out** a repository. A scan by pattern misses some secrets, so do not take an
+empty list as proof.
+
+### Secrets in logs
+
+Turn on **Look for Secrets From the Inventory** under [Secret Scanning](SECRET-SCANNING.md#secrets-from-the-inventory), and
+Core also looks for these values in new lines of Observe's logs. **Exposure** then lists the secret, the Server and the
+container or service, for 30 days after it was last seen. Set the days under **Settings**. The entry goes away earlier when
+you rotate the secret.
 
 When you save a Docs page or a Work issue that seems to have a secret in it, the page warns and names the line before it
 is saved. You can save it anyway.
@@ -295,29 +331,83 @@ administrator approves.
 
 ## Where a secret is kept
 
-A Shared Configuration secret is kept in Core, encrypted, or in the default OpenBao or HashiCorp Vault
-[backend](AUTOMATION-RESOURCES.md#external-secret-backends). Core then holds only its `bao://` reference, and the
-backend is the store of record. You choose this for each secret. Its name, owner, uses and access stay the same.
+A Shared Configuration secret is kept in Core, encrypted, or in a
+[backend](AUTOMATION-RESOURCES.md#external-secret-backends): the default OpenBao or HashiCorp Vault one, an Azure Key Vault,
+or AWS Secrets Manager. Core then holds only a reference to it, and the backend is the store of record. You choose this for
+each secret. Its name, owner, uses and access stay the same.
 
 | Action | What it does |
 | --- | --- |
-| **Create Secret** with the backend under **Keep It In** | Writes a new key at the path you give, as `mount/path#key`. It never replaces a key that exists |
-| **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay |
+| **Create Secret** with the backend under **Keep It In** | Writes a new key at the [path you give](#paths-in-each-backend). It never replaces one that exists |
+| **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay. Only for values [Core may change](#values-core-did-not-create) |
+| **Let Core Change It** | Lets Core change and delete a [value it did not create](#values-core-did-not-create) |
 | **Move to Backend** | Writes the value to a new key, reads it back, and only then replaces the value in Core by the reference |
 | **Move to Core** | Reads the value back into Core. The copy in the backend stays |
-| **Delete Secret** with **Also Delete the Value in the Backend** | Deletes the key there too, unless another secret reads the same key |
+| **Delete Secret** with **Also Delete the Value in the Backend** | Deletes the key there too, unless another secret reads the same key. Only for values Core may change |
 
 Each needs an administrator in their own right, a recent sign-in and, except for creating, a reason. **Move to
 Backend shows the value to whoever may read that path in the backend**, so it follows the rules of a
 [reveal](#reveal-a-secret): where a second administrator is required, one has to approve it, and the owner is told. The
-approval names the backend, its address and the path. If the backend changed since, nothing is sent. Creating a secret in
+approval names the backend, its address (and the account, for AWS) and the path. If the backend changed since, nothing is
+sent. Creating a secret in
 the backend, or giving one there a new value, needs no approval, because Core never kept that value. **Settings → New
 Values in a Backend Need a Second Administrator** (off by default) changes that: the request names the secret and the
 path, Core keeps no value while it waits, and you give the value again once it is approved.
 
-Core sends a value only over https with a certificate it can verify. A backend with an `http` address can still be read,
-as before, but not written to. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
-stays recoverable in the backend for as long as its KV version 2 mount keeps old versions.
+Core sends a value only over https with a certificate it can verify. An OpenBao or Vault backend with an `http` address can
+still be read, as before, but not written to. Azure Key Vault and AWS Secrets Manager are neither read nor written over
+`http`: such an address cannot be saved, and a backend that an earlier version saved with one shows **Refused** until you
+change it. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
+stays recoverable in the backend for as long as its KV version 2 mount keeps old versions, for the vault's retention period
+in Azure, and for 30 days in AWS. Until then Azure and AWS do not let the name be used again.
+
+### Values Core did not create
+
+A reference that somebody typed can name anything the backend's account can reach. So Core only reads such a value: **Set a
+New Value** and **Also Delete the Value in the Backend** are for values that Core created there itself. To manage another
+one here, choose **Let Core Change It**. It needs an administrator in their own right, a recent sign-in, a reason and
+[another administrator's](#require-a-second-administrator) approval, whatever the settings say. If there is no other
+administrator, it goes ahead and is recorded. Once it is approved, choose it again.
+
+The permission is for that reference and that backend's address. It ends when either changes, and when the secret is
+deleted.
+
+Versions before this one did not note who created a value. The update marks those that Core's records show it created or
+moved there: the last entry in the audit trail for the secret is that change, its reference is still the same, and so is
+the backend's address. For a secret that was created in a backend, no backend may have been saved, removed or reinstalled since
+either. All others need **Let Core Change It** once, also those whose entries are no longer kept.
+
+### Paths in each backend
+
+| Backend | Path | Reference |
+| --- | --- | --- |
+| OpenBao, HashiCorp Vault | `mount/path#key` | `bao://secret/shop/api#token` |
+| Azure Key Vault | The name: letters, digits and dashes | `azurekv://main/shop-api-token` |
+| AWS Secrets Manager | The name, optionally with `#field` for one field of a JSON secret | `awssm://main/shop/api#token` |
+
+The word after `azurekv://` and `awssm://` is the backend's name in WeManageIt. The references work wherever `bao://` ones do.
+A backend that a secret is kept in cannot be renamed or removed.
+
+- **Azure Key Vault** makes a new version for each value, and keeps the content type and the tags. The secret of a certificate
+  is not changed. A new value has no expiry and no start date, even if the one before had. Key Vault cannot check that nobody
+  else wrote at the same moment, but every version stays in its history. So Core lists a secret's versions before it creates
+  one and again after. If somebody else created the same name at that moment, Core makes their value current again, with its
+  dates, and disables its own. Without the **List** permission on secrets it could not tell, so it creates nothing.
+- **AWS Secrets Manager** gets a new version, which becomes the current one only if nobody changed the secret since Core read
+  it. Other fields of a JSON secret stay. Binary secrets are not supported.
+
+When Core cannot finish what it began, it deletes the copy it just wrote, but only while that is still the current version.
+If somebody changed it since, Core leaves it and says where it is.
+
+Only one request at a time creates a secret at the same place in a backend, over all Cores. Others wait for up to 30 seconds.
+One person can have four such requests at a time on each Core.
+For whoever writes there without Core, the message says what is there now:
+
+- Somebody else wrote at the same moment, and Core's value could be read in their secret, or still can. Rotate that value
+  where it is in use, or choose another one.
+- Core's value is still the current one in their secret, because it could not be put right. Do that there first.
+- The backend did not answer, or not clearly. Core looks whether the value arrived and deletes it again. If it cannot, it
+  names the place where a copy may be left, which nothing in Core refers to.
 
 ## Secrets backends
 
@@ -328,10 +418,14 @@ and how it is:
 | --- | --- | --- | --- | --- | --- |
 | OpenBao | Yes | Yes | Yes | Yes | Yes |
 | HashiCorp Vault | Yes | Yes | Yes | Yes | Yes |
-| Azure Key Vault | Yes | No | No | No | No |
-| AWS Secrets Manager | Yes | No | No | No | No |
+| Azure Key Vault | Yes | Yes | Yes | No | No |
+| AWS Secrets Manager | Yes | Yes | Yes | No | No |
 
-What Core can do still depends on the policy of its token or AppRole there:
+What Core can do still depends on what its account is allowed there. In Azure, give the app the role **Key Vault Secrets
+Officer** on the vault, or **Key Vault Secrets User** to only read. With access policies it needs Get, List, Set and Delete on
+secrets. In AWS, allow `secretsmanager:GetSecretValue`, and to write
+also `CreateSecret`, `PutSecretValue`, `UpdateSecretVersionStage` and `DeleteSecret`, on the names Core may use. For OpenBao and
+Vault it is the policy of the token or AppRole:
 
 ```hcl
 path "secret/data/*"      { capabilities = ["create", "read", "update", "delete"] }
@@ -349,6 +443,12 @@ path "transit/keys/wemanageit/rotate" { capabilities = ["update"] }
 The [OpenBao add-on](ADDONS.md#openbao) sets up the first two lines. One that was initialised by an earlier version may only create and
 read: add `update` and `delete` to its `wmi-core` policy yourself. For database accounts and transit, enable those
 engines in OpenBao and add their lines.
+
+Core connects to OpenBao and Vault directly, with one exception: if Core has an outgoing proxy (`HTTPS_PROXY` or `HTTP_PROXY`),
+reading a [`$secret:` reference](AUTOMATION-RESOURCES.md#external-secret-backends) goes through it. List the backend's host in
+`NO_PROXY`, or give the backend its CA certificate: Core then goes there directly and trusts only that CA. Over `https` a
+proxy sees only the host name, unless Core's system trusts a certificate the proxy made. Over `http` it can read Core's
+token and every value, so use `https`.
 
 ### Health
 
@@ -599,8 +699,10 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
 | Move a secret to a backend or to Core | The same, with a recent sign-in and a reason, and another administrator's approval where a reveal needs it | `secret.store`, `secret.store.request` |
 | Set a new value in a backend | The same, with a recent sign-in and a reason; another administrator's approval when the settings ask for it | `secret.value`, `secret.backend.value.request` |
+| Let Core change a [value it did not create](#values-core-did-not-create) | The same, with a recent sign-in, a reason and another administrator's approval | `secret.adopt`, `secret.adopt.request` |
 | Replace the [master key](MASTER-KEY.md) | The same, with a recent sign-in and a reason; another administrator's approval to start and to commit where a reveal needs it | `secret.master_key.*` |
 | Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
+| Scan commits, leave a repository out, mark a finding | Administrators in their own right | `secret.commit.scan`, `secret.commit.repository`, `secret.commit.status` |
 | Search for exposed values, make a report | Administrators | `secret.search`, `secret.report` |
 | Export and import | Administrators in their own right; with a recent sign-in and a reason; with values also another administrator's approval where a reveal needs it | `secret.export`, `secret.export.request`, `secret.import` |
 | Change, assign and release [config files](CONFIG-FILES.md) | Administrators in their own right; assigning and releasing with a recent sign-in and a reason, production releases with another administrator's approval | `secret.files.*` |
@@ -624,5 +726,5 @@ The page covers the platform's own secrets. A tenant's data is not in it: tenant
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-handovers`, `/api/secret-exposures`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-handovers`, `/api/secret-exposures`, `/api/secret-commits`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

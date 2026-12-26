@@ -99,7 +99,7 @@ test("a delivery says what went wrong, drifted and can swap", () => {
 });
 
 test("exposures are split into places to clean and bound containers", () => {
-  const at = { firstSeen: "", seenAt: "", serverId: "e1" };
+  const at = { firstSeen: "", seenAt: "", serverId: "e1", coarse: false };
   const items: Exposure[] = [
     {
       ...at,
@@ -129,7 +129,13 @@ test("exposures are split into places to clean and bound containers", () => {
       bound: false,
     },
   ];
+  // One without its variable, for somebody who may not reveal it alone.
+  items.push({ ...items[0], secretId: "3", detail: "", coarse: true });
   const out = split(items);
+  assert.deepEqual(
+    out.inspect.map((x) => x.names),
+    [["A", "B"]],
+  );
   assert.deepEqual(
     out.outside.map((x) => x.place),
     ["repo"],

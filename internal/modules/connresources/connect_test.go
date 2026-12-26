@@ -53,12 +53,12 @@ func TestBuiltinTypes(t *testing.T) {
 func TestReferences(t *testing.T) {
 	cases := map[string]bool{"$var:DB_PASSWORD": true, "$var:bad name": false, "$res:warehouse": true, "$res:../x": false}
 	for ref, ok := range cases {
-		err := checkReference(ref, func(string) bool { return true }, func(string) bool { return true })
+		err := checkReference(ref, func(string) bool { return true }, func(string, string) bool { return true })
 		if (err == nil) != ok {
 			t.Fatalf("%s: %v", ref, err)
 		}
 	}
-	if checkReference("$var:DB_PASSWORD", func(n string) bool { return n == "REGION" }, func(string) bool { return true }) == nil {
+	if checkReference("$var:DB_PASSWORD", func(n string) bool { return n == "REGION" }, func(string, string) bool { return true }) == nil {
 		t.Fatal("values outside the workspace's list are refused")
 	}
 	if !isReference("$res:x") || isReference("plain") {

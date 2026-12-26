@@ -270,7 +270,7 @@ func (m *Module) exceptionReport(ctx context.Context, s Settings, out *Report) e
 	}
 	for _, e := range found.Items {
 		if !e.Bound {
-			add(e.SecretName, "found outside", e.Kind+" "+e.Place+": "+e.Detail, "warning")
+			add(e.SecretName, "found outside", strings.TrimSuffix(e.Kind+" "+e.Place+": "+e.Detail, ": "), "warning")
 		}
 	}
 	runs, err := m.DB.Query(ctx, `SELECT s.name,r.state FROM secret_rotation_runs r JOIN secret_inventory s ON s.id=r.secret_id WHERE r.state IN ('stuck','failed') AND r.created_at>$1`, out.From)

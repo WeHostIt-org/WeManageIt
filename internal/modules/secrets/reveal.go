@@ -498,7 +498,7 @@ func (m *Module) deleteShared(ctx context.Context, id string) error {
 			return errors.Join(err, errActive)
 		}
 		var name string
-		if err := tx.QueryRow(ctx, `UPDATE secret_inventory SET gone_at=now() WHERE id::text=$1 AND source='shared' RETURNING ref`, id).Scan(&name); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE secret_inventory SET gone_at=now(),kept='' WHERE id::text=$1 AND source='shared' RETURNING ref`, id).Scan(&name); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM secret_fingerprints WHERE secret_id::text=$1`, id); err != nil {

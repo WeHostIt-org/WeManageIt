@@ -22,7 +22,7 @@ func TestSecretsTools(t *testing.T) {
 	})}
 	r := httptest.NewRequest("POST", "/api/mcp", nil)
 	r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: "u1", Username: "ada", Role: "admin"}))
-	want := map[string]string{"wmi_secrets_list": "GET /api/secrets", "wmi_secrets_usage": "GET /api/secrets/usages", "wmi_secrets_exposures": "GET /api/secret-exposures"}
+	want := map[string]string{"wmi_secrets_list": "GET /api/secrets", "wmi_secrets_usage": "GET /api/secrets/usages", "wmi_secrets_exposures": "GET /api/secret-exposures", "wmi_secrets_commits": "GET /api/secret-commits"}
 	found := 0
 	for _, s := range m.catalog() {
 		if s.Domain != "secrets" {

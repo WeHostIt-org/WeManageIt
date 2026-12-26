@@ -384,6 +384,19 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
         <label className="check">
           <input
             type="checkbox"
+            checked={s.inventory}
+            onChange={(e) => setS({ ...s, inventory: e.target.checked })}
+          />{" "}
+          Look for Secrets From the Inventory
+          <small className="help-text">
+            Finds the values kept in Secrets, whatever they look like, also
+            without the option above. A finding does not name the secret here;
+            administrators see its name under Secrets, Exposure.
+          </small>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
             checked={s.maskAtIngest}
             onChange={(e) => setS({ ...s, maskAtIngest: e.target.checked })}
           />{" "}

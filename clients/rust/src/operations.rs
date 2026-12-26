@@ -8714,7 +8714,7 @@ impl Client {
 
     /// Read the secret scanning settings.
     ///
-    /// Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
+    /// Whether the scanner reads Observe's logs (off by default), whether the scan looks for the values of Secrets' inventory (inventory, off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
     ///
     /// `GET /api/secret-scanning/settings` · requires administrator.
     pub async fn read_secret_scanning_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -8723,7 +8723,7 @@ impl Client {
 
     /// Save the secret scanning settings.
     ///
-    /// alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.
+    /// alertsPerDay 0-200. Turning inventory on needs an administrator in their own right. Current version required (409). Audited (secrets.settings) with before and after.
     ///
     /// `PUT /api/secret-scanning/settings` · requires administrator.
     ///
@@ -8743,7 +8743,7 @@ impl Client {
 
     /// Create a secret.
     ///
-    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). store backend, with backend and path as in /api/secrets/{id}/store, keeps the value there. The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
     ///
     /// `POST /api/secrets` · requires administrator.
     ///
@@ -9161,7 +9161,7 @@ impl Client {
 
     /// List where secrets were found.
     ///
-    /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
+    /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value. coarse entries are of secrets the caller may not reveal alone: they have no detail unless bound, and their times are only days, so that they do not show which secrets have the same value.
     ///
     /// `GET /api/secret-exposures` · requires administrator.
     pub async fn list_where_secrets_were_found(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9176,6 +9176,49 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn search_for_exposed_secrets_now(&self) -> Result<Value> {
         self.call("POST", "/api/secret-exposures/search", &[], None).await
+    }
+
+    /// List what the scan of commits found.
+    ///
+    /// Values that look like secrets, by pattern or entropy, in the commits of the platform's Git repositories: repository, path, line, kind and commit, never the value. whole marks what was there in the oldest commit read. repositories says how far each was read; partial that more had changed than one scan reads. enabled is whether the settings turn the scan on (off by default).
+    ///
+    /// `GET /api/secret-commits` · requires administrator.
+    pub async fn list_what_scan_of_commits_found(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-commits", query, None).await
+    }
+
+    /// Scan commits now.
+    ///
+    /// Every repository, or the one named. again reads the last commits as if the repository had never been read. Runs in the background. 409 while the settings leave the scan off. Not for delegated administrators or AI clients. Audited as secret.commit.scan.
+    ///
+    /// `POST /api/secret-commits/scan` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitScanInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn scan_commits_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-commits/scan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Leave a repository out of the scan of commits.
+    ///
+    /// excluded true leaves it out and closes its alert; its findings stay. Not for delegated administrators or AI clients. Audited as secret.commit.repository.
+    ///
+    /// `PUT /api/secret-commits/repositories/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitRepositoryInput` in the OpenAPI contract.
+    pub async fn leave_repository_out_of_scan_of_commits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secret-commits/repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark a finding of the scan of commits.
+    ///
+    /// status is open, rotated, false_positive or accepted, which needs a note. The same value at the same path stays marked. A secret in the note is masked. Not for delegated administrators or AI clients. Audited as secret.commit.status.
+    ///
+    /// `POST /api/secret-commits/{id}/status` · requires administrator.
+    ///
+    /// Body schema: `SecretCommitStatusInput` in the OpenAPI contract.
+    pub async fn mark_finding_of_scan_of_commits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-commits/{id}/status", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Check a text for secrets.
@@ -9222,7 +9265,7 @@ impl Client {
 
     /// Read where secrets can be kept.
     ///
-    /// The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+    /// The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https. choices lists every backend a secret can be kept in, the Azure Key Vault and AWS Secrets Manager ones too: backend is its name in requests, empty for the default one, and prefix what its references begin with.
     ///
     /// `GET /api/secret-stores` · requires administrator.
     pub async fn read_where_secrets_can_be_kept(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9231,7 +9274,7 @@ impl Client {
 
     /// Move a secret to another store.
     ///
-    /// store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+    /// store backend writes a Shared Configuration secret's value to a new key in a backend, reads it back and keeps only its reference in Core. backend names an Azure or AWS one, with path as <name>, or <name>#<field> in AWS; without it the value goes to the default backend, with path as <mount>/<path>#<key>. store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
     ///
     /// `POST /api/secrets/{id}/store` · requires administrator.
     ///
@@ -9240,9 +9283,20 @@ impl Client {
         self.call("POST", &crate::path("/api/secrets/{id}/store", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Let Core change a value it did not create.
+    ///
+    /// For a secret whose reference somebody typed: Core only reads such a value until another administrator agrees that it may change and delete it there. Answers 202 with state waiting while the approval is open; send the same again once it is approved, and state is adopted. It holds for that reference and that backend's address only. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.adopt.
+    ///
+    /// `POST /api/secrets/{id}/adopt` · requires administrator.
+    ///
+    /// Body schema: `SecretAdoptInput` in the OpenAPI contract.
+    pub async fn let_core_change_value_it_did_not_create<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/adopt", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Give a secret in a backend a new value.
     ///
-    /// Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+    /// Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. 409 for a value Core did not create, until it is adopted. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
     ///
     /// `POST /api/secrets/{id}/value` · requires administrator.
     ///
@@ -16812,7 +16866,7 @@ impl Client {
 
     /// Create a secret backend.
     ///
-    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>). Addresses of Azure and AWS have to be https; config.allowPrivate lets Core call private ones.
     ///
     /// `POST /api/secret-backends` · requires administrator.
     ///
@@ -16879,14 +16933,14 @@ impl Client {
         self.call("GET", "/api/secret-references/keys", query, None).await
     }
 
-    /// Test a bao:// reference.
+    /// Test a reference to a secret backend.
     ///
-    /// Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+    /// Resolves a bao://, azurekv:// or awssm:// reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
     ///
     /// `POST /api/secret-references/test` · requires any role.
     ///
     /// Body schema: `SecretReferenceTest` in the OpenAPI contract.
-    pub async fn test_bao_reference<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+    pub async fn test_reference_to_secret_backend<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/secret-references/test", &[], Some(serde_json::to_value(body)?)).await
     }
 

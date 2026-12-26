@@ -2,23 +2,26 @@
 // in. It names places and lines, never a value.
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { formatDateTime } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { Button } from "../../components/Button";
 import { ErrorBox } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
+import { Commits } from "./Commits";
 import { Loaded } from "./Loaded";
 
 export type Exposure = {
   secretId: string;
   secretName: string;
-  kind: "env" | "file" | "git" | "stack";
+  kind: "env" | "file" | "git" | "stack" | "log";
   serverId: string;
   place: string;
   detail: string;
   bound: boolean;
   firstSeen: string;
   seenAt: string;
+  /** Your account may not reveal it alone: no detail, and days for times. */
+  coarse: boolean;
 };
 export type Exposures = {
   items: Exposure[];
@@ -38,6 +41,7 @@ const kinds: Record<Exposure["kind"], string> = {
   file: "Mounted File",
   git: "Git Repository",
   stack: "Stack",
+  log: "Observe Logs",
 };
 
 /** split keeps what docker inspect shows, one entry a container, apart from
@@ -56,7 +60,7 @@ export function split(items: Exposure[]): {
       place: x.place,
       names: [],
     };
-    if (!c.names.includes(x.detail)) c.names.push(x.detail);
+    if (x.detail && !c.names.includes(x.detail)) c.names.push(x.detail);
     inspect.set(key, c);
   }
   return {
@@ -125,6 +129,13 @@ export function ExposureTab({
                 These values are written where they do not belong. Replace each
                 with a reference, then rotate the secret.
               </p>
+              {outside.some((x) => x.coarse) && (
+                <p className="help-text">
+                  Lines and exact times are left out for secrets that you cannot
+                  reveal alone, because they could show that two secrets have
+                  the same value.
+                </p>
+              )}
               {outside.length === 0 ? (
                 <Status tone="good">None Found</Status>
               ) : (
@@ -162,9 +173,15 @@ export function ExposureTab({
                           <td>
                             {x.place}
                             {x.serverId && ` on ${server(x.serverId)}`}
-                            <div className="muted">{x.detail}</div>
+                            {x.detail && (
+                              <div className="muted">{x.detail}</div>
+                            )}
                           </td>
-                          <td>{formatDateTime(x.firstSeen)}</td>
+                          <td>
+                            {x.coarse
+                              ? formatDate(x.firstSeen, { timeZone: "UTC" })
+                              : formatDateTime(x.firstSeen)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -192,6 +209,7 @@ export function ExposureTab({
                 </ul>
               )}
             </Panel>
+            <Commits />
           </>
         );
       }}

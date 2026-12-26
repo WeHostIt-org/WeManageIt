@@ -59,6 +59,9 @@ type SecretSettings struct {
 	// stores, whatever sent it (off by default; the agent's own log
 	// collection masks secrets on the Server already).
 	MaskAtIngest bool `json:"maskAtIngest"`
+	// Inventory also looks for the values Core keeps in Secrets, whatever
+	// they look like (off by default); with or without Enabled.
+	Inventory bool `json:"inventory"`
 	// AlertsPerDay caps the alerts new findings raise in 24 hours (0-200,
 	// 20 by default); findings past it are still recorded.
 	AlertsPerDay int `json:"alertsPerDay"`
@@ -263,7 +266,7 @@ func (m *Module) secretKey(ctx context.Context) ([]byte, error) {
 
 // critical kinds raise critical alerts: keys that open systems on their own.
 var criticalSecretKinds = map[string]bool{secretscan.PrivateKey: true, secretscan.CloudKey: true, secretscan.GitToken: true,
-	secretscan.PaymentKey: true, secretscan.PlatformToken: true, secretscan.APIKey: true}
+	secretscan.PaymentKey: true, secretscan.PlatformToken: true, secretscan.APIKey: true, secretscan.Inventory: true}
 
 // originOf names where a log line came from: its container, unit, service
 // or file.
@@ -364,23 +367,49 @@ func clipBytes(s string, n int) string {
 type secretFound struct {
 	env, server, kind, fp, origin, excerpt string
 	at                                     time.Time
+	// ids are the secrets of the inventory it is.
+	ids []string
 }
 
-// scanLines finds secrets in log lines; it never keeps a value.
-func scanLines(key []byte, lines []*Record) []secretFound {
+// scanLines finds secrets in log lines, by pattern and among the known
+// ones; it never keeps a value.
+func scanLines(key []byte, lines []*Record, patterns bool, known *knownIndex) []secretFound {
 	var out []secretFound
 	for _, rec := range lines {
 		body := rec.text("body")
-		ms := secretscan.Find(body)
+		ms, of, part := known.find(body)
 		fps := make([]string, len(ms))
+		for i, v := range of {
+			fps[i] = v.fp
+		}
+		if sure := len(ms); patterns {
+			for _, mt := range secretscan.Find(body) {
+				// What is known is not also a password or a random string.
+				if !slices.ContainsFunc(ms[:sure], func(k secretscan.Match) bool { return mt.Start < k.End && k.Start < mt.End }) {
+					ms, of, fps = append(ms, mt), append(of, nil), append(fps, "")
+				}
+			}
+		}
 		// Secrets Observe masked at ingest carry their fingerprint.
 		if strings.Contains(body, "[redacted:") {
 			mk, mfps := secretscan.FindMarkers(body)
-			ms, fps = append(ms, mk...), append(fps, mfps...)
+			for i, mt := range mk {
+				var v *knownValue
+				if known != nil {
+					v = known.marks[mfps[i]]
+				}
+				if v != nil {
+					mt.Kind, mfps[i] = secretscan.Inventory, v.fp
+				} else if !patterns {
+					continue
+				}
+				ms, of, fps = append(ms, mt), append(of, v), append(fps, mfps[i])
+			}
 		}
 		if len(ms) == 0 {
 			continue
 		}
+
 		labels := map[string]string{}
 		for k := range rec.F {
 			if strings.HasPrefix(k, "label.") {
@@ -398,7 +427,15 @@ func scanLines(key []byte, lines []*Record) []secretFound {
 				continue
 			}
 			seen[fp] = true
-			out = append(out, secretFound{env: rec.Env, server: rec.Server, kind: mt.Kind, fp: fp, origin: origin, excerpt: excerptOf(body, ms, mt), at: rec.At})
+			x := secretFound{env: rec.Env, server: rec.Server, kind: mt.Kind, fp: fp, origin: origin, excerpt: excerptOf(body, ms, mt), at: rec.At}
+			if slices.Contains(part, true) {
+				// Around one line of a longer value may be the rest of it.
+				x.excerpt = "[redacted:" + secretscan.Inventory + "]"
+			}
+			if of[i] != nil {
+				x.ids = of[i].ids
+			}
+			out = append(out, x)
 		}
 	}
 	return out
@@ -408,7 +445,7 @@ func scanLines(key []byte, lines []*Record) []secretFound {
 // secrets in them. It runs on the leader for the platform tenant.
 func (m *Module) ScanSecretsOnce(ctx context.Context) error {
 	s, err := m.secretSettings(ctx, m.DB)
-	if err != nil || !s.Enabled {
+	if err != nil || !s.Enabled && !s.Inventory {
 		return err
 	}
 	if m.Logs == nil {
@@ -447,10 +484,20 @@ func (m *Module) ScanSecretsOnce(ctx context.Context) error {
 			fresh = append(fresh, r)
 		}
 	}
-	found := scanLines(key, fresh)
 	note := ""
+	var known *knownIndex
+	if s.Inventory {
+		if known, err = m.inventoryNow(ctx, key); err != nil {
+			slog.WarnContext(ctx, "Secret scanning: the inventory was not read", "error", err)
+			note = "The inventory's secrets could not be read, so this scan did not look for them. "
+		}
+	}
+	found := scanLines(key, fresh, s.Enabled, known)
+	if err = m.tellLogged(ctx, found); err != nil {
+		slog.WarnContext(ctx, "Secret scanning: Secrets was not told", "error", err)
+	}
 	if f.more {
-		note = fmt.Sprintf("More than %d log lines arrived since the last scan; the rest are read next time.", secretRead)
+		note += fmt.Sprintf("More than %d log lines arrived since the last scan; the rest are read next time.", secretRead)
 	}
 	if len(found) > secretFindingsPerRun {
 		note = strings.TrimSpace(note + fmt.Sprintf(" %d secrets were seen in one scan; the first %d were recorded.", len(found), secretFindingsPerRun))
@@ -476,7 +523,7 @@ func (m *Module) ScanSecretsOnce(ctx context.Context) error {
 		st.readTo = now
 	}
 	m.mu.Unlock()
-	m.noteSecrets(len(fresh), len(found), note, time.Since(start).Milliseconds())
+	m.noteSecrets(len(fresh), len(found), strings.TrimSpace(note), time.Since(start).Milliseconds())
 	return nil
 }
 
@@ -565,6 +612,9 @@ func (m *Module) recordSecret(ctx context.Context, s SecretSettings, x secretFou
 	msg := fmt.Sprintf("A %s appeared in the logs%s%s. Rotate it where it is used, then mark the finding resolved in Secret Scanning.", strings.ToLower(label), on, where)
 	if reopen {
 		msg = fmt.Sprintf("A %s that was marked resolved appeared in the logs again%s%s. Rotate it, then mark the finding resolved.", strings.ToLower(label), on, where)
+	}
+	if x.kind == secretscan.Inventory {
+		msg += " Administrators see which one under Secrets, Exposure."
 	}
 	level := "warning"
 	if criticalSecretKinds[x.kind] {

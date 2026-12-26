@@ -12,6 +12,7 @@ import {
 const overview: SecretOverview = {
   enabled: true,
   maskAtIngest: false,
+  inventory: false,
   available: true,
   open: 0,
   new24h: 0,
@@ -38,6 +39,10 @@ test("kindTone marks keys that open systems on their own", () => {
 test("scannerState explains why the scanner is not running", () => {
   assert.equal(scannerState(overview).text, "On");
   assert.equal(scannerState({ ...overview, enabled: false }).text, "Off");
+  assert.equal(
+    scannerState({ ...overview, enabled: false, inventory: true }).text,
+    "On",
+  );
   assert.match(
     scannerState({ ...overview, available: false }).text,
     /no Observe logs/,
@@ -55,6 +60,7 @@ test("settings are checked and their changes said before saving", () => {
   const a: SecretSettings = {
     enabled: false,
     maskAtIngest: false,
+    inventory: false,
     alertsPerDay: 20,
     version: 1,
   };
@@ -65,8 +71,9 @@ test("settings are checked and their changes said before saving", () => {
     ...a,
     enabled: true,
     maskAtIngest: true,
+    inventory: true,
     alertsPerDay: 5,
   });
-  assert.equal(ch.length, 3);
-  assert.match(ch[1], /lines already stored are not changed/);
+  assert.equal(ch.length, 4);
+  assert.match(ch[2], /lines already stored are not changed/);
 });
