@@ -92,6 +92,14 @@ test("the pages people named keep their class", () => {
     assert.equal(width(page), "bounded", page);
 });
 
+// Switching tabs in a project must not change the size of the page.
+test("every Work page has the same width", () => {
+  const work = Object.entries(pageAreas).filter(([, area]) => area === "Work");
+  assert.ok(work.length > 0);
+  for (const [page] of work)
+    assert.equal(routeWidth({ page: page as Page }), "full", page);
+});
+
 test("the layer on top decides the width", () => {
   const page: Page = "Actions";
   assert.equal(usualWidth, "bounded");
