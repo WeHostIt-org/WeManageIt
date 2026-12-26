@@ -128,6 +128,29 @@ export async function skipWelcome(page) {
     .waitFor();
 }
 
+// withoutDiskAlert leaves Core's own low disk space alert out of what page
+// reads, so a suite that expects a quiet workspace does not depend on the free
+// space of the machine it runs on. Every other alert still shows.
+export async function withoutDiskAlert(page) {
+  const disk = (alert) => alert.title?.startsWith("Data volume: ");
+  const filter = (pattern, key) =>
+    page.route(pattern, async (route) => {
+      try {
+        const response = await route.fetch();
+        if (!response.ok()) return await route.fulfill({ response });
+        const body = await response.json();
+        body[key] = body[key].filter((alert) => !disk(alert));
+        await route.fulfill({ response, json: body });
+      } catch (error) {
+        // The suite ended, or the page moved on, with this read under way.
+        await route.abort().catch(() => {});
+        if (!/closed|disposed/i.test(error.message)) throw error;
+      }
+    });
+  await filter("**/api/attention", "items");
+  await filter("**/api/health/instance", "alerts");
+}
+
 // openArea opens a workspace by its title ("Infrastructure"), from the new
 // header or the classic one.
 export async function openArea(page, title) {
