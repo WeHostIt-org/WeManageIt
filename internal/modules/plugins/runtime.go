@@ -589,22 +589,26 @@ func tail(s string) string {
 	return s
 }
 
-// limited keeps up to max bytes and notes when more arrived.
+// limited keeps up to max bytes and notes when more arrived. The buffer is
+// a named field, as an embedded one's ReadFrom would let io.Copy go around
+// Write and so around the limit.
 type limited struct {
-	bytes.Buffer
+	buf  bytes.Buffer
 	max  int
 	over bool
 }
 
+func (l *limited) String() string { return l.buf.String() }
+
 func (l *limited) Write(p []byte) (int, error) {
-	if room := l.max - l.Len(); room < len(p) {
+	if room := l.max - l.buf.Len(); room < len(p) {
 		l.over = true
 		if room > 0 {
-			l.Buffer.Write(p[:room])
+			l.buf.Write(p[:room])
 		}
 		return len(p), nil
 	}
-	return l.Buffer.Write(p)
+	return l.buf.Write(p)
 }
 
 // CallInput is a handler call's input.

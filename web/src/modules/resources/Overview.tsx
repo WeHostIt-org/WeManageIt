@@ -214,7 +214,7 @@ export default function Overview({
             approvals ? `${approvals} awaiting your answer` : "",
           ]
             .filter(Boolean)
-            .join(" · ") || "Nothing open"
+            .join(" · ") || (open ? "None critical" : "Nothing open")
         : pending(attentionRead.phase),
     },
   ];

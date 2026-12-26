@@ -2782,8 +2782,9 @@ form
   margin-top: 28px;
   padding-top: 8px;
 }
-/* One line per service (StackServices.tsx): name, state, image, ports and
-   its actions. Where the panel is narrow, a line folds into two or three. */
+/* Two lines per service (StackServices.tsx): its name and state, then its
+   container and its actions. Where the panel is narrow the actions keep
+   only their icons, and on a phone each part has its own line. */
 .stack-services {
   container-type: inline-size;
 }
@@ -2805,12 +2806,10 @@ form
 }
 .stack-service-line {
   display: grid;
-  grid-template-columns:
-    minmax(8rem, 1.2fr) minmax(8.5rem, auto) minmax(6rem, 1.6fr)
-    minmax(5rem, 0.9fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-4) var(--space-12);
-  padding: var(--space-4) 0;
+  gap: 0 var(--space-16);
+  padding: var(--space-8) 0;
 }
 .stack-service-name {
   display: flex;
@@ -2829,21 +2828,58 @@ form
 .stack-service-name svg {
   flex: none;
 }
-.stack-service-name span,
-.stack-service-image,
-.stack-service-ports {
+.stack-service-name > span,
+.stack-service-facts > span > :is(a, span:not(.sr-only)) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.stack-service-image,
-.stack-service-ports {
+.stack-service-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-12);
   font-size: var(--text-detail);
   color: var(--secondary);
 }
-.stack-service-line > .action-group {
+.stack-service-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+  min-width: 0;
+  /* Under the name, past its chevron. */
+  padding-left: calc(var(--space-4) + var(--space-6) + 16px);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.stack-service-facts > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+/* The image gives way first: its whole reference is its tip. */
+.stack-service-facts > span:nth-last-child(2) {
+  flex-shrink: 12;
+}
+.stack-service-facts > span:last-child {
+  flex-shrink: 0;
+}
+.stack-service-facts b {
+  font-weight: 400;
+}
+.stack-service-actions {
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-6);
+}
+.stack-service-actions button {
+  min-height: 2.25rem;
+  padding: 0 var(--space-12);
+  white-space: nowrap;
 }
 .stack-service-detail {
   padding: 0 0 var(--space-8) 1.75rem;
@@ -2862,27 +2898,39 @@ form
 .stack-service-detail .mono {
   font-weight: 400;
 }
+@container (max-width: 54rem) {
+  .stack-service-actions .button-label {
+    display: none;
+  }
+  .stack-service-actions button {
+    justify-content: center;
+    width: 2.25rem;
+    padding: 0;
+  }
+}
 @container (max-width: 46rem) {
-  .stack-service-line {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .stack-service-line > .action-group {
-    grid-area: 1 / 2;
-  }
-  .stack-service-line
-    > :is(.stack-service-state, .stack-service-image, .stack-service-ports) {
-    grid-column: 1 / -1;
-    padding-left: 1.75rem;
-  }
-  .stack-service-name span,
-  .stack-service-image,
-  .stack-service-ports {
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
   .stack-service-detail li {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
+  }
+}
+@container (max-width: 36rem) {
+  .stack-service-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .stack-service-name > span,
+  .stack-service-facts > span > :is(a, span:not(.sr-only)) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .stack-service-facts {
+    flex-wrap: wrap;
+  }
+  .stack-service-state,
+  .stack-service-actions {
+    justify-content: flex-start;
+    padding-left: calc(var(--space-4) + var(--space-6) + 16px);
   }
 }
 /* The .env box in the script editor: a few lines, taller when dragged. */

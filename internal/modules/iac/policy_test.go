@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,6 +110,7 @@ func TestPolicyStopped(t *testing.T) {
 		{failed, "runtime: out of memory: cannot allocate 67108864-byte block (503316480 in use)\nfatal error: out of memory\n", "more than 512 MB of memory"},
 		{failed, "runtime: VirtualAlloc of 8388608 bytes failed with errno=1455\nfatal error: out of memory\n", "more than 512 MB of memory"},
 		{failed, "fatal error: runtime: cannot allocate memory\n", "more than 512 MB of memory"},
+		{errors.New("exit status 66"), "==23777==ERROR: ThreadSanitizer failed to allocate 0x8000000 (134217728) bytes at address 218040000000 (errno: 12)\n", "more than 512 MB of memory"},
 		{failed, "runtime: epollcreate failed with 24\nfatal error: runtime: netpollinit failed\n", "its evaluator failed"},
 		{errors.New("signal: killed"), "", "short of memory"},
 		{nil, "", "its evaluator failed"},
@@ -121,6 +123,14 @@ func TestPolicyStopped(t *testing.T) {
 		if _, ok := readVerdict([]byte(out)); ok != want {
 			t.Errorf("%q: %v", out, ok)
 		}
+	}
+
+	// What a child writes comes through io.Copy: its first line still ends
+	// the time it has to start, and what Core keeps is bounded.
+	calls := 0
+	out := &childOutput{capped: capped{max: 5}, started: func() { calls++ }}
+	if _, err := io.Copy(out, struct{ io.Reader }{strings.NewReader("0123456789\n0123456789\n")}); err != nil || calls != 1 || out.String() != "01234" {
+		t.Errorf("started %d times, kept %q, %v", calls, out.String(), err)
 	}
 
 	// A host too busy to start the evaluator is not a slow policy.

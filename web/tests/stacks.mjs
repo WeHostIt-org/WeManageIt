@@ -145,6 +145,12 @@ const engine = https.createServer({ key, cert: certificate }, (req, res) => {
         containers.map((container) => ({ ...container, Ports: [] })),
       ),
     );
+  // The container review asks whether the image is already on the Server.
+  else if (
+    decodeURIComponent(route).replace(/^\/v1\.\d+/, "") ===
+    "/images/nginx:alpine/json"
+  )
+    res.end(JSON.stringify({ Id: "sha256:" + "d".repeat(64) }));
   else {
     res.writeHead(404);
     res.end("{}");
@@ -257,10 +263,7 @@ try {
   let [stack] = await api("/stacks");
   assert.equal(stack.configuration.files[0].name, "production.yaml");
   assert.equal(stack.configuration.bindings.PASSWORD, "PRODUCTION_DB_PASSWORD");
-  await page
-    .getByRole("button", { name: "More actions for web", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Deploy" }).click();
+  await page.getByRole("button", { name: "Deploy web", exact: true }).click();
   const submitted = page.waitForResponse(
     (r) =>
       r.url().endsWith(`/stacks/${stack.id}/deploy`) &&
@@ -291,7 +294,7 @@ try {
     .first()
     .click();
   await expect(
-    page.getByRole("button", { name: "Logs worker", exact: true }),
+    page.getByRole("button", { name: "Deploy worker", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: /^app Production fixture( |$)/ })
@@ -303,9 +306,11 @@ try {
   await page
     .getByRole("button", { name: "Save Definition", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Host files require an agent or the local Docker socket",
-  );
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "Host files require an agent or the local Docker socket",
+    }),
+  ).toBeVisible();
   // A Git Stack takes its files from a saved repository; this fixture's
   // engine is a remote Docker connection, which cannot hold its project
   // directory, so saving is refused there.
@@ -356,9 +361,12 @@ try {
   await page
     .getByRole("button", { name: "Save Definition", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Git Stacks need a server running the agent, or Core's local engine socket",
-  );
+  await expect(
+    page.getByRole("alert").filter({
+      hasText:
+        "Git Stacks need a server running the agent, or Core's local engine socket",
+    }),
+  ).toBeVisible();
   assert.equal(
     (await api("/stacks")).filter((s) => s.name === "blog").length,
     0,
@@ -407,10 +415,9 @@ try {
     await expect(
       page.getByRole("heading", { name: panel, exact: true }),
     ).toBeVisible();
-  await expect(page.getByRole("alert").first()).toContainText(
-    "Git operation failed",
-    { timeout: 90000 },
-  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Git operation failed" }).first(),
+  ).toBeVisible({ timeout: 90000 });
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
   await go("Compose Stacks");
@@ -421,7 +428,7 @@ try {
     "production.yaml",
   );
   await expect(
-    page.getByRole("button", { name: "Logs web", exact: true }),
+    page.getByRole("button", { name: "Deploy web", exact: true }),
   ).toBeVisible();
   if (process.env.WMI_SCREENSHOT_DIR) {
     await page.screenshot({
@@ -434,6 +441,10 @@ try {
   }
 
   await go("Containers");
+  // The local engine added above would lead to the machine's own Docker.
+  await page
+    .getByLabel("Environment", { exact: true })
+    .selectOption({ label: "Production fixture" });
   await page
     .getByRole("button", { name: "Create Container", exact: true })
     .first()
@@ -442,19 +453,23 @@ try {
   await editor.getByLabel(fieldLabel("Name")).fill("shared-app");
   await editor.getByLabel(fieldLabel("Image")).fill("nginx:alpine");
   await editor
-    .getByLabel(fieldLabel("Shared value bindings"))
+    .getByLabel(fieldLabel("Shared Values"))
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD\nREGION=APP_REGION");
+  await editor
+    .getByRole("button", { name: "Review Container", exact: true })
+    .click();
+  const create = editor.getByRole("button", {
+    name: "Create Container",
+    exact: true,
+  });
+  // Off while the review says something is missing, such as the image.
+  await expect(create).toBeEnabled();
   const created = page.waitForResponse(
     (r) =>
       r.request().method() === "POST" &&
       /\/containers$/.test(new URL(r.url()).pathname),
   );
-  await editor
-    .getByRole("button", { name: "Review Container", exact: true })
-    .click();
-  await editor
-    .getByRole("button", { name: "Create Container", exact: true })
-    .click();
+  await create.click();
   const response = await created;
   assert.equal(response.status(), 202);
   assert.deepEqual(response.request().postDataJSON().bindings, {

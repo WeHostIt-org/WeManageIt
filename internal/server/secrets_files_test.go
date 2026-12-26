@@ -20,7 +20,9 @@ import (
 )
 
 // fakeHosts keeps what the agents of some Servers would have in memory,
-// and holds every delivery to the agent's own rules.
+// and holds every delivery to the agent's own rules. Core also delivers by
+// itself, after a change and on its timer, so a test reads and changes the
+// fields through the methods, which take mu.
 type fakeHosts struct {
 	mu      sync.Mutex
 	folders map[string]map[string][]agentprotocol.SecretFile // server, folder
@@ -70,21 +72,52 @@ func (h *fakeHosts) read(server, folder, path string) string {
 	return "(none)"
 }
 
+// lastSaid is what a Server was told last, without files.
+func (h *fakeHosts) lastSaid() agentprotocol.SecretFiles {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.last
+}
+
+// counts are the folders delivered so far and the containers told.
+func (h *fakeHosts) counts() (syncs, told int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.syncs, len(h.told)
+}
+
+// kept is how many folders the servers have together.
+func (h *fakeHosts) kept(servers ...string) (n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, id := range servers {
+		n += len(h.folders[id])
+	}
+	return n
+}
+
+func (h *fakeHosts) setOffline(server string, offline bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.offline[server] = offline
+}
+
 type filesTest struct {
 	*secretsFixture
 	hosts *fakeHosts
 }
 
 func newFilesTest(t *testing.T, name string) *filesTest {
-	f := &filesTest{newSecretsFixture(t, name), &fakeHosts{folders: map[string]map[string][]agentprotocol.SecretFile{}, offline: map[string]bool{}}}
-	f.app.Secrets.Deliver = f.hosts.deliver
-	f.app.Secrets.Reload = func(_ context.Context, _ string, x secrets.FileReload) error {
-		f.hosts.mu.Lock()
-		defer f.hosts.mu.Unlock()
-		f.hosts.told = append(f.hosts.told, x.Container+" "+x.Signal)
-		return nil
-	}
-	return f
+	hosts := &fakeHosts{folders: map[string]map[string][]agentprotocol.SecretFile{}, offline: map[string]bool{}}
+	return &filesTest{newSecretsFixture(t, name, func(app *App) {
+		app.Secrets.Deliver = hosts.deliver
+		app.Secrets.Reload = func(_ context.Context, _ string, x secrets.FileReload) error {
+			hosts.mu.Lock()
+			defer hosts.mu.Unlock()
+			hosts.told = append(hosts.told, x.Container+" "+x.Signal)
+			return nil
+		}
+	}), hosts}
 }
 
 func (f *filesTest) tree(method, path string, in map[string]any, want int) (out secrets.TreeDetail) {
@@ -169,10 +202,10 @@ func TestSecretsConfigFiles(t *testing.T) {
 	if f.hosts.read(f.env, "shop", "dsn") != "postgres://app:"+value+"@db.example.com/app" || f.hosts.read(f.env, "shop", "tls/key.pem") != key || f.hosts.read(f.env, "shop", "old.conf") != "(none)" {
 		t.Fatal("inheritance, override or hiding is wrong")
 	}
-	syncs := f.hosts.syncs
+	before, _ := f.hosts.counts()
 	f.sync()
-	if f.hosts.syncs != syncs || len(f.hosts.told) != 1 {
-		t.Fatalf("unchanged files were delivered again, or web was told %d times", len(f.hosts.told))
+	if syncs, told := f.hosts.counts(); syncs != before || told != 1 {
+		t.Fatalf("unchanged files were delivered again, or web was told %d times", told)
 	}
 	// A reference that cannot be resolved changes nothing on the Server.
 	app = f.tree("PUT", "/"+app.ID, map[string]any{"name": "app", "version": app.Version, "values": app.Values, "note": "A new one",
@@ -218,17 +251,19 @@ func TestSecretsConfigFiles(t *testing.T) {
 	// The agent knows how long the files may stay.
 	// Files that are marked sensitive or hold a secret go with a stopped
 	// agent, unless somebody turned that off.
-	if x := f.hosts.last; x.KeepHours != 24 || x.DropOnStop || len(x.Ends) != 0 || !slices.Contains(x.Drop["shop"], "tls/key.pem") || !slices.Contains(x.Drop["shop"], "dsn") || slices.Contains(x.Drop["shop"], "old.conf") {
+	if x := f.hosts.lastSaid(); x.KeepHours != 24 || x.DropOnStop || len(x.Ends) != 0 || !slices.Contains(x.Drop["shop"], "tls/key.pem") || !slices.Contains(x.Drop["shop"], "dsn") || slices.Contains(x.Drop["shop"], "old.conf") {
 		t.Fatalf("%+v", x)
 	}
 	f.setting("filesDropSensitive", false)
-	if f.sync(); len(f.hosts.last.Drop) != 0 {
-		t.Fatalf("%+v", f.hosts.last)
+	f.sync()
+	if x := f.hosts.lastSaid(); len(x.Drop) != 0 {
+		t.Fatalf("%+v", x)
 	}
 	f.setting("filesDropOnStop", true)
 	f.exec(`UPDATE config_assignments SET ends_at=now()+interval '2 hours' WHERE folder='shop'`)
-	if f.sync(); !f.hosts.last.DropOnStop || time.Until(f.hosts.last.Ends["shop"]) < time.Hour {
-		t.Fatalf("%+v", f.hosts.last)
+	f.sync()
+	if x := f.hosts.lastSaid(); !x.DropOnStop || time.Until(x.Ends["shop"]) < time.Hour {
+		t.Fatalf("%+v", x)
 	}
 	// Drift is put right and shown.
 	f.hosts.mu.Lock()
@@ -251,17 +286,15 @@ func TestSecretsConfigFiles(t *testing.T) {
 	// Archiving waits for the assignment; ending that takes the files away.
 	f.tree("POST", "/"+prod.ID+"/archive", map[string]any{}, 409)
 	// Offline: said plainly, and removed at the next contact.
-	f.hosts.offline[f.env] = true
+	f.hosts.setOffline(f.env, true)
 	if d := f.sync()["shop"].Deliveries[0]; d.State != "offline" {
 		t.Fatalf("%+v", d)
 	}
 	f.call(f.admin, "POST", "/api/config-assignments/"+a.ID+"/end", map[string]any{}, 200)
 	f.sync()
-	f.hosts.mu.Lock()
-	f.hosts.offline[f.env] = false
-	f.hosts.mu.Unlock()
+	f.hosts.setOffline(f.env, false)
 	f.sync()
-	if len(f.hosts.folders[f.env]) != 0 {
+	if f.hosts.kept(f.env) != 0 {
 		t.Fatal("the files are still there")
 	}
 	f.tree("POST", "/"+prod.ID+"/archive", map[string]any{}, 200)
@@ -328,7 +361,7 @@ func TestSecretsConfigFilesProduction(t *testing.T) {
 	f := newFilesTest(t, "secretsfilesprod")
 	tree := f.tree("POST", "", map[string]any{"name": "app", "files": []any{text("a", "one")}}, 201)
 	a := f.assign(map[string]any{"treeId": tree.ID, "folder": "app", "targetKind": "server", "targetRef": f.env, "production": true}, 201)
-	if d := f.sync()["app"].Deliveries[0]; d.State != "failed" || !strings.Contains(d.Message, "first release") || len(f.hosts.folders[f.env]) != 0 {
+	if d := f.sync()["app"].Deliveries[0]; d.State != "failed" || !strings.Contains(d.Message, "first release") || f.hosts.kept(f.env) != 0 {
 		t.Fatalf("%+v", d)
 	}
 	release := func(version, want int) {
@@ -422,14 +455,14 @@ func TestSecretsConfigFilesGroup(t *testing.T) {
 	f.exec(`UPDATE environments SET tags='{}' WHERE id::text IN ($1,$2)`, one.ID, four.ID)
 	f.exec(`DELETE FROM stacks WHERE name='shop'`)
 	f.sync()
-	if len(f.hosts.folders[one.ID])+len(f.hosts.folders[four.ID])+len(f.hosts.folders[f.env]) != 0 {
+	if f.hosts.kept(one.ID, four.ID, f.env) != 0 {
 		t.Fatal("access ended and the files stayed")
 	}
 	f.exec(`UPDATE environments SET tags='{web}' WHERE id::text=$1`, one.ID)
 	f.sync()
 	f.exec(`UPDATE config_assignments SET ends_at=now()-interval '1 minute' WHERE folder='group'`)
 	f.sync()
-	if len(f.hosts.folders[one.ID]) != 0 {
+	if f.hosts.kept(one.ID) != 0 {
 		t.Fatal("the end was reached and the files stayed")
 	}
 	// A tenant's Server is out of reach, even with the same tag.

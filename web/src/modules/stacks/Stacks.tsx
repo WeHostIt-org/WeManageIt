@@ -21,6 +21,10 @@ import RepositoryMove from "../git/RepositoryMove";
 import { DriftNotice } from "./GitDrift";
 import StackServices, { type Service } from "./StackServices";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
+import { filtersOf, onStacksPage, stackOf, stacksHash } from "./address";
+import { stackItem } from "../../lib/quickaccess";
+import { routeEvent } from "../../lib/workroute";
+import { ItemStar } from "../../components/QuickAccessStar";
 import {
   Fragment,
   useEffect,
@@ -61,11 +65,9 @@ import {
   breakable,
   chips,
   cleared,
-  format,
   grouped,
   matches,
   options,
-  parse,
   serviceMatches,
   sorted,
   source,
@@ -136,12 +138,6 @@ type ImageUpdates = {
   images: { state: string; targets?: { kind: string; id: string }[] }[];
   policies: { kind: string; target: string }[];
 };
-// The list's filters live in the address after the page: #Compose%20stacks?…
-const PAGE_HASH = "#" + encodeURIComponent("Compose stacks");
-function filtersFromLocation() {
-  const [page, query = ""] = location.hash.split("?");
-  return parse(page === PAGE_HASH ? query : "");
-}
 // Name shows a long name breaking only after "-", "_" and ".".
 // projectName is Compose's rule for a project name, as Core checks it.
 const projectName = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -160,7 +156,6 @@ function Name({ children }: { children: string }) {
 export default function Stacks({
   environments,
   onTerminal,
-  focus: requested,
   only,
   blocked: pageBlocked = "",
   checks,
@@ -171,8 +166,6 @@ export default function Stacks({
   // onConnect opens Add Environment (the page is for administrators).
   onConnect?: () => void;
   onTerminal: (request: TerminalRequest) => void;
-  // focus opens a stack (from search), optionally filtering to a service.
-  focus?: { stack: string; service?: string };
   // only edits one stack, on its own page: no list or page title.
   only?: string;
   // blocked says why the Stack's Server cannot be used now.
@@ -182,7 +175,6 @@ export default function Stacks({
   // onOpen opens a saved stack's own page.
   onOpen?: (id: string) => void;
 }) {
-  const focus = only ? { stack: only } : requested;
   // None here may only mean the app has not read them yet.
   const known = useKnownList(environments, "/environments", isEngine);
   const [stacks, setStacks] = useState<Stack[]>([]),
@@ -190,10 +182,10 @@ export default function Stacks({
     // not an empty list.
     [stacksRead, setStacksRead] = useState(0),
     [stacksError, setStacksError] = useState<unknown>(null),
-    [filters, setFilters] = useState<Filters>(() => ({
-      ...filtersFromLocation(),
-      ...(focus?.service ? { text: focus.service } : {}),
-    })),
+    // The list's filters and the open Stack live in the address (address.ts).
+    [filters, setFilters] = useState<Filters>(() => filtersOf(location.hash)),
+    // gone says the address named a Stack that is no longer saved.
+    [gone, setGone] = useState(false),
     [statuses, setStatuses] = useState<Record<string, StackStatus>>({}),
     [updates, setUpdates] = useState<ImageUpdates>({
       images: [],
@@ -329,9 +321,14 @@ export default function Stacks({
       setError(message(e));
     }
   }
+  // readOk says whether the last read of the list succeeded: after a failed
+  // one the Stack asked for is not gone.
+  const readOk = useRef(false);
   async function load() {
+    readOk.current = false;
     try {
       const list = await api<Stack[]>("/stacks");
+      readOk.current = true;
       setStacks(list);
       setStacksRead(Date.now());
       setStacksError(null);
@@ -352,12 +349,31 @@ export default function Stacks({
       return [];
     }
   }
+  // wanted is the Stack to open once the list is read: this page's own
+  // (only), or the one the address names.
+  const wanted = useRef(only ?? stackOf(location.hash));
   const open = () =>
     load().then((list) => {
-      const s = list.find((s) => s.id === focus?.stack);
-      if (s) choose(s);
+      const id = wanted.current;
+      if (!id || !readOk.current) return;
+      const s = list.find((s) => s.id === id);
+      if (s) return choose(s);
+      wanted.current = "";
+      if (only) return;
+      setGone(true);
+      choose();
+      setCreating(false);
+      if (onStacksPage(location.hash))
+        history.replaceState(
+          null,
+          "",
+          stacksHash("", filtersOf(location.hash)),
+        );
     });
-  useEffect(() => void open(), [focus?.stack]);
+  useEffect(() => {
+    if (only) wanted.current = only;
+    void open();
+  }, [only]);
   const snap = {
     data: stacksRead ? stacks : undefined,
     error: stacksError,
@@ -369,10 +385,10 @@ export default function Stacks({
   const read: Read<Stack[]> = {
     ...snap,
     ...listState(snap),
-    // Before the first answer, Retry also opens the Stack asked for.
+    // Retry also opens the Stack asked for, when it is not open yet.
     retry: async () => {
       setStacksError(null);
-      await (stacksRead ? load() : open());
+      await open();
     },
   };
   // The list and its states follow saves, deploys and other Stack jobs, by
@@ -406,29 +422,70 @@ export default function Stacks({
     if (!only) loadDrift();
   }, [only]);
   useLive(["api:/compliance/drift"], loadDrift, { enabled: !only });
-  useEffect(() => {
-    if (focus?.service) setFilters((f) => ({ ...f, text: focus.service! }));
-  }, [focus]);
-  // The address follows the filters, and Back or a pasted link sets them.
+  // The address follows the filters and the open Stack, and Back, Forward or
+  // a link sets them. Opening or closing a Stack is a step in the history;
+  // changing a filter is not, nor is forgetting the open Stack (replace).
+  const replace = useRef(false),
+    asking = useRef(false);
+  async function follow() {
+    const id = stackOf(location.hash);
+    if (asking.current || id === (wanted.current || selected)) return;
+    if (dirty) {
+      asking.current = true;
+      const leave = await confirmDiscard();
+      asking.current = false;
+      if (!leave) {
+        history.pushState(null, "", stacksHash(selected, filters));
+        return;
+      }
+    }
+    // The address may have moved on while the question was open.
+    const to = stackOf(location.hash),
+      s = stacks.find((s) => s.id === to);
+    if (s) {
+      focusOn.current = "editor";
+      choose(s);
+    } else if (to) {
+      wanted.current = to;
+      void open();
+    } else {
+      focusOn.current = { stack: selected };
+      choose();
+      setCreating(false);
+    }
+  }
+  const latest = useRef(follow);
+  latest.current = follow;
   useEffect(() => {
     if (only) return;
     const read = () => {
-      if (location.hash.split("?")[0] === PAGE_HASH)
-        setFilters(filtersFromLocation());
+      if (!onStacksPage(location.hash)) return;
+      void latest.current();
+      setFilters(filtersOf(location.hash));
+    };
+    // The app opens this page from its own menus without a popstate.
+    const opened = () => {
+      if (onStacksPage(location.hash)) void latest.current();
     };
     window.addEventListener("popstate", read);
     window.addEventListener("hashchange", read);
+    window.addEventListener(routeEvent, opened);
     return () => {
       window.removeEventListener("popstate", read);
       window.removeEventListener("hashchange", read);
+      window.removeEventListener(routeEvent, opened);
     };
   }, [only]);
   useEffect(() => {
-    if (only || location.hash.split("?")[0] !== PAGE_HASH) return;
-    const query = format(filters);
-    const hash = PAGE_HASH + (query ? "?" + query : "");
-    if (location.hash !== hash) history.replaceState(null, "", hash);
-  }, [filters, only]);
+    if (only || asking.current || !onStacksPage(location.hash)) return;
+    const stack = wanted.current || selected,
+      hash = stacksHash(stack, filters),
+      step = stack !== stackOf(location.hash) && !replace.current;
+    replace.current = false;
+    if (location.hash === hash) return;
+    if (step) history.pushState(null, "", hash);
+    else history.replaceState(null, "", hash);
+  }, [filters, selected, only]);
   const { details, reload } = useResourceDetails(
     "stack",
     stacks.map((s) => s.id).join(),
@@ -509,24 +566,24 @@ export default function Stacks({
         ) ?? newStack.current
       )?.focus();
   }, [selected, creating]);
+  const confirmDiscard = () =>
+    confirmAction({
+      title: `Discard Changes to “${name || "New Compose Stack"}”?`,
+      body: "What was changed since the last save is lost.",
+      confirmLabel: "Discard Changes",
+      danger: true,
+    });
   // close goes back to the list, asking first when there are changes.
   async function close() {
-    if (
-      dirty &&
-      !(await confirmAction({
-        title: `Discard Changes to “${name || "New Compose Stack"}”?`,
-        body: "What was changed since the last save is lost.",
-        confirmLabel: "Discard Changes",
-        danger: true,
-      }))
-    )
-      return;
+    if (dirty && !(await confirmDiscard())) return;
     focusOn.current = { stack: selected };
     choose();
     setCreating(false);
   }
   // choose opens a saved Stack in the editor, or a new one.
   function choose(s?: Stack) {
+    wanted.current = "";
+    if (s) setGone(false);
     setCreating(!s);
     setSelected(s?.id || "");
     setName(s?.name || "");
@@ -595,6 +652,7 @@ export default function Stacks({
       if (action === "forget") {
         await api("/stacks/" + selected, "DELETE");
         focusOn.current = {};
+        replace.current = true;
         choose();
         setCreating(false);
         await load();
@@ -851,6 +909,11 @@ export default function Stacks({
                     () => newStack.current?.click(),
                   )}
                 />
+              )}
+              {gone && (
+                <p className="notice" role="status">
+                  The Stack this link opens is no longer saved.
+                </p>
               )}
               <ListState
                 read={read}
@@ -1177,6 +1240,9 @@ export default function Stacks({
                               </span>
                             )}
                           </button>
+                          {!editing && (
+                            <ItemStar item={stackItem(s.id)} name={s.name} />
+                          )}
                         </div>
                         {!editing && (
                           <RelocateRow
@@ -1241,13 +1307,18 @@ export default function Stacks({
                     All Stacks
                   </button>
                   <div className="stack-editor-target">
-                    <h2 tabIndex={-1}>
-                      {selected || importCandidate ? (
-                        <Name>{name}</Name>
-                      ) : (
-                        "New Compose Stack"
+                    <div className="title-with-star">
+                      <h2 tabIndex={-1}>
+                        {selected || importCandidate ? (
+                          <Name>{name}</Name>
+                        ) : (
+                          "New Compose Stack"
+                        )}
+                      </h2>
+                      {selected && (
+                        <ItemStar item={stackItem(selected)} name={name} />
                       )}
-                    </h2>
+                    </div>
                     <p>
                       <ServerIcon size={15} aria-hidden="true" />
                       <span className="sr-only">Server: </span>
@@ -1555,6 +1626,7 @@ export default function Stacks({
                   busy={busy}
                   dirty={dirty}
                   blocked={blocked}
+                  environment={current?.environmentId ?? ""}
                   onRefresh={() => void loadServices()}
                   onLogs={(service = "") => setLogService(service)}
                   onAction={(action, service) => {

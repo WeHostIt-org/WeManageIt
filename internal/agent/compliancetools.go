@@ -41,8 +41,8 @@ func (c *Client) toolBinary(names ...string) (string, error) {
 	return "", fmt.Errorf("%s is not installed on this server", names[0])
 }
 
-// runHost runs a host command and returns its standard output, up to
-// maxToolReport bytes.
+// runHost runs a host command and returns its standard output, up to one
+// byte more than maxToolReport, which tells a report that is too large.
 func (c *Client) runHost(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, string, error) {
 	argv := append([]string{name}, args...)
 	if c.config.HostRoot != "/" {
@@ -63,25 +63,28 @@ func (c *Client) runHost(ctx context.Context, timeout time.Duration, name string
 	}
 	cmd.Env = append(base, "LANG=C", "LC_ALL=C")
 	var stdout toolOutput
-	stdout.max = maxToolReport
+	stdout.max = maxToolReport + 1
 	var stderr tail
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
-	return stdout.Bytes(), stderr.String(), err
+	return stdout.buf.Bytes(), stderr.String(), err
 }
 
+// toolOutput keeps the first max bytes. The buffer is a named field, as an
+// embedded one's ReadFrom would let io.Copy, which os/exec uses, go around
+// Write and so around the limit.
 type toolOutput struct {
-	bytes.Buffer
+	buf bytes.Buffer
 	max int
 }
 
 func (l *toolOutput) Write(p []byte) (int, error) {
-	if room := l.max - l.Len(); room > 0 {
+	if room := l.max - l.buf.Len(); room > 0 {
 		if len(p) > room {
-			l.Buffer.Write(p[:room])
+			l.buf.Write(p[:room])
 		} else {
-			l.Buffer.Write(p)
+			l.buf.Write(p)
 		}
 	}
 	return len(p), nil

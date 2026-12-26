@@ -31,6 +31,7 @@ import { PageStar } from "./QuickAccessStar";
 import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
+import { revealError } from "../lib/revealError";
 import { isStandalone, productParts, useEdition } from "../lib/edition";
 import { useWorkPane } from "../lib/workpane";
 /** BrandMark is the product's own icon at the height of the wordmark. Core
@@ -567,7 +568,8 @@ export function LiveNotice({
 // In a form (or just before one), an error that names exactly one of the
 // form's Field labels shows under that Field instead (relayTarget in
 // lib/formErrors); stay keeps it here, for forms that place their errors
-// themselves with useFormErrors.
+// themselves with useFormErrors. One that stays here out of view after a
+// button was pressed is scrolled to and focused (lib/revealError).
 export function ErrorBox({
   error,
   stay = false,
@@ -579,9 +581,9 @@ export function ErrorBox({
   const [moved, setMoved] = useState("");
   const block = parseBlock(error);
   useLayoutEffect(() => {
-    if (stay || block || !error || !box.current) return;
-    const field = relayTarget(box.current, error);
-    if (!field) return;
+    if (block || !error || !box.current) return;
+    const field = stay ? null : relayTarget(box.current, error);
+    if (!field) return revealError(box.current);
     const send = (detail: string) =>
       field.dispatchEvent(new CustomEvent(fieldErrorEvent, { detail }));
     send(splitRequestId(error).text);
