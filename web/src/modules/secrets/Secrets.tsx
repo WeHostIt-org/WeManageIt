@@ -39,7 +39,7 @@ import { MasterKeyTab } from "./MasterKey";
 import { ReportsTab } from "./Reports";
 import RevealDialog from "./RevealDialog";
 import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
-import { MoveDialog, ValueDialog } from "./Store";
+import { AdoptDialog, MoveDialog, ValueDialog } from "./Store";
 import {
   counts,
   findingLabels,
@@ -323,7 +323,7 @@ export function RequestsTable({
 
 type Dialog =
   | { kind: "create" }
-  | { kind: "edit" | "delete" | "move" | "value"; secret: Secret }
+  | { kind: "edit" | "delete" | "move" | "value" | "adopt"; secret: Secret }
   | { kind: "reveal"; secret: Secret; request?: undefined }
   | { kind: "glass"; secret: Secret }
   | { kind: "open"; secret: Secret; request: string };
@@ -382,11 +382,19 @@ function DetailView({
               more={[
                 ...(s.source === "shared" && s.reference
                   ? [
-                      {
-                        label: "Set a New Value",
-                        icon: KeyRound,
-                        onSelect: () => onDialog({ kind: "value", secret: s }),
-                      },
+                      s.managed
+                        ? {
+                            label: "Set a New Value",
+                            icon: KeyRound,
+                            onSelect: () =>
+                              onDialog({ kind: "value", secret: s }),
+                          }
+                        : {
+                            label: "Let Core Change It",
+                            icon: KeyRound,
+                            onSelect: () =>
+                              onDialog({ kind: "adopt", secret: s }),
+                          },
                     ]
                   : []),
                 ...(s.source === "shared"
@@ -1310,6 +1318,19 @@ function AdminPage({ environments }: { environments: Environment[] }) {
           secret={dialog.secret}
           onClose={() => setDialog(null)}
           onDone={(waiting) => done(waiting ? askedAgain : "New value saved.")}
+        />
+      )}
+      {dialog?.kind === "adopt" && (
+        <AdoptDialog
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onDone={(waiting) =>
+            done(
+              waiting
+                ? "Another administrator has to approve this under Approvals. Do the same again once it is approved."
+                : `Core can now change “${dialog.secret.name}” in the backend.`,
+            )
+          }
         />
       )}
       {dialog?.kind === "glass" && (

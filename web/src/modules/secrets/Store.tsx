@@ -320,3 +320,82 @@ export function ValueDialog({
     </Modal>
   );
 }
+
+/** AdoptView says what changes when Core may write to a value that somebody
+ * else made. */
+export function AdoptView({
+  secret,
+}: {
+  secret: Pick<Secret, "name" | "detail">;
+}) {
+  return (
+    <>
+      <p>
+        Core did not create the value at {secret.detail}, so it only reads it.
+        Once you allow it, administrators can give it a new value and delete it
+        there.
+      </p>
+      <p className="notice warning" role="status">
+        Check that nothing outside WeManageIt depends on this value. Another
+        administrator has to approve it under Approvals first.
+      </p>
+    </>
+  );
+}
+
+/** AdoptDialog lets Core change a value it did not create. */
+export function AdoptDialog({
+  secret,
+  onClose,
+  onDone,
+}: {
+  secret: Secret;
+  onClose: () => void;
+  onDone: (waiting: boolean) => void;
+}) {
+  const [reason, setReason] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function adopt() {
+    setBusy(true);
+    try {
+      const got = await api<{ state: string }>(
+        `/secrets/${secret.id}/adopt`,
+        "POST",
+        { reason },
+      );
+      onDone(got.state === "waiting");
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Let Core Change “${secret.name}”`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void adopt();
+        }}
+      >
+        <ErrorBox error={error} />
+        <AdoptView secret={secret} />
+        <ReasonField value={reason} onChange={setReason} />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <Button
+            type="submit"
+            className="primary"
+            busy={busy}
+            busyLabel="Asking…"
+            disabled={!!reasonProblem(reason)}
+          >
+            Let Core Change It
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

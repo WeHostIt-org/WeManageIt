@@ -216,7 +216,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 		}
 	}
 	mayUse := func(name string) bool {
-		return u.Role == "admin" || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
+		return ownAdmin(ctx, u) || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
 	}
 	mayRead := func(backend, key string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend, key) }
 	// What the schema checks: given values, and stored secrets as kept.
@@ -227,7 +227,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 				return nil, "", fmt.Errorf("%s: references fill text fields only", k)
 			}
 			if secretref.Is(s) {
-				if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", in.WorkspaceID, s); err != nil {
+				if err := secretref.Allowed(ctx, m.DB, ownAdmin(ctx, u), in.WorkspaceID, s); err != nil {
 					return nil, "", fmt.Errorf("%s: %w", k, err)
 				}
 			} else if err := checkReference(s, mayUse, mayRead); err != nil {
@@ -663,7 +663,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	}
 	if secretref.Is(ref) {
 		// Checked for each run too, like $secret: references.
-		if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", workspace, ref); err != nil {
+		if err := secretref.Allowed(ctx, m.DB, ownAdmin(ctx, u), workspace, ref); err != nil {
 			return nil, false, err
 		}
 		if err := sharedvalues.Handover(ctx, ref); err != nil {
@@ -678,7 +678,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	name := strings.TrimPrefix(ref, varPrefix)
 	// Checked again for each run: an administrator may since have taken the
 	// value off the workspace's list.
-	if u.Role != "admin" {
+	if !ownAdmin(ctx, u) {
 		var allowed bool
 		_ = m.DB.QueryRow(ctx, `SELECT $2=ANY(shared_values) FROM workspaces WHERE id::text=$1`, workspace, name).Scan(&allowed)
 		if !allowed && len(sharedvalues.NotGranted(ctx, m.DB, u.ID, sharedvalues.Use, []string{name}, sharedvalues.Place{Workspace: workspace})) > 0 {

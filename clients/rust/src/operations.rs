@@ -9161,7 +9161,7 @@ impl Client {
 
     /// List where secrets were found.
     ///
-    /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
+    /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value. coarse entries are of secrets the caller may not reveal alone: they have no detail unless bound, and their times are only days, so that they do not show which secrets have the same value.
     ///
     /// `GET /api/secret-exposures` · requires administrator.
     pub async fn list_where_secrets_were_found(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9283,9 +9283,20 @@ impl Client {
         self.call("POST", &crate::path("/api/secrets/{id}/store", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Let Core change a value it did not create.
+    ///
+    /// For a secret whose reference somebody typed: Core only reads such a value until another administrator agrees that it may change and delete it there. Answers 202 with state waiting while the approval is open; send the same again once it is approved, and state is adopted. It holds for that reference and that backend's address only. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.adopt.
+    ///
+    /// `POST /api/secrets/{id}/adopt` · requires administrator.
+    ///
+    /// Body schema: `SecretAdoptInput` in the OpenAPI contract.
+    pub async fn let_core_change_value_it_did_not_create<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/adopt", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Give a secret in a backend a new value.
     ///
-    /// Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+    /// Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. 409 for a value Core did not create, until it is adopted. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
     ///
     /// `POST /api/secrets/{id}/value` · requires administrator.
     ///
@@ -16855,7 +16866,7 @@ impl Client {
 
     /// Create a secret backend.
     ///
-    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>). Addresses of Azure and AWS have to be https; config.allowPrivate lets Core call private ones.
     ///
     /// `POST /api/secret-backends` · requires administrator.
     ///

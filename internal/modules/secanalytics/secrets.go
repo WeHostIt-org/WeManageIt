@@ -377,7 +377,7 @@ func scanLines(key []byte, lines []*Record, patterns bool, known *knownIndex) []
 	var out []secretFound
 	for _, rec := range lines {
 		body := rec.text("body")
-		ms, of := known.find(body)
+		ms, of, part := known.find(body)
 		fps := make([]string, len(ms))
 		for i, v := range of {
 			fps[i] = v.fp
@@ -409,6 +409,7 @@ func scanLines(key []byte, lines []*Record, patterns bool, known *knownIndex) []
 		if len(ms) == 0 {
 			continue
 		}
+
 		labels := map[string]string{}
 		for k := range rec.F {
 			if strings.HasPrefix(k, "label.") {
@@ -427,6 +428,10 @@ func scanLines(key []byte, lines []*Record, patterns bool, known *knownIndex) []
 			}
 			seen[fp] = true
 			x := secretFound{env: rec.Env, server: rec.Server, kind: mt.Kind, fp: fp, origin: origin, excerpt: excerptOf(body, ms, mt), at: rec.At}
+			if slices.Contains(part, true) {
+				// Around one line of a longer value may be the rest of it.
+				x.excerpt = "[redacted:" + secretscan.Inventory + "]"
+			}
 			if of[i] != nil {
 				x.ids = of[i].ids
 			}

@@ -84,7 +84,8 @@ A pattern does not recognise every secret: a passphrase of plain words looks lik
 itself, so it can look for exactly those, as they are and as programs write them in JSON, YAML, shells, addresses and
 Base64. The values are in memory during the scan and are not written anywhere.
 
-- The finding says **Secret from the inventory**, with the masked line. It does not name the secret, because more people
+- The finding says **Secret from the inventory**, with the masked line. The mask goes to the end of the word the value is
+  in. When only one line of a longer value was recognised, such as a private key, nothing of the line is shown. It does not name the secret, because more people
   read this page than the inventory. Administrators see the name under **Secrets → Exposure**, for 30 days after it was last
   seen, or as many as **List Values Seen in Logs For** says in Secrets' settings.
 - Values under 16 characters and weak ones are not looked for. Otherwise somebody could write guesses to a log and learn

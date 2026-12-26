@@ -168,11 +168,81 @@ func TestSecretsStore(t *testing.T) {
 		t.Fatal("moving back lost the value")
 	}
 
+	// A reference somebody typed may name anything the backend's token can
+	// reach. Core does not write there before another administrator agreed.
+	f.bao.Put("secret/theirs", map[string]any{"token": "Kd2mXv8qTn5wRb7zLs4h"})
+	f.planted = append(f.planted, "Kd2mXv8qTn5wRb7zLs4h")
+	typed := func(ref string, version int) secrets.Secret {
+		t.Helper()
+		f.call(f.admin, "PUT", "/api/shared-values/TYPED", map[string]any{"value": ref, "reference": true, "secret": true, "version": version}, 200)
+		f.call(f.admin, "POST", "/api/secrets/scan", nil, 200)
+		return f.list(f.admin)["shared/TYPED"]
+	}
+	z := typed("bao://secret/theirs#token", 0)
+	if z.Managed || !f.list(f.admin)["shared/SHOP_API"].Managed {
+		t.Fatal("which values Core created is not known")
+	}
+	value := map[string]any{"value": second, "reason": "The provider changed it"}
+	away := map[string]any{"confirm": "TYPED", "reason": "No longer needed", "backend": true}
+	refused := func(when string) {
+		t.Helper()
+		f.call(f.admin, "POST", "/api/secrets/"+z.ID+"/value", value, 409)
+		f.call(f.admin, "POST", "/api/secrets/"+z.ID+"/delete", away, 409)
+		if f.kept("secret/theirs", "token") != "Kd2mXv8qTn5wRb7zLs4h" {
+			t.Fatal(when + ": a value Core did not create was changed")
+		}
+	}
+	refused("typed")
+	adopt := func(want int) {
+		t.Helper()
+		f.clean("adopt", f.call(f.admin, "POST", "/api/secrets/"+z.ID+"/adopt", map[string]any{"reason": "It was made by hand"}, want))
+	}
+	f.call(f.admin, "POST", "/api/secrets/"+z.ID+"/adopt", map[string]any{}, 400)
+	adopt(202)
+	adopt(409)
+	if n := f.count(`SELECT count(*) FROM secret_admin_requests WHERE kind='adopt'`); n != 1 {
+		t.Fatalf("%d requests for one approval", n)
+	}
+	refused("while it waits")
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "approve", 200)
+	refused("approved, but not done")
+	adopt(200)
+	adopt(409)
+	if !f.list(f.admin)["shared/TYPED"].Managed {
+		t.Fatal("not adopted")
+	}
+	f.call(f.admin, "POST", "/api/secrets/"+z.ID+"/value", value, 200)
+	if f.kept("secret/theirs", "token") != second {
+		t.Fatal("an adopted value was not changed")
+	}
+	// It was agreed to for that place only: not for another path, and not
+	// for the same path on another server.
+	f.bao.Put("secret/theirs", map[string]any{"token": "Kd2mXv8qTn5wRb7zLs4h"})
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{address}','"https://third.example.com:8200"')`)
+	refused("on another server")
+	if f.list(f.admin)["shared/TYPED"].Managed {
+		t.Error("still shown as one Core may change")
+	}
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{address}','"https://elsewhere.example.com:8200"')`)
+	f.bao.Put("secret/more", map[string]any{"token": "x"})
+	z = typed("bao://secret/more#token", 1)
+	refused("at another path")
+	z = typed("bao://secret/theirs#token", 2)
+	refused("back again")
+	f.call(f.admin, "DELETE", "/api/shared-values/TYPED", map[string]any{"version": 3}, 200)
+
+	// The backend has moved since Core created this one, so it asks again.
+	z = f.list(f.admin)["shared/SHOP_API"]
+	adopt(202)
+	f.approve(f.other, "approve", 200)
+	adopt(200)
+
 	// Deleting in the backend: never what another secret still reads.
 	f.call(f.admin, "PUT", "/api/shared-values/SAME_KEY", map[string]any{"value": "bao://secret/shop/api#token", "reference": true, "secret": true}, 200)
 	f.call(f.admin, "POST", "/api/secrets/scan", nil, 200)
 	del := map[string]any{"confirm": "SHOP_API", "reason": "No longer needed", "backend": true}
-	f.call(f.admin, "POST", path+"/delete", del, 409)
+	f.refused(f.admin, "POST", path+"/delete", del, 409, "SAME_KEY")
 	f.call(f.admin, "DELETE", "/api/shared-values/SAME_KEY", map[string]any{"version": 1}, 200)
 	f.call(f.admin, "POST", "/api/secrets/scan", nil, 200)
 	f.call(f.admin, "POST", path+"/delete", del, 200)
@@ -212,7 +282,7 @@ func TestSecretsStoreOwnRight(t *testing.T) {
 		"a viewer":      platform.WithUser(f.ctx, viewer),
 		"a tenant":      tenant.With(own, 2),
 	} {
-		for _, q := range []string{"POST /api/secrets", "POST /api/secrets/" + x.ID + "/store", "POST /api/secrets/" + x.ID + "/value", "POST /api/secret-backends", "PUT /api/secret-backends/" + f.backend.ID,
+		for _, q := range []string{"POST /api/secrets", "POST /api/secrets/" + x.ID + "/store", "POST /api/secrets/" + x.ID + "/value", "POST /api/secrets/" + x.ID + "/adopt", "POST /api/secret-backends", "PUT /api/secret-backends/" + f.backend.ID,
 			"DELETE /api/secret-backends/" + f.backend.ID, "POST /api/secret-backends/" + f.backend.ID + "/test", "POST /api/secret-backends/check", "POST /api/secret-backends/" + f.backend.ID + "/transit", "POST /api/secret-leases/x/revoke"} {
 			method, path, _ := strings.Cut(q, " ")
 			w := httptest.NewRecorder()
@@ -220,6 +290,23 @@ func TestSecretsStoreOwnRight(t *testing.T) {
 			if w.Code != 403 {
 				t.Errorf("%s: %s answers %d", name, q, w.Code)
 			}
+		}
+	}
+
+	// Somebody whose role is raised to administrator for one request refers
+	// to the workspace's part of a backend only; an administrator to all.
+	f.exec(`UPDATE secret_backends SET prefixes=jsonb_build_object($1::text,'secret/web')`, workspaces.DefaultID)
+	raised := platform.WithDelegation(platform.WithUser(f.ctx, viewer), platform.Delegation{Grant: "workspace:x:admin", Role: "admin"})
+	for i, c := range []struct {
+		ctx context.Context
+		ref string
+		ok  bool
+	}{{raised, "$secret:bao/web/db", true}, {raised, "$secret:bao/team/db", false}, {raised, "$secret:bao/web/../team/db", false}, {raised, "bao://secret/team/db#x", false}, {own, "$secret:bao/team/db", true}} {
+		w := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"name":"api-%d","type":"http","workspaceId":"%s","value":{"baseUrl":"https://api.example.com","authorization":"%s"}}`, i, workspaces.DefaultID, c.ref)
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(c.ctx, "POST", "/api/connection-resources", strings.NewReader(body)))
+		if want := map[bool]int{true: 200, false: 400}[c.ok]; w.Code != want {
+			t.Errorf("%s answers %d: %s", c.ref, w.Code, w.Body)
 		}
 	}
 }
@@ -253,12 +340,15 @@ func TestSecretsBackendUse(t *testing.T) {
 	// Capabilities.
 	for _, b := range []map[string]any{
 		{"name": "hashi", "kind": "vault", "config": map[string]any{"address": "http://vault.example.com:8200"}},
-		{"name": "azure", "kind": "azure", "config": map[string]any{"vaultUrl": "http://vault.example.com", "tenantId": "t", "clientId": "c"}},
-		{"name": "aws", "kind": "aws", "config": map[string]any{"region": "eu-west-1", "accessKeyId": "id", "endpoint": "http://aws.example.com"}},
+		{"name": "azure", "kind": "azure", "config": map[string]any{"vaultUrl": "https://vault.example.com", "tenantId": "t", "clientId": "c"}},
+		{"name": "aws", "kind": "aws", "config": map[string]any{"region": "eu-west-1", "accessKeyId": "id", "endpoint": "https://aws.example.com"}},
 	} {
 		b["secret"] = baoToken
 		f.call(f.admin, "POST", "/api/secret-backends", b, 200)
 	}
+	// As an earlier version let somebody save them.
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{vaultUrl}','"http://vault.example.com"') WHERE name='azure'`)
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{endpoint}','"http://aws.example.com"') WHERE name='aws'`)
 	list := backends(f.call(f.admin, "GET", "/api/secret-backends", nil, 200))
 	all, cloud := connresources.Capabilities{Read: true, Write: true, Rotate: true, Dynamic: true, Transit: true}, connresources.Capabilities{Read: true, Write: true, Rotate: true}
 	for name, want := range map[string]connresources.Capabilities{"bao": all, "hashi": all, "azure": cloud, "aws": cloud} {
@@ -278,9 +368,9 @@ func TestSecretsBackendUse(t *testing.T) {
 	if b := check(); b.Health.State != "ok" || b.Health.TokenExpiresAt != nil || b.Health.ServerVersion == "" || open("secret_backend") != 0 {
 		t.Fatalf("healthy: %+v", b.Health)
 	}
-	for _, name := range []string{"hashi", "azure", "aws"} {
-		if list[name].Health.State != "unchecked" {
-			t.Errorf("%s: %+v", name, list[name].Health)
+	for name, want := range map[string]string{"hashi": "unchecked", "azure": "refused", "aws": "refused"} {
+		if h := list[name].Health; h.State != want || !strings.Contains(h.Message, "not https") {
+			t.Errorf("%s: %+v", name, h)
 		}
 	}
 	f.bao.Set(func(b *baotest.Bao) { b.TokenTTL = 72 * time.Hour })

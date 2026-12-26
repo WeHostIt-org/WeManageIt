@@ -344,7 +344,7 @@ func (m *Module) Scan(ctx context.Context) error {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE secret_inventory SET gone_at=$1 WHERE seen_at<$1 AND gone_at IS NULL AND source<>ALL($2)`, start, failed); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE secret_inventory SET gone_at=$1,kept='' WHERE seen_at<$1 AND gone_at IS NULL AND source<>ALL($2)`, start, failed); err != nil {
 			return err
 		}
 		// Whoever makes a secret of the same name later decides anew.
@@ -377,7 +377,8 @@ func (m *Module) store(ctx context.Context, tx pgx.Tx, f found, at time.Time) (s
  ON CONFLICT(source,ref) DO UPDATE SET name=EXCLUDED.name,workspace_id=EXCLUDED.workspace_id,backend=EXCLUDED.backend,detail=EXCLUDED.detail,reference=EXCLUDED.reference,
   created_at=COALESCE(EXCLUDED.created_at,s.created_at),source_expires_at=EXCLUDED.source_expires_at,last_used_at=GREATEST(s.last_used_at,EXCLUDED.last_used_at),
   changed_at=COALESCE(EXCLUDED.changed_at,CASE WHEN s.change_mark<>'' AND EXCLUDED.change_mark<>'' AND s.change_mark<>EXCLUDED.change_mark AND s.key_id IN (EXCLUDED.key_id,$16) THEN EXCLUDED.seen_at ELSE s.changed_at END),
-  change_mark=EXCLUDED.change_mark,key_id=EXCLUDED.key_id,seen_at=EXCLUDED.seen_at,gone_at=NULL
+  change_mark=EXCLUDED.change_mark,key_id=EXCLUDED.key_id,seen_at=EXCLUDED.seen_at,gone_at=NULL,
+  kept=CASE WHEN EXCLUDED.reference AND split_part(s.kept,E'\n',1)=EXCLUDED.detail THEN s.kept ELSE '' END
  RETURNING id::text`, platform.ID(), f.source, f.ref, f.name, f.workspace, f.backend, f.detail, f.reference, f.created, f.changed, f.expires, f.used, f.mark, at, m.Vault.ID(), m.firstKeyMark()).Scan(&id)
 	if err != nil {
 		return "", err

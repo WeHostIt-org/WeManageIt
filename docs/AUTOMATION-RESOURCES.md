@@ -73,13 +73,15 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 | Azure Key Vault | Vault URL, tenant ID, client ID, optional authority host for sovereign clouds | The client secret (Entra ID client credentials) | A secret name: `db-password` |
 | AWS Secrets Manager | Region, access key ID, optional endpoint (LocalStack, VPC endpoints) | The secret access key (requests are signed with Signature Version 4) | A name or ARN, optionally `#field` of its JSON: `prod/db#password` |
 
-- Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. The list is checked when a resource is saved and again at each run.
+- Azure and AWS addresses have to be `https`, for reading too. Core does not call an address in a private network unless you tick **Allow Private Addresses** on that backend: for a private endpoint, or when Core reaches the cloud through an outgoing proxy. It never calls the address where a cloud gives machines their credentials.
+- Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. Somebody who acts as an administrator only through a role they were given for a while is held to the list of the workspace. The list is checked when a resource is saved and again at each run.
 - A value is fetched from the backend for each run that uses the resource. It is never stored, and it is hidden in the run's output.
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
 - **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
 - `$secret:` references only read. Core writes to a backend for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept), and to the default OpenBao or HashiCorp Vault one with **New Secret** in the reference picker, see below.
-- A workspace's **path prefix** limits its members to one folder: of `bao://` references, and of everything in an Azure or AWS backend. In Azure, which has no folders, it means names that begin with the prefix and a dash.
+- A workspace's **path prefix** limits its members to one folder, for every reference to the backend. For OpenBao and HashiCorp Vault it begins with the mount: `secret/team-a`. In Azure, which has no folders, it means names that begin with the prefix and a dash. So two workspaces cannot have the prefixes `team` and `team-a` in one Azure backend, nor the same one: the first would reach what the second keeps there.
+- Before this version the prefix did not hold for `$secret:` references to OpenBao and HashiCorp Vault. A resource that names a key outside its workspace's prefix now fails at its next run: move the key, or change the prefix.
 - The list shows what Core can do with each backend and its [health](SECRETS.md#health). OpenBao and HashiCorp Vault can also lend [database accounts](SECRETS.md#database-accounts-for-a-run) and [wrap workspace keys](SECRETS.md#workspace-keys-wrapped-by-transit).
 - When you change where a backend's credentials are sent, give the credentials again.
 - Use **OpenBao** as the kind for an OpenBao server you run yourself. It takes the same settings as HashiCorp Vault. For Vault and OpenBao, a **CA certificate** pins the server's certificate instead of trusting the system's CAs.

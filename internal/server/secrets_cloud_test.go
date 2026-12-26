@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -191,7 +192,50 @@ func TestSecretsClouds(t *testing.T) {
 	}
 
 	// Not over http.
-	save("store", map[string]any{"config": map[string]any{"region": "eu-west-1", "accessKeyId": account, "endpoint": "http://aws.example.com"}}, 200)
+	save("store", map[string]any{"config": map[string]any{"region": "eu-west-1", "accessKeyId": account, "endpoint": "http://aws.example.com"}}, 400)
+	save("vault", map[string]any{"config": map[string]any{"vaultUrl": "http://vault.example.com", "tenantId": "t", "clientId": "c"}}, 400)
+	// One an earlier version saved is neither read nor written.
+	fake.Set(func(c *cloudtest.Cloud) {
+		c.Requests = nil
+		c.AWS["plain"] = &cloudtest.AWSSecret{Versions: map[string]string{"v1": kept}, Stages: map[string]string{"AWSCURRENT": "v1"}}
+		c.Azure["plain"] = cloudtest.AzureSecret{Value: kept}
+	})
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{endpoint}','"http://aws.example.com"') WHERE name='store'`)
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{vaultUrl}','"http://vault.example.com"') WHERE name='vault'`)
 	create("PLAIN_HTTP", "store", "shop/http", 400)
+	for _, ref := range []string{"awssm://store/plain", "azurekv://vault/plain"} {
+		if _, err := secretref.Resolve(f.ctx, db, f.vault, []string{ref}); err == nil || !strings.Contains(err.Error(), "not https") {
+			t.Errorf("%s: %v", ref, err)
+		}
+		if body := f.call(f.admin, "POST", "/api/secret-references/test", map[string]string{"reference": ref}, 200); !strings.Contains(string(body), "not https") {
+			t.Errorf("%s: %s", ref, body)
+		}
+	}
+	for name, b := range backends {
+		if body := f.call(f.admin, "POST", "/api/secret-backends/"+b.ID+"/test", map[string]string{"key": "plain"}, 200); !strings.Contains(string(body), "not https") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if len(c.Requests) != 0 {
+			t.Errorf("sent without TLS: %v", c.Requests)
+		}
+	})
+	// Nor does Core go to an address in its own network unless that is
+	// allowed, with the client it really uses.
+	secretref.HTTPClient = nil
+	at := `"https://` + fake.Listener.Addr().String() + `"`
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{endpoint}',$1::jsonb) WHERE name='store'`, at)
+	message := func() string {
+		_, err := secretref.Resolve(f.ctx, db, f.vault, []string{"awssm://store/plain"})
+		return fmt.Sprint(err)
+	}
+	if got := message(); !strings.Contains(got, "Allow Private Addresses") {
+		t.Error(got)
+	}
+	f.exec(`UPDATE secret_backends SET config=jsonb_set(config,'{allowPrivate}','true') WHERE name='store'`)
+	if got := message(); !strings.Contains(got, "could not reach") { // Its certificate is nobody's.
+		t.Error(got)
+	}
 	f.sweep()
 }

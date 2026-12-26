@@ -94627,6 +94627,14 @@ pub struct SecretAccessRequest {
     pub rights: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `SecretAdoptInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAdoptInput {
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
 /// `SecretAskedRotation` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -94697,6 +94705,8 @@ pub struct SecretBackendConfig {
     pub access_key_id: ::std::string::String,
     #[serde(rename = "address")]
     pub address: ::std::string::String,
+    #[serde(rename = "allowPrivate")]
+    pub allow_private: bool,
     #[serde(rename = "authorityHost")]
     pub authority_host: ::std::string::String,
     #[serde(rename = "caCert")]
@@ -94767,6 +94777,8 @@ pub struct SecretBackendInputConfig {
     pub access_key_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
     pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_private: ::std::option::Option<bool>,
     #[serde(rename = "authorityHost", skip_serializing_if = "::std::option::Option::is_none")]
     pub authority_host: ::std::option::Option<::std::string::String>,
     #[serde(rename = "caCert", skip_serializing_if = "::std::option::Option::is_none")]
@@ -95079,6 +95091,8 @@ pub struct SecretDetailSecret {
     pub id: ::std::string::String,
     #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managed")]
+    pub managed: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "owner")]
@@ -95210,6 +95224,8 @@ pub struct SecretEntry {
     pub id: ::std::string::String,
     #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managed")]
+    pub managed: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "owner")]
@@ -95315,6 +95331,8 @@ pub struct SecretExposures {
 pub struct SecretExposuresItemsItem {
     #[serde(rename = "bound")]
     pub bound: bool,
+    #[serde(rename = "coarse")]
+    pub coarse: bool,
     #[serde(rename = "detail")]
     pub detail: ::std::string::String,
     #[serde(rename = "firstSeen")]
@@ -95558,6 +95576,8 @@ pub struct SecretInventoryItemsItem {
     pub id: ::std::string::String,
     #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managed")]
+    pub managed: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "owner")]

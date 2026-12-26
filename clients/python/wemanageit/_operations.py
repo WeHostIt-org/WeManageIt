@@ -8777,7 +8777,7 @@ class Operations:
     def list_where_secrets_were_found(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List where secrets were found.
 
-        Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
+        Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value. coarse entries are of secrets the caller may not reveal alone: they have no detail unless bound, and their times are only days, so that they do not show which secrets have the same value.
 
         ``GET /api/secret-exposures`` · requires administrator.
         """
@@ -8891,10 +8891,20 @@ class Operations:
         """
         return self.call("POST", self._path("/api/secrets/{id}/store", {"id": id}), None, body)
 
+    def let_core_change_value_it_did_not_create(self, id: str, body: Any) -> Any:
+        """Let Core change a value it did not create.
+
+        For a secret whose reference somebody typed: Core only reads such a value until another administrator agrees that it may change and delete it there. Answers 202 with state waiting while the approval is open; send the same again once it is approved, and state is adopted. It holds for that reference and that backend's address only. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.adopt.
+
+        ``POST /api/secrets/{id}/adopt`` · requires administrator.
+        Body schema: ``SecretAdoptInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/adopt", {"id": id}), None, body)
+
     def give_secret_in_backend_new_value(self, id: str, body: Any) -> Any:
         """Give a secret in a backend a new value.
 
-        Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+        Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. 409 for a value Core did not create, until it is adopted. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
 
         ``POST /api/secrets/{id}/value`` · requires administrator.
         Body schema: ``SecretValueInput`` in the OpenAPI contract.
@@ -16158,7 +16168,7 @@ class Operations:
     def create_secret_backend(self, body: Any) -> Any:
         """Create a secret backend.
 
-        Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+        Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>). Addresses of Azure and AWS have to be https; config.allowPrivate lets Core call private ones.
 
         ``POST /api/secret-backends`` · requires administrator.
         Body schema: ``SecretBackendInput`` in the OpenAPI contract.

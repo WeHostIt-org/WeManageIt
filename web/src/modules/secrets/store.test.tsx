@@ -8,7 +8,7 @@ import {
   type Lease,
 } from "../connections/BackendUse";
 import type { StoreChoice } from "./model";
-import { MoveView } from "./Store";
+import { AdoptView, MoveView } from "./Store";
 
 const store: StoreChoice = {
   backend: "",
@@ -122,4 +122,12 @@ test("only active accounts can be revoked, and keys left behind are told", () =>
   assert.ok(
     movedText({ moved: 2, left: 1, error: "Sealed." }).includes("1 could not"),
   );
+});
+
+test("letting Core change a value it did not create says what that means", () => {
+  const html = renderToStaticMarkup(
+    <AdoptView secret={{ name: "T", detail: "bao://secret/a#t" }} />,
+  );
+  assert.ok(html.includes("bao://secret/a#t"));
+  assert.ok(html.includes("delete it") && html.includes("Another"));
 });

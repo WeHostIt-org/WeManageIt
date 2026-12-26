@@ -117,6 +117,20 @@ func TestSecretsCommits(t *testing.T) {
 	if out = scan(); len(reads) != 1 || reads[0] != repo+" c1" || len(out.Items) != 2 {
 		t.Fatalf("after a push: %v %+v", reads, out.Items)
 	}
+	// Another Core reads this repository: it is left for that one.
+	lock, err := platform.LockConn(f.ctx, f.app.Auth.DB, secrets.CommitLock(repo), false)
+	if err != nil || lock == nil {
+		t.Fatalf("the lock is not free: %v", err)
+	}
+	reads = nil
+	f.app.Secrets.CommitPushed(f.ctx, repo)
+	if scan(); len(reads) != 0 {
+		t.Fatalf("two Cores read a repository at once: %v", reads)
+	}
+	_ = lock.Close(f.ctx)
+	if scan(); len(reads) != 1 {
+		t.Fatalf("the push was forgotten: %v", reads)
+	}
 	mark := func(id, status, note string, want int) {
 		t.Helper()
 		f.clean("mark", f.call(f.admin, "POST", "/api/secret-commits/"+id+"/status", map[string]any{"status": status, "note": note}, want))
@@ -132,6 +146,9 @@ func TestSecretsCommits(t *testing.T) {
 	}
 	if open() != 0 {
 		t.Fatal("the alert stays open")
+	}
+	if f.count(`SELECT count(*) FROM audit WHERE action='secret.commit.status' AND resource='infra' AND details->'after'->>'path'='prod/.env'`) != 1 {
+		t.Error("the audit trail does not tell the repository from the path")
 	}
 	// Reading everything again keeps the marks.
 	f.exec(`UPDATE secret_commit_scans SET head='',wanted=true`)

@@ -192,12 +192,13 @@ func (m *Module) health(ctx context.Context, id, kind string) BackendHealth {
 		return out
 	}
 	_ = json.Unmarshal(raw, &c)
-	if strings.HasPrefix(c.VaultURL, "http:") || strings.HasPrefix(c.AuthorityHost, "http:") || strings.HasPrefix(c.Endpoint, "http:") {
-		out.State, out.Message = "unchecked", notSecure
+	client := m.cloud("", kind, c, credential)
+	if err = reason(client.Secure()); err != nil {
+		out.State, out.Message = "refused", err.Error()
 		return out
 	}
-	if kind == "azure" {
-		_, err = m.azureToken(ctx, c, credential)
+	if kind == secretref.Azure {
+		err = reason(client.SignIn(ctx))
 	} else {
 		err = m.awsCheck(ctx, c, credential)
 	}
@@ -225,8 +226,11 @@ func (m *Module) awsCheck(ctx context.Context, c BackendConfig, credential strin
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
 	req.Header.Set("X-Amz-Target", "secretsmanager.ListSecrets")
 	awssig.Sign(req, body, c.AccessKeyID, credential, c.Region, "secretsmanager", time.Now())
-	res, err := m.client().Do(req)
+	res, err := m.cloud("", secretref.AWS, c, credential).HTTP.Do(req)
 	if err != nil {
+		if why := secretref.Blocked(err); why != "" {
+			return errors.New(req.URL.Host + " " + why)
+		}
 		return fmt.Errorf("could not reach %s", req.URL.Host)
 	}
 	defer res.Body.Close()

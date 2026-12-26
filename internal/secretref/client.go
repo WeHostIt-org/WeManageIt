@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // Backend is an OpenBao or Vault backend with its credential opened: a
@@ -38,6 +40,8 @@ type Backend struct {
 type Meta struct {
 	Version   int       `json:"version"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// id is the version in Azure and AWS, for Undo.
+	id string
 }
 
 // Client talks to one backend.
@@ -71,6 +75,7 @@ func NewClient(b Backend, hc *http.Client) (*Client, error) {
 func Pinned(caPEM string) (*http.Client, error) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
+	t.DialContext = netguard.GuardedDialer(true, 10*time.Second).DialContext
 	if strings.TrimSpace(caPEM) != "" {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM([]byte(caPEM)) {

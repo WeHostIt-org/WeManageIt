@@ -12652,7 +12652,7 @@
     "Method": "GET",
     "Path": "/api/secret-exposures",
     "Title": "List where secrets were found",
-    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.",
+    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value. coarse entries are of secrets the caller may not reveal alone: they have no detail unless bound, and their times are only days, so that they do not show which secrets have the same value.",
     "Access": "admin",
     "Input": "",
     "Output": "SecretExposures",
@@ -12800,11 +12800,25 @@
     "Status": 200
   },
   {
+    "Name": "letCoreChangeValueItDidNotCreate",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/adopt",
+    "Title": "Let Core change a value it did not create",
+    "Note": "For a secret whose reference somebody typed: Core only reads such a value until another administrator agrees that it may change and delete it there. Answers 202 with state waiting while the approval is open; send the same again once it is approved, and state is adopted. It holds for that reference and that backend's address only. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.adopt.",
+    "Access": "admin",
+    "Input": "SecretAdoptInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "giveSecretInBackendNewValue",
     "Method": "POST",
     "Path": "/api/secrets/{id}/value",
     "Title": "Give a secret in a backend a new value",
-    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
+    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. 409 for a value Core did not create, until it is adopted. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
     "Access": "admin",
     "Input": "SecretValueInput",
     "Output": "SecretEntry",
@@ -22972,7 +22986,7 @@
     "Method": "POST",
     "Path": "/api/secret-backends",
     "Title": "Create a secret backend",
-    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e).",
+    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e). Addresses of Azure and AWS have to be https; config.allowPrivate lets Core call private ones.",
     "Access": "admin",
     "Input": "SecretBackendInput",
     "Output": "SecretBackend",

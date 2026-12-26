@@ -57,7 +57,7 @@ func TestVaultBackend(t *testing.T) {
 }
 
 func TestAzureBackend(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/tenant-1/oauth2/v2.0/token":
 			r.ParseForm()
@@ -91,7 +91,7 @@ func TestAzureBackend(t *testing.T) {
 }
 
 func TestAWSBackend(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		auth := r.Header.Get("Authorization")
 		if r.Header.Get("X-Amz-Target") != "secretsmanager.GetSecretValue" || !strings.HasPrefix(auth, "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/") ||
@@ -134,9 +134,90 @@ func TestSecretReferences(t *testing.T) {
 	if err := in.check(); err != nil || in.Config.Mount != "secret" {
 		t.Fatalf("vault defaults %v %+v", err, in.Config)
 	}
+	const kv = "https://kv.example.com"
+	azure := BackendConfig{VaultURL: kv, TenantID: "t", ClientID: "c"}
+	plain, authority := azure, azure
+	plain.VaultURL, authority.AuthorityHost = "http://kv.example.com", "http://login.example.com"
+	aws := BackendConfig{Region: "eu-west-1", AccessKeyID: "id", Endpoint: "http://aws.example.com"}
+	for _, bad := range []BackendInput{{Kind: "azure", Config: plain}, {Kind: "azure", Config: authority}, {Kind: "aws", Config: aws}} {
+		if err := bad.check(); err == nil || !strings.Contains(err.Error(), "https") {
+			t.Errorf("over http: %+v %v", bad.Config, err)
+		}
+	}
+	// In Key Vault a dash ends a prefix wherever it stands.
+	for _, c := range []struct {
+		kind, a, b string
+		ok         bool
+	}{
+		{"azure", "team", "team-a", false}, {"azure", "team/a", "team-a", false}, {"azure", "Team", "team/b", false}, {"azure", "team", "team", false},
+		{"azure", "team", "teams", true}, {"azure", "team-a", "team-b", true}, {"aws", "team", "team-a", true}, {"aws", "team", "team/a", true},
+	} {
+		in := BackendInput{Kind: c.kind, Config: azure, Workspaces: []string{"w1", "w2"}, Prefixes: map[string]string{"w1": c.a, "w2": c.b}}
+		in.Config.Region, in.Config.AccessKeyID = "eu-west-1", "id"
+		if err := in.check(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
 	for _, bad := range []BackendInput{{Kind: "vault"}, {Kind: "azure", Config: BackendConfig{VaultURL: "https://kv.example"}}, {Kind: "aws", Config: BackendConfig{Region: "nowhere"}}, {Kind: "gcp"}} {
 		if bad.check() == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
+	}
+}
+
+// TestKeyUnder: a workspace's prefix holds for $secret: keys of every kind
+// of backend, and no path leaves it.
+func TestKeyUnder(t *testing.T) {
+	for _, c := range []struct {
+		kind, key, prefix string
+		ok                bool
+	}{
+		{"vault", "web/db#password", "", true}, {"vault", "web/db#password", "kv/web", true}, {"openbao", "/web/db", "kv/web", true}, {"vault", "web", "kv/web", true},
+		{"vault", "website/db", "kv/web", false}, {"vault", "db", "kv/web", false}, {"vault", "web/db", "web", false},
+		{"vault", "web/../db", "kv/web", false}, {"vault", "web/%2e%2e/db", "kv/web", false}, {"vault", "web//db", "kv/web", false}, {"vault", "web/db?version=1", "kv/web", false},
+		{"azure", "web-db", "web", true}, {"azure", "website", "web", false}, {"aws", "web/db#password", "web", true}, {"aws", "web-db", "web", false},
+	} {
+		if keyUnder(c.kind, "kv", c.key, c.prefix) != c.ok {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
+// TestCloudBackendClosed: a backend saved long ago with http is not read, and
+// one at a private address only when that is allowed.
+func TestCloudBackendClosed(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { asked++; w.Write([]byte(`{}`)) }))
+	defer srv.Close()
+	ctx := context.Background()
+	m := &Module{}
+	azure := BackendConfig{VaultURL: srv.URL, AuthorityHost: srv.URL, TenantID: "t", ClientID: "c", AllowPrivate: true}
+	aws := BackendConfig{Region: "eu-west-1", AccessKeyID: "id", Endpoint: srv.URL, AllowPrivate: true}
+	try := func(c BackendConfig, want string) {
+		t.Helper()
+		var err error
+		if c.Region == "" {
+			_, err = m.azure(ctx, c, "client-secret", "a")
+		} else {
+			_, err = m.aws(ctx, c, "secret", "a")
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	try(azure, "not https")
+	try(aws, "not https")
+	private := strings.Replace(srv.URL, "http:", "https:", 1)
+	azure.VaultURL, azure.AuthorityHost, aws.Endpoint = private, private, private
+	azure.AllowPrivate, aws.AllowPrivate = false, false
+	try(azure, "Allow Private Addresses")
+	try(aws, "Allow Private Addresses")
+	azure.AllowPrivate, aws.AllowPrivate = true, true
+	try(azure, "could not reach") // It does not speak TLS, but it was called.
+	try(aws, "could not reach")
+	aws.Endpoint = "https://169.254.169.254"
+	try(aws, "metadata")
+	if asked != 0 {
+		t.Errorf("%d requests went out without TLS", asked)
 	}
 }

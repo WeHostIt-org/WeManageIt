@@ -116,6 +116,24 @@ func (c *Client) Drop(ctx context.Context, r Ref) error {
 	return err
 }
 
+// Undo is Drop, if the secret's current version is still the one Core
+// wrote.
+func (c *Client) Undo(ctx context.Context, r Ref, wrote Meta) error {
+	if err := c.Secure(); err != nil {
+		return err
+	}
+	_, now, err := c.Read(ctx, r.Mount, r.Path)
+	switch {
+	case missing(err):
+		return nil
+	case err != nil:
+		return err
+	case wrote.Version == 0 || now.Version != wrote.Version:
+		return ErrChanged
+	}
+	return c.Drop(ctx, r)
+}
+
 // Health is a backend's own state, read without a token.
 type Health struct {
 	Initialized bool   `json:"initialized"`

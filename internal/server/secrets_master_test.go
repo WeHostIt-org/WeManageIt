@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -53,6 +54,35 @@ func TestSecretsMasterKey(t *testing.T) {
 
 	x := f.secret("APP_DB_PASSWORD", "Vq7dTz4mRk9wXc2pLh6s")
 	stack := f.stack("shop", map[string]string{"DB": "APP_DB_PASSWORD"})
+	// The key of the commit scan's fingerprints is sealed inside a setting.
+	repo := platform.ID()
+	const committed = "Zb5kWs8tGn3vQy6mHd2r"
+	f.planted = append(f.planted, committed)
+	f.app.Secrets.Commits = secrets.CommitSource{
+		Repositories: func(context.Context) ([]secrets.CommitRepo, error) {
+			return []secrets.CommitRepo{{ID: repo, Name: "infra", Branch: "main"}}, nil
+		},
+		Read: func(_ context.Context, _, _ string, _ int, visit func(secrets.CommitText)) (secrets.CommitRead, error) {
+			visit(secrets.CommitText{Commit: "c1", Path: "prod/.env", Body: "DB_PASSWORD=" + committed + "\n", Lines: []int{1}})
+			return secrets.CommitRead{Head: "c1", Commits: 1}, nil
+		},
+	}
+	f.setting("commitScan", true)
+	commits := func(when string) (sealed string) {
+		t.Helper()
+		f.exec(`UPDATE secret_commit_scans SET wanted=true,head=''`)
+		if err := f.app.Secrets.ScanCommits(f.ctx); err != nil {
+			t.Fatal(when, err)
+		}
+		if n := f.count(`SELECT count(*) FROM secret_commit_findings`); n != 1 {
+			t.Fatalf("%s %d findings of one secret: its fingerprint changed", when, n)
+		}
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT value->>'sealed' FROM settings WHERE key='secrets.commit_key'`).Scan(&sealed); err != nil {
+			t.Fatal(when, err)
+		}
+		return sealed
+	}
+	commitKey := commits("before:")
 	f.call(f.admin, "POST", base+"/prepare", map[string]any{"reason": ""}, 400)
 	f.call(f.admin, "POST", base+"/start", reason, 409)
 	f.call(f.admin, "POST", base+"/prepare", reason, 200)
@@ -144,6 +174,13 @@ func TestSecretsMasterKey(t *testing.T) {
 		t.Fatalf("not committed: %+v", m)
 	}
 	open("committed:")
+	if after := commits("committed:"); after == commitKey {
+		t.Fatal("the commit scan's key is still sealed with the old key")
+	} else if v, err := platform.NewVault(first); err != nil {
+		t.Fatal(err)
+	} else if _, err = v.OpenBound("secrets.commits", "secrets.commit_key", after); err == nil {
+		t.Fatal("the old key opens the commit scan's key")
+	}
 	if print, _ := marks(); print != fingerprint(keys.Vault, "Vq7dTz4mRk9wXc2pLh6s") {
 		t.Fatal("the fingerprint is not the new key's")
 	}

@@ -35,6 +35,7 @@ const secret: Secret = {
   backend: "core",
   detail: "",
   reference: false,
+  managed: false,
   owner: "Platform Team",
   ownerKind: "",
   ownerRef: "",

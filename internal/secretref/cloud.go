@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/awssig"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -86,13 +87,30 @@ func parseCloud(kind, rest string) (Ref, error) {
 // folders for AWS, and what begins with the prefix and a dash for Azure,
 // whose names have no folders.
 func (r Ref) Under(prefix string) bool {
-	if r.Path == prefix {
-		return true
-	}
+	sep := "/"
 	if r.Kind == Azure {
-		return strings.HasPrefix(r.Path, strings.ReplaceAll(prefix, "/", "-")+"-")
+		prefix, sep = strings.ReplaceAll(prefix, "/", "-"), "-"
 	}
-	return strings.HasPrefix(r.Path, prefix+"/")
+	return r.Path == prefix || strings.HasPrefix(r.Path, prefix+sep)
+}
+
+// Overlap says whether two workspaces' prefixes in one Key Vault reach the
+// same secrets, though they do not look it: a dash separates words as well
+// as folders, and Key Vault does not tell capitals apart.
+func Overlap(a, b string) bool {
+	flat := func(s string) string {
+		return strings.ToLower(strings.ReplaceAll(strings.Trim(s, "/"), "/", "-")) + "-"
+	}
+	a, b = flat(a), flat(b)
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// Same says whether two references read the same value.
+func (r Ref) Same(o Ref) bool {
+	if r.Kind == Azure && o.Kind == Azure {
+		return r.Mount == o.Mount && strings.EqualFold(r.Path, o.Path)
+	}
+	return r == o
 }
 
 // Store is a backend that holds secrets: an OpenBao or Vault server
@@ -105,7 +123,14 @@ type Store interface {
 	// that exists; without it, one that does not.
 	Set(ctx context.Context, r Ref, value string, create bool) (Meta, error)
 	Drop(ctx context.Context, r Ref) error
+	// Undo takes back a value Set just created. Once somebody else changed
+	// the secret it is left alone, with ErrChanged.
+	Undo(ctx context.Context, r Ref, wrote Meta) error
 }
+
+// ErrChanged is returned when a value to take back is no longer the current
+// one.
+var ErrChanged = errors.New("Somebody changed the secret there in the meantime")
 
 // Get reads one key.
 func (c *Client) Get(ctx context.Context, r Ref) (string, Meta, error) {
@@ -120,10 +145,42 @@ func (c *Client) Get(ctx context.Context, r Ref) (string, Meta, error) {
 	return v, meta, nil
 }
 
-// cloudHTTP goes through the environment's proxy, unlike Pinned, because
-// these services are on the internet. TLS still ends at the service, and
-// credentials follow no redirect.
-var cloudHTTP = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var public, private = cloudHTTP(false), cloudHTTP(true)
+
+// CloudHTTP reaches Azure and AWS, which are on the internet: a private
+// address is refused, so that one an administrator typed, or a name that
+// changed, does not lead Core into its own network. allowPrivate is for a
+// private endpoint, and for an outgoing proxy, which looks the name up
+// itself; cloud metadata addresses are refused either way.
+func CloudHTTP(allowPrivate bool) *http.Client {
+	if allowPrivate {
+		return private
+	}
+	return public
+}
+
+// cloudHTTP follows no redirect with the credentials. TLS always ends at the
+// service.
+func cloudHTTP(allowPrivate bool) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = netguard.GuardedDialer(allowPrivate, 10*time.Second).DialContext
+	if !allowPrivate {
+		t.Proxy = nil
+	}
+	return &http.Client{Transport: t, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// Blocked words why an address was not dialled, or is empty when that was
+// not the reason.
+func Blocked(err error) string {
+	switch {
+	case errors.Is(err, netguard.ErrPrivate):
+		return "is a private address. Turn on Allow Private Addresses for this backend if that is right"
+	case errors.Is(err, netguard.ErrMetadata):
+		return "is a cloud metadata address, which Core never calls"
+	}
+	return ""
+}
 
 // Cloud talks to one Azure Key Vault, or to one account and region of AWS
 // Secrets Manager.
@@ -135,7 +192,9 @@ type Cloud struct {
 	VaultURL, Tenant, ClientID, Authority string
 	Region, AccessKey, Endpoint           string
 	Credential                            string
-	HTTP                                  *http.Client
+	// AllowPrivate: it may be reached at a private address.
+	AllowPrivate bool
+	HTTP         *http.Client
 }
 
 // Address is where secrets are sent.
@@ -164,7 +223,8 @@ func (c *Cloud) fail(reason string, temporary bool) *Error {
 	return &Error{Backend: c.Name, Label: label, Reason: reason, Temporary: temporary}
 }
 
-// Secure refuses a backend whose addresses are not all https.
+// Secure refuses a backend whose addresses are not all https. do calls it
+// for every request, so nothing is read over http either.
 func (c *Cloud) Secure() error {
 	list := []string{c.Address()}
 	if c.Kind == Azure {
@@ -172,7 +232,7 @@ func (c *Cloud) Secure() error {
 	}
 	for _, a := range list {
 		if u, err := url.Parse(a); err != nil || u.Scheme != "https" || u.Host == "" {
-			return c.fail("its address is not https, so Core does not send it secrets", false)
+			return c.fail("its address is not https, so Core neither reads secrets there nor sends any. Change it under Integrations, Secret Backends", false)
 		}
 	}
 	return nil
@@ -185,10 +245,16 @@ type answer struct {
 }
 
 func (c *Cloud) do(req *http.Request, out any) (answer, error) {
+	if err := c.Secure(); err != nil {
+		return answer{}, err
+	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		if req.Context().Err() != nil {
 			return answer{}, c.fail(cancelled, false)
+		}
+		if why := Blocked(err); why != "" {
+			return answer{}, c.fail(req.URL.Host+" "+why, false)
 		}
 		return answer{}, c.fail("could not reach "+req.URL.Host, true)
 	}
@@ -253,8 +319,11 @@ func (c *Cloud) Get(ctx context.Context, r Ref) (string, Meta, error) {
 
 // text is a whole secret as the service keeps it.
 func (c *Cloud) text(ctx context.Context, r Ref) (string, Meta, error) {
+	if err := c.Secure(); err != nil {
+		return "", Meta{}, err
+	}
 	if c.Kind == Azure {
-		s, err := c.azureGet(ctx, r)
+		s, err := c.azureGet(ctx, r, "")
 		return s.Value, s.meta(), err
 	}
 	s, err := c.awsGet(ctx, r)
@@ -306,7 +375,7 @@ func (c *Cloud) Drop(ctx context.Context, r Ref) error {
 		return err
 	}
 	if c.Kind == Azure {
-		a, err := c.azure(ctx, "DELETE", r, nil, nil)
+		a, err := c.azure(ctx, "DELETE", r, "", nil, nil)
 		if err == nil && a.status >= 300 && a.status != 404 {
 			err = c.refused("delete secrets", a)
 		}
@@ -315,9 +384,37 @@ func (c *Cloud) Drop(ctx context.Context, r Ref) error {
 	return c.awsDrop(ctx, r)
 }
 
+// Undo is Drop, if the current version is still the one Core wrote.
+func (c *Cloud) Undo(ctx context.Context, r Ref, wrote Meta) error {
+	if wrote.id == "" {
+		return ErrChanged
+	}
+	if err := c.Secure(); err != nil {
+		return err
+	}
+	_, now, err := c.text(ctx, r)
+	switch {
+	case missing(err):
+		return nil
+	case err != nil:
+		return err
+	case now.id != wrote.id:
+		return ErrChanged
+	}
+	return c.Drop(ctx, r)
+}
+
+// SignIn checks the credentials without reading a secret (Azure).
+func (c *Cloud) SignIn(ctx context.Context) error {
+	_, err := c.azureToken(ctx)
+	return err
+}
+
 // ---- Azure Key Vault -----------------------------------------------------
 
 type azureSecret struct {
+	// ID is the secret's address, which ends with its version.
+	ID          string            `json:"id"`
 	Value       string            `json:"value"`
 	ContentType string            `json:"contentType"`
 	Tags        map[string]string `json:"tags"`
@@ -329,11 +426,14 @@ type azureSecret struct {
 }
 
 func (s azureSecret) meta() Meta {
-	if s.Attributes.Updated == 0 {
-		return Meta{}
+	m := Meta{id: s.version()}
+	if s.Attributes.Updated != 0 {
+		m.UpdatedAt = time.Unix(s.Attributes.Updated, 0)
 	}
-	return Meta{UpdatedAt: time.Unix(s.Attributes.Updated, 0)}
+	return m
 }
+
+func (s azureSecret) version() string { return s.ID[strings.LastIndex(s.ID, "/")+1:] }
 
 func (c *Cloud) tokenKey() string {
 	return "azure:" + c.ID + ":" + fmt.Sprint(c.Version) + ":" + c.VaultURL
@@ -342,6 +442,9 @@ func (c *Cloud) tokenKey() string {
 // azureToken signs Core in with Entra ID, and keeps the token for half its
 // life.
 func (c *Cloud) azureToken(ctx context.Context) (string, error) {
+	if err := c.Secure(); err != nil {
+		return "", err
+	}
 	if v, ok := tokens.Load(c.tokenKey()); ok && time.Now().Before(v.(cachedToken).until) {
 		return v.(cachedToken).token, nil
 	}
@@ -368,7 +471,8 @@ func (c *Cloud) azureToken(ctx context.Context) (string, error) {
 	return out.AccessToken, nil
 }
 
-func (c *Cloud) azure(ctx context.Context, method string, r Ref, body, out any) (answer, error) {
+// azure sends one request about a secret; more is what follows its name.
+func (c *Cloud) azure(ctx context.Context, method string, r Ref, more string, body, out any) (answer, error) {
 	token, err := c.azureToken(ctx)
 	if err != nil {
 		return answer{}, err
@@ -377,7 +481,7 @@ func (c *Cloud) azure(ctx context.Context, method string, r Ref, body, out any) 
 	if body != nil {
 		raw, _ = json.Marshal(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.Address()+"/secrets/"+url.PathEscape(r.Path)+"?api-version=7.4", bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, method, c.Address()+"/secrets/"+url.PathEscape(r.Path)+more+"?api-version=7.4", bytes.NewReader(raw))
 	if err != nil {
 		return answer{}, c.fail("the vault URL is not valid", false)
 	}
@@ -392,9 +496,10 @@ func (c *Cloud) azure(ctx context.Context, method string, r Ref, body, out any) 
 	return a, err
 }
 
-func (c *Cloud) azureGet(ctx context.Context, r Ref) (azureSecret, error) {
+// azureGet reads the current version, or the one more names.
+func (c *Cloud) azureGet(ctx context.Context, r Ref, more string) (azureSecret, error) {
 	var s azureSecret
-	a, err := c.azure(ctx, "GET", r, nil, &s)
+	a, err := c.azure(ctx, "GET", r, more, nil, &s)
 	switch {
 	case err != nil:
 		return s, err
@@ -409,7 +514,7 @@ func (c *Cloud) azureGet(ctx context.Context, r Ref) (azureSecret, error) {
 // azureSet makes a new version of a secret. Key Vault has no check that it
 // is still the one that was read, but it keeps every version.
 func (c *Cloud) azureSet(ctx context.Context, r Ref, value string, create bool) (Meta, error) {
-	old, err := c.azureGet(ctx, r)
+	old, err := c.azureGet(ctx, r, "")
 	switch {
 	case err == nil && create:
 		return Meta{}, ErrTaken
@@ -418,24 +523,80 @@ func (c *Cloud) azureSet(ctx context.Context, r Ref, value string, create bool) 
 	case old.Managed:
 		return Meta{}, c.fail("the secret "+r.Path+" belongs to a certificate and changes with it", false)
 	}
-	body := map[string]any{"value": value}
-	if old.ContentType != "" {
-		body["contentType"] = old.ContentType
+	s, err := c.azurePut(ctx, r, value, old)
+	if err != nil || !create {
+		return s.meta(), err
 	}
-	if len(old.Tags) > 0 {
-		body["tags"] = old.Tags
+	return s.meta(), c.azureFirst(ctx, r, s)
+}
+
+// azurePut makes value the current version, described as like is.
+func (c *Cloud) azurePut(ctx context.Context, r Ref, value string, like azureSecret) (azureSecret, error) {
+	body := map[string]any{"value": value}
+	if like.ContentType != "" {
+		body["contentType"] = like.ContentType
+	}
+	if len(like.Tags) > 0 {
+		body["tags"] = like.Tags
 	}
 	var s azureSecret
-	a, err := c.azure(ctx, "PUT", r, body, &s)
+	a, err := c.azure(ctx, "PUT", r, "", body, &s)
 	switch {
 	case err != nil:
-		return Meta{}, err
+		return s, err
 	case a.status == 409:
-		return Meta{}, c.fail("a deleted secret named "+r.Path+" can still be restored there. Purge it, or choose another name", false)
+		return s, c.fail("a deleted secret named "+r.Path+" can still be restored there. Purge it, or choose another name", false)
 	case a.status >= 300:
-		return Meta{}, c.refused("write "+r.Path, a)
+		return s, c.refused("write "+r.Path, a)
 	}
-	return s.meta(), nil
+	return s, nil
+}
+
+// azureFirst makes sure that the secret Core just created is new. Key Vault
+// cannot be asked to create only, so a secret that somebody else made after
+// Core looked now has Core's version on top: theirs is made the current one
+// again, and Core's is turned off. Credentials that may not list versions
+// cannot tell.
+func (c *Cloud) azureFirst(ctx context.Context, r Ref, mine azureSecret) error {
+	ctx = context.WithoutCancel(ctx)
+	var list struct {
+		Value []struct {
+			ID         string `json:"id"`
+			Attributes struct {
+				Created int64 `json:"created"`
+				Enabled bool  `json:"enabled"`
+			} `json:"attributes"`
+		} `json:"value"`
+	}
+	a, err := c.azure(ctx, "GET", r, "/versions", nil, &list)
+	if err != nil || a.status >= 300 || mine.version() == "" {
+		return nil
+	}
+	theirs, at := "", int64(-1)
+	for _, v := range list.Value {
+		if id := v.ID[strings.LastIndex(v.ID, "/")+1:]; id != mine.version() && v.Attributes.Enabled && v.Attributes.Created > at {
+			theirs, at = id, v.Attributes.Created
+		}
+	}
+	if theirs == "" {
+		return nil
+	}
+	left := c.fail("somebody else created "+r.Path+" at the same moment, and Core's value is on top of theirs. Make the version "+theirs+" the current one there, and choose another name here", false)
+	now, err := c.azureGet(ctx, r, "")
+	if err != nil {
+		return left
+	}
+	if now.version() == mine.version() {
+		old, err := c.azureGet(ctx, r, "/"+theirs)
+		if err != nil {
+			return left
+		}
+		if _, err = c.azurePut(ctx, r, old.Value, old); err != nil {
+			return left
+		}
+	}
+	_, _ = c.azure(ctx, "PATCH", r, "/"+mine.version(), map[string]any{"attributes": map[string]bool{"enabled": false}}, nil)
+	return ErrTaken
 }
 
 // ---- AWS Secrets Manager -------------------------------------------------
@@ -448,10 +609,11 @@ type awsSecret struct {
 }
 
 func (s awsSecret) meta() Meta {
-	if s.CreatedDate == 0 {
-		return Meta{}
+	m := Meta{id: s.VersionId}
+	if s.CreatedDate != 0 {
+		m.UpdatedAt = time.Unix(int64(s.CreatedDate), 0)
 	}
-	return Meta{UpdatedAt: time.Unix(int64(s.CreatedDate), 0)}
+	return m
 }
 
 func (c *Cloud) aws(ctx context.Context, action string, body map[string]any, out any) (answer, error) {
@@ -513,7 +675,8 @@ func (c *Cloud) awsSet(ctx context.Context, r Ref, value string, create bool) (M
 	if !gone {
 		return c.awsPut(ctx, r, value, old.VersionId)
 	}
-	a, err := c.aws(ctx, "CreateSecret", map[string]any{"Name": r.Path, "SecretString": value, "ClientRequestToken": platform.ID()}, nil)
+	version := platform.ID()
+	a, err := c.aws(ctx, "CreateSecret", map[string]any{"Name": r.Path, "SecretString": value, "ClientRequestToken": version}, nil)
 	switch {
 	case err != nil:
 		return Meta{}, err
@@ -524,7 +687,7 @@ func (c *Cloud) awsSet(ctx context.Context, r Ref, value string, create bool) (M
 	case a.status >= 300:
 		return Meta{}, c.refused("create "+r.Path, a)
 	}
-	return Meta{UpdatedAt: time.Now()}, nil
+	return Meta{UpdatedAt: time.Now(), id: version}, nil
 }
 
 // awsPut makes a new version, and makes it the current one only if the one
@@ -548,7 +711,7 @@ func (c *Cloud) awsPut(ctx context.Context, r Ref, value, was string) (Meta, err
 	// Without its stage a version that did not become current is dropped by
 	// the service.
 	_, _ = c.aws(context.WithoutCancel(ctx), "UpdateSecretVersionStage", map[string]any{"SecretId": r.Path, "VersionStage": stage, "RemoveFromVersionId": version}, nil)
-	return Meta{UpdatedAt: time.Now()}, err
+	return Meta{UpdatedAt: time.Now(), id: version}, err
 }
 
 func (c *Cloud) awsDrop(ctx context.Context, r Ref) error {
@@ -591,6 +754,7 @@ type cloudConfig struct {
 	Region        string `json:"region"`
 	AccessKeyID   string `json:"accessKeyId"`
 	Endpoint      string `json:"endpoint"`
+	AllowPrivate  bool   `json:"allowPrivate"`
 }
 
 const cloudColumns = `id::text,name,kind,config,secret,workspaces::text[],prefixes,version`
@@ -606,6 +770,7 @@ func scanCloud(row pgx.CollectableRow) (*Cloud, Info, error) {
 	_ = json.Unmarshal(config, &x)
 	_ = json.Unmarshal(prefixes, &info.Prefixes)
 	c.VaultURL, c.Tenant, c.ClientID, c.Authority, c.Region, c.AccessKey, c.Endpoint = x.VaultURL, x.TenantID, x.ClientID, x.AuthorityHost, x.Region, x.AccessKeyID, x.Endpoint
+	c.AllowPrivate = x.AllowPrivate
 	info.ID, info.Name, info.Kind, info.Address = c.ID, c.Name, c.Kind, c.Address()
 	if c.Kind == AWS {
 		info.Account = c.Region + " " + c.AccessKey
@@ -656,7 +821,7 @@ func openCloud(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, nam
 		return nil, info, fmt.Errorf("Could not decrypt the credentials of backend %s", name)
 	}
 	if c.HTTP = HTTPClient; c.HTTP == nil {
-		c.HTTP = cloudHTTP
+		c.HTTP = CloudHTTP(c.AllowPrivate)
 	}
 	return c, info, nil
 }

@@ -68,6 +68,34 @@ func TestSecretsExposures(t *testing.T) {
 	if len(want) > 0 || out.SearchedAt == nil {
 		t.Fatalf("not found: %v", want)
 	}
+	// Where a second administrator has to agree to a reveal, one alone does
+	// not learn that two secrets have the same value either: no line, no
+	// variable and no moment is told, for any of them.
+	f.exec(`INSERT INTO secret_exposures(secret_id,kind,place,detail,first_seen,seen_at) SELECT id,'log','container api','Log line',now(),now() FROM secret_inventory WHERE id::text IN ($1,$2)`, x.ID, y.ID)
+	texts = append(texts, secrets.Text{Kind: "file", ServerID: f.env, Place: "web", Detail: "/etc/more.conf", Body: value})
+	search()
+	f.setting("secondApprover", true)
+	var coarse secrets.Exposures
+	body := f.call(f.admin, "GET", "/api/secret-exposures", nil, 200)
+	f.decode(body, &coarse)
+	files := 0
+	for _, e := range coarse.Items {
+		if !e.Coarse || !e.Bound && e.Detail != "" || !e.SeenAt.Equal(e.SeenAt.Truncate(24*time.Hour)) || !e.FirstSeen.Equal(e.FirstSeen.Truncate(24*time.Hour)) {
+			t.Errorf("tells too much: %+v", e)
+		}
+		if e.Kind == "file" {
+			files++
+		}
+	}
+	if len(coarse.Items) != 7 || files != 1 {
+		t.Errorf("%d rows, %d for the files: %s", len(coarse.Items), files, body)
+	}
+	if report := f.call(f.admin, "GET", "/api/secret-reports/exceptions?format=csv", nil, 200); strings.Contains(string(report), "app.conf") || !strings.Contains(string(report), "found outside") {
+		t.Errorf("the report: %s", report)
+	}
+	f.exec(`UPDATE settings SET value=jsonb_set(value,'{secondApprover}','false') WHERE key='secrets'`)
+	f.exec(`DELETE FROM secret_exposures WHERE kind='log'`)
+
 	// The files that name a secret are among what uses it. A plugin's
 	// settings are too.
 	credential := "0b8f3f0e-3c1c-4f0c-9a6a-2f0b8a7f6c11"

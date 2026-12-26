@@ -34,12 +34,20 @@ ALTER TABLE secret_requests DROP CONSTRAINT secret_requests_kind_check, ADD CONS
  ADD COLUMN target text NOT NULL DEFAULT '';
 INSERT INTO module_migrations VALUES('secrets',5);`
 
+// keptSchema is migration 22: the value in a backend that Core itself put
+// there, or that administrators let it change. A reference somebody typed
+// may name any secret the backend's account can reach.
+const keptSchema = `
+ALTER TABLE secret_inventory ADD COLUMN kept text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('secrets',22);`
+
 var _ = platform.AuditSecrets("POST /api/secrets/{id}/value", "value")
 
 func (m *Module) registerStore(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/secret-stores", m.stores)
 	mux.HandleFunc("POST /api/secrets/{id}/store", m.keepIn)
 	mux.HandleFunc("POST /api/secrets/{id}/value", m.setValue)
+	mux.HandleFunc("POST /api/secrets/{id}/adopt", m.adopt)
 }
 
 // Store is the backend secrets can be kept in, next to Core.
@@ -117,6 +125,39 @@ type target struct {
 func (t target) text() string {
 	b, _ := json.Marshal(t)
 	return string(b)
+}
+
+// kept is what secret_inventory.kept holds for a value Core may change: the
+// reference first, then the backend it was in. Another backend under the
+// same name, or another address, is another secret.
+func (t target) kept() string {
+	return strings.Join([]string{t.Reference, t.Backend, t.Address, t.Account}, "\n")
+}
+
+var errNotKept = errors.New("Core did not create this value in the backend, so it does not change or delete it there. Choose Let Core Change It first.")
+
+// mayChange refuses a value in a backend that Core did not create, until it
+// is adopted.
+func (m *Module) mayChange(ctx context.Context, id string, t target) error {
+	var kept string
+	if err := m.DB.QueryRow(ctx, `SELECT kept FROM secret_inventory WHERE id::text=$1`, id).Scan(&kept); err != nil {
+		return errors.New("Could not check who created the value in the backend")
+	}
+	if kept == t.kept() {
+		return nil
+	}
+	if kept != "" {
+		// It was for another place. The page then offers to ask again.
+		if _, err := m.DB.Exec(ctx, `UPDATE secret_inventory SET kept='' WHERE id::text=$1 AND kept=$2`, id, kept); err != nil {
+			return errors.New("Could not check who created the value in the backend")
+		}
+	}
+	return errNotKept
+}
+
+func (m *Module) keep(ctx context.Context, id string, t target) error {
+	_, err := m.DB.Exec(ctx, `UPDATE secret_inventory SET kept=$2 WHERE id::text=$1`, id, t.kept())
+	return err
 }
 
 var errMoved = errors.New("The secrets backend changed since this was asked. Ask again.")
@@ -398,15 +439,11 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 	if err != nil {
 		return errors.New("Could not read the secret")
 	}
-	if _, err = c.Set(ctx, ref, value, true); err != nil {
+	wrote, err := c.Set(ctx, ref, value, true)
+	if err != nil {
 		return err
 	}
-	undo := func(err error) error {
-		if c.Drop(context.WithoutCancel(ctx), ref) != nil {
-			return errors.New(err.Error() + " The copy at " + ref.String() + " could not be deleted: delete it there.")
-		}
-		return err
-	}
+	undo := func(err error) error { return undone(ctx, c, ref, wrote, err.Error()) }
 	back, _, err := c.Get(ctx, ref)
 	if err != nil {
 		return undo(err)
@@ -414,14 +451,24 @@ func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
 	if back != value {
 		return undo(errors.New("The backend did not return what was written."))
 	}
-	return undoIf(m.swap(ctx, x.Ref, sealed, ref.String(), true), undo)
+	if err = m.swap(ctx, x.Ref, sealed, ref.String(), true); err != nil {
+		return undo(err)
+	}
+	// Without this mark the secret has moved all the same.
+	_ = m.keep(ctx, x.ID, t)
+	return nil
 }
 
-func undoIf(err error, undo func(error) error) error {
-	if err == nil {
-		return nil
+// undone takes back a value Core just created in a backend, and adds to why
+// when it could not.
+func undone(ctx context.Context, c secretref.Store, ref secretref.Ref, wrote secretref.Meta, why string) error {
+	switch err := c.Undo(context.WithoutCancel(ctx), ref, wrote); {
+	case errors.Is(err, secretref.ErrChanged):
+		why += " Somebody changed the copy at " + ref.String() + " since, so it was left there."
+	case err != nil:
+		why += " The copy at " + ref.String() + " could not be deleted: delete it there."
 	}
-	return undo(err)
+	return errors.New(why)
 }
 
 // moveIn reads a backend's value into Core. The copy in the backend stays.
@@ -535,6 +582,11 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	t.Reference = ref.String()
+	if err = m.mayChange(ctx, x.ID, t); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	approver, ok := m.backendAgreed(w, r, "a new value of "+x.Name+" as "+ref.String()+" in "+t.place(), reason)
 	if !ok {
 		return
@@ -556,6 +608,76 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AdoptInput says why Core may change a value it did not create.
+type AdoptInput struct {
+	Reason string `json:"reason"`
+}
+
+// adopt lets Core change and delete a value in a backend that a typed
+// reference names. Whoever saves references could otherwise overwrite
+// whatever the backend's account can reach, so another administrator agrees
+// to the exact place.
+func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
+	if !ownAdmin(w, r) {
+		return
+	}
+	var in AdoptInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	reason, err := checkReason(in.Reason)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	x, ok := m.load(w, r)
+	if !ok {
+		return
+	}
+	if x.Source != SourceShared || !x.Reference || x.Gone {
+		platform.Error(w, 409, "Only a Shared Configuration secret that is kept in a backend can be adopted")
+		return
+	}
+	if !m.stepUp(w, r) {
+		return
+	}
+	ctx := r.Context()
+	ref, err := m.referenceOf(ctx, x.Ref)
+	var t target
+	if err == nil {
+		_, t, err = m.refStore(ctx, ref)
+	}
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	t.Reference = ref.String()
+	if m.mayChange(ctx, x.ID, t) == nil {
+		platform.Error(w, 409, "Core may change this value already")
+		return
+	}
+	approver, waiting, err := m.Agree(ctx, r, "adopt", x.Name+" as "+t.Reference+" in "+t.place(), reason, "Let Core change "+t.Reference,
+		"Core did not create this value in "+t.place()+". Administrators can then give it a new value and delete it there, through the secret "+x.Name+".", "secret.adopt")
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	if waiting {
+		platform.JSON(w, 202, StoreResult{State: "waiting"})
+		return
+	}
+	details := map[string]any{"reason": reason, "store": t.Name, "reference": t.Reference, "approver": approver}
+	err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.adopt", SourceShared+"/"+x.Name, "success", details))
+	if err == nil {
+		err = m.keep(ctx, x.ID, t)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not record it")
+		return
+	}
+	platform.JSON(w, 200, StoreResult{State: "adopted"})
+}
+
 // createKept makes a new secret in the backend, with its reference in
 // Shared Configuration.
 func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref, t target, value, actor string) error {
@@ -567,7 +689,8 @@ func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref,
 	if err != nil {
 		return err
 	}
-	if _, err = c.Set(ctx, ref, value, true); err != nil {
+	wrote, err := c.Set(ctx, ref, value, true)
+	if err != nil {
 		return err
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -578,10 +701,7 @@ func (m *Module) createKept(ctx context.Context, name string, ref secretref.Ref,
 		return err
 	})
 	if err != nil {
-		if c.Drop(context.WithoutCancel(ctx), ref) != nil {
-			return errors.New("Could not save the secret. Its value is still at " + ref.String() + ": delete it there.")
-		}
-		return errors.New("Could not save the secret")
+		return undone(ctx, c, ref, wrote, "Could not save the secret.")
 	}
 	return nil
 }
@@ -602,7 +722,7 @@ func (m *Module) others(ctx context.Context, x Secret, ref secretref.Ref) ([]str
 		if err = rows.Scan(&name, &detail); err != nil {
 			return nil, err
 		}
-		if o, err := secretref.Parse(detail); err == nil && o == ref {
+		if o, err := secretref.Parse(detail); err == nil && o.Same(ref) {
 			out = append(out, name)
 		}
 	}
@@ -629,6 +749,9 @@ func (m *Module) dropTarget(ctx context.Context, x Secret) (target, error) {
 	}
 	_, t, err := m.refStore(ctx, ref)
 	t.Reference, t.Drop = ref.String(), true
+	if err == nil {
+		err = m.mayChange(ctx, x.ID, t)
+	}
 	return t, err
 }
 

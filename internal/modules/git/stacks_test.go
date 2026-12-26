@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
@@ -209,9 +210,17 @@ func TestGitStacks(t *testing.T) {
 	if r := hook(t, mux, "/hooks/stack/"+stackID+"/deploy", custom, "refs/heads/other", sha, 202); r["status"] != "ignored" {
 		t.Fatalf("other branch %v", r)
 	}
+	pushes := make(chan string, 10)
+	m.Pushed = func(_ context.Context, id string) { pushes <- id }
 	first := hook(t, mux, "/hooks/stack/"+stackID+"/deploy", custom, "refs/heads/main", sha, 202)
 	if r := hook(t, mux, "/hooks/stack/"+stackID+"/deploy", custom, "refs/heads/main", sha, 200); r["status"] != "duplicate" || r["jobId"] != first["id"] {
 		t.Fatalf("duplicate %v (first %v)", r, first)
+	}
+	<-pushes
+	select {
+	case <-pushes:
+		t.Fatal("a repeated delivery counts as another push")
+	case <-time.After(200 * time.Millisecond):
 	}
 	// The deploy is pinned to the pushed commit and skips a deployed commit.
 	var kind string

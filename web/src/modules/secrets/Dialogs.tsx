@@ -422,7 +422,7 @@ export function DeleteDialog({
         ) : (
           <>
             <DeleteView secret={secret} impact={impact} />
-            {secret.reference && (
+            {secret.reference && secret.managed && (
               <label className="check">
                 <input
                   type="checkbox"
@@ -431,6 +431,11 @@ export function DeleteDialog({
                 />{" "}
                 Also Delete the Value in the Backend
               </label>
+            )}
+            {secret.reference && !secret.managed && (
+              <p>
+                The value stays in the backend, because Core did not create it.
+              </p>
             )}
             <Field label="Reason" hint="5 to 500 characters.">
               <textarea

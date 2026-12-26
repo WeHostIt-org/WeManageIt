@@ -29,6 +29,8 @@ export type Secret = {
   backend: string;
   detail: string;
   reference: boolean;
+  /** Core may change and delete the value in the backend. */
+  managed: boolean;
   owner: string;
   ownerKind: OwnerKind;
   ownerRef: string;

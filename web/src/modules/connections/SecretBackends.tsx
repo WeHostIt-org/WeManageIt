@@ -36,8 +36,9 @@ type Config = {
   accessKeyId?: string;
   endpoint?: string;
   dynamicRoles?: string[];
+  allowPrivate?: boolean;
 };
-type TextKey = Exclude<keyof Config, "dynamicRoles">;
+type TextKey = Exclude<keyof Config, "dynamicRoles" | "allowPrivate">;
 type Backend = {
   id: string;
   name: string;
@@ -296,6 +297,25 @@ function BackendForm({
               "Only for LocalStack or a VPC endpoint",
             )}
           </div>
+        )}
+        {!vaultLike(kind) && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                aria-describedby="cn-private-hint"
+                checked={!!config.allowPrivate}
+                onChange={(e) =>
+                  setConfig({ ...config, allowPrivate: e.target.checked })
+                }
+              />
+              Allow Private Addresses
+            </label>
+            <p id="cn-private-hint" className="muted small">
+              For a private endpoint, or when Core reaches the cloud through an
+              outgoing proxy. Every address has to be https.
+            </p>
+          </>
         )}
         <div className="field cn-secret" hidden={managed}>
           <label>

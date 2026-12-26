@@ -172,8 +172,13 @@ func TestCloudClosed(t *testing.T) {
 		if i == 2 {
 			r = sm
 		}
-		if _, err := s.Set(ctx, r, value, true); err == nil || s.Secure() == nil || s.Drop(ctx, r) == nil {
-			t.Errorf("%d: a value went out without TLS", i)
+		_, err := s.Set(ctx, r, value, true)
+		_, _, read := s.Get(ctx, r)
+		if err == nil || s.Secure() == nil || s.Drop(ctx, r) == nil || read == nil || !strings.Contains(read.Error(), "not https") {
+			t.Errorf("%d: a value went without TLS: %v", i, read)
+		}
+		if i == 1 && authority.SignIn(ctx) == nil {
+			t.Error("the credentials went out without TLS")
 		}
 	}
 	fake.Set(func(c *cloudtest.Cloud) {
@@ -185,5 +190,80 @@ func TestCloudClosed(t *testing.T) {
 	wrong.AccessKey = "OTHER"
 	if _, _, err := wrong.Get(ctx, sm); err == nil || !strings.Contains(err.Error(), "UnrecognizedClientException") {
 		t.Errorf("%v", err)
+	}
+}
+
+// TestCloudUndo: Core takes back only what it wrote itself, and never keeps
+// its own value over one that somebody else created at the same moment.
+func TestCloudUndo(t *testing.T) {
+	ctx := context.Background()
+	fake, azure, aws := clouds(t)
+	const mine, theirs = "Vq7dTz4mRk9wXc2p", "Hn8vBs3jWe5yQa7t"
+	for name, x := range map[string]struct {
+		s      secretref.Store
+		r      secretref.Ref
+		change func(c *cloudtest.Cloud)
+	}{
+		"azure": {azure, ref(t, "azurekv://vault/undo"), func(c *cloudtest.Cloud) { c.Add("undo", cloudtest.AzureSecret{Value: theirs}) }},
+		"aws": {aws, ref(t, "awssm://store/undo"), func(c *cloudtest.Cloud) {
+			s := c.AWS["undo"]
+			s.Versions["theirs"], s.Stages["AWSCURRENT"] = theirs, "theirs"
+		}},
+	} {
+		wrote, err := x.s.Set(ctx, x.r, mine, true)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		fake.Set(x.change)
+		if err = x.s.Undo(ctx, x.r, wrote); !errors.Is(err, secretref.ErrChanged) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if v, _, _ := x.s.Get(ctx, x.r); v != theirs {
+			t.Errorf("%s: somebody else's value is gone", name)
+		}
+		if x.s.Undo(ctx, x.r, secretref.Meta{}) == nil {
+			t.Errorf("%s: an unknown version was taken back", name)
+		}
+		other := x.r
+		other.Path = "undo2"
+		if wrote, err = x.s.Set(ctx, other, mine, true); err != nil || x.s.Undo(ctx, other, wrote) != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, _, err = x.s.Get(ctx, other); err == nil {
+			t.Errorf("%s: Core's own value stays", name)
+		}
+	}
+
+	// Somebody creates the secret between Core's look and its write.
+	race := ref(t, "azurekv://vault/race")
+	first := func(c *cloudtest.Cloud) {
+		c.Add("race", cloudtest.AzureSecret{Value: theirs, ContentType: "text/plain"})
+	}
+	fake.Set(func(c *cloudtest.Cloud) { c.Before = first })
+	if _, err := azure.Set(ctx, race, mine, true); !errors.Is(err, secretref.ErrTaken) {
+		t.Errorf("somebody else's secret was written over: %v", err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		s := c.Azure["race"]
+		if s.Value != theirs || s.ContentType != "text/plain" || len(s.Old) != 2 || s.Old[1].Value != mine || !s.Old[1].Off {
+			t.Error("theirs is not the current version, or Core's is still enabled")
+		}
+		delete(c.Azure, "race")
+		// Or right after it.
+		c.After = first
+	})
+	if _, err := azure.Set(ctx, race, mine, true); !errors.Is(err, secretref.ErrTaken) {
+		t.Errorf("a secret two people created at once is Core's: %v", err)
+	}
+	fake.Set(func(c *cloudtest.Cloud) {
+		if s := c.Azure["race"]; s.Value != theirs || len(s.Old) != 1 || !s.Old[0].Off {
+			t.Error("Core changed a value that was current")
+		}
+		delete(c.Azure, "race")
+		// Without the right to list versions Core cannot tell.
+		c.NoList = true
+	})
+	if _, err := azure.Set(ctx, race, mine, true); err != nil {
+		t.Error(err)
 	}
 }

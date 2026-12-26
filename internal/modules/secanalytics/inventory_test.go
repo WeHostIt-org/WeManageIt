@@ -22,26 +22,52 @@ func TestKnownIndex(t *testing.T) {
 	x := indexKnown([]byte("k"), []KnownSecret{{"a", odd}, {"b", key}, {"c", odd}, {"d", "short"}})
 	quoted, _ := json.Marshal(map[string]string{"p": odd})
 	for _, line := range []string{"got " + odd + " now", string(quoted), "x " + base64.StdEncoding.EncodeToString([]byte(odd))} {
-		ms, of := x.find(line)
+		ms, of, _ := x.find(line)
 		if len(ms) != 1 || len(of[0].ids) != 2 {
 			t.Errorf("%q: %v", line, ms)
 		}
 	}
 	for _, form := range platform.SecretForms(odd) {
-		if ms, _ := x.find("a" + form + "b"); len(ms) == 0 {
+		if ms, _, _ := x.find("a" + form + "b"); len(ms) == 0 {
 			t.Errorf("the form %q was missed", form)
 		}
 	}
 	lines := strings.Split(key, "\n")
-	if ms, of := x.find("k8Zr3Wq7Lt2Xv9Bn4Mc6Hs1Jd5Fg0PyUaEo"); len(ms) != 1 || of[0].ids[0] != "b" {
+	if ms, of, _ := x.find("k8Zr3Wq7Lt2Xv9Bn4Mc6Hs1Jd5Fg0PyUaEo"); len(ms) != 1 || of[0].ids[0] != "b" {
 		t.Error("a line from the middle of a key was missed")
 	}
 	for _, line := range []string{lines[0], lines[1], "short", ""} {
-		if ms, _ := x.find(line); len(ms) != 0 {
+		if ms, _, _ := x.find(line); len(ms) != 0 {
 			t.Errorf("%q was found", line)
 		}
 	}
-	if ms, _ := (*knownIndex)(nil).find("x"); ms != nil {
+	// The end of a value in Base64 depends on what follows it, so the whole
+	// token is masked; around a line of a key nothing is shown.
+	for _, tail := range []string{"", "1", "12"} {
+		value := odd + tail
+		x := indexKnown([]byte("k"), []KnownSecret{{"a", value}})
+		for _, after := range []string{"", ":x", "and more"} {
+			token := base64.StdEncoding.EncodeToString([]byte(value + after))
+			body := "auth " + token + " sent"
+			ms, _, _ := x.find(body)
+			if len(ms) != 1 || excerptOf(body, ms, ms[0]) != "auth [redacted:inventory] sent" {
+				t.Errorf("%q: %v", body, ms)
+			}
+		}
+	}
+	rec := func(body string) *Record {
+		return &Record{Key: "1", F: map[string]any{"body": body}}
+	}
+	found := scanLines([]byte("k"), []*Record{rec("ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789 " + strings.Join(lines[2:6], " "))}, true, x)
+	if len(found) == 0 {
+		t.Fatal("nothing found in a key on one line")
+	}
+	for _, f := range found {
+		if f.excerpt != "[redacted:inventory]" {
+			t.Errorf("the rest of the key is shown: %q", f.excerpt)
+		}
+	}
+	if ms, _, _ := (*knownIndex)(nil).find("x"); ms != nil {
 		t.Error("nothing found something")
 	}
 }

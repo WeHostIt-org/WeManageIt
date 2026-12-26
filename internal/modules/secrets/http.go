@@ -71,7 +71,10 @@ type Secret struct {
 	Backend     string `json:"backend"`
 	Detail      string `json:"detail"`
 	// Reference: the value lives in a backend; Detail is its address.
-	Reference   bool   `json:"reference"`
+	Reference bool `json:"reference"`
+	// Managed: Core created the value there, or administrators let it change
+	// it. Without that it only reads it.
+	Managed     bool   `json:"managed"`
 	Owner       string `json:"owner"`
 	Purpose     string `json:"purpose"`
 	Sensitivity string `json:"sensitivity"`
@@ -122,14 +125,15 @@ const secretColumns = `s.id::text,s.source,s.ref,s.name,s.workspace_id,s.backend
  COALESCE((SELECT array_agg(DISTINCT CASE WHEN o.source<>'shared' OR o.reference THEN '-' WHEN o.production THEN 'p' ELSE 's' END||o.name) FROM secret_fingerprints f JOIN secret_fingerprints g ON g.fingerprint=f.fingerprint AND g.secret_id<>f.secret_id
   JOIN secret_inventory o ON o.id=g.secret_id AND o.gone_at IS NULL WHERE f.secret_id=s.id),'{}'),
  s.owner_kind,s.owner_ref,s.production,s.broad||ARRAY(SELECT g.principal_name||' may '||CASE WHEN 'bind'=ANY(g.rights) THEN 'bind' ELSE 'use' END||' it anywhere, with no end' FROM secret_access_grants g
-  WHERE g.secret_id=s.id AND g.state='active' AND g.principal_kind='group' AND g.applies_kind='any' AND g.expires_at IS NULL AND g.rights&&ARRAY['use','bind'] ORDER BY 1)`
+  WHERE g.secret_id=s.id AND g.state='active' AND g.principal_kind='group' AND g.applies_kind='any' AND g.expires_at IS NULL AND g.rights&&ARRAY['use','bind'] ORDER BY 1),
+ s.reference AND s.kept<>''`
 
 func scanSecret(ctx context.Context, row pgx.Row, s Settings, now time.Time) (Secret, error) {
 	var x Secret
 	var own *time.Time
 	if err := row.Scan(&x.ID, &x.Source, &x.Ref, &x.Name, &x.WorkspaceID, &x.Backend, &x.Detail, &x.Reference, &x.Owner, &x.Purpose, &x.Sensitivity, &x.ExpiresOn, &own,
 		&x.CreatedAt, &x.ChangedAt, &x.LastUsedAt, &x.FirstSeen, &x.SeenAt, &x.Gone, &x.Version, &x.Uses, &x.Servers, &x.weak, &x.reused,
-		&x.OwnerKind, &x.OwnerRef, &x.Production, &x.broad); err != nil {
+		&x.OwnerKind, &x.OwnerRef, &x.Production, &x.broad, &x.Managed); err != nil {
 		return x, err
 	}
 	x.SourceLabel, x.Tracked = sourceLabel(x.Source), trackedSource(x.Source)
@@ -145,6 +149,12 @@ func scanSecret(ctx context.Context, row pgx.Row, s Settings, now time.Time) (Se
 	return x, nil
 }
 
+// mayAlone says whether whoever asks could reveal a secret Core holds
+// without anybody else's agreement.
+func mayAlone(ctx context.Context, s Settings, production bool) bool {
+	return !s.SecondApprover && !(production && s.ProductionApprover) && platform.ContextUser(ctx).Role == "admin" && notOwn(ctx) == ""
+}
+
 // reusedNames words the secrets with the same value as x, each marked p or
 // s for a production or other secret Core could reveal, and - for the rest.
 // That two values are equal says something about both, so a name is told
@@ -152,11 +162,10 @@ func scanSecret(ctx context.Context, row pgx.Row, s Settings, now time.Time) (Se
 // hears of it: how many there are would say it of a secret they may not
 // reveal.
 func reusedNames(ctx context.Context, x Secret, s Settings) []string {
-	alone := func(production bool) bool { return !s.SecondApprover && !(production && s.ProductionApprover) }
-	may := x.CanReveal && alone(x.Production) && platform.ContextUser(ctx).Role == "admin" && notOwn(ctx) == ""
+	may := x.CanReveal && mayAlone(ctx, s, x.Production)
 	names := []string{}
 	for _, n := range x.reused {
-		if may && n[0] != '-' && alone(n[0] == 'p') {
+		if may && n[0] != '-' && mayAlone(ctx, s, n[0] == 'p') {
 			names = append(names, n[1:])
 		}
 	}
@@ -616,6 +625,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, u := r.Context(), platform.CurrentUser(r)
+	kept := ""
 	switch in.Store {
 	case "", "core":
 		err = sharedvalues.StoreSecret(ctx, m.DB, m.Vault, in.Name, in.Value, u.Username, false)
@@ -639,6 +649,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = m.createKept(ctx, in.Name, ref, t, in.Value, u.Username)
+		t.Reference = ref.String()
+		kept = t.kept()
 	default:
 		err = errors.New("A secret is kept in core or in the backend")
 	}
@@ -652,8 +664,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := m.refresh(ctx, in.Name)
 	if err == nil {
-		_, err = m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,created_at=now(),updated_at=now(),updated_by=$6,owner_kind=$7,owner_ref=$8,production=production OR $9 WHERE id::text=$1`,
-			id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, platform.CurrentUser(r).Username, meta.OwnerKind, meta.OwnerRef, meta.Production)
+		_, err = m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,created_at=now(),updated_at=now(),updated_by=$6,owner_kind=$7,owner_ref=$8,production=production OR $9,kept=$10 WHERE id::text=$1`,
+			id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, platform.CurrentUser(r).Username, meta.OwnerKind, meta.OwnerRef, meta.Production, kept)
 	}
 	var x Secret
 	if err == nil {

@@ -201,7 +201,7 @@ func (m *Module) EntraToken(ctx context.Context, authority, tenant, client, secr
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
-	if err := m.send(req, &token); err != nil {
+	if err := m.sendVia(m.client(), req, &token); err != nil {
 		return "", fmt.Errorf("Entra ID sign-in failed: %w", err)
 	}
 	if token.AccessToken == "" {

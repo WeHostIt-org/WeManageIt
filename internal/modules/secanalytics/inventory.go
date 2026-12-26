@@ -36,6 +36,8 @@ type knownValue struct {
 type knownForm struct {
 	text string
 	of   *knownValue
+	// part: it is one line of a longer value.
+	part bool
 }
 
 // knownIndex finds many values in one pass: their forms by the first eight
@@ -59,9 +61,10 @@ func indexKnown(key []byte, list []KnownSecret) *knownIndex {
 		}
 		v := &knownValue{[]string{s.ID}, secretscan.Fingerprint(key, secretscan.Inventory, s.Value)}
 		values[s.Value] = v
-		for _, form := range logForms(s.Value) {
+		whole, middle := logForms(s.Value)
+		for i, form := range append(whole, middle...) {
 			at := form[:8]
-			x.forms[at] = append(x.forms[at], knownForm{form, v})
+			x.forms[at] = append(x.forms[at], knownForm{form, v, i >= len(whole)})
 		}
 		for _, kind := range secretscan.Kinds {
 			x.marks[secretscan.Fingerprint(key, kind, s.Value)] = v
@@ -77,11 +80,10 @@ func indexKnown(key []byte, list []KnownSecret) *knownIndex {
 // and in Base64. Lines of a longer one are not looked for on their own,
 // since a first line such as a key's is the same for everybody, except one
 // from its middle.
-func logForms(value string) []string {
-	out := []string{}
+func logForms(value string) (whole, middle []string) {
 	add := func(s string) {
-		if len(s) >= minForm && !slices.Contains(out, s) {
-			out = append(out, s)
+		if len(s) >= minForm && !slices.Contains(whole, s) {
+			whole = append(whole, s)
 		}
 	}
 	for _, form := range platform.SecretForms(value) {
@@ -91,29 +93,42 @@ func logForms(value string) []string {
 	}
 	add(base64.StdEncoding.EncodeToString([]byte(value[:len(value)/3*3])))
 	if lines := strings.Split(strings.TrimSpace(value), "\n"); len(lines) > 4 {
-		if line := strings.TrimSpace(lines[len(lines)/2]); len(line) >= 2*minForm && secretscan.Entropy(line) > 4 {
-			add(line)
+		if line := strings.TrimSpace(lines[len(lines)/2]); len(line) >= 2*minForm && secretscan.Entropy(line) > 4 && !slices.Contains(whole, line) {
+			middle = append(middle, line)
 		}
 	}
-	return out
+	return whole, middle
 }
 
-// find is where the values are in a text, in order and not overlapping.
-func (x *knownIndex) find(text string) (ms []secretscan.Match, of []*knownValue) {
+// tokenEnd is where the run of characters that Base64 is made of ends: the
+// last bytes of a value depend on what follows it, so its known form stops
+// before them.
+func tokenEnd(text string, at int) int {
+	for at < len(text) && (text[at] >= 'a' && text[at] <= 'z' || text[at] >= 'A' && text[at] <= 'Z' || text[at] >= '0' && text[at] <= '9' || strings.IndexByte("+/=_-", text[at]) >= 0) {
+		at++
+	}
+	return at
+}
+
+// find is where the values are in a text, in order and not overlapping,
+// each to the end of its token. part says that only a line of the value was
+// recognised, so more of it may stand around the match.
+func (x *knownIndex) find(text string) (ms []secretscan.Match, of []*knownValue, part []bool) {
 	if x == nil || len(x.forms) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	text = text[:min(len(text), secretscan.MaxText)]
 	for i := 0; i+8 <= len(text) && len(ms) < 50; i++ {
 		for _, form := range x.forms[text[i:i+8]] {
 			if strings.HasPrefix(text[i:], form.text) {
-				ms, of = append(ms, secretscan.Match{Kind: secretscan.Inventory, Start: i, End: i + len(form.text)}), append(of, form.of)
-				i += len(form.text) - 1
+				end := tokenEnd(text, i+len(form.text))
+				ms, of, part = append(ms, secretscan.Match{Kind: secretscan.Inventory, Start: i, End: end}), append(of, form.of), append(part, form.part)
+				i = end - 1
 				break
 			}
 		}
 	}
-	return ms, of
+	return ms, of, part
 }
 
 // inventoryNow reads the inventory's values for one scan.

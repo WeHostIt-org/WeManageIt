@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -23,6 +24,23 @@ type AzureSecret struct {
 	ContentType string            `json:"contentType,omitempty"`
 	Tags        map[string]string `json:"tags,omitempty"`
 	Managed     bool              `json:"managed,omitempty"`
+	// Version is this one's; Old are the ones before it, the oldest first.
+	Version string        `json:"-"`
+	Old     []AzureSecret `json:"-"`
+	// Off: the version is disabled.
+	Off bool `json:"-"`
+}
+
+// Add makes s the current version of a secret.
+func (c *Cloud) Add(name string, s AzureSecret) AzureSecret {
+	c.versions++
+	s.Version = fmt.Sprintf("v%d", c.versions)
+	if was, ok := c.Azure[name]; ok {
+		s.Old = append(slices.Clone(was.Old), was)
+		s.Old[len(s.Old)-1].Old = nil
+	}
+	c.Azure[name] = s
+	return s
 }
 
 // AWSSecret is a Secrets Manager secret with its versions and the stage
@@ -46,8 +64,13 @@ type Cloud struct {
 	// Recoverable are deleted names that cannot be used again yet.
 	Recoverable []string
 	AWS         map[string]*AWSSecret
+	versions    int
 	// Before, when set, runs once before the next change of a current
-	// version: somebody else was faster.
+	// version: somebody else was faster. After runs once after the next new
+	// Key Vault version.
+	After func(c *Cloud)
+	// NoList refuses to list a secret's versions.
+	NoList bool
 	Before func(c *Cloud)
 	// Refuse answers every request with this status and a message that
 	// repeats the request.
@@ -114,40 +137,87 @@ func (c *Cloud) azure(w http.ResponseWriter, r *http.Request, raw []byte) {
 	fail := func(status int, code string) {
 		reply(w, status, map[string]any{"error": map[string]any{"code": code, "message": "about " + string(raw)}})
 	}
-	name := strings.TrimPrefix(r.URL.Path, "/secrets/")
+	name, version, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/secrets/"), "/")
 	if r.Header.Get("Authorization") != "Bearer "+token {
 		fail(401, "Unauthorized")
 		return
 	}
+	type attributes struct {
+		Updated int64 `json:"updated"`
+		Created int64 `json:"created"`
+		Enabled bool  `json:"enabled"`
+	}
+	type item struct {
+		ID string `json:"id"`
+		AzureSecret
+		Attributes attributes `json:"attributes"`
+	}
+	describe := func(s AzureSecret) item {
+		var n int64
+		_, _ = fmt.Sscanf(s.Version, "v%d", &n)
+		return item{"https://" + r.Host + "/secrets/" + name + "/" + s.Version, s, attributes{time.Now().Unix(), n, !s.Off}}
+	}
+	if r.Method == "PUT" && c.Before != nil {
+		before := c.Before
+		c.Before = nil
+		before(c)
+	}
 	s, ok := c.Azure[name]
-	switch r.Method {
-	case "GET":
-		if !ok {
+	if !ok && r.Method != "PUT" {
+		fail(404, "SecretNotFound")
+		return
+	}
+	if ok && s.Version == "" {
+		s = c.Add(name, s)
+		s.Old = nil
+		c.Azure[name] = s
+	}
+	switch {
+	case r.Method == "GET" && version == "versions":
+		if c.NoList {
+			fail(403, "Forbidden")
+			return
+		}
+		list := []item{}
+		for _, v := range append(slices.Clone(s.Old), s) {
+			v.Value = ""
+			list = append(list, describe(v))
+		}
+		reply(w, 200, map[string]any{"value": list})
+		return
+	case version != "":
+		i := slices.IndexFunc(s.Old, func(v AzureSecret) bool { return v.Version == version })
+		at := &s
+		if i >= 0 {
+			at = &s.Old[i]
+		} else if s.Version != version {
 			fail(404, "SecretNotFound")
 			return
 		}
-	case "PUT":
+		if r.Method == "PATCH" {
+			at.Off = strings.Contains(string(raw), `"enabled":false`)
+			c.Azure[name] = s
+		}
+		reply(w, 200, describe(*at))
+		return
+	case r.Method == "PUT":
 		if slices.Contains(c.Recoverable, name) {
 			fail(409, "Conflict")
 			return
 		}
 		s = AzureSecret{}
 		_ = json.Unmarshal(raw, &s)
-		c.Azure[name] = s
-	case "DELETE":
-		if !ok {
-			fail(404, "SecretNotFound")
-			return
+		s = c.Add(name, s)
+		if after := c.After; after != nil {
+			c.After = nil
+			after(c)
 		}
+	case r.Method == "DELETE":
 		delete(c.Azure, name)
 		c.Recoverable = append(c.Recoverable, name)
 	}
-	reply(w, 200, struct {
-		AzureSecret
-		Attributes map[string]int64 `json:"attributes"`
-	}{s, map[string]int64{"updated": time.Now().Unix()}})
+	reply(w, 200, describe(s))
 }
-
 func (c *Cloud) aws(w http.ResponseWriter, r *http.Request, action string, raw []byte) {
 	fail := func(code string) {
 		reply(w, 400, map[string]string{"__type": "com.amazonaws.secretsmanager#" + code, "message": "about " + string(raw)})

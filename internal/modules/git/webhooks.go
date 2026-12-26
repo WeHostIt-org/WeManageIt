@@ -128,9 +128,6 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "Only pushes to the configured unpinned branch trigger work"})
 		return
 	}
-	if m.Pushed != nil {
-		go m.Pushed(context.WithoutCancel(r.Context()), repo.ID)
-	}
 	digest := sha256.Sum256(body)
 	key := hex.EncodeToString(digest[:])
 	var prior string
@@ -142,6 +139,11 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	if err != pgx.ErrNoRows {
 		platform.Error(w, 503, "Delivery storage unavailable")
 		return
+	}
+	// Not for a delivery that was sent again: whoever holds one could make
+	// Core read the repository as often as they like.
+	if m.Pushed != nil {
+		go m.Pushed(context.WithoutCancel(r.Context()), repo.ID)
 	}
 	var user platform.User
 	if tx.QueryRow(r.Context(), `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, owner).Scan(&user.ID, &user.Username, &user.Role) != nil || user.Role != "admin" {

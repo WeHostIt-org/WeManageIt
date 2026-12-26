@@ -153,7 +153,13 @@ the container can read it. [Bound values as files](STACKS.md#bound-values-as-fil
 [config files](CONFIG-FILES.md) keep a value out of the environment.
 
 Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
-search. Very short and very common values are not searched for. Places Core could not read are named. This search looks
+search. Very short and very common values are not searched for. Places Core could not read are named.
+
+You see the variable, the line and the exact time only for secrets that you could [reveal](#reveal-a-secret) alone. For the
+others (where a second administrator is required, and the secrets kept elsewhere) Exposure names the place and the day,
+because two secrets on the same line would have the same value. Variables bound on purpose are always named.
+
+This search looks
 at the current files of a repository ([new commits](#secrets-in-commits) have a scan of their own), and at running and stopped containers of the platform's own Servers,
 not of tenants.
 
@@ -333,10 +339,11 @@ each secret. Its name, owner, uses and access stay the same.
 | Action | What it does |
 | --- | --- |
 | **Create Secret** with the backend under **Keep It In** | Writes a new key at the [path you give](#paths-in-each-backend). It never replaces one that exists |
-| **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay |
+| **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay. Only for values [Core may change](#values-core-did-not-create) |
+| **Let Core Change It** | Lets Core change and delete a [value it did not create](#values-core-did-not-create) |
 | **Move to Backend** | Writes the value to a new key, reads it back, and only then replaces the value in Core by the reference |
 | **Move to Core** | Reads the value back into Core. The copy in the backend stays |
-| **Delete Secret** with **Also Delete the Value in the Backend** | Deletes the key there too, unless another secret reads the same key |
+| **Delete Secret** with **Also Delete the Value in the Backend** | Deletes the key there too, unless another secret reads the same key. Only for values Core may change |
 
 Each needs an administrator in their own right, a recent sign-in and, except for creating, a reason. **Move to
 Backend shows the value to whoever may read that path in the backend**, so it follows the rules of a
@@ -347,10 +354,24 @@ the backend, or giving one there a new value, needs no approval, because Core ne
 Values in a Backend Need a Second Administrator** (off by default) changes that: the request names the secret and the
 path, Core keeps no value while it waits, and you give the value again once it is approved.
 
-Core sends a value only over https with a certificate it can verify. A backend with an `http` address can still be read,
-as before, but not written to. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
+Core sends a value only over https with a certificate it can verify. An OpenBao or Vault backend with an `http` address can
+still be read, as before, but not written to. Azure Key Vault and AWS Secrets Manager are neither read nor written over
+`http`: such an address cannot be saved, and a backend that an earlier version saved with one shows **Refused** until you
+change it. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
 stays recoverable in the backend for as long as its KV version 2 mount keeps old versions, for the vault's retention period
 in Azure, and for 30 days in AWS. Until then Azure and AWS do not let the name be used again.
+
+### Values Core did not create
+
+A reference that somebody typed can name anything the backend's account can reach. So Core only reads such a value: **Set a
+New Value** and **Also Delete the Value in the Backend** are for values that Core created there itself. To manage another
+one here, choose **Let Core Change It**. It needs an administrator in their own right, a recent sign-in, a reason and
+[another administrator's](#require-a-second-administrator) approval, whatever the settings say. If there is no other
+administrator, it goes ahead and is recorded. Once it is approved, choose it again.
+
+The permission is for that reference and that backend's address. It ends when either changes, and when the secret is
+deleted. Values that were created in a backend before the update to this version need it once, because Core did not note
+then who created them.
 
 ### Paths in each backend
 
@@ -365,8 +386,13 @@ A backend that a secret is kept in cannot be renamed or removed.
 
 - **Azure Key Vault** makes a new version for each value, and keeps the content type and the tags. The secret of a certificate
   is not changed. Key Vault cannot check that nobody else wrote at the same moment, but every version stays in its history.
+  After Core creates a secret, it lists its versions. If somebody else created the same name at that moment, Core makes
+  their value current again, disables its own and says that the name is taken. Without the right to list, it cannot tell.
 - **AWS Secrets Manager** gets a new version, which becomes the current one only if nobody changed the secret since Core read
   it. Other fields of a JSON secret stay. Binary secrets are not supported.
+
+When Core cannot finish what it began, it deletes the copy it just wrote, but only while that is still the current version.
+If somebody changed it since, Core leaves it and says where it is.
 
 ## Secrets backends
 
@@ -651,6 +677,7 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
 | Move a secret to a backend or to Core | The same, with a recent sign-in and a reason, and another administrator's approval where a reveal needs it | `secret.store`, `secret.store.request` |
 | Set a new value in a backend | The same, with a recent sign-in and a reason; another administrator's approval when the settings ask for it | `secret.value`, `secret.backend.value.request` |
+| Let Core change a [value it did not create](#values-core-did-not-create) | The same, with a recent sign-in, a reason and another administrator's approval | `secret.adopt`, `secret.adopt.request` |
 | Replace the [master key](MASTER-KEY.md) | The same, with a recent sign-in and a reason; another administrator's approval to start and to commit where a reveal needs it | `secret.master_key.*` |
 | Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
 | Scan commits, leave a repository out, mark a finding | Administrators in their own right | `secret.commit.scan`, `secret.commit.repository`, `secret.commit.status` |

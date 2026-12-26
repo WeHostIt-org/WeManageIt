@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -284,6 +283,9 @@ func (m *Module) wakeCommits() {
 	}
 }
 
+// commitDue is what a scan reads, for the time in $1.
+const commitDue = `NOT excluded AND (wanted OR checked_at IS NULL OR checked_at<=$1)`
+
 // ScanCommits reads the new commits of every repository that is due.
 func (m *Module) ScanCommits(ctx context.Context) error {
 	if m.Commits.Read == nil || m.Commits.Repositories == nil || !m.committing.TryLock() {
@@ -320,11 +322,11 @@ func (m *Module) ScanCommits(ctx context.Context) error {
 			_ = m.Resolve(ctx, alerts.SecretCommitted+":"+id, "The repository was removed")
 		}
 	}
-	rows, err = m.DB.Query(ctx, `SELECT repository_id,name,head FROM secret_commit_scans WHERE NOT excluded AND (wanted OR checked_at IS NULL OR checked_at<=$1) ORDER BY wanted DESC,checked_at NULLS FIRST`, m.now().Add(-time.Duration(s.CommitMinutes)*time.Minute))
+	rows, err = m.DB.Query(ctx, `SELECT repository_id,name FROM secret_commit_scans WHERE `+commitDue+` ORDER BY wanted DESC,checked_at NULLS FIRST`, m.now().Add(-time.Duration(s.CommitMinutes)*time.Minute))
 	if err != nil {
 		return err
 	}
-	due, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Name, Head string }])
+	due, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Name string }])
 	if err != nil || len(due) == 0 {
 		return err
 	}
@@ -337,11 +339,34 @@ func (m *Module) ScanCommits(ctx context.Context) error {
 		return err
 	}
 	for _, r := range due {
-		if err := m.scanCommits(ctx, s, key, out, r.ID, r.Name, r.Head); err != nil {
+		if err := m.scanLocked(ctx, s, key, out, r.ID, r.Name); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// CommitLock is the database lock that holds the scan of a repository to
+// one Core: the leading one scans on time, and any when somebody asks.
+func CommitLock(repository string) string { return ":wmi.secrets.commits:" + repository }
+
+// scanLocked scans one repository, unless another Core does so now or has
+// just done it.
+func (m *Module) scanLocked(ctx context.Context, s Settings, key []byte, without []*regexp.Regexp, id, name string) error {
+	lock, err := platform.LockConn(ctx, m.DB, CommitLock(id), false)
+	if err != nil || lock == nil {
+		return err
+	}
+	defer lock.Close(context.WithoutCancel(ctx))
+	var since string
+	err = m.DB.QueryRow(ctx, `SELECT head FROM secret_commit_scans WHERE repository_id=$2 AND `+commitDue, m.now().Add(-time.Duration(s.CommitMinutes)*time.Minute), id).Scan(&since)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return m.scanCommits(ctx, s, key, without, id, name, since)
 }
 
 func (m *Module) scanCommits(ctx context.Context, s Settings, key []byte, without []*regexp.Regexp, id, name, since string) error {
@@ -635,7 +660,7 @@ func (m *Module) markCommit(w http.ResponseWriter, r *http.Request) {
 		if x, err = pgx.CollectExactlyOneRow(rows, scanCommitFinding); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.commit.status", path.Join(x.Repository, x.Path), "success", nil, map[string]any{"kind": x.Kind, "commit": x.Commit, "line": x.Line, "status": in.Status, "note": note})
+		return platform.AuditTx(ctx, tx, r, "secret.commit.status", x.Repository, "success", nil, map[string]any{"repositoryId": x.RepositoryID, "path": x.Path, "kind": x.Kind, "commit": x.Commit, "line": x.Line, "status": in.Status, "note": note})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 404, "Finding not found")

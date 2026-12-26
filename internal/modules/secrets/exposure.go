@@ -55,6 +55,9 @@ type Exposure struct {
 	Bound      bool      `json:"bound"`
 	FirstSeen  time.Time `json:"firstSeen"`
 	SeenAt     time.Time `json:"seenAt"`
+	// Coarse: whoever reads this may not reveal the secret alone, so the
+	// detail is left out and the times are only days.
+	Coarse bool `json:"coarse"`
 }
 
 // Exposures is what the last search found and when it ended.
@@ -205,17 +208,61 @@ func (m *Module) exposures(ctx context.Context) (Exposures, error) {
 	} else {
 		out.Searching = true
 	}
-	err := m.DB.QueryRow(ctx, `SELECT (value->>'at')::timestamptz,ARRAY(SELECT jsonb_array_elements_text(value->'skipped')) FROM settings WHERE key='secrets.search'`).Scan(&out.SearchedAt, &out.Skipped)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return out, err
-	}
-	rows, err := m.DB.Query(ctx, `SELECT x.secret_id::text,s.name,x.kind,x.server_id,x.place,x.detail,x.bound,x.first_seen,x.seen_at FROM secret_exposures x JOIN secret_inventory s ON s.id=x.secret_id WHERE s.gone_at IS NULL ORDER BY x.bound,x.kind,x.place,x.detail LIMIT 2000`)
+	s, err := m.settings(ctx, m.DB)
 	if err != nil {
 		return out, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Exposure])
-	out.Items = append(out.Items, list...)
+	err = m.DB.QueryRow(ctx, `SELECT (value->>'at')::timestamptz,ARRAY(SELECT jsonb_array_elements_text(value->'skipped')) FROM settings WHERE key='secrets.search'`).Scan(&out.SearchedAt, &out.Skipped)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT x.secret_id::text,s.name,x.kind,x.server_id,x.place,x.detail,x.bound,x.first_seen,x.seen_at,s.source='shared' AND NOT s.reference,s.production FROM secret_exposures x JOIN secret_inventory s ON s.id=x.secret_id WHERE s.gone_at IS NULL ORDER BY x.bound,x.kind,x.place,s.name,x.detail LIMIT 2000`)
+	if err != nil {
+		return out, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x Exposure, err error) {
+		var held, production bool
+		err = row.Scan(&x.SecretID, &x.SecretName, &x.Kind, &x.ServerID, &x.Place, &x.Detail, &x.Bound, &x.FirstSeen, &x.SeenAt, &held, &production)
+		x.Coarse = !(held && mayAlone(ctx, s, production))
+		return x, err
+	})
+	out.Items = append(out.Items, coarsened(list)...)
 	return out, err
+}
+
+// coarsened leaves out what would tell that two secrets have the same value:
+// both would be on the same line, or in the same log line at the same
+// moment. It is left out for every secret whoever reads this may not reveal
+// alone, found together with another or not, since leaving it out only then
+// would tell the same. A variable bound to its secret by name says nothing.
+func coarsened(list []Exposure) []Exposure {
+	out := []Exposure{}
+	at := map[Exposure]int{}
+	for _, x := range list {
+		if !x.Coarse {
+			out = append(out, x)
+			continue
+		}
+		if !x.Bound {
+			x.Detail = ""
+		}
+		x.FirstSeen, x.SeenAt = x.FirstSeen.UTC().Truncate(24*time.Hour), x.SeenAt.UTC().Truncate(24*time.Hour)
+		k := x
+		k.FirstSeen, k.SeenAt = time.Time{}, time.Time{}
+		i, ok := at[k]
+		if !ok {
+			at[k] = len(out)
+			out = append(out, x)
+			continue
+		}
+		if x.FirstSeen.Before(out[i].FirstSeen) {
+			out[i].FirstSeen = x.FirstSeen
+		}
+		if x.SeenAt.After(out[i].SeenAt) {
+			out[i].SeenAt = x.SeenAt
+		}
+	}
+	return out
 }
 
 func (m *Module) searchNow(w http.ResponseWriter, r *http.Request) {
