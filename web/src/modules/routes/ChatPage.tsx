@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { Brand, ErrorBox } from "../../components/ui";
 import { ChatView } from "./ChatView";
 
 // A Flow's Chat node, at /chat/<path>: signed-in users, or anyone with a
@@ -69,12 +69,7 @@ export function ChatPage() {
 
   return (
     <main className="approval-page chat-page">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <ErrorBox error={error} />
       {!info ? (
         !error && <LoadingPlaceholder label="Loading…" />

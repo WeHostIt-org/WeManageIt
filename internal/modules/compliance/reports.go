@@ -20,6 +20,7 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"wemanageit/internal/datetime"
+	"wemanageit/internal/pdflogo"
 	"wemanageit/internal/platform"
 )
 
@@ -391,6 +392,7 @@ func (r Report) PDF() ([]byte, error) {
 		pdf.CellFormat(0, 6, tr(fmt.Sprintf("%s · %s · generated %s · page %d", r.Instance, r.Title, r.Dates.Format(r.GeneratedAt), pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
+	pdflogo.Draw(pdf)
 	pdf.SetFont("Helvetica", "B", 20)
 	pdf.SetTextColor(20, 20, 20)
 	pdf.CellFormat(0, 14, tr(r.Title), "", 1, "L", false, 0, "")

@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/live"
+	"wemanageit/internal/pdflogo"
 	"wemanageit/internal/platform"
 )
 
@@ -345,6 +346,7 @@ func (r Report) PDF() ([]byte, error) {
 		pdf.CellFormat(0, 6, tr(fmt.Sprintf("WeManageIt · %s · generated %s · page %d", r.Title, r.GeneratedAt.Format(time.RFC3339), pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
+	pdflogo.Draw(pdf)
 	pdf.SetFont("Helvetica", "B", 18)
 	pdf.CellFormat(0, 12, tr(r.Title), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "", 10)

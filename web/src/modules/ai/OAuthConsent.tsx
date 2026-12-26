@@ -3,7 +3,7 @@
 // back to, and the tier, in plain words; you choose the tier and scopes.
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { Brand, ErrorBox } from "../../components/ui";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
@@ -74,12 +74,7 @@ export default function OAuthConsent() {
     : [];
   return (
     <main className="approval-page ai-consent">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <ErrorBox error={error} stay />
       {signIn ? (
         <section className="panel">

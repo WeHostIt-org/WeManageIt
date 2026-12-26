@@ -5,7 +5,7 @@
 // Without a session it asks the person to sign in and comes back after.
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { Brand, ErrorBox } from "../../components/ui";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   siteSignInReturnKey,
@@ -38,12 +38,7 @@ export default function SiteSignIn() {
   }, []);
   return (
     <main className="approval-page">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <ErrorBox error={error} stay />
       {signIn ? (
         <section className="panel">

@@ -156,7 +156,7 @@ Assets with critical open findings raise one alert of type `compliance` each. Th
 
 ## Reports
 
-The **Reports** tab downloads framework, asset, waivers, drift, admissions and executive reports in PDF, CSV (a ZIP when there are several tables) or JSON.
+The **Reports** tab downloads framework, asset, waivers, drift, admissions and executive reports in PDF, CSV (a ZIP when there are several tables) or JSON. A PDF starts with the product's logo.
 
 - Reports are generated as you, so they cover only the assets you may see.
 - Each download is recorded with its SHA-256, so an auditor can match a file to its record.

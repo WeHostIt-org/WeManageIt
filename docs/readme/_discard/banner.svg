@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 260" role="img" aria-labelledby="t">
+  <title id="t">WeManageIt. Infrastructure, together.</title>
+  <rect width="960" height="260" rx="28" fill="#142c2b"/>
+  <rect x="0" y="0" width="960" height="8" rx="4" fill="#00cbea"/>
+  <g transform="translate(56 58) scale(0.28125)">
+    <rect width="512" height="512" rx="112" fill="#0d1f1e"/>
+    <path d="M104 156h52l38 176 44-176h36l44 176 38-176h52l-66 232h-46l-40-160-40 160h-46z" fill="#f3f5f7"/>
+    <circle cx="390" cy="396" r="30" fill="#f331c5"/>
+    <rect x="104" y="112" width="304" height="14" rx="7" fill="#00cbea"/>
+  </g>
+  <text x="228" y="128" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f3f5f7" letter-spacing="-1">WeManageIt</text>
+  <text x="231" y="172" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" fill="#00cbea">Infrastructure, Together.</text>
+</svg>

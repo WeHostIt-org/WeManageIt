@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { Brand, ErrorBox, Field } from "../../components/ui";
 import SchemaForm, {
   defaults,
   missing,
@@ -157,12 +157,7 @@ export function FormPage() {
   }
   return (
     <main className="approval-page">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <ErrorBox error={error} />
       {!info ? (
         !error && <LoadingPlaceholder label="Loading…" />

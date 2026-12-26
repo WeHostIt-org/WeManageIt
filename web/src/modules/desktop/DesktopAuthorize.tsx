@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, message, type User } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { Brand, ErrorBox } from "../../components/ui";
 import { forgetDesktopRequest, loopback } from "./handoff";
 
 const systems: Record<string, string> = {
@@ -92,12 +92,7 @@ export default function DesktopAuthorize({
 
   return (
     <main className="approval-page desktop-authorize">
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+      <Brand />
       <section className="panel">
         <h1>
           {stepUp

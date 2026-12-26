@@ -3697,9 +3697,20 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-4132 — A changed icon reaches browsers and installed apps' offline copy at the next visit, and `/favicon.ico` answers with the icon.
 - [x] WMI-4133 — WeManageIt Desktop's Windows program has the product icon.
 - [x] WMI-4134 — WeManageIt Desktop's window shows the icon of the connected server's edition.
-- [x] WMI-4136 — The edition's icon stands beside its name in the sidebar, on sign-in and in first-run setup, and alone in a collapsed sidebar.
+- [x] WMI-4136 — The edition's icon is part of its logo in the sidebar, on sign-in and in first-run setup, and stands alone in a collapsed sidebar.
 - [x] WMI-4137 — A standalone app's browser tab has the app's own name before sign-in.
 - [ ] WMI-4135 — WeManageIt Desktop's Windows installer, macOS app and Linux packages have the product icon, in every size the system asks for.
+
+#### Logo
+
+- [x] WMI-4250 — The header, the sidebar, sign-in, first-run setup, and the loading, maintenance and upgrade pages show the official logo, in the version for the theme's background.
+- [x] WMI-4251 — Each edition shows its own logo at the same addresses, chosen by Core, with "Part Of WeManageIt" as text under it.
+- [x] WMI-4252 — A narrow header, a phone's header and a collapsed sidebar show the icon alone; the logo never stretches, shifts the page as it loads or makes it scroll sideways.
+- [x] WMI-4253 — Screen readers hear the product's name once, from the logo or from the link it is in, and the logo stays readable with the system's own high-contrast colours.
+- [x] WMI-4254 — Approval, form, chat, AI client consent, desktop sign-in and documentation site sign-in pages show the running edition's logo and name.
+- [x] WMI-4255 — Compliance, firewall, recovery and service level PDF reports and a Case's PDF start with the running edition's logo, sharp at any size.
+- [x] WMI-4256 — The README's banner shows the official logo.
+- [ ] WMI-4257 — WeManageIt Desktop's sidebar, connect page and About show the connected server's edition's official logo instead of a wordmark set in text.
 
 #### User Experience
 

@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"wemanageit/internal/datetime"
+	"wemanageit/internal/pdflogo"
 	"wemanageit/internal/platform"
 )
 
@@ -503,6 +504,7 @@ func (rep ServiceLevelReport) PDF(prefs datetime.Prefs) ([]byte, error) {
 		pdf.CellFormat(0, 6, tr(fmt.Sprintf("%s - generated %s - page %d", title, prefs.Format(rep.GeneratedAt), pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
+	pdflogo.Draw(pdf)
 	pdf.SetTextColor(20, 20, 20)
 	pdf.SetFont("Helvetica", "B", 20)
 	pdf.CellFormat(0, 14, tr(title), "", 1, "L", false, 0, "")

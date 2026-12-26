@@ -10,6 +10,7 @@ import {
   fullEdition,
   pageModules,
   pageServed,
+  productName,
   setEdition,
   settingsViewer,
   type Edition,
@@ -19,6 +20,7 @@ import { adminPages, pageAreas, type Page } from "./workspaces";
 import { leftOut } from "../modules/status/MonitorEditor";
 
 declare const require: (id: string) => any;
+const { readFileSync } = require("node:fs");
 
 // Core's own lists (internal/edition/edition.go), so the web and Core
 // agree on which modules each edition serves.
@@ -186,32 +188,77 @@ test("each app opens on its own home, one its person may open", () => {
   assert.equal(editionHome(recoverIt, false, isAdmin), "Servers");
 });
 
-// The server renderer puts a preload hint before an image; it is not markup.
+// The server renderer puts preload hints before an image; they are not markup.
 const html = (el: React.ReactElement) =>
-  renderToStaticMarkup(el).replace(/^<link rel="preload"[^>]*>/, "");
+  renderToStaticMarkup(el).replace(/^(<link rel="preload"[^>]*>)+/, "");
 
-test("the full edition's wordmark has the icon and no family line", () => {
+test("the full edition's logo follows the theme and has no family line", () => {
   setEdition(fullEdition);
   assert.equal(
     html(<Brand />),
-    '<div class="brand"><img class="brand-mark" src="/icons/favicon.svg" alt="" width="24" height="24"/><span>We<span class="brand-manage">Manage</span><span class="brand-it">It</span></span></div>',
+    '<div class="brand"><span class="brand-full"><img class="brand-logo on-light" src="/icons/logo-light.svg" alt="WeManageIt" width="312" height="64"/><img class="brand-logo on-dark" src="/icons/logo-dark.svg" alt="WeManageIt" width="312" height="64"/></span></div>',
   );
   assert.equal(html(<EditionAbout />), "");
 });
 
-test("a standalone app's wordmark shows its name and its family", () => {
-  setEdition(monitorIt);
-  const out = html(<Brand />);
+test("a place that is dark in every theme has the dark logo only", () => {
+  assert.equal(
+    html(<Brand dark />),
+    '<div class="brand"><span class="brand-full"><img class="brand-logo" src="/icons/logo-dark.svg" alt="WeManageIt" width="312" height="64"/></span></div>',
+  );
+});
+
+test("the logo's link says the name once, with the icon for narrow places", () => {
+  const out = html(<Brand home compact />);
   assert.match(
     out,
-    /We<span class="brand-manage">Monitor<\/span><span class="brand-it">It<\/span>/,
+    /^<a class="brand" href="\/" aria-label="WeManageIt home">/,
   );
-  assert.match(out, /<small class="brand-family">Part Of WeManageIt<\/small>/);
-  assert.match(out, /class="brand brand-wide"/);
-  assert.match(out, /<img class="brand-mark"[^>]* alt=""/);
-  setEdition(secureIt);
-  assert.match(html(<Brand />), /^<div class="brand">/);
+  assert.match(
+    out,
+    /<img class="brand-mark" src="\/icons\/icon.svg" alt="" width="32" height="32"\/>/,
+  );
+  assert.equal(out.match(/alt=""/g)?.length, 3);
+  assert.ok(!out.includes('alt="WeManageIt"'));
+});
+
+test("a standalone app's logo has its name, its size and its family", () => {
+  for (const [e, width] of [
+    [monitorIt, 336],
+    [observeIt, 336],
+    [secureIt, 312],
+    [recoverIt, 336],
+  ] as const) {
+    setEdition(e);
+    const out = html(<Brand />);
+    assert.ok(out.includes(`alt="${e.product}" width="${width}" height="64"`));
+    assert.match(
+      out,
+      /<small class="brand-family">Part Of WeManageIt<\/small>/,
+    );
+    assert.equal(out.includes('class="brand brand-wide"'), width === 336);
+    // The size set is the file's own.
+    assert.match(
+      readFileSync(`public/icons/${e.id}/logo-light.svg`, "utf8"),
+      new RegExp(`viewBox="0 0 ${width} 64".* aria-label="${e.product}"`),
+    );
+  }
   setEdition(fullEdition);
+});
+
+test("a page opened by its own link takes the name Core wrote in its head", () => {
+  const g = globalThis as { document?: unknown };
+  const before = g.document;
+  g.document = {
+    querySelector: () => ({ getAttribute: () => "WeSecureIt" }),
+  };
+  try {
+    assert.equal(productName(fullEdition), "WeSecureIt");
+    assert.equal(productName(monitorIt), "WeMonitorIt");
+  } finally {
+    g.document = before;
+  }
+  assert.equal(productName(fullEdition), "WeManageIt");
 });
 
 test("the About card names the app and the way to the full product", () => {

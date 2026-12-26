@@ -45,7 +45,6 @@
   --surface-c03b3b: #c03b3b;
   --surface-c5d4b7: #ccced0;
   --surface-c98500: #c98500;
-  --surface-d6efcf: #e4e6e9;
   --surface-d9e6ce: #dfe1e3;
   --surface-dce8d7: #e2e4e6;
   --surface-ddf0dd: #e8eaec;
@@ -83,7 +82,6 @@
   --text-1c7564: #636567;
   --text-217260: #616365;
   --text-243633: #303234;
-  --text-25443b: #3b3d3f;
   --text-2f6e44: #5d5f61;
   --text-305d92: #305d92;
   --text-344c3b: #444547;
@@ -109,7 +107,6 @@
   --text-8b9a7b: #929496;
   --text-8fa997: #9fa2a4;
   --text-90aa9d: #a1a3a5;
-  --text-92aca1: #a3a5a7;
   --text-94b49e: #a9abad;
   --text-95a58f: #9d9fa2;
   --text-98b0a1: #a7a9ab;
@@ -122,7 +119,6 @@
   --text-a63935: #a63935;
   --text-a9bdb5: #b6b8ba;
   --text-b1c8b9: #bfc1c4;
-  --text-b6dbaa: #cccfd1;
   --text-b9d7a5: #caccce;
   --text-c4d9cd: #d1d3d5;
   --text-c4deaf: #d2d4d6;
@@ -183,7 +179,6 @@
   --surface-c03b3b: #c03b3b;
   --surface-c5d4b7: #2d2f30;
   --surface-c98500: #6b553a;
-  --surface-d6efcf: #1d1e20;
   --surface-d9e6ce: #202224;
   --surface-dce8d7: #1f2022;
   --surface-ddf0dd: #1b1c1e;
@@ -221,7 +216,6 @@
   --text-1c7564: #c9cbcd;
   --text-217260: #caccce;
   --text-243633: #e3e5e7;
-  --text-25443b: #dddfe1;
   --text-2f6e44: #ccced0;
   --text-305d92: #b1d3fc;
   --text-344c3b: #d9dbdd;
@@ -247,7 +241,6 @@
   --text-8b9a7b: #b4b6b8;
   --text-8fa997: #9fa2a4;
   --text-90aa9d: #a1a3a5;
-  --text-92aca1: #a3a5a7;
   --text-94b49e: #a9abad;
   --text-95a58f: #9d9fa2;
   --text-98b0a1: #a7a9ab;
@@ -260,7 +253,6 @@
   --text-a63935: #feb7b0;
   --text-a9bdb5: #b6b8ba;
   --text-b1c8b9: #bfc1c4;
-  --text-b6dbaa: #cccfd1;
   --text-b9d7a5: #caccce;
   --text-c4d9cd: #d1d3d5;
   --text-c4deaf: #d2d4d6;
@@ -321,7 +313,6 @@
   --surface-c03b3b: #8d0b18;
   --surface-c5d4b7: #ccced0;
   --surface-c98500: #c98500;
-  --surface-d6efcf: #e4e6e9;
   --surface-d9e6ce: #dfe1e3;
   --surface-dce8d7: #e2e4e6;
   --surface-ddf0dd: #e8eaec;
@@ -359,7 +350,6 @@
   --text-1c7564: #303233;
   --text-217260: #2f3032;
   --text-243633: #141517;
-  --text-25443b: #1a1b1d;
   --text-2f6e44: #2c2e30;
   --text-305d92: #002b59;
   --text-344c3b: #1e2022;
@@ -385,7 +375,6 @@
   --text-8b9a7b: #36383a;
   --text-8fa997: #36383a;
   --text-90aa9d: #36383a;
-  --text-92aca1: #36383a;
   --text-94b49e: #36383a;
   --text-95a58f: #36383a;
   --text-98b0a1: #36383a;
@@ -398,7 +387,6 @@
   --text-a63935: #620007;
   --text-a9bdb5: #36383a;
   --text-b1c8b9: #36383a;
-  --text-b6dbaa: #36383a;
   --text-b9d7a5: #36383a;
   --text-c4d9cd: #36383a;
   --text-c4deaf: #36383a;
@@ -417,7 +405,6 @@
   --text-1c7564: #d5fcf1;
   --text-217260: #d6fbf0;
   --text-243633: #e5f0ee;
-  --text-25443b: #e1f3ed;
   --text-2f6e44: #dbfbe2;
   --text-305d92: #e8f2fe;
   --text-344c3b: #e5f3e9;
@@ -443,7 +430,6 @@
   --text-8b9a7b: #f1fae9;
   --text-8fa997: #eefcf2;
   --text-90aa9d: #eefbf4;
-  --text-92aca1: #eefbf5;
   --text-94b49e: #ecfdf1;
   --text-95a58f: #f2faee;
   --text-98b0a1: #effcf4;
@@ -456,7 +442,6 @@
   --text-a63935: #ffedeb;
   --text-a9bdb5: #f2fcf8;
   --text-b1c8b9: #f2fef6;
-  --text-b6dbaa: #f5fff1;
   --text-b9d7a5: #f5ffee;
   --text-c4d9cd: #f4fff8;
   --text-c4deaf: #f7fff0;
@@ -520,7 +505,6 @@
   --surface-c03b3b: #8d0b18;
   --surface-c5d4b7: #1a1b1d;
   --surface-c98500: #51412c;
-  --surface-d6efcf: #0b0c0e;
   --surface-d9e6ce: #0e1011;
   --surface-dce8d7: #0d0e10;
   --surface-ddf0dd: #090a0c;
@@ -558,7 +542,6 @@
   --text-1c7564: #f8fafd;
   --text-217260: #f8fafd;
   --text-243633: #f8fafd;
-  --text-25443b: #f8fafd;
   --text-2f6e44: #f8fafd;
   --text-305d92: #f7faff;
   --text-344c3b: #f8fafd;
@@ -584,7 +567,6 @@
   --text-8b9a7b: #f8fafd;
   --text-8fa997: #ffffff;
   --text-90aa9d: #ffffff;
-  --text-92aca1: #ffffff;
   --text-94b49e: #ffffff;
   --text-95a58f: #ffffff;
   --text-98b0a1: #ffffff;
@@ -597,7 +579,6 @@
   --text-a63935: #fff8f7;
   --text-a9bdb5: #ffffff;
   --text-b1c8b9: #ffffff;
-  --text-b6dbaa: #ffffff;
   --text-b9d7a5: #ffffff;
   --text-c4d9cd: #ffffff;
   --text-c4deaf: #ffffff;

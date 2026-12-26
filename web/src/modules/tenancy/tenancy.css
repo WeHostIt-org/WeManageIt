@@ -427,14 +427,6 @@
 .tenancy-domain p {
   margin: 0;
 }
-/* WeManageIt's own mark keeps Graphite's colours beside a tenant's
-   branding: --graphite-cyan is the theme's own accent, read at the root. */
-:root {
-  --graphite-cyan: var(--cyan);
-}
-:is(.tenancy-marks, .auth-mobile-brand) .brand {
-  --cyan: var(--graphite-cyan);
-}
 .auth-tenant-brand {
   display: grid;
   gap: var(--space-8);

@@ -20,6 +20,17 @@ test("every page and the manifest name icons that exist", () => {
   for (const icon of named) assert.ok(existsSync(`public${icon}`), icon);
 });
 
+test("every edition has its logo for light and dark backgrounds", () => {
+  for (const dir of ["", "status/", "observe/", "vulnerabilities/", "backup/"])
+    for (const theme of ["light", "dark"]) {
+      const svg = read(`public/icons/${dir}logo-${theme}.svg`);
+      // The official files: 64 units high, sharp pixels, outlined letters.
+      assert.match(svg, /viewBox="0 0 (312|336) 64"/);
+      assert.match(svg, /shape-rendering="crispEdges"/);
+      assert.ok(!/<text|font-family|<script|href=/.test(svg));
+    }
+});
+
 // The service worker, run with a stand-in for the browser.
 function worker(online: { current: boolean }) {
   const on: Record<string, (e: unknown) => void> = {};

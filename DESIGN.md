@@ -55,11 +55,6 @@ typography:
   mono:
     fontFamily: "Cascadia Code, Consolas, monospace"
     fontSize: "0.9375rem"
-  wordmark:
-    fontFamily: "Press Start 2P, monospace"
-    fontSize: "1.125rem"
-    fontWeight: 400
-    lineHeight: 1.6
 rounded:
   tag: "6px"
   control: "7px"
@@ -122,7 +117,7 @@ Graphite is the dark theme. With no stored choice the page follows the operating
 **Key Characteristics:**
 - Charcoal canvas, panels and raised surfaces; depth comes from tone and thin borders, not shadow.
 - Cyan for selection, focus, links and the one primary action; magenta only as brand note and second chart series.
-- One interface sans family at three reading roles (body, data, detail); Press Start 2P only in the wordmark.
+- One interface sans family at three reading roles (body, data, detail); the name is always the official logo file, never set as text in its place.
 - Resource workspaces: breadcrumb, resource header, metric strip, tabs, main panel with a facts panel beside it.
 - Status is icon plus text; unknown is written "Unknown".
 - Density (Comfortable, Compact) works independently of text size.
@@ -168,7 +163,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 **Interface Font:** the shared sans stack set in styles.css (Lexend, served by the app, then Segoe UI and the system sans; accessibility.css)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
-**Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
+**Wordmark:** the name is a picture, not a font: the official logo files `web/public/icons/logo-light.svg` and `logo-dark.svg`, outlined letters and all (see The Official Logo Rule).
 
 **Character:** one plain sans at three reading sizes; weight and colour, not new families, carry hierarchy.
 
@@ -186,7 +181,7 @@ Reading preferences live in Settings and are linked from the account menu. Comfo
 **First paint and the browser's colour.** The preference is parsed in one place (web/src/lib/appearance.ts). A small classic script built from web/src/boot/appearance.ts loads first in each page's head (Core's Content-Security-Policy allows no inline script) and sets `data-theme`, `data-contrast`, text size, density, reading options, reduced motion and `color-scheme` on `<html>` before the first paint; the app applies the same preference again when it starts. `<meta name="theme-color">` starts as a light/dark pair on the two canvas colours and then follows the theme in effect, read from the computed `--canvas`.
 
 ### Named Rules
-**The Wordmark-Only Pixel Rule.** The sidebar wordmark uses Press Start 2P, retaining white/cyan/magenta lettering, and fits its container at enlarged reading sizes (`min(1.125rem, 10cqi)`). The sign-in page's story panel uses the same face and the sidebar's fixed white/cyan/magenta (the panel stays charcoal in every theme). Loading and sign-in error gates use the same face with semantic foreground/cyan/magenta colours; do not override the It segment with the legacy green/cyan token. Pixel type appears nowhere else.
+**The Official Logo Rule.** Every place that shows the product's own mark uses the shared `Brand` (components/ui.tsx) with the official logo files, unchanged: no redrawn, recoloured or typed version. The file for light backgrounds shows in the light theme and the one for dark backgrounds in the dark theme; the classic sidebar and the sign-in story panel are dark in every theme and always use the dark one. Heights: 32px in the header and on small pages, up to 43px in the sidebar, 64px on sign-in, loading, maintenance and upgrade pages; in px, so its pixels stay sharp, and never wider than its place. In a header under 80rem and in the collapsed sidebar the icon stands alone. Width and height are set before the file loads. The logo is read once: as the product's name, or, where it links home, by the link's own label. A standalone app has its own two files, with "Part Of WeManageIt" as text under the logo; a tenant's logo stands beside it.
 
 **The Row Headers Are Data Rule.** A row header (`th scope="row"`) names its row: data size, foreground colour, weight 600, no uppercase, no tracking, no fill. Column headers sit on the raised fill in secondary text without tracking.
 
@@ -415,6 +410,6 @@ Uptime monitors (web/src/status.css, prefix `st-`; web/src/modules/status).
 - **Don't** add a border inside a panel around a table; the panel is the frame.
 - **Don't** style row headers as uppercase, tracked column labels.
 - **Don't** add glow, glass, gradients, or shadows beyond the floating menu.
-- **Don't** use Press Start 2P outside the wordmark and loading/sign-in gates.
+- **Don't** set the product's name in a pixel font, or redraw, recolour or stretch the logo; use `Brand`.
 - **Don't** show mocked or concept data as live data, and don't style a mocked step result as a success.
 - **Don't** connect a terminal from viewing a page alone.
