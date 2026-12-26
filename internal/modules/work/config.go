@@ -148,7 +148,7 @@ type ScreenInput struct {
 
 // SystemFields are the issue fields every screen may name.
 var SystemFields = []string{"summary", "description", "type", "priority", "assignee", "reporter", "labels", "components",
-	"fixVersions", "affectedVersions", "dueDate", "originalEstimate", "remainingEstimate", "parent", "status", "resolution"}
+	"fixVersions", "affectedVersions", "startDate", "dueDate", "storyPoints", "originalEstimate", "remainingEstimate", "parent", "sprint", "status", "resolution"}
 
 // Principal is a person or a group that rules and pickers name.
 type Principal struct {
@@ -677,11 +677,11 @@ func (m *Module) screenFor(ctx context.Context, projectID, typeID, kind string) 
 	// custom field that applies.
 	switch kind {
 	case "create":
-		s.Fields = []string{"summary", "type", "priority", "assignee", "description", "labels", "components", "fixVersions", "affectedVersions", "dueDate", "originalEstimate", "parent"}
+		s.Fields = []string{"summary", "type", "priority", "assignee", "description", "labels", "components", "fixVersions", "affectedVersions", "startDate", "dueDate", "storyPoints", "originalEstimate", "parent", "sprint"}
 	case "transition":
 		s.Fields = []string{"resolution", "assignee"}
 	default:
-		s.Fields = []string{"summary", "type", "status", "priority", "assignee", "reporter", "description", "labels", "components", "fixVersions", "affectedVersions", "dueDate", "originalEstimate", "remainingEstimate", "parent"}
+		s.Fields = []string{"summary", "type", "status", "priority", "assignee", "reporter", "description", "labels", "components", "fixVersions", "affectedVersions", "startDate", "dueDate", "storyPoints", "originalEstimate", "remainingEstimate", "parent", "sprint"}
 	}
 	if kind != "transition" {
 		fields, err := m.fields(ctx)

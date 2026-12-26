@@ -139,6 +139,18 @@ try {
     ...(await request(`/work/projects/${ops}/workflows`)),
     default: flow.id,
   });
+  // The project's first board has the columns of the workflow it started
+  // with; it stands aside for one with the columns of this one.
+  const [came] = await request("/work/boards?project=" + ops);
+  assert.equal(came.name, "Kanban Board");
+  await request("/work/boards/" + came.id, "PUT", {
+    projectId: ops,
+    name: came.name,
+    kind: came.kind,
+    config: came.config,
+    version: came.version,
+    archived: true,
+  });
   const board = await request("/work/boards", "POST", {
     projectId: ops,
     name: "Operations Flow",

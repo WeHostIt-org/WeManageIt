@@ -74,7 +74,9 @@ type Issue struct {
 	ReporterID   string `json:"reporterId"`
 	ReporterName string `json:"reporterName"`
 	// ReporterCustomer marks a reporter who is a customer.
-	ReporterCustomer   bool                       `json:"reporterCustomer"`
+	ReporterCustomer bool `json:"reporterCustomer"`
+	// SprintName names the issue's sprint, empty for none.
+	SprintName         string                     `json:"sprintName"`
 	ComponentIDs       []string                   `json:"componentIds"`
 	FixVersionIDs      []string                   `json:"fixVersionIds"`
 	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
@@ -116,10 +118,15 @@ type IssueInput struct {
 	ComponentIDs       []string                   `json:"componentIds"`
 	FixVersionIDs      []string                   `json:"fixVersionIds"`
 	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
+	StartDate          *string                    `json:"startDate"`
 	DueDate            *string                    `json:"dueDate"`
 	OriginalEstimate   *int                       `json:"originalEstimate"`
+	StoryPoints        *float64                   `json:"storyPoints"`
 	ParentID           string                     `json:"parentId"`
 	Fields             map[string]json.RawMessage `json:"fields"`
+	// SprintID puts the issue in a sprint of the project that is not
+	// closed; it needs Edit Issues, and Manage Sprints for a started one.
+	SprintID string `json:"sprintId"`
 	// SecurityID sets the security level. Without it the issue takes its
 	// parent's, or the project's default; none asks for no level.
 	SecurityID string `json:"securityId"`
@@ -450,12 +457,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
  COALESCE(i.security_id::text,''),COALESCE((SELECT l.name FROM work_security_levels l WHERE l.id=i.security_id AND l.tenant_id=i.tenant_id),''),i.flag_note,i.archived_at,
- EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer'),
+ COALESCE((SELECT s.name FROM work_sprints s WHERE s.id=i.sprint_id AND s.tenant_id=i.tenant_id),'')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
 		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.Flagged, &is.Revision, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.FlagNote, &is.ArchivedAt, &is.ReporterCustomer)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.FlagNote, &is.ArchivedAt, &is.ReporterCustomer, &is.SprintName)
 	if err != nil {
 		return is, err
 	}
@@ -530,8 +538,9 @@ type checked struct {
 	assigneeID, assigneeName                  string
 	labels                                    []string
 	components, fixVersions, affectedVersions []string
-	dueDate                                   *string
+	startDate, dueDate                        *string
 	originalEstimate, remainingEstimate       *int
+	storyPoints                               *float64
 	parentID                                  *string
 	// securityID is a chosen security level; openSecurity asks for none.
 	securityID   *string
@@ -791,7 +800,15 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	id, _, err := m.insertIssue(ctx, r, v, p, c, values, nil)
+	var plan func(pgx.Tx, string) error
+	if in.SprintID != "" {
+		if !can["edit"] {
+			platform.Error(w, 403, "Putting an issue in a sprint needs Edit Issues")
+			return
+		}
+		plan = func(tx pgx.Tx, id string) error { return plannedTx(ctx, tx, v, p, can, id, in.SprintID) }
+	}
+	id, _, err := m.insertIssue(ctx, r, v, p, c, values, plan)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
@@ -837,13 +854,13 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 		}
 		key = p.Key + "-" + strconv.FormatInt(number, 10)
 		if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,description,status_id,priority,reporter_id,reporter_name,assignee_id,assignee_name,
- labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,security_id,search)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,
+ labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,start_date,story_points,security_id,search)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,$25,$26,
  CASE WHEN $24::boolean THEN NULL ELSE COALESCE($23::uuid,(SELECT security_id FROM work_issues WHERE tenant_id=$1 AND id=$21::uuid),
   (SELECT id FROM work_security_levels WHERE tenant_id=$1 AND project_id=$3 AND is_default AND NOT archived)) END,
  setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
 			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, reporter.UserID, reporter.Name, c.assigneeID, c.assigneeName,
-			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf, c.securityID, c.openSecurity); err != nil {
+			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf, c.securityID, c.openSecurity, c.startDate, c.storyPoints); err != nil {
 			return err
 		}
 		for fid, s := range values {
@@ -939,8 +956,21 @@ func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in Issu
 	if c.dueDate, err = checkDate(in.DueDate); err != nil {
 		return c, err
 	}
+	if c.startDate, err = checkDate(in.StartDate); err != nil {
+		return c, err
+	}
+	if c.startDate != nil && c.dueDate != nil && *c.startDate > *c.dueDate {
+		return c, refuse(400, "The start date is after the due date")
+	}
 	if c.originalEstimate, err = checkEstimate(in.OriginalEstimate); err != nil {
 		return c, err
+	}
+	if in.StoryPoints != nil {
+		if *in.StoryPoints < 0 || *in.StoryPoints > 10000 {
+			return c, refuse(400, "storyPoints is 0 to 10000")
+		}
+		n := math.Round(*in.StoryPoints*100) / 100
+		c.storyPoints = &n
 	}
 	if in.ParentID != "" {
 		id, err := m.checkParent(ctx, p, in.ParentID, c.level, "")
@@ -1516,6 +1546,42 @@ func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
+// partNames reads the components and versions a history names by id, and
+// answers what turns a list of those ids into their names.
+func (m *Module) partNames(ctx context.Context, list []Change) (func(string) string, error) {
+	names, ids := map[string]string{}, []string{}
+	for _, c := range list {
+		if c.Field == "components" || c.Field == "fixVersions" || c.Field == "affectedVersions" {
+			for _, id := range append(strings.Split(c.From, ", "), strings.Split(c.To, ", ")...) {
+				if uuidPattern.MatchString(id) {
+					ids = append(ids, id)
+				}
+			}
+		}
+	}
+	if len(ids) > 0 {
+		rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM work_components WHERE tenant_id=$1 AND id=ANY($2::uuid[]) UNION ALL SELECT id::text,name FROM work_versions WHERE tenant_id=$1 AND id=ANY($2::uuid[])`, tenantOf(ctx), ids)
+		if err != nil {
+			return nil, err
+		}
+		var id, name string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
+			return nil, err
+		}
+	}
+	return func(s string) string {
+		out := strings.Split(s, ", ")
+		for i, id := range out {
+			if n, ok := names[id]; ok {
+				out[i] = n
+			} else if uuidPattern.MatchString(id) {
+				out[i] = "Deleted"
+			}
+		}
+		return strings.Join(out, ", ")
+	}, nil
+}
+
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -1556,9 +1622,17 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		keys[id] = k
 		return k
 	}
+	parts, err := m.partNames(ctx, list)
+	if err != nil {
+		fail(w, err, "History")
+		return
+	}
 	for _, c := range list {
-		if c.Field == "link" || c.Field == "clone" {
+		switch c.Field {
+		case "link", "clone", "parent":
 			c.From, c.To = keyOf(c.From), keyOf(c.To)
+		case "components", "fixVersions", "affectedVersions":
+			c.From, c.To = parts(c.From), parts(c.To)
 		}
 		// Values of fields the caller may not see are left out.
 		if rest, ok := strings.CutPrefix(c.Field, "cf:"); ok {

@@ -57,12 +57,14 @@ Each section of Work Settings says what it applies to: every Work project, every
    | Template | Issue types |
    |---|---|
    | Software | Initiative, Epic, Story, Task, Bug, Sub-task |
+   | Scrum | Epic, Story, Task, Bug, Sub-task |
    | Kanban | Epic, Task, Bug, Sub-task |
+   | Bug Tracking | Epic, Bug, Task, Sub-task, with the Bug Triage workflow |
    | Tasks | Task, Sub-task |
    | Incidents | Incident, Task, Sub-task |
    | Service Desk | Task, Incident, Sub-task, with the [service desk](#service-desk) turned on |
 
-   You can enable other types later under **Project Settings**, **Details**.
+   The project gets its first [board](#boards) too: a Scrum board for Software and Scrum, a Kanban board for the others. You can enable other types later under **Project Settings**, **Details**.
 3. Under **Project Settings**, **People and Access**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
 4. Choose **Create Issue** in the sidebar.
 
@@ -110,7 +112,9 @@ Who may create projects is a setting (**Work Settings**, **General**): everyone 
 
 ## Issues
 
-An issue has a summary, a type, a status, a priority (highest to lowest), an assignee, a reporter, labels, components, fix and affected versions, a due date, estimates, a parent and the custom fields that apply to it. Its description and comments are Markdown.
+An issue has a summary, a type, a status, a priority (highest to lowest), an assignee, a reporter, labels, components, fix and affected versions, a due date, a start date, story points, a sprint, estimates, a parent and the custom fields that apply to it. Its description and comments are Markdown.
+
+**Creating and editing.** **Create Issue** asks for the fields of the project's **Create** [screen](#screens), and takes files too; components, versions and sprints show when the project has some to choose from. **Labels** offers the labels in use, and **Parent** finds the issues one level above by key or summary. A sprint needs **Edit Issues**, and the active one also **Manage Sprints**. **Edit** changes the same fields and the type, to another type at the same level. Project administrators also change the reporter.
 
 **Keys.** Issue numbers come from the project in order and are never reused, even for issues in the trash.
 
@@ -218,7 +222,7 @@ The **Diagram** lays the statuses out in to do, in progress and done columns; ch
 
 ## Boards
 
-A project's **Board** tab shows its issues in columns, a line between each two. Project administrators choose **Create Board** (here, or in **Project Settings**, **Boards**) and pick a kind:
+A project's **Board** tab shows its issues in columns, a line between each two. A new project comes with one. Project administrators add more with **Create Board** (here, or in **Project Settings**, **Boards**) and pick a kind:
 
 - **Kanban**: a continuous flow. Cards resolved more than **Days Done Cards Stay** ago (14 by default) leave the board.
 - **Scrum**: the board shows its active sprint; plan sprints in **Backlog**.

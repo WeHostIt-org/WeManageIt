@@ -26,6 +26,15 @@ import { usePreferences } from "./store";
 import { CustomInput, TabHead, useCatalog, usePeople } from "./ui";
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
+import {
+  FilePicker,
+  LabelPicker,
+  ParentPicker,
+  PickMany,
+  SprintPicker,
+  useParts,
+} from "./FieldPickers";
+import { joinable, parentTypes } from "./issueFields";
 import { SecurityField } from "./Security";
 import { templatesPath } from "./Templates";
 import { RichText } from "./RichText";
@@ -359,8 +368,14 @@ export function CreateIssue({
     description: "",
     priority: usualPriority(),
     assigneeId: "",
-    labels: "",
+    labels: [] as string[],
+    componentIds: [] as string[],
+    fixVersionIds: [] as string[],
+    affectedVersionIds: [] as string[],
+    startDate: "",
     dueDate: "",
+    points: "",
+    sprintId: "",
     estimate: "",
     parentId: parent?.key ?? "",
     securityId: "",
@@ -368,7 +383,17 @@ export function CreateIssue({
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [screen, setScreen] = useState<Screen | null>(null);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  // partly is a created issue some of whose files were refused.
+  const [partly, setPartly] = useState<{
+    issue: Issue;
+    failed: string[];
+  } | null>(null);
   const p = projects.find((x) => x.key === form.projectId);
+  const parts = useParts(form.projectId);
+  const sprints = can(p, "edit")
+    ? joinable(parts.sprints, can(p, "sprints"))
+    : [];
   const people = usePeople(form.projectId);
   const allowed = types.filter(
     (t) =>
@@ -378,9 +403,13 @@ export function CreateIssue({
         ? t.level === parent.level - 1 || (parent.level === 0 && t.level === -1)
         : t.level >= 0),
   );
+  // A bug tracking project starts on a bug, others on a task.
+  const usual = p?.template === "bugs" ? "Bug" : "Task";
   const typeId = allowed.some((t) => t.id === form.typeId)
     ? form.typeId
-    : ((allowed.find((t) => t.name === "Task") ?? allowed[0])?.id ?? "");
+    : ((allowed.find((t) => t.name === usual) ?? allowed[0])?.id ?? "");
+  const level = allowed.find((t) => t.id === typeId)?.level ?? 0;
+  const parents = parentTypes(types, level, p?.issueTypeIds ?? []);
   useEffect(() => {
     if (!p || !typeId) return;
     api<Screen>(
@@ -409,7 +438,7 @@ export function CreateIssue({
       summary: c.summary || f.summary,
       description: c.description || f.description,
       priority: c.priority || f.priority,
-      labels: c.labels.length ? c.labels.join(" ") : f.labels,
+      labels: c.labels.length ? c.labels : f.labels,
     }));
     setValues((v) => ({ ...v, ...c.fields }));
   }
@@ -429,30 +458,77 @@ export function CreateIssue({
       setError("Write the estimate as 1d 2h 30m, 90m or 1.5h.");
       return;
     }
+    const points = form.points.trim() ? Number(form.points) : null;
+    if (points !== null && !(points >= 0 && points <= 10000)) {
+      setError("Story points are a number from 0 to 10,000.");
+      return;
+    }
     if (!(await mayHoldText(form.summary + "\n" + form.description))) return;
+    let made: Issue;
     try {
-      onCreated(
-        await api<Issue>("/work/issues", "POST", {
-          projectId: form.projectId,
-          typeId,
-          summary: form.summary,
-          description: form.description,
-          priority: form.priority,
-          assigneeId: form.assigneeId,
-          labels: form.labels.split(/[\s,]+/).filter(Boolean),
-          dueDate: form.dueDate || null,
-          originalEstimate: estimate,
-          parentId: form.parentId,
-          securityId: form.securityId,
-          fields: Object.fromEntries(
-            Object.entries(values).filter(([, v]) => v !== null),
-          ),
-        }),
-      );
+      made = await api<Issue>("/work/issues", "POST", {
+        projectId: form.projectId,
+        typeId,
+        summary: form.summary,
+        description: form.description,
+        priority: form.priority,
+        assigneeId: form.assigneeId,
+        labels: form.labels,
+        componentIds: form.componentIds,
+        fixVersionIds: form.fixVersionIds,
+        affectedVersionIds: form.affectedVersionIds,
+        startDate: form.startDate || null,
+        dueDate: form.dueDate || null,
+        storyPoints: points,
+        sprintId: level === 0 ? form.sprintId : "",
+        originalEstimate: estimate,
+        parentId: form.parentId,
+        securityId: form.securityId,
+        fields: Object.fromEntries(
+          Object.entries(values).filter(([, v]) => v !== null),
+        ),
+      });
     } catch (e) {
       setError(message(e));
+      return;
     }
+    // The issue exists now, so a file that fails must not make another.
+    const failed: string[] = [];
+    for (const f of files)
+      try {
+        await api(
+          `/work/issues/${encodeURIComponent(made.key)}/attachments?name=${encodeURIComponent(f.name || "file")}`,
+          "POST",
+          f,
+        );
+      } catch (e) {
+        failed.push(`${f.name}: ${message(e)}`);
+      }
+    if (failed.length) setPartly({ issue: made, failed });
+    else onCreated(made);
   }
+  if (partly)
+    return (
+      <Modal
+        title={`${partly.issue.key} Created`}
+        onClose={() => onCreated(partly.issue)}
+      >
+        <p>
+          The issue was created, but these files could not be attached. You can
+          add them again on the issue.
+        </p>
+        <ul>
+          {partly.failed.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+        <div className="form-actions">
+          <Button className="primary" onClick={() => onCreated(partly.issue)}>
+            Open Issue
+          </Button>
+        </div>
+      </Modal>
+    );
   return (
     <Modal
       title={parent ? "Add Child Issue" : "Create Issue"}
@@ -472,7 +548,20 @@ export function CreateIssue({
           <select
             value={form.projectId}
             disabled={!!parent}
-            onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+            onChange={(e) =>
+              // What belongs to a project does not go along to another.
+              setForm({
+                ...form,
+                projectId: e.target.value,
+                componentIds: [],
+                fixVersionIds: [],
+                affectedVersionIds: [],
+                sprintId: "",
+                parentId: "",
+                assigneeId: "",
+                securityId: "",
+              })
+            }
           >
             {projects.map((x) => (
               <option key={x.id} value={x.key}>
@@ -484,7 +573,17 @@ export function CreateIssue({
         <Field label="Type" required>
           <select
             value={typeId}
-            onChange={(e) => setForm({ ...form, typeId: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                typeId: e.target.value,
+                parentId:
+                  parent ||
+                  allowed.find((t) => t.id === e.target.value)?.level === level
+                    ? form.parentId
+                    : "",
+              })
+            }
           >
             {allowed.map((t) => (
               <option key={t.id} value={t.id}>
@@ -544,11 +643,49 @@ export function CreateIssue({
         )}
         {shown("labels") && (
           <Field label="Labels" hint="Separate labels with spaces.">
-            <input
+            <LabelPicker
               value={form.labels}
-              maxLength={600}
-              spellCheck={false}
-              onChange={(e) => setForm({ ...form, labels: e.target.value })}
+              onChange={(labels) => setForm((f) => ({ ...f, labels }))}
+            />
+          </Field>
+        )}
+        {shown("components") && parts.components.some((c) => !c.archived) && (
+          <Field label="Components">
+            <PickMany
+              options={parts.components}
+              value={form.componentIds}
+              onChange={(componentIds) => setForm({ ...form, componentIds })}
+            />
+          </Field>
+        )}
+        {shown("fixVersions") && parts.versions.some((v) => !v.archived) && (
+          <Field label="Fix Versions">
+            <PickMany
+              options={parts.versions}
+              value={form.fixVersionIds}
+              onChange={(fixVersionIds) => setForm({ ...form, fixVersionIds })}
+            />
+          </Field>
+        )}
+        {shown("affectedVersions") &&
+          parts.versions.some((v) => !v.archived) && (
+            <Field label="Affected Versions">
+              <PickMany
+                options={parts.versions}
+                value={form.affectedVersionIds}
+                onChange={(affectedVersionIds) =>
+                  setForm({ ...form, affectedVersionIds })
+                }
+              />
+            </Field>
+          )}
+        {shown("startDate") && (
+          <Field label="Start Date">
+            <input
+              type="date"
+              value={form.startDate}
+              max={form.dueDate || undefined}
+              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
             />
           </Field>
         )}
@@ -557,6 +694,7 @@ export function CreateIssue({
             <input
               type="date"
               value={form.dueDate}
+              min={form.startDate || undefined}
               onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
             />
           </Field>
@@ -570,15 +708,37 @@ export function CreateIssue({
             />
           </Field>
         )}
-        {shown("parent") && !parent && (
-          <Field label="Parent" hint="The key of the issue one level above.">
+        {shown("storyPoints") && level >= 0 && (
+          <Field label="Story Points">
             <input
+              inputMode="decimal"
+              value={form.points}
+              maxLength={8}
+              onChange={(e) => setForm({ ...form, points: e.target.value })}
+            />
+          </Field>
+        )}
+        {shown("sprint") && level === 0 && sprints.length > 0 && (
+          <Field label="Sprint">
+            <SprintPicker
+              sprints={sprints}
+              value={form.sprintId}
+              onChange={(sprintId) => setForm({ ...form, sprintId })}
+            />
+          </Field>
+        )}
+        {shown("parent") && !parent && parents.length > 0 && (
+          <Field
+            label="Parent"
+            hint={
+              "One of type " + parents.map((t) => t.name).join(" or ") + "."
+            }
+          >
+            <ParentPicker
+              project={form.projectId}
+              types={parents}
               value={form.parentId}
-              maxLength={20}
-              spellCheck={false}
-              onChange={(e) =>
-                setForm({ ...form, parentId: e.target.value.toUpperCase() })
-              }
+              onChange={(parentId) => setForm((f) => ({ ...f, parentId }))}
             />
           </Field>
         )}
@@ -614,6 +774,7 @@ export function CreateIssue({
           onChange={(description) => setForm((f) => ({ ...f, description }))}
         />
       )}
+      {can(p, "edit") && <FilePicker files={files} onChange={setFiles} />}
       <ErrorBox error={error} />
       <div className="form-actions">
         <button type="button" onClick={onClose}>

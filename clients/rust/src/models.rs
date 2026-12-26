@@ -114533,6 +114533,8 @@ pub struct WorkIssue {
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
     pub sprint_id: ::std::string::String,
+    #[serde(rename = "sprintName")]
+    pub sprint_name: ::std::string::String,
     #[serde(rename = "startDate")]
     pub start_date: ::std::string::String,
     #[serde(rename = "statusCategory")]
@@ -114658,6 +114660,12 @@ pub struct WorkIssueInput {
     pub project_id: ::std::string::String,
     #[serde(rename = "securityId", skip_serializing_if = "::std::option::Option::is_none")]
     pub security_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sprintId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sprint_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "startDate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "storyPoints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub story_points: ::std::option::Option<f64>,
     #[serde(rename = "summary")]
     pub summary: ::std::string::String,
     #[serde(rename = "typeId")]

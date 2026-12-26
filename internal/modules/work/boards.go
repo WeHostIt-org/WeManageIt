@@ -373,16 +373,12 @@ func (m *Module) getBoard(w http.ResponseWriter, r *http.Request) {
 
 // defaultColumns are a column per status of the project's default
 // workflow, in its order.
-func (m *Module) defaultColumns(ctx context.Context, projectID string) ([]BoardColumn, error) {
-	wf, err := workflowOf(ctx, m.DB, projectID, "")
+func defaultColumns(ctx context.Context, q querier, statuses []Status, projectID string) ([]BoardColumn, error) {
+	wf, err := workflowOf(ctx, q, projectID, "")
 	if err != nil {
 		return nil, err
 	}
-	def, err := definition(ctx, m.DB, wf)
-	if err != nil {
-		return nil, err
-	}
-	statuses, err := m.statuses(ctx)
+	def, err := definition(ctx, q, wf)
 	if err != nil {
 		return nil, err
 	}
@@ -393,6 +389,26 @@ func (m *Module) defaultColumns(ctx context.Context, projectID string) ([]BoardC
 		}
 	}
 	return cols, nil
+}
+
+// firstBoardTx gives a new project its board, so its Board tab (and, for
+// scrum, its Backlog tab) can be used at once.
+func firstBoardTx(ctx context.Context, tx pgx.Tx, statuses []Status, projectID, kind, by string) error {
+	cols, err := defaultColumns(ctx, tx, statuses, projectID)
+	if err != nil {
+		return err
+	}
+	if len(cols) == 0 || len(cols) > 20 {
+		// A workflow no board can show as it is: an administrator makes one.
+		return nil
+	}
+	raw, err := json.Marshal(filled(BoardConfig{Columns: cols}, kind))
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO work_boards(tenant_id,id,project_id,name,kind,config,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		tenantOf(ctx), platform.ID(), projectID, map[string]string{"scrum": "Scrum Board", "kanban": "Kanban Board"}[kind], kind, raw, by)
+	return err
 }
 
 // checkConfig checks a board's configuration against the tenant's
@@ -537,7 +553,11 @@ func (m *Module) createBoard(w http.ResponseWriter, r *http.Request) {
 		cfg = *in.Config
 	}
 	if len(cfg.Columns) == 0 {
-		if cfg.Columns, err = m.defaultColumns(ctx, p.ID); err != nil {
+		statuses, err := m.statuses(ctx)
+		if err == nil {
+			cfg.Columns, err = defaultColumns(ctx, m.DB, statuses, p.ID)
+		}
+		if err != nil {
 			fail(w, err, "Board")
 			return
 		}

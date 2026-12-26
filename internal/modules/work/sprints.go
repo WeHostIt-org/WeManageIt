@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -992,6 +993,41 @@ func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p pr
 		}
 		return platform.AuditTx(ctx, tx, r, "work.sprint.issues", p.Key, "success", nil, map[string]any{"issues": len(items), "sprint": toLabelOf(toName, to)})
 	})
+}
+
+// plannedTx puts an issue that is being created into a sprint of its
+// project, with the scope change of a started one.
+func plannedTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectRow, can Can, issueID, sprintID string) error {
+	t := tenantOf(ctx)
+	var state, name string
+	var archived bool
+	err := tx.QueryRow(ctx, `SELECT s.state,s.name,b.archived FROM work_sprints s JOIN work_boards b ON b.id=s.board_id AND b.tenant_id=s.tenant_id
+ WHERE s.tenant_id=$1 AND s.id::text=$2 AND s.project_id::text=$3 FOR UPDATE OF s`, t, sprintID, p.ID).Scan(&state, &name, &archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refuse(400, "The sprint is not one of this project")
+	}
+	if err != nil {
+		return err
+	}
+	if archived || state == "closed" {
+		return refuse(409, "A closed sprint does not change")
+	}
+	if state == "active" && !can["sprints"] {
+		return refuse(403, "Changing an active sprint's issues needs Manage Sprints")
+	}
+	if _, err := tx.Exec(ctx, `UPDATE work_issues SET sprint_id=$3 WHERE tenant_id=$1 AND id::text=$2`, t, issueID, sprintID); err != nil {
+		return err
+	}
+	if state == "active" {
+		e, err := readMeasures(ctx, tx, issueID)
+		if err != nil {
+			return err
+		}
+		if err := sprintEventTx(ctx, tx, sprintID, issueID, "added", e); err != nil {
+			return err
+		}
+	}
+	return historyTx(ctx, tx, issueID, v, "sprint", "Backlog", name)
 }
 
 func toLabelOf(name, id string) string {

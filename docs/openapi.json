@@ -227727,6 +227727,9 @@
           "sprintId": {
             "type": "string"
           },
+          "sprintName": {
+            "type": "string"
+          },
           "startDate": {
             "type": "string"
           },
@@ -227886,6 +227889,29 @@
           },
           "securityId": {
             "type": "string"
+          },
+          "sprintId": {
+            "type": "string"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "storyPoints": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "summary": {
             "type": "string"

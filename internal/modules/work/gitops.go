@@ -691,8 +691,8 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // undoProjectImport takes back what a failed project import made: the new
-// project (which has no issues yet) with its components, rights and
-// workflow choices, and the workflows made for it. It is the import's own
+// project (which has no issues yet) with its first board, components, rights
+// and workflow choices, and the workflows made for it. It is the import's own
 // rollback, in one transaction.
 func (m *Module) undoProjectImport(ctx context.Context, r *http.Request, projectID, key string, workflows []string) {
 	bg := context.WithoutCancel(ctx)
@@ -704,6 +704,7 @@ func (m *Module) undoProjectImport(ctx context.Context, r *http.Request, project
 		// Every statement names the tenant, the project and the workflows
 		// ($1, $2, $3), so each reads them all.
 		for _, q := range []string{
+			`DELETE FROM work_boards WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
 			`DELETE FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
 			`DELETE FROM work_workflow_assignments WHERE tenant_id=$1 AND (project_id::text=$2 OR workflow_id::text=ANY($3))`,
 			`DELETE FROM work_project_rules WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,

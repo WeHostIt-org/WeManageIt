@@ -63,7 +63,9 @@ func TestBoardProjects(t *testing.T) {
 	named := func(who person) (out []int) {
 		t.Helper()
 		out = append(out, len(decode[Board](t, h.call(who, "GET", "/api/work/boards/"+b.ID, nil, 200)).Config.ProjectIDs))
-		out = append(out, len(decode[[]Board](t, h.call(who, "GET", "/api/work/boards?project=ONE", nil, 200))[0].Config.ProjectIDs))
+		// The project came with a board of its own, so ours is found by id.
+		list := decode[[]Board](t, h.call(who, "GET", "/api/work/boards?project=ONE", nil, 200))
+		out = append(out, len(list[slices.IndexFunc(list, func(x Board) bool { return x.ID == b.ID })].Config.ProjectIDs))
 		return append(out, len(decode[BoardView](t, h.call(who, "GET", "/api/work/boards/"+b.ID+"/cards", nil, 200)).Board.Config.ProjectIDs))
 	}
 	if got := named(both); !slices.Equal(got, []int{1, 1, 1}) {
