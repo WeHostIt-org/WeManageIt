@@ -1,6 +1,6 @@
 # Quick Access
 
-Quick Access keeps the pages you use most one click away. Star a page, and it appears in the **Quick Access** menu in the header on every page, grouped by workspace, together with the pages you opened most recently.
+Quick Access keeps the pages and items you use most one click away. Star a page, a Stack, a container or a Server, and it appears in the **Quick Access** menu in the header on every page, grouped by workspace, together with the pages you opened most recently.
 
 Your favourites are saved to your account, so they follow you to every browser. They are a shortcut, not a permission: a star never lets you open a page you could not open before.
 
@@ -13,11 +13,28 @@ Every workspace page has a star beside its title.
 
 The star is a toggle button. Screen readers read its action, for example **Add Servers to Quick Access**, and whether it is pressed, and announce the change when you use it. Whether a page is starred is shown by the shape of the star (filled or outline), not only by its colour.
 
-Settings, plugin pages and resource pages (one server, one container) have no star. To keep one server, one container or a query, pin the view instead.
+Settings and plugin pages have no star. To keep one item, star the item itself; to keep a query or a filtered list, pin the view.
+
+## Star one item
+
+These items have a star of their own, beside their name in their list and on their own page:
+
+| Item | Where its star is | What the favourite opens |
+|---|---|---|
+| Compose Stack | Its row in **Compose Stacks**, beside its name once it is open there, and its page | Its page |
+| Container | Its row in **Containers**, and its page | Its page |
+| Server | Its card or row in **Environments** and **Servers**, and its page | Its page |
+| SSH server | Its row under **Servers**, and its page | Its files |
+| Website | Its row in **Sites** | Its content |
+| Kubernetes workload | Its page | Its page |
+
+The favourite has the item's name and shows with its page's icon under the item's workspace. It opens the item's first tab; to keep another tab, such as a container's logs, open that tab and pin the view. A container is kept by its name, so its star stays when the container is made again under the same name. The favourite of an item that was removed stays until you remove it, and its page says that the item cannot be found.
+
+Pods have no star, because each is replaced by one with another name; pin the view while you need it. A Kubernetes cluster has no address of its own yet, so it has no star either.
 
 ## Pin a view
 
-A pinned view keeps one particular view of a page: an Explore query, a saved dashboard, one server, one container or a filtered list. It appears in Quick Access like a favourite page, marked with a pin.
+A pinned view keeps one particular view of a page: an Explore query, a saved dashboard, one container's logs or a filtered list. It appears in Quick Access like a favourite page, marked with a pin.
 
 1. Open the view, for example run a query in Explore.
 2. Select the pin button beside the page title (**Pin This View**).
@@ -38,7 +55,7 @@ Pin This View shows only on pages that keep what they show in their address, and
 | Profiles | The chosen profile and its settings |
 | Alert Rules | One open alert rule |
 | Dashboards | One saved dashboard, with its variables |
-| Environments, Compose Stacks, Containers, Servers (SSH), Kubernetes | One server, stack, container, SSH server, workload or pod, on the tab you have open |
+| Environments, Compose Stacks, Containers, Servers (SSH), Kubernetes | One server, stack, container, SSH server or workload on a tab other than its first (its star keeps that one), or a pod |
 | Inventory | One asset |
 | Monitors, Status Pages, Incidents, Runbooks | One monitor, status page, incident or Runbook |
 | Compose Stacks, Executions | The list with your filters, or the execution and log line you chose |
@@ -49,7 +66,7 @@ Other pages show only the star, because they keep what they show inside the page
 
 Select **Quick Access** in the header (the star button; on smaller screens only the icon shows), or in the **Help** menu. The menu lists:
 
-- **Your favourites**, grouped by workspace in the order the workspace menu uses, and within each workspace in your own order. A workspace with no favourites is left out. Pinned views are listed with their page's favourites and marked with a pin; screen readers read **Pinned View** before the name. A pinned server or container is listed under Infrastructure.
+- **Your favourites**, grouped by workspace in the order the workspace menu uses, and within each workspace in your own order. A workspace with no favourites is left out. Pinned views are listed with their page's favourites and marked with a pin; screen readers read **Pinned View** before the name. A starred Stack, container or Server is listed under Infrastructure, as a favourite.
 - **Recent**: the pages and resources you opened last in this browser, the same list as **Continue Working** on the Overview. It shows five by default.
 
 Type in the search box to filter both lists by name, page or workspace.
@@ -163,7 +180,7 @@ Administrators manage default favourites with these routes, each answering with 
 A favourite has:
 
 - `id`
-- `kind`: `page`, or `view` for a pinned view. A view's `pageKey` is the page it belongs to (for one server, `infrastructure/environments`), so it is grouped with that workspace.
+- `kind`: `page`, or `view` for a pinned view or a starred item, which is the view with that item's link (for a Stack, `#stack/{id}/overview`). A view's `pageKey` is the page it belongs to (for one server, `infrastructure/environments`), so it is grouped with that workspace.
 - `pageKey`: the page's section, `workspace/page`, for example `observe/alert-rules`. It is the same key [Sections](SECTIONS.md) use, so a favourite follows its page when the page is renamed.
 - `href`: for a view only, a link inside WeManageIt. It must start with `#` or `/`. Absolute URLs, `//host` links, `javascript:` and other schemes, spaces, backslashes and query parameters named like secrets (`token`, `password`, `api_key` and similar) are refused.
 - `label`: your own name, empty for the page's title
@@ -196,4 +213,4 @@ wmi quick-access defaults remove <id>
 
 ## Desktop app
 
-The desktop app does not show Quick Access yet. Your favourites are kept on your account, so they will appear there once it does; pages the desktop opens from the web app show the star and Pin This View as in the browser.
+The desktop app does not show Quick Access yet. Your favourites are kept on your account, so they will appear there once it does; pages the desktop opens from the web app show the stars and Pin This View as in the browser.

@@ -17,8 +17,10 @@ import {
 import { Pin, Star } from "lucide-react";
 import { message } from "../lib/api";
 import {
+  addItem,
   addPage,
   addView,
+  itemStarLabel,
   pinnedEntry,
   removeEntry,
   starLabel,
@@ -27,16 +29,23 @@ import {
   starrable,
   useQuickAccess,
   type QuickAccessEntry,
+  type StarItem,
 } from "../lib/quickaccess";
 import { pinCandidate, type PinCandidate, type PinNames } from "../lib/pinview";
 import { offeredPages } from "../lib/sections";
 import type { Page } from "../lib/workspaces";
 
-// The page whose title gets the star, whether Pin This View may show (and
-// the open resource's name for its label), and the stars drawn, first
-// first.
-type Slot = { page: Page | null; pin: PinNames | null; owners: string[] };
-let slot: Slot = { page: null, pin: null, owners: [] };
+// The page, or the item on its own page, whose title gets the star, whether
+// Pin This View may show (and the open resource's name for its label), and
+// the places that can draw them, first first; own marks the heading of a
+// resource's own page.
+type Slot = {
+  page: Page | null;
+  item: StarItem | null;
+  pin: PinNames | null;
+  owners: { id: string; own: boolean }[];
+};
+let slot: Slot = { page: null, item: null, pin: null, owners: [] };
 const listeners = new Set<() => void>();
 function update(next: Partial<Slot>) {
   slot = { ...slot, ...next };
@@ -57,6 +66,15 @@ export function useStarPage(page: Page | null) {
   }, [page]);
 }
 
+/** useStarItem names the item whose own page is open, or null for none. */
+export function useStarItem(item: StarItem | null) {
+  const page = item?.page,
+    href = item?.href;
+  useEffect(() => {
+    update({ item: page && href ? { page, href } : null });
+  }, [page, href]);
+}
+
 /** usePinView lets Pin This View show beside the star (on a page or a
  * resource page) while pinning is possible, with the open resource's
  * name for the suggested label; null hides it. */
@@ -68,23 +86,33 @@ export function usePinView(names: PinNames | null) {
   }, [on, detailName]);
 }
 
-/** PageStar draws the open page's star, once per page. */
-export function PageStar() {
-  const id = useId();
+/** PageStar draws the open page's star, once per page. title is the open
+ * item's name, from its page's heading. */
+export function PageStar({ title }: { title?: string }) {
+  const id = useId(),
+    own = !!title;
   const current = useSyncExternalStore(
     subscribe,
     () => slot,
     () => slot,
   );
   useLayoutEffect(() => {
-    if (!slot.owners.includes(id)) update({ owners: [...slot.owners, id] });
-    return () => update({ owners: slot.owners.filter((x) => x !== id) });
-  }, [id]);
-  if ((!current.page && !current.pin) || current.owners[0] !== id) return null;
+    update({ owners: [...slot.owners, { id, own }] });
+    return () => update({ owners: slot.owners.filter((x) => x.id !== id) });
+  }, [id, own]);
+  // A resource's page opens over its list, which stays drawn but hidden, so
+  // the resource's own heading comes before the list's.
+  const drawn =
+    (!current.page && current.owners.filter((o) => o.own).pop()) ||
+    current.owners[0];
+  if (drawn?.id !== id) return null;
+  const item = title ? current.item : null;
+  if (!current.page && !item && !current.pin) return null;
   return (
     <>
       {current.page && <StarButton page={current.page} />}
-      {current.pin && <PinViewButton names={current.pin} />}
+      {item && <ItemStar item={item} name={title!} announce />}
+      {current.pin && <PinViewButton names={current.pin} starred={item} />}
     </>
   );
 }
@@ -114,13 +142,22 @@ const heading = () =>
 
 /** PinViewButton is Pin This View: shown only when the open page keeps a
  * view in its link (lib/pinview.ts). Unpinned, it opens a small form with
- * a suggested label to edit; pinned, it removes the pin. */
-export function PinViewButton({ names }: { names: PinNames }) {
+ * a suggested label to edit; pinned, it removes the pin. An item's first tab
+ * has its star instead (starred). */
+export function PinViewButton({
+  names,
+  starred = null,
+}: {
+  names: PinNames;
+  starred?: StarItem | null;
+}) {
   const hash = useHash();
   const list = useQuickAccess();
   const candidate = pinCandidate(hash, names);
   const offered = offeredPages();
   if (!candidate) return null;
+  if (starred && (starred.href + "/").startsWith(candidate.href + "/"))
+    return null;
   if (offered.length > 0 && !offered.includes(candidate.page)) return null;
   return (
     <PinView
@@ -303,16 +340,62 @@ export function StarButton({ page }: { page: Page }) {
   );
 }
 
+/** ItemStar is the star of one item, in its row or on its own page: a Stack,
+ * a container, a Server. A list has many, so only the page's own (announce)
+ * has a status line; the others say it with aria-pressed. */
+export function ItemStar({
+  item,
+  name,
+  announce = false,
+}: {
+  item: StarItem;
+  name: string;
+  announce?: boolean;
+}) {
+  const list = useQuickAccess();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState(""),
+    [error, setError] = useState("");
+  const offered = offeredPages();
+  if (offered.length > 0 && !offered.includes(item.page)) return null;
+  const entry = pinnedEntry(list, item.href);
+  return (
+    <StarToggle
+      label={itemStarLabel(name, !!entry)}
+      starred={!!entry}
+      busy={busy}
+      said={announce ? said : undefined}
+      error={error}
+      size={announce ? 20 : 18}
+      onToggle={async () => {
+        setBusy(true);
+        setError("");
+        try {
+          if (entry) await removeEntry(entry.id);
+          else await addItem(item, name);
+          setSaid(
+            entry
+              ? `Removed ${name} from Quick Access`
+              : `Added ${name} to Quick Access`,
+          );
+        } catch (e) {
+          setSaid("");
+          setError(message(e));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    />
+  );
+}
+
 /** StarView draws the star: the shape says the state (filled or outline),
  * never the colour alone, and a status line announces each change. A
  * failure (the limit reached, say) shows beside it. */
 export function StarView({
   page,
-  starred,
-  busy = false,
   said = "",
-  error = "",
-  onToggle,
+  ...rest
 }: {
   page: Page;
   starred: boolean;
@@ -321,7 +404,28 @@ export function StarView({
   error?: string;
   onToggle: () => void;
 }) {
-  const label = starLabel(page, starred);
+  return (
+    <StarToggle label={starLabel(page, rest.starred)} said={said} {...rest} />
+  );
+}
+
+function StarToggle({
+  label,
+  starred,
+  busy = false,
+  said,
+  error = "",
+  size = 20,
+  onToggle,
+}: {
+  label: string;
+  starred: boolean;
+  busy?: boolean;
+  said?: string;
+  error?: string;
+  size?: number;
+  onToggle: () => void;
+}) {
   return (
     <span className="page-star-wrap">
       <button
@@ -337,15 +441,17 @@ export function StarView({
         }}
       >
         <Star
-          size={20}
+          size={size}
           aria-hidden="true"
           fill={starred ? "currentColor" : "none"}
           strokeWidth={starred ? 1.5 : 2}
         />
       </button>
-      <span className="sr-only" role="status" aria-live="polite">
-        {said}
-      </span>
+      {said !== undefined && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {said}
+        </span>
+      )}
       {error && (
         <span className="page-star-error" role="alert">
           {error}

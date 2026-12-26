@@ -156,12 +156,13 @@ export default function RowMenu({
         ref={trigger}
         className={text ? "" : "icon-button"}
         aria-label={called}
+        title={text}
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         onClick={() => (menu ? setMenu(null) : place())}
       >
         <MoreHorizontal size={16} aria-hidden="true" />
-        {text}
+        {text && <span className="button-label">{text}</span>}
       </button>
       {menu && (
         <ul

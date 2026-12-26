@@ -28,6 +28,7 @@ import {
   entryHref,
   entryTitle,
   groupEntries,
+  isView,
   pageOfKey,
   placeAt,
   removeEntry,
@@ -51,7 +52,7 @@ import { keepTabWithin } from "./ConfirmDialog";
 /** EntryMark marks a pinned view with a pin icon and, for screen readers,
  * the words "Pinned View", so its kind never rests on the icon alone. */
 function EntryMark({ entry }: { entry: QuickAccessEntry }) {
-  if (entry.kind !== "view") return null;
+  if (!isView(entry)) return null;
   return (
     <>
       <Pin className="qa-pin" size={14} aria-hidden="true" />
@@ -277,7 +278,7 @@ export function QuickAccessPanel({
             <p>
               <strong>No Favourites Yet</strong>
             </p>
-            <p>Select the star beside a page title to add the page here.</p>
+            <p>Select the star beside a page, Stack, container or Server.</p>
           </div>
         ) : groups.length === 0 ? (
           <p className="qa-none">No favourites match “{query.trim()}”.</p>
