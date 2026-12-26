@@ -671,7 +671,7 @@ Leftovers and Recovery Drill Schedule Paused. Their titles and text say Drill. W
   documentation of the plans run, and the Compliance controls the report was recorded for (shown to people who may read
   Compliance).
 
-**Download PDF** gives auditors the same report, with who generated it and when on every page; **Download CSV** gives
+**Download PDF** gives auditors the same report under the product's logo, with who generated it and when on every page; **Download CSV** gives
 the services, gaps and trend as tables. Both are audited (`recovery.report.export`), and each person may download up
 to 30 reports an hour. The report holds only what its reader may see, like every other Recovery page: someone who
 holds only `recovery.drill` reads a report of drills, with live runs left out of every part of it. A quarter that has

@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-pdf/fpdf"
 
+	"wemanageit/internal/pdflogo"
 	"wemanageit/internal/platform"
 )
 
@@ -582,6 +583,7 @@ func casePDF(c Case, at time.Time) ([]byte, error) {
 		pdf.CellFormat(0, 6, tr(fmt.Sprintf("CASE-%d · exported %s UTC · page %d", c.Number, at.UTC().Format("2006-01-02 15:04"), pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
+	pdflogo.Draw(pdf)
 	pdf.SetFont("Helvetica", "B", 16)
 	pdf.SetTextColor(20, 20, 20)
 	pdf.MultiCell(0, 8, tr(title), "", "L", false)

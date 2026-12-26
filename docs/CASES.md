@@ -124,7 +124,7 @@ repository [Flows](FLOWS.md) use) and are only ever downloaded, never shown or r
 
 ## Exports
 
-**Export** downloads the Case as a PDF or JSON: its facts, summary, lessons and timeline as you see them. Files are
+**Export** downloads the Case as a PDF, with the product's logo at its head, or as JSON: its facts, summary, lessons and timeline as you see them. Files are
 listed, not included.
 
 ## Responses

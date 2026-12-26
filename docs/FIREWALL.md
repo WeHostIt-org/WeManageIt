@@ -854,7 +854,7 @@ with your access, names its scope, carries a SHA-256 of its content in the `X-WM
 
 Downloads are attachments that browsers may not guess another type for. The HTML report escapes every value and is
 served with a policy that lets it run no script and load nothing, even if opened from the downloads folder. The PDF is
-built from text only. CSV cells are guarded as in [Logs](#logs).
+built from text and the product's logo only. CSV cells are guarded as in [Logs](#logs).
 
 ### Scheduled Reports
 
