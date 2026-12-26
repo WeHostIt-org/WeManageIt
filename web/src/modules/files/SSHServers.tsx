@@ -1,3 +1,5 @@
+import { ItemStar } from "../../components/QuickAccessStar";
+import { sshItem } from "../../lib/quickaccess";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -116,6 +118,7 @@ export default function SSHServers({
                     >
                       {s.name}
                     </button>
+                    <ItemStar item={sshItem(s.id)} name={s.name} />
                   </td>
                   <td className="mono">{address(s)}</td>
                   <td>

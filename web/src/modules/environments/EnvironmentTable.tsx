@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Environment } from "../../lib/api";
 import { useViewChoice } from "../../lib/viewChoices";
+import { serverItem } from "../../lib/quickaccess";
+import { ItemStar } from "../../components/QuickAccessStar";
 import { TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { parseSort, sortRows, type EnvironmentRow, type SortKey } from "./rows";
@@ -75,6 +77,9 @@ export default function EnvironmentTable({
                   >
                     {e.name}
                   </button>
+                  {e.kind !== "kubernetes" && (
+                    <ItemStar item={serverItem(e.id)} name={e.name} />
+                  )}
                 </th>
                 <td>
                   <Status

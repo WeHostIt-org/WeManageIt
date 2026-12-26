@@ -191,7 +191,10 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
 - [x] WMI-4080 — Compose Stacks shows the saved list or an empty state first; an editor for a new Stack opens only from New Compose Stack.
 - [x] WMI-4081 — Colour a Stack's .env contents in the script editor (keys, values, quotes, comments, variables, references), at AA contrast in both themes, labelled for screen readers and with Tab moving on.
-- [x] WMI-4082 — One line per service of an open Stack (name, state in words, image, ports, Logs) with every other action in a menu and its containers when opened; a search on long lists; no sideways scrolling at 320px or 200% text.
+- [x] WMI-4082 — A compact row per service of an open Stack, with its containers when opened; a search on long lists; no sideways scrolling at 320px or 200% text.
+- [x] WMI-4200 — A service's row has its name with its uptime and state at the end, and under it its container (a link), image and ports with Deploy, Pull, Restart or Start, Stop and More (Ignore for Health, Logs) at the end.
+- [x] WMI-4201 — A service's buttons keep only their icons where the list is narrow, with their names for screen readers and as tooltips.
+- [x] WMI-4202 — The open Compose Stack is in the page's address: links, reload, Back and Forward keep it, unsaved changes are asked about first, and a link to a Stack that is gone shows the list and says so.
 - [x] WMI-4083 — Restart a Stack or one of its services as a tracked execution, with the rights, change windows, locks, queue and audit of Stop and Deploy; services the Stack does not have are refused.
 - [x] WMI-4084 — One Review Git Differences link per drifted Stack, on the Stack; the list keeps a marker.
 - [x] WMI-4086 — A dialog's buttons sit in a foot that runs edge to edge in the dialog's own colour, in every kind of dialog, and an impact lists each running thing once (a Stack's service or a found database stands behind its container).
@@ -2429,6 +2432,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1699 — Favourites listed first in the Ctrl+K palette.
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
+- [x] WMI-4203 — A star on each Compose Stack, container, Server, SSH server and website in its list, and on the pages of those that have one, keeps it in Quick Access as a favourite of its own.
 
 #### Header and workspace switcher
 
@@ -3717,6 +3721,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P2 Shared Loading, Empty, Error and Stale State Model**
 
+- [x] WMI-4204 — Descriptions, dialogs and help texts never end with one word alone on its own line, and headings share their words over their lines, at every width.
 - [x] WMI-3054 — List pages share one state model: loading, empty only after a successful response, not configured, error with Retry, and stale data kept with its age while refreshing, with tests for delayed and failed responses.
 - [x] WMI-3055 — A response that arrives after the person has changed page, tab or filter is discarded, with a test.
 - [x] WMI-3056 — Pages keep a stable skeleton from the start of navigation, so the footer never jumps to the top while content loads.

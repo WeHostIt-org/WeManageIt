@@ -142,7 +142,10 @@ test("the empty menu says how to add a page", () => {
     />,
   );
   assert.match(out, /No Favourites Yet/);
-  assert.match(out, /Select the star beside a page title/);
+  assert.match(
+    out,
+    /Select the star beside a page, Stack, container or Server/,
+  );
   assert.match(out, /0 of 100/);
   // Nothing to search yet; Close is still there.
   assert.doesNotMatch(out, /type="search"/);

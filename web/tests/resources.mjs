@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel, openPage, createWorkspace } from "./support.mjs";
+import {
+  accountMenu,
+  fieldLabel,
+  openPage,
+  skipWelcome,
+  createWorkspace,
+  withoutDiskAlert,
+} from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS. Optional executable mode starts the server.
@@ -126,6 +133,7 @@ const shot = (name, p = page) =>
     fullPage: true,
   });
 try {
+  await withoutDiskAlert(page);
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("org-admin");
@@ -211,20 +219,32 @@ try {
     )
     .toBe(true);
   await search("redis");
-  await expect(
-    results.getByRole("option", { name: "redis-cache", exact: true }),
-  ).toBeVisible();
-  await expect(results.getByRole("option", { name: /^cache/ })).toContainText(
-    "shop · production · redis:7",
-  );
-  await expect(
-    results.getByRole("option", { name: "redis-cache", exact: true }),
-  ).toContainText("production · redis:7 · running");
-  await searchBox().press("ArrowDown");
-  await expect(results.getByRole("option", { name: /^cache/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  // A result is named after its name and type; more shows by detail level.
+  const redisCache = results.getByRole("option", {
+    name: "redis-cache Container",
+    exact: true,
+  });
+  const cacheService = results.getByRole("option", {
+    name: "cache Stack Service",
+    exact: true,
+  });
+  await expect(redisCache).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Where To?" });
+  await palette.locator(".search-detail summary").click();
+  await palette.getByRole("radio", { name: "Full", exact: true }).check();
+  for (const text of ["shop", "production", "redis:7"])
+    await expect(cacheService).toContainText(text);
+  for (const text of ["production", "redis:7", "Running"])
+    await expect(redisCache).toContainText(text);
+  await palette.getByRole("radio", { name: "Minimal", exact: true }).check();
+  await expect(redisCache).not.toContainText("production");
+  await searchBox().focus();
+  // Matching pages and the container come first.
+  for (let i = 0; i < 10; i++) {
+    if ((await cacheService.getAttribute("aria-selected")) === "true") break;
+    await searchBox().press("ArrowDown");
+  }
+  await expect(cacheService).toHaveAttribute("aria-selected", "true");
   await searchBox().press("Enter");
   await expect(page.getByRole("heading", { name: "shop" })).toBeVisible();
   await openPage(page, "Compose stacks");
@@ -239,12 +259,8 @@ try {
 
   // A container opens Containers filtered to it.
   await search("redis-cache");
-  await expect(
-    results.getByRole("option", { name: "redis-cache", exact: true }),
-  ).toBeVisible();
-  await results
-    .getByRole("option", { name: "redis-cache", exact: true })
-    .click();
+  await redisCache.click();
+
   await expect(
     page.getByRole("heading", { name: "redis-cache", level: 1 }),
   ).toBeVisible();
@@ -257,7 +273,11 @@ try {
   await expect(
     results.getByRole("option", { name: "Activity", description: "Overview" }),
   ).toBeVisible();
+  // Escape clears the search, then closes the switcher.
   await searchBox().press("Escape");
+  await expect(searchBox()).toHaveValue("");
+  await searchBox().press("Escape");
+  await expect(searchBox()).toHaveCount(0);
 
   // Containers are filtered, sorted and paged by the server.
   await page.getByLabel(fieldLabel("Search containers")).fill("");
@@ -311,9 +331,15 @@ try {
 
   // Details appear on the stack, and searching a tag finds it.
   await search("customer");
-  await results.getByRole("option", { name: "shop", exact: true }).click();
+  await results
+    .getByRole("option", { name: "shop Compose Stack", exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "shop" })).toBeVisible();
-  await expect(page.locator("main")).toContainText("Customer storefront");
+  // The Stack's own page keeps its details with its configuration.
+  await page.getByRole("tab", { name: "Configuration", exact: true }).click();
+  await expect(page.locator(".resource-details")).toContainText(
+    "Customer storefront",
+  );
 
   // Environment details on its card; its tags stay the environment's tags.
   await navigation()
@@ -333,25 +359,26 @@ try {
   await expect(card).toContainText("Main site");
   await expect(card.locator(".tags")).toContainText("critical");
 
-  // Appearance: dark and high contrast, from Settings and the top bar.
+  // Appearance: dark and high contrast, from the account menu.
   const background = () =>
     page.evaluate(
       () => getComputedStyle(document.documentElement).backgroundColor,
     );
   const appearance = async (group, name) => {
-    await page.getByRole("button", { name: "Accessibility" }).click();
+    await accountMenu(page);
     await page
-      .getByRole("dialog")
-      .getByRole("group", { name: group })
-      .getByRole("button", { name, exact: true })
+      .getByRole("button", { name: "Accessibility", exact: true })
       .click();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page
+      .getByRole("main")
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("radio", { name, exact: true })
+      .check();
   };
-  await appearance("Colour Mode", "Light");
+  await appearance("Theme", "Light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   const light = await background();
-  await appearance("Colour Mode", "Dark");
+  await appearance("Theme", "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const dark = await background();
   assert.notEqual(dark, light);
@@ -368,8 +395,9 @@ try {
   await shot("overview-dark-contrast.png");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByLabel(/^Account:/).click();
+  await accountMenu(page);
   await page.getByRole("button", { name: "Use Light Theme" }).click();
+  await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-contrast", "more");
   // Panels stay white and sidebar text stays light in high contrast.
@@ -390,7 +418,7 @@ try {
   );
   await shot("overview-contrast.png");
   await appearance("Contrast", "Standard");
-  await appearance("Colour Mode", "System");
+  await appearance("Theme", "Device");
 
   // Viewers: environments only, no editing, containers but not services.
   const viewerContext = await browser.newContext({
@@ -405,6 +433,7 @@ try {
     .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
+  await skipWelcome(viewer);
   // The system dark scheme applies without a saved choice.
   await expect(viewer.locator("html")).toHaveAttribute("data-theme", "dark");
   const viewerMain = viewer.getByRole("main");
@@ -422,10 +451,13 @@ try {
     name: "Search results",
   });
   await expect(
-    viewerResults.getByRole("option", { name: "redis-cache", exact: true }),
+    viewerResults.getByRole("option", {
+      name: "redis-cache Container",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
-    viewerResults.getByRole("option", { name: /cache · / }),
+    viewerResults.getByRole("option", { name: /Stack Service$/ }),
   ).toHaveCount(0);
   await expect(viewerResults).not.toContainText("Stack service");
   assert.equal(

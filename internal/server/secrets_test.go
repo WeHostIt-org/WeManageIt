@@ -31,8 +31,8 @@ type secretsFixture struct {
 	plantedMu sync.Mutex
 }
 
-func newSecretsFixture(t *testing.T, name string) *secretsFixture {
-	f := &secretsFixture{infraFixture: newInfraFixture(t, name, newFakeEngine())}
+func newSecretsFixture(t *testing.T, name string, before ...func(*App)) *secretsFixture {
+	f := &secretsFixture{infraFixture: newInfraFixture(t, name, newFakeEngine(), before...)}
 	f.vault, _ = platform.NewVault(bytes.Repeat([]byte{9}, 32))
 	f.other = f.user("second-admin", "admin")
 	return f

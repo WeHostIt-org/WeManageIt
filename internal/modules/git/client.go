@@ -363,19 +363,24 @@ func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string,
 	return t.Commit(), content, nil
 }
 
+// limitedBuffer keeps the first limit bytes and notes when more arrived.
+// The buffer is a named field, as an embedded one's ReadFrom would let
+// io.Copy, which os/exec uses, go around Write and so around the limit.
 type limitedBuffer struct {
-	bytes.Buffer
+	buf      bytes.Buffer
 	limit    int
 	overflow bool
 }
 
+func (b *limitedBuffer) String() string { return b.buf.String() }
+
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	n := len(p)
-	left := b.limit - b.Len()
+	left := b.limit - b.buf.Len()
 	if len(p) > left {
 		b.overflow = true
 		p = p[:left]
 	}
-	_, _ = b.Buffer.Write(p)
+	_, _ = b.buf.Write(p)
 	return n, nil
 }

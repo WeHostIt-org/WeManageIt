@@ -14,6 +14,29 @@ body {
   font-size: var(--text-body);
   line-height: 1.5;
 }
+/* No last word alone on a line: running text wraps so its last line has
+   company, and headings share their words over their lines. The rule is
+   inherited, so it reaches every description, dialog and help text. */
+body {
+  text-wrap-style: pretty;
+}
+:is(h1, h2, h3, h4, h5, h6, legend, caption) {
+  text-wrap-style: balance;
+}
+/* Text being typed keeps its lines, and code and logs are not sentences. */
+textarea,
+[contenteditable="true"],
+pre,
+code,
+.mono {
+  text-wrap-style: auto;
+}
+/* A browser without "pretty" evens out the lines of short texts instead. */
+@supports not (text-wrap-style: pretty) {
+  :is(p, li, dd, small, figcaption, .help-text, .notice) {
+    text-wrap-style: balance;
+  }
+}
 button,
 input,
 select,

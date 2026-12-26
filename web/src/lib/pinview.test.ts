@@ -41,6 +41,12 @@ test("pages that keep their view in the link can be pinned", () => {
   const f = pinCandidate("#Compose%20stacks?state=running");
   assert.equal(f?.pageKey, "infrastructure/compose-stacks");
   assert.equal(f?.label, "Compose Stacks (Filtered)");
+  // The Stack open beside the list is not part of the view.
+  assert.equal(
+    pinCandidate("#Compose%20stacks?stack=k1&state=running")?.href,
+    f?.href,
+  );
+  assert.equal(pinCandidate("#Compose%20stacks?stack=k1"), null);
 });
 
 test("pages without a view in their link have nothing to pin", () => {

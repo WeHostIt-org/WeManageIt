@@ -14,10 +14,13 @@ import { adminHidden, pageSection, type SectionView } from "./sections";
 import {
   areaIds,
   areaTitle,
+  detailHash,
+  detailParents,
   pageAreas,
   pageHash,
   pageTitle,
   workspaceAreas,
+  type Detail,
   type Page,
   type WorkspaceArea,
 } from "./workspaces";
@@ -177,10 +180,45 @@ export function paletteFavourites(
   );
 }
 
+/** One thing a list shows (a Stack, a container, a Server) that can be
+ * starred: the page it is listed on, and its own page's link. It is kept as
+ * a view with that link, so starring it and pinning its page are one entry. */
+export type StarItem = { page: Page; href: string };
+
+/** detailItem is the item of a resource page, whichever tab is open; none
+ * for a pod, which is replaced rather than kept. */
+export function detailItem(d: Detail): StarItem | null {
+  if (d.kind === "pod") return null;
+  const tab = d.kind === "ssh" ? "files" : "overview";
+  return { page: detailParents[d.kind], href: detailHash({ ...d, tab }) };
+}
+const item = (d: Detail) => detailItem(d)!;
+export const stackItem = (stack: string) =>
+  item({ kind: "stack", stack, tab: "" });
+export const serverItem = (environment: string) =>
+  item({ kind: "server", environment, tab: "" });
+export const sshItem = (server: string) =>
+  item({ kind: "ssh", server, tab: "" });
+export const containerItem = (environment: string, container: string) =>
+  item({ kind: "container", environment, container, tab: "" });
+/** A website opens on its content, chosen by the link. */
+export const siteItem = (id: string): StarItem => ({
+  page: "Sites",
+  href: "#Content?site=" + encodeURIComponent(id),
+});
+
+const itemLinks =
+  /^#(?:(?:stack|server)\/[^/?]+\/overview|ssh\/[^/?]+\/files|container(?:\/[^/?]+){2}\/overview|workload(?:\/[^/?]+){4}\/overview|Content\?site=[^&]+)$/;
+
+/** isView says whether an entry is a pinned view, such as a query or a
+ * filtered list, rather than a page or a starred item. */
+export const isView = (e: Pick<QuickAccessEntry, "kind" | "href">) =>
+  e.kind === "view" && !itemLinks.test(e.href ?? "");
+
 /** What an entry is, for its accessible name: a pinned view says so in
  * words, not only with its pin icon. */
 export const entryKind = (e: QuickAccessEntry) =>
-  e.kind === "view" ? "Pinned View" : "Favourite";
+  isView(e) ? "Pinned View" : "Favourite";
 
 /** openHref follows an in-app link: a fragment changes the route, a path
  * loads that page of the app. Anything else is ignored. */
@@ -335,6 +373,15 @@ export const starMessage = (page: Page, starred: boolean) =>
 
 /** The star's accessible name: the action it takes. */
 export const starLabel = (page: Page, starred: boolean) =>
-  starred
-    ? `Remove ${pageTitle(page)} from Quick Access`
-    : `Add ${pageTitle(page)} to Quick Access`;
+  itemStarLabel(pageTitle(page), starred);
+
+export const itemStarLabel = (name: string, starred: boolean) =>
+  starred ? `Remove ${name} from Quick Access` : `Add ${name} to Quick Access`;
+
+/** Stars an item under its own name, shortened to what Core keeps. */
+export const addItem = (i: StarItem, name: string) =>
+  addView(
+    pageSection(i.page),
+    i.href,
+    name.length > 80 ? name.slice(0, 79).trimEnd() + "…" : name,
+  );

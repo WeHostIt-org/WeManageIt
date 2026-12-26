@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Pin, Star, X } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { pageOfKey, safeHref } from "../../lib/quickaccess";
+import { isView, pageOfKey, safeHref } from "../../lib/quickaccess";
 import { sectionCatalogue } from "../../lib/sections";
 import { areaTitle, navTitle, pageTitle } from "../../lib/workspaces";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
@@ -153,7 +153,7 @@ export function QuickAccessDefaults({
                 return (
                   <tr key={d.id}>
                     <th scope="row">
-                      {d.kind === "view" ? (
+                      {isView(d) ? (
                         <>
                           <Pin
                             className="qa-pin"

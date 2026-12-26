@@ -1,6 +1,8 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
   areaFavourites,
+  containerItem,
+  detailItem,
   entryAvailable,
   entryHref,
   entryKind,
@@ -8,10 +10,15 @@ import {
   paletteFavourites,
   entryTitle,
   groupEntries,
+  isView,
   pageOfKey,
   placeAt,
   reorder,
   safeHref,
+  serverItem,
+  siteItem,
+  sshItem,
+  stackItem,
   starLabel,
   starMessage,
   starrable,
@@ -54,6 +61,48 @@ test("every workspace page can be starred, by its Sections key", () => {
   }
   assert.ok(!starrable("Settings") && !starrable("Plugin"));
   assert.equal(pageOfKey("observe/nowhere"), undefined);
+});
+
+test("a starred item is a favourite, and other pinned links are views", () => {
+  const items = [
+    stackItem("k1"),
+    serverItem("s1"),
+    sshItem("h1"),
+    containerItem("s1", "shop web/1"),
+    siteItem("w1"),
+    detailItem({
+      kind: "workload",
+      environment: "c1",
+      namespace: "shop",
+      workloadKind: "deployments",
+      name: "web",
+      tab: "pods",
+    })!,
+  ];
+  for (const i of items) {
+    assert.ok(safeHref(i.href), i.href);
+    assert.ok(!isView({ kind: "view", href: i.href }), i.href);
+    const e = entry("a", pageSection(i.page), 0, {
+      kind: "view",
+      href: i.href,
+      label: "web",
+    });
+    assert.equal(entryKind(e), "Favourite");
+    assert.equal(entryHref(e), i.href);
+  }
+  assert.equal(stackItem("k1").href, "#stack/k1/overview");
+  // A row's star and its page's star are one entry, on any tab.
+  assert.deepEqual(
+    detailItem({ kind: "stack", stack: "k1", tab: "logs" }),
+    stackItem("k1"),
+  );
+  for (const href of [
+    "#observe/explore?queries=x",
+    "#container/s1/web/logs",
+    "#Compose%20stacks?state=running",
+  ])
+    assert.ok(isView({ kind: "view", href }), href);
+  assert.ok(!isView({ kind: "page" }));
 });
 
 test("only in-app links are opened", () => {
