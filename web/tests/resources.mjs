@@ -8,6 +8,7 @@ import {
   accountMenu,
   fieldLabel,
   openPage,
+  skipWelcome,
   createWorkspace,
   withoutDiskAlert,
 } from "./support.mjs";
@@ -432,6 +433,7 @@ try {
     .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
+  await skipWelcome(viewer);
   // The system dark scheme applies without a saved choice.
   await expect(viewer.locator("html")).toHaveAttribute("data-theme", "dark");
   const viewerMain = viewer.getByRole("main");
