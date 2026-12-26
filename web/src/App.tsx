@@ -1147,7 +1147,7 @@ export default function App() {
     : detail.kind === "server"
       ? environments.find((e) => e.id === detail.environment)?.name
       : detail.kind === "stack"
-        ? detail.stack
+        ? stacks.find((s) => s.id === detail.stack)?.name
         : detail.kind === "container"
           ? detail.container
           : detail.kind === "workload"
@@ -2712,7 +2712,10 @@ export default function App() {
       : parent
         ? [
             { label: pageTitle(parent), onClick: () => go(parent) },
-            ...(detailName ? [{ label: detailName }] : []),
+            // A Stack is known by its ID until its name has loaded.
+            ...(detailName || detail.kind === "stack"
+              ? [{ label: detailName || "Stack" }]
+              : []),
           ]
         : [{ label: pluginTitle ?? pageTitle(page) }];
   // Plugins with a page: Integrations lists every one, other areas those
