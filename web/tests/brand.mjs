@@ -2,7 +2,7 @@
 // header shows it 32 px high in the theme's colours and the icon alone where
 // it is narrow, the classic sidebar and the sign-in story keep the logo for
 // dark backgrounds in every theme, sign-in and the loading page show it 64 px
-// high, a standalone app has its own, a tenant's logo keeps its place, it is
+// high, as do maintenance and upgrades, a standalone app has its own, a tenant's logo keeps its place, it is
 // read once, it takes its room before it loads, and nothing scrolls sideways.
 //
 //   node tests/brand.mjs [dist]
@@ -53,12 +53,15 @@ async function open({
   edition,
   holdLogos = false,
   holdStatus = false,
+  maintenance = false,
+  forcedColors = "none",
   answers: more = {},
 } = {}) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     reducedMotion: "reduce",
     colorScheme: scheme,
+    forcedColors,
   });
   const [product, modules] = editions[edition] ?? ["WeManageIt"];
   const answers = {
@@ -111,6 +114,17 @@ async function open({
     const p = url.pathname.slice(4);
     if (p === "/events") return route.abort();
     if (p === "/auth/status" && holdStatus) return;
+    if (p === "/auth/status" && maintenance)
+      return route.fulfill({
+        status: 503,
+        headers: { "X-WMI-Maintenance": "1" },
+        json: { error: "Updating" },
+      });
+    if (p === "/tenant/branding/logo")
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="30"><rect width="120" height="30" fill="#7a4"/></svg>',
+      });
     if (p in answers) return route.fulfill({ json: answers[p] });
     return route.fulfill({
       status: p === "/me" ? 401 : 404,
@@ -335,6 +349,113 @@ try {
     await sideways(page);
     await shoot(page, "approval-390");
     await page.context().close();
+  });
+
+  for (const scheme of ["light", "dark"])
+    await check(
+      `maintenance and upgrade pages at 64 px (${scheme})`,
+      async () => {
+        for (const [name, options] of [
+          [
+            "maintenance",
+            {
+              maintenance: true,
+              answers: {
+                "/maintenance": { active: true, outcome: "running", steps: [] },
+              },
+            },
+          ],
+          ["upgrade", { at: "#/upgrade/00000000-0000-4000-8000-000000000001" }],
+        ]) {
+          const page = await open({ scheme, ...options });
+          await one(page, ".upgrade-card", {
+            file: `logo-${scheme}.svg`,
+            width: 312,
+            height: 64,
+            alt: "WeManageIt",
+          });
+          await shoot(page, name + "-" + scheme);
+          await page.setViewportSize({ width: 390, height: 900 });
+          const small = await one(page, ".upgrade-card", {});
+          assert.ok(Math.abs(small.width / small.height - 312 / 64) < 0.1);
+          await sideways(page);
+          await page.context().close();
+        }
+      },
+    );
+
+  await check("a tenant's logo keeps its place", async () => {
+    const tenant = {
+      id: 2,
+      slug: "north",
+      name: "North",
+      status: "active",
+      role: "viewer",
+    };
+    for (const logo of [true, false]) {
+      const page = await open({
+        answers: {
+          "/tenancy/me": {
+            current: tenant,
+            choosing: false,
+            staff: false,
+            tenants: [tenant],
+            enabled: true,
+          },
+          "/tenant": {
+            tenant,
+            members: 1,
+            statusReason: "",
+            policy: {},
+            sections: ["tenant/overview"],
+            brand: {
+              accentLight: "",
+              accentDark: "",
+              signInText: "",
+              logo,
+              icon: false,
+              version: 1,
+            },
+          },
+        },
+      });
+      const own = page.getByRole("img", { name: "North logo" });
+      if (logo) await own.waitFor();
+      await one(page, ".tenancy-marks", { width: 156, height: 32 });
+      await shoot(page, logo ? "tenant-logo" : "tenant-no-logo");
+      await page.setViewportSize({ width: 390, height: 900 });
+      if (logo) {
+        // On a phone the tenant's own logo is the one that stays.
+        await own.waitFor();
+        assert.ok(!(await page.locator(".tenancy-marks .brand").isVisible()));
+      } else await one(page, ".tenancy-marks", { file: "icon.svg", width: 32 });
+      await sideways(page);
+      await page.context().close();
+    }
+  });
+
+  await check("the system's own colours keep it readable", async () => {
+    for (const [scheme, background] of [
+      ["light", "rgb(255, 255, 255)"],
+      ["dark", "rgb(21, 25, 29)"],
+    ]) {
+      const page = await open({
+        scheme,
+        signedIn: false,
+        forcedColors: "active",
+      });
+      const behind = (place) =>
+        page
+          .locator(place + " .brand-logo:visible")
+          .evaluate((i) => getComputedStyle(i).backgroundColor);
+      await one(page, ".auth-story", { file: "logo-dark.svg" });
+      assert.equal(await behind(".auth-story"), "rgb(21, 25, 29)");
+      await shoot(page, "forced-colors-" + scheme);
+      await page.setViewportSize({ width: 390, height: 900 });
+      await one(page, ".auth-mobile-brand", { file: `logo-${scheme}.svg` });
+      assert.equal(await behind(".auth-mobile-brand"), background);
+      await page.context().close();
+    }
   });
 
   assert.deepEqual(errors, []);
