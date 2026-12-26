@@ -1,9 +1,11 @@
-// The services of an open Stack: one line each, however many there are.
-// A line has the service's name, its state in words with a shape, its image
-// and its ports, Logs, and a menu with everything else; its containers show
-// when the line is opened.
+// The services of an open Stack: two lines each. The first has the service's
+// name and, at the end, how long it is up and its state in words with a
+// shape. The second has its container (a link to its page), image and ports
+// and, at the end, what can be done to it. Where the list is narrow the
+// buttons keep only their icons. Its containers show when it is opened.
 import { useId, useState } from "react";
 import {
+  Box,
   ChevronDown,
   ChevronRight,
   Download,
@@ -15,10 +17,11 @@ import {
   Square,
   SquareTerminal,
   Upload,
+  type LucideIcon,
 } from "lucide-react";
 import type { Container } from "../../lib/api";
-import ActionGroup from "../../components/ActionGroup";
-import { blockActions } from "../../components/RowMenu";
+import { containerItem } from "../../lib/quickaccess";
+import RowMenu from "../../components/RowMenu";
 import { HelpTip } from "../../components/HelpTip";
 import { Status, type Tone } from "../../components/workspace";
 import { ErrorBox } from "../../components/ui";
@@ -39,6 +42,21 @@ export function serviceStatus(s: Service): { tone: Tone; text: string } {
   if (running < s.containers.length)
     return { tone: "warn", text: "Partly Running" };
   return healthStatus(s.state);
+}
+
+/** uptimeText is how long a service's containers are up, or since when they
+ * are not, as the engine says it: the health in brackets is left out, which
+ * the state says. Containers that differ are counted ("Up 2 hours +1"). */
+export function uptimeText(containers: Pick<Container, "State" | "Status">[]) {
+  const up = containers.filter((c) => c.State === "running");
+  const said = [
+    ...new Set(
+      (up.length ? up : containers).map((c) =>
+        (c.Status ?? "").replace(/ \((?:un)?healthy\)$| \(health: .*\)$/, ""),
+      ),
+    ),
+  ].filter(Boolean);
+  return (said[0] ?? "") + (said.length > 1 ? ` +${said.length - 1}` : "");
 }
 
 /** healthStatus is a health Core reports, in words. */
@@ -86,6 +104,7 @@ export default function StackServices({
   busy,
   dirty,
   blocked,
+  environment,
   onRefresh,
   onLogs,
   onAction,
@@ -100,6 +119,8 @@ export default function StackServices({
   dirty: boolean;
   /** blocked says why the Stack's Server cannot be used now. */
   blocked: string;
+  /** environment is the Stack's Server, whose containers the lines link to. */
+  environment: string;
   onRefresh: () => void;
   /** onLogs opens the logs of one service, or of all of them. */
   onLogs: (service?: string) => void;
@@ -119,7 +140,7 @@ export default function StackServices({
       s.name.toLowerCase().includes(wanted) ||
       s.containers.some((c) => c.Image.toLowerCase().includes(wanted)),
   );
-  // Why nothing can run on the Server now, said in each menu.
+  // Why nothing can run on the Server now, said on each button.
   const reason = blocked || (dirty ? "Save or discard your changes first" : "");
   const toggle = (name: string) =>
     setOpen((o) =>
@@ -144,6 +165,11 @@ export default function StackServices({
         </button>
       </div>
       <ErrorBox error={error} />
+      {dirty && !blocked && services.length > 0 && (
+        <p className="muted small">
+          Save or discard your changes to act on a service.
+        </p>
+      )}
       <HelpTip doc="stacks" className="muted small">
         Health counts discovered containers, except one-off containers and
         ignored services.
@@ -168,6 +194,26 @@ export default function StackServices({
             const status = serviceStatus(s);
             const images = [...new Set(s.containers.map((c) => c.Image))];
             const ports = portsText(s.containers);
+            const uptime = uptimeText(s.containers);
+            const running = s.containers.some((c) => c.State === "running");
+            const first = s.containers[0];
+            const act = (
+              label: string,
+              Icon: LucideIcon,
+              about: string,
+              onSelect: () => void,
+            ) => (
+              <button
+                type="button"
+                aria-label={`${label} ${s.name}`}
+                title={reason || about}
+                disabled={busy || !!reason}
+                onClick={onSelect}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span className="button-label">{label}</span>
+              </button>
+            );
             const expanded = open.includes(s.name);
             const panel = `${id}-${s.name}`;
             const Chevron = expanded ? ChevronDown : ChevronRight;
@@ -186,85 +232,97 @@ export default function StackServices({
                     <span>{s.name}</span>
                   </button>
                   <span className="stack-service-state">
+                    {uptime && <span>{uptime}</span>}
                     <Status tone={s.ignored ? "neutral" : status.tone}>
                       {status.text}
                       {s.ignored && " · Ignored"}
                     </Status>
                   </span>
-                  <span
-                    className="stack-service-image mono"
-                    title={images.join("\n")}
-                  >
-                    <span className="sr-only">Image: </span>
-                    {shortImage(images[0] ?? "")}
-                    {images.length > 1 && ` +${images.length - 1}`}
+                  <span className="stack-service-facts">
+                    {first && (
+                      <span title={s.containers.map(nameOf).join("\n")}>
+                        <Box size={14} aria-hidden="true" />
+                        <span className="sr-only">Container: </span>
+                        {/* Leaving the page would lose what is not saved. */}
+                        {dirty || !environment ? (
+                          <span>{nameOf(first)}</span>
+                        ) : (
+                          <a
+                            href={
+                              containerItem(environment, nameOf(first)).href
+                            }
+                          >
+                            {nameOf(first)}
+                          </a>
+                        )}
+                        {s.containers.length > 1 && (
+                          <b>+{s.containers.length - 1}</b>
+                        )}
+                      </span>
+                    )}
+                    <span className="mono" title={images.join("\n")}>
+                      <span className="sr-only">Image: </span>
+                      <span>{shortImage(images[0] ?? "")}</span>
+                      {images.length > 1 && <b>+{images.length - 1}</b>}
+                    </span>
+                    <span
+                      className="mono"
+                      title={ports.join("\n") || undefined}
+                    >
+                      <span className="sr-only">Ports: </span>
+                      <span>{ports[0] ?? "No Ports"}</span>
+                      {ports.length > 1 && <b>+{ports.length - 1}</b>}
+                    </span>
                   </span>
-                  <span
-                    className="stack-service-ports mono"
-                    title={ports.join("\n") || undefined}
+                  <div
+                    className="stack-service-actions"
+                    role="group"
+                    aria-label={`Actions for ${s.name}`}
                   >
-                    <span className="sr-only">Ports: </span>
-                    {ports[0] ?? "No Ports"}
-                    {ports.length > 1 && ` +${ports.length - 1}`}
-                  </span>
-                  <ActionGroup
-                    target={s.name}
-                    main={[
-                      {
-                        label: "Logs",
-                        icon: ScrollText,
-                        disabled: !!blocked,
-                        reason: blocked || undefined,
-                        onSelect: () => onLogs(s.name),
-                      },
-                    ]}
-                    more={[
-                      ...blockActions(
-                        [
-                          {
-                            label: "Restart",
-                            icon: RotateCw,
-                            disabled: busy,
-                            onSelect: () => onAction("restart", s.name),
-                          },
-                          {
-                            label: "Deploy",
-                            icon: Upload,
-                            disabled: busy,
-                            onSelect: () => onAction("deploy", s.name),
-                          },
-                          {
-                            label: "Start",
-                            icon: Play,
-                            disabled: busy,
-                            onSelect: () => onAction("start", s.name),
-                          },
-                          {
-                            label: "Pull Image",
-                            icon: Download,
-                            disabled: busy,
-                            onSelect: () => onPull(s.name),
-                          },
-                          {
-                            label: "Stop",
-                            icon: Square,
-                            danger: true,
-                            disabled: busy,
-                            onSelect: () => onAction("stop", s.name),
-                          },
-                        ],
-                        reason,
-                      ),
-                      {
-                        label: s.ignored
-                          ? "Include in Health"
-                          : "Ignore for Health",
-                        icon: s.ignored ? HeartPulse : EyeOff,
-                        disabled: busy,
-                        onSelect: () => onIgnore(s),
-                      },
-                    ]}
-                  />
+                    {act(
+                      "Deploy",
+                      Upload,
+                      "Deploy: apply the saved definition to this service",
+                      () => onAction("deploy", s.name),
+                    )}
+                    {act("Pull", Download, "Pull: get its image again", () =>
+                      onPull(s.name),
+                    )}
+                    {running
+                      ? act(
+                          "Restart",
+                          RotateCw,
+                          "Restart its containers as they are",
+                          () => onAction("restart", s.name),
+                        )
+                      : act("Start", Play, "Start its containers", () =>
+                          onAction("start", s.name),
+                        )}
+                    {act("Stop", Square, "Stop its containers", () =>
+                      onAction("stop", s.name),
+                    )}
+                    <RowMenu
+                      label={"More actions for " + s.name}
+                      text="More"
+                      actions={[
+                        {
+                          label: s.ignored
+                            ? "Include in Health"
+                            : "Ignore for Health",
+                          icon: s.ignored ? HeartPulse : EyeOff,
+                          disabled: busy,
+                          onSelect: () => onIgnore(s),
+                        },
+                        {
+                          label: "Logs",
+                          icon: ScrollText,
+                          disabled: !!blocked,
+                          reason: blocked || undefined,
+                          onSelect: () => onLogs(s.name),
+                        },
+                      ]}
+                    />
+                  </div>
                 </div>
                 {expanded && (
                   <ul
