@@ -443,7 +443,7 @@ export default function Auth({
     <div className="auth-layout" {...brandStyle(domain?.brand)}>
       <section className="auth-story">
         <NetworkBackground />
-        <Brand />
+        <Brand dark />
         <div>
           <div className="eyebrow">A Little Order. A Lot of Possibility.</div>
           <h1>

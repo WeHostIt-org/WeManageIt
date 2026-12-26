@@ -208,7 +208,7 @@ export default function AppHeader(props: AppHeaderProps) {
           )}
         </button>
         <div className="head-brand">
-          <Brand home />
+          <Brand home compact />
         </div>
         <button
           type="button"

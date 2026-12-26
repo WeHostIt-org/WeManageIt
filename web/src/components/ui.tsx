@@ -32,43 +32,67 @@ import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
 import { revealError } from "../lib/revealError";
-import { isStandalone, productParts, useEdition } from "../lib/edition";
+import { productName, useEdition } from "../lib/edition";
 import { useWorkPane } from "../lib/workpane";
-/** BrandMark is the product's own icon at the height of the wordmark. Core
- * answers its address with the running edition's (internal/server/icons.go).
- * It is decoration: the wordmark beside it says the name. */
-export const BrandMark = () => (
-  <img
-    className="brand-mark"
-    src="/icons/favicon.svg"
-    alt=""
-    width={24}
-    height={24}
-  />
-);
-/** Brand is the icon and the wordmark: WeManageIt, or a standalone app's own
- * name (lib/edition) with a quiet line saying it is part of WeManageIt. home
- * makes it the link to the start page. */
-export function Brand({ home = false }: { home?: boolean }) {
+/** Brand is the product's official logo: WeManageIt's, or a standalone app's
+ * own (lib/edition) with a quiet line saying it is part of WeManageIt. Core
+ * answers the logo's address with the running edition's file
+ * (internal/server/icons.go). It follows the theme; dark is for a place that
+ * is dark in every theme. compact adds the icon alone, for the style sheet to
+ * show in place of the logo where there is no room (graphite.css, "The
+ * logo"). home makes it the link to the start page. */
+export function Brand({
+  home = false,
+  dark = false,
+  compact = false,
+}: {
+  home?: boolean;
+  dark?: boolean;
+  compact?: boolean;
+}) {
   const edition = useEdition();
-  const [we, middle, it] = productParts(edition.product);
-  // The pixel wordmark is sized for ten glyphs; longer names step down.
-  const wide = edition.product.length > 10;
+  const product = productName(edition);
+  // The files are 64 units high: 312 wide for ten letters, 336 for more.
+  const wide = product.length > 10;
+  // The link's own label says the name, so the picture in it does not.
+  const alt = home ? "" : product;
+  const logo = (theme: "light" | "dark", className: string) => (
+    <img
+      className={className}
+      src={`/icons/logo-${theme}.svg`}
+      alt={alt}
+      width={wide ? 336 : 312}
+      height={64}
+    />
+  );
   const Tag = home ? "a" : "div";
   return (
     <Tag
       className={"brand" + (wide ? " brand-wide" : "")}
-      {...(home ? { href: "/", "aria-label": edition.product + " home" } : {})}
+      {...(home ? { href: "/", "aria-label": product + " home" } : {})}
     >
-      <BrandMark />
-      <span>
-        {we}
-        <span className="brand-manage">{middle}</span>
-        <span className="brand-it">{it}</span>
-        {isStandalone(edition) && (
+      <span className="brand-full">
+        {dark ? (
+          logo("dark", "brand-logo")
+        ) : (
+          <>
+            {logo("light", "brand-logo on-light")}
+            {logo("dark", "brand-logo on-dark")}
+          </>
+        )}
+        {product !== edition.family && (
           <small className="brand-family">Part Of {edition.family}</small>
         )}
       </span>
+      {compact && (
+        <img
+          className="brand-mark"
+          src="/icons/icon.svg"
+          alt={alt}
+          width={32}
+          height={32}
+        />
+      )}
     </Tag>
   );
 }
