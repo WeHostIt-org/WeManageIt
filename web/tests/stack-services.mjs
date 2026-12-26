@@ -1,7 +1,7 @@
 // An open Compose Stack and the header's executions, in a real browser, no
 // Core needed: bundles the pages, mocks the API and its event stream, and
 // checks the services list (30 and more, 320px, 200% text), Restart, the
-// .env editor's colours, the drift marker, and that an execution whose
+// address of the open Stack, stars, lone last words, the .env editor's colours, the drift marker, and that an execution whose
 // window was closed still says when it finishes.
 //
 //   node tests/stack-services.mjs [part of a check's name]
@@ -37,6 +37,11 @@ import AccountActions from ${src("components/AccountActions")};
 import { ExecutionWatch } from ${src("modules/jobs/RunningExecutions")};
 import { useHeaderFit } from ${src("components/headerFit")};
 import Stacks from ${src("modules/stacks/Stacks")};
+import QuickAccessMenu from ${src("components/QuickAccessMenu")};
+import { setQuickAccess } from ${src("lib/quickaccess")};
+import { setOfferedPages } from ${src("lib/sections")};
+setQuickAccess({ items: [], limit: 100, recent: 5 });
+setOfferedPages(["Compose stacks"]);
 setCacheScope("u1:admin");
 const no = () => {};
 const params = new URLSearchParams(location.search);
@@ -48,11 +53,13 @@ function App() {
   return (
     <div className="app-shell"><div className="main-shell" data-width="full" style={{ marginLeft: 0 }}>
       <header className="topbar" ref={setBar}>
+        <QuickAccessMenu userId="u1" />
         <AccountActions user={user} refreshSeconds={30} onSecurity={no} onReading={no} onAlerts={no}
           onSettings={no} onEvents={no} onLogout={no} onExecutions={() => setPage("executions")} wikiOpen={false} />
       </header>
       <main id="main-content">
         <button onClick={() => setPage("other")}>Another Page</button>
+        <p className="muted" id="prose" style={{ width: 300 }}>Words of a sentence that ends on one more short line of its own.</p>
         {page === "stacks" ? <Stacks environments={servers} onTerminal={no} onOpen={no} /> : <h1>{page}</h1>}
       </main>
     </div>
@@ -192,9 +199,21 @@ const job = (id, over = {}) => ({
 });
 function core(services = 34) {
   const jobs = new Map();
+  const starred = [];
   return {
     jobs,
+    starred,
     answers: {
+      "/me/quick-access/items": (req) => {
+        const e = {
+          ...req.postDataJSON(),
+          id: "q" + (starred.length + 1),
+          position: starred.length,
+          createdAt: "2026-12-25T10:00:00Z",
+        };
+        starred.push(e);
+        return { json: { items: [...starred], limit: 100, recent: 5 } };
+      },
       "/stacks": [
         stack("k1", "shop"),
         stack("k2", "blog", {
@@ -271,6 +290,7 @@ async function open(
     theme = "dark",
     role = "admin",
     text = 100,
+    hash = "",
   } = {},
 ) {
   const page = await browser.newPage({ viewport: { width, height } });
@@ -333,7 +353,7 @@ async function open(
         }),
       ids,
     );
-  await page.goto("http://wmi.test/?role=" + role);
+  await page.goto("http://wmi.test/?role=" + role + hash);
   return page;
 }
 const only = process.argv[2] ?? "";
@@ -416,7 +436,11 @@ for (const [width, text] of [
     const problems = await list.evaluate((el) => {
       const found = [];
       for (const line of el.querySelectorAll(".stack-service-line")) {
-        const parts = [...line.children].map((c) => c.getBoundingClientRect());
+        const parts = [
+          ...line.querySelectorAll(
+            ".stack-service-name, .stack-service-state, .stack-service-facts > span, .stack-service-actions > *",
+          ),
+        ].map((c) => c.getBoundingClientRect());
         parts.forEach((a, i) =>
           parts.slice(i + 1).forEach((b) => {
             if (
@@ -436,7 +460,44 @@ for (const [width, text] of [
       const tall = await p
         .locator(".stack-service-line")
         .evaluateAll((l) => Math.max(...l.map((e) => e.offsetHeight)));
-      assert.ok(tall <= 56, `a service is one line, not ${tall}px`);
+      assert.ok(tall <= 100, `a service is two lines, not ${tall}px`);
+      // The state ends the first line; the buttons end the second, level
+      // with the container.
+      const at = await p
+        .locator(".stack-service-line")
+        .first()
+        .evaluate((el) => {
+          const box = (s) => {
+            const r = el.querySelector(s).getBoundingClientRect();
+            return { mid: r.top + r.height / 2, right: r.right };
+          };
+          return {
+            name: box(".stack-service-name"),
+            state: box(".stack-service-state"),
+            facts: box(".stack-service-facts"),
+            actions: box(".stack-service-actions"),
+          };
+        });
+      assert.ok(Math.abs(at.name.mid - at.state.mid) < 4, JSON.stringify(at));
+      assert.ok(
+        Math.abs(at.facts.mid - at.actions.mid) < 4,
+        JSON.stringify(at),
+      );
+      assert.ok(
+        Math.abs(at.state.right - at.actions.right) < 4,
+        JSON.stringify(at),
+      );
+      assert.ok(at.actions.mid > at.name.mid + 16, JSON.stringify(at));
+    }
+    // Every button keeps its name and its tip when only its icon fits.
+    const first = p.locator(".stack-service").nth(1);
+    for (const a of ["Deploy", "Pull", "Restart", "Stop"]) {
+      const b = button(first, a + " service-1");
+      assert.ok(await b.getAttribute("title"));
+      const label = b.locator(".button-label");
+      if (width <= 768) assert.ok(!(await label.isVisible()), a);
+      if (width === 1600) assert.ok(await label.isVisible(), a);
+      assert.ok((await b.boundingBox()).width >= 24);
     }
     // The menu opens inside the window, wherever the list is.
     const more = button(p, "More actions for service-20");
@@ -467,7 +528,14 @@ for (const theme of ["dark", "light"])
     await services.getByText("Stopped", { exact: true }).first().waitFor();
     await services.getByText("Starting", { exact: true }).first().waitFor();
     await services.getByText("Healthy · Ignored").waitFor();
-    assert.equal(await button(line, "Logs service-2").count(), 1);
+    assert.equal(
+      await line.getByRole("link", { name: "shop-service-2-1" }).count(),
+      1,
+    );
+    await line.getByText("Up 2 hours", { exact: true }).waitFor();
+    // Stopped: Start instead of Restart.
+    assert.equal(await button(p, "Start service-5").count(), 1);
+    assert.equal(await button(p, "Restart service-5").count(), 0);
     const name = button(line, "service-2");
     assert.equal(await name.getAttribute("aria-expanded"), "false");
     await name.focus();
@@ -481,7 +549,7 @@ for (const theme of ["dark", "light"])
     const menu = p.getByRole("menu");
     assert.deepEqual(
       (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()),
-      ["Restart", "Deploy", "Start", "Pull Image", "Ignore for Health", "Stop"],
+      ["Ignore for Health", "Logs"],
     );
     await services.scrollIntoViewIfNeeded();
     await shot(p, `issue-3-service-open-${theme}`);
@@ -506,25 +574,175 @@ for (const theme of ["dark", "light"])
     await p.getByRole("dialog", { name: "Execution Progress" }).waitFor();
     assert.deepEqual(core.sent, { version: 1, services: [] });
     await button(p, "Close dialog").click();
-    await button(p, "More actions for service-1").click();
-    await p.getByRole("menuitem", { name: "Restart" }).click();
+    await button(p, "Restart service-1").click();
     await button(
       p.getByRole("dialog", { name: "Run Compose restart for service-1?" }),
       "Confirm restart",
     ).click();
     await p.getByRole("dialog", { name: "Execution Progress" }).waitFor();
     assert.deepEqual(core.sent, { version: 1, services: ["service-1"] });
-    // With changes not saved nothing runs, and the menu says why.
+    // With changes not saved nothing runs, and a line says why.
     await button(p, "Close dialog").click();
     await p.getByLabel("Compose YAML").fill("services: {}\n");
     assert.ok(
       await button(p.locator(".stack-actions"), "Restart").isDisabled(),
     );
-    await button(p, "More actions for service-1").click();
-    const item = p.getByRole("menuitem", { name: /^Restart/ });
-    assert.equal(await item.getAttribute("aria-disabled"), "true");
+    for (const a of ["Deploy", "Pull", "Restart", "Stop"])
+      assert.ok(await button(p, a + " service-1").isDisabled(), a);
+    await p.getByText("Save or discard your changes to act").waitFor();
     await p.close();
   });
+
+// ---- The address
+
+const at = (p) => p.evaluate(() => location.hash);
+const inEditor = (p, name) =>
+  p.locator(".stack-editor-head").getByRole("heading", { name }).waitFor();
+const inList = (p) => p.locator(".stack-editor").waitFor({ state: "detached" });
+const PAGE = "#Compose%20stacks";
+
+await check("The address keeps the open Stack", async () => {
+  const p = await open(core(), { hash: PAGE });
+  await openStack(p);
+  assert.equal(await at(p), PAGE + "?stack=k1");
+  await p.locator(".stack-item", { hasText: "blog" }).click();
+  await inEditor(p, "blog");
+  assert.equal(await at(p), PAGE + "?stack=k2");
+  await p.goBack();
+  await inEditor(p, "shop");
+  await p.goBack();
+  await inList(p);
+  assert.equal(await at(p), PAGE);
+  assert.match(
+    await p.evaluate(() => document.activeElement.className),
+    /stack-item/,
+  );
+  await p.goForward();
+  await inEditor(p, "shop");
+  await p.reload();
+  await inEditor(p, "shop");
+  assert.equal(await at(p), PAGE + "?stack=k1");
+  await p.close();
+});
+
+await check("A link opens a Stack beside the filtered list", async () => {
+  const p = await open(core(), { hash: PAGE + "?stack=k2&q=blog" });
+  await inEditor(p, "blog");
+  assert.equal(await p.locator(".stack-item").count(), 1);
+  assert.equal(await at(p), PAGE + "?stack=k2&q=blog");
+  await p.close();
+});
+
+await check("A link to a Stack that is gone opens the list", async () => {
+  const p = await open(core(), { hash: PAGE + "?stack=nope" });
+  await p.getByText("The Stack this link opens is no longer saved.").waitFor();
+  await inList(p);
+  assert.equal(await p.locator(".stack-item").count(), 2);
+  assert.equal(await at(p), PAGE);
+  await p.close();
+});
+
+await check("Back asks before it drops unsaved changes", async () => {
+  const p = await open(core(), { hash: PAGE });
+  await openStack(p);
+  await p.getByLabel("Compose YAML").fill("services: {}\n");
+  await p.locator(".stack-editor-head").getByText("Unsaved Changes").waitFor();
+  await p.goBack();
+  const ask = p.getByRole("alertdialog", {
+    name: "Discard Changes to “shop”?",
+  });
+  await button(ask, "Cancel").click();
+  await ask.waitFor({ state: "detached" });
+  assert.equal(await at(p), PAGE + "?stack=k1");
+  await inEditor(p, "shop");
+  await p.goBack();
+  await button(ask, "Discard Changes").click();
+  await inList(p);
+  assert.equal(await at(p), PAGE);
+  await p.close();
+});
+
+// ---- Stars
+
+for (const theme of ["dark", "light"])
+  await check(
+    `A Stack is starred from its row and its page (${theme})`,
+    async () => {
+      const c = core();
+      const p = await open(c, { theme, hash: PAGE });
+      const star = p
+        .locator(".stack-row", { hasText: "shop" })
+        .getByRole("button", { name: /shop (to|from) Quick Access$/ });
+      await star.waitFor();
+      assert.equal(await star.getAttribute("aria-pressed"), "false");
+      await star.click();
+      await p
+        .locator(".stack-row")
+        .getByRole("button", { name: "Remove shop from Quick Access" })
+        .waitFor();
+      assert.equal(c.starred.length, 1);
+      assert.deepEqual(
+        [c.starred[0].kind, c.starred[0].href, c.starred[0].label],
+        ["view", "#stack/k1/overview", "shop"],
+      );
+      await shot(p, `issue-10-list-${theme}`);
+      await openStack(p);
+      // The same star, beside the open Stack's name.
+      assert.equal(
+        await p
+          .locator(".stack-editor-head")
+          .getByRole("button", { name: "Remove shop from Quick Access" })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await shot(p, `issue-10-stack-${theme}`);
+      await button(p, "Quick Access").click();
+      const menu = p.getByRole("dialog", { name: "Quick Access" });
+      assert.equal(
+        await menu.getByRole("link", { name: /shop/ }).getAttribute("href"),
+        "#stack/k1/overview",
+      );
+      assert.equal(await menu.getByText("Pinned View").count(), 0);
+      await p.close();
+    },
+  );
+
+// ---- Lone last words
+
+await check("No last word alone on a line", async () => {
+  const p = await open(core(), { hash: PAGE });
+  await openStack(p);
+  // lone counts the widths at which the last line is one word.
+  const lone = (target) =>
+    target.evaluate((el) => {
+      const words = document.createRange();
+      const text = document
+        .createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        .nextNode();
+      const start = text.data.trimEnd().lastIndexOf(" ");
+      const before = text.data.slice(0, start).trimEnd().lastIndexOf(" ") + 1;
+      const top = (from) => {
+        words.setStart(text, from);
+        words.setEnd(text, from + 1);
+        return words.getBoundingClientRect().top;
+      };
+      const found = [];
+      for (let w = 180; w <= 520; w += 7) {
+        el.style.width = w + "px";
+        if (top(start + 1) > top(before) + 4) found.push(w);
+      }
+      el.style.width = "";
+      return found;
+    });
+  assert.deepEqual(await lone(p.locator("#prose")), []);
+  await button(p.locator(".stack-actions"), "Restart").click();
+  const asked = p.getByText("Saved changes are not applied");
+  assert.deepEqual(await lone(asked), []);
+  // The measure finds one where the rule is off.
+  await asked.evaluate((el) => (el.style.textWrapStyle = "auto"));
+  assert.notEqual((await lone(asked)).length, 0);
+  await p.close();
+});
 
 // ---- .env
 

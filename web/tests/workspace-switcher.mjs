@@ -331,7 +331,7 @@ async function open(
     const at = url.pathname.replace(/^\/api/, "");
     page.asked.push(`${req.method()} ${at}`);
     let a = c.answers[at];
-    if (typeof a === "function") a = a(req);
+    if (typeof a === "function") a = await a(req);
     else if (a !== undefined) a = { json: a };
     return route
       .fulfill(a ?? { status: 404, json: { error: "Not found" } })
@@ -901,6 +901,54 @@ await check("Help For This Page opens the page's documentation", async () => {
   await p.waitForFunction(() => location.hash.startsWith("#wiki"));
   const crumbs = p.getByRole("navigation", { name: "You Are Here" });
   assert.match(await crumbs.innerText(), /Wiki/);
+});
+
+await check("A Stack is named in the breadcrumb, never by its ID", async () => {
+  const id = "541d64bf-2075-4e5e-b34d-c4c301bd97c4";
+  let release;
+  const loaded = new Promise((r) => (release = r));
+  const stack = {
+    id,
+    name: "shop",
+    // db-01 does not answer.
+    environmentId: "s2",
+    environment: "db-01.example.com",
+    version: 1,
+    updatedAt: minutes(5),
+    services: [],
+    configuration: { source: "inline" },
+  };
+  const p = await open(
+    core({
+      answers: { "/stacks": () => loaded.then(() => ({ json: [stack] })) },
+    }),
+    { hash: `#stack/${id}/overview` },
+  );
+  const crumbs = p.getByRole("navigation", { name: "You Are Here" });
+  await crumbs.getByText("Stack", { exact: true }).waitFor();
+  const shown = async () => (await crumbs.innerText()) + (await p.title());
+  assert.ok(!(await shown()).includes(id));
+  release();
+  await crumbs.getByText("shop", { exact: true }).waitFor();
+  assert.ok(!(await shown()).includes(id));
+  assert.match(await p.title(), /^shop /);
+});
+
+await check("A Stack that cannot be read is called Stack", async () => {
+  const id = "541d64bf-2075-4e5e-b34d-c4c301bd97c4";
+  const p = await open(
+    core({
+      answers: {
+        "/stacks": () => ({ status: 502, json: { error: "No answer" } }),
+      },
+    }),
+    { hash: `#stack/${id}/overview` },
+  );
+  const crumbs = p.getByRole("navigation", { name: "You Are Here" });
+  await crumbs.getByText("Stack", { exact: true }).waitFor();
+  await p.waitForTimeout(500);
+  assert.ok(!(await crumbs.innerText()).includes(id));
+  assert.ok(!(await p.title()).includes(id));
 });
 
 // The app's own tour, also while Core has not said how far the person is.

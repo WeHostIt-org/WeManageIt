@@ -19,7 +19,8 @@
 //   #incident/<number>                one incident
 //   #runbook/<id>                     one Runbook
 //   #page/<id>                        one status page
-//   #Compose%20stacks?…               the Compose stacks list, filtered
+//   #Compose%20stacks?…               the Compose stacks list, filtered (a
+//                                     Stack open beside it is starred itself)
 //   #Executions?…                     an execution or log line chosen
 //   #work/<KEY>                       one Work issue
 //   #work-project/<KEY>/<tab>?…       one tab of a Work project
@@ -167,6 +168,13 @@ export function pinCandidate(
       return make(resource, names.heading || name.replace(/[-_]+/g, " "));
     // The window's title names the resource (a server's name, not its id).
     return make(resource, names.detailName || names.heading || name);
+  }
+  if (parts[0] === "Compose stacks" && params.has("stack")) {
+    const rest = query.split("&").filter((p) => !p.startsWith("stack="));
+    return pinCandidate(
+      "#" + path + (rest.length ? "?" + rest.join("&") : ""),
+      names,
+    );
   }
   const list = filteredLists[parts[0]];
   if (list && parts.length === 1 && query && [...params.keys()].length > 0)

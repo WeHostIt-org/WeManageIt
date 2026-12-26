@@ -124,6 +124,25 @@
   margin-bottom: 8px;
 }
 
+/* The star of one item in its row or card: beside its name, on its line. */
+.title-with-star > :is(h2, h3) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card-body > .title-with-star > h3 {
+  margin-block: 0;
+}
+.card-body > .title-with-star {
+  margin-bottom: var(--space-8);
+}
+td > .page-star-wrap,
+th > .page-star-wrap {
+  margin-left: var(--space-4);
+}
+.stack-row > .page-star-wrap {
+  align-self: center;
+}
+
 /* The header button and its menu, placed like the Accessibility panel. */
 .qa-anchor {
   position: relative;

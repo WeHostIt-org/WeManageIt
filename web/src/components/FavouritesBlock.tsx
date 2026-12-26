@@ -13,6 +13,7 @@ import {
   entryHref,
   entryKind,
   entryTitle,
+  isView,
   openHref,
   pageOfKey,
   removeEntry,
@@ -73,12 +74,13 @@ export default function FavouritesBlock({
           const page = pageOfKey(e.pageKey);
           const href = available ? entryHref(e) : undefined;
           const PageIcon = page ? iconOf(page) : undefined;
-          const EntryIcon: Icon =
-            e.kind === "view" ? Pin : (PageIcon ?? (Star as Icon));
+          const EntryIcon: Icon = isView(e)
+            ? Pin
+            : (PageIcon ?? (Star as Icon));
           const kind = entryKind(e);
           const name = `${title}, ${kind}` + (href ? "" : ", Unavailable");
           const sub =
-            e.kind === "page" && e.label && page ? navTitle(page) : undefined;
+            !isView(e) && e.label && page ? navTitle(page) : undefined;
           return (
             <div
               key={e.id}
@@ -102,9 +104,7 @@ export default function FavouritesBlock({
                   )}
                 </span>
                 <span className="nav-text">
-                  {e.kind === "view" && (
-                    <span className="sr-only">Pinned View: </span>
-                  )}
+                  {isView(e) && <span className="sr-only">Pinned View: </span>}
                   {title}
                   {sub && <small className="qa-side-sub">{sub}</small>}
                   {!href && <small className="qa-side-sub">Unavailable</small>}

@@ -3,14 +3,18 @@ import {
   lazy,
   Suspense,
   useContext,
+  useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   blockText,
   parseBlock,
   type Block,
 } from "../modules/agents/agentOptions";
+import { revealError } from "../lib/revealError";
 
 const AgentOptionsDialog = lazy(
   () => import("../modules/agents/AgentOptionsDialog"),
@@ -53,9 +57,14 @@ export function AgentOptionBlock({
   const [open, setOpen] = useState(false);
   const text = blockText(block, target?.name);
   const Box = compact ? "span" : "div";
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!compact) revealError(box.current);
+  }, [text, compact]);
   return (
     <>
       <Box
+        ref={box as RefObject<HTMLDivElement & HTMLSpanElement>}
         className={compact ? "agent-block compact" : "agent-block error"}
         role={compact ? undefined : "alert"}
       >

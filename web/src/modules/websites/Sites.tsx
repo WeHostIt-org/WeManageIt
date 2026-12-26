@@ -1,3 +1,5 @@
+import { ItemStar } from "../../components/QuickAccessStar";
+import { siteItem } from "../../lib/quickaccess";
 import { useEffect, useState, type FormEvent } from "react";
 import { Globe, Plus, Trash2, UserPlus } from "lucide-react";
 import { DangerGroup } from "../../components/ActionGroup";
@@ -645,6 +647,7 @@ export default function Sites({
                         <small>{s.domains.join(", ") || "No domain"}</small>
                       </span>
                     </button>
+                    <ItemStar item={siteItem(s.id)} name={s.name} />
                   </td>
                   <td>
                     <span className="mono-inline">{s.repository}</span>

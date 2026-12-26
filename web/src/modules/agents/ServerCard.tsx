@@ -2,6 +2,8 @@
 // dialogs that differ by edition. WeRecoverIt (lib/edition backupServers)
 // shows each Server's backups instead of what runs on it; every other
 // edition shows the usual card.
+import { ItemStar } from "../../components/QuickAccessStar";
+import { serverItem } from "../../lib/quickaccess";
 import { Pencil, Server } from "lucide-react";
 import { every } from "../environments/Environments";
 import { Ago } from "../../components/workspace";
@@ -144,15 +146,24 @@ export function ServerCard({
             <Badge tone={tone}>{label}</Badge>
           )}
         </div>
-        <h3>
-          {reduced ? (
-            <button type="button" className="row-link" onClick={actions.onOpen}>
-              {h.name}
-            </button>
-          ) : (
-            h.name
+        <div className="title-with-star">
+          <h3>
+            {reduced ? (
+              <button
+                type="button"
+                className="row-link"
+                onClick={actions.onOpen}
+              >
+                {h.name}
+              </button>
+            ) : (
+              h.name
+            )}
+          </h3>
+          {h.kind !== "kubernetes" && h.approved && !h.revoked && (
+            <ItemStar item={serverItem(h.id)} name={h.name} />
           )}
-        </h3>
+        </div>
         <div className="tags">
           {h.tags.map((tag, i) => (
             <span key={i}>{tag}</span>

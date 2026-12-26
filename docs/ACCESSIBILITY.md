@@ -107,7 +107,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - A mistake in a form shows directly under the field it is about, with an error icon and the error colour, instead of in a box at the top of the form. A screen reader announces it once when it appears and reads it again when you move to the field, which is also marked as invalid.
 - Fields are checked when you submit the form, and when you leave a field you have changed. Nothing you typed is cleared.
 - When you submit a form with errors, the cursor moves to the first field that needs fixing. Changing that field removes its error.
-- An error that is not about one field, such as a wrong username or password, or a server that cannot be reached, still shows above the form.
+- An error that is not about one field, such as a wrong username or password, or a server that cannot be reached, still shows above the form. When you press a button at the end of a long form and such an error is out of view, the page scrolls to it and the focus moves to it, so it is seen and read out.
 
 ### Keyboard, touch and screen readers
 

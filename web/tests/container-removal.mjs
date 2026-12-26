@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel, createWorkspace } from "./support.mjs";
+import { control, fieldLabel, createWorkspace } from "./support.mjs";
 
 // Removing standalone containers: the disabled Remove that points to
 // Settings, the confirmation (Server, volumes, Stop and Remove with the name
@@ -80,6 +80,18 @@ const engine = https.createServer({ key, cert: certificate }, (req, res) => {
     };
     requests.push(`${req.method} ${route}${url.search}`);
     if (route === "/version") return send(200, { ApiVersion: "1.47" });
+    // Without it the Server counts as unreachable, and its actions are off.
+    if (route === "/info")
+      return send(200, {
+        Name: "edge",
+        ServerVersion: "27.1",
+        OperatingSystem: "Linux fixture",
+        NCPU: 2,
+        MemTotal: 4294967296,
+        Containers: Object.keys(containers).length,
+        ContainersRunning: Object.values(containers).filter((c) => c.running)
+          .length,
+      });
     if (route === "/containers/json")
       return send(
         200,
@@ -219,7 +231,9 @@ try {
       name: "Turn on container removal in Settings → Workspace",
     })
     .click();
-  const toggle = page.getByLabel("Allow administrators to remove containers");
+  const toggle = page.getByLabel(
+    control("Allow administrators to remove containers"),
+  );
   // The link brings its Settings card into view and focuses the card.
   await expect(toggle).toBeInViewport();
   await toggle.check();
@@ -280,7 +294,10 @@ try {
   await expect(row("batch-a")).toHaveCount(0);
   await page.getByLabel("Select batch-b").check();
   await page.getByRole("button", { name: "Remove Selected" }).click();
-  const again = page.locator("dialog", { hasText: "Remove 1 Container?" });
+  // One container is named in the title, however it was chosen.
+  const again = page.locator("dialog", {
+    hasText: "Remove Container “batch-b”?",
+  });
   await again.getByLabel(/Stop the 1 running container first/).check();
   await expect(
     again.getByRole("button", { name: "Stop and Remove" }),
