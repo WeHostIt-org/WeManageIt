@@ -2,6 +2,24 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.46.1 — 2026-12-26
+
+### Fixes and improvements
+
+- Project Settings: say what every section applies to ([`11b21556`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/11b21556ddf434bfb6983ddc274382d317819f53))
+- Work Settings: say what every section applies to ([`640c62a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/640c62a1493ebb4f9f738b04bb0477f26bb08712))
+- keep a linked section clear of the bar on phones ([`503770c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/503770c8c915997cb03681c866b7b54f9c40f751))
+- plain hosts only, and a queue before the creation lock ([`8e7a1e9f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e7a1e9fe10e4b45004681424eb738e0c57ea3d4))
+- close the seven findings of the third review ([`d4185336`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d41853369deb5bc17b81e68351f33b347f1bc406))
+- close the findings of the second security review ([`c34ac12d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c34ac12d56cdcffb8fbf66467f851a073437a9f5))
+- an approval to create a secret is not one to change it ([`b41fd39c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b41fd39cf0db4159941369c46064cd2b96ebf094))
+- keep secrets in Azure Key Vault and AWS Secrets Manager ([`483542d4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/483542d47ce04f7dd5be179adb6b48c801dfdcea))
+- scan new commits, and look for the inventory in logs ([`695d4b41`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/695d4b41bbf6050324c43b6cfecbf1d6a8dd49f5))
+
+### Documentation, tests and tooling
+
+- Browser tests: pick the browser the same way in every suite ([`1ffc4aa2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1ffc4aa2083abc7e4b415a4002ce418a6f777146))
+
 ## 1.46.0 — 2026-12-26
 
 ### Features
