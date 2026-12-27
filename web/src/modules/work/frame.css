@@ -1,0 +1,327 @@
+/* Work's own frame ("rounded graphite and cyan"):
+   the header and the sidebar are one quiet surface, and the page is a
+   rounded sheet on it. It only renames the shell's tokens for this
+   workspace, so every control inside follows, and dialogs too. High
+   contrast keeps the app's own colours. */
+:root:not([data-contrast="more"]) .app-shell[data-area="Work"] {
+  --canvas: #eceff1;
+  --panel: #fbfcfd;
+  --panel-raised: #e9eef1;
+  --edge: #d2d9df;
+  --control-edge: #74818d;
+  --secondary: #4b5863;
+  --cyan: #0a6a7c;
+  --work-link: #0a6a7c;
+  --selected: #d2eef3;
+  --work-column: #e1e6ea;
+  --work-tile: #fbfcfd;
+  --work-hover: #dde4e8;
+}
+:root[data-theme="dark"]:not([data-contrast="more"])
+  .app-shell[data-area="Work"] {
+  --canvas: #0f1215;
+  --panel: #1a1f24;
+  --panel-raised: #262d33;
+  --edge: #2e363d;
+  --control-edge: #75818c;
+  --secondary: #bfc9d2;
+  --cyan: #4cdaf0;
+  --work-link: #4cdaf0;
+  --selected: #173b46;
+  --work-column: #14181c;
+  --work-tile: #262d33;
+  --work-hover: #1f252b;
+}
+.app-shell[data-area="Work"] {
+  /* Tokens that name another one are read again here. */
+  --muted: var(--secondary);
+  --line: var(--edge);
+  --green: var(--cyan);
+  --paper: var(--panel);
+  --mint: var(--selected);
+  --divider: var(--edge);
+  --work-column: var(--panel-raised);
+  --work-tile: var(--panel);
+  --work-hover: var(--panel-raised);
+  --work-radius: 16px;
+  --work-gap: 12px;
+  --work-link: #00788c;
+  --work-act: #0a6f82;
+  --work-act-ink: #ffffff;
+  --work-act-hover: #075766;
+  background: var(--canvas);
+}
+:root[data-theme="dark"] .app-shell[data-area="Work"] {
+  --work-act: #2bd2ec;
+  --work-act-ink: #07181d;
+  --work-act-hover: #7be5f5;
+}
+.app-shell[data-area="Work"] :is(button, a).primary {
+  background: var(--work-act);
+  color: var(--work-act-ink);
+}
+@media (hover: hover) {
+  .app-shell[data-area="Work"] :is(button, a).primary:hover:not(:disabled) {
+    background: var(--work-act-hover);
+    color: var(--work-act-ink);
+  }
+}
+
+/* ---- the header --------------------------------------------------------- */
+.app-shell[data-area="Work"] > .app-header {
+  border-bottom-color: transparent;
+  background: var(--canvas);
+}
+.app-shell[data-area="Work"] .head-find {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-10);
+}
+.app-shell[data-area="Work"] .head-find > button:not(.head-create) {
+  background: var(--panel);
+}
+.app-header .head-create {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  min-height: 44px;
+  padding: 0 var(--space-16);
+  border-radius: 10px;
+}
+/* On a phone the search is an icon and Create stays in its colour. */
+@container head (max-width: 48rem) {
+  .app-shell[data-area="Work"] .head-find {
+    gap: var(--space-4);
+  }
+  .app-shell[data-area="Work"] .head-find > button:not(.head-create) {
+    background: transparent;
+  }
+  .app-header .head-find > .head-create {
+    background: var(--work-act);
+  }
+}
+
+@container head (max-width: 26rem) {
+  .app-shell[data-area="Work"] .head-area > span {
+    display: none;
+  }
+}
+/* Create takes the mark's place on the smallest phones; the area button
+   still leads to every other area. */
+@container head (max-width: 22rem) {
+  .app-shell[data-area="Work"] .head-brand {
+    display: none;
+  }
+}
+
+/* ---- the sidebar --------------------------------------------------------- */
+.app-shell[data-area="Work"] > .sidebar {
+  --cyan: var(--work-link);
+  --scroll-thumb: var(--control-edge);
+  scrollbar-color: var(--scroll-thumb) transparent;
+  border-right-color: transparent;
+  background: var(--canvas);
+  color: var(--foreground);
+}
+.app-shell[data-area="Work"] > .sidebar :is(nav button, .nav-hidden-link) {
+  color: var(--secondary);
+  font-weight: 500;
+  border-radius: 10px;
+}
+.app-shell[data-area="Work"] > .sidebar nav button.active {
+  background: var(--panel);
+  color: var(--cyan);
+  font-weight: 650;
+}
+@media (hover: hover) {
+  .app-shell[data-area="Work"]
+    > .sidebar
+    nav
+    button:hover:not(:disabled, .active) {
+    background: var(--work-hover);
+    color: var(--foreground);
+  }
+}
+.app-shell[data-area="Work"] > .sidebar nav button {
+  min-height: 40px;
+  padding-block: var(--space-6);
+}
+.app-shell[data-area="Work"] > .sidebar .work-nav .nav-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell[data-area="Work"] > .sidebar .nav-label {
+  color: var(--secondary);
+}
+.app-shell[data-area="Work"] > .sidebar .nav-count {
+  background: var(--tint-red);
+  color: var(--on-red);
+}
+/* The map of every area has the dark sidebar's colours of its own. */
+.app-shell[data-area="Work"] > .sidebar .nav-map-filter {
+  color: var(--foreground);
+  background: var(--panel);
+  border-color: var(--control-edge);
+}
+.app-shell[data-area="Work"] > .sidebar :is(.nav-map summary, .nav-map-none) {
+  color: var(--secondary);
+}
+.app-shell[data-area="Work"] > .sidebar .nav-map-filter::placeholder {
+  color: var(--secondary);
+}
+.app-shell[data-area="Work"]
+  > .sidebar
+  :is(.nav-map-filter, .nav-map summary):focus-visible {
+  outline-color: var(--cyan);
+}
+@media (hover: hover) {
+  .app-shell[data-area="Work"] > .sidebar .nav-map summary:hover {
+    color: var(--foreground);
+    background: var(--work-hover);
+  }
+}
+.app-shell[data-area="Work"] > .sidebar .work-nav + .work-nav {
+  border-top-color: var(--edge);
+}
+
+/* ---- the sheet ------------------------------------------------------------ */
+.app-shell[data-area="Work"] > .main-shell > main {
+  /* The page never changes size between tabs: the sheet fills the room. */
+  width: auto;
+  margin: 0 var(--work-gap) var(--work-gap) 0;
+  border-radius: var(--work-radius);
+  background: var(--panel);
+}
+.app-shell[data-area="Work"] > .main-shell > main:has(.work-frame) {
+  display: flex;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+main > :has(> .work-frame) {
+  display: flex;
+}
+main > :has(> .work-frame),
+.work-frame {
+  flex: 1;
+  min-width: 0;
+}
+.work-frame {
+  display: flex;
+  align-items: stretch;
+  gap: var(--work-gap);
+  min-width: 0;
+  container: work-frame / inline-size;
+}
+.work-sheet {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-16) var(--space-24) var(--space-24);
+  border-radius: var(--work-radius);
+  background: var(--panel);
+  /* A short page fills the sheet and keeps its content at the top. */
+  align-content: start;
+}
+@media (max-width: 800px) {
+  .app-shell[data-area="Work"] > .main-shell > main {
+    margin-inline: 0;
+    border-radius: var(--work-radius) var(--work-radius) 0 0;
+  }
+  .work-sheet {
+    padding: var(--space-12) var(--space-16) var(--space-20);
+    border-radius: var(--work-radius) var(--work-radius) 0 0;
+  }
+}
+
+/* ---- a project's header ---------------------------------------------------- */
+.work-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  margin-bottom: var(--space-8);
+}
+.work-head h1 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+.work-head .work-muted {
+  margin-left: auto;
+  text-align: right;
+}
+/* The page's own heading says where this is. */
+.app-shell[data-area="Work"] > .app-header .head-crumbs {
+  display: none;
+}
+.work-sheet > .tabs {
+  margin-top: calc(-1 * var(--gap));
+}
+.work-frame .tab-list {
+  gap: var(--space-4) var(--space-16);
+}
+
+/* ---- the issue beside the page ---------------------------------------------- */
+.work-panel {
+  position: sticky;
+  top: var(--work-gap);
+  align-self: flex-start;
+  flex: none;
+  box-sizing: border-box;
+  width: clamp(25.5rem, 34cqi, 35rem);
+  max-height: calc(100dvh - 2 * var(--work-gap));
+  padding: var(--space-16) var(--space-20) var(--space-24);
+  overflow-y: auto;
+  border-radius: var(--work-radius);
+  background: var(--panel);
+}
+/* The columns give way to the issue before they scroll. */
+.work-frame[data-panel] .work-columns {
+  grid-auto-columns: minmax(10.5rem, 1fr);
+}
+/* With no room beside the page, the issue takes its place. */
+@container work-frame (max-width: 60rem) {
+  .work-frame[data-panel] > .work-sheet {
+    display: none;
+  }
+  .work-panel {
+    position: static;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (forced-colors: active) {
+  .app-shell[data-area="Work"] > .main-shell > main,
+  .work-sheet,
+  .work-panel {
+    border: 1px solid CanvasText;
+  }
+  /* Clear edges turn solid here: only the open tab keeps its line. */
+  .work-frame [role="tab"]:not([aria-selected="true"]) {
+    border-color: Canvas;
+  }
+  .app-shell[data-area="Work"] > .sidebar nav button.active {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+/* ---- a board full screen -------------------------------------------------- */
+:root[data-work-full] .app-shell[data-area="Work"] {
+  > .app-header,
+  > .sidebar,
+  .work-project > .work-head,
+  .work-project > .tabs > .tab-strip {
+    display: none;
+  }
+  > .main-shell {
+    margin-left: 0;
+  }
+}

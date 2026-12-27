@@ -70,3 +70,55 @@ export function laneOf(
   }
   return "";
 }
+
+/** laneFields is what a new issue needs to stand in the swimlane of a card:
+ * the lane's assignee, epic or priority. */
+export function laneFields(
+  c: Card | undefined,
+  swimlane: BoardConfig["swimlane"],
+  can: string[],
+): Record<string, unknown> {
+  if (!c) return {};
+  if (swimlane === "assignee")
+    return c.assigneeId && can.includes("assign")
+      ? { assigneeId: c.assigneeId }
+      : {};
+  if (swimlane === "epic") return c.epicKey ? { parentId: c.epicKey } : {};
+  if (swimlane === "priority") return { priority: c.priority };
+  return {};
+}
+
+/** perPerson adds up a list's issues and estimates for each assignee, most
+ * work first and nobody last. */
+export function perPerson(
+  items: {
+    assigneeId: string;
+    assigneeName: string;
+    storyPoints?: number | null;
+    originalEstimate?: number | null;
+  }[],
+  unit: string,
+) {
+  const people = new Map<
+    string,
+    { id: string; name: string; issues: number; estimate: number }
+  >();
+  for (const i of items) {
+    const p = people.get(i.assigneeId) ?? {
+      id: i.assigneeId,
+      name: i.assigneeName,
+      issues: 0,
+      estimate: 0,
+    };
+    p.issues++;
+    p.estimate += (unit === "time" ? i.originalEstimate : i.storyPoints) ?? 0;
+    people.set(p.id, p);
+  }
+  return [...people.values()].sort(
+    (a, b) =>
+      Number(!a.id) - Number(!b.id) ||
+      b.estimate - a.estimate ||
+      b.issues - a.issues ||
+      a.name.localeCompare(b.name),
+  );
+}

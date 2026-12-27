@@ -46,3 +46,19 @@ export const joinable = (sprints: Sprint[], mayManage: boolean) =>
 /** named are the names of ids, for people: one that is gone says so. */
 export const named = (ids: string[], list: { id: string; name: string }[]) =>
   ids.map((id) => list.find((x) => x.id === id)?.name ?? "Unknown").join(", ");
+
+/** timeOf is an issue's time in minutes: whole is the bar's length, left
+ * what remains, and over what was logged past the estimate. */
+export function timeOf(i: {
+  originalEstimate: number | null;
+  remainingEstimate: number | null;
+  timeSpent: number;
+}) {
+  const planned = i.originalEstimate ?? 0;
+  const left = i.remainingEstimate ?? Math.max(0, planned - i.timeSpent);
+  return {
+    whole: Math.max(planned, i.timeSpent + left),
+    left,
+    over: planned > 0 ? Math.max(0, i.timeSpent - planned) : 0,
+  };
+}

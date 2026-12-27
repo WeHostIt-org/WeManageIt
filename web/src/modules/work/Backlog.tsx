@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Button } from "../../components/Button";
@@ -14,19 +14,29 @@ import {
 import { Panel } from "../../components/workspace";
 import {
   boardApi,
+  can,
   duration,
   estimationLabels,
   issueHash,
   sizeLabels,
+  workApi,
   type Backlog as BacklogData,
   type Board,
   type Issue,
   type IssueRow,
+  type IssueType,
   type Project,
   type Sprint,
 } from "./model";
+import { perPerson } from "./board";
+import { InlineCreate } from "./InlineCreate";
+import { SplitIssue } from "./SplitIssue";
+import { besideNow } from "./panel";
 import { workHash } from "../../lib/workroute";
-import { TabHead } from "./ui";
+import RowMenu, { type RowAction } from "../../components/RowMenu";
+import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
+import { EditCell } from "./IssueGrid";
+import { StatusBadge } from "./ui";
 import "./work.css";
 
 const pageSize = 100;
@@ -72,6 +82,8 @@ export default function WorkBacklog({ project }: { project: Project }) {
   const [limit, setLimit] = useState(pageSize);
   const [epic, setEpic] = useState("");
   const [version, setVersionShown] = useState("");
+  // plan shows the epics and versions beside the lists.
+  const [plan, setPlan] = useState(false);
   // The issue being dragged and the sprint it is in; over is where it is.
   const [dragged, setDragged] = useState<{ key: string; from: string } | null>(
     null,
@@ -83,7 +95,19 @@ export default function WorkBacklog({ project }: { project: Project }) {
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [retro, setRetro] = useState<Sprint | null>(null);
   const [said, setSaid] = useState("");
+  const [types, setTypes] = useState<IssueType[]>([]);
+  const [splitting, setSplitting] = useState<{
+    row: IssueRow;
+    sprintId: string;
+  } | null>(null);
+  // The chosen issues, and the sprint each is in ("" is the backlog).
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  useEffect(() => setChosen({}), [id]);
   useEffect(() => {
+    workApi
+      .types()
+      .then(setTypes)
+      .catch(() => {});
     boardApi
       .list()
       .then((list) => {
@@ -119,7 +143,7 @@ export default function WorkBacklog({ project }: { project: Project }) {
       history.replaceState(
         null,
         "",
-        workHash(project.key, "backlog", { board: id }),
+        workHash(project.key, "backlog", { board: id, ...besideNow() }),
       );
   }, [id, limit, epic, version, text]);
   const live = useLive(
@@ -131,14 +155,16 @@ export default function WorkBacklog({ project }: { project: Project }) {
   );
 
   async function act(f: () => Promise<unknown>, done: string) {
-    setError("");
+    let refused = "";
     try {
       await f();
       setSaid(done);
     } catch (e) {
-      setError(message(e));
+      refused = message(e);
     }
-    void load();
+    // Loading clears the error, so what was refused is said after it.
+    await load();
+    if (refused) setError(refused);
   }
   const rank = (list: IssueRow[], i: number, dir: -1 | 1) => {
     const other = list[i + dir];
@@ -157,6 +183,33 @@ export default function WorkBacklog({ project }: { project: Project }) {
       if (to) await boardApi.sprintIssues(to, { add: [key] });
       else if (from) await boardApi.sprintIssues(from, { remove: [key] });
     }, `${key} moved.`);
+
+  const keys = Object.keys(chosen);
+  /** moveChosen moves the chosen issues to a sprint, or to the backlog. */
+  const moveChosen = (to: string) =>
+    act(async () => {
+      if (to)
+        await boardApi.sprintIssues(to, {
+          add: keys.filter((k) => chosen[k] !== to),
+        });
+      else
+        for (const from of new Set(Object.values(chosen).filter(Boolean)))
+          await boardApi.sprintIssues(from, {
+            remove: keys.filter((k) => chosen[k] === from),
+          });
+      setChosen({});
+    }, `${keys.length} issues moved.`);
+
+  /** toEnd ranks an issue before the first or after the last one shown. */
+  const toEnd = (list: IssueRow[], i: number, top: boolean) =>
+    act(
+      () =>
+        boardApi.rank(
+          list[i].key,
+          top ? { before: list[0].key } : { after: list[list.length - 1].key },
+        ),
+      `${list[i].key} moved to the ${top ? "top" : "bottom"}.`,
+    );
 
   const toColumn = (i: IssueRow, column: number) =>
     act(
@@ -190,6 +243,102 @@ export default function WorkBacklog({ project }: { project: Project }) {
   const activeLocked = (sprintId: string) =>
     !board?.canPlan &&
     open.some((s) => s.id === sprintId && s.state === "active");
+  const epicOf = new Map((data?.epics ?? []).map((e) => [e.id, e.summary]));
+  /** actionsOf is what dragging does, as an issue's menu. */
+  const actionsOf = (
+    i: IssueRow,
+    items: IssueRow[],
+    n: number,
+    sprintId: string,
+  ): RowAction[] => [
+    {
+      label: "Move to Top",
+      disabled: n === 0,
+      reason: n === 0 ? "It is first." : undefined,
+      onSelect: () => toEnd(items, n, true),
+    },
+    {
+      label: "Move Up",
+      disabled: n === 0,
+      reason: n === 0 ? "It is first." : undefined,
+      onSelect: () => rank(items, n, -1),
+    },
+    {
+      label: "Move Down",
+      disabled: n === items.length - 1,
+      reason: n === items.length - 1 ? "It is last." : undefined,
+      onSelect: () => rank(items, n, 1),
+    },
+    // A list that shows only its start has no bottom to move to.
+    ...(sprintId || (data?.backlog.total ?? 0) <= items.length
+      ? [
+          {
+            label: "Move to Bottom",
+            disabled: n === items.length - 1,
+            reason: n === items.length - 1 ? "It is last." : undefined,
+            onSelect: () => toEnd(items, n, false),
+          },
+        ]
+      : []),
+    ...(board?.kind === "kanban"
+      ? board.config.columns.map((c, x) => ({
+          label: "Move to " + c.name,
+          onSelect: () => toColumn(i, x),
+        }))
+      : activeLocked(sprintId)
+        ? []
+        : [
+            ...(sprintId
+              ? [
+                  {
+                    label: "Move to Backlog",
+                    onSelect: () => moveTo(i.key, sprintId, ""),
+                  },
+                ]
+              : []),
+            ...open
+              .filter(
+                (s) =>
+                  s.id !== sprintId && (s.state !== "active" || board?.canPlan),
+              )
+              .map((s) => ({
+                label: "Move to " + s.name,
+                onSelect: () => moveTo(i.key, sprintId, s.id),
+              })),
+          ]),
+    ...(can(project, "create") && !activeLocked(sprintId)
+      ? [
+          {
+            label: "Split Issue",
+            onSelect: () => setSplitting({ row: i, sprintId }),
+          },
+        ]
+      : []),
+    ...(data?.versions ?? []).map((v) => ({
+      label: `${version === v.id ? "Take Out of" : "Add to"} ${v.name}`,
+      onSelect: () =>
+        act(
+          () => setVersion(i.key, v.id, version !== v.id),
+          version === v.id
+            ? `${i.key} taken out of the version.`
+            : `${i.key} added to the version.`,
+        ),
+    })),
+  ];
+  /** cell is a value that is changed where it stands. */
+  const cell = (row: IssueRow, column: string, shown: ReactNode) =>
+    can(project, "edit") ? (
+      <EditCell
+        row={row}
+        column={column}
+        onError={setError}
+        onChanged={() => void load()}
+      >
+        {shown}
+      </EditCell>
+    ) : (
+      shown
+    );
   const list = (items: IssueRow[], sprintId: string) => (
     <ol className="work-backlog-list">
       {items.map((i, n) => (
@@ -218,114 +367,76 @@ export default function WorkBacklog({ project }: { project: Project }) {
             }, `${key} moved before ${i.key}.`);
           })}
         >
+          {board?.kind !== "kanban" && !activeLocked(sprintId) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={i.key in chosen}
+                onChange={(e) =>
+                  setChosen((c) => {
+                    const { [i.key]: _, ...rest } = c;
+                    return e.target.checked
+                      ? { ...rest, [i.key]: sprintId }
+                      : rest;
+                  })
+                }
+              />
+              <span className="sr-only">Select {i.key}</span>
+            </label>
+          )}
+          <TypeMark icon={i.typeIcon} name={i.typeName} />
           <a className="work-key" href={issueHash(i.key)}>
             {i.key}
           </a>
-          <span className="work-backlog-summary">{i.summary}</span>
-          <span className="work-muted">{i.statusName}</span>
-          <span className="work-muted">{estimateOf(i, unit)}</span>
-          <span className="work-actions">
-            <button
-              type="button"
-              aria-label={`Move ${i.key} Up`}
-              disabled={n === 0}
-              onClick={() => rank(items, n, -1)}
-            >
-              Up
-            </button>
-            <button
-              type="button"
-              aria-label={`Move ${i.key} Down`}
-              disabled={n === items.length - 1}
-              onClick={() => rank(items, n, 1)}
-            >
-              Down
-            </button>
-            {(data?.versions ?? []).length > 0 && (
-              <select
-                aria-label={`Add ${i.key} to a Version`}
-                value=""
-                onChange={(e) => {
-                  const [how, to] = e.target.value.split(":");
-                  if (to)
-                    void act(
-                      () => setVersion(i.key, to, how === "add"),
-                      how === "add"
-                        ? `${i.key} added to the version.`
-                        : `${i.key} taken out of the version.`,
-                    );
-                }}
-              >
-                <option value="">Version</option>
-                {data?.versions.map((v) => (
-                  <option
-                    key={v.id}
-                    value={(version === v.id ? "remove:" : "add:") + v.id}
-                  >
-                    {version === v.id ? "Take Out of" : "Add to"} {v.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {board?.kind === "kanban" && (
-              <select
-                aria-label={`Move ${i.key} to a Column`}
-                value=""
-                onChange={(e) =>
-                  e.target.value !== "" &&
-                  void toColumn(i, Number(e.target.value))
-                }
-              >
-                <option value="">Move To</option>
-                {board.config.columns.map((c, x) => (
-                  <option key={x} value={x}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <select
-              hidden={board?.kind === "kanban" || activeLocked(sprintId)}
-              aria-label={`Move ${i.key} To`}
-              value=""
-              onChange={(e) =>
-                e.target.value !== "" &&
-                void moveTo(
-                  i.key,
-                  sprintId,
-                  e.target.value === "-" ? "" : e.target.value,
-                )
-              }
-            >
-              <option value="">Move To</option>
-              {sprintId && <option value="-">Backlog</option>}
-              {open
-                .filter(
-                  (s) =>
-                    s.id !== sprintId &&
-                    (s.state !== "active" || board?.canPlan),
-                )
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-            </select>
+          <span className="work-backlog-summary">
+            {i.summary}
+            {i.flagged && <Badge tone="warn">Flagged</Badge>}
           </span>
+          {epicOf.has(i.parentId) && (
+            <span className="work-backlog-epic">
+              <EpicMark id={i.parentId} name={epicOf.get(i.parentId)!} />
+            </span>
+          )}
+          {cell(i, "status", <StatusBadge row={i} />)}
+          {estimateOf(i, unit) && (
+            <span className="work-points" title="Estimate">
+              {estimateOf(i, unit)}
+            </span>
+          )}
+          {cell(i, "priority", <PriorityMark priority={i.priority} />)}
+          {cell(
+            i,
+            "assignee",
+            <PersonMark id={i.assigneeId} name={i.assigneeName} />,
+          )}
+          <RowMenu label={i.key} actions={actionsOf(i, items, n, sprintId)} />
         </li>
       ))}
     </ol>
   );
 
+  const adder = (where: string, sprintId: string) => (
+    <InlineCreate
+      project={project}
+      types={types}
+      typeIds={board?.config.typeIds ?? []}
+      where={where}
+      place={
+        sprintId
+          ? (is) => boardApi.sprintIssues(sprintId, { add: [is.key] })
+          : undefined
+      }
+      onCreated={() => {
+        setSaid("Issue created.");
+        return load();
+      }}
+      onError={(e) => setError(message(e))}
+    />
+  );
+
   return (
     <div className="work-page">
-      <TabHead title="Backlog">
-        {board?.canPlan && (
-          <Button className="primary" onClick={() => setEditing("new")}>
-            Create Sprint
-          </Button>
-        )}
-      </TabHead>
+      <h2 className="sr-only">Backlog</h2>
       <ErrorBox error={error} />
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <p className="sr-only" role="status" aria-live="polite">
@@ -347,33 +458,92 @@ export default function WorkBacklog({ project }: { project: Project }) {
         </Empty>
       ) : (
         <>
-          <div className="work-toolbar">
-            <Field label="Board">
-              <select value={id} onChange={(e) => setId(e.target.value)}>
-                {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
+          <div className="work-bar">
+            <input
+              type="search"
+              aria-label="Search Backlog"
+              value={text}
+              maxLength={200}
+              placeholder="Search Backlog"
+              onChange={(e) => setText(e.target.value)}
+            />
+            {(data?.epics.length ?? 0) > 0 && (
+              <select
+                aria-label="Epic"
+                value={epic}
+                onChange={(e) => setEpic(e.target.value)}
+              >
+                <option value="">All Epics</option>
+                {data?.epics.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.summary}
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label="Find">
-              <input
-                type="search"
-                value={text}
-                maxLength={200}
-                placeholder="Key or words"
-                onChange={(e) => setText(e.target.value)}
-              />
-            </Field>
-            <span className="work-muted">
-              Estimates in {estimationLabels[unit as "points"] ?? unit}
-            </span>
+            )}
+            <button
+              type="button"
+              className="work-toggle"
+              aria-pressed={plan}
+              onClick={() => setPlan(!plan)}
+            >
+              Epics and Versions
+            </button>
+            <div className="work-bar-end">
+              {boards.length > 1 && (
+                <select
+                  aria-label="Board"
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                >
+                  {boards.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {board?.canPlan && (
+                <Button onClick={() => setEditing("new")}>Create Sprint</Button>
+              )}
+            </div>
           </div>
+          {keys.length > 0 && (
+            <div
+              className="work-bulk"
+              role="group"
+              aria-label="Selected Issues"
+            >
+              <span>{keys.length} selected</span>
+              <select
+                aria-label="Move Selected To"
+                value=""
+                onChange={(e) =>
+                  e.target.value &&
+                  void moveChosen(e.target.value === "-" ? "" : e.target.value)
+                }
+              >
+                <option value="">Move Selected To</option>
+                {Object.values(chosen).some(Boolean) && (
+                  <option value="-">Backlog</option>
+                )}
+                {open
+                  .filter((s) => !activeLocked(s.id))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+              <button type="button" onClick={() => setChosen({})}>
+                Clear Selection
+              </button>
+            </div>
+          )}
           {!data ? (
             !error && <LoadingPlaceholder label="Loading the backlog" />
           ) : (
-            <div className="work-backlog">
+            <div className="work-backlog" data-plan={plan || undefined}>
               <div className="work-backlog-main">
                 {open.map((s) => {
                   const over = s.capacity != null && s.estimate > s.capacity;
@@ -445,18 +615,24 @@ export default function WorkBacklog({ project }: { project: Project }) {
                         {s.goal && <p>Goal: {s.goal}</p>}
                         <p className={over ? "work-warning" : "work-muted"}>
                           {s.issues} issues · {total(s.estimate)} estimated
-                          {s.capacity != null &&
-                            ` of ${s.capacity} capacity`} · {total(s.done)} done
+                          {unit !== "points" &&
+                            ` (${estimationLabels[unit as "points"] ?? unit})`}
+                          {s.capacity != null && ` of ${s.capacity} capacity`} ·{" "}
+                          {total(s.done)} done
                           {over && " · over capacity"}
                         </p>
+                        {s.items.length > 0 && unit !== "size" && (
+                          <WorkPerPerson items={s.items} unit={unit} />
+                        )}
                         {s.items.length === 0 ? (
                           <p className="help-text">
-                            Move issues here from the backlog with their Move To
-                            menu.
+                            Drag issues here, or choose Move to {s.name} in an
+                            issue's menu.
                           </p>
                         ) : (
                           list(s.items, s.id)
                         )}
+                        {!activeLocked(s.id) && adder(s.name, s.id)}
                       </Panel>
                     </div>
                   );
@@ -472,6 +648,7 @@ export default function WorkBacklog({ project }: { project: Project }) {
                     ) : (
                       list(data.backlog.items, "")
                     )}
+                    {board?.kind !== "kanban" && adder("Backlog", "")}
                     {data.backlog.total > data.backlog.items.length && (
                       <button
                         type="button"
@@ -517,72 +694,74 @@ export default function WorkBacklog({ project }: { project: Project }) {
                   </Panel>
                 )}
               </div>
-              <div className="work-backlog-epics">
-                <Panel title="Epics">
-                  {data.epics.length === 0 ? (
-                    <p className="muted">No open epics.</p>
-                  ) : (
-                    <ul className="work-backlog-list">
-                      <li>
-                        <button
-                          type="button"
-                          aria-pressed={epic === ""}
-                          onClick={() => setEpic("")}
-                        >
-                          All Issues
-                        </button>
-                      </li>
-                      {data.epics.map((e) => (
-                        <li key={e.id}>
+              {plan && (
+                <div className="work-backlog-epics">
+                  <Panel title="Epics">
+                    {data.epics.length === 0 ? (
+                      <p className="muted">No open epics.</p>
+                    ) : (
+                      <ul className="work-backlog-list">
+                        <li>
                           <button
                             type="button"
-                            aria-pressed={epic === e.id}
-                            onClick={() => setEpic(epic === e.id ? "" : e.id)}
+                            aria-pressed={epic === ""}
+                            onClick={() => setEpic("")}
                           >
-                            {e.key} {e.summary}
+                            All Issues
                           </button>
-                          <span className="work-muted">
-                            {e.done} of {e.open + e.done} done
-                          </span>
                         </li>
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-                <Panel title="Versions">
-                  {data.versions.length === 0 ? (
-                    <p className="muted">No unreleased versions.</p>
-                  ) : (
-                    <ul className="work-backlog-list">
-                      {data.versions.map((v) => (
-                        <li
-                          key={v.id}
-                          {...zone("version " + v.id, (key) => {
-                            void act(
-                              () => setVersion(key, v.id, true),
-                              `${key} added to ${v.name}.`,
-                            );
-                          })}
-                        >
-                          <button
-                            type="button"
-                            aria-pressed={version === v.id}
-                            onClick={() =>
-                              setVersionShown(version === v.id ? "" : v.id)
-                            }
+                        {data.epics.map((e) => (
+                          <li key={e.id}>
+                            <button
+                              type="button"
+                              aria-pressed={epic === e.id}
+                              onClick={() => setEpic(epic === e.id ? "" : e.id)}
+                            >
+                              {e.key} {e.summary}
+                            </button>
+                            <span className="work-muted">
+                              {e.done} of {e.open + e.done} done
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Panel>
+                  <Panel title="Versions">
+                    {data.versions.length === 0 ? (
+                      <p className="muted">No unreleased versions.</p>
+                    ) : (
+                      <ul className="work-backlog-list">
+                        {data.versions.map((v) => (
+                          <li
+                            key={v.id}
+                            {...zone("version " + v.id, (key) => {
+                              void act(
+                                () => setVersion(key, v.id, true),
+                                `${key} added to ${v.name}.`,
+                              );
+                            })}
                           >
-                            {v.name}
-                          </button>
-                          <span className="work-muted">
-                            {v.releaseDate && `${v.releaseDate} · `}
-                            {v.done} of {v.open + v.done} done
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-              </div>
+                            <button
+                              type="button"
+                              aria-pressed={version === v.id}
+                              onClick={() =>
+                                setVersionShown(version === v.id ? "" : v.id)
+                              }
+                            >
+                              {v.name}
+                            </button>
+                            <span className="work-muted">
+                              {v.releaseDate && `${v.releaseDate} · `}
+                              {v.done} of {v.open + v.done} done
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Panel>
+                </div>
+              )}
             </div>
           )}
         </>
@@ -594,6 +773,20 @@ export default function WorkBacklog({ project }: { project: Project }) {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
+            void load();
+          }}
+        />
+      )}
+      {splitting && (
+        <SplitIssue
+          {...splitting}
+          onClose={() => {
+            setSplitting(null);
+            void load();
+          }}
+          onDone={(made) => {
+            setSplitting(null);
+            setSaid(`Created ${made.join(", ")}.`);
             void load();
           }}
         />
@@ -621,6 +814,34 @@ export default function WorkBacklog({ project }: { project: Project }) {
         />
       )}
     </div>
+  );
+}
+
+/** WorkPerPerson is who has how much of a sprint, most first. */
+function WorkPerPerson({ items, unit }: { items: IssueRow[]; unit: string }) {
+  const people = perPerson(items, unit);
+  const say = (n: number) =>
+    unit === "count" ? "" : unit === "time" ? duration(n) || "0m" : total(n);
+  return (
+    <details className="work-per-person">
+      <summary>Work per Person</summary>
+      <ul className="work-lines">
+        {people.map((p) => (
+          <li key={p.id}>
+            <span className="work-who work-line-main">
+              <span className="work-who">
+                <PersonMark id={p.id} name={p.name} />
+                <span aria-hidden="true">{p.name || "Unassigned"}</span>
+              </span>
+            </span>
+            <span className="work-muted">
+              {p.issues} {p.issues === 1 ? "issue" : "issues"}
+              {unit !== "count" && ` · ${say(p.estimate)} estimated`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

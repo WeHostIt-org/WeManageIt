@@ -64,7 +64,6 @@ import {
   Layers3,
   Settings as SettingsIcon,
   History,
-  Plus,
   ShieldCheck,
   ShieldAlert,
   PackageSearch,
@@ -136,7 +135,7 @@ import {
   Camera,
   Wrench,
   BookText,
-  ListTodo,
+  House,
   FolderKanban,
   CircleDot,
   Columns3,
@@ -324,7 +323,7 @@ import {
   type SectionView,
 } from "./lib/sections";
 import { isProjectPage, routeEvent } from "./lib/workroute";
-import { WorkNav } from "./modules/work/WorkNav";
+import { WorkCreateButton, WorkNav } from "./modules/work/WorkNav";
 import { withChoices } from "./modules/work/choices";
 import {
   PanelLeftClose,
@@ -2361,7 +2360,7 @@ export default function App() {
     ["Docs trash", Trash2],
     ["Docs settings", Settings2],
     // Work: everyone sees the projects shared with them (docs/WORK.md).
-    ["Your work", ListTodo],
+    ["Your work", House],
     // A project's own pages are its tabs, not in the sidebar (WorkNav).
     ["Work projects", FolderKanban],
     ["Work summary", LayoutDashboard],
@@ -2790,7 +2789,11 @@ export default function App() {
     views: openedViews,
   });
   return (
-    <div className="app-shell" data-header={classicHeader ? undefined : "new"}>
+    <div
+      className="app-shell"
+      data-header={classicHeader ? undefined : "new"}
+      data-area={area === "Work" ? "Work" : undefined}
+    >
       <a
         className="skip-link"
         href="#main-content"
@@ -2826,6 +2829,13 @@ export default function App() {
               admin && serves(edition, "plugins") ? plugins.length : undefined,
           }}
           search={search}
+          create={
+            area === "Work" && (
+              <WorkCreateButton
+                onCreate={(project) => setWorkCreate(project)}
+              />
+            )
+          }
           refreshSeconds={settings.refreshSeconds}
           onPage={go}
           onSettings={openSettings}
@@ -2919,6 +2929,8 @@ export default function App() {
             pages={areaNav}
             page={page}
             collapsed={collapsed}
+            createHere={classicHeader}
+            approvals={search.pages.includes("Approvals")}
             go={go}
             onCreate={(project) => {
               setMobile(false);
@@ -3843,7 +3855,9 @@ export default function App() {
                 {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
-                {page === "Your work" && <WorkYourWork />}
+                {page === "Your work" && (
+                  <WorkYourWork user={user.id} pages={search.pages} />
+                )}
                 {page === "Work projects" && <WorkProjects />}
                 {isProjectPage(page) && <WorkProject page={page} />}
                 {page === "Work filters" && <WorkFilters />}

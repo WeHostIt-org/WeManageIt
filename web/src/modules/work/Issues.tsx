@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
-import { Panel } from "../../components/workspace";
 import {
+  issueHash,
   can,
   categoryLabels,
   openIssue,
@@ -38,6 +38,7 @@ import { joinable, parentTypes } from "./issueFields";
 import { SecurityField } from "./Security";
 import { templatesPath } from "./Templates";
 import { RichText } from "./RichText";
+import { besideNow } from "./panel";
 import "./work.css";
 
 const pageSize = 50;
@@ -83,7 +84,9 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     history.replaceState(
       null,
       "",
-      key ? workHash(key, "list", query) : allIssuesHash({ project, ...query }),
+      key
+        ? workHash(key, "list", { ...query, ...besideNow() })
+        : allIssuesHash({ project, ...query }),
     );
   }, [filters, key]);
   const [page, setPage] = useState<IssuePage | null>(null);
@@ -138,121 +141,122 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     filters.category !== (key ? "open" : "");
   return (
     <div className="work-page">
-      <TabHead title={key ? "List" : "All Issues"}>
-        <ListOptions fields={catalog.fields} />
-        {creatable.length > 0 && (
-          <Button className="primary" onClick={() => setCreating(true)}>
-            Create Issue
-          </Button>
-        )}
-      </TabHead>
+      {key ? <h2 className="sr-only">List</h2> : <TabHead title="All Issues" />}
       <ErrorBox error={error || catalog.error} />
-      <div className="work-filters">
-        <Field label="Search">
-          <input
-            type="search"
-            value={filters.q}
-            maxLength={200}
-            placeholder="A key such as OPS-12, or words"
-            onChange={(e) => set({ q: e.target.value })}
-          />
-        </Field>
+      <div className="work-bar">
+        <input
+          type="search"
+          aria-label="Search"
+          value={filters.q}
+          maxLength={200}
+          placeholder={key ? "Search Issues" : "A key such as OPS-12, or words"}
+          onChange={(e) => set({ q: e.target.value })}
+        />
         {!key && (
-          <Field label="Project">
-            <select
-              value={filters.project}
-              onChange={(e) => set({ project: e.target.value })}
-            >
-              <option value="">All Projects</option>
-              {(catalog.projects ?? []).map((p) => (
-                <option key={p.id} value={p.key}>
-                  {p.key} · {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <select
+            aria-label="Project"
+            value={filters.project}
+            onChange={(e) => set({ project: e.target.value })}
+          >
+            <option value="">All Projects</option>
+            {(catalog.projects ?? []).map((p) => (
+              <option key={p.id} value={p.key}>
+                {p.key} · {p.name}
+              </option>
+            ))}
+          </select>
         )}
-        <Field label="Assignee">
-          <select
-            value={filters.assignee}
-            onChange={(e) => set({ assignee: e.target.value })}
-          >
-            <option value="">Anyone</option>
-            <option value="me">Me</option>
-            <option value="none">Unassigned</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-            {filters.assignee.length > 4 &&
-              !people.some((p) => p.id === filters.assignee) && (
-                <option value={filters.assignee}>Chosen Person</option>
-              )}
-          </select>
-        </Field>
-        <Field label="Status">
-          <select
-            value={
-              filters.trash
-                ? "trash"
-                : filters.archived
-                  ? "archived"
-                  : filters.category
-            }
-            onChange={(e) => {
-              const v = e.target.value;
-              set({
-                trash: v === "trash",
-                archived: v === "archived",
-                ...(v === "trash" || v === "archived" ? {} : { category: v }),
-              });
-            }}
-          >
-            <option value="open">Not Done</option>
-            <option value="">Any Status</option>
-            {Object.entries(categoryLabels).map(([id, l]) => (
-              <option key={id} value={id}>
-                {l}
-              </option>
-            ))}
-            <option value="archived">Archived</option>
-            <option value="trash">In the Trash</option>
-          </select>
-        </Field>
-        <Field label="Type">
-          <select
-            value={filters.type}
-            onChange={(e) => set({ type: e.target.value })}
-          >
-            <option value="">Any Type</option>
-            {catalog.types.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <select
+          aria-label="Assignee"
+          value={filters.assignee}
+          onChange={(e) => set({ assignee: e.target.value })}
+        >
+          <option value="">Anyone</option>
+          <option value="me">Me</option>
+          <option value="none">Unassigned</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+          {filters.assignee.length > 4 &&
+            !people.some((p) => p.id === filters.assignee) && (
+              <option value={filters.assignee}>Chosen Person</option>
+            )}
+        </select>
+        <select
+          aria-label="Status"
+          value={
+            filters.trash
+              ? "trash"
+              : filters.archived
+                ? "archived"
+                : filters.category
+          }
+          onChange={(e) => {
+            const v = e.target.value;
+            set({
+              trash: v === "trash",
+              archived: v === "archived",
+              ...(v === "trash" || v === "archived" ? {} : { category: v }),
+            });
+          }}
+        >
+          <option value="open">Not Done</option>
+          <option value="">Any Status</option>
+          {Object.entries(categoryLabels).map(([id, l]) => (
+            <option key={id} value={id}>
+              {l}
+            </option>
+          ))}
+          <option value="archived">Archived</option>
+          <option value="trash">In the Trash</option>
+        </select>
+        <select
+          aria-label="Type"
+          value={filters.type}
+          onChange={(e) => set({ type: e.target.value })}
+        >
+          <option value="">Any Type</option>
+          {catalog.types.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        {page && (
+          <span className="work-muted">
+            {page.total} {page.total === 1 ? "issue" : "issues"}
+          </span>
+        )}
+        <div className="work-bar-end">
+          <ListOptions fields={catalog.fields} beside={!!key} />
+          {!key && creatable.length > 0 && (
+            <Button className="primary" onClick={() => setCreating(true)}>
+              Create Issue
+            </Button>
+          )}
+        </div>
       </div>
       {!page ? (
         !error && <LoadingPlaceholder label="Loading issues" />
       ) : (
-        <Panel
-          title={
+        <section
+          className="work-page"
+          aria-label={
             filters.trash
               ? "Issues in the Trash"
               : filters.archived
                 ? "Archived Issues"
                 : "Issues"
           }
-          meta={`${page.total}`}
-          flush
         >
           <IssueBrowser
             page={page}
             label="Issues"
             fields={catalog.fields}
             projects={catalog.projects ?? []}
+            beside={!!key}
             sort={sort}
             onSort={(s) => {
               setOffset(0);
@@ -322,7 +326,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
               </button>
             </div>
           )}
-        </Panel>
+        </section>
       )}
       {creating && (
         <CreateIssue
@@ -384,11 +388,15 @@ export function CreateIssue({
   const [screen, setScreen] = useState<Screen | null>(null);
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  // another keeps the form open after an issue; last is the one just made.
+  const [another, setAnother] = useState(false);
+  const [last, setLast] = useState<Issue | null>(null);
   // partly is a created issue some of whose files were refused.
   const [partly, setPartly] = useState<{
     issue: Issue;
     failed: string[];
   } | null>(null);
+  const summary = useRef<HTMLInputElement>(null);
   const p = projects.find((x) => x.key === form.projectId);
   const parts = useParts(form.projectId);
   const sprints = can(p, "edit")
@@ -505,7 +513,14 @@ export function CreateIssue({
         failed.push(`${f.name}: ${message(e)}`);
       }
     if (failed.length) setPartly({ issue: made, failed });
-    else onCreated(made);
+    else if (another) {
+      // The next one is alike but for its words and files.
+      setLast(made);
+      setForm((f) => ({ ...f, summary: "", description: "" }));
+      setFiles([]);
+      setTemplate("");
+      summary.current?.focus();
+    } else onCreated(made);
   }
   if (partly)
     return (
@@ -620,6 +635,7 @@ export function CreateIssue({
         )}
         <Field label="Summary" required>
           <input
+            ref={summary}
             className="work-wide"
             value={form.summary}
             maxLength={255}
@@ -776,7 +792,22 @@ export function CreateIssue({
       )}
       {can(p, "edit") && <FilePicker files={files} onChange={setFiles} />}
       <ErrorBox error={error} />
+      <p role="status" className={last ? undefined : "sr-only"}>
+        {last && (
+          <>
+            Created <a href={issueHash(last.key)}>{last.key}</a> {last.summary}
+          </>
+        )}
+      </p>
       <div className="form-actions">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={another}
+            onChange={(e) => setAnother(e.target.checked)}
+          />
+          Create Another
+        </label>
         <button type="button" onClick={onClose}>
           Cancel
         </button>

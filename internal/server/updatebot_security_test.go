@@ -375,7 +375,8 @@ func TestUpdateBotSecurity(t *testing.T) {
 	}
 	exec(`UPDATE updatebot_sources SET policy=jsonb_set(policy,'{applyWindow,days}','[]') WHERE id::text=$1`, server.ID)
 	tick()
-	for deadline := time.Now().Add(2 * time.Minute); proposal(p.ID).State == updatebot.Applying && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	// The audit entry follows the state, so wait for both.
+	for deadline := time.Now().Add(2 * time.Minute); (proposal(p.ID).State == updatebot.Applying || audited("update-bot.apply.automatic", "success") == 0) && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 	}
 	if got := proposal(p.ID); got.State != updatebot.Applied || engine.image("proxy") != web+":1.6.0" || engine.image("t7-shop") != web+":1.2.0" || audited("update-bot.apply.automatic", "success") != 1 {
 		t.Fatalf("the container's update: %+v", got)

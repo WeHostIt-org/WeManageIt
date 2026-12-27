@@ -1,18 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDownUp, Eye, EyeOff, Maximize2, Pencil, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
-import { formatDateTime } from "../../lib/datetime";
 import ActionGroup from "../../components/ActionGroup";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
   Breadcrumbs,
@@ -25,10 +18,6 @@ import { DocsMarkdown } from "../docs/render";
 import { IssuePanels } from "../marketplace/Contributions";
 import { AIHelpers, draftText } from "./AIHelpers";
 
-// The Start Run dialog of Runbooks, loaded when someone starts a run.
-const StartRun = lazy(() =>
-  import("../runbooks/Panels").then((m) => ({ default: m.StartRun })),
-);
 import {
   boardApi,
   can,
@@ -37,33 +26,22 @@ import {
   emojiNames,
   emojis,
   issueHash,
-  branchName,
   openIssue,
   parseDuration,
   offered,
   priorities,
   priorityLabels,
   resolutionLabels,
-  resolutions,
   sizeLabels,
-  systemFieldLabels,
   workApi,
-  type AvailableTransition,
-  type Principal,
-  type Transitions,
   type Attachment,
   type Change,
   type Comment,
   type CommentLimit,
   type Field as WorkField,
-  type Infrastructure,
   type Issue,
   type IssueType,
-  type Link,
-  type LinkType,
   type Project,
-  type Ref,
-  type Status,
   type Worklog,
 } from "./model";
 import { allIssuesHash, workHash } from "../../lib/workroute";
@@ -82,17 +60,17 @@ import {
   useParts,
   type ProjectParts,
 } from "./FieldPickers";
-import { joinable, named, parentTypes } from "./issueFields";
-import { usePreferences } from "./store";
+import { joinable, parentTypes } from "./issueFields";
+import { useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
-import {
-  CustomInput,
-  customText,
-  IssueKey,
-  StatusBadge,
-  usePeople,
-} from "./ui";
+import { CustomInput, customText, IssueRows, usePeople } from "./ui";
+import { Details } from "./Details";
+import { EpicMark, PersonMark, TypeMark } from "./marks";
+import { EditCell } from "./IssueGrid";
+import { NextStep } from "./NextStep";
+import { Related, useLinks } from "./Related";
+import { blockersOf } from "./steps";
 import "./work.css";
 
 const enc = encodeURIComponent;
@@ -109,25 +87,138 @@ async function attachImage(issue: Issue, file: File, comment = false) {
   return attachedImage(a.id, a.name);
 }
 
-/** PaneTitle is an issue's heading beside a list. */
-function PaneTitle({
-  eyebrow,
-  title,
-  description,
-  action,
-}: Parameters<typeof SectionTitle>[0]) {
-  const key = eyebrow.split(" · ").pop() ?? "";
+/** IssueHead is the issue's heading: its epic or parent, type and key, what
+ * the person can do with it, and its summary, which a click edits. */
+function IssueHead({
+  issue,
+  pane,
+  editable,
+  onSave,
+  onClose,
+  actions,
+}: {
+  issue: Issue;
+  pane?: boolean;
+  editable: boolean;
+  onSave: (summary: string) => Promise<void>;
+  onClose?: () => void;
+  actions: ReactNode;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const Heading = pane ? "h2" : "h1";
+  async function save() {
+    const next = (text ?? "").trim();
+    if (!next || next === issue.summary) return setText(null);
+    setError("");
+    try {
+      await onSave(next);
+      setText(null);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   return (
-    <div className="work-pane-title">
-      <p className="work-muted">
-        <a className="work-key" href={issueHash(key)}>
-          {key}
-        </a>{" "}
-        {description}
-      </p>
-      <h3>{title}</h3>
-      {action}
-    </div>
+    <header className="work-issue-head">
+      <div className="work-issue-top">
+        {issue.parent && (
+          <>
+            <a className="work-epic-link" href={issueHash(issue.parent.key)}>
+              {issue.parent.typeLevel > 0 ? (
+                <EpicMark id={issue.parent.id} name={issue.parent.summary} />
+              ) : (
+                issue.parent.key
+              )}
+            </a>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
+        <TypeMark icon={issue.typeIcon} name={issue.typeName} />
+        <a className="work-key" href={issueHash(issue.key)} data-full>
+          {issue.key}
+        </a>
+        <div className="work-issue-tools">
+          {actions}
+          {pane && (
+            <a
+              className="button icon-button"
+              href={issueHash(issue.key)}
+              data-full
+              aria-label={`Open ${issue.key} on its own page`}
+              title="Open Full Page"
+            >
+              <Maximize2 size={18} aria-hidden="true" />
+            </a>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Close ${issue.key}`}
+              title="Close"
+              onClick={onClose}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+      {text === null ? (
+        <Heading
+          className="work-issue-title"
+          data-editable={editable || undefined}
+          onClick={() => editable && setText(issue.summary)}
+        >
+          {issue.summary}
+          {editable && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Edit Summary"
+              title="Edit Summary"
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </button>
+          )}
+        </Heading>
+      ) : (
+        <form
+          className="work-title-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <textarea
+            aria-label="Summary"
+            autoFocus
+            rows={2}
+            maxLength={255}
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/\n/g, " "))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void save();
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setText(null);
+              }
+            }}
+          />
+          <div className="work-actions">
+            <button type="submit" className="primary">
+              Save
+            </button>
+            <button type="button" onClick={() => setText(null)}>
+              Cancel
+            </button>
+          </div>
+          <ErrorBox error={error} />
+        </form>
+      )}
+    </header>
   );
 }
 
@@ -137,18 +228,20 @@ export default function IssueView({
   issueKey,
   pane,
   onChanged,
+  onClose,
 }: {
   issueKey: string;
   /** pane shows the issue beside a list, under the page's own title. */
   pane?: boolean;
   /** onChanged says the open issue has a new revision. */
   onChanged?: () => void;
+  /** onClose closes the pane, where it can be closed. */
+  onClose?: () => void;
 }) {
   usePreferences(); // the working day durations are written in
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
-  const [statuses, setStatuses] = useState<Status[]>([]);
   const [fields, setFields] = useState<WorkField[]>([]);
   const [types, setTypes] = useState<IssueType[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -158,10 +251,38 @@ export default function IssueView({
     "" | "assign" | "clone" | "move" | "flag"
   >("");
   const [tab, setTab] = useState("comments");
+  const [newest, setNewest] = useKept("wmi.work.newestFirst");
+  const [watchers, setWatchers] = useState(false);
   const live = !!issue && !issue.archived && !issue.deletedAt;
   useShortcuts({
     a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
     e: live && can(issue, "edit") ? () => setEditing(true) : undefined,
+    i:
+      live && can(issue, "assign") && can(issue, "edit")
+        ? () =>
+            void act(async () => {
+              const me = await api<{ id: string }>("/me");
+              await api(path, "PUT", {
+                revision: issue.revision,
+                assigneeId: me.id,
+              });
+            })
+        : undefined,
+    l:
+      live && can(issue, "edit")
+        ? () =>
+            document
+              .querySelector<HTMLElement>(
+                '.work-details [aria-label="Edit Labels"]',
+              )
+              ?.click()
+        : undefined,
+    w: live
+      ? () =>
+          void act(() =>
+            api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
+          )
+      : undefined,
     m:
       live && can(issue, "comment")
         ? () => {
@@ -204,10 +325,6 @@ export default function IssueView({
   }, [issueKey]);
   useEffect(() => {
     workApi
-      .statuses()
-      .then(setStatuses)
-      .catch(() => {});
-    workApi
       .fields()
       .then(setFields)
       .catch(() => {});
@@ -223,6 +340,7 @@ export default function IssueView({
       .catch(() => {});
   }, [issue?.projectKey]);
   const people = usePeople(issue?.projectKey ?? "");
+  const links = useLinks(issue?.key ?? "");
   const parts = useParts(issue?.projectKey ?? "");
   const seen = useRef({ id: "", revision: 0 });
   useEffect(() => {
@@ -277,34 +395,52 @@ export default function IssueView({
       </div>
     );
   const writable = !issue.archived && !issue.deletedAt;
-  const visibleFields = fields.filter(
-    (f) => issue.fields && issue.fields[f.id] !== undefined,
-  );
   const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
-  const Title = pane ? PaneTitle : SectionTitle;
+  const save = async (change: Record<string, unknown>) => {
+    const text = [change.summary, change.description].filter(Boolean);
+    if (text.length && !(await mayHoldText(text.join("\n")))) return;
+    setIssue(
+      await api<Issue>(path, "PUT", { revision: issue.revision, ...change }),
+    );
+  };
+  const editable = writable && can(issue, "edit");
+  const edit = { label: "Edit", onSelect: () => setEditing(true) };
+  const children = issue.children ?? [];
+  const childrenDone = children.filter(
+    (c) => c.statusCategory === "done",
+  ).length;
   return (
-    <div className="work-page">
+    <div className="work-page work-issue-page">
       {!pane && <Breadcrumbs items={crumbs} />}
-      <Title
-        helpDoc="work"
-        eyebrow={`${issue.typeName.toUpperCase()} · ${issue.key}`}
-        title={issue.summary}
-        keepDescription
-        description={`Reported by ${issue.reporterName || "someone"}, updated ${formatDateTime(issue.updatedAt)}`}
-        action={
-          <div className="work-actions work-issue-actions">
-            {writable && can(issue, "transition") && (
-              <Transition
-                issue={issue}
-                fields={fields}
-                people={people}
-                onDone={() => void load()}
-                onError={setError}
-              />
-            )}
+      <IssueHead
+        issue={issue}
+        pane={pane}
+        editable={editable}
+        onSave={(summary) => save({ summary })}
+        onClose={onClose}
+        actions={
+          <div className="work-issue-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-pressed={issue.watching}
+              aria-label={issue.watching ? "Stop Watching" : "Watch"}
+              title={issue.watching ? "Stop Watching" : "Watch"}
+              onClick={() =>
+                act(() =>
+                  api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
+                )
+              }
+            >
+              {issue.watching ? (
+                <Eye size={18} aria-hidden="true" />
+              ) : (
+                <EyeOff size={18} aria-hidden="true" />
+              )}
+            </button>
             <ActionGroup
               target={issue.key}
-              variant="header"
+              variant={pane ? "row" : "header"}
               main={[
                 ...(issue.deletedAt && can(issue, "delete")
                   ? [
@@ -323,21 +459,11 @@ export default function IssueView({
                         },
                       ]
                     : []),
-                ...(writable && can(issue, "edit")
-                  ? [{ label: "Edit", onSelect: () => setEditing(true) }]
-                  : []),
-                {
-                  label: issue.watching ? "Stop Watching" : "Watch",
-                  onSelect: () =>
-                    act(() =>
-                      api(
-                        path + "/watchers",
-                        issue.watching ? "DELETE" : "POST",
-                      ),
-                    ),
-                },
+                ...(!pane && editable ? [edit] : []),
               ]}
               more={[
+                ...(pane && editable ? [edit] : []),
+                { label: "Show Watchers", onSelect: () => setWatchers(true) },
                 ...(writable
                   ? [
                       {
@@ -406,6 +532,14 @@ export default function IssueView({
         }
       />
       <ErrorBox error={error} />
+      <NextStep
+        issue={issue}
+        fields={fields}
+        people={people}
+        blockers={blockersOf(links.list ?? [])}
+        onDone={() => void load()}
+        onError={setError}
+      />
       {issue.deletedAt && (
         <p className="help-text">
           This issue is in the trash. Restore it to work on it again.
@@ -425,28 +559,20 @@ export default function IssueView({
       )}
       <div className="work-issue">
         <div className="work-issue-main">
-          <Panel title="Description">
-            {issue.description ? (
-              <DocsMarkdown source={issue.description} view={issueView} />
-            ) : (
-              <p className="muted">No description.</p>
-            )}
-          </Panel>
-          {visibleFields.length > 0 && (
-            <Panel title="Fields">
-              <Facts
-                items={visibleFields.map((f) => [
-                  f.name,
-                  customText(f, issue.fields?.[f.id], people),
-                ])}
-              />
-            </Panel>
-          )}
+          <Description
+            issue={issue}
+            editable={editable}
+            onSave={(description) => save({ description })}
+          />
           {(issue.children?.length ?? 0) > 0 ||
           (writable && can(issue, "create") && level >= 0) ? (
             <Panel
               title="Child Issues"
-              meta={String(issue.children?.length ?? 0)}
+              meta={
+                children.length > 0
+                  ? `${childrenDone} of ${children.length} done`
+                  : undefined
+              }
               action={
                 writable &&
                 can(issue, "create") &&
@@ -457,107 +583,96 @@ export default function IssueView({
                 )
               }
             >
-              {(issue.children ?? []).length === 0 ? (
+              {children.length === 0 ? (
                 <p className="work-muted">None</p>
               ) : (
-                <ul className="work-list">
-                  {(issue.children ?? []).map((c) => (
-                    <li key={c.id}>
-                      <IssueKey issueKey={c.key} />
-                      <span className="work-summary">{c.summary}</span>
-                      <StatusBadge row={c} />
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <progress
+                    className="work-done-bar"
+                    aria-label="Child issues done"
+                    max={children.length}
+                    value={childrenDone}
+                  />
+                  <IssueRows
+                    rows={children}
+                    edit={
+                      editable
+                        ? (row, column, shown) => (
+                            <EditCell
+                              row={row}
+                              column={column}
+                              onError={setError}
+                              onChanged={() => void load()}
+                            >
+                              {shown}
+                            </EditCell>
+                          )
+                        : undefined
+                    }
+                  />
+                </>
               )}
             </Panel>
           ) : null}
+          <Related issue={issue} writable={writable} links={links} />
+          <Attachments issue={issue} writable={writable} />
           <Tabs
             label="Activity"
             active={tab}
             onChange={setTab}
             tabs={[
+              { id: "all", label: "All" },
               { id: "comments", label: "Comments" },
               { id: "history", label: "History" },
               { id: "worklog", label: "Work Log" },
             ]}
           >
+            <button
+              type="button"
+              className="work-quiet work-order"
+              onClick={() => setNewest(!newest)}
+            >
+              <ArrowDownUp size={16} aria-hidden="true" />
+              {newest ? "Newest First" : "Oldest First"}
+            </button>
+            {tab === "all" && (
+              <AllActivity issue={issue} fields={fields} newest={newest} />
+            )}
             {tab === "comments" && (
               <Comments
                 issue={issue}
+                newest={newest}
                 writable={writable}
                 draft={draft}
                 onDraftUsed={() => setDraft(null)}
               />
             )}
-            {tab === "history" && <History issue={issue} fields={fields} />}
+            {tab === "history" && (
+              <History issue={issue} fields={fields} newest={newest} />
+            )}
             {tab === "worklog" && (
-              <WorkLog issue={issue} writable={writable} onChange={load} />
+              <WorkLog
+                issue={issue}
+                writable={writable}
+                newest={newest}
+                onChange={load}
+              />
             )}
           </Tabs>
         </div>
         <div className="work-issue-side">
-          <Panel title="Details">
-            <Facts
-              items={[
-                ["Status", <StatusBadge row={issue} />],
-                [
-                  "Resolution",
-                  issue.resolution
-                    ? (resolutionLabels[issue.resolution] ?? issue.resolution)
-                    : "Unresolved",
-                ],
-                ["Priority", priorityLabels[issue.priority] ?? issue.priority],
-                ["Assignee", issue.assigneeName || "Unassigned"],
-                [
-                  "Reporter",
-                  <>
-                    {issue.reporterName}
-                    {issue.reporterCustomer && <Badge>Customer</Badge>}
-                  </>,
-                ],
-                ["Labels", issue.labels.join(", ")],
-                [
-                  "Components",
-                  named(issue.componentIds ?? [], parts.components),
-                ],
-                [
-                  "Fix Versions",
-                  named(issue.fixVersionIds ?? [], parts.versions),
-                ],
-                [
-                  "Affected Versions",
-                  named(issue.affectedVersionIds ?? [], parts.versions),
-                ],
-                ["Sprint", issue.sprintName ?? ""],
-                ["Start", issue.startDate ?? ""],
-                ["Due", issue.dueDate ?? ""],
-                [
-                  "Parent",
-                  issue.parent ? (
-                    <a href={issueHash(issue.parent.key)}>
-                      {issue.parent.key} {issue.parent.summary}
-                    </a>
-                  ) : (
-                    ""
-                  ),
-                ],
-                ["Story Points", issue.storyPoints ?? ""],
-                ["Size", sizeLabels[issue.size ?? ""] ?? ""],
-                ["Estimate", duration(issue.originalEstimate)],
-                ["Remaining", duration(issue.remainingEstimate)],
-                ["Logged", duration(issue.timeSpent)],
-                ["Security Level", issue.securityName ?? ""],
-                ["Created", <Ago at={issue.createdAt} />],
-              ]}
-            />
-          </Panel>
+          <Details
+            issue={issue}
+            project={project}
+            people={people}
+            parts={parts}
+            types={types}
+            fields={fields}
+            onSaved={(i) => (i.hidden ? setNotFound(true) : setIssue(i))}
+          />
           <RequestPanel issue={issue} />
           <ChangeReviewPanel issue={issue} writable={writable} />
           <MajorIncidentPanel issue={issue} writable={writable} />
-          <Links issue={issue} writable={writable} />
-          <Attachments issue={issue} writable={writable} />
-          <InfrastructurePanel issue={issue} writable={writable} />
           <AIHelpers
             issue={issue}
             childTypes={types.filter(
@@ -591,6 +706,9 @@ export default function IssueView({
             else setIssue(i);
           }}
         />
+      )}
+      {watchers && (
+        <Watchers issue={issue} onClose={() => setWatchers(false)} />
       )}
       {dialog === "assign" && (
         <AssignIssue
@@ -651,183 +769,73 @@ export default function IssueView({
   );
 }
 
-/** Transition offers the workflow's transitions the person may use now,
- * asks for what they need (a resolution, missing fields, a note for an
- * approval), and shows a status change waiting for an approval. */
-function Transition({
+/** Description is the issue's text, edited where it stands. */
+function Description({
   issue,
-  fields,
-  people,
-  onDone,
-  onError,
+  editable,
+  onSave,
 }: {
   issue: Issue;
-  fields: WorkField[];
-  people: Principal[];
-  onDone: () => void;
-  onError: (e: string) => void;
+  editable: boolean;
+  onSave: (text: string) => Promise<void>;
 }) {
-  const [data, setData] = useState<Transitions | null>(null);
-  const [chosen, setChosen] = useState<AvailableTransition | null>(null);
-  const [resolution, setResolution] = useState("done");
-  const [comment, setComment] = useState("");
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  const base = `/work/issues/${enc(issue.key)}`;
-  const refresh = () =>
-    api<Transitions>(base + "/transitions")
-      .then(setData)
-      .catch((e) => onError(message(e)));
-  // A transition waiting for an approval changes no revision, so refresh
-  // after each change made here too.
-  useEffect(() => {
-    void refresh();
-  }, [issue.key, issue.revision]);
-  async function move(t: AvailableTransition) {
-    onError("");
-    try {
-      await api(base + "/transition", "POST", {
-        transition: t.id,
-        resolution: t.toCategory === "done" ? resolution : "",
-        revision: issue.revision,
-        comment,
-        fields: values,
-      });
-      setChosen(null);
-      setComment("");
-      setValues({});
-      await refresh();
-      onDone();
-    } catch (e) {
-      onError(message(e));
-    }
-  }
-  async function withdraw(id: string) {
-    onError("");
-    try {
-      await api(`/work/pending/${enc(id)}/cancel`, "POST");
-      await refresh();
-      onDone();
-    } catch (e) {
-      onError(message(e));
-    }
-  }
-  if (!data) return null;
-  const pending = data.pending[0];
-  if (pending)
-    return (
-      <div className="work-pending" role="status">
-        <Badge tone="warn">Waiting for Approval</Badge>
-        <span>
-          {pending.transitionName}, asked by {pending.requestedName}
-        </span>
-        <a className="button" href="#Approvals">
-          Open Approvals
-        </a>
-        <Button onClick={() => withdraw(pending.id)}>Withdraw</Button>
-      </div>
-    );
-  if (data.transitions.length === 0) return null;
-  const customMissing = (t: AvailableTransition) =>
-    t.missing
-      .filter((m) => m.startsWith("cf:"))
-      .map((m) => fields.find((f) => "cf:" + f.id === m))
-      .filter((f): f is WorkField => !!f);
-  // A field the person may not see comes as "unavailable", never named.
-  const hiddenMissing = (t: AvailableTransition) =>
-    t.missing.includes("unavailable");
-  const systemMissing = (t: AvailableTransition) =>
-    t.missing
-      .filter((m) => !m.startsWith("cf:") && m !== "unavailable")
-      .map((m) => systemFieldLabels[m] ?? m);
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState("");
   return (
-    <>
-      <select
-        className="work-status-select"
-        aria-label="Change Status"
-        value=""
-        onChange={(e) => {
-          const t = data.transitions.find((x) => x.id === e.target.value);
-          if (!t) return;
-          if (t.toCategory === "done" || t.approval || t.missing.length > 0)
-            setChosen(t);
-          else void move(t);
-        }}
-      >
-        <option value="">{issue.statusName}: Change Status</option>
-        {data.transitions.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name === t.toName ? t.name : `${t.name} (${t.toName})`}
-          </option>
-        ))}
-      </select>
-      {chosen && (
-        <Modal title={chosen.name} onClose={() => setChosen(null)}>
-          {hiddenMissing(chosen) ? (
-            <p className="help-text">
-              This change needs a field that is not available to you. Ask a
-              project administrator.
-            </p>
-          ) : systemMissing(chosen).length > 0 ? (
-            <p>
-              Fill in {systemMissing(chosen).join(", ")} first: choose Edit,
-              then try again.
-            </p>
-          ) : (
-            <>
-              {chosen.approval && (
-                <p>
-                  This change waits for an approval. It happens when someone
-                  approves it in Approvals.
-                </p>
-              )}
-              {chosen.toCategory === "done" && (
-                <Field label="Resolution">
-                  <select
-                    value={resolution}
-                    onChange={(e) => setResolution(e.target.value)}
-                  >
-                    {resolutions.map((id) => (
-                      <option key={id} value={id}>
-                        {resolutionLabels[id]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              {customMissing(chosen).map((f) => (
-                <Field key={f.id} label={f.name}>
-                  <CustomInput
-                    field={f}
-                    value={values[f.id]}
-                    people={people}
-                    onChange={(v) => setValues({ ...values, [f.id]: v })}
-                  />
-                </Field>
-              ))}
-              <Field label="Comment">
-                <textarea
-                  rows={3}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                />
-              </Field>
-            </>
-          )}
+    <Panel
+      title="Description"
+      action={
+        editable &&
+        text === null && (
+          <button
+            type="button"
+            className="work-quiet"
+            aria-label="Edit Description"
+            onClick={() => setText(issue.description)}
+          >
+            Edit
+          </button>
+        )
+      }
+    >
+      {text !== null ? (
+        <>
+          <RichText
+            label="Description"
+            value={text}
+            onChange={setText}
+            onImage={(f) => attachImage(issue, f)}
+          />
+          <ErrorBox error={error} />
           <div className="form-actions">
-            <button type="button" onClick={() => setChosen(null)}>
+            <button type="button" onClick={() => setText(null)}>
               Cancel
             </button>
-            {systemMissing(chosen).length === 0 && !hiddenMissing(chosen) && (
-              <Button className="primary" onClick={() => move(chosen)}>
-                {chosen.approval ? "Ask for Approval" : chosen.name}
-              </Button>
-            )}
+            <Button
+              className="primary"
+              onClick={async () => {
+                setError("");
+                try {
+                  await onSave(text);
+                  setText(null);
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            >
+              Save Description
+            </Button>
           </div>
-        </Modal>
+        </>
+      ) : issue.description ? (
+        <DocsMarkdown source={issue.description} view={issueView} />
+      ) : (
+        <p className="muted">No description.</p>
       )}
-    </>
+    </Panel>
   );
 }
+
 function EditIssue({
   issue: opened,
   fields,
@@ -1204,11 +1212,13 @@ function EditIssue({
 
 function Comments({
   issue,
+  newest,
   writable,
   draft,
   onDraftUsed,
 }: {
   issue: Issue;
+  newest: boolean;
   writable: boolean;
   draft?: { text: string; n: number } | null;
   onDraftUsed?: () => void;
@@ -1273,7 +1283,7 @@ function Comments({
       ) : list.length === 0 ? (
         <p className="muted">No comments yet.</p>
       ) : (
-        list.map((c) => (
+        inOrder(list, newest).map((c) => (
           <article key={c.id} className="work-comment">
             <div className="work-comment-head">
               <strong>{c.authorName}</strong>
@@ -1503,7 +1513,113 @@ const fieldNames: Record<string, string> = {
   runbook: "Runbook",
 };
 
-function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
+/** inOrder is a list that Core gives oldest first, as the person reads it. */
+const inOrder = <T,>(list: T[], newest: boolean) =>
+  newest ? [...list].reverse() : list;
+
+/** Watchers lists who hears of the issue's changes. */
+function Watchers({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+  const [list, setList] = useState<{ userId: string; name: string }[] | null>(
+    null,
+  );
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<{ userId: string; name: string }[]>(
+      `/work/issues/${enc(issue.key)}/watchers`,
+    )
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  }, [issue.key]);
+  return (
+    <Modal title={`Watchers of ${issue.key}`} onClose={onClose}>
+      <ErrorBox error={error} />
+      {!list ? (
+        !error && <LoadingPlaceholder label="Loading the watchers" />
+      ) : list.length === 0 ? (
+        <p className="muted">Nobody watches this issue.</p>
+      ) : (
+        <ul className="work-lines">
+          {list.map((w) => (
+            <li key={w.userId}>
+              <span className="work-who">
+                <PersonMark id={w.userId} name={w.name} />
+                <span aria-hidden="true">{w.name}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
+/** AllActivity reads the comments and the history as one list. Logged work
+ * is in the history. */
+function AllActivity({
+  issue,
+  fields,
+  newest,
+}: {
+  issue: Issue;
+  fields: WorkField[];
+  newest: boolean;
+}) {
+  const [list, setList] = useState<
+    { at: string; comment?: Comment; change?: Change }[] | null
+  >(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const path = `/work/issues/${enc(issue.key)}`;
+    Promise.all([
+      api<Comment[]>(path + "/comments"),
+      api<Change[]>(path + "/history"),
+    ])
+      .then(([comments, changes]) =>
+        setList(
+          [
+            ...changes.map((change) => ({ at: change.at, change })),
+            ...comments.map((comment) => ({ at: comment.createdAt, comment })),
+          ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+        ),
+      )
+      .catch((e) => setError(message(e)));
+  }, [issue.key, issue.revision]);
+  if (error) return <ErrorBox error={error} />;
+  if (!list) return <LoadingPlaceholder label="Loading the activity" />;
+  return (
+    <ol className="work-history">
+      {inOrder(list, newest).map((x, i) =>
+        x.comment ? (
+          <li key={x.comment.id} className="work-comment">
+            <div className="work-comment-head">
+              <strong>{x.comment.authorName}</strong> commented{" "}
+              <Ago at={x.at} />
+              {x.comment.visibility === "public" && <Badge>Public</Badge>}
+              {x.comment.limit.kind && (
+                <Badge>Only {x.comment.limit.name}</Badge>
+              )}
+            </div>
+            <DocsMarkdown source={x.comment.body} view={issueView} />
+          </li>
+        ) : (
+          <li key={i}>
+            <ChangeLine change={x.change!} fields={fields} />
+          </li>
+        ),
+      )}
+    </ol>
+  );
+}
+
+function History({
+  issue,
+  fields,
+  newest,
+}: {
+  issue: Issue;
+  fields: WorkField[];
+  newest: boolean;
+}) {
   const [list, setList] = useState<Change[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -1511,94 +1627,82 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
       .then(setList)
       .catch((e) => setError(message(e)));
   }, [issue.key, issue.revision]);
-  const name = (f: string) =>
-    f.startsWith("cf:")
-      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
-      : (fieldNames[f] ?? f);
   if (error) return <ErrorBox error={error} />;
   if (!list) return <LoadingPlaceholder label="Loading the history" />;
   return (
     <ol className="work-history">
-      {list.map((c, i) => (
+      {inOrder(list, newest).map((c, i) => (
         <li key={i}>
-          <strong>{c.actorName || "Someone"}</strong>{" "}
-          {c.field === "trash" ? (
-            "moved the issue to the trash"
-          ) : c.field === "restored" ? (
-            "restored the issue"
-          ) : c.field === "archived" ? (
-            "archived the issue"
-          ) : c.field === "unarchived" ? (
-            "brought the issue back from the archive"
-          ) : c.field === "clone" ? (
-            <>cloned it from {c.to}</>
-          ) : c.field === "flag" ? (
-            c.to ? (
-              <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
-            ) : (
-              "took the flag off"
-            )
-          ) : c.field === "created" ? (
-            "created the issue"
-          ) : c.field === "worklog" ? (
-            c.from ? (
-              <>
-                changed logged work from {duration(Number(c.from))} to{" "}
-                {duration(Number(c.to))}
-              </>
-            ) : (
-              <>logged {duration(Number(c.to))}</>
-            )
-          ) : (
-            <>
-              changed {name(c.field)}
-              {c.from && (
-                <>
-                  {" "}
-                  from <q>{clip(show(c.field, c.from))}</q>
-                </>
-              )}
-              {c.to && (
-                <>
-                  {" "}
-                  to <q>{clip(show(c.field, c.to))}</q>
-                </>
-              )}
-            </>
-          )}{" "}
-          <span className="work-muted">
-            <Ago at={c.at} />
-          </span>
+          <ChangeLine change={c} fields={fields} />
         </li>
       ))}
     </ol>
   );
 }
 
-/** BranchName offers a branch named after the issue: a pushed branch with
- * the key in its name links itself through the project's Git webhook. */
-function BranchName({ issue }: { issue: Issue }) {
-  const [open, setOpen] = useState(false);
-  const name = branchName(issue.key, issue.summary);
-  if (!open)
-    return (
-      <button type="button" onClick={() => setOpen(true)}>
-        Create Branch
-      </button>
-    );
+/** ChangeLine says one change of an issue in words. */
+function ChangeLine({
+  change: c,
+  fields,
+}: {
+  change: Change;
+  fields: WorkField[];
+}) {
+  const name = (f: string) =>
+    f.startsWith("cf:")
+      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
+      : (fieldNames[f] ?? f);
   return (
-    <Field
-      label="Create Branch"
-      hint="Run this where the code is checked out. The branch shows here once it is pushed."
-    >
-      <input
-        readOnly
-        autoFocus
-        className="work-mono"
-        value={"git switch -c " + name}
-        onFocus={(e) => e.target.select()}
-      />
-    </Field>
+    <>
+      <strong>{c.actorName || "Someone"}</strong>{" "}
+      {c.field === "trash" ? (
+        "moved the issue to the trash"
+      ) : c.field === "restored" ? (
+        "restored the issue"
+      ) : c.field === "archived" ? (
+        "archived the issue"
+      ) : c.field === "unarchived" ? (
+        "brought the issue back from the archive"
+      ) : c.field === "clone" ? (
+        <>cloned it from {c.to}</>
+      ) : c.field === "flag" ? (
+        c.to ? (
+          <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
+        ) : (
+          "took the flag off"
+        )
+      ) : c.field === "created" ? (
+        "created the issue"
+      ) : c.field === "worklog" ? (
+        c.from ? (
+          <>
+            changed logged work from {duration(Number(c.from))} to{" "}
+            {duration(Number(c.to))}
+          </>
+        ) : (
+          <>logged {duration(Number(c.to))}</>
+        )
+      ) : (
+        <>
+          changed {name(c.field)}
+          {c.from && (
+            <>
+              {" "}
+              from <q>{clip(show(c.field, c.from))}</q>
+            </>
+          )}
+          {c.to && (
+            <>
+              {" "}
+              to <q>{clip(show(c.field, c.to))}</q>
+            </>
+          )}
+        </>
+      )}{" "}
+      <span className="work-muted">
+        <Ago at={c.at} />
+      </span>
+    </>
   );
 }
 
@@ -1615,10 +1719,12 @@ const clip = (s: string) => (s.length > 200 ? s.slice(0, 200) + "…" : s);
 
 function WorkLog({
   issue,
+  newest,
   writable,
   onChange,
 }: {
   issue: Issue;
+  newest: boolean;
   writable: boolean;
   onChange: () => void;
 }) {
@@ -1749,114 +1855,6 @@ function WorkLog({
       )}
       <ErrorBox error={error} />
     </div>
-  );
-}
-
-function Links({ issue, writable }: { issue: Issue; writable: boolean }) {
-  const [list, setList] = useState<Link[] | null>(null);
-  const [types, setTypes] = useState<LinkType[]>([]);
-  const [form, setForm] = useState({ choice: "", issueId: "" });
-  const [error, setError] = useState("");
-  const path = `/work/issues/${enc(issue.key)}/links`;
-  const load = () =>
-    api<Link[]>(path)
-      .then(setList)
-      .catch((e) => setError(message(e)));
-  useEffect(() => {
-    void load();
-    workApi
-      .linkTypes()
-      .then(setTypes)
-      .catch(() => {});
-  }, [issue.key]);
-  const choices = types
-    .filter((t) => !t.archived)
-    .flatMap((t) => [
-      { id: t.id + ":outward", label: t.outward },
-      ...(t.inward !== t.outward
-        ? [{ id: t.id + ":inward", label: t.inward }]
-        : []),
-    ]);
-  async function add() {
-    setError("");
-    const [typeId, direction] = (form.choice || choices[0]?.id || "").split(
-      ":",
-    );
-    try {
-      await api(path, "POST", {
-        typeId,
-        direction,
-        issueId: form.issueId.trim().toUpperCase(),
-      });
-      setForm({ ...form, issueId: "" });
-      await load();
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  async function remove(l: Link) {
-    setError("");
-    try {
-      await api("/work/links/" + l.id, "DELETE");
-      await load();
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  return (
-    <Panel title="Linked Issues" meta={list ? String(list.length) : undefined}>
-      {list && list.length > 0 ? (
-        <ul className="work-list">
-          {list.map((l) => (
-            <li key={l.id}>
-              <span className="work-muted">{l.label}</span>
-              <IssueKey issueKey={l.issue.key} />
-              <span className="work-summary">{l.issue.summary}</span>
-              {writable && can(issue, "edit") && (
-                <Button
-                  aria-label={`Remove link to ${l.issue.key}`}
-                  onClick={() => remove(l)}
-                >
-                  Remove
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No linked issues you may see.</p>
-      )}
-      {writable && can(issue, "edit") && (
-        <div className="work-filters">
-          <Field label="This Issue">
-            <select
-              value={form.choice}
-              onChange={(e) => setForm({ ...form, choice: e.target.value })}
-            >
-              {choices.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Issue Key">
-            <input
-              value={form.issueId}
-              maxLength={20}
-              spellCheck={false}
-              onChange={(e) => setForm({ ...form, issueId: e.target.value })}
-            />
-          </Field>
-          <div>
-            <Button disabled={!form.issueId.trim()} onClick={add}>
-              Link
-            </Button>
-          </div>
-        </div>
-      )}
-      <ErrorBox error={error} />
-    </Panel>
   );
 }
 
@@ -2000,209 +1998,6 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
           <Button busy={busy} onClick={() => input.current?.click()}>
             Attach Files
           </Button>
-        </div>
-      )}
-      <ErrorBox error={error} />
-    </Panel>
-  );
-}
-
-const refKinds: Record<string, string> = {
-  asset: "Inventory Asset",
-  alert: "Alert",
-  runbook: "Runbook",
-  branch: "Branch",
-  commit: "Commit",
-  merge_request: "Merge Request",
-  pipeline: "Pipeline",
-  deployment: "Deployment",
-};
-
-function InfrastructurePanel({
-  issue,
-  writable,
-}: {
-  issue: Issue;
-  writable: boolean;
-}) {
-  const [infra, setInfra] = useState<Infrastructure | null>(null);
-  const [form, setForm] = useState({
-    kind: "asset",
-    ref: "",
-    title: "",
-    url: "",
-  });
-  const [error, setError] = useState("");
-  const [starting, setStarting] = useState<{ id: string; name: string } | null>(
-    null,
-  );
-  const base = `/work/issues/${enc(issue.key)}`;
-  const load = () =>
-    api<Infrastructure>(base + "/infrastructure")
-      .then(setInfra)
-      .catch((e) => setError(message(e)));
-  useEffect(() => {
-    void load();
-  }, [issue.key]);
-  const dev = !["asset", "alert", "runbook"].includes(form.kind);
-  async function add() {
-    setError("");
-    try {
-      await api(base + "/refs", "POST", form);
-      setForm({ ...form, ref: "", title: "", url: "" });
-      await load();
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  async function remove(kind: string, ref: string) {
-    setError("");
-    try {
-      await api(`${base}/refs?kind=${enc(kind)}&ref=${enc(ref)}`, "DELETE");
-      await load();
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  const editable = writable && can(issue, "edit");
-  const refItem = (r: Ref) => (
-    <li key={r.kind + r.ref}>
-      <span className="work-muted">{refKinds[r.kind] ?? r.kind}</span>
-      {r.url ? (
-        <a href={r.url} target="_blank" rel="noreferrer noopener">
-          {r.title || r.ref}
-        </a>
-      ) : (
-        <span className="work-summary">
-          {r.title || r.ref}
-          {!r.available && (
-            <span className="work-muted"> (not available to you)</span>
-          )}
-        </span>
-      )}
-      {r.kind === "runbook" && r.available && (
-        <Button
-          onClick={() => setStarting({ id: r.ref, name: r.title || r.ref })}
-        >
-          Start Run
-        </Button>
-      )}
-      {editable && (
-        <Button onClick={() => remove(r.kind, r.ref)}>Remove</Button>
-      )}
-    </li>
-  );
-  const empty =
-    infra &&
-    infra.assets.length +
-      infra.alerts.length +
-      infra.runbooks.length +
-      infra.deployments.length +
-      infra.development.length ===
-      0;
-  return (
-    <Panel title="Infrastructure">
-      {starting && (
-        <Suspense fallback={null}>
-          <StartRun runbook={starting} onClose={() => setStarting(null)} />
-        </Suspense>
-      )}
-      {!infra ? (
-        !error && <LoadingPlaceholder label="Loading" />
-      ) : empty ? (
-        <p className="help-text">
-          Link the assets, alerts and Runbooks this issue is about to see their
-          state here.
-        </p>
-      ) : (
-        <ul className="work-list">
-          {infra.assets.map((a) => (
-            <li key={"a" + a.id}>
-              <span className="work-muted">Asset</span>
-              {a.available ? (
-                <>
-                  <a href={"#inventory/asset/" + enc(a.id)}>{a.name}</a>
-                  <Badge
-                    tone={
-                      a.health === "healthy" || a.health === "good"
-                        ? "good"
-                        : a.health === "critical" || a.health === "bad"
-                          ? "bad"
-                          : "neutral"
-                    }
-                  >
-                    {a.health || a.state || "Unknown"}
-                  </Badge>
-                </>
-              ) : (
-                <span className="work-muted">Not available to you</span>
-              )}
-              {editable && (
-                <Button onClick={() => remove("asset", a.id)}>Remove</Button>
-              )}
-            </li>
-          ))}
-          {infra.alerts.map((a) => (
-            <li key={"al" + a.id}>
-              <span className="work-muted">Alert</span>
-              <span className="work-summary">{a.title}</span>
-              <Badge tone={a.resolvedAt ? "good" : "bad"}>
-                {a.resolvedAt ? "Resolved" : "Open"}
-              </Badge>
-            </li>
-          ))}
-          {infra.runbooks.map(refItem)}
-          {infra.deployments.map(refItem)}
-          {infra.development.map(refItem)}
-        </ul>
-      )}
-      {editable && <BranchName issue={issue} />}
-      {editable && (
-        <div className="work-filters">
-          <Field label="Kind">
-            <select
-              value={form.kind}
-              onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            >
-              {Object.entries(refKinds).map(([id, l]) => (
-                <option key={id} value={id}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="ID">
-            <input
-              value={form.ref}
-              maxLength={300}
-              spellCheck={false}
-              onChange={(e) => setForm({ ...form, ref: e.target.value })}
-            />
-          </Field>
-          {dev && (
-            <>
-              <Field label="Title">
-                <input
-                  value={form.title}
-                  maxLength={300}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                />
-              </Field>
-              <Field label="Address">
-                <input
-                  type="url"
-                  value={form.url}
-                  maxLength={2000}
-                  onChange={(e) => setForm({ ...form, url: e.target.value })}
-                />
-              </Field>
-            </>
-          )}
-          <div>
-            <Button disabled={!form.ref.trim()} onClick={add}>
-              Add
-            </Button>
-          </div>
         </div>
       )}
       <ErrorBox error={error} />

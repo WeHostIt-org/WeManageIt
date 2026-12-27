@@ -38,7 +38,14 @@ import {
 } from "./model";
 import { BulkChange, bulkText } from "./Bulk";
 import IssueView from "./IssueView";
-import { savePreferences, usePreferences, type Preferences } from "./store";
+import { PersonMark, PriorityMark, TypeMark } from "./marks";
+import { besideOf } from "./panel";
+import {
+  savePreferences,
+  usePreferences,
+  useWorkHash,
+  type Preferences,
+} from "./store";
 import { customText, StatusBadge } from "./ui";
 
 export type Sort = { field: string; desc: boolean };
@@ -119,6 +126,7 @@ export function IssueBrowser({
   projects,
   sort,
   onSort,
+  beside = false,
   onChanged,
 }: {
   page: IssuePage;
@@ -128,8 +136,11 @@ export function IssueBrowser({
   projects: Project[];
   sort: Sort;
   onSort: (s: Sort) => void;
+  /** beside: the page around the list opens issues beside it itself. */
+  beside?: boolean;
   onChanged: () => void;
 }) {
+  const shown = besideOf(useWorkHash());
   const prefs = usePreferences();
   const wide = useWide();
   const [ticked, setTicked] = useState<string[]>([]);
@@ -138,21 +149,30 @@ export function IssueBrowser({
   const [notice, setNotice] = useState("");
   // Only what is on screen can be ticked.
   const selected = ticked.filter((k) => page.items.some((r) => r.key === k));
-  const split = wide && prefs.view === "split" && page.items.length > 0;
+  const split =
+    !beside && wide && prefs.view === "split" && page.items.length > 0;
   const open = chosen || page.items[0]?.key;
   const grid = (
     <IssueGrid
       rows={page.items}
       label={label}
       empty={empty}
-      columns={split ? ["status"] : prefs.columns}
+      columns={
+        split
+          ? ["status"]
+          : beside && shown
+            ? prefs.columns
+                .filter((c) => ["status", "assignee", "priority"].includes(c))
+                .slice(0, 2)
+            : prefs.columns
+      }
       fields={fields}
       projects={projects}
       sort={sort}
       onSort={onSort}
       selected={selected}
       onSelect={setTicked}
-      current={split ? open : undefined}
+      current={split ? open : beside ? shown : undefined}
       onOpen={split ? setChosen : undefined}
       onChanged={onChanged}
     />
@@ -318,7 +338,8 @@ function IssueGrid({
                       }
                     />
                   </td>
-                  <td>
+                  <td className="work-key-cell">
+                    <TypeMark icon={r.typeIcon} name={r.typeName} />
                     <a
                       className="work-key"
                       href={issueHash(r.key)}
@@ -336,9 +357,6 @@ function IssueGrid({
                   <td className="work-summary">
                     {r.summary}{" "}
                     {r.flagged && <Badge tone="warn">Flagged</Badge>}
-                    {!shown.includes("type") && (
-                      <small className="work-sub">{r.typeName}</small>
-                    )}
                   </td>
                   {shown.map((c) => (
                     <td key={c}>
@@ -387,9 +405,21 @@ function cell(r: IssueRow, c: string, fields: Field[]): ReactNode {
     case "resolution":
       return resolutionLabels[r.resolution] ?? r.resolution;
     case "priority":
-      return priorityLabels[r.priority] ?? r.priority;
+      return (
+        <span className="work-who">
+          <PriorityMark priority={r.priority} />
+          <span aria-hidden="true">
+            {priorityLabels[r.priority] ?? r.priority}
+          </span>
+        </span>
+      );
     case "assignee":
-      return r.assigneeName || "Unassigned";
+      return (
+        <span className="work-who">
+          <PersonMark id={r.assigneeId} name={r.assigneeName} />
+          <span aria-hidden="true">{r.assigneeName || "Unassigned"}</span>
+        </span>
+      );
     case "labels":
       return r.labels.join(", ");
     case "due":
@@ -416,7 +446,7 @@ function cell(r: IssueRow, c: string, fields: Field[]): ReactNode {
 
 /** EditCell shows a value as a button; choosing it opens the control. Enter
  * or leaving it saves, Escape keeps the old value. */
-function EditCell({
+export function EditCell({
   row: r,
   column,
   children,
@@ -600,13 +630,20 @@ function EditCell({
 
 /** ListOptions are the buttons beside a list: its columns, and the chosen
  * issue beside it. */
-export function ListOptions({ fields }: { fields: Field[] }) {
+export function ListOptions({
+  fields,
+  beside = false,
+}: {
+  fields: Field[];
+  /** beside: issues open beside the list without a split view. */
+  beside?: boolean;
+}) {
   const wide = useWide();
   const prefs = usePreferences();
   const [choosing, setChoosing] = useState(false);
   return (
     <>
-      {wide && (
+      {wide && !beside && (
         <button
           type="button"
           aria-pressed={prefs.view === "split"}

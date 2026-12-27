@@ -351,6 +351,7 @@ const navNames: Partial<Record<Page, string>> = {
   Actions: "Scripts",
   "Infrastructure overview": "Overview",
   Security: "Overview",
+  "Your work": "Home",
   "Notifications overview": "Overview",
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
