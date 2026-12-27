@@ -226,6 +226,27 @@
   font-family: var(--mono, ui-monospace, monospace);
   white-space: nowrap;
 }
+.work-key-cell {
+  white-space: nowrap;
+}
+.work-key-cell .work-mark {
+  margin-right: var(--space-8);
+  vertical-align: middle;
+}
+.work-table {
+  font-family: var(--font-body, inherit);
+}
+.work-table th {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.work-table tbody tr {
+  vertical-align: middle;
+}
+.work-table td {
+  vertical-align: middle;
+}
 .work-sub {
   display: block;
   color: var(--muted);
@@ -321,6 +342,7 @@
   background: var(--selected);
 }
 .work-cell-edit {
+  max-width: 100%;
   min-height: 24px;
   min-width: 24px;
   padding: 0 var(--space-4);
@@ -361,14 +383,6 @@
 }
 .work-split-pane .work-issue {
   grid-template-columns: minmax(0, 1fr);
-}
-.work-pane-title {
-  display: grid;
-  gap: var(--space-8);
-}
-.work-pane-title h3 {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 .work-link {
   background: none;
@@ -439,9 +453,314 @@
   gap: var(--gap);
   min-width: 0;
 }
+/* The issue's sections stand on its sheet, a rule between two, without a
+   box each. */
+.work-issue-page {
+  container: work-issue-page / inline-size;
+}
+.work-issue-page :is(.rpanel, .panel) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.work-issue-page .rpanel > :is(header, .rpanel-body) {
+  padding: 0;
+  border: 0;
+}
+.work-issue-page .rpanel > header {
+  min-height: 2.25rem;
+  margin-bottom: var(--space-4);
+}
+.work-issue-page .rpanel h2 {
+  font-size: 1rem;
+}
+.work-issue-head {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-issue-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-issue-tools a.icon-button {
+  min-width: 0;
+  border-color: transparent;
+  background: none;
+}
+.work-epic-link {
+  display: inline-flex;
+  min-width: 0;
+}
+@container work-issue-page (max-width: 30rem) {
+  .work-issue-page .rpanel > header {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .work-issue-page .rpanel-aside {
+    width: auto;
+  }
+}
+@media (max-width: 600px) {
+  .work-issue-top {
+    flex-wrap: wrap;
+  }
+  .work-epic-link {
+    max-width: 60%;
+  }
+}
+.work-issue-tools,
+.work-issue-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+}
+.work-issue-tools {
+  margin-left: auto;
+}
 .work-issue-title {
   margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.work-issue-title[data-editable] {
+  cursor: text;
+}
+.work-issue-title .icon-button {
+  vertical-align: middle;
+}
+.work-title-edit {
+  display: grid;
+  gap: var(--space-8);
+}
+.work-title-edit textarea {
+  width: 100%;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+/* Where the issue stands, and the step after it. */
+.work-next {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-14) var(--space-16);
+  border-radius: 14px;
+  background: var(--selected);
+}
+.work-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.work-next-actions .primary {
+  gap: var(--space-8);
+}
+.work-track {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+.work-track li {
+  position: relative;
+  flex: 1 1 4.5rem;
+  min-width: 4.5rem;
+  padding-top: 1.375rem;
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.work-track li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--control-edge);
+  border-radius: 50%;
+  background: var(--selected);
+}
+.work-track li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--control-edge);
+}
+.work-track li[data-step]::before {
+  border-color: var(--cyan);
+}
+.work-track li[data-step="past"]::before,
+.work-track li[data-step="past"]::after {
+  background: var(--cyan);
+}
+.work-track li[data-step="here"] {
+  color: var(--ink);
+  font-weight: 650;
+}
+.work-track li:last-child {
+  flex: 0 0 auto;
+}
+.work-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin: 0;
+}
+.work-blocked svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--status-warn);
+}
+/* Issues and other things as lines (IssueRows, Related). */
+.work-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-lines li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 44px;
+  padding-block: var(--space-6);
+  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+.work-lines .badge {
+  flex: none;
+}
+.work-line-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-lines .work-key {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.work-lines + .work-lines {
+  border-top: 0;
+}
+.work-done-bar {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-bottom: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--panel-raised);
+}
+.work-done-bar::-webkit-progress-bar {
+  background: var(--panel-raised);
+}
+.work-done-bar::-webkit-progress-value {
+  background: var(--status-good);
+}
+.work-done-bar::-moz-progress-bar {
+  background: var(--status-good);
+}
+.work-add-related {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-8) var(--space-12);
+  margin-bottom: var(--space-12);
+  padding: var(--space-12);
+  border-radius: 14px;
+  background: var(--panel-raised);
+}
+.work-add-related > .work-actions {
+  grid-column: 1 / -1;
+}
+/* Details: a name and a value a line, the pencil beside what may change. */
+.work-details {
+  display: grid;
+  margin: 0;
+}
+.work-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: center;
+  min-height: 40px;
+}
+.work-details dt {
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.work-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-detail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 36px;
+  padding-left: var(--space-8);
+  margin-left: calc(-1 * var(--space-8));
+  border-radius: 10px;
+  cursor: pointer;
+}
+.work-detail > button {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--secondary);
+}
+@media (hover: hover) {
+  .work-detail:hover {
+    background: var(--panel-raised);
+  }
+}
+.work-detail-edit {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-4);
+}
+.work-detail-edit :is(input, select) {
+  width: 100%;
+}
+.work-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.work-panel .work-issue {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Beside a page the fields come before the talk about them. */
+.work-panel :is(.work-issue-main, .work-issue-side) {
+  display: contents;
+}
+.work-panel .work-issue-main > .tabs {
+  order: 1;
 }
 .work-comment {
   display: grid;
@@ -633,6 +952,87 @@
   min-height: 6rem;
 }
 
+/* A tab's one row of filters, and what else it offers at its end. */
+.work-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-10);
+  min-width: 0;
+}
+.work-bar > input[type="search"] {
+  flex: 0 1 14rem;
+  min-width: 8rem;
+}
+.work-bar :is(input, select) {
+  min-height: 40px;
+  border-radius: 10px;
+}
+.work-bar select {
+  width: auto;
+  max-width: 14rem;
+}
+.work-bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+.work-toggle {
+  min-height: 40px;
+  border-radius: 10px;
+}
+.work-toggle[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+  color: var(--cyan);
+}
+/* A status in its category's colour, its words beside it. */
+.badge.work-status {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  border-radius: var(--radius-pill);
+  background: var(--panel-raised);
+  color: var(--secondary);
+}
+.badge.work-status.in_progress {
+  background: var(--tint-blue);
+  color: var(--on-blue);
+}
+.badge.work-status.done {
+  background: var(--tint-green);
+  color: var(--on-green);
+}
+.badge.work-status::before {
+  display: none;
+}
+:is(button, a.button).work-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 36px;
+  border-color: transparent;
+  background: none;
+  color: var(--cyan);
+  font-weight: 600;
+}
+.work-people {
+  display: flex;
+  flex-wrap: wrap;
+}
+.work-people button {
+  padding: var(--space-2);
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  line-height: 0;
+}
+.work-people button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+
 /* Boards (Work boards): columns scroll inside the board, never the page. */
 .work-toolbar {
   display: flex;
@@ -686,27 +1086,29 @@
 .work-columns {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(16rem, 1fr);
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: var(--space-10);
+  /* What is hidden from sight in a card stays inside the scroll. */
+  position: relative;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding-bottom: var(--space-8);
   min-width: 0;
 }
-/* Columns have no box: a line stands between two, and only cards are
-   boxed. */
+/* A column is a quiet tray that its cards stand on. */
 .work-column {
   display: grid;
   align-content: start;
-  gap: var(--space-12);
-  padding: var(--space-8) var(--space-12);
+  gap: var(--space-8);
+  padding: var(--space-8);
   min-width: 0;
-}
-.work-column + .work-column {
-  border-left: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--work-column, var(--panel-raised));
 }
 .work-column-target {
   background: var(--selected);
-  box-shadow: inset 0 3px 0 var(--cyan);
+  outline: 2px dashed var(--cyan);
+  outline-offset: -2px;
 }
 .work-column-head {
   display: flex;
@@ -714,10 +1116,18 @@
   gap: var(--space-6);
   align-items: center;
 }
-.work-column-head h4 {
+.work-column-head {
+  min-height: 2rem;
+  padding-inline: var(--space-6);
+}
+.work-column-head :is(h3, h4) {
   margin: 0;
-  flex: 1 1 auto;
+  font-size: 0.9375rem;
   overflow-wrap: anywhere;
+}
+.work-column-head > span {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
 }
 .work-column-cards {
   list-style: none;
@@ -728,12 +1138,24 @@
 }
 .work-board-card {
   display: grid;
-  gap: var(--space-6);
-  padding: var(--space-10);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-control);
-  background: var(--panel);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  padding: 13px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--work-tile, var(--panel));
   min-width: 0;
+  cursor: pointer;
+  container-type: inline-size;
+}
+@media (hover: hover) {
+  .work-board-card:hover {
+    border-color: var(--control-edge);
+  }
+}
+.work-board-card.is-open {
+  border-color: var(--cyan);
+  background: var(--selected);
 }
 .work-board-card:focus-visible {
   outline: 2px solid var(--cyan);
@@ -781,16 +1203,76 @@
 }
 .work-board-card-top {
   display: flex;
-  gap: var(--space-6);
-  align-items: center;
-  flex-wrap: wrap;
-}
-.work-board-card-top .check {
-  margin: 0;
+  gap: var(--space-4);
+  align-items: flex-start;
+  min-width: 0;
 }
 .work-board-card-summary {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  font-weight: 500;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+/* A card's box to tick shows when it is of use: under the pointer, with
+   the focus in the card, once ticked, and always without a pointer. */
+.work-board-card-top .check {
+  margin: 0;
+  min-height: 24px;
+}
+@media (hover: hover) {
+  .work-board-card:not(:hover, :focus-within) .check:not(:has(input:checked)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.work-board-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-board-card-foot .work-key {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+.work-board-card:hover .work-key,
+.work-board-card-foot .work-key:focus-visible {
+  text-decoration: underline;
+}
+.work-points {
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--work-column, var(--panel-raised));
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+/* With an issue beside them, the columns are narrow. */
+.work-frame[data-panel] .work-board-card {
+  padding: var(--space-10);
+}
+@container (max-width: 9.5rem) {
+  .work-board-card-foot {
+    gap: var(--space-4);
+  }
+  .work-board-card-foot .work-points {
+    display: none;
+  }
+  .work-board-card-foot .work-person {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.6875rem;
+  }
 }
 .work-board-card-facts {
   display: flex;
@@ -803,9 +1285,6 @@
   padding: 0 var(--space-6);
   border: 1px solid var(--edge);
   border-radius: var(--radius-tag);
-}
-.work-move-to {
-  justify-self: start;
 }
 /* Why a card went back, kept in sight under the bar that names the project
    while a tall board is scrolled. */
@@ -849,34 +1328,76 @@
 /* Backlog */
 .work-backlog {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
+  container-type: inline-size;
+}
+.work-backlog[data-plan] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
 }
 @media (max-width: 960px) {
-  .work-backlog {
+  .work-backlog[data-plan] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.work-backlog-main {
+.work-backlog-main,
+.work-backlog-epics {
   display: grid;
   gap: var(--gap);
   min-width: 0;
+}
+/* A sprint is a tray, as a board's column is, and its issues stand on it
+   as one list. */
+.work-backlog .rpanel {
+  padding: var(--space-8);
+  border: 0;
+  border-radius: 14px;
+  background: var(--work-column, var(--panel-raised));
+}
+.work-backlog .rpanel > :is(header, .rpanel-body) {
+  padding: var(--space-6) var(--space-8);
+  border: 0;
 }
 .work-backlog-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  gap: var(--space-2);
 }
 .work-backlog-list > li {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-10);
   align-items: center;
-  padding: var(--space-6) 0;
-  border-bottom: 1px solid var(--divider);
+  min-height: 44px;
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-12);
+  border-radius: 10px;
+  background: var(--work-tile, var(--panel));
   min-width: 0;
+}
+.work-backlog-list .work-key {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.work-backlog-epic {
+  display: inline-flex;
+  max-width: 11rem;
+}
+/* Where a line is too short, the summary takes one of its own. */
+@container (max-width: 40rem) {
+  .work-backlog-list > li > .work-backlog-summary {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .work-backlog-list > li > :is(.work-backlog-epic, .badge, .work-points),
+  .work-backlog-list > li > :is(.work-priority, .work-person) {
+    order: 2;
+  }
+  .work-backlog-list > li > .work-key {
+    margin-right: auto;
+  }
 }
 /* The printed list stands beside the page and shows only on paper. */
 .work-print {
@@ -1337,14 +1858,14 @@
   max-width: 100%;
   overflow-x: auto;
 }
-.work-progress {
+.work-done-bar {
   height: 0.5rem;
   border-radius: var(--radius-tag);
   background: var(--canvas);
   border: 1px solid var(--edge);
   overflow: hidden;
 }
-.work-progress span {
+.work-done-bar span {
   display: block;
   height: 100%;
   background: var(--cyan);
@@ -1391,4 +1912,113 @@
   padding: 0;
   vertical-align: middle;
   accent-color: var(--cyan);
+}
+
+/* Home: what waits for the person beside their day. */
+.work-home {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
+  gap: var(--space-24) var(--space-32);
+  align-items: start;
+}
+.work-home > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-24);
+  min-width: 0;
+}
+.work-home h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+.work-home h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.work-home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+@media (max-width: 1100px) {
+  .work-home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.work-needs {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+.work-needs > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-14);
+  padding-block: var(--space-14);
+  border-bottom: 1px solid var(--divider);
+}
+.work-needs .work-line-main {
+  flex: 1 1 10rem;
+}
+.work-needs strong {
+  font-weight: 650;
+}
+.work-need-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+.work-need-more {
+  flex-basis: 100%;
+}
+.work-today {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border-radius: 16px;
+  background: var(--work-column, var(--panel-raised));
+}
+.work-today ol {
+  display: grid;
+  gap: var(--space-14);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-today li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.work-today li > span:last-child {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.work-today a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.work-today a:hover,
+.work-today a:focus-visible {
+  text-decoration: underline;
+}
+.work-today-at {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* A key or an epic that stands alone in a row is a target of its own. */
+.work-backlog-list .work-key,
+.work-board-card .work-key,
+.work-epic-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }

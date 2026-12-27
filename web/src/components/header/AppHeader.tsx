@@ -117,6 +117,8 @@ export type AppHeaderProps = {
   onPage: (p: Page) => void;
   onSettings: (category: string, card?: string) => void;
   onAdd?: () => void;
+  // create is the workspace's own Create button, beside the search.
+  create?: ReactNode;
   onLogout: () => void;
   // fileShare shows the File Share page's link, for people with a grant.
   fileShare: boolean;
@@ -257,6 +259,7 @@ export default function AppHeader(props: AppHeaderProps) {
             <span>Search Or Jump To</span>
             <kbd aria-hidden="true">{mac ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
+          {props.create}
         </div>
         <div className="head-actions">
           {props.tenant && <div className="head-tenant">{props.tenant}</div>}

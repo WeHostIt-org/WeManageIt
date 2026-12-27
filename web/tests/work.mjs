@@ -85,8 +85,14 @@ const tab = (name) => page.getByRole("tab", { name, exact: true });
 // Moves a card or an issue with its Move To menu.
 async function moveTo(name, to) {
   await page.getByRole("button", { name: "Move To: " + name }).click();
-  await page.getByRole("menuitem", { name: to, exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Move to " + to, exact: true })
+    .click();
 }
+const boardAction = async (name) => {
+  await page.getByRole("button", { name: "Board Actions" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+};
 // Opens a section of Project Settings or Work Settings, as its links do.
 const projectSettings = (section) =>
   page.goto(`${base}/#work-project/${key}/settings/${section}`);
@@ -110,7 +116,12 @@ try {
     page.getByRole("heading", { name: "Operations", level: 1 }),
   ).toBeVisible();
   await expect(tab("Summary")).toHaveAttribute("aria-selected", "true");
-  await tab("Project Settings").click();
+  await page.getByRole("button", { name: "Actions for Operations" }).click();
+  await page.getByRole("menuitem", { name: "Project Settings" }).click();
+  await expect(tab("Project Settings")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.getByRole("link", { name: "People and Access" }).click();
   await expect(page.getByRole("button", { name: "Add Rule" })).toBeVisible();
   await shot("work-project-1440");
@@ -142,7 +153,13 @@ try {
   await shot("work-issues-1440");
 
   // One issue: rendered safely, commented on, work logged, moved to done.
+  // It opens beside the list, and from there on its own page.
   await page.getByRole("link", { name: key + "-1" }).click();
+  const beside = page.getByRole("complementary", { name: `Issue ${key}-1` });
+  await expect(
+    beside.getByRole("heading", { name: /Disk full on db1/, level: 2 }),
+  ).toBeVisible();
+  await beside.getByRole("link", { name: /own page/ }).click();
   await expect(
     page.getByRole("heading", { name: /Disk full on db1/, level: 1 }),
   ).toBeVisible();
@@ -165,7 +182,7 @@ try {
     .getByRole("button", { name: "Done", exact: true })
     .click();
   await expect(
-    page.locator(".work-issue-side .badge", { hasText: "Done" }),
+    page.locator('.work-track [aria-current="step"]', { hasText: "Done" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText(/changed Status/).first()).toBeVisible();
@@ -180,7 +197,7 @@ try {
   await shot("work-issue-1440");
   assert.equal(dialogs, 0, "no script ran");
 
-  // Your Work and Work Settings.
+  // Home and Work Settings.
   await request(`/work/issues/${key}-2`, "PUT", {
     revision: 1,
     assigneeId: (await request("/me")).id,
@@ -271,7 +288,7 @@ try {
   // Boards: a kanban board made on the project's Board tab; cards move by the Move To
   // menu and by keyboard.
   await page.goto(`${base}/#work-project/${key}/board`);
-  await page.getByRole("button", { name: "Create Board" }).first().click();
+  await boardAction("Create Board");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^Name/).fill("Flow " + key);
   await dialog.getByRole("button", { name: "Create Board" }).click();
@@ -296,7 +313,7 @@ try {
   await expect(
     columns.nth(1).getByRole("link", { name: key + "-2" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Board Settings" }).click();
+  await boardAction("Board Settings");
   await expect(page.getByRole("heading", { name: "Columns" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   await shot("work-board-1440");
@@ -315,7 +332,8 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Create Sprint" })
     .click();
-  await page.getByLabel(`Move ${key}-2 To`).selectOption({ label: "Sprint 1" });
+  await page.getByRole("button", { name: `Actions for ${key}-2` }).click();
+  await page.getByRole("menuitem", { name: "Move to Sprint 1" }).click();
   await expect(page.getByText(/1 issues/)).toBeVisible();
   await page.getByRole("button", { name: "Start Sprint" }).click();
   await expect(page.getByText("Active", { exact: true })).toBeVisible();

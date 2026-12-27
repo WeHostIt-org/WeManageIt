@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { message } from "../../lib/api";
 import type { Mark, Project } from "./model";
+import { tintOf } from "./tints";
 import { starItem, starProject, useMarks } from "./store";
 import "./projectbadge.css";
+import "./marks.css";
 
 /** badgeText is what fits the badge: a key of up to five characters, or
  * the first four of a longer one. */
@@ -14,7 +16,11 @@ export const badgeText = (key: string) =>
  * in the sidebar, headers, cards and lists. The name stands beside it. */
 export function ProjectBadge({ projectKey }: { projectKey: string }) {
   return (
-    <span className="project-badge" title={projectKey} aria-hidden="true">
+    <span
+      className={"project-badge tint-" + tintOf(projectKey)}
+      title={projectKey}
+      aria-hidden="true"
+    >
       {badgeText(projectKey)}
     </span>
   );

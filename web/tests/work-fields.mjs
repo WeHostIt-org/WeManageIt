@@ -198,7 +198,7 @@ try {
   // Details show what was chosen, by name.
   const fact = (name) =>
     page
-      .locator("dl.facts > div")
+      .locator("dl.work-details > div")
       .filter({ has: page.locator("dt", { hasText: new RegExp(`^${name}$`) }) })
       .locator("dd");
   await expect(fact("Components")).toHaveText("API");
@@ -206,7 +206,10 @@ try {
   await expect(fact("Affected Versions")).toHaveText("1.0");
   await expect(fact("Sprint")).toHaveText("Sprint One");
   await expect(fact("Story Points")).toHaveText("5");
-  await expect(fact("Labels")).toHaveText("billing, checkout");
+  await expect(fact("Labels").locator(".work-label")).toHaveText([
+    "billing",
+    "checkout",
+  ]);
   await expect(fact("Parent")).toContainText(epic.key);
   await expect(page.getByText("notes.txt").first()).toBeVisible();
   await shot("fields-issue");
@@ -234,9 +237,12 @@ try {
   await form.getByRole("button", { name: "Save Issue" }).click();
   await expect(form).toHaveCount(0);
   await expect(fact("Components")).toHaveText("API, Web");
-  await expect(fact("Affected Versions")).toHaveText("—");
-  await expect(fact("Sprint")).toHaveText("—");
-  await expect(fact("Parent")).toHaveText("—");
+  await expect(fact("Sprint")).toHaveText("None");
+  await expect(fact("Parent")).toHaveText("None");
+  // An empty field is out of the way until it is asked for.
+  await expect(fact("Affected Versions")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Show \d+ More Fields$/ }).click();
+  await expect(fact("Affected Versions")).toHaveText("None");
 
   // Only the sprint changed: it is saved, and another edit still goes.
   await edit();
@@ -274,7 +280,7 @@ try {
   await expect(field("Components")).toHaveCount(0);
   await form.getByLabel(/^Summary/).fill("Total is wrong");
   await form.getByRole("button", { name: "Create Issue" }).click();
-  await expect(fact("Status")).toBeVisible();
+  await expect(fact("Reporter")).toBeVisible();
   assert.deepEqual(errors, [], "page errors");
   console.log("work fields: passed");
 } catch (e) {

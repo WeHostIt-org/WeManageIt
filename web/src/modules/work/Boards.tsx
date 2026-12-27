@@ -1,3 +1,4 @@
+import { Plus, Settings2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -34,13 +35,14 @@ import {
 } from "./model";
 import { laneOf, neighbours, passes } from "./board";
 import { workHash } from "../../lib/workroute";
+import { besideNow, besideOf } from "./panel";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
 import { ProjectScope } from "./ProjectScope";
 import RowMenu from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
-import { useVisit, useWorkProjects } from "./store";
-import { TabHead } from "./ui";
+import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
+import { useVisit, useWorkHash, useWorkProjects } from "./store";
 import "./work.css";
 
 const swimlaneLabels: Record<BoardConfig["swimlane"], string> = {
@@ -93,6 +95,9 @@ export default function WorkBoards({ project }: { project: Project }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<string[]>([]);
+  // Whose cards show ("" is nobody's) and of which epic; none chosen is all.
+  const [who, setWho] = useState<string[]>([]);
+  const [epic, setEpic] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [said, setSaid] = useState("");
   useEffect(() => {
@@ -128,13 +133,15 @@ export default function WorkBoards({ project }: { project: Project }) {
     setView(null);
     setSelected([]);
     setFilters([]);
+    setWho([]);
+    setEpic("");
     void load();
     setRefused([]);
     if (id)
       history.replaceState(
         null,
         "",
-        workHash(project.key, "board", { board: id }),
+        workHash(project.key, "board", { board: id, ...besideNow() }),
       );
   }, [id, sprint]);
   // Other people's moves show within seconds.
@@ -174,11 +181,33 @@ export default function WorkBoards({ project }: { project: Project }) {
     return view.cards.filter(
       (c) =>
         active.every((f) => passes(c, f, view.me)) &&
+        (who.length === 0 || who.includes(c.assigneeId)) &&
+        (!epic || c.epicId === epic) &&
         (!t ||
           c.key.toLowerCase().includes(t) ||
           c.summary.toLowerCase().includes(t)),
     );
-  }, [view, filters, text]);
+  }, [view, filters, text, who, epic]);
+  // The people and epics on the board, for its filters.
+  const { people, epics } = useMemo(() => {
+    const people = new Map<string, string>(),
+      epics = new Map<string, string>();
+    for (const c of view?.cards ?? []) {
+      people.set(c.assigneeId, c.assigneeName);
+      if (c.epicId) epics.set(c.epicId, c.epicSummary || c.epicKey);
+    }
+    const byName = (a: [string, string], b: [string, string]) =>
+      a[1].localeCompare(b[1]);
+    return {
+      // Nobody stands last.
+      people: [...people].sort(
+        (a, b) => Number(!a[0]) - Number(!b[0]) || byName(a, b),
+      ),
+      epics: [...epics].sort(byName),
+    };
+  }, [view?.cards]);
+  const filtered =
+    filters.length > 0 || who.length > 0 || !!epic || !!text.trim();
 
   async function move(c: Card, column: number, before = "", after = "") {
     setRefused([]);
@@ -262,34 +291,7 @@ export default function WorkBoards({ project }: { project: Project }) {
   const mayCreateBoards = can(project, "administer") && !project.archivedAt;
   return (
     <div className="work-page">
-      <TabHead title="Board">
-        {board &&
-          (board.kind === "scrum" ||
-            (board.config.backlog ?? []).length > 0) && (
-            <a
-              className="button"
-              href={workHash(project.key, "backlog", { board: board.id })}
-            >
-              Open Backlog
-            </a>
-          )}
-        {board && (
-          <a
-            className="button"
-            href={workHash(project.key, "reports", { board: board.id })}
-          >
-            Reports
-          </a>
-        )}
-        {board?.canEdit && (
-          <button type="button" onClick={() => setEditing(true)}>
-            Board Settings
-          </button>
-        )}
-        {mayCreateBoards && (
-          <Button onClick={() => setCreating(true)}>Create Board</Button>
-        )}
-      </TabHead>
+      <h2 className="sr-only">Board</h2>
       <ErrorBox error={error} />
       {refused.length > 0 && (
         <div className="work-refused" role="alert">
@@ -321,25 +323,89 @@ export default function WorkBoards({ project }: { project: Project }) {
         </Empty>
       ) : (
         <>
-          <div className="work-toolbar">
-            <Field label="Board">
+          <div className="work-bar">
+            <input
+              type="search"
+              aria-label="Search Board"
+              value={text}
+              maxLength={200}
+              placeholder="Search Board"
+              onChange={(e) => setText(e.target.value)}
+            />
+            {people.length > 0 && (
+              <div
+                className="work-people"
+                role="group"
+                aria-label="Filter by Assignee"
+              >
+                {people.map(([pid, name]) => (
+                  <button
+                    key={pid}
+                    type="button"
+                    aria-pressed={who.includes(pid)}
+                    title={name || "Unassigned"}
+                    onClick={() =>
+                      setWho(
+                        who.includes(pid)
+                          ? who.filter((x) => x !== pid)
+                          : [...who, pid],
+                      )
+                    }
+                  >
+                    <PersonMark id={pid} name={name} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {epics.length > 0 && (
               <select
-                value={id}
-                onChange={(e) => {
-                  setSprint("");
-                  setId(e.target.value);
+                aria-label="Epic"
+                value={epic}
+                onChange={(e) => setEpic(e.target.value)}
+              >
+                <option value="">All Epics</option>
+                {epics.map(([eid, name]) => (
+                  <option key={eid} value={eid}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {board?.config.quickFilters.map((f) => (
+              <button
+                key={f.name}
+                type="button"
+                className="work-toggle"
+                aria-pressed={filters.includes(f.name)}
+                onClick={() =>
+                  setFilters(
+                    filters.includes(f.name)
+                      ? filters.filter((x) => x !== f.name)
+                      : [...filters, f.name],
+                  )
+                }
+              >
+                {f.name}
+              </button>
+            ))}
+            {filtered && (
+              <button
+                type="button"
+                className="work-quiet"
+                onClick={() => {
+                  setText("");
+                  setWho([]);
+                  setEpic("");
+                  setFilters([]);
                 }}
               >
-                <MarkedOptions
-                  kind="board"
-                  items={boards.map((b) => ({ id: b.id, label: b.name }))}
-                />
-              </select>
-            </Field>
-            {board && <ItemStar kind="board" id={board.id} name={board.name} />}
-            {(view?.sprints ?? []).length > 1 && (
-              <Field label="Sprint">
+                Clear Filters
+              </button>
+            )}
+            <div className="work-bar-end">
+              {(view?.sprints ?? []).length > 1 ? (
                 <select
+                  aria-label="Sprint"
                   value={view?.sprint?.id ?? ""}
                   onChange={(e) => setSprint(e.target.value)}
                 >
@@ -349,39 +415,57 @@ export default function WorkBoards({ project }: { project: Project }) {
                     </option>
                   ))}
                 </select>
-              </Field>
-            )}
-            <Field label="Filter Cards">
-              <input
-                type="search"
-                value={text}
-                maxLength={200}
-                placeholder="Key or words"
-                onChange={(e) => setText(e.target.value)}
-              />
-            </Field>
-          </div>
-          {board && board.config.quickFilters.length > 0 && (
-            <div className="work-chips" role="group" aria-label="Quick Filters">
-              {board.config.quickFilters.map((f) => (
-                <button
-                  key={f.name}
-                  type="button"
-                  aria-pressed={filters.includes(f.name)}
-                  className={filters.includes(f.name) ? "primary" : ""}
-                  onClick={() =>
-                    setFilters(
-                      filters.includes(f.name)
-                        ? filters.filter((x) => x !== f.name)
-                        : [...filters, f.name],
-                    )
-                  }
+              ) : (
+                view?.sprint && (
+                  <span className="work-muted">{view.sprint.name}</span>
+                )
+              )}
+              {boards.length > 1 && (
+                <select
+                  aria-label="Board"
+                  value={id}
+                  onChange={(e) => {
+                    setSprint("");
+                    setId(e.target.value);
+                  }}
                 >
-                  {f.name}
-                </button>
-              ))}
+                  <MarkedOptions
+                    kind="board"
+                    items={boards.map((b) => ({ id: b.id, label: b.name }))}
+                  />
+                </select>
+              )}
+              {board && (
+                <ItemStar kind="board" id={board.id} name={board.name} />
+              )}
+              {(board?.canEdit || mayCreateBoards) && (
+                <RowMenu
+                  label={board?.name ?? "Boards"}
+                  name="Board Actions"
+                  actions={[
+                    ...(board?.canEdit
+                      ? [
+                          {
+                            label: "Board Settings",
+                            icon: Settings2,
+                            onSelect: () => setEditing(true),
+                          },
+                        ]
+                      : []),
+                    ...(mayCreateBoards
+                      ? [
+                          {
+                            label: "Create Board",
+                            icon: Plus,
+                            onSelect: () => setCreating(true),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
             </div>
-          )}
+          </div>
           {view && selected.length > 0 && (
             <div className="work-bulk" role="group" aria-label="Selected Cards">
               <span>{selected.length} selected</span>
@@ -613,6 +697,7 @@ function BoardGrid({
   onSay: (s: string) => void;
 }) {
   const { board } = view;
+  const beside = besideOf(useWorkHash());
   const columnOf = (c: Card) =>
     view.columns.findIndex((col) => col.statusIds.includes(c.statusId));
   const lanes = useMemo(() => {
@@ -644,9 +729,16 @@ function BoardGrid({
     onMove(c, column, before, after);
   }
 
+  const openCard = (card: Element) =>
+    card.querySelector<HTMLElement>("a.work-key")?.click();
+
   function keyDown(e: React.KeyboardEvent, c: Card, lane: Card[]) {
     const inColumn = (col: number) => lane.filter((x) => columnOf(x) === col);
     if (!picked) {
+      if (e.key === "Enter" && e.target === e.currentTarget) {
+        e.preventDefault();
+        openCard(e.currentTarget);
+      }
       if (e.key === " " && e.target === e.currentTarget) {
         e.preventDefault();
         const col = columnOf(c);
@@ -700,9 +792,10 @@ function BoardGrid({
 
   return (
     <div className="work-board" aria-describedby="work-board-help">
-      <p id="work-board-help" className="help-text">
+      <p id="work-board-help" className="sr-only">
         Drag a card, or focus it and press Space, move it with the arrow keys
-        and press Space again. Each card's Move To menu does the same.
+        and press Space again. Each card's Move To menu does the same. Enter
+        opens the issue.
       </p>
       {lanes.map(([lane, laneCards]) => (
         <section
@@ -747,7 +840,7 @@ function BoardGrid({
                   }}
                 >
                   <header className="work-column-head">
-                    <h4>{col.name}</h4>
+                    {lane ? <h4>{col.name}</h4> : <h3>{col.name}</h3>}
                     <span>
                       {col.count}
                       {col.max > 0 && ` of ${col.max}`}
@@ -765,6 +858,7 @@ function BoardGrid({
                             ? " work-tint-" + colourOf(c, board.config)?.colour
                             : "") +
                           (picked?.card.id === c.id ? " picked" : "") +
+                          (beside === c.key ? " is-open" : "") +
                           (picked &&
                           picked.card.id !== c.id &&
                           picked.column === i &&
@@ -794,6 +888,12 @@ function BoardGrid({
                           setDragging(null);
                           setOver("");
                         }}
+                        // The key is the link; a click anywhere opens it.
+                        onClick={(e) =>
+                          !(e.target as Element).closest(
+                            "a,button,input,label,[role=menu]",
+                          ) && openCard(e.currentTarget)
+                        }
                         onKeyDown={(e) => keyDown(e, c, laneCards)}
                         onBlur={() =>
                           picked?.card.id === c.id && setPicked(null)
@@ -867,9 +967,17 @@ function CardBody({
 }) {
   const show = (f: string) => config.cardFields.includes(f);
   const estimate = cardEstimate(c, config.estimation);
+  const colour = colourOf(c, config);
+  const facts =
+    !!colour ||
+    c.flagged ||
+    (show("dueDate") && c.dueDate) ||
+    (show("labels") && c.labels.length > 0) ||
+    !!badges?.length;
   return (
     <>
       <div className="work-board-card-top">
+        <p className="work-board-card-summary">{c.summary}</p>
         <label className="check">
           <input
             type="checkbox"
@@ -878,53 +986,64 @@ function CardBody({
           />
           <span className="sr-only">Select {c.key}</span>
         </label>
-        <a className="work-key" href={issueHash(c.key)}>
-          {c.key}
-        </a>
-        {show("type") && <span className="work-muted">{c.typeName}</span>}
-        {c.flagged && <Badge tone="warn">Flagged</Badge>}
-      </div>
-      <p className="work-board-card-summary">{c.summary}</p>
-      <div className="work-board-card-facts">
-        {colourOf(c, config) && (
-          <span className="work-tint-name">
-            <span className="work-tint-swatch" aria-hidden="true" />
-            {colourOf(c, config)?.name}
-          </span>
-        )}
-        {show("priority") && (
-          <span>{priorityLabels[c.priority] ?? c.priority}</span>
-        )}
-        {show("assignee") && <span>{c.assigneeName || "Unassigned"}</span>}
-        {show("estimate") && estimate && <span>{estimate}</span>}
-        {show("dueDate") && c.dueDate && <span>Due {c.dueDate}</span>}
-        {show("epic") && c.epicKey && <span>{c.epicKey}</span>}
-        {show("labels") &&
-          c.labels.map((l) => (
-            <span key={l} className="work-label">
-              {l}
-            </span>
-          ))}
-        {(badges ?? []).map((b, i) => (
-          <Badge key={b.plugin + i} tone={badgeTone[b.tone]}>
-            {b.text}
-          </Badge>
-        ))}
-      </div>
-      {columns.length > 1 && (
-        <div className="work-move-to">
+        {columns.length > 1 && (
           <RowMenu
             label={c.key}
             name={`Move To: ${c.key}`}
-            text="Move To"
             actions={columns.flatMap((col, i) =>
               i === column
                 ? []
-                : [{ label: col.name, onSelect: () => onMove(i) }],
+                : [
+                    {
+                      label: "Move to " + col.name,
+                      onSelect: () => onMove(i),
+                    },
+                  ],
             )}
           />
+        )}
+      </div>
+      {show("epic") && c.epicId && (
+        <div>
+          <EpicMark id={c.epicId} name={c.epicSummary || c.epicKey} />
         </div>
       )}
+      {facts && (
+        <div className="work-board-card-facts">
+          {c.flagged && <Badge tone="warn">Flagged</Badge>}
+          {colour && (
+            <span className="work-tint-name">
+              <span className="work-tint-swatch" aria-hidden="true" />
+              {colour.name}
+            </span>
+          )}
+          {show("dueDate") && c.dueDate && <span>Due {c.dueDate}</span>}
+          {show("labels") &&
+            c.labels.map((l) => (
+              <span key={l} className="work-label">
+                {l}
+              </span>
+            ))}
+          {(badges ?? []).map((b, i) => (
+            <Badge key={b.plugin + i} tone={badgeTone[b.tone]}>
+              {b.text}
+            </Badge>
+          ))}
+        </div>
+      )}
+      <div className="work-board-card-foot">
+        {show("type") && <TypeMark icon={c.typeIcon} name={c.typeName} />}
+        <a className="work-key" href={issueHash(c.key)}>
+          {c.key}
+        </a>
+        {show("estimate") && estimate && (
+          <span className="work-points">{estimate}</span>
+        )}
+        {show("priority") && <PriorityMark priority={c.priority} />}
+        {show("assignee") && (
+          <PersonMark id={c.assigneeId} name={c.assigneeName} />
+        )}
+      </div>
     </>
   );
 }

@@ -1,0 +1,122 @@
+/* The marks of an issue (marks.tsx). Text on each tint is 4.5:1 or more. */
+:root {
+  --tint-violet: #ecdffa;
+  --on-violet: #6f36a3;
+  --tint-pink: #fadfe9;
+  --on-pink: #a02c5c;
+  --tint-teal: #d5eff3;
+  --on-teal: #0b5e6c;
+  --tint-blue: #dde9fc;
+  --on-blue: #1c4fa8;
+  --tint-amber: #fdeac0;
+  --on-amber: #744b00;
+  --tint-green: #d8f1e0;
+  --on-green: #17643a;
+  --tint-red: #fbe0e0;
+  --on-red: #a5252c;
+}
+:root[data-theme="dark"] {
+  --tint-violet: #3b2a5a;
+  --on-violet: #d6b5ff;
+  --tint-pink: #51253a;
+  --on-pink: #ffb1cf;
+  --tint-teal: #153e47;
+  --on-teal: #8fe0ee;
+  --tint-blue: #1e335c;
+  --on-blue: #a5c6ff;
+  --tint-amber: #40310f;
+  --on-amber: #ffd27f;
+  --tint-green: #173b29;
+  --on-green: #83e0a8;
+  --tint-red: #492328;
+  --on-red: #ffa3a3;
+}
+.tint-violet {
+  background: var(--tint-violet);
+  color: var(--on-violet);
+}
+.tint-pink {
+  background: var(--tint-pink);
+  color: var(--on-pink);
+}
+.tint-teal {
+  background: var(--tint-teal);
+  color: var(--on-teal);
+}
+.tint-blue {
+  background: var(--tint-blue);
+  color: var(--on-blue);
+}
+.tint-amber {
+  background: var(--tint-amber);
+  color: var(--on-amber);
+}
+.tint-green {
+  background: var(--tint-green);
+  color: var(--on-green);
+}
+.tint-red {
+  background: var(--tint-red);
+  color: var(--on-red);
+}
+.work-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 5px;
+}
+.work-priority {
+  display: inline-flex;
+  flex: none;
+}
+.work-priority.bad {
+  color: var(--on-red);
+}
+.work-priority.warn {
+  color: var(--on-amber);
+}
+.work-priority.info {
+  color: var(--on-blue);
+}
+.work-person {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.work-person > span:first-child {
+  display: grid;
+  place-items: center;
+}
+.work-person.nobody {
+  border: 1px dashed var(--control-edge);
+  color: var(--secondary);
+}
+.work-epic {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 1px var(--space-8);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .work-mark,
+  .work-person,
+  .work-epic {
+    border: 1px solid CanvasText;
+  }
+}

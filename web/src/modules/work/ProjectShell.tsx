@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import { FolderKanban, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { pageVisible, useSectionView } from "../../lib/sections";
@@ -12,14 +20,10 @@ import {
 import type { Page } from "../../lib/workspaces";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox } from "../../components/ui";
-import { ResourceHeader, Tabs } from "../../components/workspace";
-import {
-  boardApi,
-  issueFromHash,
-  templates,
-  workApi,
-  type Project,
-} from "./model";
+import RowMenu from "../../components/RowMenu";
+import { Tabs } from "../../components/workspace";
+import { besideOf, hashWith, linkedIssue } from "./panel";
+import { boardApi, issueFromHash, workApi, type Project } from "./model";
 import { ProjectBadge, ProjectStar } from "./ProjectBadge";
 import { projectsChanged, projectsEvent, useWorkHash } from "./store";
 import "./work.css";
@@ -34,6 +38,10 @@ const Calendar = lazy(() => import("./WorkCalendar"));
 const Reports = lazy(() => import("./Reports"));
 const Queues = lazy(() => import("./ServiceDesk"));
 const ProjectSettings = lazy(() => import("./ProjectSettings"));
+
+/** besideFrom is the width a page needs to keep an issue beside it: the
+ * same as frame.css's container query (60rem). */
+const besideFrom = 960;
 
 /** ProjectShell is every page inside a project: its header and tabs over
  * the tab the address names, or one issue. A link from before projects had
@@ -121,6 +129,41 @@ function ProjectPage({
     return () => window.removeEventListener(projectsEvent, load);
   }, [projectKey]);
   useLive(["api:/work/projects"], load);
+  // The issue beside the page, and what had the focus when it was opened.
+  const beside = besideOf(useWorkHash());
+  const frame = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const opener = useRef("");
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (beside && moveFocus.current)
+      panel.current?.focus({ preventScroll: true });
+    moveFocus.current = false;
+  }, [beside]);
+  // A plain click on an issue's link opens it beside the page. Where there
+  // is no room, or with a key held, the link opens the issue's own page.
+  function openBeside(e: MouseEvent) {
+    if (e.defaultPrevented || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = (e.target as Element).closest("a");
+    const key = linkedIssue(link?.getAttribute("href") ?? null);
+    if (!key || link?.target || link?.dataset.full !== undefined) return;
+    if (tab === "settings" || (frame.current?.clientWidth ?? 0) < besideFrom)
+      return;
+    e.preventDefault();
+    if (!panel.current?.contains(link)) opener.current = key;
+    moveFocus.current = true;
+    location.hash = hashWith(location.hash, { issue: key });
+  }
+  function close() {
+    location.hash = hashWith(location.hash, { issue: "" });
+    const back = opener.current;
+    requestAnimationFrame(() =>
+      frame.current
+        ?.querySelector<HTMLElement>(`a[href="#work/${CSS.escape(back)}"]`)
+        ?.focus(),
+    );
+  }
   if (missing)
     return (
       <Empty
@@ -140,61 +183,105 @@ function ProjectPage({
     ) : (
       <LoadingPlaceholder label="Loading the project" />
     );
+  // Project Settings is in the project's menu, and a tab while it is open.
   const tabs = workTabs.filter(
     (t) =>
       t.id === tab ||
-      ((t.id !== "queues" || project.desk) && pageVisible(view, t.page)),
+      (t.id !== "settings" &&
+        (t.id !== "queues" || project.desk) &&
+        pageVisible(view, t.page)),
   );
   return (
-    <div className="work-page work-project">
-      <ResourceHeader
-        crumbs={[
+    <div
+      className="work-frame"
+      data-panel={beside || undefined}
+      ref={frame}
+      onClick={openBeside}
+    >
+      <div className="work-sheet work-page work-project">
+        <ProjectHead project={project} />
+        <ErrorBox error={error} />
+        <Tabs
+          label={`${project.name} pages`}
+          active={tab}
+          tabs={tabs}
+          onChange={(id) => {
+            location.hash = workHash(project.key, id as WorkTab);
+          }}
+        >
+          <Suspense fallback={<LoadingPlaceholder label="Opening" />}>
+            <div className="work-page">
+              {tab === "summary" && <Summary project={project} />}
+              {tab === "timeline" && <Timeline project={project} />}
+              {tab === "backlog" && <Backlog project={project} />}
+              {tab === "board" && <Boards project={project} />}
+              {tab === "list" && <List project={project} />}
+              {tab === "calendar" && <Calendar project={project} />}
+              {tab === "reports" && <Reports project={project} />}
+              {tab === "queues" && <Queues project={project} />}
+              {tab === "settings" && (
+                <ProjectSettings
+                  project={project}
+                  section={section}
+                  onChange={projectsChanged}
+                />
+              )}
+            </div>
+          </Suspense>
+        </Tabs>
+      </div>
+      {beside && (
+        <aside
+          className="work-panel"
+          aria-label={`Issue ${beside}`}
+          ref={panel}
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            // A field, a menu or a dialog in it has its own Escape.
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            if ((e.target as Element).closest("dialog,input,select,textarea"))
+              return;
+            close();
+          }}
+        >
+          <Suspense fallback={<LoadingPlaceholder label="Loading the issue" />}>
+            <IssueView issueKey={beside} pane onClose={close} />
+          </Suspense>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/** ProjectHead is one row: the project's badge, name, star and menu. */
+function ProjectHead({ project }: { project: Project }) {
+  return (
+    <header className="work-head resource-title" data-tour="page-title">
+      <ProjectBadge projectKey={project.key} />
+      <h1>{project.name}</h1>
+      <ProjectStar project={project} />
+      <RowMenu
+        label={project.name}
+        actions={[
           {
-            label: "Projects",
-            onClick: () => {
+            label: "Project Settings",
+            icon: Settings2,
+            onSelect: () => {
+              location.hash = workHash(project.key, "settings");
+            },
+          },
+          {
+            label: "All Projects",
+            icon: FolderKanban,
+            onSelect: () => {
               location.hash = "#Work projects";
             },
           },
-          { label: project.name },
         ]}
-        mark={<ProjectBadge projectKey={project.key} />}
-        title={project.name}
-        kind={templates[project.template]?.label ?? project.template}
-        meta={
-          `Key ${project.key} · Lead ${project.leadName || "nobody"}` +
-          (project.archivedAt ? " · Archived: its issues are read-only" : "")
-        }
-        actions={<ProjectStar project={project} />}
       />
-      <ErrorBox error={error} />
-      <Tabs
-        label={`${project.name} pages`}
-        active={tab}
-        tabs={tabs}
-        onChange={(id) => {
-          location.hash = workHash(project.key, id as WorkTab);
-        }}
-      >
-        <Suspense fallback={<LoadingPlaceholder label="Opening" />}>
-          <div className="work-page">
-            {tab === "summary" && <Summary project={project} />}
-            {tab === "timeline" && <Timeline project={project} />}
-            {tab === "backlog" && <Backlog project={project} />}
-            {tab === "board" && <Boards project={project} />}
-            {tab === "list" && <List project={project} />}
-            {tab === "calendar" && <Calendar project={project} />}
-            {tab === "reports" && <Reports project={project} />}
-            {tab === "queues" && <Queues project={project} />}
-            {tab === "settings" && (
-              <ProjectSettings
-                project={project}
-                section={section}
-                onChange={projectsChanged}
-              />
-            )}
-          </div>
-        </Suspense>
-      </Tabs>
-    </div>
+      {project.archivedAt && (
+        <span className="work-muted">Archived: its issues are read-only</span>
+      )}
+    </header>
   );
 }
