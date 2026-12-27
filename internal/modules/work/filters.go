@@ -40,14 +40,17 @@ type Share struct {
 
 // Filter is a saved WQL query.
 type Filter struct {
-	ID           string        `json:"id"`
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	WQL          string        `json:"wql"`
-	Shares       []Share       `json:"shares"`
-	OwnerID      string        `json:"ownerId"`
-	OwnerName    string        `json:"ownerName"`
-	Mine         bool          `json:"mine"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	WQL         string  `json:"wql"`
+	Shares      []Share `json:"shares"`
+	OwnerID     string  `json:"ownerId"`
+	OwnerName   string  `json:"ownerName"`
+	Mine        bool    `json:"mine"`
+	// View is how a project's list shows the filter, when it was saved
+	// from one.
+	View         *FilterView   `json:"view"`
 	Subscription *Subscription `json:"subscription"`
 	Version      int           `json:"version"`
 	UpdatedAt    time.Time     `json:"updatedAt"`
@@ -60,6 +63,15 @@ type FilterInput struct {
 	WQL         string  `json:"wql"`
 	Shares      []Share `json:"shares"`
 	Version     int     `json:"version"`
+	// View is left as it is when a change leaves it out.
+	View *FilterView `json:"view"`
+}
+
+// FilterView is a project's list as it was saved: Query holds its filters,
+// order, grouping and columns, as in the list's address.
+type FilterView struct {
+	Project string `json:"project"`
+	Query   string `json:"query"`
 }
 
 // Subscription sends the caller a filter's results as a notification.
@@ -136,12 +148,12 @@ func checkShares(in []Share) ([]Share, error) {
 	return out, nil
 }
 
-const filterColumns = `f.id::text,f.name,f.description,f.wql,f.shares,f.owner_id,f.owner_name,f.version,f.updated_at`
+const filterColumns = `f.id::text,f.name,f.description,f.wql,f.shares,f.owner_id,f.owner_name,f.version,f.updated_at,f.view`
 
 func scanFilter(row pgx.Row) (Filter, error) {
 	var f Filter
 	var shares []byte
-	if err := row.Scan(&f.ID, &f.Name, &f.Description, &f.WQL, &shares, &f.OwnerID, &f.OwnerName, &f.Version, &f.UpdatedAt); err != nil {
+	if err := row.Scan(&f.ID, &f.Name, &f.Description, &f.WQL, &shares, &f.OwnerID, &f.OwnerName, &f.Version, &f.UpdatedAt, &f.View); err != nil {
 		return f, err
 	}
 	_ = json.Unmarshal(shares, &f.Shares)
@@ -227,6 +239,12 @@ func filterInput(in FilterInput) (FilterInput, error) {
 	if _, err := ParseWQL(in.WQL); err != nil {
 		return in, refuse(400, "The query does not parse: "+err.Error())
 	}
+	if in.View != nil {
+		in.View.Project = strings.ToUpper(strings.TrimSpace(in.View.Project))
+		if !projectKeyPat.MatchString(in.View.Project) || len(in.View.Query) > 4000 {
+			return in, refuse(400, "A view names a project's key and its list, up to 4,000 characters")
+		}
+	}
 	if in.Shares, err = checkShares(in.Shares); err != nil {
 		return in, err
 	}
@@ -258,8 +276,8 @@ func (m *Module) createFilter(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, fmt.Sprintf("You have %d filters, the most allowed; remove one first", maxFilters))
 		}
 		shares, _ := json.Marshal(in.Shares)
-		if _, err := tx.Exec(ctx, `INSERT INTO work_filters(tenant_id,id,owner_id,owner_name,name,description,wql,shares) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			tenantOf(ctx), id, v.UserID, v.Name, in.Name, in.Description, in.WQL, shares); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_filters(tenant_id,id,owner_id,owner_name,name,description,wql,shares,view) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			tenantOf(ctx), id, v.UserID, v.Name, in.Name, in.Description, in.WQL, shares, in.View); err != nil {
 			if isUnique(err) {
 				return refuse(409, "You have a filter with that name")
 			}
@@ -297,8 +315,8 @@ func (m *Module) updateFilter(w http.ResponseWriter, r *http.Request) {
 	}
 	shares, _ := json.Marshal(in.Shares)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE work_filters SET name=$3,description=$4,wql=$5,shares=$6,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
-			tenantOf(ctx), f.ID, in.Name, in.Description, in.WQL, shares, in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE work_filters SET name=$3,description=$4,wql=$5,shares=$6,view=COALESCE($8,view),version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
+			tenantOf(ctx), f.ID, in.Name, in.Description, in.WQL, shares, in.Version, in.View)
 		if err != nil {
 			if isUnique(err) {
 				return refuse(409, "You have a filter with that name")
@@ -524,31 +542,40 @@ type Gadget struct {
 	// Plugin (plugin/gadget) and Project name a plugin gadget's source.
 	Plugin  string `json:"plugin,omitempty"`
 	Project string `json:"project,omitempty"`
+	// Column is the column of the dashboard's layout it stands in, from 0.
+	Column int `json:"column"`
+	// Text is a Text gadget's Markdown; Links are a Quick Links gadget's.
+	Text  string       `json:"text,omitempty"`
+	Links []GadgetLink `json:"links,omitempty"`
 }
 
 // GadgetKinds are the gadgets a dashboard may hold.
-var GadgetKinds = []string{"stats", "results", "table", "created-resolved", "burndown", "assigned", "activity", "sla", "health", "plugin"}
+var GadgetKinds = []string{"stats", "results", "table", "created-resolved", "burndown", "assigned", "activity", "sla", "health", "sprint-health", "days-remaining", "time-in-status", "resolution-time", "workload", "text", "links", "plugin"}
 
 // gadgetFields are the fields statistics and tables group by.
 var gadgetFields = map[string]string{
 	"status": "s.name", "statusCategory": "s.category", "priority": "i.priority", "type": "t.name", "resolution": "NULLIF(i.resolution,'')",
 	"assignee": "NULLIF(i.assignee_name,'')", "size": "NULLIF(i.size,'')",
-	"project": "(SELECT p.key FROM work_projects p WHERE p.tenant_id=i.tenant_id AND p.id=i.project_id)",
-	"labels":  "lab",
+	"project":  "(SELECT p.key FROM work_projects p WHERE p.tenant_id=i.tenant_id AND p.id=i.project_id)",
+	"labels":   "lab",
+	"reporter": "NULLIF(i.reporter_name,'')",
+	"sprint":   "(SELECT o.name FROM work_sprints o WHERE o.tenant_id=i.tenant_id AND o.id=i.sprint_id)",
 }
 
 // Dashboard holds gadgets.
 type Dashboard struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Shares      []Share   `json:"shares"`
-	Gadgets     []Gadget  `json:"gadgets"`
-	OwnerID     string    `json:"ownerId"`
-	OwnerName   string    `json:"ownerName"`
-	Mine        bool      `json:"mine"`
-	Version     int       `json:"version"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Shares      []Share  `json:"shares"`
+	Gadgets     []Gadget `json:"gadgets"`
+	// Layout is one of DashboardLayouts.
+	Layout    string    `json:"layout"`
+	OwnerID   string    `json:"ownerId"`
+	OwnerName string    `json:"ownerName"`
+	Mine      bool      `json:"mine"`
+	Version   int       `json:"version"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // DashboardInput creates or changes a dashboard.
@@ -557,15 +584,16 @@ type DashboardInput struct {
 	Description string   `json:"description"`
 	Shares      []Share  `json:"shares"`
 	Gadgets     []Gadget `json:"gadgets"`
+	Layout      string   `json:"layout"`
 	Version     int      `json:"version"`
 }
 
-const dashboardColumns = `d.id::text,d.name,d.description,d.shares,d.gadgets,d.owner_id,d.owner_name,d.version,d.updated_at`
+const dashboardColumns = `d.id::text,d.name,d.description,d.shares,d.gadgets,d.layout,d.owner_id,d.owner_name,d.version,d.updated_at`
 
 func scanDashboard(row pgx.Row) (Dashboard, error) {
 	var d Dashboard
 	var shares, gadgets []byte
-	if err := row.Scan(&d.ID, &d.Name, &d.Description, &shares, &gadgets, &d.OwnerID, &d.OwnerName, &d.Version, &d.UpdatedAt); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.Description, &shares, &gadgets, &d.Layout, &d.OwnerID, &d.OwnerName, &d.Version, &d.UpdatedAt); err != nil {
 		return d, err
 	}
 	_ = json.Unmarshal(shares, &d.Shares)
@@ -646,9 +674,15 @@ func dashboardInput(in DashboardInput) (DashboardInput, error) {
 	if len(in.Gadgets) > maxGadgets {
 		return in, refuse(400, fmt.Sprintf("A dashboard holds at most %d gadgets", maxGadgets))
 	}
+	if _, ok := DashboardLayouts[in.Layout]; !ok {
+		return in, refuse(400, "layout is 1, 2, 3, left, right or empty")
+	}
 	seen := map[string]bool{}
 	for i := range in.Gadgets {
 		g := &in.Gadgets[i]
+		if err := g.checkWords(in.Layout); err != nil {
+			return in, err
+		}
 		if !slices.Contains(GadgetKinds, g.Kind) {
 			return in, refuse(400, "A gadget's kind is "+strings.Join(GadgetKinds, ", "))
 		}
@@ -669,11 +703,11 @@ func dashboardInput(in DashboardInput) (DashboardInput, error) {
 		}
 		for _, f := range []string{g.Field, g.YField} {
 			if _, ok := gadgetFields[f]; f != "" && !ok {
-				return in, refuse(400, "A gadget groups by status, statusCategory, priority, type, resolution, assignee, size, project or labels")
+				return in, refuse(400, "A gadget groups by status, statusCategory, priority, type, resolution, assignee, reporter, size, project, sprint or labels")
 			}
 		}
-		if g.Chart != "" && g.Chart != "pie" && g.Chart != "bar" && g.Chart != "table" {
-			return in, refuse(400, "chart is pie, bar or table")
+		if g.Chart != "" && !slices.Contains([]string{"pie", "donut", "bar", "table", "heat"}, g.Chart) {
+			return in, refuse(400, "chart is pie, donut, bar, table or heat")
 		}
 		if g.Days < 0 || g.Days > 180 {
 			return in, refuse(400, "days is 7 to 180")
@@ -725,8 +759,8 @@ func (m *Module) createDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		shares, _ := json.Marshal(in.Shares)
 		gadgets, _ := json.Marshal(in.Gadgets)
-		if _, err := tx.Exec(ctx, `INSERT INTO work_dashboards(tenant_id,id,owner_id,owner_name,name,description,shares,gadgets) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			tenantOf(ctx), id, v.UserID, v.Name, in.Name, in.Description, shares, gadgets); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_dashboards(tenant_id,id,owner_id,owner_name,name,description,shares,gadgets,layout) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			tenantOf(ctx), id, v.UserID, v.Name, in.Name, in.Description, shares, gadgets, in.Layout); err != nil {
 			if isUnique(err) {
 				return refuse(409, "You have a dashboard with that name")
 			}
@@ -765,8 +799,8 @@ func (m *Module) updateDashboard(w http.ResponseWriter, r *http.Request) {
 	shares, _ := json.Marshal(in.Shares)
 	gadgets, _ := json.Marshal(in.Gadgets)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE work_dashboards SET name=$3,description=$4,shares=$5,gadgets=$6,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
-			tenantOf(ctx), d.ID, in.Name, in.Description, shares, gadgets, in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE work_dashboards SET name=$3,description=$4,shares=$5,gadgets=$6,layout=$8,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
+			tenantOf(ctx), d.ID, in.Name, in.Description, shares, gadgets, in.Version, in.Layout)
 		if err != nil {
 			if isUnique(err) {
 				return refuse(409, "You have a dashboard with that name")
@@ -827,7 +861,9 @@ type GadgetData struct {
 	Activity   []Activity     `json:"activity"`
 	Assets     []AssetHealth  `json:"assets"`
 	Report     *Report        `json:"report,omitempty"`
-	Note       string         `json:"note"`
+	// Sprints are the board's active ones, for the gadgets about them.
+	Sprints []SprintHealth `json:"sprints"`
+	Note    string         `json:"note"`
 	// Caveat explains how to read the numbers shown with it.
 	Caveat string `json:"caveat"`
 }
@@ -871,10 +907,14 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := d.Gadgets[i]
-	out := GadgetData{Kind: g.Kind, Categories: []string{}, Bars: []ReportBars{}, Series: []ReportSeries{}, Items: []IssueRow{}, Rows: []string{}, Cells: [][]float64{}, Activity: []Activity{}, Assets: []AssetHealth{}}
+	out := GadgetData{Kind: g.Kind, Categories: []string{}, Bars: []ReportBars{}, Series: []ReportSeries{}, Items: []IssueRow{}, Rows: []string{}, Cells: [][]float64{}, Activity: []Activity{}, Assets: []AssetHealth{}, Sprints: []SprintHealth{}}
 	if g.Kind == "plugin" {
 		// Drawn by the plugin through pluginGadget.
 		out.Note = "Drawn by a plugin."
+		platform.JSON(w, 200, out)
+		return
+	}
+	if g.isWords() {
 		platform.JSON(w, 200, out)
 		return
 	}
@@ -904,7 +944,7 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = m.readQuery(ctx, func(q querier) error {
-		return m.gadgetData(ctx, q, r, c, g, &out)
+		return m.gadgetData(ctx, q, r, v, c, g, &out)
 	})
 	if err != nil {
 		fail(w, err, "Gadget")
@@ -914,7 +954,7 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 }
 
 // gadgetData computes a gadget inside a read-only transaction.
-func (m *Module) gadgetData(ctx context.Context, q querier, r *http.Request, c compiled, g Gadget, out *GadgetData) error {
+func (m *Module) gadgetData(ctx context.Context, q querier, r *http.Request, v Viewer, c compiled, g Gadget, out *GadgetData) error {
 	var err error
 	switch g.Kind {
 	case "results", "assigned":
@@ -937,6 +977,14 @@ func (m *Module) gadgetData(ctx context.Context, q querier, r *http.Request, c c
 		err = m.gadgetActivity(ctx, q, c, out)
 	case "health":
 		err = m.gadgetHealth(ctx, q, r, c, out)
+	case "sprint-health", "days-remaining":
+		err = m.gadgetSprints(ctx, q, v, g, out)
+	case "time-in-status":
+		err = m.gadgetTimes(ctx, q, c, g, out)
+	case "resolution-time":
+		err = m.gadgetResolution(ctx, q, c, g, out)
+	case "workload":
+		err = m.gadgetWorkload(ctx, q, c, out)
 	case "burndown":
 		if g.BoardID == "" {
 			out.Note = "Choose a board for this gadget."

@@ -224142,6 +224142,9 @@
                     "chart": {
                       "type": "string"
                     },
+                    "column": {
+                      "type": "integer"
+                    },
                     "days": {
                       "type": "integer"
                     },
@@ -224160,10 +224163,35 @@
                     "limit": {
                       "type": "integer"
                     },
+                    "links": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "plugin": {
                       "type": "string"
                     },
                     "project": {
+                      "type": "string"
+                    },
+                    "text": {
                       "type": "string"
                     },
                     "title": {
@@ -224186,6 +224214,9 @@
             ]
           },
           "id": {
+            "type": "string"
+          },
+          "layout": {
             "type": "string"
           },
           "mine": {
@@ -224250,6 +224281,9 @@
                     "chart": {
                       "type": "string"
                     },
+                    "column": {
+                      "type": "integer"
+                    },
                     "days": {
                       "type": "integer"
                     },
@@ -224268,10 +224302,35 @@
                     "limit": {
                       "type": "integer"
                     },
+                    "links": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "plugin": {
                       "type": "string"
                     },
                     "project": {
+                      "type": "string"
+                    },
+                    "text": {
                       "type": "string"
                     },
                     "title": {
@@ -224292,6 +224351,9 @@
                 "type": "null"
               }
             ]
+          },
+          "layout": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -225556,6 +225618,25 @@
           "version": {
             "type": "integer"
           },
+          "view": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "wql": {
             "type": "string"
           }
@@ -225595,6 +225676,25 @@
           },
           "version": {
             "type": "integer"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "wql": {
             "type": "string"
@@ -226201,6 +226301,64 @@
                           "type": "null"
                         }
                       ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sprints": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "added": {
+                      "type": "number"
+                    },
+                    "committed": {
+                      "type": "number"
+                    },
+                    "completed": {
+                      "type": "number"
+                    },
+                    "daysLeft": {
+                      "type": "integer"
+                    },
+                    "daysTotal": {
+                      "type": "integer"
+                    },
+                    "endsOn": {
+                      "type": "string"
+                    },
+                    "flagged": {
+                      "type": "integer"
+                    },
+                    "goal": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "number"
+                    },
+                    "startsOn": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -230811,6 +230969,46 @@
                     "type": "null"
                   }
                 ]
+              },
+              "sprints": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "done": {
+                          "type": "boolean"
+                        },
+                        "end": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "projectKey": {
+                          "type": "string"
+                        },
+                        "start": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "type": "object"
@@ -230846,6 +231044,19 @@
         "additionalProperties": false,
         "properties": {
           "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pinnedFields": {
             "anyOf": [
               {
                 "items": {
@@ -233307,6 +233518,9 @@
           "dir": {
             "type": "string"
           },
+          "group": {
+            "type": "string"
+          },
           "limit": {
             "type": "integer"
           },
@@ -234620,6 +234834,46 @@
                     },
                     "released": {
                       "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sprints": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "end": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "projectKey": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -680072,7 +680326,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.",
+        "description": "name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it. view keeps how a project's list showed it: the project's key and the list's filters, order, grouping and columns.",
         "operationId": "post_api_work_filters",
         "parameters": [
           {
@@ -680478,7 +680732,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.",
+        "description": "The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end. Leave view out to keep it.",
         "operationId": "put_api_work_filters_id_",
         "parameters": [
           {
@@ -683425,7 +683679,7 @@
     },
     "/api/work/issues": {
       "get": {
-        "description": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.",
+        "description": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.",
         "operationId": "get_api_work_issues",
         "parameters": [],
         "responses": {
@@ -690689,6 +690943,141 @@
         "x-access": "user"
       }
     },
+    "/api/work/issues/{issue}/voters": {
+      "get": {
+        "description": "Browse permission.",
+        "operationId": "get_api_work_issues_issue_voters",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkWatcher"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List who voted for an issue",
+        "tags": [
+          "work"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/work/issues/{issue}/watchers": {
       "delete": {
         "description": "Yourself, or userId= with manage watchers. Audited.",
@@ -695300,7 +695689,7 @@
     },
     "/api/work/preferences": {
       "get": {
-        "description": "The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.",
+        "description": "The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.",
         "operationId": "get_api_work_preferences",
         "parameters": [],
         "responses": {
@@ -695420,7 +695809,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "The caller's own. At most 30 columns; a custom field is cf: and its ID.",
+        "description": "The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.",
         "operationId": "put_api_work_preferences",
         "parameters": [
           {
@@ -707032,7 +707421,7 @@
     },
     "/api/work/search": {
       "get": {
-        "description": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
+        "description": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY), group and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
         "operationId": "get_api_work_search",
         "parameters": [],
         "responses": {
@@ -710385,7 +710774,7 @@
     },
     "/api/work/timeline": {
       "get": {
-        "description": "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.",
+        "description": "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date (order=rank: by rank), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.",
         "operationId": "get_api_work_timeline",
         "parameters": [],
         "responses": {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus, Save } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
 import { Button } from "../../components/Button";
@@ -13,6 +14,8 @@ import {
   priorities,
   priorityLabels,
   usualPriority,
+  searchApi,
+  type SavedFilter,
   type Field as WorkField,
   type Issue,
   type IssuePage,
@@ -21,8 +24,9 @@ import {
   type Project,
   type Screen,
 } from "./model";
-import { IssueBrowser, ListOptions, listColumns, type Sort } from "./IssueGrid";
+import { IssueBrowser, ListOptions, type Sort } from "./IssueGrid";
 import { usePreferences } from "./store";
+import RowMenu from "../../components/RowMenu";
 import { CustomInput, TabHead, useCatalog, usePeople } from "./ui";
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
@@ -38,14 +42,28 @@ import { joinable, parentTypes } from "./issueFields";
 import { SecurityField } from "./Security";
 import { templatesPath } from "./Templates";
 import { RichText } from "./RichText";
+import { InlineCreate } from "./InlineCreate";
 import { besideNow } from "./panel";
+import { problemOf, SaveFilter, WQLEditor, type WQLProblem } from "./QueryBox";
+import { inProject, listToWQL, queryStart, splitOrder } from "./wql";
 import "./work.css";
 
 const pageSize = 50;
 
+/** groupLabels are what a project's list groups by. Parent nests child
+ * issues under their parents. */
+const groupLabels: Record<string, string> = {
+  parent: "Parent",
+  status: "Status",
+  assignee: "Assignee",
+  priority: "Priority",
+  type: "Type",
+  sprint: "Sprint",
+};
+
 // A project's list opens on what is not done; every project's on it all.
-function hashFilters(key: string) {
-  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+function readFilters(key: string, text: string) {
+  const q = new URLSearchParams(text);
   const category = q.get("category") ?? (key ? "open" : "");
   return {
     project: key || (q.get("project") ?? ""),
@@ -55,7 +73,23 @@ function hashFilters(key: string) {
     type: q.get("type") ?? "",
     trash: q.get("trash") === "true",
     archived: q.get("archived") === "true",
+    // wql is the query in place of the filters above; null is none.
+    wql: q.has("wql") ? q.get("wql")!.trim() : null,
+    group: groupLabels[q.get("group") ?? ""] ? q.get("group")! : "",
+    // columns are a saved view's own; none are the person's.
+    columns: (q.get("columns") ?? "").split(",").filter(Boolean),
   };
+}
+const hashText = () => location.hash.split("?")[1] ?? "";
+
+function readSort(text: string): Sort {
+  const q = new URLSearchParams(text);
+  const field = q.get("sort");
+  if (field) return { field, desc: q.get("dir") === "desc" };
+  // A query's own order counts until a heading is chosen.
+  return q.has("wql")
+    ? { field: "", desc: false }
+    : { field: "updated", desc: true };
 }
 
 /** Issues is a project's List tab. */
@@ -69,40 +103,144 @@ export default function Issues({ project }: { project: Project }) {
 export function IssueList({ project: key = "" }: { project?: string }) {
   const catalog = useCatalog();
   const people = usePeople(key);
-  const [filters, setFilters] = useState(() => hashFilters(key));
-  useEffect(() => {
-    const { project, q, assignee, type, trash, archived } = filters;
+  const [filters, setFilters] = useState(() => readFilters(key, hashText()));
+  const [sort, setSort] = useState<Sort>(() => readSort(hashText()));
+  /** address is the list as its address holds it, and a saved view too. */
+  const address = () => {
+    const { q, assignee, type, trash, archived, group, wql } = filters;
     const base = key ? "open" : "";
-    const query = {
+    const usual = wql === null && sort.field === "updated" && sort.desc;
+    return {
       q,
       assignee,
       type,
       category: filters.category === base ? "" : filters.category || "any",
       trash: trash ? "true" : "",
       archived: archived ? "true" : "",
+      ...(key && {
+        ...(wql !== null && { wql: wql || " " }),
+        group,
+        columns: filters.columns.join(","),
+        sort: usual ? "" : sort.field,
+        dir: usual || !sort.field ? "" : sort.desc ? "desc" : "asc",
+      }),
     };
+  };
+  const [viewId, setViewId] = useState(
+    () => new URLSearchParams(hashText()).get("view") ?? "",
+  );
+  const written = useRef("");
+  useEffect(() => {
     history.replaceState(
       null,
       "",
       key
-        ? workHash(key, "list", { ...query, ...besideNow() })
-        : allIssuesHash({ project, ...query }),
+        ? workHash(key, "list", { ...address(), view: viewId, ...besideNow() })
+        : allIssuesHash({ project: filters.project, ...address() }),
     );
-  }, [filters, key]);
+    written.current = hashText();
+  }, [filters, sort, viewId, key]);
+  // Another address of this same list, from Back or a link, is followed. An
+  // issue opening beside the list changes the address too, but not the list.
+  useEffect(() => {
+    const read = (text: string) => ({
+      filters: readFilters(key, text),
+      sort: readSort(text),
+      view: new URLSearchParams(text).get("view") ?? "",
+    });
+    const follow = () => {
+      const home = key ? workHash(key, "list") : allIssuesHash({});
+      if (location.hash.split("?")[0] !== home.split("?")[0]) return;
+      const next = read(hashText());
+      if (JSON.stringify(next) === JSON.stringify(read(written.current)))
+        return;
+      setViewId(next.view);
+      setOffset(0);
+      setSort(next.sort);
+      setFilters(next.filters);
+      setDraft(next.filters.wql ?? "");
+      setProblem(null);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [key]);
   const [page, setPage] = useState<IssuePage | null>(null);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState<Sort>({ field: "updated", desc: true });
   const [again, setAgain] = useState(0);
-  const columns = listColumns(usePreferences());
+  const prefs = usePreferences();
+  const chosen = filters.columns.length ? filters.columns : prefs.columns;
+  const columns = [
+    ...new Set([...chosen, ...(filters.group === "sprint" ? ["sprint"] : [])]),
+  ].join(",");
   const [error, setError] = useState("");
+  const [problem, setProblem] = useState<WQLProblem | null>(null);
   const [creating, setCreating] = useState(false);
+  const [views, setViews] = useState<SavedFilter[]>([]);
+  const [saving, setSaving] = useState<"new" | "change" | null>(null);
+  // draft is the query as it is being written; filters.wql the one shown.
+  const [draft, setDraft] = useState(filters.wql ?? "");
+  const loadViews = () =>
+    searchApi
+      .filters()
+      .then((f) => setViews(f.filter((x) => x.view?.project === key)))
+      .catch(() => {});
   useEffect(() => {
+    if (key) void loadViews();
+  }, [key]);
+  const view = views.find((v) => v.id === viewId);
+  function openView(id: string) {
+    const text = views.find((v) => v.id === id)?.view?.query ?? "";
+    const next = readFilters(key, text);
+    setViewId(id);
+    setOffset(0);
+    setSort(readSort(text));
+    setFilters(next);
+    setDraft(next.wql ?? "");
+    setProblem(null);
+  }
+  const typeName = catalog.types.find((t) => t.id === filters.type)?.name ?? "";
+  // group is what Core keeps together; a parent's children nest under it here.
+  const group = filters.group === "parent" ? "" : filters.group;
+  useEffect(() => {
+    if (key && filters.wql !== null) {
+      let live = true;
+      searchApi
+        .search(
+          inProject(key, filters.wql),
+          offset,
+          pageSize,
+          sort,
+          columns,
+          group,
+        )
+        .then((r) => {
+          if (!live) return;
+          setPage(r);
+          setProblem(null);
+          setError("");
+        })
+        .catch((e) => {
+          if (!live) return;
+          const p = problemOf(e);
+          setProblem(
+            p && {
+              ...p,
+              pos: Math.max(0, p.pos - queryStart(key, filters.wql ?? "")),
+            },
+          );
+          setError(p ? "" : message(e));
+        });
+      return () => {
+        live = false;
+      };
+    }
     const p = new URLSearchParams({
       limit: String(pageSize),
       offset: String(offset),
       sort: sort.field,
       dir: sort.desc ? "desc" : "asc",
       columns,
+      group,
     });
     if (filters.project) p.set("project", filters.project);
     if (filters.q) p.set("q", filters.q);
@@ -112,17 +250,22 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     if (filters.archived) p.set("archived", "true");
     if (filters.type) p.set("type", filters.type);
     if (filters.trash) p.set("trash", "true");
+    let live = true;
     const t = setTimeout(
       () =>
         api<IssuePage>("/work/issues?" + p.toString())
           .then((r) => {
+            if (!live) return;
             setPage(r);
             setError("");
           })
-          .catch((e) => setError(message(e))),
+          .catch((e) => live && setError(message(e))),
       filters.q ? 250 : 0,
     );
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [filters, offset, sort, columns, again]);
   const set = (change: Partial<typeof filters>) => {
     setOffset(0);
@@ -131,7 +274,35 @@ export function IssueList({ project: key = "" }: { project?: string }) {
   const creatable = (catalog.projects ?? []).filter(
     (p) => can(p, "create") && !p.archivedAt && (!key || p.key === key),
   );
+  const own = (catalog.projects ?? []).find((p) => p.key === key);
+  const reload = () => setAgain((n) => n + 1);
+  const basic = filters.wql === null;
+  function search() {
+    setOffset(0);
+    if (draft === filters.wql) reload();
+    // The query's own order counts again.
+    else {
+      setSort({ field: "", desc: false });
+      setFilters({ ...filters, wql: draft });
+    }
+  }
+  /** savedQuery is the list as WQL, for Filters, dashboards and boards. */
+  function savedQuery() {
+    const [where, order] = splitOrder(
+      filters.wql ?? listToWQL({ ...filters, type: typeName }),
+    );
+    const by = [
+      group && `${group} ASC`,
+      sort.field
+        ? `${sort.field} ${sort.desc ? "DESC" : "ASC"}`
+        : order.replace(/^order\s+by\s+/i, ""),
+    ].filter(Boolean);
+    return (
+      inProject(key, where) + (by.length ? " ORDER BY " + by.join(", ") : "")
+    );
+  }
   const filtered =
+    filters.wql ||
     filters.q ||
     filters.assignee ||
     filters.type ||
@@ -144,93 +315,172 @@ export function IssueList({ project: key = "" }: { project?: string }) {
       {key ? <h2 className="sr-only">List</h2> : <TabHead title="All Issues" />}
       <ErrorBox error={error || catalog.error} />
       <div className="work-bar">
-        <input
-          type="search"
-          aria-label="Search"
-          value={filters.q}
-          maxLength={200}
-          placeholder={key ? "Search Issues" : "A key such as OPS-12, or words"}
-          onChange={(e) => set({ q: e.target.value })}
-        />
-        {!key && (
+        {key && views.length > 0 && (
           <select
-            aria-label="Project"
-            value={filters.project}
-            onChange={(e) => set({ project: e.target.value })}
+            aria-label="View"
+            value={view?.id ?? ""}
+            onChange={(e) => openView(e.target.value)}
           >
-            <option value="">All Projects</option>
-            {(catalog.projects ?? []).map((p) => (
-              <option key={p.id} value={p.key}>
-                {p.key} · {p.name}
+            <option value="">Default View</option>
+            {views.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name + (v.mine ? "" : ` (${v.ownerName})`)}
               </option>
             ))}
           </select>
         )}
-        <select
-          aria-label="Assignee"
-          value={filters.assignee}
-          onChange={(e) => set({ assignee: e.target.value })}
-        >
-          <option value="">Anyone</option>
-          <option value="me">Me</option>
-          <option value="none">Unassigned</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          {filters.assignee.length > 4 &&
-            !people.some((p) => p.id === filters.assignee) && (
-              <option value={filters.assignee}>Chosen Person</option>
+        {basic && (
+          <>
+            <input
+              type="search"
+              aria-label="Search"
+              value={filters.q}
+              maxLength={200}
+              placeholder={
+                key ? "Search Issues" : "A key such as OPS-12, or words"
+              }
+              onChange={(e) => set({ q: e.target.value })}
+            />
+            {!key && (
+              <select
+                aria-label="Project"
+                value={filters.project}
+                onChange={(e) => set({ project: e.target.value })}
+              >
+                <option value="">All Projects</option>
+                {(catalog.projects ?? []).map((p) => (
+                  <option key={p.id} value={p.key}>
+                    {p.key} · {p.name}
+                  </option>
+                ))}
+              </select>
             )}
-        </select>
-        <select
-          aria-label="Status"
-          value={
-            filters.trash
-              ? "trash"
-              : filters.archived
-                ? "archived"
-                : filters.category
-          }
-          onChange={(e) => {
-            const v = e.target.value;
-            set({
-              trash: v === "trash",
-              archived: v === "archived",
-              ...(v === "trash" || v === "archived" ? {} : { category: v }),
-            });
-          }}
-        >
-          <option value="open">Not Done</option>
-          <option value="">Any Status</option>
-          {Object.entries(categoryLabels).map(([id, l]) => (
-            <option key={id} value={id}>
-              {l}
-            </option>
-          ))}
-          <option value="archived">Archived</option>
-          <option value="trash">In the Trash</option>
-        </select>
-        <select
-          aria-label="Type"
-          value={filters.type}
-          onChange={(e) => set({ type: e.target.value })}
-        >
-          <option value="">Any Type</option>
-          {catalog.types.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+            <select
+              aria-label="Assignee"
+              value={filters.assignee}
+              onChange={(e) => set({ assignee: e.target.value })}
+            >
+              <option value="">Anyone</option>
+              <option value="me">Me</option>
+              <option value="none">Unassigned</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {filters.assignee.length > 4 &&
+                !people.some((p) => p.id === filters.assignee) && (
+                  <option value={filters.assignee}>Chosen Person</option>
+                )}
+            </select>
+            <select
+              aria-label="Status"
+              value={
+                filters.trash
+                  ? "trash"
+                  : filters.archived
+                    ? "archived"
+                    : filters.category
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                set({
+                  trash: v === "trash",
+                  archived: v === "archived",
+                  ...(v === "trash" || v === "archived" ? {} : { category: v }),
+                });
+              }}
+            >
+              <option value="open">Not Done</option>
+              <option value="">Any Status</option>
+              {Object.entries(categoryLabels).map(([id, l]) => (
+                <option key={id} value={id}>
+                  {l}
+                </option>
+              ))}
+              <option value="archived">Archived</option>
+              <option value="trash">In the Trash</option>
+            </select>
+            <select
+              aria-label="Type"
+              value={filters.type}
+              onChange={(e) => set({ type: e.target.value })}
+            >
+              <option value="">Any Type</option>
+              {catalog.types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {key && (
+          <select
+            aria-label="Group By"
+            value={filters.group}
+            onChange={(e) => set({ group: e.target.value })}
+          >
+            <option value="">No Groups</option>
+            {Object.entries(groupLabels).map(([id, l]) => (
+              <option key={id} value={id}>
+                Group by {l}
+              </option>
+            ))}
+          </select>
+        )}
         {page && (
           <span className="work-muted">
             {page.total} {page.total === 1 ? "issue" : "issues"}
           </span>
         )}
         <div className="work-bar-end">
-          <ListOptions fields={catalog.fields} beside={!!key} />
+          {key && (
+            <button
+              type="button"
+              className="work-toggle"
+              aria-pressed={!basic}
+              onClick={() => {
+                const wql = listToWQL({ ...filters, type: typeName });
+                setDraft(basic ? wql : "");
+                setProblem(null);
+                setSort(
+                  basic && sort.field ? sort : { field: "updated", desc: true },
+                );
+                set({ wql: basic ? wql : null, trash: false, archived: false });
+              }}
+            >
+              Query
+            </button>
+          )}
+          <ListOptions
+            fields={catalog.fields}
+            beside={!!key}
+            columns={filters.columns.length ? filters.columns : undefined}
+            onColumns={(c) => set({ columns: c })}
+          />
+          {key && !filters.trash && !filters.archived && (
+            <RowMenu
+              label={view?.name ?? "List"}
+              name="View Actions"
+              actions={[
+                ...(view?.mine
+                  ? [
+                      {
+                        label: "Save View",
+                        icon: Save,
+                        onSelect: () => setSaving("change"),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Save As New View",
+                  icon: Plus,
+                  onSelect: () => setSaving("new"),
+                },
+              ]}
+            />
+          )}
           {!key && creatable.length > 0 && (
             <Button className="primary" onClick={() => setCreating(true)}>
               Create Issue
@@ -238,8 +488,21 @@ export function IssueList({ project: key = "" }: { project?: string }) {
           )}
         </div>
       </div>
+      {!basic && (
+        <div className="work-list-query">
+          <WQLEditor
+            value={draft}
+            onChange={setDraft}
+            onRun={() => search()}
+            problem={problem}
+          />
+          <Button className="primary" onClick={search}>
+            Search
+          </Button>
+        </div>
+      )}
       {!page ? (
-        !error && <LoadingPlaceholder label="Loading issues" />
+        !error && !problem && <LoadingPlaceholder label="Loading issues" />
       ) : (
         <section
           className="work-page"
@@ -257,12 +520,15 @@ export function IssueList({ project: key = "" }: { project?: string }) {
             fields={catalog.fields}
             projects={catalog.projects ?? []}
             beside={!!key}
+            columns={chosen}
+            group={filters.group}
+            groupLabel={groupLabels[filters.group]}
             sort={sort}
             onSort={(s) => {
               setOffset(0);
               setSort(s);
             }}
-            onChanged={() => setAgain((n) => n + 1)}
+            onChanged={reload}
             empty={
               <Empty
                 title={filtered ? "No Issues Match" : "No Issues Yet"}
@@ -279,6 +545,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
                           archived: false,
                           category: key ? "open" : "",
                           project: key,
+                          wql: null,
                         })
                       }
                     >
@@ -304,6 +571,16 @@ export function IssueList({ project: key = "" }: { project?: string }) {
               </Empty>
             }
           />
+          {own && !filters.trash && !filters.archived && (
+            <InlineCreate
+              project={own}
+              types={catalog.types}
+              typeIds={[]}
+              where="the List"
+              onCreated={async () => reload()}
+              onError={(e) => setError(message(e))}
+            />
+          )}
           {page.total > pageSize && (
             <div className="work-actions">
               <button
@@ -327,6 +604,28 @@ export function IssueList({ project: key = "" }: { project?: string }) {
             </div>
           )}
         </section>
+      )}
+      {saving && (
+        <SaveFilter
+          wql={savedQuery()}
+          view={{
+            project: key,
+            query: new URLSearchParams(
+              Object.entries(address()).filter(([, v]) => v),
+            ).toString(),
+          }}
+          filter={saving === "change" ? (view ?? null) : null}
+          onClose={() => setSaving(null)}
+          onSaved={(f) => {
+            setSaving(null);
+            void loadViews().then(() => setViewId(f.id));
+          }}
+          onRemoved={() => {
+            setSaving(null);
+            setViewId("");
+            void loadViews();
+          }}
+        />
       )}
       {creating && (
         <CreateIssue
@@ -352,6 +651,7 @@ export function CreateIssue({
   fields,
   project,
   parent,
+  dueDate = "",
   onClose,
   onCreated,
 }: {
@@ -360,6 +660,8 @@ export function CreateIssue({
   fields: WorkField[];
   project?: string;
   parent?: { key: string; level: number };
+  /** dueDate fills in the due date, for an issue made on a day. */
+  dueDate?: string;
   onClose: () => void;
   onCreated: (i: Issue) => void;
 }) {
@@ -377,7 +679,7 @@ export function CreateIssue({
     fixVersionIds: [] as string[],
     affectedVersionIds: [] as string[],
     startDate: "",
-    dueDate: "",
+    dueDate,
     points: "",
     sprintId: "",
     estimate: "",

@@ -406,15 +406,17 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	if chosen != "" {
 		order = chosen
 	}
+	group := q.Get("group")
+	order = m.grouped(ctx, group, order)
 	where := " WHERE " + strings.Join(cond, " AND ")
 	// The page is chosen from the issues alone, so the newest-first and
 	// key indexes serve it; statuses are joined only when a condition
 	// names one. The page's rows are then read whole (WMI-1898).
 	from := ` FROM work_issues i`
-	if byStatus || sorted == "status" {
+	if byStatus || sorted == "status" || group == "status" {
 		from += ` JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
 	}
-	if sorted == "type" {
+	if sorted == "type" || group == "type" {
 		from += ` JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id`
 	}
 	var total int

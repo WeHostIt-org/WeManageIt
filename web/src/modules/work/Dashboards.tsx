@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { GripVertical, Minimize2, MonitorPlay } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useLive } from "../../lib/live";
@@ -29,8 +30,17 @@ import {
   type SavedFilter,
 } from "./model";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
-import { gadgetBasis, gadgetHref } from "./basis";
-import { useVisit } from "./store";
+import { boardGadgets, gadgetBasis, gadgetHref } from "./basis";
+import { columnsOf, layouts, placeGadget, stepGadget } from "./dashboard";
+import {
+  cornerOf,
+  CountTable,
+  PieChart,
+  SprintCards,
+  Words,
+  WordsFields,
+} from "./Gadgets";
+import { useMarks, useVisit } from "./store";
 import { IssueTable } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { ViewBlocks } from "../marketplace/Blocks";
@@ -45,16 +55,38 @@ const blankGadget = (kind: string): Gadget => ({
   field: kind === "stats" || kind === "table" ? "status" : "",
   yField: kind === "table" ? "priority" : "",
   chart: "",
-  days: kind === "created-resolved" ? 30 : 0,
+  days: timed.includes(kind) ? 30 : 0,
   boardId: "",
   limit: kind === "results" ? 10 : 0,
+  column: 0,
 });
 
-function fromHash() {
-  return (
-    new URLSearchParams(location.hash.split("?")[1] ?? "").get("dashboard") ??
-    ""
-  );
+/** timed are the gadgets that look back over some days. */
+const timed = ["created-resolved", "time-in-status", "resolution-time"];
+
+const inHash = (name: string) =>
+  new URLSearchParams(location.hash.split("?")[1] ?? "").get(name) ?? "";
+const fromHash = () => inHash("dashboard");
+
+/** useWallboard gives the dashboard the whole window, for a screen on a
+ * wall, until it is left with its button or Escape. The address keeps it,
+ * so a screen can open it at once. */
+function useWallboard() {
+  const [wall, setWall] = useState(() => inHash("wall") === "true");
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-work-full", wall);
+    if (!wall) return;
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setWall(false);
+    };
+    window.addEventListener("keydown", leave);
+    return () => {
+      root.removeAttribute("data-work-full");
+      window.removeEventListener("keydown", leave);
+    };
+  }, [wall]);
+  return [wall, setWall] as const;
 }
 
 /** WorkDashboards shows dashboards of gadgets: charts and lists of issues,
@@ -65,6 +97,8 @@ export default function WorkDashboards() {
   const [id, setId] = useState(fromHash);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Dashboard | "new" | null>(null);
+  const [wall, setWall] = useWallboard();
+  const [every, setEvery] = useState(0);
   const load = () =>
     searchApi
       .dashboards()
@@ -78,13 +112,81 @@ export default function WorkDashboards() {
     void load();
   }, []);
   useEffect(() => {
-    if (id) history.replaceState(null, "", "#Work dashboards?dashboard=" + id);
-  }, [id]);
+    if (id)
+      history.replaceState(
+        null,
+        "",
+        "#Work dashboards?dashboard=" + id + (wall ? "&wall=true" : ""),
+      );
+  }, [id, wall]);
+  // Another dashboard's address, from the sidebar or Back, is followed.
+  useEffect(() => {
+    const follow = () => {
+      if (fromHash()) setId(fromHash());
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  // A wallboard may go round the person's starred dashboards.
+  const starred = useMarks()
+    .filter((m) => m.kind === "dashboard" && m.starred)
+    .map((m) => m.id)
+    .filter((x) => list?.some((d) => d.id === x));
+  const round = starred.join(" ");
+  useEffect(() => {
+    if (!wall || !every || !round) return;
+    const ids = round.split(" ");
+    const t = setInterval(
+      () => setId((now) => ids[(ids.indexOf(now) + 1) % ids.length]),
+      every * 1000,
+    );
+    return () => clearInterval(t);
+  }, [wall, every, round]);
+  async function arrange(d: Dashboard, change: Partial<Dashboard>) {
+    const next = { ...d, ...change };
+    const put = (x: Dashboard) =>
+      setList((l) => l?.map((y) => (y.id === x.id ? x : y)) ?? null);
+    put(next);
+    setError("");
+    try {
+      const { name, description, shares, gadgets, layout, version } = next;
+      put(
+        await searchApi.saveDashboard(
+          { name, description, shares, gadgets, layout, version },
+          d.id,
+        ),
+      );
+    } catch (e) {
+      // What is saved comes back, and the reason stays on the page.
+      await load();
+      setError(message(e));
+    }
+  }
   const current = list?.find((d) => d.id === id) ?? null;
   useVisit("dashboard", current?.id);
 
   return (
-    <div className="work-page">
+    <div className={"work-page" + (wall ? " work-wall" : "")}>
+      {wall && (
+        <header className="work-wall-bar">
+          <h1>{current?.name ?? "Dashboard"}</h1>
+          {starred.length > 1 && (
+            <select
+              aria-label="Change Dashboard"
+              value={every}
+              onChange={(e) => setEvery(Number(e.target.value))}
+            >
+              <option value={0}>Stay on This Dashboard</option>
+              <option value={30}>Starred, Every 30 Seconds</option>
+              <option value={60}>Starred, Every Minute</option>
+              <option value={300}>Starred, Every 5 Minutes</option>
+            </select>
+          )}
+          <Button onClick={() => setWall(false)}>
+            <Minimize2 size={16} aria-hidden="true" /> Leave Wallboard
+          </Button>
+        </header>
+      )}
       <SectionTitle
         helpDoc="work"
         eyebrow="WORK"
@@ -122,6 +224,27 @@ export default function WorkDashboards() {
               <ItemStar kind="dashboard" id={current.id} name={current.name} />
             )}
             {current?.mine && (
+              <Field label="Layout">
+                <select
+                  value={current.layout}
+                  onChange={(e) =>
+                    void arrange(current, { layout: e.target.value })
+                  }
+                >
+                  {Object.entries(layouts).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {current && (
+              <Button onClick={() => setWall(true)}>
+                <MonitorPlay size={16} aria-hidden="true" /> Wallboard
+              </Button>
+            )}
+            {current?.mine && (
               <Button onClick={() => setEditing(current)}>
                 Edit Dashboard
               </Button>
@@ -141,11 +264,14 @@ export default function WorkDashboards() {
                     : "Its owner has not added gadgets yet."}
                 </Empty>
               ) : (
-                <div className="work-gadgets">
-                  {current.gadgets.map((g) => (
-                    <GadgetView key={g.id} dashboard={current.id} gadget={g} />
-                  ))}
-                </div>
+                <GadgetGrid
+                  dashboard={current}
+                  onArrange={
+                    current.mine && !wall
+                      ? (gadgets) => void arrange(current, { gadgets })
+                      : undefined
+                  }
+                />
               )}
             </>
           )}
@@ -171,15 +297,159 @@ export default function WorkDashboards() {
   );
 }
 
+/** GadgetGrid stands the gadgets in the dashboard's columns. Its owner
+ * drags one by its handle, or moves it with the arrow keys. */
+function GadgetGrid({
+  dashboard,
+  onArrange,
+}: {
+  dashboard: Dashboard;
+  onArrange?: (gadgets: Gadget[]) => void;
+}) {
+  const { gadgets, layout } = dashboard;
+  const [lifted, setLifted] = useState("");
+  const [over, setOver] = useState("");
+  const [said, setSaid] = useState("");
+  const grid = useRef<HTMLDivElement>(null);
+  const columns = columnsOf(gadgets, layout);
+  const own = (layouts[layout]?.columns ?? 0) > 0;
+  const nameOf = (g: Gadget) => g.title || gadgetLabels[g.kind] || g.kind;
+  function drop(column: number, before = "") {
+    if (lifted && lifted !== before)
+      onArrange?.(placeGadget(gadgets, lifted, column, before));
+    setLifted("");
+    setOver("");
+  }
+  function press(g: Gadget, key: string) {
+    const next = stepGadget(gadgets, layout, g.id, key);
+    if (!next) return;
+    onArrange?.(next);
+    const at = columnsOf(next, layout);
+    const c = at.findIndex((l) => l.some((x) => x.id === g.id));
+    setSaid(
+      `${nameOf(g)} is now gadget ${at[c].findIndex((x) => x.id === g.id) + 1}` +
+        (own ? ` of column ${c + 1}.` : "."),
+    );
+    // Its handle moves with it, and keeps the keys.
+    requestAnimationFrame(() =>
+      grid.current
+        ?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(g.id)}"]`)
+        ?.focus(),
+    );
+  }
+  const view = (g: Gadget, column: number) => (
+    <div
+      key={g.id}
+      className={
+        "work-gadget" +
+        (lifted === g.id ? " lifted" : "") +
+        (over === g.id && lifted !== g.id ? " drop-before" : "")
+      }
+      onDragOver={(e) => {
+        if (!lifted) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(g.id);
+      }}
+      onDrop={(e) => {
+        if (!lifted) return;
+        e.preventDefault();
+        e.stopPropagation();
+        drop(column, g.id);
+      }}
+    >
+      <GadgetView
+        dashboard={dashboard.id}
+        gadget={g}
+        version={dashboard.version}
+        action={
+          onArrange && (
+            <span
+              role="button"
+              tabIndex={0}
+              className="icon-button work-grip"
+              data-grip={g.id}
+              draggable
+              aria-label={`Move ${nameOf(g)}`}
+              title="Drag, or press the arrow keys"
+              onDragStart={(e) => {
+                // Firefox drags nothing without data, and never a button.
+                e.dataTransfer.setData("text/plain", nameOf(g));
+                e.dataTransfer.effectAllowed = "move";
+                setLifted(g.id);
+              }}
+              onDragEnd={() => {
+                setLifted("");
+                setOver("");
+              }}
+              onKeyDown={(e) => {
+                if (!e.key.startsWith("Arrow")) return;
+                e.preventDefault();
+                press(g, e.key);
+              }}
+            >
+              <GripVertical size={16} aria-hidden="true" />
+            </span>
+          )
+        }
+      />
+    </div>
+  );
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {said}
+      </p>
+      <div
+        ref={grid}
+        className={own ? "work-gadget-columns" : "work-gadgets"}
+        data-layout={layout || undefined}
+      >
+        {own
+          ? columns.map((list, c) => (
+              <div
+                key={c}
+                className={
+                  "work-gadget-column" + (over === "column" + c ? " over" : "")
+                }
+                onDragOver={(e) => {
+                  if (!lifted) return;
+                  e.preventDefault();
+                  setOver("column" + c);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  drop(c);
+                }}
+              >
+                {list.map((g) => view(g, c))}
+                {list.length === 0 && onArrange && (
+                  <p className="work-gadget-empty">Drag a gadget here.</p>
+                )}
+              </div>
+            ))
+          : gadgets.map((g) => view(g, 0))}
+      </div>
+    </>
+  );
+}
+
 function GadgetView({
   dashboard,
   gadget,
+  version,
+  action,
 }: {
   dashboard: string;
   gadget: Gadget;
+  version: number;
+  action?: React.ReactNode;
 }) {
   const [data, setData] = useState<GadgetData | null>(null);
   const [error, setError] = useState("");
+  const words = gadget.kind === "text" || gadget.kind === "links";
+  // What a gadget counts changes with its settings, not with its place.
+  const { column: _, ...settings } = gadget;
   const load = () =>
     searchApi
       .gadget(dashboard, gadget.id)
@@ -188,10 +458,11 @@ function GadgetView({
         setError("");
       })
       .catch((e) => setError(message(e)));
+  const reads = !words && gadget.kind !== "plugin";
   useEffect(() => {
-    void load();
-  }, [dashboard, gadget.id]);
-  useLive(["api:/work/issues", "api:/work/sprints"], load, { enabled: true });
+    if (reads) void load();
+  }, [dashboard, JSON.stringify(settings)]);
+  useLive(["api:/work/issues", "api:/work/sprints"], load, { enabled: reads });
   const title = gadget.title || gadgetLabels[gadget.kind] || gadget.kind;
   if (gadget.kind === "plugin")
     return (
@@ -212,8 +483,14 @@ function GadgetView({
         deps={[dashboard, gadget.id]}
       />
     );
+  if (words)
+    return (
+      <Panel title={title} action={action}>
+        <Words gadget={gadget} />
+      </Panel>
+    );
   return (
-    <Panel title={title}>
+    <Panel title={title} action={action}>
       <ErrorBox error={error} />
       {!data ? (
         !error && <LoadingPlaceholder label={`Loading ${title}`} />
@@ -223,7 +500,7 @@ function GadgetView({
         <>
           <GadgetBody gadget={gadget} data={data} title={title} />
           {data.caveat && <p className="work-note">{data.caveat}</p>}
-          <p className="work-note">
+          <p className="work-note work-gadget-basis">
             {gadgetBasis(gadget, data)}
             {gadgetHref(gadget) && (
               <>
@@ -259,6 +536,13 @@ function GadgetBody({
           values={data.bars[0]?.values ?? []}
           total={data.total}
         />
+      ) : gadget.chart === "donut" ? (
+        <PieChart
+          label={title}
+          categories={data.categories}
+          values={data.bars[0]?.values ?? []}
+          total={data.total}
+        />
       ) : gadget.chart === "table" ? (
         <TableWrap label={title}>
           <table className="work-table">
@@ -289,34 +573,41 @@ function GadgetBody({
         />
       );
     case "table":
+    case "workload":
+      return data.rows.length === 0 ? (
+        <p className="work-note">No issues.</p>
+      ) : (
+        <CountTable
+          title={title}
+          corner={cornerOf(gadget)}
+          data={data}
+          heat={gadget.chart === "heat"}
+          each={gadget.kind === "workload"}
+        />
+      );
+    case "sprint-health":
+    case "days-remaining":
       return (
-        <TableWrap label={title}>
-          <table className="work-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  {gadgetFieldLabels[gadget.field] ?? ""} by{" "}
-                  {gadgetFieldLabels[gadget.yField] ?? ""}
-                </th>
-                {data.categories.map((c) => (
-                  <th key={c} scope="col">
-                    {c}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r, i) => (
-                <tr key={r}>
-                  <th scope="row">{r}</th>
-                  {data.cells[i]?.map((n, j) => (
-                    <td key={j}>{n}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+        <SprintCards
+          sprints={data.sprints}
+          only={data.kind === "sprint-health" ? "health" : "days"}
+        />
+      );
+    case "time-in-status":
+    case "resolution-time":
+      return data.total === 0 ? (
+        <p className="work-note">
+          {data.kind === "resolution-time"
+            ? "Nothing was resolved in this time."
+            : "No issues."}
+        </p>
+      ) : (
+        <BarChart
+          label={title}
+          categories={data.categories}
+          series={data.bars}
+          unit=" days"
+        />
       );
     case "results":
     case "assigned":
@@ -444,6 +735,7 @@ function EditDashboard({
     description: dashboard?.description ?? "",
     shares: dashboard?.shares ?? [],
     gadgets: dashboard?.gadgets ?? [],
+    layout: dashboard?.layout ?? "2",
   });
   const [filters, setFilters] = useState<SavedFilter[]>([]);
   const [boards, setBoards] = useState<Board[]>([]);
@@ -512,6 +804,18 @@ function EditDashboard({
           shares={form.shares}
           onChange={(shares) => setForm({ ...form, shares })}
         />
+        <Field label="Layout">
+          <select
+            value={form.layout}
+            onChange={(e) => setForm({ ...form, layout: e.target.value })}
+          >
+            {Object.entries(layouts).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </Field>
         <fieldset className="work-fieldset">
           <legend>Gadgets</legend>
           <p className="sr-only" role="status">
@@ -561,7 +865,16 @@ function EditDashboard({
                   </Field>
                 </>
               )}
-              {!["burndown", "assigned", "plugin"].includes(g.kind) && (
+              {(g.kind === "text" || g.kind === "links") && (
+                <WordsFields gadget={g} onChange={(p) => setGadget(i, p)} />
+              )}
+              {![
+                ...boardGadgets,
+                "assigned",
+                "plugin",
+                "text",
+                "links",
+              ].includes(g.kind) && (
                 <>
                   <Field label="Saved Filter">
                     <select
@@ -614,6 +927,7 @@ function EditDashboard({
                     onChange={(e) => setGadget(i, { chart: e.target.value })}
                   >
                     <option value="">Bar Chart</option>
+                    <option value="donut">Pie Chart</option>
                     <option value="pie">Share of Total</option>
                     <option value="table">Table</option>
                   </select>
@@ -633,7 +947,18 @@ function EditDashboard({
                   </select>
                 </Field>
               )}
-              {g.kind === "created-resolved" && (
+              {(g.kind === "table" || g.kind === "workload") && (
+                <Field label="Show As">
+                  <select
+                    value={g.chart}
+                    onChange={(e) => setGadget(i, { chart: e.target.value })}
+                  >
+                    <option value="">Table</option>
+                    <option value="heat">Heat Map</option>
+                  </select>
+                </Field>
+              )}
+              {timed.includes(g.kind) && (
                 <Field label="Period">
                   <select
                     value={g.days || 30}
@@ -662,7 +987,7 @@ function EditDashboard({
                   />
                 </Field>
               )}
-              {g.kind === "burndown" && (
+              {boardGadgets.includes(g.kind) && (
                 <Field label="Board">
                   <select
                     value={g.boardId}

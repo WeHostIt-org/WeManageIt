@@ -1325,6 +1325,7 @@ allow  /api/work/issues/{issue}/refs
 allow  /api/work/issues/{issue}/review
 allow  /api/work/issues/{issue}/sla
 allow  /api/work/issues/{issue}/transitions
+allow  /api/work/issues/{issue}/voters
 allow  /api/work/issues/{issue}/watchers
 allow  /api/work/issues/{issue}/worklogs
 allow  /api/work/link-types

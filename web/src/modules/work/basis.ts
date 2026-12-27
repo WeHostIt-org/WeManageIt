@@ -54,34 +54,44 @@ export function reportBasis(
 const counts = (n: number) =>
   `${n.toLocaleString()} ${n === 1 ? "issue" : "issues"}`;
 
+/** boardGadgets read a board's active sprints, not a query. */
+export const boardGadgets = ["burndown", "sprint-health", "days-remaining"];
+
 /** gadgetBasis is the same in one line under a dashboard's gadget. */
 export function gadgetBasis(gadget: Gadget, data: GadgetData): string {
-  const from =
-    gadget.kind === "burndown"
-      ? "a board's active sprint"
-      : gadget.kind === "assigned"
-        ? "open issues assigned to you"
-        : gadget.filterId
-          ? "a saved filter"
-          : gadget.wql
-            ? "its own query"
-            : "every issue you may browse";
+  const from = boardGadgets.includes(gadget.kind)
+    ? "a board's active sprint"
+    : gadget.kind === "assigned"
+      ? "open issues assigned to you"
+      : gadget.filterId
+        ? "a saved filter"
+        : gadget.wql
+          ? "its own query"
+          : "every issue you may browse";
   const parts = [`From ${from}`];
-  if (["stats", "sla", "table", "results", "assigned"].includes(gadget.kind))
+  if (
+    ["stats", "sla", "table", "results", "assigned", "workload"].includes(
+      gadget.kind,
+    )
+  )
     parts.push(counts(data.total));
   parts.push(
-    gadget.kind === "created-resolved"
+    ["created-resolved", "time-in-status", "resolution-time"].includes(
+      gadget.kind,
+    )
       ? `the last ${gadget.days || 30} days`
       : gadget.kind === "burndown"
         ? "the whole sprint"
-        : "as they are now",
+        : boardGadgets.includes(gadget.kind)
+          ? "as it is now"
+          : "as they are now",
   );
   return parts.join(", ") + ".";
 }
 
 /** gadgetHref opens the issues a gadget counted, where a query names them. */
 export function gadgetHref(gadget: Gadget): string {
-  if (["burndown", "assigned", "plugin"].includes(gadget.kind)) return "";
+  if ([...boardGadgets, "assigned", "plugin"].includes(gadget.kind)) return "";
   if (gadget.filterId)
     return "#Work filters?filter=" + encodeURIComponent(gadget.filterId);
   return gadget.wql

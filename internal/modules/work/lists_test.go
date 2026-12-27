@@ -2,6 +2,7 @@ package work
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,18 @@ func TestLists(t *testing.T) {
 	if d := prefs(reader); !slices.Equal(d.Columns, []string{"due", "status"}) || d.View != "split" || d.Shortcuts {
 		t.Fatalf("saved %+v", d)
 	}
+	// Pinned details stay when a save leaves them out.
+	pins := []string{"Due Date", "Priority"}
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{Columns: []string{"due"}, View: "split", PinnedFields: pins}, 200)
+	h.call(reader, "PUT", "/api/work/preferences", map[string]any{"columns": []string{"due"}, "view": "split"}, 200)
+	if d := prefs(reader); !slices.Equal(d.PinnedFields, pins) {
+		t.Fatalf("pinned %+v", d)
+	}
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", PinnedFields: []string{strings.Repeat("x", 101)}}, 400)
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", PinnedFields: []string{}}, 200)
+	if d := prefs(reader); len(d.PinnedFields) != 0 || len(prefs(admin).PinnedFields) != 0 {
+		t.Fatalf("unpinned %+v", d)
+	}
 	if prefs(admin).View != "list" || prefs(other).View != "list" {
 		t.Fatal("preferences reached someone else")
 	}
@@ -45,6 +58,15 @@ func TestLists(t *testing.T) {
 		return decode[Issue](t, h.call(admin, "POST", "/api/work/issues", map[string]any{"projectId": p.ID, "typeId": typeID, "summary": summary, "dueDate": due, "originalEstimate": estimate}, 201))
 	}
 	a, b := add("Alpha", "2027-02-01", 60), add("Beta", "2027-01-01", 30)
+	voters := "/api/work/issues/" + a.Key + "/voters"
+	if got := decode[[]Watcher](t, h.call(reader, "GET", voters, nil, 200)); len(got) != 0 {
+		t.Fatalf("voters before a vote %+v", got)
+	}
+	h.call(reader, "POST", "/api/work/issues/"+a.Key+"/vote", nil, 200)
+	if got := decode[[]Watcher](t, h.call(admin, "GET", voters, nil, 200)); len(got) != 1 || got[0].UserID != reader.id {
+		t.Fatalf("voters %+v", got)
+	}
+	h.call(stranger, "GET", voters, nil, 404)
 	list := func(who person, path string) []IssueRow {
 		t.Helper()
 		return decode[IssuePage](t, h.call(who, "GET", path, nil, 200)).Items
@@ -94,5 +116,68 @@ func TestLists(t *testing.T) {
 		if len(list(who, "/api/work/issues?columns=reporter,parent&sort=status&dir=asc")) != 0 {
 			t.Fatal("an outsider sees issues")
 		}
+	}
+
+	// Groups come before the order, in the list and in a search.
+	h.call(admin, "PUT", "/api/work/issues/"+b.Key, map[string]any{"revision": b.Revision, "priority": "low"}, 200)
+	c := add("Gamma", "2026-12-31", 0)
+	for _, g := range append(slices.Clone(groupFields), "nonsense") {
+		list(reader, "/api/work/issues?project=ONE&sort=due&dir=asc&group="+g)
+	}
+	grouped := func(rows []IssueRow) {
+		t.Helper()
+		if len(rows) != 3 || rows[0].Key != c.Key || rows[1].Key != a.Key || rows[2].Key != b.Key {
+			t.Fatalf("grouped %+v", rows)
+		}
+	}
+	grouped(list(reader, "/api/work/issues?project=ONE&sort=due&dir=asc&group=priority"))
+	grouped(decode[IssuePage](t, h.call(reader, "POST", "/api/work/search", SearchInput{WQL: "project = ONE", Sort: "due", Dir: "asc", Group: "priority"}, 200)).Items)
+
+	// A filter saved from a list keeps how the list showed it.
+	view := &FilterView{Project: "one", Query: "group=priority&sort=due"}
+	saved := decode[Filter](t, h.call(admin, "POST", "/api/work/filters", FilterInput{Name: "By Priority", WQL: "project = ONE", Shares: []Share{{Kind: "everyone"}}, View: view}, 201))
+	if saved.View == nil || saved.View.Project != "ONE" || saved.View.Query != view.Query {
+		t.Fatalf("saved view %+v", saved.View)
+	}
+	saved = decode[Filter](t, h.call(admin, "PUT", "/api/work/filters/"+saved.ID, FilterInput{Name: "By Priority", WQL: "project = ONE", Shares: []Share{{Kind: "everyone"}}, Version: saved.Version}, 200))
+	if saved.View == nil || saved.View.Query != view.Query {
+		t.Fatalf("a change without a view dropped it: %+v", saved.View)
+	}
+	if got := decode[Filter](t, h.call(reader, "GET", "/api/work/filters/"+saved.ID, nil, 200)); got.View == nil {
+		t.Fatal("a shared view came without its list")
+	}
+	h.call(admin, "POST", "/api/work/filters", FilterInput{Name: "Bad", WQL: "project = ONE", View: &FilterView{Project: "no key"}}, 400)
+
+	// The timeline goes by date, or by rank.
+	onTimeline := func(order string) (keys []string) {
+		t.Helper()
+		for _, i := range decode[Timeline](t, h.call(reader, "GET", "/api/work/timeline?from=2026-12-01&to=2027-03-01&level=0&projects=ONE"+order, nil, 200)).Items {
+			keys = append(keys, i.Key)
+		}
+		return keys
+	}
+	if got := onTimeline(""); !slices.Equal(got, []string{c.Key, b.Key, a.Key}) {
+		t.Fatalf("by date %v", got)
+	}
+	if got := onTimeline("&order=rank"); !slices.Equal(got, []string{a.Key, b.Key, c.Key}) {
+		t.Fatalf("by rank %v", got)
+	}
+
+	// It names the dated sprints that touch its days, to who may browse them.
+	var board Board
+	for _, x := range decode[[]Board](t, h.call(admin, "GET", "/api/work/boards", nil, 200)) {
+		if x.Kind == "scrum" {
+			board = x
+		}
+	}
+	day := func(s string) *string { return &s }
+	h.call(admin, "POST", "/api/work/boards/"+board.ID+"/sprints", SprintInput{Name: "Near", StartsOn: day("2026-12-20"), EndsOn: day("2027-01-03")}, 201)
+	h.call(admin, "POST", "/api/work/boards/"+board.ID+"/sprints", SprintInput{Name: "Far", StartsOn: day("2027-06-01"), EndsOn: day("2027-06-14")}, 201)
+	during := decode[Timeline](t, h.call(reader, "GET", "/api/work/timeline?from=2026-12-01&to=2027-03-01&projects=ONE", nil, 200)).Sprints
+	if len(during) != 1 || during[0].Title != "Near" || during[0].End != "2027-01-03" {
+		t.Fatalf("sprints %+v", during)
+	}
+	if got := decode[Timeline](t, h.call(stranger, "GET", "/api/work/timeline?from=2026-12-01&to=2027-03-01&projects=ONE", nil, 200)).Sprints; got == nil || len(got) != 0 {
+		t.Fatalf("a stranger's sprints %+v", got)
 	}
 }

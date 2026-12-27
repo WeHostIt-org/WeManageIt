@@ -252,7 +252,9 @@ export default function IssueView({
   >("");
   const [tab, setTab] = useState("comments");
   const [newest, setNewest] = useKept("wmi.work.newestFirst");
-  const [watchers, setWatchers] = useState(false);
+  const [shownPeople, setShownPeople] = useState<"" | "watchers" | "voters">(
+    "",
+  );
   const live = !!issue && !issue.archived && !issue.deletedAt;
   useShortcuts({
     a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
@@ -463,7 +465,14 @@ export default function IssueView({
               ]}
               more={[
                 ...(pane && editable ? [edit] : []),
-                { label: "Show Watchers", onSelect: () => setWatchers(true) },
+                {
+                  label: "Show Watchers",
+                  onSelect: () => setShownPeople("watchers"),
+                },
+                {
+                  label: "Show Voters",
+                  onSelect: () => setShownPeople("voters"),
+                },
                 ...(writable
                   ? [
                       {
@@ -707,8 +716,12 @@ export default function IssueView({
           }}
         />
       )}
-      {watchers && (
-        <Watchers issue={issue} onClose={() => setWatchers(false)} />
+      {shownPeople && (
+        <IssuePeople
+          issue={issue}
+          who={shownPeople}
+          onClose={() => setShownPeople("")}
+        />
       )}
       {dialog === "assign" && (
         <AssignIssue
@@ -1517,26 +1530,41 @@ const fieldNames: Record<string, string> = {
 const inOrder = <T,>(list: T[], newest: boolean) =>
   newest ? [...list].reverse() : list;
 
-/** Watchers lists who hears of the issue's changes. */
-function Watchers({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+/** IssuePeople lists who hears of the issue's changes, or who voted for it. */
+function IssuePeople({
+  issue,
+  who,
+  onClose,
+}: {
+  issue: Issue;
+  who: "watchers" | "voters";
+  onClose: () => void;
+}) {
   const [list, setList] = useState<{ userId: string; name: string }[] | null>(
     null,
   );
   const [error, setError] = useState("");
   useEffect(() => {
     api<{ userId: string; name: string }[]>(
-      `/work/issues/${enc(issue.key)}/watchers`,
+      `/work/issues/${enc(issue.key)}/${who}`,
     )
       .then(setList)
       .catch((e) => setError(message(e)));
-  }, [issue.key]);
+  }, [issue.key, who]);
   return (
-    <Modal title={`Watchers of ${issue.key}`} onClose={onClose}>
+    <Modal
+      title={`${who === "watchers" ? "Watchers" : "Voters"} of ${issue.key}`}
+      onClose={onClose}
+    >
       <ErrorBox error={error} />
       {!list ? (
-        !error && <LoadingPlaceholder label="Loading the watchers" />
+        !error && <LoadingPlaceholder label="Loading the list" />
       ) : list.length === 0 ? (
-        <p className="muted">Nobody watches this issue.</p>
+        <p className="muted">
+          {who === "watchers"
+            ? "Nobody watches this issue."
+            : "Nobody voted for this issue."}
+        </p>
       ) : (
         <ul className="work-lines">
           {list.map((w) => (

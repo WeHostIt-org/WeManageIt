@@ -961,7 +961,7 @@
   min-width: 0;
 }
 .work-bar > input[type="search"] {
-  flex: 0 1 14rem;
+  flex: 0 1 10rem;
   min-width: 8rem;
 }
 .work-bar :is(input, select) {
@@ -2110,4 +2110,512 @@ button.work-order {
 .work-card-children a {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* A list in groups, and child issues nested under their parents. */
+.work-group > th {
+  padding-block: var(--space-4);
+  background: var(--panel-raised);
+  text-align: left;
+}
+.work-group .work-fold {
+  gap: var(--space-6);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.work-fold {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.work-fold[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.work-table tr.drop-before > td {
+  box-shadow: inset 0 2px 0 var(--cyan);
+}
+.work-grip {
+  cursor: grab;
+}
+/* The handle does not make a row higher than its bar. */
+.work-tl-label > .work-grip {
+  margin-block: -0.5rem;
+}
+@media (min-width: 641px) {
+  .work-tl-row > .work-tl-label {
+    padding-left: calc(var(--level, 0) * 0.75rem + 0.5rem);
+  }
+}
+.work-list-query {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+}
+.work-list-query > .wql-editor {
+  width: 100%;
+}
+/* The timeline's weeks, sprints, bar ends and the dot that draws a link. */
+.work-tl-month {
+  bottom: 50%;
+  padding-block: 0;
+}
+.work-tl-head {
+  min-height: 3rem;
+}
+.work-tl:is([data-scale="months"], [data-scale="quarters"]) .work-tl-month {
+  bottom: 0;
+  padding-block: var(--space-6);
+}
+.work-tl-week {
+  position: absolute;
+  top: 50%;
+  bottom: 0;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--divider);
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.work-tl-sprint {
+  position: absolute;
+  top: var(--space-6);
+  height: 1.5rem;
+  padding: 0 var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-tag);
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: 0.8rem;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-tl-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+.work-tl-end[data-end="start"] {
+  left: 0;
+}
+.work-tl-end[data-end="due"] {
+  right: 0;
+}
+.work-tl-link {
+  position: absolute;
+  top: calc(var(--space-6) + 0.75rem - 12px);
+  width: 24px;
+  height: 24px;
+  cursor: crosshair;
+  opacity: 0;
+  touch-action: none;
+}
+.work-tl-link::before {
+  content: "";
+  position: absolute;
+  inset: 7px 11px 7px 3px;
+  border: 2px solid var(--cyan);
+  border-radius: 50%;
+  background: var(--panel);
+}
+.work-tl-row:hover .work-tl-link,
+.work-tl-link:active {
+  opacity: 1;
+}
+/* Without a pointer that hovers, the dot always shows. */
+@media (hover: none) {
+  .work-tl-link {
+    opacity: 1;
+  }
+}
+.work-tl-lines > path.drawn {
+  stroke: var(--cyan);
+  stroke-width: 2;
+}
+.work-tl-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--cyan);
+}
+/* The calendar's month, and the undated issues beside it. */
+.work-cal {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .work-cal[data-undated] {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    align-items: start;
+  }
+}
+.work-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  list-style: none;
+}
+.work-cal-head {
+  padding: var(--space-6) var(--space-8);
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.work-cal-day {
+  min-height: 7rem;
+  min-width: 0;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border-top: 1px solid var(--divider);
+}
+.work-cal-day:not(:nth-child(7n + 1)) {
+  border-left: 1px solid var(--divider);
+}
+.work-cal-day.outside {
+  background: var(--panel-raised);
+}
+.work-cal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.work-cal-day.outside time {
+  color: var(--secondary);
+}
+.work-cal-day.today time {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--work-act, var(--cyan));
+  color: var(--work-act-ink, var(--panel));
+  font-weight: 700;
+}
+.work-cal-top > .icon-button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  opacity: 0;
+}
+.work-cal-day:hover .icon-button,
+.work-cal-top > .icon-button:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .work-cal-top > .icon-button {
+    opacity: 1;
+  }
+}
+.work-cal-day > ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-cal-entry {
+  display: block;
+  min-height: 24px;
+  padding: 2px var(--space-6);
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--selected);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.work-cal-entry {
+  cursor: grab;
+}
+a.work-cal-entry:hover {
+  text-decoration: underline;
+}
+.work-cal-entry.done {
+  text-decoration: line-through;
+  color: var(--secondary);
+}
+.work-cal-entry.other {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--secondary);
+}
+.work-cal-day.over,
+.work-cal-undated.over {
+  box-shadow: inset 0 0 0 2px var(--cyan);
+}
+.work-cal-undated {
+  min-width: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+.work-cal-undated .work-lines li {
+  flex-wrap: wrap;
+  cursor: grab;
+}
+.work-cal-undated input[type="date"] {
+  width: 100%;
+  min-height: 32px;
+}
+
+/* ---- dashboards ----------------------------------------------------------- */
+.work-gadget-columns {
+  display: grid;
+  gap: var(--space-12);
+  align-items: start;
+}
+.work-gadget-column {
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+  min-width: 0;
+  min-height: 6rem;
+  border-radius: var(--radius-panel);
+}
+.work-gadget-column.over {
+  outline: 2px dashed var(--cyan);
+  outline-offset: 2px;
+}
+@media (min-width: 900px) {
+  .work-gadget-columns[data-layout="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-gadget-columns[data-layout="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .work-gadget-columns[data-layout="left"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .work-gadget-columns[data-layout="right"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+.work-gadget {
+  min-width: 0;
+}
+.work-gadget .rpanel > header {
+  flex-wrap: nowrap;
+}
+.work-gadget .rpanel-aside {
+  width: auto;
+}
+.work-gadget .work-grip {
+  display: inline-grid;
+  place-items: center;
+}
+.work-gadget .work-gadget-basis {
+  margin-top: var(--space-12);
+}
+.work-gadget.lifted {
+  opacity: 0.5;
+}
+.work-gadget.drop-before {
+  box-shadow: 0 -3px 0 var(--cyan);
+}
+.work-gadget-empty {
+  display: grid;
+  place-items: center;
+  min-height: 6rem;
+  margin: 0;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-panel);
+  color: var(--secondary);
+}
+
+/* The pie's groups in a fixed order that people who confuse colours can
+   still tell apart side by side. */
+.work-pie {
+  --slice-1: #257de0;
+  --slice-2: #f47230;
+  --slice-3: #00b894;
+  --slice-4: #f2a600;
+  --slice-5: #ee7fac;
+  --slice-6: #008a17;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+:root[data-theme="dark"] .work-pie {
+  --slice-1: #338ced;
+  --slice-2: #e76624;
+  --slice-3: #00a888;
+  --slice-4: #d28e05;
+  --slice-5: #e24d8b;
+  --slice-6: #0aac23;
+}
+.work-pie > svg {
+  flex: 0 1 11rem;
+  min-width: 8rem;
+}
+.work-pie-slice {
+  fill: none;
+  stroke: var(--slice);
+  stroke-width: 16;
+}
+.work-pie-slice[data-dim] {
+  opacity: 0.35;
+}
+.work-pie [data-slice="1"] {
+  --slice: var(--slice-1);
+}
+.work-pie [data-slice="2"] {
+  --slice: var(--slice-2);
+}
+.work-pie [data-slice="3"] {
+  --slice: var(--slice-3);
+}
+.work-pie [data-slice="4"] {
+  --slice: var(--slice-4);
+}
+.work-pie [data-slice="5"] {
+  --slice: var(--slice-5);
+}
+.work-pie [data-slice="6"] {
+  --slice: var(--slice-6);
+}
+.work-pie [data-slice="other"] {
+  --slice: #8a96a1;
+}
+.work-pie-total,
+.work-pie-unit {
+  fill: var(--foreground);
+  text-anchor: middle;
+}
+.work-pie-total {
+  font-size: 14px;
+  font-weight: 600;
+}
+.work-pie-unit {
+  font-size: 7px;
+}
+.work-pie > ul {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-pie li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-8);
+}
+.work-pie-key {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  background: var(--slice);
+  forced-color-adjust: none;
+}
+.work-pie-count {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.work-heat td {
+  background: color-mix(in srgb, var(--cyan) var(--heat, 0%), transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.work-sprint-health {
+  display: grid;
+  gap: var(--space-12);
+}
+.work-sprint-health + .work-sprint-health {
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--divider);
+}
+.work-hero {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+.work-hero > strong {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+.work-hero > strong[data-late] {
+  color: var(--status-bad);
+}
+.work-hero > span {
+  color: var(--secondary);
+}
+.work-meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-4) var(--space-8);
+}
+.work-meter > .work-share-track {
+  grid-column: 1 / -1;
+}
+.work-health-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-24);
+  margin: 0;
+}
+.work-health-facts dt {
+  color: var(--secondary);
+  font-size: 0.85rem;
+}
+.work-health-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.work-links {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-link-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: var(--space-8);
+}
+@media (max-width: 640px) {
+  .work-link-edit {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A dashboard on a wall: read from across the room, with nothing to press
+   but the way out. */
+.work-wall-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.work-wall-bar > h1 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1.75rem;
+}
+.work-wall {
+  font-size: 1.15rem;
+}
+.work-wall
+  > :not(.work-wall-bar, .work-gadgets, .work-gadget-columns, .error-box) {
+  display: none;
+}
+.work-wall .work-gadget-basis a {
+  display: none;
 }

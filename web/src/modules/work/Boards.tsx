@@ -41,6 +41,7 @@ import {
   type Project,
   type QuickFilter,
   type Status,
+  searchApi,
   type IssueRow,
 } from "./model";
 import { laneFields, laneOf, neighbours, passes } from "./board";
@@ -738,23 +739,9 @@ function useChildren(
   useEffect(() => {
     if (!on || !view?.cards.length) return setChildren({});
     let live = true;
-    const keys = view.cards.map((c) => c.key);
-    const parts: string[][] = [];
-    while (keys.length) parts.push(keys.splice(0, 50));
-    void Promise.all(
-      parts.map((part) =>
-        api<{ items: IssueRow[] }>("/work/search", "POST", {
-          wql: `parent in (${part.map((k) => `"${k}"`).join(", ")}) ORDER BY key`,
-          limit: 200,
-        }),
-      ),
-    )
-      .then((pages) => {
-        const by: Record<string, IssueRow[]> = {};
-        for (const row of pages.flatMap((p) => p.items))
-          (by[row.parentId] ??= []).push(row);
-        if (live) setChildren(by);
-      })
+    void searchApi
+      .children(view.cards.map((c) => c.key))
+      .then((by) => live && setChildren(by))
       .catch((e) => live && onError(message(e)));
     return () => {
       live = false;

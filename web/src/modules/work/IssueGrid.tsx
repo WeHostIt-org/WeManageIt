@@ -1,6 +1,8 @@
 // The issue list with the person's own columns: sorted by its headings, with
 // rows to select and cells to change in place.
+import { ChevronRight, GripVertical } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -20,6 +22,7 @@ import {
 import { Ago } from "../../components/workspace";
 import { SortHeader } from "../resources/Resources";
 import {
+  boardApi,
   can,
   duration,
   issueHash,
@@ -27,6 +30,7 @@ import {
   priorities,
   priorityLabels,
   resolutionLabels,
+  searchApi,
   sizeLabels,
   workApi,
   type Field,
@@ -72,6 +76,7 @@ export const columnLabels: Record<string, string> = {
   created: "Created",
   updated: "Updated",
   resolved: "Resolved",
+  rank: "Rank",
 };
 const sortable = [
   "type",
@@ -86,6 +91,11 @@ const sortable = [
   "created",
   "updated",
   "resolved",
+  "labels",
+  "components",
+  "fixVersions",
+  "sprint",
+  "rank",
 ];
 const editable = [
   "status",
@@ -104,15 +114,16 @@ const projectOf = (r: IssueRow) => r.key.slice(0, r.key.lastIndexOf("-"));
 export const listColumns = (p: Preferences) => p.columns.join(",");
 
 const wideQuery = "(min-width: 1200px)";
-/** useWide says whether there is room for an issue beside its list. */
-function useWide() {
-  const [wide, setWide] = useState(() => matchMedia(wideQuery).matches);
+/** useWide says whether the window is wide enough: by default, for an issue
+ * beside its list. */
+export function useWide(query = wideQuery) {
+  const [wide, setWide] = useState(() => matchMedia(query).matches);
   useEffect(() => {
-    const m = matchMedia(wideQuery);
+    const m = matchMedia(query);
     const changed = () => setWide(m.matches);
     m.addEventListener("change", changed);
     return () => m.removeEventListener("change", changed);
-  }, []);
+  }, [query]);
   return wide;
 }
 
@@ -127,6 +138,9 @@ export function IssueBrowser({
   sort,
   onSort,
   beside = false,
+  columns,
+  group = "",
+  groupLabel = "",
   onChanged,
 }: {
   page: IssuePage;
@@ -138,6 +152,11 @@ export function IssueBrowser({
   onSort: (s: Sort) => void;
   /** beside: the page around the list opens issues beside it itself. */
   beside?: boolean;
+  /** columns are the list's own, in place of the person's. */
+  columns?: string[];
+  /** group is what the page's issues come together by; parent nests them. */
+  group?: string;
+  groupLabel?: string;
   onChanged: () => void;
 }) {
   const shown = besideOf(useWorkHash());
@@ -152,6 +171,7 @@ export function IssueBrowser({
   const split =
     !beside && wide && prefs.view === "split" && page.items.length > 0;
   const open = chosen || page.items[0]?.key;
+  const usual = columns ?? prefs.columns;
   const grid = (
     <IssueGrid
       rows={page.items}
@@ -161,11 +181,13 @@ export function IssueBrowser({
         split
           ? ["status"]
           : beside && shown
-            ? prefs.columns
+            ? usual
                 .filter((c) => ["status", "assignee", "priority"].includes(c))
                 .slice(0, 2)
-            : prefs.columns
+            : usual
       }
+      group={group}
+      groupLabel={groupLabel}
       fields={fields}
       projects={projects}
       sort={sort}
@@ -231,6 +253,8 @@ function IssueGrid({
   label,
   empty,
   columns,
+  group,
+  groupLabel,
   fields,
   projects,
   sort,
@@ -245,6 +269,8 @@ function IssueGrid({
   label: string;
   empty: ReactNode;
   columns: string[];
+  group: string;
+  groupLabel: string;
   fields: Field[];
   projects: Project[];
   sort: Sort;
@@ -258,7 +284,33 @@ function IssueGrid({
   onChanged: () => void;
 }) {
   const [error, setError] = useState("");
+  const tree = useTree(rows, group === "parent", columns.join(","), setError);
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => setFolded([]), [group]);
+  const [dragged, setDragged] = useState("");
+  const [over, setOver] = useState("");
   if (rows.length === 0) return <>{empty}</>;
+  // Rows move only while they stand in the order they are moved in.
+  const ranked =
+    sort.field === "rank" &&
+    !sort.desc &&
+    !group &&
+    rows.every((r) => r.projectId === rows[0].projectId);
+  async function rank(key: string, to: number) {
+    const from = rows.findIndex((r) => r.key === key);
+    const next = rows[to];
+    if (from < 0 || !next || from === to) return;
+    setError("");
+    try {
+      await boardApi.rank(
+        key,
+        from < to ? { after: next.key } : { before: next.key },
+      );
+      onChanged();
+    } catch (e) {
+      setError(`${key} was not moved. ${message(e)}`);
+    }
+  }
   const shown = columns.filter(
     (c) => columnLabels[c] || fields.some((f) => "cf:" + f.id === c),
   );
@@ -316,76 +368,202 @@ function IssueGrid({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {tree.shown.map(({ row: r, depth, open }, n) => {
               const p = projects.find((x) => x.id === r.projectId);
-              return (
-                <tr
-                  key={r.id}
-                  data-issue={r.key}
-                  className={r.key === current ? "work-row-current" : undefined}
-                >
-                  <td className="work-pick">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${r.key}`}
-                      checked={selected.includes(r.key)}
-                      onChange={(e) =>
-                        onSelect(
-                          e.target.checked
-                            ? [...selected, r.key]
-                            : selected.filter((k) => k !== r.key),
+              const mayEdit =
+                !r.deletedAt && !!p && !p.archivedAt && can(p, "edit");
+              const listed = rows.indexOf(r);
+              const of = group && group !== "parent" ? groupOf(r, group) : null;
+              const before =
+                n > 0 ? groupOf(tree.shown[n - 1].row, group) : null;
+              const head = of && of.id !== before?.id && (
+                <tr className="work-group">
+                  <th colSpan={shown.length + 3} scope="rowgroup">
+                    <button
+                      type="button"
+                      className="work-fold"
+                      aria-expanded={!folded.includes(of.id)}
+                      onClick={() =>
+                        setFolded(
+                          folded.includes(of.id)
+                            ? folded.filter((x) => x !== of.id)
+                            : [...folded, of.id],
                         )
                       }
-                    />
-                  </td>
-                  <td className="work-key-cell">
-                    <TypeMark icon={r.typeIcon} name={r.typeName} />
-                    <a
-                      className="work-key"
-                      href={issueHash(r.key)}
-                      aria-current={r.key === current || undefined}
-                      onClick={(e) => {
-                        if (!onOpen || e.ctrlKey || e.metaKey || e.shiftKey)
-                          return;
-                        e.preventDefault();
-                        onOpen(r.key);
-                      }}
                     >
-                      {r.key}
-                    </a>
-                  </td>
-                  <td className="work-summary">
-                    {r.summary}{" "}
-                    {r.flagged && <Badge tone="warn">Flagged</Badge>}
-                  </td>
-                  {shown.map((c) => (
-                    <td key={c}>
-                      {editable.includes(c) &&
-                      !r.deletedAt &&
-                      p &&
-                      !p.archivedAt &&
-                      can(
-                        p,
-                        c === "status"
-                          ? "transition"
-                          : c === "assignee"
-                            ? "assign"
-                            : "edit",
-                      ) ? (
+                      <ChevronRight size={16} aria-hidden="true" />
+                      <span className="sr-only">{groupLabel}: </span>
+                      {of.name}{" "}
+                      <span className="work-muted">
+                        {
+                          rows.filter((x) => groupOf(x, group).id === of.id)
+                            .length
+                        }
+                      </span>
+                    </button>
+                  </th>
+                </tr>
+              );
+              if (of && folded.includes(of.id))
+                return <Fragment key={r.id}>{head}</Fragment>;
+              return (
+                <Fragment key={r.id}>
+                  {head}
+                  <tr
+                    data-issue={r.key}
+                    className={
+                      [
+                        r.key === current && "work-row-current",
+                        over === r.key && "drop-before",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    onDragOver={(e) => {
+                      if (!dragged || !ranked) return;
+                      e.preventDefault();
+                      setOver(r.key);
+                    }}
+                    onDrop={(e) => {
+                      if (!dragged || !ranked) return;
+                      e.preventDefault();
+                      setOver("");
+                      setDragged("");
+                      void rank(dragged, listed);
+                    }}
+                  >
+                    <td className="work-pick">
+                      {listed >= 0 && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.key}`}
+                          checked={selected.includes(r.key)}
+                          onChange={(e) =>
+                            onSelect(
+                              e.target.checked
+                                ? [...selected, r.key]
+                                : selected.filter((k) => k !== r.key),
+                            )
+                          }
+                        />
+                      )}
+                    </td>
+                    <td
+                      className="work-key-cell"
+                      style={
+                        depth
+                          ? { paddingInlineStart: `${depth * 1.5 + 0.75}rem` }
+                          : undefined
+                      }
+                    >
+                      {group === "parent" &&
+                        (tree.kids[r.id]?.length ? (
+                          <button
+                            type="button"
+                            className="work-fold"
+                            aria-expanded={open}
+                            aria-label={`Child Issues of ${r.key}`}
+                            onClick={() => tree.toggle(r.id, !open)}
+                          >
+                            <ChevronRight size={16} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className="work-fold" />
+                        ))}
+                      <TypeMark icon={r.typeIcon} name={r.typeName} />
+                      <a
+                        className="work-key"
+                        href={issueHash(r.key)}
+                        aria-current={r.key === current || undefined}
+                        onClick={(e) => {
+                          if (!onOpen || e.ctrlKey || e.metaKey || e.shiftKey)
+                            return;
+                          e.preventDefault();
+                          onOpen(r.key);
+                        }}
+                      >
+                        {r.key}
+                      </a>
+                    </td>
+                    <td className="work-summary">
+                      {mayEdit ? (
                         <EditCell
                           row={r}
-                          column={c}
+                          column="summary"
                           onError={setError}
                           onChanged={onChanged}
                         >
-                          {cell(r, c, fields)}
+                          {r.summary}
                         </EditCell>
                       ) : (
-                        cell(r, c, fields)
-                      )}
+                        r.summary
+                      )}{" "}
+                      {r.flagged && <Badge tone="warn">Flagged</Badge>}
                     </td>
-                  ))}
-                </tr>
+                    {shown.map((c) => (
+                      <td key={c}>
+                        {c === "rank" ? (
+                          ranked &&
+                          mayEdit && (
+                            <button
+                              type="button"
+                              className="icon-button work-grip"
+                              draggable
+                              aria-label={`Move ${r.key}`}
+                              aria-keyshortcuts="ArrowUp ArrowDown"
+                              title="Drag, or press the up and down arrow keys"
+                              onDragStart={(e) => {
+                                // Firefox drags nothing without data.
+                                e.dataTransfer.setData("text/plain", r.key);
+                                e.dataTransfer.effectAllowed = "move";
+                                setDragged(r.key);
+                              }}
+                              onDragEnd={() => {
+                                setDragged("");
+                                setOver("");
+                              }}
+                              onKeyDown={(e) => {
+                                const by =
+                                  e.key === "ArrowUp"
+                                    ? -1
+                                    : e.key === "ArrowDown"
+                                      ? 1
+                                      : 0;
+                                if (!by) return;
+                                e.preventDefault();
+                                void rank(r.key, listed + by);
+                              }}
+                            >
+                              <GripVertical size={16} aria-hidden="true" />
+                            </button>
+                          )
+                        ) : editable.includes(c) &&
+                          !r.deletedAt &&
+                          p &&
+                          !p.archivedAt &&
+                          can(
+                            p,
+                            c === "status"
+                              ? "transition"
+                              : c === "assignee"
+                                ? "assign"
+                                : "edit",
+                          ) ? (
+                          <EditCell
+                            row={r}
+                            column={c}
+                            onError={setError}
+                            onChanged={onChanged}
+                          >
+                            {cell(r, c, fields)}
+                          </EditCell>
+                        ) : (
+                          cell(r, c, fields)
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                </Fragment>
               );
             })}
           </tbody>
@@ -393,6 +571,70 @@ function IssueGrid({
       </TableWrap>
     </>
   );
+}
+
+/** groupOf is the group a row stands in: what tells it apart, and its name. */
+function groupOf(r: IssueRow, group: string): { id: string; name: string } {
+  switch (group) {
+    case "status":
+      return { id: r.statusName, name: r.statusName };
+    case "assignee":
+      return { id: r.assigneeId, name: r.assigneeName || "Unassigned" };
+    case "priority":
+      return {
+        id: r.priority,
+        name: priorityLabels[r.priority] ?? r.priority,
+      };
+    case "type":
+      return { id: r.typeName, name: r.typeName };
+    case "sprint":
+      return { id: r.sprintId ?? "", name: r.extra?.sprint || "No Sprint" };
+  }
+  return { id: "", name: "" };
+}
+
+type TreeRow = { row: IssueRow; depth: number; open: boolean };
+
+/** useTree nests child issues under their parents. A row whose parent is
+ * listed too stands under it, and such a parent starts open. */
+function useTree(
+  rows: IssueRow[],
+  on: boolean,
+  columns: string,
+  onError: (e: string) => void,
+) {
+  const [kids, setKids] = useState<Record<string, IssueRow[]>>({});
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const ids = new Set(rows.map((r) => r.id));
+  const holds = new Set(rows.map((r) => r.parentId));
+  const shown: TreeRow[] = [];
+  const add = (row: IssueRow, depth: number) => {
+    const open = on && !!kids[row.id] && (toggled[row.id] ?? holds.has(row.id));
+    shown.push({ row, depth, open });
+    // Issues are at most a few levels deep; a loop would be a fault.
+    if (open && depth < 8) for (const k of kids[row.id]) add(k, depth + 1);
+  };
+  for (const r of rows)
+    if (!on || !ids.has(r.parentId) || !kids[r.parentId]) add(r, 0);
+  // Children are read a level ahead, to say which rows have any.
+  const keys = shown.map((x) => x.row.key).join(",");
+  useEffect(() => {
+    if (!on || !keys) return;
+    let live = true;
+    searchApi
+      .children(keys.split(","), columns)
+      .then((by) => live && setKids(by))
+      .catch((e) => live && onError(message(e)));
+    return () => {
+      live = false;
+    };
+  }, [on, keys, rows, columns]);
+  return {
+    shown,
+    kids,
+    toggle: (id: string, open: boolean) =>
+      setToggled({ ...toggled, [id]: open }),
+  };
 }
 
 function cell(r: IssueRow, c: string, fields: Field[]): ReactNode {
@@ -461,6 +703,7 @@ export function EditCell({
 }) {
   const was: string =
     {
+      summary: r.summary,
       priority: r.priority as string,
       assignee: r.assigneeId,
       labels: r.labels.join(" "),
@@ -477,7 +720,7 @@ export function EditCell({
   const button = useRef<HTMLButtonElement>(null);
   // Closing by keyboard gives the focus back; leaving the cell does not.
   const back = useRef(false);
-  const name = columnLabels[column];
+  const name = columnLabels[column] ?? "Summary";
   useEffect(() => {
     if (open || !back.current) return;
     back.current = false;
@@ -519,7 +762,10 @@ export function EditCell({
         const points = value.trim() === "" ? -1 : Number(value);
         if (column === "storyPoints" && !Number.isFinite(points))
           throw new Error("Story points are a number from 0 to 10,000.");
+        if (column === "summary" && !value.trim())
+          throw new Error("An issue needs a summary.");
         const change = {
+          summary: { summary: value.trim() },
           priority: { priority: value },
           assignee: { assigneeId: value },
           labels: { labels: value.split(/[\s,]+/).filter(Boolean) },
@@ -623,7 +869,7 @@ export function EditCell({
       {...control}
       type={column === "start" || column === "due" ? "date" : "text"}
       inputMode={column === "storyPoints" ? "decimal" : undefined}
-      maxLength={600}
+      maxLength={column === "summary" ? 255 : 600}
     />
   );
 }
@@ -633,10 +879,15 @@ export function EditCell({
 export function ListOptions({
   fields,
   beside = false,
+  columns,
+  onColumns,
 }: {
   fields: Field[];
   /** beside: issues open beside the list without a split view. */
   beside?: boolean;
+  /** columns are a saved view's own; choosing others changes only it. */
+  columns?: string[];
+  onColumns?: (c: string[]) => void;
 }) {
   const wide = useWide();
   const prefs = usePreferences();
@@ -662,7 +913,12 @@ export function ListOptions({
       </button>
       {choosing && (
         <ColumnChooser
-          prefs={prefs}
+          columns={columns ?? prefs.columns}
+          onSave={async (c) =>
+            columns && onColumns
+              ? onColumns(c)
+              : savePreferences({ ...prefs, columns: c })
+          }
           fields={fields}
           onClose={() => setChoosing(false)}
         />
@@ -672,15 +928,17 @@ export function ListOptions({
 }
 
 function ColumnChooser({
-  prefs,
+  columns: saved,
+  onSave,
   fields,
   onClose,
 }: {
-  prefs: Preferences;
+  columns: string[];
+  onSave: (columns: string[]) => Promise<void>;
   fields: Field[];
   onClose: () => void;
 }) {
-  const [columns, setColumns] = useState(prefs.columns);
+  const [columns, setColumns] = useState(saved);
   const [error, setError] = useState("");
   const names: Record<string, string> = {
     ...columnLabels,
@@ -758,7 +1016,7 @@ function ColumnChooser({
           className="primary"
           onClick={async () => {
             try {
-              await savePreferences({ ...prefs, columns: shown });
+              await onSave(shown);
               onClose();
             } catch (e) {
               setError(message(e));

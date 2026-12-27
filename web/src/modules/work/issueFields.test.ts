@@ -6,6 +6,7 @@ import {
   parentQuery,
   parentTypes,
   splitLabels,
+  pinnedFirst,
   timeOf,
 } from "./issueFields";
 import type { IssueType, Sprint } from "./model";
@@ -71,4 +72,24 @@ test("the time bar covers what was planned, logged and left", () => {
   assert.deepEqual(time(300, null, 120), { whole: 300, left: 180, over: 0 });
   assert.deepEqual(time(300, 240, 120), { whole: 360, left: 240, over: 0 });
   assert.deepEqual(time(60, 0, 90), { whole: 90, left: 0, over: 30 });
+});
+
+test("pinned details come first, also while empty", () => {
+  const row = (label: string, empty: boolean, id?: string) => ({
+    label,
+    empty,
+    id,
+  });
+  const rows = [
+    row("Assignee", false),
+    row("Labels", true),
+    row("Room", true, "f1"),
+  ];
+  const { shown, more } = pinnedFirst(rows, ["f1", "gone"], false);
+  assert.deepEqual(
+    shown.map((r) => r.label),
+    ["Room", "Assignee"],
+  );
+  assert.equal(more, 1);
+  assert.equal(pinnedFirst(rows, [], true).shown.length, 3);
 });

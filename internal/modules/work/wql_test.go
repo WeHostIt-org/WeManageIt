@@ -15,6 +15,7 @@ func TestParseWQL(t *testing.T) {
 		`created >= -7d AND due < endOfWeek()`,
 		`summary ~ "it's \"quoted\""`,
 		`"Customer Tier" = Gold`,
+		`status = Done && !(priority = low || votes > 3)`,
 	} {
 		if _, err := ParseWQL(q); err != nil {
 			t.Errorf("%q: %v", q, err)

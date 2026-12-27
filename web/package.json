@@ -97,6 +97,8 @@
     "test:work-layout": "node tests/work-layout.mjs",
     "test:work-panel": "node tests/work-panel.mjs",
     "test:work-planning": "node tests/work-planning.mjs",
+    "test:work-dashboards": "node tests/work-dashboards.mjs",
+    "test:work-views": "node tests/work-views.mjs",
     "test:work-screens": "node tests/work-screens.mjs",
     "test:work-fields": "node tests/work-fields.mjs",
     "test:work-settings-scope": "node tests/work-settings-scope.mjs",
