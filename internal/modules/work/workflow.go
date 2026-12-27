@@ -199,7 +199,7 @@ type querier interface {
 
 // TemplateWorkflows is the built-in workflow each project template starts
 // with.
-var TemplateWorkflows = map[string]string{"software": "scrum", "kanban": "kanban", "tasks": "simple", "incident": "incident", "servicedesk": "simple"}
+var TemplateWorkflows = map[string]string{"software": "scrum", "scrum": "scrum", "bugs": "bug-triage", "kanban": "kanban", "tasks": "simple", "incident": "incident", "servicedesk": "simple"}
 
 // Step types, by where they go.
 var (

@@ -30,6 +30,7 @@ const StartRun = lazy(() =>
   import("../runbooks/Panels").then((m) => ({ default: m.StartRun })),
 );
 import {
+  boardApi,
   can,
   deskApi,
   duration,
@@ -73,6 +74,15 @@ import { useShortcuts } from "./shortcuts";
 import { RichText } from "./RichText";
 import { attachedImage, issueView } from "./markdownEdit";
 import { SecurityField } from "./Security";
+import {
+  LabelPicker,
+  ParentPicker,
+  PickMany,
+  SprintPicker,
+  useParts,
+  type ProjectParts,
+} from "./FieldPickers";
+import { joinable, named, parentTypes } from "./issueFields";
 import { usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
@@ -213,6 +223,7 @@ export default function IssueView({
       .catch(() => {});
   }, [issue?.projectKey]);
   const people = usePeople(issue?.projectKey ?? "");
+  const parts = useParts(issue?.projectKey ?? "");
   const seen = useRef({ id: "", revision: 0 });
   useEffect(() => {
     if (!issue) return;
@@ -506,6 +517,19 @@ export default function IssueView({
                   </>,
                 ],
                 ["Labels", issue.labels.join(", ")],
+                [
+                  "Components",
+                  named(issue.componentIds ?? [], parts.components),
+                ],
+                [
+                  "Fix Versions",
+                  named(issue.fixVersionIds ?? [], parts.versions),
+                ],
+                [
+                  "Affected Versions",
+                  named(issue.affectedVersionIds ?? [], parts.versions),
+                ],
+                ["Sprint", issue.sprintName ?? ""],
                 ["Start", issue.startDate ?? ""],
                 ["Due", issue.dueDate ?? ""],
                 [
@@ -557,6 +581,9 @@ export default function IssueView({
           issue={issue}
           fields={fields}
           people={people}
+          types={types}
+          project={project}
+          parts={parts}
           onClose={() => setEditing(false)}
           onSaved={(i) => {
             setEditing(false);
@@ -802,24 +829,39 @@ function Transition({
   );
 }
 function EditIssue({
-  issue,
+  issue: opened,
   fields,
   people,
+  types,
+  project,
+  parts,
   onClose,
   onSaved,
 }: {
   issue: Issue;
   fields: WorkField[];
   people: { id: string; name: string }[];
+  types: IssueType[];
+  project: Project | null;
+  parts: ProjectParts;
   onClose: () => void;
   onSaved: (i: Issue) => void;
 }) {
+  // issue is what Core holds: saving may take two steps, and what the first
+  // one saved is not sent again when the second is refused.
+  const [issue, setIssue] = useState(opened);
   const [form, setForm] = useState({
+    typeId: issue.typeId,
+    reporterId: issue.reporterId,
+    componentIds: issue.componentIds ?? [],
+    fixVersionIds: issue.fixVersionIds ?? [],
+    affectedVersionIds: issue.affectedVersionIds ?? [],
+    sprintId: issue.sprintId ?? "",
     summary: issue.summary,
     description: issue.description,
     priority: issue.priority as string,
     assigneeId: issue.assigneeId,
-    labels: issue.labels.join(" "),
+    labels: issue.labels,
     dueDate: issue.dueDate ?? "",
     startDate: issue.startDate ?? "",
     estimate: duration(issue.originalEstimate),
@@ -837,9 +879,38 @@ function EditIssue({
     (f) =>
       !f.archived &&
       (!f.projectIds?.length || f.projectIds.includes(issue.projectId)) &&
-      (!f.typeIds?.length || f.typeIds.includes(issue.typeId)) &&
+      (!f.typeIds?.length || f.typeIds.includes(form.typeId)) &&
       (f.editAccess === "edit" || can(issue, "administer")),
   );
+  const level = types.find((t) => t.id === issue.typeId)?.level;
+  // An issue changes only to a type at its own level.
+  const sameLevel = types.filter(
+    (t) =>
+      t.id === issue.typeId ||
+      (t.level === level &&
+        !t.archived &&
+        !!project?.issueTypeIds.includes(t.id)),
+  );
+  const parents = parentTypes(types, level ?? 0, project?.issueTypeIds ?? []);
+  const sprints = joinable(parts.sprints, can(issue, "sprints"));
+  // An issue leaves a started sprint only by people who manage sprints.
+  const sprintFixed =
+    !can(issue, "sprints") &&
+    parts.sprints.some((s) => s.id === issue.sprintId && s.state === "active");
+  const pick = (
+    label: string,
+    key: "componentIds" | "fixVersionIds" | "affectedVersionIds",
+    options: { id: string; name: string; archived: boolean }[],
+  ) =>
+    (options.some((o) => !o.archived) || form[key].length > 0) && (
+      <Field label={label}>
+        <PickMany
+          options={options}
+          value={form[key]}
+          onChange={(ids) => setForm({ ...form, [key]: ids })}
+        />
+      </Field>
+    );
   async function save() {
     setError("");
     const body: Record<string, unknown> = { revision: issue.revision };
@@ -848,8 +919,16 @@ function EditIssue({
       body.description = form.description;
     if (form.priority !== issue.priority) body.priority = form.priority;
     if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
-    const labels = form.labels.split(/[\s,]+/).filter(Boolean);
-    if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
+    if (form.typeId !== issue.typeId) body.typeId = form.typeId;
+    if (form.reporterId !== issue.reporterId) body.reporterId = form.reporterId;
+    if (form.labels.join(" ") !== issue.labels.join(" "))
+      body.labels = form.labels;
+    for (const k of [
+      "componentIds",
+      "fixVersionIds",
+      "affectedVersionIds",
+    ] as const)
+      if (form[k].join() !== (issue[k] ?? []).join()) body[k] = form[k];
     if (form.startDate !== (issue.startDate ?? ""))
       body.startDate = form.startDate;
     if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
@@ -892,11 +971,19 @@ function EditIssue({
     const text = [body.summary, body.description].filter(Boolean).join("\n");
     if (!(await mayHoldText(text))) return;
     try {
-      const saved = await api<Issue>(
-        `/work/issues/${enc(issue.key)}`,
-        "PUT",
-        body,
-      );
+      const path = `/work/issues/${enc(issue.key)}`;
+      const was = issue.sprintId ?? "";
+      let saved = issue;
+      if (Object.keys(body).length > 1 || form.sprintId === was) {
+        saved = await api<Issue>(path, "PUT", body);
+        if (!saved.hidden) setIssue(saved);
+      }
+      if (form.sprintId !== was && !saved.hidden) {
+        if (form.sprintId)
+          await boardApi.sprintIssues(form.sprintId, { add: [issue.key] });
+        else await boardApi.sprintIssues(was, { remove: [issue.key] });
+        saved = await api<Issue>(path);
+      }
       onSaved(saved);
     } catch (e) {
       setError(message(e));
@@ -912,6 +999,20 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, summary: e.target.value })}
           />
         </Field>
+        {sameLevel.length > 1 && (
+          <Field label="Type">
+            <select
+              value={form.typeId}
+              onChange={(e) => setForm({ ...form, typeId: e.target.value })}
+            >
+              {sameLevel.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Priority">
           <select
             value={form.priority}
@@ -943,14 +1044,49 @@ function EditIssue({
             </select>
           </Field>
         )}
+        {can(issue, "administer") && !issue.reporterCustomer && (
+          <Field label="Reporter">
+            <select
+              value={form.reporterId}
+              onChange={(e) => setForm({ ...form, reporterId: e.target.value })}
+            >
+              {!people.some((p) => p.id === issue.reporterId) && (
+                <option value={issue.reporterId}>{issue.reporterName}</option>
+              )}
+              {people.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Labels" hint="Separate labels with spaces.">
-          <input
+          <LabelPicker
             value={form.labels}
-            maxLength={600}
-            spellCheck={false}
-            onChange={(e) => setForm({ ...form, labels: e.target.value })}
+            onChange={(labels) => setForm((f) => ({ ...f, labels }))}
           />
         </Field>
+        {pick("Components", "componentIds", parts.components)}
+        {pick("Fix Versions", "fixVersionIds", parts.versions)}
+        {pick("Affected Versions", "affectedVersionIds", parts.versions)}
+        {level === 0 && (sprints.length > 0 || issue.sprintId) && (
+          <Field
+            label="Sprint"
+            hint={sprintFixed ? "Changing it needs Manage Sprints." : undefined}
+          >
+            <SprintPicker
+              sprints={sprints}
+              value={form.sprintId}
+              disabled={sprintFixed}
+              current={{
+                id: issue.sprintId ?? "",
+                name: issue.sprintName ?? "",
+              }}
+              onChange={(sprintId) => setForm({ ...form, sprintId })}
+            />
+          </Field>
+        )}
         <Field
           label="Start Date"
           hint="When work is planned to start, for the timeline."
@@ -970,16 +1106,23 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
           />
         </Field>
-        <Field label="Parent" hint="The key of the issue one level above.">
-          <input
-            value={form.parentId}
-            maxLength={20}
-            spellCheck={false}
-            onChange={(e) =>
-              setForm({ ...form, parentId: e.target.value.toUpperCase() })
+        {(parents.length > 0 || issue.parent) && (
+          <Field
+            label="Parent"
+            hint={
+              parents.length
+                ? "One of type " + parents.map((t) => t.name).join(" or ") + "."
+                : undefined
             }
-          />
-        </Field>
+          >
+            <ParentPicker
+              project={issue.projectKey}
+              types={parents}
+              value={form.parentId}
+              onChange={(parentId) => setForm((f) => ({ ...f, parentId }))}
+            />
+          </Field>
+        )}
         <Field label="Story Points">
           <input
             inputMode="decimal"
@@ -1335,12 +1478,15 @@ const fieldNames: Record<string, string> = {
   reporter: "Reporter",
   labels: "Labels",
   components: "Components",
-  fixVersions: "Fix versions",
-  affectedVersions: "Affected versions",
+  fixVersions: "Fix Versions",
+  affectedVersions: "Affected Versions",
   dueDate: "Due date",
   startDate: "Start date",
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
+  storyPoints: "Story Points",
+  size: "Size",
+  sprint: "Sprint",
   parent: "Parent",
   security: "Security level",
   customerApproval: "Customer approval",
