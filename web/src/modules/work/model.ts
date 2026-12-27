@@ -1249,10 +1249,13 @@ export type SavedFilter = {
   ownerId: string;
   ownerName: string;
   mine: boolean;
+  /** view is a project's list as it was saved with the filter. */
+  view?: FilterView | null;
   subscription: Subscription | null;
   version: number;
   updatedAt: string;
 };
+export type FilterView = { project: string; query: string };
 export type BulkResult = {
   changed: string[];
   failed: { key: string; message: string }[];
@@ -1267,6 +1270,13 @@ export const gadgetLabels: Record<string, string> = {
   activity: "Activity Stream",
   sla: "Due Dates",
   health: "Asset Health",
+  "sprint-health": "Sprint Health",
+  "days-remaining": "Days Remaining in Sprint",
+  "time-in-status": "Time in Status",
+  "resolution-time": "Resolution Time",
+  workload: "Workload",
+  text: "Text",
+  links: "Quick Links",
   plugin: "Plugin Gadget",
 };
 export const gadgetFieldLabels: Record<string, string> = {
@@ -1276,9 +1286,30 @@ export const gadgetFieldLabels: Record<string, string> = {
   type: "Type",
   resolution: "Resolution",
   assignee: "Assignee",
+  reporter: "Reporter",
   size: "Size",
   project: "Project",
+  sprint: "Sprint",
   labels: "Labels",
+};
+export type GadgetLink = { label: string; url: string };
+/** SprintHealth is how an active sprint stands, in its board's unit. */
+export type SprintHealth = {
+  id: string;
+  name: string;
+  goal: string;
+  startsOn: string;
+  endsOn: string;
+  unit: string;
+  total: number;
+  completed: number;
+  added: number;
+  removed: number;
+  committed: number;
+  flagged: number;
+  /** Counts today; below zero after the end. */
+  daysLeft: number;
+  daysTotal: number;
 };
 export type Gadget = {
   id: string;
@@ -1295,6 +1326,10 @@ export type Gadget = {
   /** A plugin gadget's plugin/gadget and project key. */
   plugin?: string;
   project?: string;
+  /** The column of the dashboard's layout it stands in, from 0. */
+  column: number;
+  text?: string;
+  links?: GadgetLink[];
 };
 export type Dashboard = {
   id: string;
@@ -1302,6 +1337,8 @@ export type Dashboard = {
   description: string;
   shares: Share[];
   gadgets: Gadget[];
+  /** A key of layouts (dashboard.ts). */
+  layout: string;
   ownerId: string;
   ownerName: string;
   mine: boolean;
@@ -1317,6 +1354,7 @@ export type GadgetData = {
   items: IssueRow[];
   rows: string[];
   cells: number[][];
+  sprints: SprintHealth[];
   activity: {
     key: string;
     summary: string;
@@ -1347,6 +1385,7 @@ export const searchApi = {
     limit = 50,
     sort: { field: string; desc: boolean } | null = null,
     columns = "",
+    group = "",
   ) =>
     api<IssuePage>("/work/search", "POST", {
       wql,
@@ -1355,7 +1394,28 @@ export const searchApi = {
       sort: sort?.field ?? "",
       dir: sort?.field ? (sort.desc ? "desc" : "asc") : "",
       columns,
+      group,
     }),
+  /** children are the child issues of the issues named, by parent ID. */
+  children: async (keys: string[], columns = "") => {
+    const parts: string[][] = [];
+    for (let i = 0; i < keys.length; i += 50) parts.push(keys.slice(i, i + 50));
+    const pages = await Promise.all(
+      parts.map((part) =>
+        searchApi.search(
+          `parent in (${part.map((k) => `"${k}"`).join(", ")}) ORDER BY key`,
+          0,
+          200,
+          null,
+          columns,
+        ),
+      ),
+    );
+    const by: Record<string, IssueRow[]> = {};
+    for (const row of pages.flatMap((p) => p.items))
+      (by[row.parentId] ??= []).push(row);
+    return by;
+  },
   suggest: (text: string, pos: number) =>
     api<WQLSuggestion>("/work/wql/suggest" + q({ q: text, pos: String(pos) })),
   bulk: (body: {
@@ -1381,7 +1441,10 @@ export const searchApi = {
   }) => api<BulkResult>("/work/bulk", "POST", body),
   filters: () => api<SavedFilter[]>("/work/filters"),
   saveFilter: (
-    body: Pick<SavedFilter, "name" | "description" | "wql" | "shares"> & {
+    body: Pick<
+      SavedFilter,
+      "name" | "description" | "wql" | "shares" | "view"
+    > & {
       version?: number;
     },
     id = "",
@@ -1401,7 +1464,10 @@ export const searchApi = {
     api(`/work/filters/${encodeURIComponent(id)}/subscription`, "DELETE"),
   dashboards: () => api<Dashboard[]>("/work/dashboards"),
   saveDashboard: (
-    body: Pick<Dashboard, "name" | "description" | "shares" | "gadgets"> & {
+    body: Pick<
+      Dashboard,
+      "name" | "description" | "shares" | "gadgets" | "layout"
+    > & {
       version?: number;
     },
     id = "",
@@ -1739,6 +1805,7 @@ export type TimelineRelease = {
 export type Timeline = {
   items: TimelineItem[];
   releases: TimelineRelease[];
+  sprints: CalendarEntry[];
   note: string;
 };
 export type TeamMember = { userId: string; name: string; hoursPerWeek: number };
@@ -1916,6 +1983,7 @@ export const planApi = {
     to: string;
     projects?: string;
     level?: string;
+    order?: string;
   }) => api<Timeline>("/work/timeline" + query(q)),
   teams: (archived = false) =>
     api<Team[]>("/work/teams" + (archived ? "?archived=true" : "")),

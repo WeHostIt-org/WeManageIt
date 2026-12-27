@@ -62,3 +62,21 @@ export function timeOf(i: {
     over: planned > 0 ? Math.max(0, i.timeSpent - planned) : 0,
   };
 }
+
+/** rowId names a detail: a custom field by its ID, another by its label. */
+export const rowId = (r: { id?: string; label: string }) => r.id ?? r.label;
+
+/** pinnedFirst is the details in the order shown: the pinned ones, then the
+ * rest that hold something or always show, or all of them; more is how many
+ * stay out of sight until asked for. */
+export function pinnedFirst<
+  T extends { id?: string; label: string; empty: boolean; always?: boolean },
+>(rows: T[], pins: string[], all: boolean) {
+  const pinned = pins.flatMap((p) => rows.find((r) => rowId(r) === p) ?? []);
+  const rest = rows.filter((r) => !pinned.includes(r));
+  const hidden = rest.filter((r) => r.empty && !r.always);
+  return {
+    shown: [...pinned, ...rest.filter((r) => all || !hidden.includes(r))],
+    more: hidden.length,
+  };
+}

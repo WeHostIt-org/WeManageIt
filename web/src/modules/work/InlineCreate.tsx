@@ -12,6 +12,7 @@ export function InlineCreate({
   typeIds,
   where,
   fields,
+  level = 0,
   place,
   onCreated,
   onError,
@@ -24,6 +25,8 @@ export function InlineCreate({
   where: string;
   /** fields are what the place says of its issues, such as an assignee. */
   fields?: Record<string, unknown>;
+  /** level is the level of the type made here: 1 makes epics. */
+  level?: number;
   place?: (i: Issue) => Promise<unknown>;
   onCreated: () => Promise<unknown>;
   onError: (e: unknown) => void;
@@ -33,7 +36,7 @@ export function InlineCreate({
   const input = useRef<HTMLInputElement>(null);
   const type = types.find(
     (t) =>
-      t.level === 0 &&
+      t.level === level &&
       !t.archived &&
       project.issueTypeIds.includes(t.id) &&
       (typeIds.length === 0 || typeIds.includes(t.id)),
@@ -98,11 +101,11 @@ export function InlineCreate({
     <button
       type="button"
       className="work-inline-open"
-      aria-label={`Create Issue in ${where}`}
+      aria-label={`Create ${level > 0 ? type.name : "Issue"} in ${where}`}
       onClick={() => setOpen(true)}
     >
       <Plus size={16} aria-hidden="true" />
-      Create Issue
+      Create {level > 0 ? type.name : "Issue"}
     </button>
   );
 }

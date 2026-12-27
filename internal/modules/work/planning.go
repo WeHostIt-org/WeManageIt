@@ -211,7 +211,10 @@ type TimelineRelease struct {
 type Timeline struct {
 	Items    []TimelineItem    `json:"items"`
 	Releases []TimelineRelease `json:"releases"`
-	Note     string            `json:"note"`
+	// Sprints are the dated sprints of the projects asked for; a plan's
+	// timeline has none.
+	Sprints []CalendarEntry `json:"sprints"`
+	Note    string          `json:"note"`
 }
 
 // ScheduleInput moves an issue on the timeline; an empty date clears it.
@@ -268,9 +271,9 @@ func parseDay(s string) (time.Time, bool) {
 // With a window, only dated issues that overlap it are loaded (the
 // Timeline page); without one, undated issues come too (a plan's rollup
 // counts them as unscheduled).
-func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, projects []projectRow, minLevel int, q, category string, window *[2]time.Time) (Timeline, error) {
+func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, projects []projectRow, minLevel int, q, category string, window *[2]time.Time, byRank bool) (Timeline, error) {
 	t := tenantOf(ctx)
-	out := Timeline{Items: []TimelineItem{}, Releases: []TimelineRelease{}}
+	out := Timeline{Items: []TimelineItem{}, Releases: []TimelineRelease{}, Sprints: []CalendarEntry{}}
 	if len(projects) == 0 {
 		return out, nil
 	}
@@ -296,10 +299,14 @@ func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, pr
 			` AND COALESCE(i.due_date,i.start_date)>=$` + strconv.Itoa(len(args)-1)
 	}
 	args = append(args, maxTimeline+1)
+	order := `COALESCE(i.start_date,i.due_date) NULLS LAST,i.due_date NULLS LAST,t.level DESC,i.rank,i.id`
+	if byRank {
+		order = `i.project_id,i.rank COLLATE "C",i.id`
+	}
 	rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,t.name,t.icon,t.level,s.name,s.category,COALESCE(i.parent_id::text,''),i.assignee_name,
  COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(i.due_date,'YYYY-MM-DD'),''),COALESCE(i.story_points::float8,0),COALESCE(i.remaining_estimate,i.original_estimate,0),i.assignee_id
  FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE `+cond+` ORDER BY COALESCE(i.start_date,i.due_date) NULLS LAST,i.due_date NULLS LAST,t.level DESC,i.rank,i.id LIMIT $`+strconv.Itoa(len(args)), args...)
+ WHERE `+cond+` ORDER BY `+order+` LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return out, err
 	}
@@ -451,7 +458,11 @@ func (m *Module) getTimeline(w http.ResponseWriter, r *http.Request) {
 	var out Timeline
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		out, err = m.timeline(ctx, v, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), level, q.Get("q"), q.Get("status"), &[2]time.Time{from, to})
+		projects := pickProjects(seen, splitList(q.Get("projects"), 20))
+		if out, err = m.timeline(ctx, v, cans, projects, level, q.Get("q"), q.Get("status"), &[2]time.Time{from, to}, q.Get("order") == "rank"); err != nil {
+			return err
+		}
+		out.Sprints, _, err = m.calendar(ctx, v, cans, projects, from, to, []string{"sprint"}, false)
 		return err
 	})
 	if err != nil {
@@ -1567,7 +1578,7 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		if out.Timeline, err = m.timeline(ctx, v, cans, projects, level, q.Get("q"), "", nil); err != nil {
+		if out.Timeline, err = m.timeline(ctx, v, cans, projects, level, q.Get("q"), "", nil, false); err != nil {
 			return err
 		}
 		if out.Scenarios, err = m.scenarios(ctx, v, p.ID, cans); err != nil {

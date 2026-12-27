@@ -272,8 +272,8 @@ func (c *compiler) issueSet(v wqlValue) (string, error) {
 		// The issue named must be one the person may see.
 		base := "SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.project_id=ANY($2::uuid[]) AND x.deleted_at IS NULL AND x.key=upper(" + c.arg(v.text) + ") AND " + c.s.sees("x")
 		out, in := "", ""
-		if v.more != "" {
-			label := c.arg(v.more)
+		if len(v.rest) > 0 {
+			label := c.arg(v.rest[0])
 			out, in = " AND lower(t.outward)=lower("+label+")", " AND lower(t.inward)=lower("+label+")"
 		}
 		links := " FROM work_links l JOIN work_link_types t ON t.id=l.type_id AND t.tenant_id=l.tenant_id WHERE l.tenant_id=$1 AND l."
@@ -288,14 +288,26 @@ func (c *compiler) issueSet(v wqlValue) (string, error) {
 		return "i.id IN (SELECT pt.issue_id FROM work_pending_transitions pt WHERE pt.tenant_id=$1 AND pt.state='waiting' AND pt.requested_by<>" + me() +
 			" AND (cardinality(pt.approver_groups)=0 OR pt.approver_groups && " + c.arg(c.s.groups) + "::text[]))", nil
 	}
-	return "", wqlErr(v.pos, "An issue is its key, or "+strings.Join(issueFunctions, ", "), issueFunctions...)
+	return c.moreIssues(v)
 }
 
-var issueFunctions = []string{"linkedIssues()", "watchedIssues()", "votedIssues()", "pendingApprovals()", "myApprovals()"}
+var issueFunctions = []string{"linkedIssues()", "watchedIssues()", "votedIssues()", "pendingApprovals()", "myApprovals()", "updatedBy()", "childIssuesOf()", "issueHistory()"}
 
-// versionSet compiles releasedVersions() and unreleasedVersions(), of the
-// issue's own project.
+// leader is the person whose projects or components a function names: the
+// one asking unless it names someone.
+func (c *compiler) leader(v wqlValue) (string, error) {
+	if v.text == "" {
+		return c.arg(c.s.userID), nil
+	}
+	return c.user(wqlValue{text: v.text, pos: v.pos})
+}
+
+// versionSet compiles the functions that name versions, of the issue's own
+// project unless one names another.
 func (c *compiler) versionSet(col string, v wqlValue) (string, error) {
+	if v.fn == "latestreleasedversion" || v.fn == "earliestunreleasedversion" {
+		return c.oneVersion(col, v), nil
+	}
 	released := map[string]string{"releasedversions": "x.released", "unreleasedversions": "NOT x.released"}[v.fn]
 	if released == "" {
 		return "", wqlErr(v.pos, "A version is named, or releasedVersions() or unreleasedVersions()", "releasedVersions()", "unreleasedVersions()")

@@ -284,7 +284,7 @@ func (m *Module) schedulePlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Plan")
 		return
 	}
-	tl, err := m.timeline(ctx, v, cans, pickProjects(seen, p.ProjectIDs), 0, "", "", nil)
+	tl, err := m.timeline(ctx, v, cans, pickProjects(seen, p.ProjectIDs), 0, "", "", nil, false)
 	if err != nil {
 		fail(w, err, "Plan")
 		return

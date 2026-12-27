@@ -1351,21 +1351,26 @@ func (m *Module) removeLink(w http.ResponseWriter, r *http.Request) {
 // Watchers and votes.
 
 func (m *Module) listWatchers(w http.ResponseWriter, r *http.Request) {
+	m.listPeople(w, r, "work_watchers", "Watchers")
+}
+
+// listPeople lists the people one of the issue's tables names.
+func (m *Module) listPeople(w http.ResponseWriter, r *http.Request, table, what string) {
 	ctx := r.Context()
 	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT w.user_id,COALESCE(u.username,'') FROM work_watchers w LEFT JOIN users u ON u.id::text=w.user_id WHERE w.tenant_id=$1 AND w.issue_id::text=$2 ORDER BY lower(u.username)`,
+	rows, err := m.DB.Query(ctx, `SELECT w.user_id,COALESCE(u.username,'') FROM `+table+` w LEFT JOIN users u ON u.id::text=w.user_id WHERE w.tenant_id=$1 AND w.issue_id::text=$2 ORDER BY lower(u.username)`,
 		tenantOf(ctx), x.id)
 	if err != nil {
-		fail(w, err, "Watchers")
+		fail(w, err, what)
 		return
 	}
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Watcher])
 	if err != nil {
-		fail(w, err, "Watchers")
+		fail(w, err, what)
 		return
 	}
 	if list == nil {
@@ -1428,6 +1433,11 @@ func (m *Module) unwatch(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "work.watcher.remove", x.key, "success")
 	m.listWatchers(w, r)
+}
+
+// listVoters lists who voted for an issue.
+func (m *Module) listVoters(w http.ResponseWriter, r *http.Request) {
+	m.listPeople(w, r, "work_votes", "Voters")
 }
 
 func (m *Module) vote(w http.ResponseWriter, r *http.Request)   { m.setVote(w, r, true) }

@@ -196,6 +196,25 @@ try {
     .poll(async () => (await request(`/work/issues/${key}-1`)).watching)
     .toBe(!watching);
 
+  // A pinned field comes first, and the voters are listed.
+  await page.getByRole("button", { name: "Pin Fields" }).click();
+  const pins = page.getByRole("dialog", { name: "Pin Fields" });
+  await pins.getByLabel("Due Date", { exact: true }).check();
+  await pins.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".work-details dt").first()).toHaveText("Due Date");
+  await page.getByRole("button", { name: "Pin Fields" }).click();
+  await pins.getByLabel("Due Date", { exact: true }).uncheck();
+  await pins.getByRole("button", { name: "Save" }).click();
+  await request(`/work/issues/${key}-1/vote`, "POST");
+  await page
+    .locator(".work-issue-actions [aria-haspopup='menu']")
+    .last()
+    .click();
+  await page.getByRole("menuitem", { name: "Show Voters" }).click();
+  const voters = page.getByRole("dialog", { name: `Voters of ${key}-1` });
+  await expect(voters.getByRole("listitem")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
   // A child issue is changed in its parent's list, and the backlog shows
   // the work of each person in the sprint.
   const story = types.find((t) => t.name === "Story").id;

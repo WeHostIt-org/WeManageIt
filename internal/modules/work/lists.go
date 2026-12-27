@@ -28,10 +28,20 @@ CREATE TABLE IF NOT EXISTS work_preferences(
  updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO module_migrations VALUES('work',23) ON CONFLICT DO NOTHING;`
 
+// schemaV37 lets a filter remember how a project's list showed it.
+const schemaV37 = `
+ALTER TABLE work_filters ADD COLUMN IF NOT EXISTS view jsonb;
+INSERT INTO module_migrations VALUES('work',37) ON CONFLICT DO NOTHING;`
+
+// schemaV36 adds the details a person pinned.
+const schemaV36 = `
+ALTER TABLE work_preferences ADD COLUMN IF NOT EXISTS pinned_fields text[] NOT NULL DEFAULT '{}' CHECK(cardinality(pinned_fields)<=30);
+INSERT INTO module_migrations VALUES('work',36) ON CONFLICT DO NOTHING;`
+
 // ListColumns are the columns a list may show beside the key and the
 // summary; a custom field is cf: and its ID.
 var ListColumns = []string{"type", "status", "resolution", "priority", "assignee", "reporter", "labels", "components", "fixVersions", "sprint", "parent",
-	"start", "due", "storyPoints", "size", "estimate", "spent", "created", "updated", "resolved"}
+	"start", "due", "storyPoints", "size", "estimate", "spent", "created", "updated", "resolved", "rank"}
 
 // extraColumns are the ones a list row does not carry by itself.
 var extraColumns = []string{"reporter", "components", "fixVersions", "sprint", "parent", "start", "estimate", "spent", "resolved"}
@@ -48,14 +58,17 @@ type WorkPreferences struct {
 	View string `json:"view"`
 	// Shortcuts says whether single-key shortcuts work.
 	Shortcuts bool `json:"shortcuts"`
+	// PinnedFields are the details shown first on an issue, in order: a
+	// field's name, or a custom field's ID. Left out, they stay as they are.
+	PinnedFields []string `json:"pinnedFields"`
 	// Workday is the tenant's working day and week, for writing durations;
 	// it changes in Work settings, not here.
 	Workday Workday `json:"workday"`
 }
 
 func (m *Module) preferences(ctx context.Context, userID string) (WorkPreferences, error) {
-	p := WorkPreferences{Columns: slices.Clone(defaultListColumns), View: "list", Shortcuts: true}
-	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts)
+	p := WorkPreferences{Columns: slices.Clone(defaultListColumns), View: "list", Shortcuts: true, PinnedFields: []string{}}
+	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts,pinned_fields FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts, &p.PinnedFields)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -96,8 +109,16 @@ func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "view is list or split")
 		return
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(tenant_id,user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,updated_at=now()`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts); err != nil {
+	if in.PinnedFields != nil {
+		in.PinnedFields = unique(in.PinnedFields)
+	}
+	if len(in.PinnedFields) > maxListColumns || slices.ContainsFunc(in.PinnedFields, func(f string) bool { return f == "" || len(f) > 100 }) {
+		platform.Error(w, 400, "Pin at most "+itoa(maxListColumns)+" fields, each a name or an ID of up to 100 characters")
+		return
+	}
+	if err := m.DB.QueryRow(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts,pinned_fields) VALUES($1,$2,$3,$4,$5,COALESCE($6::text[],'{}'))
+ ON CONFLICT(tenant_id,user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,
+  pinned_fields=COALESCE($6::text[],work_preferences.pinned_fields),updated_at=now() RETURNING pinned_fields`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts, in.PinnedFields).Scan(&in.PinnedFields); err != nil {
 		fail(w, err, "Preferences")
 		return
 	}
@@ -256,18 +277,39 @@ func (m *Module) orderSQL(ctx context.Context, field string, desc bool) []string
 		return []string{"(i." + field + "_name='')", "lower(i." + field + "_name)" + dir}
 	case "size":
 		return []string{"array_position(ARRAY['xs','s','m','l','xl','xxl'],i.size)" + dir + " NULLS LAST"}
+	case "labels":
+		return []string{"(SELECT min(lower(l)) FROM unnest(i.labels) l)" + dir + " NULLS LAST"}
+	case "component":
+		return []string{"(SELECT min(lower(o.name)) FROM work_components o WHERE o.tenant_id=i.tenant_id AND o.id=ANY(i.component_ids))" + dir + " NULLS LAST"}
+	case "fixVersion":
+		return []string{"(SELECT min(lower(o.name)) FROM work_versions o WHERE o.tenant_id=i.tenant_id AND o.id=ANY(i.fix_version_ids))" + dir + " NULLS LAST"}
+	case "sprint":
+		return []string{"(SELECT lower(o.name) FROM work_sprints o WHERE o.tenant_id=i.tenant_id AND o.id=i.sprint_id)" + dir + " NULLS LAST", "i.sprint_id"}
 	case "rank":
 		return []string{`i.rank COLLATE "C"` + dir}
 	}
-	col := map[string]string{"created": "created_at", "updated": "updated_at", "summary": "summary", "due": "due_date", "start": "start_date", "resolved": "resolved_at", "storyPoints": "story_points"}[field]
+	col := map[string]string{"created": "created_at", "updated": "updated_at", "summary": "summary", "due": "due_date", "start": "start_date", "resolved": "resolved_at", "storyPoints": "story_points",
+		"votes": "votes", "timeSpent": "time_spent", "originalEstimate": "original_estimate", "remainingEstimate": "remaining_estimate"}[field]
 	return []string{"i." + col + dir + " NULLS LAST"}
 }
+
+// groupFields are what a list may be grouped by: one value an issue.
+var groupFields = []string{"status", "assignee", "priority", "type", "sprint"}
 
 // sortOf reads sort and dir from a request: the ORDER BY it names, or
 // nothing for a request without dir (each list keeps its own default).
 func (m *Module) sortOf(ctx context.Context, sort, dir string) (string, string) {
+	sort = canonicalField(sort)
 	if dir != "asc" && dir != "desc" || !slices.Contains(orderFields, sort) {
 		return "", ""
 	}
 	return strings.Join(append(m.orderSQL(ctx, sort, dir == "desc"), "i.updated_at DESC", "i.id"), ","), sort
+}
+
+// grouped puts the issues of one group together, before the order in them.
+func (m *Module) grouped(ctx context.Context, group, order string) string {
+	if !slices.Contains(groupFields, group) {
+		return order
+	}
+	return strings.Join(m.orderSQL(ctx, group, false), ",") + "," + order
 }
