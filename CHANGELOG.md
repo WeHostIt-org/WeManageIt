@@ -2,6 +2,12 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.49.0 — 2026-12-27
+
+### Features
+
+- Add templates, a rule builder, forms, roles, own setup and a Development tab to Work ([`a47d4d7f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a47d4d7fde7c1e3fae2a33c44a39f47bb76670d2))
+
 ## 1.48.2 — 2026-12-27
 
 ### Fixes and improvements
