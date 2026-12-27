@@ -1,11 +1,17 @@
 import type { ComponentType } from "react";
-import { Plus } from "lucide-react";
+import {
+  Columns3,
+  LayoutDashboard,
+  ListFilter,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import { inWorkSidebar, projectOf, workHash } from "../../lib/workroute";
 import { navTitle, type Page } from "../../lib/workspaces";
 import { ProjectBadge } from "./ProjectBadge";
 import { WorkShortcuts } from "./ShortcutList";
-import { useWorkHash, useWorkProjects } from "./store";
-import type { Project } from "./model";
+import { markHash, useMarks, useWorkHash, useWorkProjects } from "./store";
+import type { Mark, Project } from "./model";
 import { useWorkNeeds } from "./useNeeds";
 import "./projectbadge.css";
 import "./frame.css";
@@ -39,6 +45,12 @@ export function WorkCreateButton({
   );
 }
 
+const markIcons: Record<Mark["kind"], LucideIcon> = {
+  board: Columns3,
+  filter: ListFilter,
+  dashboard: LayoutDashboard,
+};
+
 /** WorkNav is the sidebar in Work: Home and Projects, the projects the
  * person starred and opened lately, then what spans projects and Work
  * Settings. A project's own pages are its tabs (ProjectShell). */
@@ -70,6 +82,7 @@ export function WorkNav({
     .filter((p) => p.viewedAt && !p.starred && !p.archivedAt)
     .sort((a, b) => Date.parse(b.viewedAt!) - Date.parse(a.viewedAt!))
     .slice(0, recentShown);
+  const marks = useMarks().filter((m) => m.starred);
   const listed = [...starred, ...recent].some((p) => p.key === project);
   const shown = pages.filter(([p]) => inWorkSidebar(p));
   const first: Page[] = ["Your work", "Work projects"];
@@ -150,6 +163,38 @@ export function WorkNav({
         "Main navigation",
       )}
       {projectList(starred, "Starred Projects")}
+      {marks.length > 0 && (
+        <>
+          <div className="nav-label work-nav-label">Starred Views</div>
+          <nav aria-label="Starred Views" className="work-nav">
+            {marks.map((m) => {
+              const Icon = markIcons[m.kind];
+              return (
+                <button
+                  key={m.kind + m.id}
+                  type="button"
+                  title={collapsed ? m.name : undefined}
+                  onClick={() => {
+                    location.hash = markHash(m);
+                  }}
+                >
+                  {m.projectKey ? (
+                    <ProjectBadge projectKey={m.projectKey} />
+                  ) : (
+                    <Icon size={19} aria-hidden="true" />
+                  )}
+                  <span className="nav-text">
+                    {m.name}
+                    {m.projectKey && (
+                      <span className="sr-only"> in {m.projectKey}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      )}
       {projectList(recent, "Recent Projects")}
       {list(
         shown.filter(([p]) => !first.includes(p) && p !== "Work settings"),

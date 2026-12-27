@@ -1,5 +1,13 @@
-import { Plus, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Settings2,
+  ListTree,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Button } from "../../components/Button";
@@ -28,24 +36,30 @@ import {
   type BoardView,
   type Card,
   type CardBadge,
+  type Issue,
   type IssueType,
   type Project,
   type QuickFilter,
   type Status,
+  type IssueRow,
 } from "./model";
-import { laneOf, neighbours, passes } from "./board";
+import { laneFields, laneOf, neighbours, passes } from "./board";
+import { InlineCreate } from "./InlineCreate";
 import { workHash } from "../../lib/workroute";
 import { besideNow, besideOf } from "./panel";
+import { useShortcuts } from "./shortcuts";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
 import { ProjectScope } from "./ProjectScope";
 import RowMenu from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
 import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
-import { useVisit, useWorkHash, useWorkProjects } from "./store";
+import { StatusBadge } from "./ui";
+import { useKept, useVisit, useWorkHash, useWorkProjects } from "./store";
 import "./work.css";
 
-const swimlaneLabels: Record<BoardConfig["swimlane"], string> = {
+type Swimlane = BoardConfig["swimlane"];
+const swimlaneLabels: Record<Swimlane, string> = {
   none: "None",
   assignee: "Assignee",
   epic: "Epic",
@@ -98,7 +112,10 @@ export default function WorkBoards({ project }: { project: Project }) {
   // Whose cards show ("" is nobody's) and of which epic; none chosen is all.
   const [who, setWho] = useState<string[]>([]);
   const [epic, setEpic] = useState("");
+  // How this person groups the cards; "" is as the board does.
+  const [group, setGroup] = useState<"" | Swimlane>("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [full, setFull] = useFullBoard();
   const [said, setSaid] = useState("");
   useEffect(() => {
     boardApi
@@ -135,6 +152,7 @@ export default function WorkBoards({ project }: { project: Project }) {
     setFilters([]);
     setWho([]);
     setEpic("");
+    setGroup("");
     void load();
     setRefused([]);
     if (id)
@@ -149,6 +167,8 @@ export default function WorkBoards({ project }: { project: Project }) {
     enabled: !!id,
   });
 
+  const [showChildren, setShowChildren] = useKept("wmi.work.cardChildren");
+  const children = useChildren(view, showChildren, setError);
   // Plugin badges, asked for again only when the cards shown change.
   const [badges, setBadges] = useState<Record<string, CardBadge[]>>({});
   const badgeKeys = (view?.cards ?? [])
@@ -371,6 +391,24 @@ export default function WorkBoards({ project }: { project: Project }) {
                 ))}
               </select>
             )}
+            {board && (
+              <select
+                aria-label="Group By"
+                value={group || board.config.swimlane}
+                onChange={(e) => setGroup(e.target.value as Swimlane)}
+              >
+                {Object.entries(swimlaneLabels)
+                  // Core sorts cards into queries only where the board does.
+                  .filter(
+                    ([k]) => k !== "query" || board.config.swimlane === "query",
+                  )
+                  .map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {k === "none" ? "No Groups" : `Group By ${l}`}
+                    </option>
+                  ))}
+              </select>
+            )}
             {board?.config.quickFilters.map((f) => (
               <button
                 key={f.name}
@@ -435,14 +473,35 @@ export default function WorkBoards({ project }: { project: Project }) {
                   />
                 </select>
               )}
+              <button
+                type="button"
+                className="icon-button"
+                aria-pressed={full}
+                aria-label="Full Screen"
+                title={full ? "Leave Full Screen" : "Full Screen"}
+                onClick={() => setFull(!full)}
+              >
+                {full ? (
+                  <Minimize2 size={18} aria-hidden="true" />
+                ) : (
+                  <Maximize2 size={18} aria-hidden="true" />
+                )}
+              </button>
               {board && (
                 <ItemStar kind="board" id={board.id} name={board.name} />
               )}
-              {(board?.canEdit || mayCreateBoards) && (
+              {(board || mayCreateBoards) && (
                 <RowMenu
                   label={board?.name ?? "Boards"}
                   name="Board Actions"
                   actions={[
+                    {
+                      label: showChildren
+                        ? "Hide Child Issues"
+                        : "Show Child Issues",
+                      icon: ListTree,
+                      onSelect: () => setShowChildren(!showChildren),
+                    },
                     ...(board?.canEdit
                       ? [
                           {
@@ -519,7 +578,9 @@ export default function WorkBoards({ project }: { project: Project }) {
             <BoardGrid
               view={view}
               cards={shown}
+              swimlane={group || view.board.config.swimlane}
               badges={badges}
+              childrenOf={children}
               types={types}
               project={project}
               selected={selected}
@@ -666,6 +727,56 @@ export function ProjectBoards({ project }: { project: Project }) {
   );
 }
 
+/** useChildren is the child issues of the cards shown, by the card's ID,
+ * read only while the board shows them. */
+function useChildren(
+  view: BoardView | null,
+  on: boolean,
+  onError: (e: string) => void,
+) {
+  const [children, setChildren] = useState<Record<string, IssueRow[]>>({});
+  useEffect(() => {
+    if (!on || !view?.cards.length) return setChildren({});
+    let live = true;
+    const keys = view.cards.map((c) => c.key);
+    const parts: string[][] = [];
+    while (keys.length) parts.push(keys.splice(0, 50));
+    void Promise.all(
+      parts.map((part) =>
+        api<{ items: IssueRow[] }>("/work/search", "POST", {
+          wql: `parent in (${part.map((k) => `"${k}"`).join(", ")}) ORDER BY key`,
+          limit: 200,
+        }),
+      ),
+    )
+      .then((pages) => {
+        const by: Record<string, IssueRow[]> = {};
+        for (const row of pages.flatMap((p) => p.items))
+          (by[row.parentId] ??= []).push(row);
+        if (live) setChildren(by);
+      })
+      .catch((e) => live && onError(message(e)));
+    return () => {
+      live = false;
+    };
+    // The cards are read again with every load of the board.
+  }, [view, on]);
+  return children;
+}
+
+/** useFullBoard gives the board the whole window, without the header and the
+ * sidebar, until it is left with the button, Z or the page. */
+function useFullBoard() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-work-full", full);
+    return () => root.removeAttribute("data-work-full");
+  }, [full]);
+  useShortcuts({ z: () => setFull(!full) });
+  return [full, setFull] as const;
+}
+
 /** colourOf is the board's rule that colours a card. */
 const colourOf = (c: Card, config: BoardConfig) =>
   config.colours?.[c.colour ?? -1];
@@ -674,7 +785,9 @@ const colourOf = (c: Card, config: BoardConfig) =>
 function BoardGrid({
   view,
   cards,
+  swimlane,
   badges,
+  childrenOf,
   types,
   project,
   selected,
@@ -686,13 +799,15 @@ function BoardGrid({
 }: {
   view: BoardView;
   cards: Card[];
+  swimlane: Swimlane;
   badges: Record<string, CardBadge[]>;
+  childrenOf: Record<string, IssueRow[]>;
   types: IssueType[];
   project: Project;
   selected: string[];
   onSelect: (keys: string[]) => void;
   onMove: (c: Card, column: number, before?: string, after?: string) => void;
-  onCreated: () => void;
+  onCreated: () => Promise<unknown>;
   onError: (e: string) => void;
   onSay: (s: string) => void;
 }) {
@@ -704,15 +819,17 @@ function BoardGrid({
     const out = new Map<string, Card[]>();
     const queries = board.config.lanes ?? [];
     // Query swimlanes keep their own order, Everything Else last.
-    if (board.config.swimlane === "query")
-      for (const l of queries) out.set(l.name, []);
+    if (swimlane === "query") for (const l of queries) out.set(l.name, []);
     for (const c of cards) {
-      const lane = laneOf(c, board.config.swimlane, queries);
+      const lane = laneOf(c, swimlane, queries);
       out.set(lane, [...(out.get(lane) ?? []), c]);
     }
     if (out.size === 0) out.set("", []);
     return [...out.entries()];
-  }, [cards, board.config.swimlane, board.config.lanes]);
+  }, [cards, swimlane, board.config.lanes]);
+  // The swimlanes folded away.
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => setFolded([]), [swimlane]);
   // Keyboard dragging: the picked card and where it would go.
   const [picked, setPicked] = useState<{
     card: Card;
@@ -803,9 +920,32 @@ function BoardGrid({
           className="work-lane"
           aria-label={lane || undefined}
         >
-          {lane && <h3 className="work-lane-title">{lane}</h3>}
+          {lane && (
+            <h3 className="work-lane-title">
+              <button
+                type="button"
+                aria-expanded={!folded.includes(lane)}
+                onClick={() =>
+                  setFolded(
+                    folded.includes(lane)
+                      ? folded.filter((x) => x !== lane)
+                      : [...folded, lane],
+                  )
+                }
+              >
+                {folded.includes(lane) ? (
+                  <ChevronRight size={18} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={18} aria-hidden="true" />
+                )}
+                {lane}
+                <span className="work-muted">{laneCards.length}</span>
+              </button>
+            </h3>
+          )}
           <div
             className="work-columns"
+            hidden={!!lane && folded.includes(lane)}
             // One lane is the board; several share the page's scroll.
             ref={lanes.length === 1 ? workPaneLeast : undefined}
             style={{ "--cols": view.columns.length } as React.CSSProperties}
@@ -842,8 +982,9 @@ function BoardGrid({
                   <header className="work-column-head">
                     {lane ? <h4>{col.name}</h4> : <h3>{col.name}</h3>}
                     <span>
-                      {col.count}
-                      {col.max > 0 && ` of ${col.max}`}
+                      {/* A limit is for the whole column, not for a lane. */}
+                      {lane ? here.length : col.count}
+                      {!lane && col.max > 0 && ` of ${col.max}`}
                     </span>
                     {col.over && <Badge tone="warn">Over Limit</Badge>}
                     {col.under && <Badge tone="warn">Under Minimum</Badge>}
@@ -891,7 +1032,7 @@ function BoardGrid({
                         // The key is the link; a click anywhere opens it.
                         onClick={(e) =>
                           !(e.target as Element).closest(
-                            "a,button,input,label,[role=menu]",
+                            "a,button,input,label,summary,[role=menu]",
                           ) && openCard(e.currentTarget)
                         }
                         onKeyDown={(e) => keyDown(e, c, laneCards)}
@@ -902,6 +1043,7 @@ function BoardGrid({
                         <CardBody
                           card={c}
                           badges={badges[c.key]}
+                          childIssues={childrenOf[c.id]}
                           config={board.config}
                           columns={view.columns}
                           column={i}
@@ -918,15 +1060,31 @@ function BoardGrid({
                       </li>
                     ))}
                   </ul>
-                  {i === 0 && (
-                    <InlineCreate
-                      view={view}
-                      types={types}
-                      project={project}
-                      onCreated={onCreated}
-                      onError={onError}
-                    />
-                  )}
+                  <InlineCreate
+                    project={project}
+                    types={types}
+                    typeIds={board.config.typeIds}
+                    where={lane ? `${col.name}, ${lane}` : col.name}
+                    fields={laneFields(laneCards[0], swimlane, project.can)}
+                    place={async (is) => {
+                      if (view.sprint && board.canPlan)
+                        await boardApi.sprintIssues(view.sprint.id, {
+                          add: [is.key],
+                        });
+                      if (col.statusIds.includes(is.statusId)) return;
+                      // Joining the sprint changed the issue.
+                      const now = await api<Issue>(
+                        "/work/issues/" + encodeURIComponent(is.key),
+                      );
+                      await boardApi.move(board.id, {
+                        issue: is.key,
+                        column: i,
+                        revision: now.revision,
+                      });
+                    }}
+                    onCreated={onCreated}
+                    onError={(e) => onError(message(e))}
+                  />
                 </div>
               );
             })}
@@ -949,6 +1107,7 @@ const badgeTone: Record<CardBadge["tone"], string> = {
 function CardBody({
   card: c,
   badges,
+  childIssues,
   config,
   columns,
   column,
@@ -958,6 +1117,7 @@ function CardBody({
 }: {
   card: Card;
   badges?: CardBadge[];
+  childIssues?: IssueRow[];
   config: BoardConfig;
   columns: BoardColumn[];
   column: number;
@@ -1044,88 +1204,23 @@ function CardBody({
           <PersonMark id={c.assigneeId} name={c.assigneeName} />
         )}
       </div>
+      {!!childIssues?.length && (
+        <details className="work-card-children">
+          <summary>
+            {childIssues.filter((x) => x.statusCategory === "done").length} of{" "}
+            {childIssues.length} child issues done
+          </summary>
+          <ul>
+            {childIssues.map((x) => (
+              <li key={x.id}>
+                <a href={issueHash(x.key)}>{x.summary}</a>
+                <StatusBadge row={x} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
-  );
-}
-
-/** InlineCreate adds an issue to the board's first column (and to the
- * active sprint on a scrum board). */
-function InlineCreate({
-  view,
-  types,
-  project,
-  onCreated,
-  onError,
-}: {
-  view: BoardView;
-  types: IssueType[];
-  project: Project;
-  onCreated: () => void;
-  onError: (e: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [summary, setSummary] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const type = types.find(
-    (t) =>
-      t.level === 0 &&
-      !t.archived &&
-      project.issueTypeIds.includes(t.id) &&
-      (view.board.config.typeIds.length === 0 ||
-        view.board.config.typeIds.includes(t.id)),
-  );
-  if (!can(project, "create") || project.archivedAt || !type) return null;
-  async function create() {
-    if (!summary.trim() || !type) return;
-    try {
-      const is = await api<{ key: string }>("/work/issues", "POST", {
-        projectId: view.board.projectKey,
-        typeId: type.id,
-        summary: summary.trim(),
-      });
-      if (view.sprint && view.board.canPlan)
-        await boardApi.sprintIssues(view.sprint.id, { add: [is.key] });
-      setSummary("");
-      input.current?.focus();
-      onCreated();
-    } catch (e) {
-      onError(message(e));
-    }
-  }
-  return open ? (
-    <form
-      className="work-inline-create"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void create();
-      }}
-    >
-      <input
-        ref={input}
-        autoFocus
-        aria-label={`Summary of the New ${type.name}`}
-        value={summary}
-        maxLength={255}
-        onChange={(e) => setSummary(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-      />
-      <div className="form-actions">
-        <button type="button" onClick={() => setOpen(false)}>
-          Cancel
-        </button>
-        <Button className="primary" onClick={create}>
-          Create {type.name}
-        </Button>
-      </div>
-    </form>
-  ) : (
-    <button
-      type="button"
-      className="work-inline-open"
-      onClick={() => setOpen(true)}
-    >
-      Create Issue
-    </button>
   );
 }
 

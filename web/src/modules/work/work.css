@@ -1068,6 +1068,9 @@
   gap: var(--space-6);
   align-items: center;
 }
+.work-bulk select {
+  width: auto;
+}
 .work-board {
   display: grid;
   gap: var(--gap);
@@ -1082,6 +1085,20 @@
   margin: 0;
   font-size: 1rem;
   overflow-wrap: anywhere;
+}
+.work-lane-title button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 36px;
+  padding-inline: var(--space-4) var(--space-10);
+  border-color: transparent;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+.work-columns[hidden] {
+  display: none;
 }
 .work-columns {
   display: grid;
@@ -1311,12 +1328,28 @@
   display: grid;
   gap: var(--space-4);
 }
+button.work-order {
+  justify-self: end;
+}
+.work-time {
+  margin-top: var(--space-12);
+}
+.work-time p {
+  margin: 0;
+}
 .work-inline-create {
   display: grid;
   gap: var(--space-6);
 }
 .work-inline-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
   justify-self: start;
+  min-height: 36px;
+  border-color: transparent;
+  background: none;
+  color: var(--secondary);
 }
 @media (max-width: 600px) {
   /* One column at a time on a phone; the board scrolls inside itself. */
@@ -1392,7 +1425,8 @@
     flex: 1 1 100%;
   }
   .work-backlog-list > li > :is(.work-backlog-epic, .badge, .work-points),
-  .work-backlog-list > li > :is(.work-priority, .work-person) {
+  .work-backlog-list > li > :is(.work-priority, .work-person),
+  .work-backlog-list > li > :is(.work-cell-edit, select) {
     order: 2;
   }
   .work-backlog-list > li > .work-key {
@@ -2021,4 +2055,59 @@
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+}
+.work-per-person {
+  margin-bottom: var(--space-8);
+}
+.work-per-person li {
+  flex-wrap: wrap;
+}
+.work-per-person .work-line-main {
+  flex-basis: 8rem;
+}
+.work-per-person > summary {
+  width: fit-content;
+  min-height: 24px;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.work-lines .work-cell-edit,
+.work-backlog-list > li > .work-cell-edit {
+  flex: none;
+  margin-left: 0;
+}
+.work-lines li > select,
+.work-backlog-list > li > select {
+  flex: 0 1 11rem;
+  width: 11rem;
+  min-width: 0;
+}
+.work-card-children {
+  margin-top: var(--space-6);
+  font-size: 0.8125rem;
+}
+.work-card-children > summary {
+  width: fit-content;
+  min-height: 24px;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.work-card-children ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-card-children li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: 24px;
+}
+.work-card-children a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

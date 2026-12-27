@@ -80,6 +80,9 @@ func TestSecretsCommits(t *testing.T) {
 		f.decode(body, &out)
 		return out
 	}
+	// pushed is what CommitPushed notes. That one also wakes the loop of the
+	// leading Core, which would read alongside this test.
+	pushed := func() { f.exec(`UPDATE secret_commit_scans SET wanted=true WHERE repository_id=$1`, repo) }
 	due := func() { f.exec(`UPDATE secret_commit_scans SET checked_at=now()-interval '1 day'`) }
 	open := func() int {
 		return f.count(`SELECT count(*) FROM alerts WHERE type=$1 AND resolved_at IS NULL`, alerts.SecretCommitted)
@@ -115,19 +118,28 @@ func TestSecretsCommits(t *testing.T) {
 		t.Fatalf("read again at once: %v", reads)
 	}
 	history[repo] = append(history[repo], commit{"c2", "main.go", "const apiKey = \"" + second + "\"\n"}, commit{"c2", "prod/.env", "DB_PASSWORD=" + first + "\n"})
-	f.app.Secrets.CommitPushed(f.ctx, repo)
+	pushed()
 	if out = scan(); len(reads) != 1 || reads[0] != repo+" c1" || len(out.Items) != 2 {
 		t.Fatalf("after a push: %v %+v", reads, out.Items)
 	}
 	// Another Core reads this repository: it is left for that one.
-	lock, err := platform.LockConn(f.ctx, f.app.Auth.DB, secrets.CommitLock(repo), false)
-	if err != nil || lock == nil {
-		t.Fatalf("the lock is not free: %v", err)
-	}
+	// The scan above let go of its lock by closing the connection, which
+	// PostgreSQL may notice a moment later.
+	var lock *pgx.Conn
+	waitFor(t, func() bool {
+		var err error
+		if lock, err = platform.LockConn(f.ctx, f.app.Auth.DB, secrets.CommitLock(repo), false); err != nil {
+			t.Fatalf("take the lock: %v", err)
+		}
+		return lock != nil
+	})
 	reads = nil
-	f.app.Secrets.CommitPushed(f.ctx, repo)
+	pushed()
 	if scan(); len(reads) != 0 {
 		t.Fatalf("two Cores read a repository at once: %v", reads)
+	}
+	if _, err := lock.Exec(f.ctx, `SELECT pg_advisory_unlock_all()`); err != nil {
+		t.Fatal(err)
 	}
 	_ = lock.Close(f.ctx)
 	if scan(); len(reads) != 1 {
@@ -210,6 +222,12 @@ func TestSecretsCommits(t *testing.T) {
 			t.Errorf("no record of %s", action)
 		}
 	}
+	// A push is read by the loop, without waiting for its next round.
+	f.exec(`UPDATE secret_commit_scans SET checked_at=now(),wanted=false`)
+	f.app.Secrets.CommitPushed(f.ctx, other)
+	waitFor(t, func() bool {
+		return f.count(`SELECT count(*) FROM secret_commit_scans WHERE repository_id=$1 AND wanted`, other) == 0
+	})
 	f.sweep()
 }
 

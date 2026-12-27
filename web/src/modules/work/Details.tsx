@@ -16,6 +16,7 @@ import {
   priorityLabels,
   resolutionLabels,
   sizeLabels,
+  type Field as WorkField,
   type Issue,
   type IssueType,
   type Principal,
@@ -28,10 +29,13 @@ import {
   SprintPicker,
   type ProjectParts,
 } from "./FieldPickers";
-import { joinable, named, parentTypes } from "./issueFields";
+import { joinable, named, parentTypes, timeOf } from "./issueFields";
 import { PersonMark, PriorityMark } from "./marks";
+import { CustomInput, customText } from "./ui";
 
 type Row = {
+  /** id tells rows apart: a custom field may be named as another one. */
+  id?: string;
   label: string;
   /** shown is the value as people read it; empty shows None. */
   shown: ReactNode;
@@ -57,6 +61,7 @@ export function Details({
   people,
   parts,
   types,
+  fields,
   onSaved,
 }: {
   issue: Issue;
@@ -64,6 +69,8 @@ export function Details({
   people: Principal[];
   parts: ProjectParts;
   types: IssueType[];
+  /** fields are the custom fields; the issue's own ones are shown. */
+  fields: WorkField[];
   onSaved: (i: Issue) => void;
 }) {
   const [open, setOpen] = useState("");
@@ -86,6 +93,7 @@ export function Details({
 
   /** row types one field's control and its value together. */
   const row = <T,>(r: {
+    id?: string;
     label: string;
     shown: ReactNode;
     empty: boolean;
@@ -359,6 +367,43 @@ export function Details({
       ),
       save: (size) => put({ size }),
     }),
+    ...fields
+      .filter(
+        (f) =>
+          issue.fields?.[f.id] !== undefined ||
+          (!f.archived &&
+            (!f.projectIds?.length || f.projectIds.includes(issue.projectId)) &&
+            (!f.typeIds?.length || f.typeIds.includes(issue.typeId))),
+      )
+      .map((f) => {
+        const value = issue.fields?.[f.id] ?? null;
+        const shown = customText(f, value, people);
+        return row<unknown>({
+          id: "cf:" + f.id,
+          label: f.name,
+          shown,
+          empty: !shown,
+          may:
+            edits &&
+            !f.archived &&
+            (f.editAccess === "edit" || can(issue, "administer")),
+          value,
+          edit: (v, set) => (
+            <Named label={f.name}>
+              {(id) => (
+                <CustomInput
+                  id={id}
+                  field={f}
+                  value={v}
+                  people={people}
+                  onChange={set}
+                />
+              )}
+            </Named>
+          ),
+          save: (v) => put({ fields: { [f.id]: v } }),
+        });
+      }),
     estimate("Estimate", "originalEstimate"),
     estimate("Remaining", "remainingEstimate"),
     read("Logged", issue.timeSpent ? duration(issue.timeSpent) : ""),
@@ -387,17 +432,18 @@ export function Details({
       <dl className="work-details">
         {shown.map((r) => (
           <DetailRow
-            key={r.label}
+            key={r.id ?? r.label}
             row={r}
-            open={open === r.label}
+            open={open === (r.id ?? r.label)}
             onOpen={(on) => {
               setError("");
-              setOpen(on ? r.label : "");
+              setOpen(on ? (r.id ?? r.label) : "");
             }}
             onError={setError}
           />
         ))}
       </dl>
+      <TimeBar issue={issue} />
       <ErrorBox error={error} />
       {more > 0 && (
         <button
@@ -410,6 +456,27 @@ export function Details({
         </button>
       )}
     </Panel>
+  );
+}
+
+/** TimeBar shows the logged work against what was planned. */
+function TimeBar({ issue }: { issue: Issue }) {
+  const { whole, left, over } = timeOf(issue);
+  if (!whole) return null;
+  return (
+    <div className="work-time">
+      <progress
+        className="work-done-bar"
+        aria-label="Logged work"
+        max={whole}
+        value={Math.min(issue.timeSpent, whole)}
+      />
+      <p className="work-muted">
+        {duration(issue.timeSpent) || "Nothing"} logged
+        {left > 0 && `, ${duration(left)} left`}
+        {over > 0 && `, ${duration(over)} over the estimate`}
+      </p>
+    </div>
   );
 }
 
@@ -454,7 +521,7 @@ function DetailRow({
   }
   const shown = r.empty ? <span className="work-muted">None</span> : r.shown;
   // A control that saves on its own choice needs no Save button.
-  const choice = !!open && !!r.edit && isChoice(r.label);
+  const choice = !!open && !!r.edit && !r.id && isChoice(r.label);
   return (
     <div>
       <dt>{r.label}</dt>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Button } from "../../components/Button";
@@ -14,21 +14,28 @@ import {
 import { Panel } from "../../components/workspace";
 import {
   boardApi,
+  can,
   duration,
   estimationLabels,
   issueHash,
   sizeLabels,
+  workApi,
   type Backlog as BacklogData,
   type Board,
   type Issue,
   type IssueRow,
+  type IssueType,
   type Project,
   type Sprint,
 } from "./model";
+import { perPerson } from "./board";
+import { InlineCreate } from "./InlineCreate";
+import { SplitIssue } from "./SplitIssue";
 import { besideNow } from "./panel";
 import { workHash } from "../../lib/workroute";
 import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
+import { EditCell } from "./IssueGrid";
 import { StatusBadge } from "./ui";
 import "./work.css";
 
@@ -88,7 +95,19 @@ export default function WorkBacklog({ project }: { project: Project }) {
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [retro, setRetro] = useState<Sprint | null>(null);
   const [said, setSaid] = useState("");
+  const [types, setTypes] = useState<IssueType[]>([]);
+  const [splitting, setSplitting] = useState<{
+    row: IssueRow;
+    sprintId: string;
+  } | null>(null);
+  // The chosen issues, and the sprint each is in ("" is the backlog).
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  useEffect(() => setChosen({}), [id]);
   useEffect(() => {
+    workApi
+      .types()
+      .then(setTypes)
+      .catch(() => {});
     boardApi
       .list()
       .then((list) => {
@@ -136,14 +155,16 @@ export default function WorkBacklog({ project }: { project: Project }) {
   );
 
   async function act(f: () => Promise<unknown>, done: string) {
-    setError("");
+    let refused = "";
     try {
       await f();
       setSaid(done);
     } catch (e) {
-      setError(message(e));
+      refused = message(e);
     }
-    void load();
+    // Loading clears the error, so what was refused is said after it.
+    await load();
+    if (refused) setError(refused);
   }
   const rank = (list: IssueRow[], i: number, dir: -1 | 1) => {
     const other = list[i + dir];
@@ -162,6 +183,33 @@ export default function WorkBacklog({ project }: { project: Project }) {
       if (to) await boardApi.sprintIssues(to, { add: [key] });
       else if (from) await boardApi.sprintIssues(from, { remove: [key] });
     }, `${key} moved.`);
+
+  const keys = Object.keys(chosen);
+  /** moveChosen moves the chosen issues to a sprint, or to the backlog. */
+  const moveChosen = (to: string) =>
+    act(async () => {
+      if (to)
+        await boardApi.sprintIssues(to, {
+          add: keys.filter((k) => chosen[k] !== to),
+        });
+      else
+        for (const from of new Set(Object.values(chosen).filter(Boolean)))
+          await boardApi.sprintIssues(from, {
+            remove: keys.filter((k) => chosen[k] === from),
+          });
+      setChosen({});
+    }, `${keys.length} issues moved.`);
+
+  /** toEnd ranks an issue before the first or after the last one shown. */
+  const toEnd = (list: IssueRow[], i: number, top: boolean) =>
+    act(
+      () =>
+        boardApi.rank(
+          list[i].key,
+          top ? { before: list[0].key } : { after: list[list.length - 1].key },
+        ),
+      `${list[i].key} moved to the ${top ? "top" : "bottom"}.`,
+    );
 
   const toColumn = (i: IssueRow, column: number) =>
     act(
@@ -204,6 +252,12 @@ export default function WorkBacklog({ project }: { project: Project }) {
     sprintId: string,
   ): RowAction[] => [
     {
+      label: "Move to Top",
+      disabled: n === 0,
+      reason: n === 0 ? "It is first." : undefined,
+      onSelect: () => toEnd(items, n, true),
+    },
+    {
       label: "Move Up",
       disabled: n === 0,
       reason: n === 0 ? "It is first." : undefined,
@@ -215,6 +269,17 @@ export default function WorkBacklog({ project }: { project: Project }) {
       reason: n === items.length - 1 ? "It is last." : undefined,
       onSelect: () => rank(items, n, 1),
     },
+    // A list that shows only its start has no bottom to move to.
+    ...(sprintId || (data?.backlog.total ?? 0) <= items.length
+      ? [
+          {
+            label: "Move to Bottom",
+            disabled: n === items.length - 1,
+            reason: n === items.length - 1 ? "It is last." : undefined,
+            onSelect: () => toEnd(items, n, false),
+          },
+        ]
+      : []),
     ...(board?.kind === "kanban"
       ? board.config.columns.map((c, x) => ({
           label: "Move to " + c.name,
@@ -241,6 +306,14 @@ export default function WorkBacklog({ project }: { project: Project }) {
                 onSelect: () => moveTo(i.key, sprintId, s.id),
               })),
           ]),
+    ...(can(project, "create") && !activeLocked(sprintId)
+      ? [
+          {
+            label: "Split Issue",
+            onSelect: () => setSplitting({ row: i, sprintId }),
+          },
+        ]
+      : []),
     ...(data?.versions ?? []).map((v) => ({
       label: `${version === v.id ? "Take Out of" : "Add to"} ${v.name}`,
       onSelect: () =>
@@ -252,6 +325,20 @@ export default function WorkBacklog({ project }: { project: Project }) {
         ),
     })),
   ];
+  /** cell is a value that is changed where it stands. */
+  const cell = (row: IssueRow, column: string, shown: ReactNode) =>
+    can(project, "edit") ? (
+      <EditCell
+        row={row}
+        column={column}
+        onError={setError}
+        onChanged={() => void load()}
+      >
+        {shown}
+      </EditCell>
+    ) : (
+      shown
+    );
   const list = (items: IssueRow[], sprintId: string) => (
     <ol className="work-backlog-list">
       {items.map((i, n) => (
@@ -280,6 +367,23 @@ export default function WorkBacklog({ project }: { project: Project }) {
             }, `${key} moved before ${i.key}.`);
           })}
         >
+          {board?.kind !== "kanban" && !activeLocked(sprintId) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={i.key in chosen}
+                onChange={(e) =>
+                  setChosen((c) => {
+                    const { [i.key]: _, ...rest } = c;
+                    return e.target.checked
+                      ? { ...rest, [i.key]: sprintId }
+                      : rest;
+                  })
+                }
+              />
+              <span className="sr-only">Select {i.key}</span>
+            </label>
+          )}
           <TypeMark icon={i.typeIcon} name={i.typeName} />
           <a className="work-key" href={issueHash(i.key)}>
             {i.key}
@@ -293,18 +397,41 @@ export default function WorkBacklog({ project }: { project: Project }) {
               <EpicMark id={i.parentId} name={epicOf.get(i.parentId)!} />
             </span>
           )}
-          <StatusBadge row={i} />
+          {cell(i, "status", <StatusBadge row={i} />)}
           {estimateOf(i, unit) && (
             <span className="work-points" title="Estimate">
               {estimateOf(i, unit)}
             </span>
           )}
-          <PriorityMark priority={i.priority} />
-          <PersonMark id={i.assigneeId} name={i.assigneeName} />
+          {cell(i, "priority", <PriorityMark priority={i.priority} />)}
+          {cell(
+            i,
+            "assignee",
+            <PersonMark id={i.assigneeId} name={i.assigneeName} />,
+          )}
           <RowMenu label={i.key} actions={actionsOf(i, items, n, sprintId)} />
         </li>
       ))}
     </ol>
+  );
+
+  const adder = (where: string, sprintId: string) => (
+    <InlineCreate
+      project={project}
+      types={types}
+      typeIds={board?.config.typeIds ?? []}
+      where={where}
+      place={
+        sprintId
+          ? (is) => boardApi.sprintIssues(sprintId, { add: [is.key] })
+          : undefined
+      }
+      onCreated={() => {
+        setSaid("Issue created.");
+        return load();
+      }}
+      onError={(e) => setError(message(e))}
+    />
   );
 
   return (
@@ -381,6 +508,38 @@ export default function WorkBacklog({ project }: { project: Project }) {
               )}
             </div>
           </div>
+          {keys.length > 0 && (
+            <div
+              className="work-bulk"
+              role="group"
+              aria-label="Selected Issues"
+            >
+              <span>{keys.length} selected</span>
+              <select
+                aria-label="Move Selected To"
+                value=""
+                onChange={(e) =>
+                  e.target.value &&
+                  void moveChosen(e.target.value === "-" ? "" : e.target.value)
+                }
+              >
+                <option value="">Move Selected To</option>
+                {Object.values(chosen).some(Boolean) && (
+                  <option value="-">Backlog</option>
+                )}
+                {open
+                  .filter((s) => !activeLocked(s.id))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+              <button type="button" onClick={() => setChosen({})}>
+                Clear Selection
+              </button>
+            </div>
+          )}
           {!data ? (
             !error && <LoadingPlaceholder label="Loading the backlog" />
           ) : (
@@ -462,6 +621,9 @@ export default function WorkBacklog({ project }: { project: Project }) {
                           {total(s.done)} done
                           {over && " · over capacity"}
                         </p>
+                        {s.items.length > 0 && unit !== "size" && (
+                          <WorkPerPerson items={s.items} unit={unit} />
+                        )}
                         {s.items.length === 0 ? (
                           <p className="help-text">
                             Drag issues here, or choose Move to {s.name} in an
@@ -470,6 +632,7 @@ export default function WorkBacklog({ project }: { project: Project }) {
                         ) : (
                           list(s.items, s.id)
                         )}
+                        {!activeLocked(s.id) && adder(s.name, s.id)}
                       </Panel>
                     </div>
                   );
@@ -485,6 +648,7 @@ export default function WorkBacklog({ project }: { project: Project }) {
                     ) : (
                       list(data.backlog.items, "")
                     )}
+                    {board?.kind !== "kanban" && adder("Backlog", "")}
                     {data.backlog.total > data.backlog.items.length && (
                       <button
                         type="button"
@@ -613,6 +777,20 @@ export default function WorkBacklog({ project }: { project: Project }) {
           }}
         />
       )}
+      {splitting && (
+        <SplitIssue
+          {...splitting}
+          onClose={() => {
+            setSplitting(null);
+            void load();
+          }}
+          onDone={(made) => {
+            setSplitting(null);
+            setSaid(`Created ${made.join(", ")}.`);
+            void load();
+          }}
+        />
+      )}
       {completing && (
         <CompleteSprint
           sprint={completing}
@@ -636,6 +814,34 @@ export default function WorkBacklog({ project }: { project: Project }) {
         />
       )}
     </div>
+  );
+}
+
+/** WorkPerPerson is who has how much of a sprint, most first. */
+function WorkPerPerson({ items, unit }: { items: IssueRow[]; unit: string }) {
+  const people = perPerson(items, unit);
+  const say = (n: number) =>
+    unit === "count" ? "" : unit === "time" ? duration(n) || "0m" : total(n);
+  return (
+    <details className="work-per-person">
+      <summary>Work per Person</summary>
+      <ul className="work-lines">
+        {people.map((p) => (
+          <li key={p.id}>
+            <span className="work-who work-line-main">
+              <span className="work-who">
+                <PersonMark id={p.id} name={p.name} />
+                <span aria-hidden="true">{p.name || "Unassigned"}</span>
+              </span>
+            </span>
+            <span className="work-muted">
+              {p.issues} {p.issues === 1 ? "issue" : "issues"}
+              {unit !== "count" && ` · ${say(p.estimate)} estimated`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
