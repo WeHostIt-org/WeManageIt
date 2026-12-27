@@ -1184,6 +1184,33 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV36 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=36)`).Scan(&appliedV36); err != nil {
+		return nil, err
+	}
+	if !appliedV36 {
+		if _, err = tx.Exec(ctx, schemaV36); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV37 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=37)`).Scan(&appliedV37); err != nil {
+		return nil, err
+	}
+	if !appliedV37 {
+		if _, err = tx.Exec(ctx, schemaV37); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV38 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=38)`).Scan(&appliedV38); err != nil {
+		return nil, err
+	}
+	if !appliedV38 {
+		if _, err = tx.Exec(ctx, schemaV38); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1506,6 +1533,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/issues/{issue}/watchers", m.listWatchers)
 	mux.HandleFunc("POST /api/work/issues/{issue}/watchers", m.watch)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/watchers", m.unwatch)
+	mux.HandleFunc("GET /api/work/issues/{issue}/voters", m.listVoters)
 	mux.HandleFunc("POST /api/work/issues/{issue}/vote", m.vote)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/vote", m.unvote)
 	mux.HandleFunc("GET /api/work/issues/{issue}/refs", m.listRefs)

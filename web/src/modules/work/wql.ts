@@ -62,3 +62,68 @@ export function basicToWQL(b: BasicQuery) {
   if (b.text.trim()) parts.push(`text ~ ${quoteWQL(b.text.trim())}`);
   return parts.join(" AND ") + " ORDER BY updated DESC";
 }
+
+/** splitOrder parts a query from its ORDER BY; words in quotes do not count. */
+export function splitOrder(wql: string): [string, string] {
+  const bare = wql.replace(/"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?/g, (q) =>
+    "_".repeat(q.length),
+  );
+  const at = bare.search(/\border\s+by\b/i);
+  return at < 0
+    ? [wql.trim(), ""]
+    : [wql.slice(0, at).trim(), wql.slice(at).trim()];
+}
+
+/** inProject narrows a query to one project, in the query's own order. */
+export function inProject(key: string, wql: string) {
+  const [where, order] = splitOrder(wql);
+  return [
+    `project = ${quoteWQL(key)}` + (where ? ` AND (${where})` : ""),
+    order,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** ListFilters are what a list's own controls narrow it by. */
+export type ListFilters = {
+  q: string;
+  assignee: string;
+  category: string;
+  /** type is the issue type's name. */
+  type: string;
+};
+
+const categoryNames: Record<string, string> = {
+  todo: "To Do",
+  in_progress: "In Progress",
+  done: "Done",
+};
+
+/** listToWQL writes a list's filters as WQL. */
+export function listToWQL(f: ListFilters) {
+  const q = f.q.trim();
+  const parts = [
+    /^[a-z][a-z0-9]*-\d+$/i.test(q)
+      ? `key = ${quoteWQL(q.toUpperCase())}`
+      : q && `text ~ ${quoteWQL(q)}`,
+    f.type && `type = ${quoteWQL(f.type)}`,
+    f.category === "open"
+      ? "statusCategory != Done"
+      : categoryNames[f.category] &&
+        `statusCategory = ${quoteWQL(categoryNames[f.category])}`,
+    f.assignee === "me"
+      ? "assignee = currentUser()"
+      : f.assignee === "none"
+        ? "assignee IS EMPTY"
+        : f.assignee && `assignee = ${quoteWQL(f.assignee)}`,
+  ];
+  return parts.filter(Boolean).join(" AND ");
+}
+
+/** queryStart is where, in bytes, inProject put the query's own start. */
+export function queryStart(key: string, wql: string) {
+  const [where] = splitOrder(wql);
+  const lead = `project = ${quoteWQL(key)}` + (where ? " AND (" : " ");
+  return enc.encode(lead).length;
+}

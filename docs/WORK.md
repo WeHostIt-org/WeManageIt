@@ -33,11 +33,11 @@ A project opens with its name and key over these tabs. Star it with the star bes
 | Tab | What it shows |
 |---|---|
 | Summary | What is open, created, done, due soon, overdue and unassigned; issues by status, priority, type and person; what is due next and what changed lately (see [Project Summary](#project-summary)) |
-| Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases |
+| Timeline | Planned work over weeks, months or quarters: issues with start and due dates, progress, blockers, sprints and releases |
 | Backlog | A board's ranked backlog, with a scrum board's sprints, the epics, the versions and retrospectives |
 | Board | The project's issues in columns: kanban boards, and scrum boards' active sprints |
-| List | The project's issues, with search and filters |
-| Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
+| List | The project's issues, with search, filters, groups, a query box and saved views (see [A Project's List](#a-projects-list)) |
+| Calendar | Due dates, sprints and releases by month, the issues with no due date, and a subscription for calendar apps |
 | Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Queues | Service projects only: the desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
 | Project Settings | From the project's menu: Details, People and Access, Security Levels, Issue Templates, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
@@ -139,7 +139,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out. **All** shows the comments and the history as one list. **Oldest First** or **Newest First** above them turns the order around, and this browser remembers it.
 
-**Details.** An issue's fields, custom fields included, stand under **Details**. Choose a value or its pencil to change it there; **Show More Fields** shows the empty ones. An issue with an estimate or logged work also shows a time bar: what was logged, what is left and what went over the estimate.
+**Details.** An issue's fields, custom fields included, stand under **Details**. Choose a value or its pencil to change it there; **Show More Fields** shows the empty ones. An issue with an estimate or logged work also shows a time bar: what was logged, what is left and what went over the estimate. The pin beside the heading chooses fields that come first on every issue you open, also while they are empty.
 
 **Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it on the project's **List** tab, or under **Filters**, **All Issues**, with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
 
@@ -165,7 +165,7 @@ Comments are **internal** (your team) or **public** (also for customers, in a pr
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
-You watch the issues you create. Anyone who may browse an issue can watch it or vote for it. **More**, **Show Watchers** lists who watches it.
+You watch the issues you create. Anyone who may browse an issue can watch it or vote for it. **More**, **Show Watchers** lists who watches it, and **Show Voters** who voted for it.
 
 ## Work Log
 
@@ -323,14 +323,34 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 
 | Part | What there is |
 |---|---|
-| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, `flagged`, `archived` (`true` or `false`; without it, archived issues are left out), and custom fields by their name in quotes |
+| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, `flagged`, `archived` (`true` or `false`; without it, archived issues are left out), those under [More Fields](#more-fields), and custom fields by their name in quotes |
 | Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
 | History | `WAS`, `WAS NOT`, `WAS IN (…)`, `WAS NOT IN (…)` and `CHANGED`, for `status`, `assignee`, `reporter`, `priority`, `resolution`, `type` and `sprint` |
-| Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
-| People | `membersOf("name")`, the members of a team or group, for `assignee`, `reporter` and `watcher`. Groups match only for their members and administrators. |
-| Issues | For `key IN`: `linkedIssues("OPS-1")` or `linkedIssues("OPS-1", "blocks")`, `watchedIssues()`, `votedIssues()`, `pendingApprovals()`, and `myApprovals()` for the changes you may approve |
-| Versions and sprints | `releasedVersions()`, `unreleasedVersions()` and `futureSprints()` |
+| Functions | `currentUser()`, `openSprints()` (not closed), `activeSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `endOfYear()`, `standardIssueTypes()`, `subtaskIssueTypes()`, `assetsOf("search")` |
+| People | `membersOf("name")`, the members of a team or group, for every field that names a person. Groups match only for their members and administrators. |
+| Issues | For `key IN`: `linkedIssues("OPS-1")` or `linkedIssues("OPS-1", "blocks")`, `watchedIssues()`, `votedIssues()`, `pendingApprovals()`, `myApprovals()` for the changes you may approve, `childIssuesOf("OPS-1")` for every level under an issue, `issueHistory()` for those you opened lately, and `updatedBy(ada)` for those a person changed, with up to two dates: `updatedBy(ada, -14d, -7d)` |
+| Versions and sprints | `releasedVersions()`, `unreleasedVersions()`, `latestReleasedVersion()`, `earliestUnreleasedVersion()` (of the issue's project, or of one you name) and `futureSprints()` |
+| Leads | `projectsLeadByUser()` for `project` and `componentsLeadByUser()` for `component`: yours, or those of a person you name |
 | Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h`, `-30m`, at most about ten years either way. Dates are in UTC; days and weeks are whole calendar days. |
+
+#### More Fields
+
+| Field | What it finds |
+|---|---|
+| `creator`, `voter`, `votes` | Who created the issue, who voted for it, and how many did. `watcher` also takes a number: `watchers > 3` |
+| `comment` | Words in a comment you may read: `comment ~ "disk full"` |
+| `attachments` | `IS EMPTY`, `IS NOT EMPTY`, or part of a file's name: `attachments ~ ".log"` |
+| `timeSpent`, `originalEstimate`, `remainingEstimate` | Time such as `90m`, `2h` or `"1d 4h"`. A day has 8 hours and a week 5 days. |
+| `workRatio` | Time spent as a percentage of the original estimate |
+| `worklogAuthor`, `worklogDate`, `worklogComment` | Who logged work, on what day, and words in the note |
+| `affectedVersion`, `start`, `level`, `hierarchyLevel` | The affected versions, the start date, the security level, and the level of the issue's type (`-1` for sub-tasks, `1` for epics) |
+| `issueLinkType` | Issues with a link of a type, or one side of it: `issueLinkType = "is blocked by"` |
+| `lastViewed` | When you last opened the issue, for the 50 you opened last |
+| `requestType`, `organisation` | A service desk request's type and its customer's organisation |
+| `sla` | Service level goals: `sla = breached()`, `atRisk()`, `running()`, `paused()` or `completed()`, for any goal. For one goal, put its name in quotes: `"First Reply" = breached()` |
+| `filter` | The issues of a saved filter you may open: `filter = "My Bugs" AND priority = high` |
+
+**Coming from another tracker.** The names in Jira's queries work too: `issue`, `issuetype`, `duedate`, `resolutiondate`, `"Epic Link"`, `"Story Points"`, `"Start date"`, `resolution = Unresolved`, `Flagged = Impediment`, and `&&`, `||` and `!`. A custom field of the same name comes first.
 
 History clauses find issues by what they were. `WAS` takes `BY`, `AFTER`, `BEFORE` and `DURING (from, to)`; `CHANGED` also takes `FROM` and `TO`:
 
@@ -341,6 +361,8 @@ status WAS "In Progress" BEFORE -7d AND status CHANGED TO Done BY currentUser() 
 A status, type or sprint is matched by the name it had at the time.
 
 Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses, 100 values in a list, 500 values in all and three `assetsOf()` lookups. Each query runs read-only and stops after 5 seconds; a slower one asks you to narrow it down. Each person may search 120 times and ask for 600 suggestions a minute. Custom fields only administrators may read are offered, matched and hinted at only for people who administer a project.
+
+`ORDER BY` takes the fields a list can sort by, `component`, `fixVersion`, `labels`, `sprint`, `votes`, `timeSpent`, the estimates and `rank` among them. An issue with several labels, components or versions sorts by the first by name.
 
 ### Search in Your Own Words
 
@@ -353,6 +375,18 @@ Every issue list and search shows the columns you choose. Choose Columns to add,
 Status, priority, assignee, labels, dates, story points and size can change in the list: choose the value, change it, and press Enter or leave the cell to save; Escape keeps the old value. You need the same rights as on the issue. A status change that needs an approval or more fields has to be made on the issue.
 
 Tick issues to change them together with Bulk Change. On a wide screen, Split View under **Filters** opens the issue you choose beside the list.
+
+### A Project's List
+
+The **List** tab shows one project's issues, those not done unless you choose otherwise.
+
+- **Group By** keeps issues together by status, assignee, priority, type or sprint. Choose a group's heading to fold it. **Parent** makes a tree: child issues stand under their parent, and the arrow beside a parent folds them.
+- **Query** opens a WQL box in place of the search and filters, starting from what they show. The query always stays within the project.
+- **Rank** is one of the columns. While the list is sorted by it and not grouped, drag an issue by its handle to rank it, or focus the handle and press the up or down arrow key. The backlog and the boards use the same order.
+- Choose a summary to change it in place; the key opens the issue. **Create Issue** under the list adds one there.
+- **Save As New View** in the **View Actions** menu keeps the filters or query, the groups, the order and the columns under a name. Choose it again under **View**. A view is a [saved filter](#saved-filters), so it is shared, subscribed to and removed in the same way, and is also listed under **Filters**. Its owner can change it with **Save View**.
+
+The address holds everything the list shows, so a link or the Back button brings the same list.
 
 ### Saved Filters
 
@@ -374,17 +408,27 @@ Tick issues to change them together with Bulk Change. On a wide screen, Split Vi
 
 | Gadget | What it shows |
 |---|---|
-| Statistics | Issues grouped by a field, as a bar chart, a share of total (what a pie chart shows, without needing colour) or a table. The total counts every matching issue once; grouped by labels, an issue counts under each of its labels, as the gadget notes. |
+| Statistics | Issues grouped by a field, as a bar chart, a pie chart (the six largest groups, with the rest as Other), a share of total or a table. The total counts every matching issue once; grouped by labels, an issue counts under each of its labels, as the gadget notes. |
 | Filter Results | The first issues a query finds |
-| Two-Dimensional Table | Issue counts by two fields |
+| Two-Dimensional Table | Issue counts by two fields; as a heat map, a cell is the stronger the more it counts |
 | Created vs Resolved | Issues created and resolved, day by day |
 | Sprint Burndown | A scrum board's active sprint |
 | Assigned to Me | Your open issues |
 | Activity Stream | The latest changes to the issues a query finds |
 | Due Dates | Open issues overdue, due today, this week, later or without a date |
 | Asset Health | The assets open issues name, with their health, as you may read them |
+| Sprint Health | Each active sprint of a scrum board: days left, time used, work done, scope change and flagged issues |
+| Days Remaining in Sprint | The days each active sprint of a board has left, or how far it is over |
+| Time in Status | The average days issues spent in each status, over the days you choose |
+| Resolution Time | The average days from creation to resolution, week by week |
+| Workload | Open issues, story points and remaining hours of each assignee |
+| Text | Words you write, in Markdown |
+| Quick Links | Up to 20 links, to pages here or elsewhere |
 
-A line under each gadget says where its issues come from, how many it counted and for what time; **Show Issues** opens them in Filters when a saved filter or a query names them. In the editor, **Move Up** and **Move Down** set the order.
+A line under each gadget says where its issues come from, how many it counted and for what time; **Show Issues** opens them in Filters when a saved filter or a query names them. 
+**Layout** stands the gadgets in one, two or three columns, two columns with a wide left or right one, or as many as fit. The owner drags a gadget by its handle to another place or column, or moves it with the arrow keys while the handle has the focus; it is saved at once. In the editor, **Move Up** and **Move Down** set the order.
+
+**Wallboard** shows the dashboard alone, in larger text, for a screen on a wall; its numbers follow changes by themselves. Its address (`&wall=true`) opens it at once. With two or more starred dashboards, it can go round them every 30 seconds, minute or 5 minutes. **Leave Wallboard** or Escape ends it.
 
 A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
@@ -578,7 +622,9 @@ A project's **Timeline** tab shows the issues you may browse that have a start o
 - **blocked** (a dashed edge) when another issue blocks it with a Blocks link, with a line from that issue when both are shown; the line is red and dashed when the blocked issue starts before the other ends;
 - the releases of its projects, as dashed lines, and today.
 
-To reschedule, drag a bar, or focus it and press the left or right arrow key to move it a day; Shift with an arrow moves only the due date. Enter, or a click, opens **Reschedule** to type both dates. Only issues you may edit move. On a narrow screen the chart scrolls sideways inside its own frame.
+**Show** sets the scale: days, weeks, months or quarters. A row over the issues shows the sprints.
+
+To reschedule, drag a bar, or drag one of its ends to change only that date. With the keyboard, focus a bar and press the left or right arrow key to move it a day; Shift with an arrow moves only the due date. Enter, or a click, opens **Reschedule** to type both dates and to choose an issue that this one **Blocks**. Or drag the dot after a bar onto another bar: the first then blocks the second. **Order** lists issues by date or by rank; by rank, drag an issue by its handle, or press the up or down arrow key on it, to change its rank. The create button under the chart adds an issue at the level shown, dated from today for two weeks, to move from there. Only issues you may edit move. On a narrow screen the chart scrolls sideways inside its own frame.
 
 ### Teams and Absences
 
@@ -613,7 +659,11 @@ A **goal** (on **Goals**) names an outcome, a target date, a status (On Track, A
 
 ### Calendar
 
-A project's **Calendar** tab lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of this project, or of all you may browse (**Project**). **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
+A project's **Calendar** tab shows, by month, the due dates of issues, the starts and ends of sprints, and the release dates of this project, or of all you may browse (**Project**). On a narrow screen the month is a list of its days.
+
+Drag an issue to another day to change its due date, or focus it and press Shift with an arrow key: left and right move it a day, up and down a week. The plus on a day creates an issue due then. **Undated Issues** lists open issues with no due date: drag one onto a day or type its date, and drag an issue back there to take its date away. Only issues you may edit move.
+
+**Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
 
 Every date in Work is between 1970 and 2200, and an issue's start date is never after its due date, however it is changed: the Edit dialog, the API, the command line, bulk changes or Flows. A timeline reads at most two years at a time.
 

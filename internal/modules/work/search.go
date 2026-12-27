@@ -42,6 +42,9 @@ type SearchInput struct {
 	// place of the query's ORDER BY.
 	Sort string `json:"sort"`
 	Dir  string `json:"dir"`
+	// Group puts the issues of one status, assignee, priority, type or
+	// sprint together, before that order.
+	Group string `json:"group"`
 	// Columns are more columns to answer, separated by commas.
 	Columns string `json:"columns"`
 }
@@ -52,13 +55,16 @@ func (m *Module) scopeOf(ctx context.Context, r *http.Request, v Viewer) (wqlSco
 	if err != nil {
 		return wqlScope{}, err
 	}
-	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now(), groups: []string{}, all: v.Admin}
+	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, edit: []string{}, now: m.now(), groups: []string{}, all: v.Admin}
 	for g := range v.Groups {
 		s.groups = append(s.groups, g)
 	}
 	for id, c := range cans {
 		if c["browse"] {
 			s.projects = append(s.projects, id)
+		}
+		if c["edit"] {
+			s.edit = append(s.edit, id)
 		}
 		if c["administer"] {
 			s.admin = append(s.admin, id)
@@ -160,7 +166,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		in.WQL = q.Get("wql")
 		in.Offset, _ = strconv.Atoi(q.Get("offset"))
 		in.Limit, _ = strconv.Atoi(q.Get("limit"))
-		in.Sort, in.Dir, in.Columns = q.Get("sort"), q.Get("dir"), q.Get("columns")
+		in.Sort, in.Dir, in.Group, in.Columns = q.Get("sort"), q.Get("dir"), q.Get("group"), q.Get("columns")
 	}
 	if in.Limit <= 0 || in.Limit > 200 {
 		in.Limit = 50
@@ -185,6 +191,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	if chosen, _ := m.sortOf(ctx, in.Sort, in.Dir); chosen != "" {
 		c.order = chosen
 	}
+	c.order = m.grouped(ctx, in.Group, c.order)
 	page, err := m.searchPage(ctx, c, in.Offset, in.Limit)
 	if err == nil {
 		err = m.addColumns(ctx, m.viewer(r), page.Items, columnsOf(in.Columns))
@@ -427,15 +434,16 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		for _, p := range Sizes {
 			add(p, strings.ToUpper(p))
 		}
-	case "assignee", "reporter", "watcher":
+	case "assignee", "reporter", "watcher", "creator", "voter", "worklogAuthor":
 		add("currentUser()", "You")
 		add(`membersOf("")`, "Members of a Team or Group")
-		if field != "watcher" {
+		if field == "assignee" || field == "reporter" {
 			add("EMPTY", "Nobody")
 		}
 		return fromRows(`SELECT u.username,u.username FROM users u WHERE u.status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(u.username) LIMIT 200`, t)
 	case "sprint":
-		add("openSprints()", "Open Sprints")
+		add("activeSprints()", "Sprints Under Way")
+		add("openSprints()", "Sprints Not Closed")
 		add("futureSprints()", "Sprints Not Started")
 		add("closedSprints()", "Closed Sprints")
 		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
@@ -449,14 +457,42 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		add("myApprovals()", "Waiting for Your Approval")
 		add("pendingApprovals()", "Waiting for an Approval")
 		add(`linkedIssues("")`, "Issues Linked to an Issue")
-	case "fixVersion":
+		add(`childIssuesOf("")`, "Every Level Under an Issue")
+		add(`updatedBy("", -14d)`, "Changed by a Person")
+		add("issueHistory()", "Issues You Opened Lately")
+	case "fixVersion", "affectedVersion":
 		add("unreleasedVersions()", "Versions Not Released")
 		add("releasedVersions()", "Released Versions")
+		add("earliestUnreleasedVersion()", "Next Version to Release")
+		add("latestReleasedVersion()", "Last Released Version")
 		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
-	case "created", "updated", "resolved", "due":
-		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "now()"} {
+	case "created", "updated", "resolved", "due", "start", "worklogDate", "lastViewed":
+		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "startOfYear()", "now()"} {
 			add(d, d)
 		}
+	case "comment", "summary", "description", "text", "worklogComment":
+		add(`""`, "Words to Find")
+	case "attachments":
+		add("EMPTY", "None")
+	case "timeSpent", "originalEstimate", "remainingEstimate":
+		for _, d := range []string{"30m", "2h", "1d", "1w"} {
+			add(d, d)
+		}
+	case "level":
+		return fromRows(`SELECT DISTINCT name,name FROM work_security_levels WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 100`, t, s.projects)
+	case "issueLinkType":
+		return fromRows(`SELECT x.n,x.n FROM (SELECT name n FROM work_link_types WHERE tenant_id=$1 UNION SELECT outward FROM work_link_types WHERE tenant_id=$1 UNION SELECT inward FROM work_link_types WHERE tenant_id=$1) x ORDER BY 1 LIMIT 100`, t)
+	case "requestType":
+		return fromRows(`SELECT DISTINCT name,name FROM work_request_types WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) ORDER BY name LIMIT 100`, t, s.projects)
+	case "organisation":
+		return fromRows(`SELECT DISTINCT o.name,o.name FROM work_orgs o JOIN work_issues i ON i.org_id=o.id AND i.tenant_id=o.tenant_id WHERE o.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND `+s.sees("i")+` ORDER BY o.name LIMIT 100`, t, s.projects)
+	case "sla":
+		for _, f := range slaFunctionNames {
+			add(f, titleish(strings.TrimSuffix(f, "()")))
+		}
+		return fromRows(`SELECT DISTINCT name,name FROM work_slas WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) ORDER BY name LIMIT 100`, t, s.projects)
+	case "filter":
+		return fromRows(`SELECT f.name,f.name FROM work_filters f WHERE f.tenant_id=$1 AND `+visibleSQL("f")+` ORDER BY lower(f.name) LIMIT 100`, t, v.UserID, groupsOf(v))
 	case "asset":
 		add(`assetsOf("")`, "Assets Matching a Search")
 	}

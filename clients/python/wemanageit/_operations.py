@@ -19434,7 +19434,7 @@ class Operations:
     def list_and_search_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List and search issues.
 
-        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
+        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
 
         ``GET /api/work/issues`` · requires any role.
         """
@@ -19863,6 +19863,15 @@ class Operations:
         ``DELETE /api/work/issues/{issue}/watchers`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/work/issues/{issue}/watchers", {"issue": issue}), None, None)
+
+    def list_who_voted_for_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who voted for an issue.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/voters`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/voters", {"issue": issue}), query, None)
 
     def vote_for_issue(self, issue: str) -> Any:
         """Vote for an issue.
@@ -20484,7 +20493,7 @@ class Operations:
     def search_issues_with_w_q_l(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search issues with WQL.
 
-        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY), group and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
 
         ``GET /api/work/search`` · requires any role.
         """
@@ -20974,7 +20983,7 @@ class Operations:
     def read_work_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the work timeline.
 
-        Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+        Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date (order=rank: by rank), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
 
         ``GET /api/work/timeline`` · requires any role.
         """
@@ -21483,7 +21492,7 @@ class Operations:
     def read_how_you_like_work(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read how you like Work.
 
-        The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.
+        The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.
 
         ``GET /api/work/preferences`` · requires any role.
         """
@@ -21492,7 +21501,7 @@ class Operations:
     def change_how_you_like_work(self, body: Any) -> Any:
         """Change how you like Work.
 
-        The caller's own. At most 30 columns; a custom field is cf: and its ID.
+        The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.
 
         ``PUT /api/work/preferences`` · requires any role.
         Body schema: ``WorkPreferences`` in the OpenAPI contract.
@@ -21547,7 +21556,7 @@ class Operations:
     def save_filter(self, body: Any) -> Any:
         """Save a filter.
 
-        name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+        name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it. view keeps how a project's list showed it: the project's key and the list's filters, order, grouping and columns.
 
         ``POST /api/work/filters`` · requires any role.
         Body schema: ``WorkFilterInput`` in the OpenAPI contract.
@@ -21566,7 +21575,7 @@ class Operations:
     def change_saved_filter(self, id: str, body: Any) -> Any:
         """Change a saved filter.
 
-        The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+        The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end. Leave view out to keep it.
 
         ``PUT /api/work/filters/{id}`` · requires any role.
         Body schema: ``WorkFilterInput`` in the OpenAPI contract.

@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Pin } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
-import { Badge, ErrorBox } from "../../components/ui";
+import { Badge, ErrorBox, Modal } from "../../components/ui";
 import { Ago, Panel } from "../../components/workspace";
 import {
   boardApi,
@@ -29,8 +29,16 @@ import {
   SprintPicker,
   type ProjectParts,
 } from "./FieldPickers";
-import { joinable, named, parentTypes, timeOf } from "./issueFields";
+import {
+  joinable,
+  named,
+  parentTypes,
+  pinnedFirst,
+  rowId,
+  timeOf,
+} from "./issueFields";
 import { PersonMark, PriorityMark } from "./marks";
+import { savePreferences, usePreferences } from "./store";
 import { CustomInput, customText } from "./ui";
 
 type Row = {
@@ -75,6 +83,8 @@ export function Details({
 }) {
   const [open, setOpen] = useState("");
   const [all, setAll] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const prefs = usePreferences();
   const [error, setError] = useState("");
   const live = !issue.archived && !issue.deletedAt;
   const edits = live && can(issue, "edit");
@@ -425,19 +435,31 @@ export function Details({
     read("Created", <Ago at={issue.createdAt} />, true),
     read("Updated", <Ago at={issue.updatedAt} />, true),
   ];
-  const shown = rows.filter((r) => all || !r.empty || r.always);
-  const more = rows.length - rows.filter((r) => !r.empty || r.always).length;
+  const { shown, more } = pinnedFirst(rows, prefs.pinnedFields ?? [], all);
   return (
-    <Panel title="Details">
+    <Panel
+      title="Details"
+      action={
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Pin Fields"
+          title="Pin Fields"
+          onClick={() => setPinning(true)}
+        >
+          <Pin size={16} aria-hidden="true" />
+        </button>
+      }
+    >
       <dl className="work-details">
         {shown.map((r) => (
           <DetailRow
-            key={r.id ?? r.label}
+            key={rowId(r)}
             row={r}
-            open={open === (r.id ?? r.label)}
+            open={open === rowId(r)}
             onOpen={(on) => {
               setError("");
-              setOpen(on ? (r.id ?? r.label) : "");
+              setOpen(on ? rowId(r) : "");
             }}
             onError={setError}
           />
@@ -455,7 +477,64 @@ export function Details({
           {all ? "Hide Empty Fields" : `Show ${more} More Fields`}
         </button>
       )}
+      {pinning && <PinFields rows={rows} onClose={() => setPinning(false)} />}
     </Panel>
+  );
+}
+
+/** PinFields chooses the details this person sees first, on every issue. */
+function PinFields({ rows, onClose }: { rows: Row[]; onClose: () => void }) {
+  const prefs = usePreferences();
+  const [pins, setPins] = useState(prefs.pinnedFields ?? []);
+  const [error, setError] = useState("");
+  return (
+    <Modal title="Pin Fields" onClose={onClose}>
+      <p className="help-text">
+        Pinned fields come first on every issue you open, also while they are
+        empty. Only you see them this way.
+      </p>
+      <div className="work-form">
+        {rows.map((r) => {
+          const id = rowId(r);
+          return (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={pins.includes(id)}
+                onChange={(e) =>
+                  setPins(
+                    e.target.checked
+                      ? [...pins, id]
+                      : pins.filter((x) => x !== id),
+                  )
+                }
+              />
+              {r.label}
+            </label>
+          );
+        })}
+      </div>
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button
+          className="primary"
+          onClick={async () => {
+            setError("");
+            try {
+              await savePreferences({ ...prefs, pinnedFields: pins });
+              onClose();
+            } catch (e) {
+              setError(message(e));
+            }
+          }}
+        >
+          Save
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

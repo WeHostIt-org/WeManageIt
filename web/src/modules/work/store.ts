@@ -93,6 +93,9 @@ export type Preferences = {
   columns: string[];
   view: "list" | "split";
   shortcuts: boolean;
+  /** The details shown first on an issue: a field's name, or a custom
+   * field's ID. */
+  pinnedFields?: string[];
   /** The tenant's working day and week; read-only here. */
   workday?: Workday;
 };

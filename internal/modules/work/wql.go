@@ -111,12 +111,17 @@ func lex(s string) ([]token, error) {
 		case c == '=' || c == '~':
 			out = append(out, token{tOp, string(c), i, i + 1})
 			i++
+		case (c == '&' || c == '|') && i+1 < len(s) && s[i+1] == c:
+			out = append(out, token{tWord, map[byte]string{'&': "AND", '|': "OR"}[c], i, i + 2})
+			i += 2
 		case c == '!' || c == '<' || c == '>':
 			if i+1 < len(s) && (s[i+1] == '=' || (c == '!' && s[i+1] == '~')) {
 				out = append(out, token{tOp, s[i : i+2], i, i + 2})
 				i += 2
 			} else if c == '!' {
-				return nil, wqlErr(i, "Use != or !~")
+				// Alone it is NOT, as && and || are AND and OR.
+				out = append(out, token{tWord, "NOT", i, i + 1})
+				i++
 			} else {
 				out = append(out, token{tOp, string(c), i, i + 1})
 				i++
@@ -168,8 +173,8 @@ type wqlNode struct {
 type wqlValue struct {
 	text   string
 	quoted bool
-	fn     string // a function's name; text is its argument
-	more   string // a function's second argument
+	fn     string   // a function's name; text is its argument
+	rest   []string // a function's arguments after the first
 	empty  bool
 	pos    int
 }
@@ -396,13 +401,16 @@ func (p *parser) value() (wqlValue, error) {
 			if a := p.peek(); a.kind == tString || a.kind == tWord {
 				v.text = a.text
 				p.next()
-				if p.peek().kind == tComma {
+				for p.peek().kind == tComma {
 					p.next()
 					b := p.next()
-					if b.kind != tString && b.kind != tWord || name != "linkedissues" {
-						return wqlValue{}, wqlErr(b.pos, t.text+"() takes one argument")
+					if most := max(1, functionArgs[name]); len(v.rest)+1 >= most {
+						return wqlValue{}, wqlErr(b.pos, fmt.Sprintf("%s() takes at most %d", t.text, most))
 					}
-					v.more = b.text
+					if b.kind != tString && b.kind != tWord {
+						return wqlValue{}, wqlErr(b.pos, "Expected a value after the comma")
+					}
+					v.rest = append(v.rest, b.text)
 				}
 			}
 			if c := p.next(); c.kind != tRParen {
@@ -451,18 +459,48 @@ var wqlFields = map[string]wqlField{
 	"size":           {"enum", "Size"},
 	"flagged":        {"enum", "Flagged"},
 	"archived":       {"enum", "Archived"},
+
+	"creator":           {"user", "Creator"},
+	"voter":             {"user", "Voter"},
+	"votes":             {"number", "Votes"},
+	"comment":           {"text", "Comment"},
+	"attachments":       {"text", "Attachments"},
+	"timeSpent":         {"duration", "Time Spent"},
+	"originalEstimate":  {"duration", "Original Estimate"},
+	"remainingEstimate": {"duration", "Remaining Estimate"},
+	"workRatio":         {"number", "Time Spent, Percent of the Estimate"},
+	"worklogAuthor":     {"user", "Work Logged By"},
+	"worklogDate":       {"date", "Work Logged On"},
+	"worklogComment":    {"text", "Work Log Note"},
+	"affectedVersion":   {"ref", "Affected Version"},
+	"start":             {"date", "Start"},
+	"level":             {"ref", "Security Level"},
+	"issueLinkType":     {"ref", "Link Type"},
+	"hierarchyLevel":    {"number", "Hierarchy Level"},
+	"lastViewed":        {"date", "Last Viewed by You"},
+	"requestType":       {"ref", "Request Type"},
+	"organisation":      {"ref", "Organisation"},
+	"sla":               {"ref", "SLA"},
+	"filter":            {"ref", "Saved Filter"},
 }
 
 var fieldAliases = map[string]string{
 	"issuetype": "type", "issuekey": "key", "label": "labels", "duedate": "due", "points": "storyPoints",
-	"storypoints": "storyPoints", "statuscategory": "statusCategory", "fixversion": "fixVersion", "components": "component",
+	"storypoints": "storyPoints", "statuscategory": "statusCategory", "fixversion": "fixVersion", "fixversions": "fixVersion", "components": "component",
 	"watchers": "watcher", "assets": "asset",
+	// As other trackers name them.
+	"issue": "key", "id": "key", "resolutiondate": "resolved", "createddate": "created", "updateddate": "updated", "startdate": "start",
+	"affectedversions": "affectedVersion", "timeoriginalestimate": "originalEstimate", "timeestimate": "remainingEstimate", "attachment": "attachments",
+	"securitylevel": "level", "request-type": "requestType", "organization": "organisation", "organizations": "organisation", "organisations": "organisation",
+	"savedfilter": "filter", "searchrequest": "filter", "request": "filter", "voters": "voter", "comments": "comment",
 }
 
-var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "type", "status", "summary", "assignee", "reporter", "start", "storyPoints", "size", "rank"}
+var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "type", "status", "summary", "assignee", "reporter", "start", "storyPoints", "size", "rank", "labels", "component", "fixVersion", "sprint", "votes", "timeSpent", "originalEstimate", "remainingEstimate"}
 
 var wqlFunctions = []string{"currentuser", "opensprints", "closedsprints", "now", "startofday", "startofweek", "startofmonth", "startofyear", "endofday", "endofweek", "endofmonth", "assetsof",
-	"membersof", "futuresprints", "linkedissues", "watchedissues", "votedissues", "pendingapprovals", "myapprovals", "releasedversions", "unreleasedversions"}
+	"membersof", "futuresprints", "linkedissues", "watchedissues", "votedissues", "pendingapprovals", "myapprovals", "releasedversions", "unreleasedversions",
+	"activesprints", "endofyear", "updatedby", "childissuesof", "issuehistory", "latestreleasedversion", "earliestunreleasedversion", "standardissuetypes", "subtaskissuetypes",
+	"projectsleadbyuser", "componentsleadbyuser", "breached", "everbreached", "atrisk", "running", "paused", "completed"}
 
 func canonicalField(s string) string {
 	if a, ok := fieldAliases[strings.ToLower(s)]; ok {
@@ -546,7 +584,10 @@ type wqlScope struct {
 	userID   string
 	projects []string
 	admin    []string
-	now      time.Time
+	// edit are the projects whose issues they may edit, for the comments
+	// kept to such people.
+	edit []string
+	now  time.Time
 	// groups are the person's groups; all is an administrator.
 	groups []string
 	all    bool
@@ -590,12 +631,22 @@ func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compi
 	c := &compiler{ctx: ctx, m: m, s: s}
 	c.args = []any{s.tenant, s.projects}
 	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND " + s.sees("i")
+	tree := &wqlNode{}
+	if q.where != nil {
+		clauses := q.clauses
+		var err error
+		if tree, err = m.expand(c, q.where, &clauses, 0); err != nil {
+			return compiled{}, err
+		}
+		// What trying the filters added is not part of the query.
+		c.args = c.args[:2]
+	}
 	// Archived issues match only a query that names archived.
-	if !q.where.names("archived") {
+	if !tree.names("archived") {
 		where += " AND i.archived_at IS NULL"
 	}
-	if q.where != nil {
-		cond, err := c.node(q.where)
+	if tree.op != "" {
+		cond, err := c.node(tree)
 		if err != nil {
 			return compiled{}, err
 		}
@@ -619,6 +670,8 @@ func (n *wqlNode) names(field string) bool {
 
 func (c *compiler) node(n *wqlNode) (string, error) {
 	switch n.op {
+	case "all":
+		return "true", nil
 	case "and", "or":
 		l, err := c.node(n.kids[0])
 		if err != nil {
@@ -708,9 +761,19 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			return fmt.Sprintf(cond, c.arg(v.text)), nil
 		}
 	}
+	if cond, ok, err := c.related(n); ok {
+		return cond, err
+	}
 	switch n.field {
 	case "project":
-		return c.set(n, byName("", "i.project_id IN (SELECT p.id FROM work_projects p WHERE p.tenant_id=$1 AND (p.key=upper(%[1]s) OR lower(p.name)=lower(%[1]s)))"), "false")
+		named := byName("", "i.project_id IN (SELECT p.id FROM work_projects p WHERE p.tenant_id=$1 AND (p.key=upper(%[1]s) OR lower(p.name)=lower(%[1]s)))")
+		return c.set(n, func(v wqlValue) (string, error) {
+			if v.fn == "projectsleadbyuser" {
+				u, err := c.leader(v)
+				return "i.project_id IN (SELECT p.id FROM work_projects p WHERE p.tenant_id=$1 AND p.lead_id<>'' AND p.lead_id=" + u + ")", err
+			}
+			return named(v)
+		}, "false")
 	case "key":
 		named := byName("", "(i.key=upper(%[1]s) OR i.id IN (SELECT k.issue_id FROM work_issue_keys k WHERE k.tenant_id=$1 AND k.old_key=upper(%[1]s)))")
 		return c.set(n, func(v wqlValue) (string, error) {
@@ -723,7 +786,7 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 		col := "i." + n.field + "_at"
 		return c.set(n, func(v wqlValue) (string, error) {
 			switch strings.ToLower(v.text) {
-			case "true", "yes":
+			case "true", "yes", "impediment":
 				return col + " IS NOT NULL", nil
 			case "false", "no":
 				return col + " IS NULL", nil
@@ -731,7 +794,13 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			return "", wqlErr(v.pos, n.field+" is true or false", "true", "false")
 		}, col+" IS NULL")
 	case "type":
-		return c.set(n, byName("", "i.type_id IN (SELECT t.id FROM work_issue_types t WHERE t.tenant_id=$1 AND lower(t.name)=lower(%s))"), "false")
+		named := byName("", "i.type_id IN (SELECT t.id FROM work_issue_types t WHERE t.tenant_id=$1 AND lower(t.name)=lower(%s))")
+		return c.set(n, func(v wqlValue) (string, error) {
+			if level := map[string]string{"standardissuetypes": ">=0", "subtaskissuetypes": "<0"}[v.fn]; level != "" {
+				return "i.type_id IN (SELECT t.id FROM work_issue_types t WHERE t.tenant_id=$1 AND t.level" + level + ")", nil
+			}
+			return named(v)
+		}, "false")
 	case "status":
 		return c.set(n, byName("", "i.status_id IN (SELECT x.id FROM work_statuses x WHERE x.tenant_id=$1 AND lower(x.name)=lower(%s))"), "false")
 	case "statusCategory":
@@ -752,6 +821,9 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 				return "", err
 			}
 			val := strings.ToLower(v.text)
+			if n.field == "resolution" && val == "unresolved" {
+				return col + "=''", nil
+			}
 			if n.field != "size" {
 				id, err := c.choice(n.field, v)
 				if err != nil {
@@ -768,21 +840,20 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 		return c.set(n, func(v wqlValue) (string, error) {
 			return c.people(col, v)
 		}, col+"=''")
-	case "watcher":
-		return c.set(n, func(v wqlValue) (string, error) {
-			u, err := c.people("wt.user_id", v)
-			if err != nil {
-				return "", err
-			}
-			return "EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND " + u + ")", nil
-		}, "NOT EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id)")
 	case "labels":
 		if n.cmp == "~" {
 			return "EXISTS(SELECT 1 FROM unnest(i.labels) l WHERE l ILIKE " + c.arg("%"+likeEscape(n.values[0].text)+"%") + ")", nil
 		}
 		return c.set(n, byName("", "%s=ANY(i.labels)"), "cardinality(i.labels)=0")
 	case "component":
-		return c.set(n, byName("", "i.component_ids && ARRAY(SELECT x.id FROM work_components x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))"), "cardinality(i.component_ids)=0")
+		named := byName("", "i.component_ids && ARRAY(SELECT x.id FROM work_components x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))")
+		return c.set(n, func(v wqlValue) (string, error) {
+			if v.fn == "componentsleadbyuser" {
+				u, err := c.leader(v)
+				return "i.component_ids && ARRAY(SELECT x.id FROM work_components x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND x.lead_id<>'' AND x.lead_id=" + u + ")", err
+			}
+			return named(v)
+		}, "cardinality(i.component_ids)=0")
 	case "fixVersion":
 		named := byName("", "i.fix_version_ids && ARRAY(SELECT x.id FROM work_versions x WHERE x.tenant_id=$1 AND x.project_id=i.project_id AND lower(x.name)=lower(%s))")
 		return c.set(n, func(v wqlValue) (string, error) {
@@ -796,6 +867,8 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			switch v.fn {
 			case "opensprints":
 				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.state IN ('active','future'))", nil
+			case "activesprints":
+				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.state='active')", nil
 			case "futuresprints":
 				return "i.sprint_id IN (SELECT x.id FROM work_sprints x WHERE x.tenant_id=$1 AND x.state='future')", nil
 			case "closedsprints":
@@ -859,14 +932,14 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			return "NOT (" + cond + ")", nil
 		}
 		return cond, nil
-	case "created", "updated", "resolved", "due":
-		col := map[string]string{"created": "i.created_at", "updated": "i.updated_at", "resolved": "i.resolved_at", "due": "i.due_date"}[n.field]
+	case "created", "updated", "resolved", "due", "start":
+		col := map[string]string{"start": "i.start_date", "created": "i.created_at", "updated": "i.updated_at", "resolved": "i.resolved_at", "due": "i.due_date"}[n.field]
 		return c.compare(n, col, func(v wqlValue) (string, error) {
 			t, err := c.date(v)
 			if err != nil {
 				return "", err
 			}
-			if n.field == "due" {
+			if n.field == "due" || n.field == "start" {
 				return c.arg(t.Format("2006-01-02")) + "::date", nil
 			}
 			return c.arg(t), nil
@@ -942,7 +1015,7 @@ func (c *compiler) date(v wqlValue) (time.Time, error) {
 	if v.fn != "" {
 		off := 0
 		if v.text != "" {
-			n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSuffix(v.text, "d"), "w"))
+			n, err := strconv.Atoi(strings.TrimRight(v.text, "dwMy"))
 			if err != nil || n < -10000 || n > 10000 {
 				return time.Time{}, wqlErr(v.pos, v.fn+"() takes a whole number, such as -1")
 			}
@@ -966,6 +1039,8 @@ func (c *compiler) date(v wqlValue) (time.Time, error) {
 			return month.AddDate(0, off, 0), nil
 		case "endofmonth":
 			return month.AddDate(0, off+1, 0).Add(-time.Microsecond), nil
+		case "endofyear":
+			return time.Date(now.Year()+off+1, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Microsecond), nil
 		case "startofyear":
 			return time.Date(now.Year()+off, 1, 1, 0, 0, 0, 0, time.UTC), nil
 		}
@@ -1022,6 +1097,14 @@ func (c *compiler) custom(n *wqlNode) (string, error) {
 		ok = false
 	}
 	if !ok {
+		if name := spoken(n.field); name != "" {
+			own := *n
+			own.field, own.custom = name, false
+			return c.clause(&own)
+		}
+		if c.hasSLA(n.field) {
+			return c.sla(n, n.field)
+		}
 		var names []string
 		for k, x := range c.fields {
 			if !x.restricted || len(c.s.admin) > 0 {

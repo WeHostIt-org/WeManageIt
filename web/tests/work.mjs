@@ -396,7 +396,9 @@ try {
   await dash.getByRole("button", { name: "Save Dashboard" }).click();
   await expect(dash).toBeHidden();
   await expect(page.getByRole("heading", { name: "Statistics" })).toBeVisible();
-  await expect(page.locator(".work-gadgets svg").first()).toBeVisible();
+  await expect(
+    page.locator(".work-gadget .rpanel-body svg").first(),
+  ).toBeVisible();
   await shot("work-dashboards-1440");
 
   // WK5: notification rules, alert intake, webhooks with a secret shown
