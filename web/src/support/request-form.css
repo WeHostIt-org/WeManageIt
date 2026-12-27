@@ -1,0 +1,30 @@
+/* A form of fields (RequestForm.tsx): on the customer portal, on a public
+   form and in Work. */
+.sd-form {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 40rem;
+}
+.sd-form .primary {
+  justify-self: start;
+}
+.sd-checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+.sd-checks legend {
+  font-weight: 600;
+  padding: 0 0 var(--space-8);
+  width: 100%;
+}
+.sd-trap {
+  position: absolute;
+  left: -100vw;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

@@ -289,6 +289,19 @@ func TestWebhooks(t *testing.T) {
 		return into[SourceSecret](t, b.do("POST", "/api/delivery-metrics/sources", SourceInput{Name: kind, Kind: kind, Enabled: true}, "admin", nil), 201)
 	}
 	gitlab, github, generic := add("gitlab"), add("github"), add("generic")
+	passed := map[string]int{}
+	b.m.Delivered = func(_ context.Context, source, event, _ string, body []byte) {
+		if len(body) == 0 || (event == "deployment_status" && source != github.ID) {
+			t.Errorf("passed on %s %q", source, event)
+		}
+		passed[source]++
+	}
+	defer func() {
+		// Every delivery taken from a Git source, and none refused.
+		if passed[gitlab.ID] < 5 || passed[github.ID] < 1 || passed[generic.ID] != 0 {
+			t.Errorf("passed on %v", passed)
+		}
+	}()
 	const sha1 = "0123456789abcdef0123456789abcdef01234567"
 	stamp := func(hours float64) string { return b.ago(hours).Format("2006-01-02 15:04:05 -0700") }
 	gl := map[string]string{"X-Gitlab-Token": gitlab.Secret}

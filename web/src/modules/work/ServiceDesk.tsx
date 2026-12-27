@@ -155,7 +155,7 @@ function DeskSettings({
   const [statuses, setStatuses] = useState<Status[]>([]);
   useEffect(() => {
     workApi
-      .statuses()
+      .statuses(project.id)
       .then((l) => setStatuses(l.filter((s) => !s.archived)))
       .catch(() => setStatuses([]));
     deskApi
@@ -584,7 +584,7 @@ function RequestTypes({
   useEffect(() => {
     void load();
     workApi
-      .fields()
+      .fields(project.id)
       .then(setFields)
       .catch(() => {});
   }, [project.key]);
@@ -947,7 +947,7 @@ function SLAs({ project, admin }: { project: Project; admin: boolean }) {
       .then(setCalendars)
       .catch(() => {});
     workApi
-      .statuses()
+      .statuses(project.id)
       .then(setStatuses)
       .catch(() => {});
     deskApi

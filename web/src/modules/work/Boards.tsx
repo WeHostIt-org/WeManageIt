@@ -132,7 +132,7 @@ export default function WorkBoards({ project }: { project: Project }) {
       .then(setTypes)
       .catch(() => {});
     workApi
-      .statuses()
+      .statuses(project.id)
       .then(setStatuses)
       .catch(() => {});
   }, []);
@@ -309,7 +309,7 @@ export default function WorkBoards({ project }: { project: Project }) {
     void load();
   }
 
-  const mayCreateBoards = can(project, "administer") && !project.archivedAt;
+  const mayCreateBoards = can(project, "boards") && !project.archivedAt;
   return (
     <div className="work-page">
       <h2 className="sr-only">Board</h2>
@@ -655,7 +655,7 @@ export function ProjectBoards({ project }: { project: Project }) {
       .then(setTypes)
       .catch(() => {});
     workApi
-      .statuses()
+      .statuses(project.id)
       .then(setStatuses)
       .catch(() => {});
   }, [project.key]);
@@ -669,7 +669,7 @@ export function ProjectBoards({ project }: { project: Project }) {
       title="Boards"
       meta={boards ? String(boards.length) : undefined}
       action={
-        can(project, "administer") &&
+        can(project, "boards") &&
         !project.archivedAt && (
           <Button onClick={() => setCreating(true)}>Create Board</Button>
         )

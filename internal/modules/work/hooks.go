@@ -79,6 +79,11 @@ type Hook struct {
 	LastStatus     string     `json:"lastStatus"`
 	CreatedBy      string     `json:"createdBy"`
 	CreatedAt      time.Time  `json:"createdAt"`
+	// SourceID is the Git connection of Delivery Metrics whose events it
+	// takes, instead of deliveries of its own; SourceName is empty when
+	// the connection was removed.
+	SourceID   string `json:"sourceId"`
+	SourceName string `json:"sourceName"`
 }
 
 // HookInput makes or changes a hook.
@@ -91,17 +96,25 @@ type HookInput struct {
 	Enabled bool     `json:"enabled"`
 	// Rotate makes a new secret (changes only).
 	Rotate bool `json:"rotate"`
+	// SourceID takes the events of a Git connection of Delivery Metrics
+	// (additions only; instance administrators).
+	SourceID string `json:"sourceId"`
 }
 
-const hookColumns = `id::text,name,kind,url,events,actor_id,enabled,last_delivery_at,last_status,created_by,created_at`
+const hookColumns = `id::text,name,kind,url,events,actor_id,enabled,last_delivery_at,last_status,created_by,created_at,COALESCE(source_id::text,'')`
+
+// fields are where hookColumns are read into.
+func (h *Hook) fields() []any {
+	return []any{&h.ID, &h.Name, &h.Kind, &h.URL, &h.Events, &h.ActorID, &h.Enabled, &h.LastDeliveryAt, &h.LastStatus, &h.CreatedBy, &h.CreatedAt, &h.SourceID}
+}
 
 func scanHook(row pgx.Row) (Hook, error) {
 	var h Hook
-	err := row.Scan(&h.ID, &h.Name, &h.Kind, &h.URL, &h.Events, &h.ActorID, &h.Enabled, &h.LastDeliveryAt, &h.LastStatus, &h.CreatedBy, &h.CreatedAt)
+	err := row.Scan(h.fields()...)
 	if h.Events == nil {
 		h.Events = []string{}
 	}
-	if h.Kind != "outbound" {
+	if h.Kind != "outbound" && h.SourceID == "" {
 		h.Endpoint = "/hooks/work/" + h.ID
 	}
 	return h, err
@@ -139,6 +152,7 @@ func (m *Module) listHooks(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []Hook{}
 	}
+	m.nameSources(ctx, list)
 	platform.JSON(w, 200, list)
 }
 
@@ -204,6 +218,23 @@ func (m *Module) createHook(w http.ResponseWriter, r *http.Request) {
 		// Nobody chosen: the administrator adding it.
 		in.ActorID = m.viewer(r).UserID
 	}
+	if in.SourceID != "" {
+		if !m.viewer(r).Admin {
+			platform.Error(w, 403, "Only instance administrators connect a project to a Git connection of Delivery Metrics")
+			return
+		}
+		sources, err := m.gitSources(ctx)
+		if err != nil {
+			fail(w, err, "Git connections")
+			return
+		}
+		s, ok := sources[in.SourceID]
+		if !ok {
+			platform.Error(w, 400, "Choose a GitLab or GitHub source of Delivery Metrics")
+			return
+		}
+		in.Kind = s.Kind
+	}
 	in, err := m.checkHook(ctx, p, m.viewer(r), in, "")
 	if err != nil {
 		fail(w, err, "Webhook")
@@ -223,19 +254,32 @@ func (m *Module) createHook(w http.ResponseWriter, r *http.Request) {
 		if n >= maxHooks {
 			return refuse(409, fmt.Sprintf("A project has at most %d webhooks", maxHooks))
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_hooks(tenant_id,id,project_id,name,kind,url,events,actor_id,enabled,secret,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			tenantOf(ctx), id, p.ID, in.Name, in.Kind, in.URL, in.Events, in.ActorID, in.Enabled, m.Vault.SealFor(hookSealPurpose, id, secret), v.Name); err != nil {
+		if in.SourceID != "" {
+			var taken bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_hooks WHERE tenant_id=$1 AND project_id::text=$2 AND source_id::text=$3)`, tenantOf(ctx), p.ID, in.SourceID).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return refuse(409, "This project already takes that connection's events")
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_hooks(tenant_id,id,project_id,name,kind,url,events,actor_id,enabled,secret,created_by,source_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::uuid)`,
+			tenantOf(ctx), id, p.ID, in.Name, in.Kind, in.URL, in.Events, in.ActorID, in.Enabled, m.Vault.SealFor(hookSealPurpose, id, secret), v.Name, in.SourceID); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.hook.create", p.Key+" "+in.Name, "success", nil, map[string]any{"kind": in.Kind, "enabled": in.Enabled})
+		return platform.AuditTx(ctx, tx, r, "work.hook.create", p.Key+" "+in.Name, "success", nil, map[string]any{"kind": in.Kind, "enabled": in.Enabled, "source": in.SourceID})
 	})
 	if err != nil {
 		fail(w, err, "Webhook")
 		return
 	}
 	h, _ := scanHook(m.DB.QueryRow(ctx, `SELECT `+hookColumns+` FROM work_hooks WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id))
-	h.Secret = secret
-	platform.JSON(w, 201, h)
+	if h.SourceID == "" {
+		h.Secret = secret
+	}
+	one := []Hook{h}
+	m.nameSources(ctx, one)
+	platform.JSON(w, 201, one[0])
 }
 
 func (m *Module) updateHook(w http.ResponseWriter, r *http.Request) {
@@ -254,6 +298,10 @@ func (m *Module) updateHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Kind = cur.Kind
+	if cur.SourceID != "" && in.Rotate {
+		platform.Error(w, 400, "This webhook has no secret of its own: its events come from Delivery Metrics")
+		return
+	}
 	if in, err = m.checkHook(ctx, p, m.viewer(r), in, cur.ActorID); err != nil {
 		fail(w, err, "Webhook")
 		return
@@ -278,7 +326,9 @@ func (m *Module) updateHook(w http.ResponseWriter, r *http.Request) {
 	}
 	h, _ := scanHook(m.DB.QueryRow(ctx, `SELECT `+hookColumns+` FROM work_hooks WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), cur.ID))
 	h.Secret = secret
-	platform.JSON(w, 200, h)
+	one := []Hook{h}
+	m.nameSources(ctx, one)
+	platform.JSON(w, 200, one[0])
 }
 
 // deleteHook removes a webhook: a connection's settings, not a document.
@@ -359,8 +409,8 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 	var sealed, projectID string
 	var t int64
 	// The hook's own row says which tenant it is in, whatever the address.
-	err = m.DB.QueryRow(tenant.With(ctx, tenant.Platform), `SELECT `+hookColumns+`,secret,project_id::text,tenant_id FROM work_hooks WHERE id::text=$1 AND enabled AND kind<>'outbound'`, id).
-		Scan(&h.ID, &h.Name, &h.Kind, &h.URL, &h.Events, &h.ActorID, &h.Enabled, &h.LastDeliveryAt, &h.LastStatus, &h.CreatedBy, &h.CreatedAt, &sealed, &projectID, &t)
+	err = m.DB.QueryRow(tenant.With(ctx, tenant.Platform), `SELECT `+hookColumns+`,secret,project_id::text,tenant_id FROM work_hooks WHERE id::text=$1 AND enabled AND kind<>'outbound' AND source_id IS NULL`, id).
+		Scan(append(h.fields(), &sealed, &projectID, &t)...)
 	if err != nil {
 		refused()
 		return

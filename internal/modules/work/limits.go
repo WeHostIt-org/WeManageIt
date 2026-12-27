@@ -301,7 +301,7 @@ func (m *Module) createTemplate(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) updateTemplate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	p, err := m.owning(r, "work_issue_templates", id)
+	p, err := m.owning(r, "work_issue_templates", id, "administer")
 	if err != nil {
 		fail(w, err, "Issue template")
 		return

@@ -95,15 +95,43 @@ try {
     .first()
     .click();
   const make = page.getByRole("dialog");
-  const templates = await make
-    .getByLabel(/^Template/)
-    .locator("option")
-    .allTextContents();
-  assert.ok(
-    ["Scrum", "Bug Tracking", "Kanban"].every((t) => templates.includes(t)),
-    "templates: " + templates.join(", "),
-  );
-  await make.getByRole("button", { name: "Cancel" }).click();
+  for (const name of ["Scrum", "Bug Tracking", "Kanban"])
+    await make
+      .getByRole("button", { name: new RegExp("^" + name + " ") })
+      .waitFor();
+  // Found by an issue type's name; the preview shows what it sets up, and
+  // the project opens where its template says.
+  await make.getByLabel("Find a template").fill("candidate");
+  await make.getByRole("button", { name: /Recruitment/ }).click();
+  const naming = page.getByRole("dialog");
+  await naming.getByText("Interviewing", { exact: true }).waitFor();
+  await naming.getByRole("button", { name: "Change Template" }).click();
+  await make.getByRole("button", { name: /Recruitment/ }).click();
+  await naming.getByLabel(/^Name/).fill("Hiring " + letters);
+  await naming.getByLabel(/^Key/).fill("HR" + letters);
+  await naming.getByRole("button", { name: "Create Project" }).click();
+  await page.getByRole("tab", { name: "Board", selected: true }).waitFor();
+  // Its set-up saved, offered, and removed again.
+  await page.goto(base + `/#work-project/HR${letters}/settings/details`);
+  await page.getByRole("button", { name: "Save as Template" }).click();
+  await make.getByRole("button", { name: "Save Template" }).click();
+  await page.getByText(`Create Project offers Hiring ${letters}.`).waitFor();
+  await page.goto(base + "/#Work%20projects");
+  await page
+    .getByRole("button", { name: "Create Project", exact: true })
+    .first()
+    .click();
+  await make
+    .getByRole("button", { name: "Remove template Hiring " + letters })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove Template" })
+    .click();
+  await expect(
+    make.getByRole("button", { name: new RegExp("^Hiring " + letters) }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
   for (const [k, name, template] of [
     [key, "Scrum " + key, "scrum"],
     [bugs, "Bugs " + bugs, "bugs"],

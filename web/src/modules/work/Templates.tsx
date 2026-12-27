@@ -155,6 +155,7 @@ function TemplateForm({
   const custom = fields.filter(
     (f) =>
       !f.archived &&
+      f.type !== "calculated" &&
       (!f.projectIds?.length || f.projectIds.includes(project.id)) &&
       (!typeId || !f.typeIds?.length || f.typeIds.includes(typeId)),
   );

@@ -111,7 +111,11 @@ func (m *Module) names(ctx context.Context) (names, error) {
 		return n, err
 	}
 	for _, s := range statuses {
-		n.status[s.ID], n.statusID[strings.ToLower(s.Name)] = s.Name, s.ID
+		n.status[s.ID] = s.Name
+		// Files make shared workflows, which use shared statuses.
+		if s.OwnerID == "" {
+			n.statusID[strings.ToLower(s.Name)] = s.ID
+		}
 	}
 	types, err := m.issueTypes(ctx)
 	if err != nil {
@@ -352,13 +356,8 @@ func innerError(code int, body []byte, what string) error {
 
 func (m *Module) workflowYAML(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators export workflows")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
+	wf, _, ok := m.ownWorkflow(w, r, "export workflows")
+	if !ok {
 		return
 	}
 	def := wf.Definition
@@ -430,7 +429,7 @@ func (m *Module) makeWorkflows(r *http.Request, files []WorkflowFile, check, reu
 		if err != nil {
 			return res, err
 		}
-		if def, err = m.checkDefinition(ctx, def, false); err != nil {
+		if def, err = m.checkDefinition(ctx, def, "", false); err != nil {
 			return res, refuse(400, f.Name+": "+err.Error())
 		}
 		// Any workflow of the name counts, drafts and archived ones too, so
@@ -438,7 +437,7 @@ func (m *Module) makeWorkflows(r *http.Request, files []WorkflowFile, check, reu
 		// may be reused.
 		var existing string
 		var usable bool
-		_ = m.DB.QueryRow(ctx, `SELECT id::text,NOT archived AND published>0 FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2)
+		_ = m.DB.QueryRow(ctx, `SELECT id::text,NOT archived AND published>0 FROM work_workflows WHERE tenant_id=$1 AND project_id IS NULL AND lower(name)=lower($2)
  ORDER BY (NOT archived AND published>0) DESC LIMIT 1`, tenantOf(ctx), f.Name).Scan(&existing, &usable)
 		if existing != "" && reuse && usable {
 			res.Reused = append(res.Reused, f.Name)
@@ -596,7 +595,7 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 	for _, name := range append([]string{f.Workflow}, mapValues(f.TypeFlows)...) {
 		if name != "" && !named[strings.ToLower(name)] {
 			var id string
-			_ = m.DB.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2) AND NOT archived AND published>0 LIMIT 1`, tenantOf(ctx), name).Scan(&id)
+			_ = m.DB.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND project_id IS NULL AND lower(name)=lower($2) AND NOT archived AND published>0 LIMIT 1`, tenantOf(ctx), name).Scan(&id)
 			if id == "" {
 				platform.Error(w, 400, "The file names a workflow it does not include: "+Cut(name, 80))
 				return
@@ -656,7 +655,7 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 		var id string
 		var version int
 		var draft bool
-		_ = m.DB.QueryRow(ctx, `SELECT id::text,version,draft IS NOT NULL FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2) AND NOT archived ORDER BY published DESC LIMIT 1`, tenantOf(ctx), name).Scan(&id, &version, &draft)
+		_ = m.DB.QueryRow(ctx, `SELECT id::text,version,draft IS NOT NULL FROM work_workflows WHERE tenant_id=$1 AND project_id IS NULL AND lower(name)=lower($2) AND NOT archived ORDER BY published DESC LIMIT 1`, tenantOf(ctx), name).Scan(&id, &version, &draft)
 		if draft && containsString(mk.Workflows, name) {
 			// A workflow made here for the new project is published so the
 			// project can use it; it has no issues yet.
@@ -670,7 +669,7 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 	for _, name := range append([]string{f.Workflow}, mapValues(f.TypeFlows)...) {
 		if name != "" && ids[strings.ToLower(name)] == "" {
 			var id string
-			_ = m.DB.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2) AND NOT archived AND published>0 LIMIT 1`, tenantOf(ctx), name).Scan(&id)
+			_ = m.DB.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND project_id IS NULL AND lower(name)=lower($2) AND NOT archived AND published>0 LIMIT 1`, tenantOf(ctx), name).Scan(&id)
 			ids[strings.ToLower(name)] = id
 		}
 	}
@@ -704,6 +703,10 @@ func (m *Module) undoProjectImport(ctx context.Context, r *http.Request, project
 		// Every statement names the tenant, the project and the workflows
 		// ($1, $2, $3), so each reads them all.
 		for _, q := range []string{
+			`DELETE FROM work_request_types WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
+			`DELETE FROM work_forms WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
+			// A field for this project alone is archived, never opened to all.
+			`UPDATE work_field_defs SET archived=archived OR cardinality(project_ids)=1,project_ids=CASE WHEN cardinality(project_ids)=1 THEN project_ids ELSE array_remove(project_ids,$2::text::uuid) END WHERE tenant_id=$1 AND $2::text::uuid=ANY(project_ids) AND $3::text[] IS NOT NULL`,
 			`DELETE FROM work_boards WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
 			`DELETE FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
 			`DELETE FROM work_workflow_assignments WHERE tenant_id=$1 AND (project_id::text=$2 OR workflow_id::text=ANY($3))`,

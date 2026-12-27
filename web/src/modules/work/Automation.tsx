@@ -5,7 +5,27 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import { SettingScope } from "../../components/SettingsSection";
+import { Button } from "../../components/Button";
+import { confirmAction } from "../../components/ConfirmDialog";
+import RowMenu from "../../components/RowMenu";
+import { RuleBuilder } from "./RuleBuilder";
+import {
+  eventLabel,
+  fromGraph,
+  toGraph,
+  type Rule,
+  type RuleGraph,
+} from "./rules";
 import "./work.css";
+
+type Saved = { id: string; version: number; rule: Rule };
+type Flow = {
+  id: string;
+  version: number;
+  name: string;
+  description: string;
+  graph?: RuleGraph;
+};
 
 type WorkRule = {
   id: string;
@@ -21,17 +41,6 @@ type WorkRule = {
   audit: { action: string; actor: string; outcome: string; at: string }[];
 };
 
-const eventLabels: Record<string, string> = {
-  "work.issue.created": "Issue Created",
-  "work.issue.updated": "Issue Updated",
-  "work.issue.transitioned": "Status Changed",
-  "work.issue.resolved": "Issue Resolved",
-  "work.issue.commented": "Comment Added",
-  "work.issue.sla_breached": "Issue Overdue",
-  "work.sprint.started": "Sprint Started",
-  "work.sprint.ended": "Sprint Ended",
-};
-
 /** WorkRules lists the Flows that automate Work, each opening in the Flow
  * editor, with its own recent audit entries: every rule, or with a project
  * those that name it and those that may act in any. For administrators. */
@@ -39,14 +48,63 @@ export function WorkRules({ project }: { project?: string }) {
   const [all, setRules] = useState<WorkRule[] | null>(null);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
-  useEffect(() => {
+  const [building, setBuilding] = useState<"new" | Saved | null>(null);
+  const [notice, setNotice] = useState("");
+  const load = () =>
     api<WorkRule[]>("/flows/work-rules")
       .then(setRules)
       .catch((e) => {
         if ((e as { status?: number })?.status === 403) setForbidden(true);
         else setError(message(e));
       });
+  useEffect(() => {
+    void load();
   }, []);
+  /** read is a rule as the builder knows it; null when it has become more
+   * than that in Flows. */
+  async function read(id: string): Promise<Saved | null> {
+    const f = await api<Flow>("/flows/" + id);
+    const rule = f.graph && fromGraph(f.name, f.description, f.graph);
+    return rule ? { id, version: f.version, rule } : null;
+  }
+  async function act(r: WorkRule, what: "edit" | "toggle" | "remove") {
+    setError("");
+    setNotice("");
+    try {
+      if (what === "remove") {
+        const sure = await confirmAction({
+          title: `Remove Rule “${r.name}”?`,
+          body: "Its Flow goes to the trash. What it did to issues stays.",
+          confirmLabel: "Remove Rule",
+          danger: true,
+        });
+        if (!sure) return;
+        const { version } = await api<Flow>("/flows/" + r.id);
+        await api("/flows/" + r.id, "DELETE", { version });
+        setNotice(`${r.name} is removed.`);
+        return void load();
+      }
+      const saved = await read(r.id);
+      if (!saved) {
+        // Only Flows can show all of it.
+        location.hash = "#Flows?flow=" + encodeURIComponent(r.id);
+        return;
+      }
+      if (what === "edit") return setBuilding(saved);
+      const rule = { ...saved.rule, on: !saved.rule.on };
+      await api("/flows/" + r.id, "PUT", {
+        name: rule.name,
+        description: rule.description,
+        kind: "graph",
+        graph: toGraph(rule),
+        version: saved.version,
+      });
+      setNotice(`${r.name} is ${rule.on ? "on" : "off"}.`);
+      void load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   const rules =
     all?.filter(
       (r) =>
@@ -65,9 +123,9 @@ export function WorkRules({ project }: { project?: string }) {
       title="Automation Rules"
       meta={rules ? String(rules.length) : undefined}
       action={
-        <a className="button" href="#Flows">
-          New Rule From a Template
-        </a>
+        <Button className="primary" onClick={() => setBuilding("new")}>
+          New Rule
+        </Button>
       }
     >
       <SettingScope
@@ -76,17 +134,33 @@ export function WorkRules({ project }: { project?: string }) {
       />
       <p className="help-text">
         Rules are Flows that start on Work events or a schedule and change
-        issues as the person who saved them.
+        issues as the person who saved them. Edit opens the simple ones here,
+        and the others in Flows.
         {project &&
           " These name this project, or name none and may act in any."}
       </p>
       <ErrorBox error={error} />
+      <p className="work-note" role="status">
+        {notice}
+      </p>
+      {building && (
+        <RuleBuilder
+          project={project}
+          saved={building === "new" ? undefined : building}
+          onClose={() => setBuilding(null)}
+          onSaved={(name) => {
+            setBuilding(null);
+            setNotice(`${name} is saved.`);
+            void load();
+          }}
+        />
+      )}
       {!rules ? (
         !error && <LoadingPlaceholder label="Loading automation rules" />
       ) : rules.length === 0 ? (
         <Empty title="No Rules Yet">
-          Start one in Flows from a Work template, such as Close Stale Issues or
-          Escalate Overdue Issues.
+          Choose New Rule and start from a ready-made one, such as Close Stale
+          Issues or Assign New Bugs.
         </Empty>
       ) : (
         <TableWrap label="Automation rules">
@@ -98,6 +172,9 @@ export function WorkRules({ project }: { project?: string }) {
                 <th scope="col">Starts On</th>
                 <th scope="col">Does</th>
                 <th scope="col">Recent Audit</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -115,7 +192,7 @@ export function WorkRules({ project }: { project?: string }) {
                   <td>{r.projects.join(", ") || "Any"}</td>
                   <td>
                     {[
-                      ...r.events.map((e) => eventLabels[e] ?? e),
+                      ...r.events.map((e) => eventLabel(e)),
                       ...(r.scheduled ? ["Schedule"] : []),
                     ].join(", ") || "Other triggers"}
                   </td>
@@ -133,6 +210,30 @@ export function WorkRules({ project }: { project?: string }) {
                         ))}
                       </ul>
                     )}
+                  </td>
+                  <td>
+                    <div className="work-actions">
+                      <Button
+                        aria-label={"Edit " + r.name}
+                        onClick={() => act(r, "edit")}
+                      >
+                        Edit
+                      </Button>
+                      <RowMenu
+                        label={r.name}
+                        actions={[
+                          {
+                            label: r.disabled ? "Turn On" : "Turn Off",
+                            onSelect: () => void act(r, "toggle"),
+                          },
+                          {
+                            label: "Remove",
+                            danger: true,
+                            onSelect: () => void act(r, "remove"),
+                          },
+                        ]}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

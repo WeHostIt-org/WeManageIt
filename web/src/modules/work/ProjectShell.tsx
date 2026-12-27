@@ -35,6 +35,8 @@ const Backlog = lazy(() => import("./Backlog"));
 const Boards = lazy(() => import("./Boards"));
 const List = lazy(() => import("./Issues"));
 const Calendar = lazy(() => import("./WorkCalendar"));
+const Forms = lazy(() => import("./Forms"));
+const Development = lazy(() => import("./Development"));
 const Reports = lazy(() => import("./Reports"));
 const Queues = lazy(() => import("./ServiceDesk"));
 const ProjectSettings = lazy(() => import("./ProjectSettings"));
@@ -217,6 +219,8 @@ function ProjectPage({
               {tab === "board" && <Boards project={project} />}
               {tab === "list" && <List project={project} />}
               {tab === "calendar" && <Calendar project={project} />}
+              {tab === "forms" && <Forms project={project} />}
+              {tab === "development" && <Development project={project} />}
               {tab === "reports" && <Reports project={project} />}
               {tab === "queues" && <Queues project={project} />}
               {tab === "settings" && (

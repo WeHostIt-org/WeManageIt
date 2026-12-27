@@ -257,13 +257,13 @@ func (m *Module) issue(ctx context.Context, v Viewer, ref string) (issueRef, pro
 	if err != nil {
 		return x, p, nil, err
 	}
-	if x.deleted && !can["delete"] {
+	if x.deleted && !can.OnIssue(v, p.rules, x.reporterID, x.assigneeID)["delete"] {
 		return x, p, nil, errNotFound
 	}
 	if !v.seesIssue(x.securityID, x.assigneeID, x.reporterID) {
 		return x, p, nil, errNotFound
 	}
-	return x, p, can, nil
+	return x, p, can.OnIssue(v, p.rules, x.reporterID, x.assigneeID), nil
 }
 
 // writable refuses changes to issues in the trash and in archived projects.
@@ -497,6 +497,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	}
 	if err := rows.Err(); err != nil {
 		return is, err
+	}
+	if calc, err := m.calculate(ctx, v, fields, func(f Field) bool { return f.visible(can) }, []string{x.id}); err != nil {
+		return is, err
+	} else {
+		for id, val := range calc[x.id] {
+			is.Fields[id] = val
+		}
 	}
 	if is.ParentID != "" {
 		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i"), t, is.ParentID)); err == nil {
@@ -804,8 +811,8 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	var plan func(pgx.Tx, string) error
 	if in.SprintID != "" {
-		if !can["edit"] {
-			platform.Error(w, 403, "Putting an issue in a sprint needs Edit Issues")
+		if !can["schedule"] {
+			platform.Error(w, 403, "Putting an issue in a sprint needs Schedule Issues")
 			return
 		}
 		plan = func(tx pgx.Tx, id string) error { return plannedTx(ctx, tx, v, p, can, id, in.SprintID) }
@@ -1021,22 +1028,30 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	onlyAssign := in.AssigneeID != nil && in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.ReporterID == nil && in.Labels == nil &&
-		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.DueDate == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
-		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && in.SecurityID == nil && len(in.Fields) == 0
-	if !onlyAssign && !can["edit"] && !(len(in.Fields) > 0 && can["administer"]) {
+	// Each kind of change has its own right; what is not one of these is
+	// editing the issue's fields.
+	fieldsToo := !(in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.Labels == nil &&
+		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
+		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && in.SecurityID == nil && len(in.Fields) == 0 && (in.DueDate != nil || in.StartDate != nil || in.AssigneeID != nil || in.ReporterID != nil))
+	if fieldsToo && !can["edit_fields"] {
 		platform.Error(w, 403, "You may not edit issues in this project")
+		return
+	}
+	redated := func(to, was *string) bool {
+		return to != nil && (was == nil && *to != "" || was != nil && *was != *to)
+	}
+	if !can["schedule"] && (redated(in.DueDate, cur.DueDate) || redated(in.StartDate, &cur.StartDate)) {
+		platform.Error(w, 403, "You may not schedule issues in this project")
 		return
 	}
 	if in.AssigneeID != nil && *in.AssigneeID != cur.AssigneeID && !can["assign"] {
 		platform.Error(w, 403, "You may not assign issues in this project")
 		return
 	}
-	if in.ReporterID != nil && *in.ReporterID != cur.ReporterID && !can["administer"] {
-		platform.Error(w, 403, "Only project administrators change the reporter")
+	if in.ReporterID != nil && *in.ReporterID != cur.ReporterID && !can["change_reporter"] {
+		platform.Error(w, 403, "You may not change the reporter in this project")
 		return
 	}
-	type change struct{ field, from, to string }
 	var changes []change
 	sets := []string{}
 	args := []any{tenantOf(ctx), x.id, in.Revision}
@@ -1421,8 +1436,27 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.send(ctx, p, notices)
-	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
+	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name, changedNames(changes)...)
 	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+// change is a field an update changes, as the history keeps it.
+type change struct{ field, from, to string }
+
+// changedNames are the fields a change touched, as Flows know them: a
+// custom field by its name.
+func changedNames(changes []change) []string {
+	out := []string{}
+	for _, c := range changes {
+		name := c.field
+		if parts := strings.SplitN(name, ":", 3); len(parts) == 3 {
+			name = parts[2]
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func deref(s *string) string {
@@ -1544,6 +1578,9 @@ func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
 	if err != nil {
 		fail(w, err, "Issue")
 		return
+	}
+	if del {
+		m.emitFlows(ctx, x.id, "work.issue.deleted", v.Name, nil)
 	}
 	m.respondIssue(w, ctx, v, x.id, 200)
 }

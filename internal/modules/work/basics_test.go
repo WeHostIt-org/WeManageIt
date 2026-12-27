@@ -10,25 +10,35 @@ import (
 func TestFirstBoard(t *testing.T) {
 	h := newHarness(t)
 	admin := h.person("ada", "admin", "")
-	kinds := map[string]string{"software": "scrum", "scrum": "scrum", "kanban": "kanban", "bugs": "kanban", "tasks": "kanban", "incident": "kanban", "servicedesk": "kanban"}
-	if len(kinds) != len(Templates) || len(TemplateWorkflows) != len(Templates) {
-		t.Fatal("a template has no board or workflow")
-	}
 	n := 0
-	for template, kind := range kinds {
-		key := "FB" + string(rune('A'+n))
+	for _, b := range builtinTemplates {
+		template, kind := b.id, b.board
+		key := "FB" + string(rune('A'+n/26)) + string(rune('A'+n%26))
 		n++
-		p := decode[Project](t, h.call(admin, "POST", "/api/work/projects", ProjectInput{Key: key, Name: template, Template: template}, 201))
-		if len(p.IssueTypeIDs) != len(Templates[template]) {
-			t.Errorf("%s: %d issue types, want %d", template, len(p.IssueTypeIDs), len(Templates[template]))
+		p := decode[Project](t, h.call(admin, "POST", "/api/work/projects", ProjectInput{Key: key, Name: b.name, Template: template}, 201))
+		if len(p.IssueTypeIDs) != len(b.types) || p.View != b.view || p.Desk != b.desk {
+			t.Errorf("%s: %d issue types, want %d; opens on %s", template, len(p.IssueTypeIDs), len(b.types), p.View)
+		}
+		wf, ok := builtinOf(b.workflow)
+		if !ok {
+			t.Fatalf("%s: no workflow %s", template, b.workflow)
 		}
 		list := decode[[]Board](t, h.call(admin, "GET", "/api/work/boards?project="+key, nil, 200))
 		if len(list) != 1 || list[0].Kind != kind {
 			t.Fatalf("%s: boards %+v", template, list)
 		}
 		view := decode[BoardView](t, h.call(admin, "GET", "/api/work/boards/"+list[0].ID+"/cards", nil, 200))
-		if len(view.Columns) < 3 {
-			t.Errorf("%s: columns %+v", template, view.Columns)
+		if len(view.Columns) != len(wf.statuses) || view.Columns[0].Name != wf.statuses[0][0] {
+			t.Errorf("%s: columns %+v, want %v", template, view.Columns, wf.statuses)
+		}
+		// The workflow passes what the editor asks of one.
+		pw := decode[ProjectWorkflows](t, h.call(admin, "GET", "/api/work/projects/"+key+"/workflows", nil, 200))
+		def, err := definition(h.ctx, h.m.DB, pw.Default)
+		if err == nil {
+			_, err = h.m.checkDefinition(h.ctx, def, "", true)
+		}
+		if err != nil {
+			t.Errorf("%s: workflow: %v", template, err)
 		}
 		if template == "bugs" && view.Columns[0].Name != "New" {
 			t.Errorf("bugs start in %s", view.Columns[0].Name)

@@ -59,7 +59,7 @@ type DevRule struct {
 // keys are read from, and the event it is, when it may move an issue.
 type devRef struct {
 	kind, ref, title, url, text string
-	// state is how a merge request or pipeline stands (RefInput).
+	// state is how a merge request, pipeline or deployment stands (RefInput).
 	state              string
 	event, environment string
 	// sha finds a deployment's issues through its commit, when its text
@@ -262,16 +262,17 @@ func pipelineState(s string) string {
 func (x *devRef) outcome(succeeded, failed bool) {
 	x.finished, x.succeeded = succeeded || failed, succeeded
 	if succeeded {
-		x.event = "deployment_succeeded"
+		x.event, x.state = "deployment_succeeded", "succeeded"
+	} else if failed {
+		x.state = "failed"
 	}
 }
 
 // devEvent links what a forge event names to the project's issues, as the
 // webhook's person, and moves them where the project's rules say.
 //
-// Seam: the Delivery Metrics add-on receives the same webhooks through its
-// own Git providers. When it is installed, its provider events can be read
-// into devRef and handed to this function instead of a webhook of Work's.
+// The events come from a webhook of the project, or from a Git connection of
+// Delivery Metrics (GitDelivery).
 func (m *Module) devEvent(ctx context.Context, r *http.Request, projectID, key string, refs []devRef) (linked, moved int, err error) {
 	keys := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(key) + `-[0-9]{1,9}\b`)
 	rules, err := m.devRules(ctx, projectID)
@@ -307,6 +308,7 @@ func (m *Module) devEvent(ctx context.Context, r *http.Request, projectID, key s
 			}
 			done[k] = true
 			here = append(here, k)
+			m.emitCode(ctx, x, k)
 			if m.devMove(ctx, r, rules, x, k) {
 				went[k] = true
 			}
@@ -323,6 +325,29 @@ func (m *Module) devEvent(ctx context.Context, r *http.Request, projectID, key s
 		}
 	}
 	return len(done), len(went), nil
+}
+
+// emitCode tells Flows what a development event that names an issue was.
+func (m *Module) emitCode(ctx context.Context, x devRef, key string) {
+	typ := x.event
+	switch {
+	case x.kind == "commit":
+		typ = "commit_pushed"
+	case x.kind == "pipeline" && x.state == "succeeded":
+		typ = "build_succeeded"
+	case x.kind == "pipeline" && x.state == "failed":
+		typ = "build_failed"
+	case x.kind == "deployment" && x.finished && !x.succeeded:
+		typ = "deployment_failed"
+	}
+	if typ == "" || m.Event == nil {
+		return
+	}
+	var id string
+	if m.DB.QueryRow(ctx, `SELECT id::text FROM work_issues WHERE tenant_id=$1 AND key=$2 AND deleted_at IS NULL`, tenantOf(ctx), key).Scan(&id) != nil {
+		return
+	}
+	m.emitFlows(ctx, id, "work.code."+typ, "", map[string]any{"ref": Cut(x.ref, 300), "title": Cut(x.title, 300), "url": Cut(x.url, 2000), "environment": Cut(x.environment, 100)})
 }
 
 // keysOfCommit is the project's issues a commit was linked to.

@@ -56,7 +56,8 @@ func (m *Module) carried(ctx context.Context, r *http.Request, p projectRow, typ
 	left := []string{}
 	for _, f := range fields {
 		raw, has := held[f.ID]
-		if !has {
+		// A calculated field works its value out again.
+		if !has || f.Type == "calculated" {
 			continue
 		}
 		s, err := f.normalize(raw)
@@ -477,15 +478,21 @@ func (m *Module) planMove(ctx context.Context, r *http.Request, v Viewer, x issu
 	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2`, tenantOf(ctx), x.id).Scan(&stored); err != nil {
 		return mv, err
 	}
-	if stored > len(is.Fields) {
+	fields, err := m.fields(ctx)
+	if err != nil {
+		return mv, err
+	}
+	shown := len(is.Fields)
+	for _, f := range fields {
+		if f.Type == "calculated" && is.Fields[f.ID] != nil {
+			shown--
+		}
+	}
+	if stored > shown {
 		mv.plan.Lost = append(mv.plan.Lost, "Fields you may not see")
 	}
 	for _, name := range left {
 		mv.plan.Lost = append(mv.plan.Lost, "Field "+name)
-	}
-	fields, err := m.fields(ctx)
-	if err != nil {
-		return mv, err
 	}
 	for _, f := range fields {
 		if f.Required && !f.Archived && f.appliesTo(target.ID, want) && f.settable(tcan, true) && values[f.ID] == nil {
@@ -645,7 +652,8 @@ func (m *Module) moveIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	m.activity(ctx, mv.target, x.id, "updated", v.UserID, v.Name)
+	m.activity(ctx, mv.target, x.id, "updated", v.UserID, v.Name, "project")
+	m.emitFlows(ctx, x.id, "work.issue.moved", v.Name, map[string]any{"fromKey": x.key})
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
@@ -763,7 +771,7 @@ func (m *Module) flagIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
+	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name, "flag")
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 

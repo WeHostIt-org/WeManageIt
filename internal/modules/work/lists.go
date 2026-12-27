@@ -253,6 +253,23 @@ func (m *Module) addColumns(ctx context.Context, v Viewer, items []IssueRow, col
 		}
 		x.Custom[c.field] = c.value
 	}
+	calc, err := m.calculate(ctx, v, fields, func(f Field) bool { return slices.Contains(want, f.ID) }, ids)
+	if err != nil {
+		return err
+	}
+	for id, values := range calc {
+		x := at[id]
+		for field, value := range values {
+			i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == field })
+			if !fields[i].visible(cans[x.ProjectID]) {
+				continue
+			}
+			if x.Custom == nil {
+				x.Custom = map[string]json.RawMessage{}
+			}
+			x.Custom[field] = value
+		}
+	}
 	return nil
 }
 

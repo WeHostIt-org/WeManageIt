@@ -350,27 +350,7 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 	said, level := d.announcement(m.now())
 	out := PortalDesk{Announcement: said, AnnouncementLevel: level, Answers: d.Answers && d.KnowledgeSpace != "" && m.AI != nil, Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}}
 	for _, t := range types {
-		pt := PortalRequestType{ID: t.ID, Name: t.Name, Description: t.Description, Group: t.Group, Icon: t.Icon, Fields: []PortalField{}}
-		for _, x := range t.Fields {
-			f, ok := byID[x.FieldID]
-			if !ok || x.Hidden || f.Archived {
-				continue
-			}
-			label := x.Label
-			if label == "" {
-				label = f.Name
-			}
-			opts := slices.Clone(x.Assets)
-			if opts == nil {
-				opts = []Option{}
-			}
-			for _, o := range f.Options {
-				if !o.Disabled {
-					opts = append(opts, Option{ID: o.ID, Value: o.Value})
-				}
-			}
-			pt.Fields = append(pt.Fields, PortalField{FieldID: f.ID, Label: label, Help: x.Help, Type: f.Type, Required: x.Required, Options: opts, Default: x.Default, ShowWhen: x.ShowWhen})
-		}
+		pt := PortalRequestType{ID: t.ID, Name: t.Name, Description: t.Description, Group: t.Group, Icon: t.Icon, Fields: askedFields(t.Fields, byID)}
 		if t.PluginForm != "" {
 			form, err := m.requestForm(ctx, p, t.PluginForm)
 			if err != nil {
@@ -382,6 +362,32 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 		out.RequestTypes = append(out.RequestTypes, pt)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// askedFields are a form's fields as the person filling it in sees them.
+func askedFields(list []RequestField, byID map[string]Field) []PortalField {
+	out := []PortalField{}
+	for _, x := range list {
+		f, ok := byID[x.FieldID]
+		if !ok || x.Hidden || f.Archived {
+			continue
+		}
+		label := x.Label
+		if label == "" {
+			label = f.Name
+		}
+		opts := slices.Clone(x.Assets)
+		if opts == nil {
+			opts = []Option{}
+		}
+		for _, o := range f.Options {
+			if !o.Disabled {
+				opts = append(opts, Option{ID: o.ID, Value: o.Value})
+			}
+		}
+		out = append(out, PortalField{FieldID: f.ID, Label: label, Help: x.Help, Type: f.Type, Required: x.Required, Options: opts, Default: x.Default, ShowWhen: x.ShowWhen})
+	}
+	return out
 }
 
 // rawText reads a submitted value as text, to compare it with ShowWhen.
@@ -466,34 +472,9 @@ func (m *Module) raise(ctx context.Context, r *http.Request, actor, v Viewer, p 
 	for _, f := range fields {
 		byID[f.ID] = f
 	}
-	values := map[string]*stored{}
-	given := map[string]json.RawMessage{}
-	for _, x := range rt.Fields {
-		f, ok := byID[x.FieldID]
-		if !ok || f.Archived {
-			continue
-		}
-		raw := in.Fields[x.FieldID]
-		if x.Hidden {
-			raw = x.Default
-		} else if x.ShowWhen != nil && rawText(given[x.ShowWhen.FieldID]) != x.ShowWhen.Equals {
-			// Not shown: nothing is taken for it.
-			continue
-		}
-		s, err := f.normalize(raw)
-		if err != nil {
-			return "", "", refuse(400, Cut(labelOf(x, f)+": "+err.Error(), 300))
-		}
-		if s == nil && x.Required {
-			return "", "", refuse(400, labelOf(x, f)+" is required")
-		}
-		if id := rawText(raw); f.Type == "asset" && s != nil && !slices.ContainsFunc(x.Assets, func(o Option) bool { return o.ID == id }) {
-			return "", "", refuse(400, labelOf(x, f)+": choose one of the list")
-		}
-		given[x.FieldID] = raw
-		if s != nil {
-			values[f.ID] = s
-		}
+	values, err := takeAnswers(rt.Fields, byID, in.Fields)
+	if err != nil {
+		return "", "", err
 	}
 	if rt.PluginForm != "" {
 		if len(in.PluginValues) > 40 {
@@ -535,6 +516,41 @@ func (m *Module) raise(ctx context.Context, r *http.Request, actor, v Viewer, p 
 		_, err := tx.Exec(ctx, `UPDATE work_issues SET request_type_id=$3,org_id=$4 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id, rt.ID, org)
 		return err
 	})
+}
+
+// takeAnswers reads what someone filled in on a form: a hidden field takes
+// its default, and one that was not shown takes nothing.
+func takeAnswers(list []RequestField, byID map[string]Field, answers map[string]json.RawMessage) (map[string]*stored, error) {
+	values := map[string]*stored{}
+	given := map[string]json.RawMessage{}
+	for _, x := range list {
+		f, ok := byID[x.FieldID]
+		if !ok || f.Archived {
+			continue
+		}
+		raw := answers[x.FieldID]
+		if x.Hidden {
+			raw = x.Default
+		} else if x.ShowWhen != nil && rawText(given[x.ShowWhen.FieldID]) != x.ShowWhen.Equals {
+			// Not shown: nothing is taken for it.
+			continue
+		}
+		s, err := f.normalize(raw)
+		if err != nil {
+			return nil, refuse(400, Cut(labelOf(x, f)+": "+err.Error(), 300))
+		}
+		if s == nil && x.Required {
+			return nil, refuse(400, labelOf(x, f)+" is required")
+		}
+		if id := rawText(raw); f.Type == "asset" && s != nil && !slices.ContainsFunc(x.Assets, func(o Option) bool { return o.ID == id }) {
+			return nil, refuse(400, labelOf(x, f)+": choose one of the list")
+		}
+		given[x.FieldID] = raw
+		if s != nil {
+			values[f.ID] = s
+		}
+	}
+	return values, nil
 }
 
 func labelOf(x RequestField, f Field) string {

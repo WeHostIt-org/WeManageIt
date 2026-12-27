@@ -35,7 +35,7 @@ func Pages(webDir string) (map[string]bool, error) {
 	out := map[string]bool{"": true}
 	for _, e := range entries {
 		switch e.Name() {
-		case "files.html", "support.html", "public-dashboard.html":
+		case "files.html", "support.html", "public-dashboard.html", "public-form.html":
 		default:
 			out[e.Name()] = true
 		}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -11,10 +11,13 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { ProjectScope } from "./ProjectScope";
+import { RoleSettings } from "./Rights";
 import { differs, SettingScope } from "../../components/SettingsSection";
 import {
   categoryLabels,
   fieldTypeLabels,
+  formulaFields,
   levelLabel,
   setWorkday,
   workApi,
@@ -47,6 +50,7 @@ const sections = [
   { id: "statuses", label: "Statuses" },
   { id: "choices", label: "Priorities and Resolutions" },
   { id: "links", label: "Link Types" },
+  { id: "roles", label: "Project Roles" },
   { id: "fields", label: "Custom Fields" },
   { id: "screens", label: "Screens" },
   { id: "workflows", label: "Workflows" },
@@ -106,6 +110,7 @@ export default function WorkSettings({ section }: { section?: string }) {
           {tab === "statuses" && <Statuses admin={admin} />}
           {tab === "choices" && <ChoiceSettings admin={admin} />}
           {tab === "links" && <LinkTypes admin={admin} />}
+          {tab === "roles" && <RoleSettings admin={admin} />}
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
           {tab === "workflows" && <Workflows admin={admin} />}
@@ -505,8 +510,22 @@ function Types({ admin, max }: { admin: boolean; max: number }) {
   );
 }
 
-function Statuses({ admin }: { admin: boolean }) {
-  const { list, error, setError, reload } = useList(workApi.statuses);
+/** Statuses lists the shared statuses or, with a project, its own. */
+export function Statuses({
+  admin,
+  project,
+}: {
+  admin: boolean;
+  project?: Project;
+}) {
+  const owner = project?.id ?? "";
+  const {
+    list: all,
+    error,
+    setError,
+    reload,
+  } = useList(() => workApi.statuses());
+  const list = all && all.filter((s) => s.ownerProjectId === owner);
   const [edit, setEdit] = useState<Partial<Status> | null>(null);
   async function save() {
     if (!edit) return;
@@ -520,6 +539,7 @@ function Statuses({ admin }: { admin: boolean }) {
           category: edit.category ?? "todo",
           position: edit.position ?? (list?.length ?? 0) + 1,
           archived: !!edit.archived,
+          ownerProjectId: owner,
         },
       );
       setEdit(null);
@@ -530,7 +550,7 @@ function Statuses({ admin }: { admin: boolean }) {
   }
   return (
     <Panel
-      title="Statuses"
+      title={project ? "This Project's Own Statuses" : "Statuses"}
       meta={list ? String(list.length) : undefined}
       action={
         admin && (
@@ -543,13 +563,22 @@ function Statuses({ admin }: { admin: boolean }) {
         )
       }
     >
-      <SettingScope scope="workspace" detail="in every Work project" />
+      {project ? (
+        <ProjectScope project={project} />
+      ) : (
+        <SettingScope scope="workspace" detail="in every Work project" />
+      )}
       <p className="help-text">
+        {project &&
+          "These are for this project alone, beside the shared ones: use them in a workflow of its own. "}
         Every status belongs to a category: to do, in progress or done. Moving
         an issue into a done status resolves it.
       </p>
+      {project && list?.length === 0 && (
+        <p className="muted">It uses shared statuses only.</p>
+      )}
       <ErrorBox error={error} />
-      {list && (
+      {!!list?.length && (
         <ul className="work-list">
           {list.map((s) => (
             <li key={s.id}>
@@ -744,8 +773,86 @@ const optionTypes: FieldType[] = [
   "checkbox",
 ];
 
-function Fields({ admin }: { admin: boolean }) {
-  const { list, error, setError, reload } = useList(workApi.fields);
+/** Formula writes what a calculated field works out. */
+function Formula({
+  value,
+  fields,
+  onChange,
+}: {
+  value: string;
+  fields: WorkField[];
+  onChange: (v: string) => void;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const names = [
+    ...formulaFields,
+    ...fields
+      .filter((f) =>
+        ["number", "money", "duration", "date", "datetime"].includes(f.type),
+      )
+      .map((f) => f.name),
+  ];
+  return (
+    <>
+      <Field
+        label="Formula"
+        required
+        hint="Numbers, + - * / and brackets, with fields in braces. Functions: if, min, max, first, abs, round, days, today, done, empty, and, or, not, and sum, average and count over the child issues."
+      >
+        <textarea
+          ref={box}
+          className="work-mono"
+          rows={3}
+          value={value}
+          maxLength={1000}
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+      <Field label="Insert a Field">
+        <select
+          value=""
+          onChange={(e) => {
+            const at = box.current?.selectionStart ?? value.length;
+            const to = box.current?.selectionEnd ?? at;
+            onChange(
+              value.slice(0, at) + `{${e.target.value}}` + value.slice(to),
+            );
+            box.current?.focus();
+          }}
+        >
+          <option value="">Choose</option>
+          {names.map((n, i) => (
+            <option key={i} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <p className="work-note">
+        For example: {"round({Story Points} * 1.5, 1)"}, or{" "}
+        {"days({Start Date}, {Due Date})"}. Times are in hours.
+      </p>
+    </>
+  );
+}
+
+/** Fields lists the shared custom fields or, with a project, its own. */
+export function Fields({
+  admin,
+  project,
+}: {
+  admin: boolean;
+  project?: Project;
+}) {
+  const owner = project?.id ?? "";
+  const {
+    list: all,
+    error,
+    setError,
+    reload,
+  } = useList(() => workApi.fields());
+  const list = all && all.filter((f) => f.ownerProjectId === owner);
   const [types, setTypes] = useState<IssueType[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [edit, setEdit] = useState<Partial<WorkField> | null>(null);
@@ -808,7 +915,8 @@ function Fields({ admin }: { admin: boolean }) {
         options: optionTypes.includes(edit.type ?? "text")
           ? parsedOptions()
           : [],
-        projectIds: edit.projectIds ?? [],
+        projectIds: project ? [project.id] : (edit.projectIds ?? []),
+        ownerProjectId: owner,
         typeIds: edit.typeIds ?? [],
         required: !!edit.required,
         validation: edit.validation ?? {},
@@ -817,6 +925,7 @@ function Fields({ admin }: { admin: boolean }) {
         position: edit.position ?? 0,
         archived: !!edit.archived,
         version: edit.version ?? 0,
+        formula: edit.type === "calculated" ? (edit.formula ?? "") : "",
         pluginType: edit.type === "plugin" ? (edit.pluginType ?? "") : "",
       };
       await api(
@@ -840,7 +949,7 @@ function Fields({ admin }: { admin: boolean }) {
   };
   return (
     <Panel
-      title="Custom Fields"
+      title={project ? "This Project's Own Fields" : "Custom Fields"}
       meta={list ? String(list.length) : undefined}
       action={
         admin && (
@@ -855,17 +964,24 @@ function Fields({ admin }: { admin: boolean }) {
         )
       }
     >
-      <SettingScope
-        scope="workspace"
-        detail="in the projects each field names, or in all"
-      />
+      {project ? (
+        <ProjectScope project={project} />
+      ) : (
+        <SettingScope
+          scope="workspace"
+          detail="in the projects each field names, or in all"
+        />
+      )}
       <p className="help-text">
-        Fields add what your issues need to hold. A field applies to the
-        projects and issue types you choose, or to all of them.
+        {project
+          ? "These are for this project alone, beside the shared ones. A field applies to the issue types you choose, or to all of them."
+          : "Fields add what your issues need to hold. A field applies to the projects and issue types you choose, or to all of them."}
       </p>
       <ErrorBox error={error} />
       {list && list.length === 0 && (
-        <p className="muted">No custom fields yet.</p>
+        <p className="muted">
+          {project ? "It uses shared fields only." : "No custom fields yet."}
+        </p>
       )}
       {list && list.length > 0 && (
         <TableWrap label="Custom fields">
@@ -892,15 +1008,17 @@ function Fields({ admin }: { admin: boolean }) {
                   </td>
                   <td>{fieldTypeLabels[f.type] ?? f.type}</td>
                   <td>
-                    {f.projectIds?.length
-                      ? f.projectIds
-                          .map(
-                            (id) =>
-                              projects.find((p) => p.id === id)?.key ??
-                              "A project",
-                          )
-                          .join(", ")
-                      : "All projects"}
+                    {project
+                      ? ""
+                      : f.projectIds?.length
+                        ? f.projectIds
+                            .map(
+                              (id) =>
+                                projects.find((p) => p.id === id)?.key ??
+                                "A project",
+                            )
+                            .join(", ")
+                        : "All projects"}
                     <small className="work-sub">
                       {f.typeIds?.length
                         ? f.typeIds
@@ -982,20 +1100,22 @@ function Fields({ admin }: { admin: boolean }) {
                 <option value="administer">Project Administrators</option>
               </select>
             </Field>
-            <Field label="Who May Change It">
-              <select
-                value={edit.editAccess ?? "edit"}
-                onChange={(e) =>
-                  setEdit({
-                    ...edit,
-                    editAccess: e.target.value as WorkField["editAccess"],
-                  })
-                }
-              >
-                <option value="edit">Everyone Who May Edit</option>
-                <option value="administer">Project Administrators</option>
-              </select>
-            </Field>
+            {edit.type !== "calculated" && (
+              <Field label="Who May Change It">
+                <select
+                  value={edit.editAccess ?? "edit"}
+                  onChange={(e) =>
+                    setEdit({
+                      ...edit,
+                      editAccess: e.target.value as WorkField["editAccess"],
+                    })
+                  }
+                >
+                  <option value="edit">Everyone Who May Edit</option>
+                  <option value="administer">Project Administrators</option>
+                </select>
+              </Field>
+            )}
           </div>
           <Field label="Description">
             <input
@@ -1006,6 +1126,17 @@ function Fields({ admin }: { admin: boolean }) {
               }
             />
           </Field>
+          {edit.type === "calculated" && (
+            <Formula
+              value={edit.formula ?? ""}
+              fields={(all ?? []).filter(
+                (f) =>
+                  !f.archived &&
+                  (!f.ownerProjectId || f.ownerProjectId === owner),
+              )}
+              onChange={(formula) => setEdit({ ...edit, formula })}
+            />
+          )}
           {optionTypes.includes(edit.type ?? "text") && (
             <Field
               label="Options"
@@ -1021,32 +1152,40 @@ function Fields({ admin }: { admin: boolean }) {
               />
             </Field>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!!edit.required}
-              onChange={(e) => setEdit({ ...edit, required: e.target.checked })}
-            />
-            Required When an Issue Is Created
-          </label>
-          <fieldset>
-            <legend>Projects</legend>
-            <p className="help-text">
-              None chosen applies it to every project.
-            </p>
-            <div className="work-check-grid">
-              {projects.map((p) => (
-                <label key={p.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={(edit.projectIds ?? []).includes(p.id)}
-                    onChange={(e) => pick("projectIds", p.id, e.target.checked)}
-                  />
-                  {p.key}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {edit.type !== "calculated" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!edit.required}
+                onChange={(e) =>
+                  setEdit({ ...edit, required: e.target.checked })
+                }
+              />
+              Required When an Issue Is Created
+            </label>
+          )}
+          {!project && (
+            <fieldset>
+              <legend>Projects</legend>
+              <p className="help-text">
+                None chosen applies it to every project.
+              </p>
+              <div className="work-check-grid">
+                {projects.map((p) => (
+                  <label key={p.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={(edit.projectIds ?? []).includes(p.id)}
+                      onChange={(e) =>
+                        pick("projectIds", p.id, e.target.checked)
+                      }
+                    />
+                    {p.key}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset>
             <legend>Issue Types</legend>
             <p className="help-text">None chosen applies it to every type.</p>
@@ -1155,7 +1294,13 @@ function Screens({ admin }: { admin: boolean }) {
       : (systemNames[f] ?? f);
   const all = [
     ...Object.keys(systemNames),
-    ...fields.filter((f) => !f.archived).map((f) => "cf:" + f.id),
+    ...fields
+      .filter(
+        (f) =>
+          !f.archived &&
+          (!f.ownerProjectId || f.ownerProjectId === scope.project),
+      )
+      .map((f) => "cf:" + f.id),
   ].filter((f) => !list.includes(f));
   const move = (i: number, d: number) => {
     const next = [...list];

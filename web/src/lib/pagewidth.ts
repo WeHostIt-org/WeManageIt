@@ -252,6 +252,8 @@ export const pageWidths: Record<Page, PageWidth> = {
   "Work boards": "full",
   Backlog: "full",
   "Work reports": "full",
+  "Work forms": "full",
+  "Work development": "full",
   "Work filters": "full",
   "Work dashboards": "full",
   "Work queues": "full",

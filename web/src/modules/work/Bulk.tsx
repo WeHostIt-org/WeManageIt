@@ -104,6 +104,7 @@ export function BulkChange({
     (f) =>
       !f.archived &&
       f.type !== "plugin" &&
+      f.type !== "calculated" &&
       (!f.projectIds?.length || (one && f.projectIds.includes(one.id))),
   );
   const field = fields.find((f) => f.id === form.field);

@@ -289,7 +289,7 @@ func (m *Module) createSecurityLevel(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) updateSecurityLevel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	p, err := m.owning(r, "work_security_levels", id)
+	p, err := m.owning(r, "work_security_levels", id, "administer")
 	if err != nil {
 		fail(w, err, "Security level")
 		return
