@@ -2,6 +2,13 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.48.1 — 2026-12-27
+
+### Fixes and improvements
+
+- Plan the backlog and board faster in Work, and edit more of an issue in place ([`1e609e6a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1e609e6a16b913b443e4dd84def2383eebd76489))
+- Give Work a new frame, an issue panel and a Home that leads with what needs you ([`21b654c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21b654c99e21661b3bc1a173cba23c381e2b43bb))
+
 ## 1.48.0 — 2026-12-27
 
 ### Features
