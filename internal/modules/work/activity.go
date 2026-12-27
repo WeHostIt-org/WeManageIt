@@ -38,6 +38,7 @@ type Comment struct {
 	EditedAt   *time.Time `json:"editedAt"`
 	Reactions  []Reaction `json:"reactions"`
 	CanEdit    bool       `json:"canEdit"`
+	CanDelete  bool       `json:"canDelete"`
 	// Customer marks a comment a customer wrote (portal or email).
 	Customer bool `json:"customer"`
 	// Limit is who alone reads an internal comment, beside its author, the
@@ -79,6 +80,8 @@ type Worklog struct {
 	StartedAt time.Time `json:"startedAt"`
 	Note      string    `json:"note"`
 	CreatedAt time.Time `json:"createdAt"`
+	// CanEdit says the reader may change or remove it.
+	CanEdit bool `json:"canEdit" db:"-"`
 }
 
 // WorklogInput logs time.
@@ -104,6 +107,8 @@ type Attachment struct {
 	// CommentID is the comment the file was pasted into: who may read that
 	// comment may read the file.
 	CommentID string `json:"commentId"`
+	// CanDelete says the reader may remove it.
+	CanDelete bool `json:"canDelete" db:"-"`
 }
 
 // Link is a link between two issues, as the issue it is listed on reads it.
@@ -155,8 +160,8 @@ type RefInput struct {
 	Ref   string `json:"ref"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
-	// State is how a merge request (open, merged or closed) or a pipeline
-	// (running, succeeded or failed) stands; empty keeps what is known.
+	// State is how a merge request (open, merged or closed), a pipeline
+	// or a deployment (running, succeeded or failed) stands; empty keeps what is known.
 	State string `json:"state"`
 }
 
@@ -319,7 +324,9 @@ func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only 
 		var c Comment
 		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer, &c.Limit.Kind, &c.Limit.ID, &c.Limit.Name)
 		c.Reactions = []Reaction{}
-		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
+		own := c.AuthorID == v.UserID
+		c.CanEdit = own && can["edit_own_comments"] || can["edit_all_comments"]
+		c.CanDelete = own && can["delete_own_comments"] || can["delete_all_comments"]
 		return c, err
 	})
 	if err != nil {
@@ -392,7 +399,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["comment"] {
+	if !can["add_comments"] {
 		platform.Error(w, 403, "You may not comment in this project")
 		return
 	}
@@ -490,8 +497,8 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !((c.AuthorID == v.UserID && can["comment"]) || can["administer"]) {
-		platform.Error(w, 403, "Only the author or a project administrator changes a comment")
+	if !(c.AuthorID == v.UserID && can["edit_own_comments"] || can["edit_all_comments"]) {
+		platform.Error(w, 403, "You may not change this comment")
 		return
 	}
 	var in CommentInput
@@ -559,8 +566,8 @@ func (m *Module) deleteComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !((c.AuthorID == v.UserID && can["comment"]) || can["administer"]) {
-		platform.Error(w, 403, "Only the author or a project administrator removes a comment")
+	if !(c.AuthorID == v.UserID && can["delete_own_comments"] || can["delete_all_comments"]) {
+		platform.Error(w, 403, "You may not remove this comment")
 		return
 	}
 	// The comment is kept, hidden, so it can be brought back by an
@@ -590,7 +597,7 @@ func (m *Module) react(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["comment"] {
+	if !can["add_comments"] {
 		platform.Error(w, 403, "You may not comment in this project")
 		return
 	}
@@ -623,7 +630,8 @@ func (m *Module) react(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) listWorklogs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
 	if err != nil {
 		fail(w, err, "Issue")
 		return
@@ -642,6 +650,9 @@ func (m *Module) listWorklogs(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []Worklog{}
 	}
+	for i := range list {
+		list[i].CanEdit = list[i].UserID == v.UserID && can["log_work"] || can["edit_all_work"]
+	}
 	platform.JSON(w, 200, list)
 }
 
@@ -657,7 +668,7 @@ func (m *Module) addWorklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["edit"] {
+	if !can["log_work"] {
 		platform.Error(w, 403, "You may not log work in this project")
 		return
 	}
@@ -700,7 +711,8 @@ func (m *Module) addWorklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Work log")
 		return
 	}
-	platform.JSON(w, 201, Worklog{ID: id, IssueID: x.id, UserID: v.UserID, UserName: v.Name, Minutes: in.Minutes, StartedAt: started, Note: in.Note, CreatedAt: m.now()})
+	m.emitFlows(ctx, x.id, "work.issue.work_logged", v.Name, map[string]any{"minutes": in.Minutes})
+	platform.JSON(w, 201, Worklog{ID: id, IssueID: x.id, UserID: v.UserID, UserName: v.Name, Minutes: in.Minutes, StartedAt: started, Note: in.Note, CreatedAt: m.now(), CanEdit: true})
 }
 
 func (m *Module) deleteWorklog(w http.ResponseWriter, r *http.Request) {
@@ -722,8 +734,8 @@ func (m *Module) deleteWorklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !((owner == v.UserID && can["edit"]) || can["administer"]) {
-		platform.Error(w, 403, "Only the person who logged it or a project administrator removes a work log")
+	if !(owner == v.UserID && can["log_work"] || can["edit_all_work"]) {
+		platform.Error(w, 403, "You may not remove this work log")
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -815,7 +827,11 @@ func (m *Module) files(ctx context.Context, v Viewer, can Can, issueID, only str
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+	for i := range list {
+		list[i].CanDelete = list[i].CreatedBy == v.UserID && can["attach"] || can["delete_all_files"]
+	}
+	return list, err
 }
 
 var filePattern = regexp.MustCompile(`/api/work/attachments/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})`)
@@ -912,7 +928,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["edit"] {
+	if !can["attach"] {
 		platform.Error(w, 403, "You may not attach files in this project")
 		return
 	}
@@ -1015,7 +1031,7 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		fail(w, err, "Attachment")
 		return
 	}
-	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now(), Portal: portal})
+	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now(), Portal: portal, CanDelete: true})
 }
 
 // chunkSize is how much of a file is read, stored and sent at a time.
@@ -1153,8 +1169,8 @@ func (m *Module) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !((a.CreatedBy == v.UserID && can["edit"]) || can["administer"]) {
-		platform.Error(w, 403, "Only the person who attached it or a project administrator removes a file")
+	if !(a.CreatedBy == v.UserID && can["attach"] || can["delete_all_files"]) {
+		platform.Error(w, 403, "You may not remove this file")
 		return
 	}
 	guarded := m.guarded(ctx, a.ID)
@@ -1241,7 +1257,7 @@ func (m *Module) addLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["edit"] {
+	if !can["link"] {
 		platform.Error(w, 403, "You may not link issues in this project")
 		return
 	}
@@ -1302,6 +1318,7 @@ func (m *Module) addLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Link")
 		return
 	}
+	m.emitFlows(ctx, x.id, "work.issue.linked", v.Name, map[string]any{"linkedIssueId": other.id, "linkType": in.TypeID})
 	platform.JSON(w, 201, map[string]string{"id": id})
 }
 
@@ -1314,12 +1331,12 @@ func (m *Module) removeLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, errNotFound, "Link")
 		return
 	}
-	// Edit on either issue removes the link.
+	// Link Issues on either issue removes the link.
 	var x issueRef
 	allowed := false
 	for _, ref := range []string{source, target} {
 		ix, p, can, err := m.issue(ctx, v, ref)
-		if err == nil && can["edit"] && writable(ix, p) == nil {
+		if err == nil && can["link"] && writable(ix, p) == nil {
 			x, allowed = ix, true
 			break
 		}
@@ -1614,7 +1631,7 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		if n >= 200 {
 			return refuse(409, "An issue has at most 200 references")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url,
+		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url,updated_at=now(),
  state=CASE WHEN EXCLUDED.state='' THEN work_refs.state ELSE EXCLUDED.state END`,
 			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name, in.State); err != nil {
 			return err

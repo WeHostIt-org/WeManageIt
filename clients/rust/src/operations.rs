@@ -19892,13 +19892,42 @@ impl Client {
 
     /// Create a Work project.
     ///
-    /// Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+    /// Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
     ///
     /// `POST /api/work/projects` · requires any role.
     ///
     /// Body schema: `WorkProjectInput` in the OpenAPI contract.
     pub async fn create_work_project<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/work/projects", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Work project templates.
+    ///
+    /// What a new project can start from: saved templates first, then the built-in ones by kind of work, each with its issue types, statuses, fields, request types, board and the tab it opens on. For those who may create projects.
+    ///
+    /// `GET /api/work/project-templates` · requires any role.
+    pub async fn list_work_project_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/project-templates", query, None).await
+    }
+
+    /// Save a Work project as a template.
+    ///
+    /// Administer permission in the project, and the right to create projects. Keeps issue types, workflows, boards, screens, field choices, components, request types and notices; not issues, people or rights. Names are unique; at most 50. Audited.
+    ///
+    /// `POST /api/work/project-templates` · requires any role.
+    ///
+    /// Body schema: `WorkProjectTemplateInput` in the OpenAPI contract.
+    pub async fn save_work_project_as_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/project-templates", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved Work project template.
+    ///
+    /// Its author or a Work administrator. Projects made from it stay as they are. Audited.
+    ///
+    /// `DELETE /api/work/project-templates/{id}` · requires any role.
+    pub async fn remove_saved_work_project_template(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/project-templates/{id}", &[("id", id)]), &[], None).await
     }
 
     /// Read a Work project.
@@ -19977,7 +20006,7 @@ impl Client {
 
     /// Read a project's rights.
     ///
-    /// Administer permission. The rules with the fingerprint to send when changing them, and every permission there is.
+    /// Administer permission. The rules with the fingerprint to send when changing them, every permission there is, the parts wide ones include, and those a rule for the reporter or assignee can give.
     ///
     /// `GET /api/work/projects/{project}/rules` · requires any role.
     pub async fn read_project_s_rights(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -19986,7 +20015,7 @@ impl Client {
 
     /// Set a project's rights.
     ///
-    /// Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.
+    /// Administer permission. Replaces the rules: principalKind everyone, group, user, role (a project role), reporter or assignee, with permissions (the GET lists them; parts are the narrower ones a wide one includes; every one needs browse; for reporter and assignee only those in onIssues, and they apply to their own issues) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.
     ///
     /// `PUT /api/work/projects/{project}/rules` · requires any role.
     ///
@@ -20017,7 +20046,7 @@ impl Client {
 
     /// Add a component.
     ///
-    /// Administer permission. assignLead gives the lead new issues of the component that nobody was chosen for. Audited.
+    /// components permission. assignLead gives the lead new issues of the component that nobody was chosen for. Audited.
     ///
     /// `POST /api/work/projects/{project}/components` · requires any role.
     ///
@@ -20028,7 +20057,7 @@ impl Client {
 
     /// Change a component.
     ///
-    /// Administer permission in its project. Archive instead of removing. Audited.
+    /// components permission in its project. Archive instead of removing. Audited.
     ///
     /// `PUT /api/work/components/{id}` · requires any role.
     ///
@@ -20079,7 +20108,7 @@ impl Client {
 
     /// Add a version.
     ///
-    /// Administer permission. Dates are written 2006-01-02. Audited.
+    /// versions permission. Dates are written 2006-01-02. Audited.
     ///
     /// `POST /api/work/projects/{project}/versions` · requires any role.
     ///
@@ -20090,7 +20119,7 @@ impl Client {
 
     /// Change a version.
     ///
-    /// Administer permission in its project. Audited.
+    /// versions permission in its project. Audited.
     ///
     /// `PUT /api/work/versions/{id}` · requires any role.
     ///
@@ -20132,7 +20161,7 @@ impl Client {
 
     /// List statuses.
     ///
-    /// Everyone signed in. category is todo, in_progress or done.
+    /// Everyone signed in. ownerProjectId names the project one belongs to, and only people who may browse it see it; empty is shared. category is todo, in_progress or done.
     ///
     /// `GET /api/work/statuses` · requires any role.
     pub async fn list_statuses(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -20141,7 +20170,7 @@ impl Client {
 
     /// Add a status.
     ///
-    /// Administrators. Audited.
+    /// Administrators; with ownerProjectId, that project's administrators, and it is for that project alone (at most 100). Audited.
     ///
     /// `POST /api/work/statuses` · requires any role.
     ///
@@ -20152,7 +20181,7 @@ impl Client {
 
     /// Change a status.
     ///
-    /// Administrators. At least one status stays. Audited.
+    /// Administrators; project administrators for what their project owns. At least one status stays. Audited.
     ///
     /// `PUT /api/work/statuses/{id}` · requires any role.
     ///
@@ -20194,7 +20223,7 @@ impl Client {
 
     /// List custom fields.
     ///
-    /// Everyone signed in. Values follow each field's viewAccess.
+    /// Everyone signed in. ownerProjectId names the project one belongs to, and only people who may browse it see it; empty is shared. Values follow each field's viewAccess.
     ///
     /// `GET /api/work/fields` · requires any role.
     pub async fn list_custom_fields(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -20203,7 +20232,7 @@ impl Client {
 
     /// Add a custom field.
     ///
-    /// Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
+    /// Administrators; with ownerProjectId, that project's administrators, and it is for that project alone (at most 100). type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money, duration or calculated and never changes. calculated needs formula, at most 1000 characters: numbers, + - * / and functions over fields named in braces ({Story Points} * 2); its value is worked out when read and cannot be set. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
     ///
     /// `POST /api/work/fields` · requires any role.
     ///
@@ -20214,7 +20243,7 @@ impl Client {
 
     /// Change a custom field.
     ///
-    /// Administrators. Options stay (disable them instead). Current version required. Audited.
+    /// Administrators; project administrators for what their project owns. Options stay (disable them instead). Current version required. Audited.
     ///
     /// `PUT /api/work/fields/{id}` · requires any role.
     ///
@@ -20316,7 +20345,7 @@ impl Client {
 
     /// Change an issue.
     ///
-    /// Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+    /// edit_fields permission (schedule alone for the dates, assign for the assignee, change_reporter for the reporter; administer for administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.
     ///
     /// `PUT /api/work/issues/{issue}` · requires any role.
     ///
@@ -20352,6 +20381,25 @@ impl Client {
     /// `POST /api/work/issues/{issue}/restore` · requires any role.
     pub async fn restore_issue_from_trash(&self, issue: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/issues/{issue}/restore", &[("issue", issue)]), &[], None).await
+    }
+
+    /// List the automation rules an issue offers.
+    ///
+    /// Flows with a WeManageIt Event trigger on work.issue.button whose match and condition fit the issue, for people who may edit it; an empty list for others.
+    ///
+    /// `GET /api/work/issues/{issue}/buttons` · requires any role.
+    pub async fn list_automation_rules_issue_offers(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/buttons", &[("issue", issue)]), query, None).await
+    }
+
+    /// Run an automation rule on an issue.
+    ///
+    /// Edit permission. Starts the Flow on this issue, as whoever last saved the Flow; its data names the person who asked (actor). 404 when the issue does not offer it, 409 when it did not start. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/buttons/{id}` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_automation_rule_on_issue(&self, issue: &str, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/buttons/{id}", &[("issue", issue), ("id", id)]), &[], None).await
     }
 
     /// Clone an issue.
@@ -20434,7 +20482,7 @@ impl Client {
 
     /// Comment on an issue.
     ///
-    /// Comment permission. visibility internal (the default) or public. limit narrows an internal comment to a group the caller is in or a right they hold (GET /api/work/projects/{project}/comment-limits); to everyone else it does not exist. @mentions tell the people named who may read the comment. Audited.
+    /// add_comments permission. visibility internal (the default) or public. limit narrows an internal comment to a group the caller is in or a right they hold (GET /api/work/projects/{project}/comment-limits); to everyone else it does not exist. @mentions tell the people named who may read the comment. Audited.
     ///
     /// `POST /api/work/issues/{issue}/comments` · requires any role.
     ///
@@ -20505,7 +20553,7 @@ impl Client {
 
     /// Toggle a reaction.
     ///
-    /// Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.
+    /// add_comments permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.
     ///
     /// `POST /api/work/comments/{id}/reactions` · requires any role.
     ///
@@ -20525,7 +20573,7 @@ impl Client {
 
     /// Log work.
     ///
-    /// Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.
+    /// log_work permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.
     ///
     /// `POST /api/work/issues/{issue}/worklogs` · requires any role.
     ///
@@ -20536,7 +20584,7 @@ impl Client {
 
     /// Remove a work log.
     ///
-    /// The person who logged it with edit permission, or a project administrator. Audited.
+    /// The person who logged it with log_work permission, or anyone with edit_all_work. Audited.
     ///
     /// `DELETE /api/work/worklogs/{id}` · requires any role.
     pub async fn remove_work_log(&self, id: &str) -> Result<Value> {
@@ -20554,7 +20602,7 @@ impl Client {
 
     /// Attach a file.
     ///
-    /// Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. A draft counts towards the 100 files only then (409 when the issue is full), a person has at most 50 waiting, and one not posted within a day is removed. Audited.
+    /// attach permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. A draft counts towards the 100 files only then (409 when the issue is full), a person has at most 50 waiting, and one not posted within a day is removed. Audited.
     ///
     /// `POST /api/work/issues/{issue}/attachments` · requires any role.
     ///
@@ -20574,7 +20622,7 @@ impl Client {
 
     /// Remove a file.
     ///
-    /// The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited.
+    /// The person who attached it with attach permission, or anyone with delete_all_files. The file is hidden, not erased. Audited.
     ///
     /// `DELETE /api/work/attachments/{id}` · requires any role.
     pub async fn remove_file(&self, id: &str) -> Result<Value> {
@@ -20592,7 +20640,7 @@ impl Client {
 
     /// Link two issues.
     ///
-    /// Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.
+    /// link permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.
     ///
     /// `POST /api/work/issues/{issue}/links` · requires any role.
     ///
@@ -20603,7 +20651,7 @@ impl Client {
 
     /// Remove a link.
     ///
-    /// Edit permission on either issue. Audited.
+    /// link permission on either issue. Audited.
     ///
     /// `DELETE /api/work/links/{id}` · requires any role.
     pub async fn remove_link(&self, id: &str) -> Result<Value> {
@@ -20822,7 +20870,7 @@ impl Client {
 
     /// List workflows.
     ///
-    /// Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+    /// ownerProjectId names the project a workflow belongs to; empty is shared. Administrators, and project administrators for their own project's, get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
     ///
     /// `GET /api/work/workflows` · requires any role.
     pub async fn list_workflows(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -20831,9 +20879,9 @@ impl Client {
 
     /// Create a workflow.
     ///
-    /// Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+    /// Administrators; with ownerProjectId, that project's administrators, and it is for that project alone (at most 100). copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
     ///
-    /// `POST /api/work/workflows` · requires administrator.
+    /// `POST /api/work/workflows` · requires any role.
     ///
     /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
     pub async fn create_workflow<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
@@ -20842,18 +20890,18 @@ impl Client {
 
     /// Read a workflow.
     ///
-    /// Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+    /// Administrators; project administrators for what their project owns. With its versions, the projects and issues using it, and the number of issues in each status.
     ///
-    /// `GET /api/work/workflows/{id}` · requires administrator.
+    /// `GET /api/work/workflows/{id}` · requires any role.
     pub async fn read_workflow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/workflows/{id}", &[("id", id)]), query, None).await
     }
 
     /// Change a workflow's name or archive it.
     ///
-    /// Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+    /// Administrators; project administrators for what their project owns. version required, 409 when it changed. A workflow projects use is not archived.
     ///
-    /// `PUT /api/work/workflows/{id}` · requires administrator.
+    /// `PUT /api/work/workflows/{id}` · requires any role.
     ///
     /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
     pub async fn change_workflow_s_name_or_archive_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
@@ -20862,9 +20910,9 @@ impl Client {
 
     /// Save a workflow's draft.
     ///
-    /// Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+    /// Administrators; project administrators for what their project owns. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https, and only administrators add webhooks and Flows. version required.
     ///
-    /// `PUT /api/work/workflows/{id}/draft` · requires administrator.
+    /// `PUT /api/work/workflows/{id}/draft` · requires any role.
     ///
     /// Body schema: `WorkDraftInput` in the OpenAPI contract.
     pub async fn save_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
@@ -20873,18 +20921,18 @@ impl Client {
 
     /// Discard a workflow's draft.
     ///
-    /// Administrators. Only for a workflow already published.
+    /// Administrators; project administrators for what their project owns. Only for a workflow already published.
     ///
-    /// `POST /api/work/workflows/{id}/discard` · requires administrator.
+    /// `POST /api/work/workflows/{id}/discard` · requires any role.
     pub async fn discard_workflow_s_draft(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/workflows/{id}/discard", &[("id", id)]), &[], None).await
     }
 
     /// Publish a workflow's draft.
     ///
-    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history. Needs a recent sign-in, and is refused (409) while the Change Calendar has a freeze that blocks, defers or needs an approval for other changes, or cannot be asked; without the Change Calendar it goes ahead.
+    /// Administrators; project administrators for what their project owns. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history. Needs a recent sign-in, and is refused (409) while the Change Calendar has a freeze that blocks, defers or needs an approval for other changes, or cannot be asked; without the Change Calendar it goes ahead.
     ///
-    /// `POST /api/work/workflows/{id}/publish` · requires administrator.
+    /// `POST /api/work/workflows/{id}/publish` · requires any role.
     ///
     /// Body schema: `WorkPublishInput` in the OpenAPI contract.
     pub async fn publish_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
@@ -20893,9 +20941,9 @@ impl Client {
 
     /// Simulate a path through a workflow.
     ///
-    /// Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+    /// Administrators; project administrators for what their project owns. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
     ///
-    /// `POST /api/work/workflows/{id}/simulate` · requires administrator.
+    /// `POST /api/work/workflows/{id}/simulate` · requires any role.
     ///
     /// Body schema: `WorkSimulateInput` in the OpenAPI contract.
     pub async fn simulate_path_through_workflow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
@@ -20904,9 +20952,9 @@ impl Client {
 
     /// Export a workflow as YAML.
     ///
-    /// Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+    /// Administrators; project administrators for what their project owns. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
     ///
-    /// `GET /api/work/workflows/{id}/yaml` · requires administrator.
+    /// `GET /api/work/workflows/{id}/yaml` · requires any role.
     pub async fn export_workflow_as_y_a_m_l(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/workflows/{id}/yaml", &[("id", id)]), query, None).await
     }
@@ -20955,7 +21003,7 @@ impl Client {
 
     /// Run an AI helper on an issue.
     ///
-    /// Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
+    /// Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit_fields permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
     ///
     /// `POST /api/work/issues/{issue}/ai` · requires any role.
     ///
@@ -21093,9 +21141,9 @@ impl Client {
 
     /// Export a workflow as Markdown.
     ///
-    /// Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+    /// Administrators; project administrators for what their project owns. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
     ///
-    /// `GET /api/work/workflows/{id}/export` · requires administrator.
+    /// `GET /api/work/workflows/{id}/export` · requires any role.
     pub async fn export_workflow_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/workflows/{id}/export", &[("id", id)]), query, None).await
     }
@@ -21131,7 +21179,7 @@ impl Client {
 
     /// Create a board.
     ///
-    /// Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+    /// boards permission. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
     ///
     /// `POST /api/work/boards` · requires any role.
     ///
@@ -21151,7 +21199,7 @@ impl Client {
 
     /// Change a board.
     ///
-    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. backlog names the statuses a kanban board keeps in its backlog; parallelSprints lets a scrum board run up to 5 sprints at once; colours (name, WQL and colour: red, amber, green, blue, violet or grey; at most 10) colour the cards they match. version required, 409 when it changed.
+    /// boards permission. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. backlog names the statuses a kanban board keeps in its backlog; parallelSprints lets a scrum board run up to 5 sprints at once; colours (name, WQL and colour: red, amber, green, blue, violet or grey; at most 10) colour the cards they match. version required, 409 when it changed.
     ///
     /// `PUT /api/work/boards/{id}` · requires any role.
     ///
@@ -21304,7 +21352,7 @@ impl Client {
 
     /// Release a version.
     ///
-    /// Administer permission. date is today by default. moveTo is where the issues not done go: another unreleased version, none (out of the version) or empty (they stay). 409 when it is released already. Audited as work.version.release.
+    /// versions permission. date is today by default. moveTo is where the issues not done go: another unreleased version, none (out of the version) or empty (they stay). 409 when it is released already. Audited as work.version.release.
     ///
     /// `POST /api/work/versions/{id}/release` · requires any role.
     ///
@@ -21315,7 +21363,7 @@ impl Client {
 
     /// Merge a version into another.
     ///
-    /// Administer permission. Every issue that names the version names into instead, and the version is archived. Neither may be released. Audited as work.version.merge.
+    /// versions permission. Every issue that names the version names into instead, and the version is archived. Neither may be released. Audited as work.version.merge.
     ///
     /// `POST /api/work/versions/{id}/merge` · requires any role.
     ///
@@ -21495,7 +21543,7 @@ impl Client {
 
     /// List a project's webhooks.
     ///
-    /// Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+    /// Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). sourceId names the Delivery Metrics source a webhook takes its events from instead of deliveries of its own; sourceName is empty once that source is removed. Secrets are never listed.
     ///
     /// `GET /api/work/projects/{project}/hooks` · requires any role.
     pub async fn list_project_s_webhooks(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -21504,7 +21552,7 @@ impl Client {
 
     /// Add a webhook.
     ///
-    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. sourceId (instance administrators) takes the events of a GitLab or GitHub source of Delivery Metrics, one webhook a source; it sets kind, and there is no secret. The answer otherwise carries the secret once. At most 20 a project. Audited as work.hook.create.
     ///
     /// `POST /api/work/projects/{project}/hooks` · requires any role.
     ///
@@ -21602,6 +21650,128 @@ impl Client {
     /// Body schema: `WorkDeskAccessList` in the OpenAPI contract.
     pub async fn set_who_may_use_desk<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}/desk-access", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List project roles.
+    ///
+    /// Everyone signed in. projects counts the projects whose rules or people name the role.
+    ///
+    /// `GET /api/work/roles` · requires any role.
+    pub async fn list_project_roles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/roles", query, None).await
+    }
+
+    /// Add a project role.
+    ///
+    /// Administrators; at most 50. Every project has the role, with its own people. 409 when the name is taken. Audited.
+    ///
+    /// `POST /api/work/roles` · requires any role.
+    ///
+    /// Body schema: `WorkRoleInput` in the OpenAPI contract.
+    pub async fn add_project_role<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/roles", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a project role.
+    ///
+    /// Administrators. Audited.
+    ///
+    /// `PUT /api/work/roles/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkRoleInput` in the OpenAPI contract.
+    pub async fn change_project_role<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/roles/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a project role.
+    ///
+    /// Administrators. 409 while a project's rules name it. Audited.
+    ///
+    /// `DELETE /api/work/roles/{id}` · requires any role.
+    pub async fn remove_project_role(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/roles/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List who holds each project role.
+    ///
+    /// Project administrators.
+    ///
+    /// `GET /api/work/projects/{project}/roles` · requires any role.
+    pub async fn list_who_holds_each_project_role(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/roles", &[("project", project)]), query, None).await
+    }
+
+    /// Set who holds a project role.
+    ///
+    /// Project administrators. members replaces the people (kind user) and groups (kind group), at most 500; was is the list as it was read, and 409 answers when someone changed it since. Audited with the members before and after.
+    ///
+    /// `PUT /api/work/projects/{project}/roles/{role}` · requires any role.
+    ///
+    /// Body schema: `WorkRoleMembersInput` in the OpenAPI contract.
+    pub async fn set_who_holds_project_role<B: Serialize + ?Sized>(&self, project: &str, role: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/roles/{role}", &[("project", project), ("role", role)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Work project's forms.
+    ///
+    /// Every form for those with the forms permission, with its public link; for others the open ones, if they may create issues. asks are the questions as a person sees them; answers counts the issues you may see that the form opened.
+    ///
+    /// `GET /api/work/projects/{project}/forms` · requires any role.
+    pub async fn list_work_project_s_forms(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/forms", &[("project", project)]), query, None).await
+    }
+
+    /// Create a form.
+    ///
+    /// forms permission; at most 100. The summary is always asked. fields are at most 40: description, priority, dueDate, components, or a custom field of type text, longtext, url, number, date, select, multiselect or checkbox by ID, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). A new form has no public link. Audited as work.form.create.
+    ///
+    /// `POST /api/work/projects/{project}/forms` · requires any role.
+    ///
+    /// Body schema: `WorkFormInput` in the OpenAPI contract.
+    pub async fn create_form<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/forms", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a form.
+    ///
+    /// forms permission. version is the one read; 409 when the form changed since. open false stops answers, the public link's too. Audited as work.form.update.
+    ///
+    /// `PUT /api/work/projects/{project}/forms/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkFormInput` in the OpenAPI contract.
+    pub async fn change_form<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/forms/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a form.
+    ///
+    /// forms permission. Its public link stops working; the issues it opened stay. Audited as work.form.delete.
+    ///
+    /// `DELETE /api/work/projects/{project}/forms/{id}` · requires any role.
+    pub async fn remove_form(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/forms/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// Turn a form's public link on or off.
+    ///
+    /// forms permission who may create issues. on true makes a new address, /public/forms/{key}, where anyone can fill in the form without an account; an earlier address stops working. Answers use this person's right to create issues and stop when they lose it. Audited as work.form.publish and work.form.unpublish.
+    ///
+    /// `PUT /api/work/projects/{project}/forms/{id}/link` · requires any role.
+    ///
+    /// Body schema: `WorkFormLinkInput` in the OpenAPI contract.
+    pub async fn turn_form_s_public_link_on_or_off<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/forms/{id}/link", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Fill in a form.
+    ///
+    /// Create permission in the project. fields are the answers by field. Opens an issue reported by the caller and answers its key. At most 20 a minute.
+    ///
+    /// `POST /api/work/projects/{project}/forms/{id}/answers` · requires any role.
+    ///
+    /// Body schema: `WorkFormAnswer` in the OpenAPI contract.
+    pub async fn fill_in_form<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/forms/{id}/answers", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List a desk's request types.
@@ -21991,7 +22161,7 @@ impl Client {
 
     /// Reschedule an issue.
     ///
-    /// Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+    /// schedule permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
     ///
     /// `PUT /api/work/issues/{issue}/schedule` · requires any role.
     ///
@@ -22397,7 +22567,7 @@ impl Client {
 
     /// Change a work log.
     ///
-    /// The person who logged it with edit permission, or a project administrator. The issue's logged time follows; its remaining estimate stays. Audited.
+    /// The person who logged it with log_work permission, or anyone with edit_all_work. The issue's logged time follows; its remaining estimate stays. Audited.
     ///
     /// `PUT /api/work/worklogs/{id}` · requires any role.
     ///
@@ -22433,6 +22603,24 @@ impl Client {
     /// Body schema: `WorkDevRules` in the OpenAPI contract.
     pub async fn change_development_rules<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}/dev-rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's development.
+    ///
+    /// Browse. kind is merge_request (the default), pipeline, deployment, branch or commit; state is open, merged, closed, running, succeeded or failed; q is an issue key or part of a title; offset pages through 50 at a time (more says whether there are others). Entries come from the project's Git webhooks, newest first, each with the issues it names that the caller sees; one that names no such issue is left out. counts are of every kind, whatever is searched for, and environments are each one's last deployment.
+    ///
+    /// `GET /api/work/projects/{project}/development` · requires any role.
+    pub async fn read_project_s_development(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/development", &[("project", project)]), query, None).await
+    }
+
+    /// List the Git connections a project can use.
+    ///
+    /// Project administrators. The GitLab and GitHub sources of Delivery Metrics, for a webhook's sourceId; empty for anyone but instance administrators.
+    ///
+    /// `GET /api/work/projects/{project}/git-sources` · requires any role.
+    pub async fn list_git_connections_project_can_use(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/git-sources", &[("project", project)]), query, None).await
     }
 
     /// Read delivery measures.
@@ -22960,7 +23148,7 @@ impl Client {
 
     /// List Work automation rules.
     ///
-    /// Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.
+    /// Graph Flows that start on Work events (work.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.
     ///
     /// `GET /api/flows/work-rules` · requires administrator.
     pub async fn list_work_automation_rules(&self, query: &[(&str, &str)]) -> Result<Value> {

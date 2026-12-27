@@ -479,6 +479,7 @@ var wqlFields = map[string]wqlField{
 	"hierarchyLevel":    {"number", "Hierarchy Level"},
 	"lastViewed":        {"date", "Last Viewed by You"},
 	"requestType":       {"ref", "Request Type"},
+	"form":              {"ref", "Form"},
 	"organisation":      {"ref", "Organisation"},
 	"sla":               {"ref", "SLA"},
 	"filter":            {"ref", "Saved Filter"},
@@ -611,13 +612,17 @@ type compiler struct {
 	m          *Module
 	s          wqlScope
 	args       []any
-	fields     map[string]customField
+	fields     map[string][]customField
 	choices    *Choices
 }
 
 type customField struct {
 	id, typ    string
 	restricted bool
+	// owner is the project the field belongs to; empty when shared.
+	owner string
+	// value is a calculated field's value for issue i.
+	value string
 }
 
 func (c *compiler) arg(v any) string {
@@ -1077,26 +1082,33 @@ func (c *compiler) date(v wqlValue) (time.Time, error) {
 // administrators see matches only in projects the caller administers.
 func (c *compiler) custom(n *wqlNode) (string, error) {
 	if c.fields == nil {
-		c.fields = map[string]customField{}
-		rows, err := c.m.DB.Query(c.ctx, `SELECT id::text,name,type,view_access FROM work_field_defs WHERE tenant_id=$1 AND NOT archived`, c.s.tenant)
+		c.fields = map[string][]customField{}
+		list, err := c.m.fields(c.ctx)
 		if err != nil {
 			return "", err
 		}
-		for rows.Next() {
-			var id, name, typ, access string
-			if rows.Scan(&id, &name, &typ, &access) == nil {
-				c.fields[strings.ToLower(name)] = customField{id, typ, access == "administer"}
+		for _, f := range list {
+			restricted := f.ViewAccess == "administer"
+			// Fields only administrators read are unknown to everyone else,
+			// in matching and in hints alike, and so are those of a project
+			// they may not browse.
+			if f.Archived || restricted && len(c.s.admin) == 0 || f.OwnerID != "" && !slices.Contains(c.s.projects, f.OwnerID) {
+				continue
 			}
+			x := customField{id: f.ID, typ: f.Type, restricted: restricted, owner: f.OwnerID}
+			if f.Type == "calculated" {
+				x.value = calcSQL(f, list, c.s.sees)
+			}
+			name := strings.ToLower(f.Name)
+			if f.OwnerID == "" {
+				// Of several shared fields with a name, the last one counts.
+				c.fields[name] = slices.DeleteFunc(c.fields[name], func(y customField) bool { return y.owner == "" })
+			}
+			c.fields[name] = append(c.fields[name], x)
 		}
-		rows.Close()
 	}
-	f, ok := c.fields[strings.ToLower(n.field)]
-	// Fields only administrators read are unknown to everyone else, in
-	// matching and in hints alike.
-	if ok && f.restricted && len(c.s.admin) == 0 {
-		ok = false
-	}
-	if !ok {
+	found := c.fields[strings.ToLower(n.field)]
+	if len(found) == 0 {
 		if name := spoken(n.field); name != "" {
 			own := *n
 			own.field, own.custom = name, false
@@ -1106,26 +1118,61 @@ func (c *compiler) custom(n *wqlNode) (string, error) {
 			return c.sla(n, n.field)
 		}
 		var names []string
-		for k, x := range c.fields {
-			if !x.restricted || len(c.s.admin) > 0 {
-				names = append(names, k)
-			}
+		for k := range c.fields {
+			names = append(names, k)
 		}
 		return "", wqlErr(n.pos, fmt.Sprintf("There is no field %q", n.field), closest(n.field, append(names, fieldNames()...))...)
 	}
+	if len(found) == 1 && found[0].owner == "" {
+		return c.customOne(n, found[0])
+	}
+	// Projects may each have a field of this name: an issue answers for its
+	// own project's, or for the shared one where its project has none.
+	owners, parts := []string{}, []string{}
+	for _, f := range found {
+		if f.owner != "" {
+			owners = append(owners, f.owner)
+		}
+	}
+	for _, f := range found {
+		cond, err := c.customOne(n, f)
+		if err != nil {
+			return "", err
+		}
+		if f.owner != "" {
+			cond = "i.project_id=" + c.arg(f.owner) + "::uuid AND " + cond
+		} else {
+			cond = "NOT i.project_id=ANY(" + c.arg(owners) + "::uuid[]) AND " + cond
+		}
+		parts = append(parts, "("+cond+")")
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", nil
+}
+
+// customOne compiles a clause on one custom field.
+func (c *compiler) customOne(n *wqlNode, f customField) (string, error) {
 	exists := func(cond string) string {
 		return "EXISTS(SELECT 1 FROM work_field_values fv WHERE fv.tenant_id=$1 AND fv.issue_id=i.id AND fv.field_id=" + c.arg(f.id) + "::uuid" + cond + ")"
 	}
 	var cond string
 	var err error
 	switch {
+	case f.typ == "calculated" && (n.cmp == "is" || n.cmp == "is not"):
+		cond = "(" + f.value + " IS NULL)"
+		if n.cmp == "is not" {
+			cond = "(" + f.value + " IS NOT NULL)"
+		}
 	case n.cmp == "is" || n.cmp == "is not":
 		cond = "NOT " + exists("")
 		if n.cmp == "is not" {
 			cond = exists("")
 		}
-	case f.typ == "number" || f.typ == "duration" || f.typ == "money":
-		cond, err = c.compare(n, "(SELECT fv.num_value FROM work_field_values fv WHERE fv.tenant_id=$1 AND fv.issue_id=i.id AND fv.field_id="+c.arg(f.id)+"::uuid)", func(v wqlValue) (string, error) {
+	case f.typ == "number" || f.typ == "duration" || f.typ == "money" || f.typ == "calculated":
+		value := f.value + "::numeric"
+		if f.typ != "calculated" {
+			value = "(SELECT fv.num_value FROM work_field_values fv WHERE fv.tenant_id=$1 AND fv.issue_id=i.id AND fv.field_id=" + c.arg(f.id) + "::uuid)"
+		}
+		cond, err = c.compare(n, value, func(v wqlValue) (string, error) {
 			x, err := strconv.ParseFloat(v.text, 64)
 			if err != nil || v.fn != "" {
 				return "", wqlErr(v.pos, n.field+" is a number")

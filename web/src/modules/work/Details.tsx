@@ -87,7 +87,8 @@ export function Details({
   const prefs = usePreferences();
   const [error, setError] = useState("");
   const live = !issue.archived && !issue.deletedAt;
-  const edits = live && can(issue, "edit");
+  const edits = live && can(issue, "edit_fields");
+  const dates = live && can(issue, "schedule");
   const path = "/work/issues/" + encodeURIComponent(issue.key);
   const put = async (change: Record<string, unknown>) =>
     onSaved(
@@ -146,6 +147,7 @@ export function Details({
       shown: issue[key] ? dayText(issue[key]!) : "",
       empty: !issue[key],
       always: key === "dueDate",
+      may: dates,
       value: issue[key] ?? "",
       edit: (v, set) => (
         <input
@@ -206,7 +208,7 @@ export function Details({
         </span>
       ),
       empty: false,
-      may: edits && can(issue, "assign"),
+      may: live && can(issue, "assign"),
       value: issue.assigneeId,
       edit: (v, _, done) => (
         <select
@@ -289,7 +291,7 @@ export function Details({
       empty: !issue.sprintId,
       always: level === 0 && sprints.length > 0,
       may:
-        edits &&
+        dates &&
         level === 0 &&
         !sprintFixed &&
         (sprints.length > 0 || !!issue.sprintId),
@@ -396,6 +398,7 @@ export function Details({
           may:
             edits &&
             !f.archived &&
+            f.type !== "calculated" &&
             (f.editAccess === "edit" || can(issue, "administer")),
           value,
           edit: (v, set) => (

@@ -19,12 +19,6 @@
   border-radius: var(--radius-control);
   padding: var(--space-16);
 }
-.sd-form {
-  display: grid;
-  gap: var(--space-16);
-  max-width: 40rem;
-}
-.sd-form .primary,
 .sd-reply .primary {
   justify-self: start;
 }
@@ -122,7 +116,6 @@
   display: grid;
   gap: var(--space-8);
 }
-.sd-checks,
 .sd-stars {
   border: 0;
   padding: 0;
@@ -131,7 +124,6 @@
   flex-wrap: wrap;
   gap: var(--space-8) var(--space-16);
 }
-.sd-checks legend,
 .sd-stars legend {
   font-weight: 600;
   padding: 0 0 var(--space-8);

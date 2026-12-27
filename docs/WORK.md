@@ -56,22 +56,65 @@ Each section of Work Settings says what it applies to: every Work project, every
 
 ## Getting Started
 
-1. On **Projects**, choose **Create Project**. Give it a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes.
-2. Pick a template. It decides the issue types the project starts with:
-
-   | Template | Issue types |
-   |---|---|
-   | Software | Initiative, Epic, Story, Task, Bug, Sub-task |
-   | Scrum | Epic, Story, Task, Bug, Sub-task |
-   | Kanban | Epic, Task, Bug, Sub-task |
-   | Bug Tracking | Epic, Bug, Task, Sub-task, with the Bug Triage workflow |
-   | Tasks | Task, Sub-task |
-   | Incidents | Incident, Task, Sub-task |
-   | Service Desk | Task, Incident, Sub-task, with the [service desk](#service-desk) turned on |
-
-   The project gets its first [board](#boards) too: a Scrum board for Software and Scrum, a Kanban board for the others. You can enable other types later under **Project Settings**, **Details**.
+1. On **Projects**, choose **Create Project** and pick a [template](#project-templates): by kind of work, or by a word such as *campaign*. It shows the statuses, issue types, fields and request forms it sets up.
+2. Give the project a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes. The project opens on the tab its template is for.
 3. Under **Project Settings**, **People and Access**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
 4. Choose **Create** in the header.
+
+### Project Templates
+
+A template sets up a project's issue types, workflow, first [board](#boards), and for some its custom fields and support portal with request forms. Everything can be changed later under **Project Settings**.
+
+| Template | Issue types | Workflow | Opens on | Fields |
+|---|---|---|---|---|
+| **Software Development** | | | | |
+| Scrum | Epic, Story, Task, Bug, Sub-task | Scrum | Backlog |  |
+| Kanban | Epic, Task, Bug, Sub-task | Kanban | Board |  |
+| Bug Tracking | Epic, Bug, Task, Sub-task | Bug Triage | List |  |
+| Software | Initiative, Epic, Story, Task, Bug, Sub-task | Scrum | Board |  |
+| DevOps | Epic, Story, Task, Bug, Incident, Sub-task | DevOps | Board | Environment |
+| Product Roadmap | Idea, Epic, Task | Product Roadmap | Timeline | Impact, Effort |
+| Cross-Team Planning | Initiative, Epic, Milestone, Task | Simple | Timeline |  |
+| Release Management | Release, Task, Bug, Sub-task | Release | Board | Release Date, Release Notes |
+| Acceptance Testing | Test Case, Bug, Task | Acceptance Testing | Board | Expected Result, Test Environment |
+| **IT and Service** | | | | |
+| Service Desk | Task, Incident, Problem, Change, Sub-task | Simple | Queues |  |
+| IT Service Management | Service Request, Incident, Problem, Change, Task, Sub-task | Service Request | Queues |  |
+| General Service Desk | Service Request, Task, Sub-task | Service Request | Queues |  |
+| Customer Support | Service Request, Bug, Task, Sub-task | Service Request | Queues |  |
+| HR Service Desk | Service Request, Task, Sub-task | Service Request | Queues |  |
+| Facilities Requests | Service Request, Task, Sub-task | Service Request | Queues | Location |
+| Legal Requests | Service Request, Task, Sub-task | Legal Request | Queues | Needed By, Other Party |
+| Incidents | Incident, Problem, Change, Task, Sub-task | Incident | Board |  |
+| **Project Work** | | | | |
+| Project Management | Epic, Milestone, Task, Sub-task | Simple | Timeline |  |
+| Task Tracking | Task, Sub-task | Simple | List |  |
+| Work Breakdown | Epic, Deliverable, Task, Sub-task | Simple | List |  |
+| Event Planning | Milestone, Task, Sub-task | Event Planning | Calendar | Supplier, Cost |
+| Procurement | Purchase, Task, Sub-task | Procurement | Board | Supplier, Cost, Delivery Date |
+| Document Approval | Document, Task, Sub-task | Document Approval | Board | Document Link |
+| Policy Management | Policy, Task, Sub-task | Document Approval | List | Next Review, Document Link |
+| **Marketing and Design** | | | | |
+| Campaign Management | Campaign, Task, Sub-task | Campaign | Timeline | Channel, Budget |
+| Content Calendar | Content, Task, Sub-task | Content | Calendar | Channel, Published At |
+| Product Launch | Epic, Milestone, Task, Sub-task | Simple | Timeline |  |
+| Web Design | Epic, Page, Task, Bug, Sub-task | Web Design | Board | Design Link |
+| Asset Creation | Creative, Task, Sub-task | Content | Board | Format, Design Link |
+| **Sales, People and Finance** | | | | |
+| Sales Pipeline | Deal, Task, Sub-task | Sales Pipeline | Board | Company, Deal Value, Expected Close |
+| Lead Tracking | Lead, Task, Sub-task | Lead | Board | Company, Lead Source |
+| Recruitment | Candidate, Task, Sub-task | Recruitment | Board | Position, Candidate Source |
+| Employee Onboarding | New Hire, Task, Sub-task | Onboarding | Board | First Day, Department |
+| Performance Reviews | Review, Task, Sub-task | Performance Review | List | Review Period |
+| Budgeting | Budget Item, Task, Sub-task | Approval | List | Department, Amount |
+| Month-End Close | Milestone, Task, Sub-task | Month-End Close | Calendar |  |
+| Expense Tracking | Expense, Task | Expense | List | Amount, Expense Type, Expense Date |
+
+The templates under **IT and Service**, except Incidents, turn the [service desk](#service-desk) on. All but **Service Desk** bring request forms too.
+
+- **What is added.** Issue types, statuses and workflows a template needs are added to Work when its first project is made, and shared after that. One of the same name you already have is used as it is. A template's custom fields show only in the projects made from it.
+- **Approvals.** In Procurement, Document Approval, Policy Management, Budgeting and Expense Tracking, an operator or administrator approves before the work goes on (see [Workflows](#workflows)).
+- **Your own templates.** **Save as Template**, under **Project Settings**, **Details**, keeps a project's issue types, workflows, boards, screens, choice of fields, components, request forms and notices. Issues, people, rights, the assets offered on forms and plugin forms are left out. Everyone who may create projects finds it first in **Create Project**, with the names it holds, such as its components. Its author and administrators remove it there; projects made from it stay as they are. There can be 50. A later change to the project does not change the template.
 
 ### Keyboard Shortcuts
 
@@ -100,18 +143,43 @@ Projects are private by default. The project's lead and WeManageIt administrator
 |---|---|
 | Browse | See the project and its issues. Every other right needs it |
 | Create Issues | Create issues |
-| Edit Issues | Change issues' fields, log work, attach files, link issues and add references |
+| Edit Issues | Everything in **Edit Fields**, **Schedule Issues**, **Link Issues**, **Attach Files** and **Log Work**, and add references, flags and participants, and press rule buttons |
+| Edit Fields | Change issues' fields, such as the summary, priority, labels, parent, estimates and custom fields |
+| Schedule Issues | Change start and due dates, move issues between the backlog and planned sprints, and rank them |
+| Link Issues | Link issues to each other, and remove links |
+| Attach Files | Attach files, and remove their own |
+| Log Work | Log time, and change or remove their own entries |
 | Assign | Change who an issue is assigned to |
 | Change Status | Move issues to another status |
-| Comment | Comment and react to comments |
+| Change Reporter | Change who reported an issue |
 | Delete Issues | Move issues to the trash and restore them |
+| Comment | Everything in **Add Comments**, **Edit Own Comments** and **Delete Own Comments** |
+| Add Comments | Comment and react to comments |
+| Edit Own Comments | Change their own comments |
+| Delete Own Comments | Remove their own comments |
+| Edit All Comments | Change anyone's comments |
+| Delete All Comments | Remove anyone's comments |
+| Delete All Files | Remove files anyone attached |
+| Edit All Work Logs | Change or remove anyone's time entries |
 | Manage Watchers | Add and remove other people as watchers |
 | Manage Sprints | Create, start and complete sprints, change an active sprint's issues, and write retrospectives |
-| Administer | Everything above, plus the project's details, rights, components and versions |
+| Manage Boards | Create, change and remove the project's boards |
+| Manage Components | Add, change and remove components |
+| Manage Versions | Add, change, release, merge and remove versions |
+| Manage Forms | Add, change and remove forms, and their public links |
+| Administer | Everything above, plus the project's details, rights and other settings |
 
-A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
+**Edit Issues** and **Comment** are wide: each includes its parts, now and when a part is added. Give the parts alone for less, such as Browse, Add Comments and Attach Files. Every other right stands by itself.
 
-**Preview Rights**, under the rules, shows what one person could do in the project: each right, whether they would have it, and why (the rule that gives or denies it, or that they lead the project or administer WeManageIt). It reads the rules as you see them, unsaved changes included, and saves nothing.
+A rule applies to a person, a group, a project role or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets; **Change Rights** changes what a rule gives. A **deny** rule takes every right away from whoever it names, whatever other rules say.
+
+A rule can also be for **The Issue's Reporter** or **The Issue's Assignee**: it adds rights on the issues someone reported, or has assigned to them, such as Edit Own Comments for reporters and Change Status for assignees. These people still need Browse from another rule. Such a rule gives only rights about issues, never one about the project, and it cannot deny. Lists and boards offer what a person may do in the whole project; what the reporter or the assignee may do besides is offered in the issue.
+
+### Project Roles
+
+A project role, such as Developer, Tester or Release Manager, has one name in every project and its own people in each. Administrators add, rename and remove roles in **Work Settings**, **Project Roles**. Project administrators choose the people and groups that hold each one under **Project Settings**, **People and Access**. Give a role its rights with a rule. A shared scheme whose rules name roles gives projects the same rights and still lets each one choose its own people. A role that a project's rules name cannot be removed until those rules are.
+
+**Preview Rights**, under the rules, shows what one person could do in the project: each right, whether they would have it, and why (the rule that gives or denies it, the wider right that includes it, that it is only for issues they reported or are assigned, or that they lead the project or administer WeManageIt). It reads the rules as you see them, unsaved changes included, and saves nothing.
 
 Someone without Browse never learns a project or its issues exist: a key they may not see answers "not found", searches leave them out, links to them are hidden and nobody is told about them.
 
@@ -211,6 +279,25 @@ Administrators add fields under **Work Settings**, **Custom Fields**. A field ha
 
 Each field applies to the projects and issue types you choose, or to all. It can be **required** when an issue is created (Create Issues is enough to fill it in then), have a default, and be visible or changeable only by project administrators. Changing an issue's type brings the new type's fields: its required fields need a value, its defaults are filled in, and values of fields that do not apply to the new type are cleared (the history keeps them). Options are never deleted: disable them instead, and archive a field to hide it from forms while issues keep their values.
 
+### Calculated Fields
+
+A custom field of type **Calculated** shows a number worked out from the issue's other fields. Nobody fills it in, and it is always up to date. Write its **Formula** with numbers, `+`, `-`, `*`, `/` and brackets, and with fields in braces:
+
+| Formula | Gives |
+|---|---|
+| `{Reach} * {Impact} / {Story Points}` | A score from custom fields and story points |
+| `round({Remaining Estimate} / 8, 1)` | Days of work left |
+| `days({Start Date}, {Due Date})` | Days between two dates |
+| `if({Due Date} < today(), 1, 0)` | 1 for a date that has passed |
+| `count(done()) / count() * 100` | The percentage of child issues that are done |
+| `sum({Time Spent})` | Hours logged on the child issues |
+
+A formula reads Story Points, Original Estimate, Remaining Estimate, Time Spent, Votes, Start Date, Due Date, Created, Updated and Resolved, and custom fields of type Number, Money, Duration, Date, and Date and Time. Times are in hours, and money counts as its amount, whatever its currency. A calculated field cannot read another one.
+
+The functions are `if(condition, then, otherwise)`, `min`, `max`, `first` (the first value that is not empty), `abs`, `round(number, places)`, `days(from, to)`, `today()`, `done()`, `empty({Field})`, `and`, `or`, `not`, and, over the child issues, `sum`, `average` and `count`. Conditions compare with `=`, `!=`, `<`, `<=`, `>` and `>=`. Child issues you may not see are not counted, so two people can read different numbers.
+
+A calculation with an empty field gives no value, as does dividing by 0; use `first({Field}, 0)` to count an empty field as 0. Results are rounded to four decimals. The field shows in issues and in list columns, and WQL compares it as a number, such as `"Score" > 10`. Lists do not sort by it. It is hidden from whoever may not see a field it reads. Renaming a field keeps formulas working.
+
 ## Screens
 
 A screen lists the fields a form shows, in order: the **Create**, **Edit**, **View** and **Status Change** forms. Under **Work Settings**, **Screens**, choose a form and, optionally, a project and an issue type, then add, order and remove fields. The most specific screen applies: a project and type's, then a project's, then a type's, then the one for all projects. Without any, a built-in screen lists every field. Project administrators may set their own project's screens through the API.
@@ -219,7 +306,7 @@ A screen lists the fields a form shows, in order: the **Create**, **Edit**, **Vi
 
 A workflow is the statuses an issue moves through and the transitions between them. Each project follows a default workflow and may choose another for some issue types: **Project Settings**, **Workflows** (project administrators). Changing a project's workflow moves its issues onto it at once; an issue whose status the new workflow lacks goes to the workflow's first status, and its history says so. At most 10,000 issues move in one change. Changing an issue to a type that follows another workflow is for project administrators, and waits until no status change of the issue waits for an approval.
 
-Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**, **Incident**, **Change** (with an approval before work starts and a change freeze check) and **Service Request**. A new project follows the one its template suggests.
+Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**, **Incident**, **Change** (with an approval before work starts and a change freeze check) and **Service Request**. [Project templates](#project-templates) add more when you first use them. A new project follows the one its template suggests.
 
 **Using a workflow.** On an issue, **Change Status** lists the transitions you may use from its status now. A transition asks for what it needs first: a resolution when it ends in a done status, custom fields a validator requires, and an optional comment. A field you may not see is never named: the transition says only that a field is not available to you. A transition with an approval does not happen at once: linked and child issues are checked when you ask, then the issue shows **Waiting for Approval** until someone approves it under [Approvals](APPROVALS.md), and the person who asked may **Withdraw** it. One change waits per issue. When it is approved, the change is made as the person who asked, as they are now, and only if the issue, its workflow version and the transition are as they were when they asked; otherwise it closes with a note and nothing moves. An approval that expires or is withdrawn closes the change too.
 
@@ -234,6 +321,18 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
 
 **Publishing.** Save the draft, then **Publish**. Publishing asks for a recent sign-in and checks the [Change Calendar](CHANGE-CALENDAR.md) first: during a freeze that blocks other changes, or one that would need an approval, it is refused with the freeze's reason; publish once the freeze ends. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
+
+### A Project's Own Setup
+
+A project uses the shared statuses, custom fields and workflows that administrators keep in **Work Settings**. It can also have its own, which its project administrators run without asking anyone, as in a Jira team-managed project:
+
+- **Project Settings**, **Statuses**: statuses for this project alone. A name may repeat a shared one's, or another project's.
+- **Project Settings**, **Fields**: custom fields for this project alone, with the same types and options as shared ones. Its screens can show them; other projects' cannot.
+- **Project Settings**, **Workflows**: under the project's choice of workflows, **This Project's Own Workflows**. **Create Workflow** starts from To Do, In Progress and Done, or from a copy of a shared workflow. It uses the shared statuses and the project's own. Edit the draft, publish it, then choose it above, for the whole project or for one issue type.
+
+Other projects never see or use these, and people who may not browse the project do not see them either. Administrators can change them too. Only administrators add **Call a Webhook** and **Run a Flow** actions to a workflow, a project's own included, since those reach outside the project; a copy a project administrator makes leaves them out. Each project can own up to 100 of each kind, archived ones included.
+
+A project saved as a template gives a new project copies of what it owns, again without webhooks and Flows. A project with a workflow of its own cannot give its workflows to a shared scheme.
 
 ## Boards
 
@@ -346,6 +445,7 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 | `affectedVersion`, `start`, `level`, `hierarchyLevel` | The affected versions, the start date, the security level, and the level of the issue's type (`-1` for sub-tasks, `1` for epics) |
 | `issueLinkType` | Issues with a link of a type, or one side of it: `issueLinkType = "is blocked by"` |
 | `lastViewed` | When you last opened the issue, for the 50 you opened last |
+| `form` | The form that opened the issue, by name |
 | `requestType`, `organisation` | A service desk request's type and its customer's organisation |
 | `sla` | Service level goals: `sla = breached()`, `atRisk()`, `running()`, `paused()` or `completed()`, for any goal. For one goal, put its name in quotes: `"First Reply" = breached()` |
 | `filter` | The issues of a saved filter you may open: `filter = "My Bugs" AND priority = high` |
@@ -445,11 +545,25 @@ A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
 ## Automation
 
-Work rules are [Flows](FLOWS.md). The **WeManageIt Event** trigger starts a Flow on `work.issue.created`, `updated`, `transitioned`, `resolved`, `commented` and `sla_breached` (a due date passed while the issue is open, once per due date) and on `work.sprint.started` and `ended`. A Flow is started only if the person who saved it may browse the issue. Event data holds the key, summary, status, priority, assignee, labels and similar fields, never comment or description text.
+An automation rule does something by itself when something happens in Work. Administrators make them under **Project Settings**, **Automation**, for one project, or **Work Settings**, **Automation Rules**, for any. A rule acts as the person who saved it, with their rights.
 
-The **Work Issue** node creates, updates, moves, comments on, links, assigns, reads, searches and bulk-changes issues as the person who saved the Flow, with their rights (see [Work Issue](flow-nodes/work-issue.md)). Flows has five Work templates: assign by component, close stale issues, escalate overdue issues, create sub-tasks, and post status changes to chat.
+**New Rule** offers ready-made rules to start from, such as Assign New Bugs, Close Stale Issues, Close When Merged and Escalate, or an empty one. A rule has three parts:
 
-**Work Settings**, **Automation Rules** lists the Flows that use Work events or the Work Issue node, with the projects they name, what starts them, what they do, and their last five audit entries. Open one to change it in the Flow editor. **Project Settings**, **Automation** shows those that name the project (in the trigger's **Only when** or the node's **Project**) and those that name none, which may act in any project. Both are for administrators.
+| Part | Choices |
+|---|---|
+| **When** | An issue is created, changed (any field, or one), moved to another status, resolved, commented on, linked, moved to another project, deleted, has work logged, or passes its due date or a service goal; a branch, commit, merge request, build or deployment names it; a sprint starts or ends; a version is made or released; on a schedule, every hour, day or Monday, for the issues a [WQL](#search-and-wql) query finds (up to 200 a run); or someone runs it from the issue |
+| **If** | The issue's type, priority, status, labels, components, assignee or reporter is, or is not, what you choose, and a WQL query it must match. All must hold |
+| **Then** | Move, assign or label the issue, set its priority, comment, create a sub-task or an issue, send an [alert](ALERTS.md), or send what happened to a URL as JSON; up to 10, in order. The rule stops at one that fails |
+
+- Texts may hold words in braces, such as `{key}`, `{summary}` or `{actor}`, which the rule fills in.
+- **Button on the Issue** puts **Run Rule** with the rule's name in the issue's menu, for people who may edit the issue and only while its conditions hold. The rule still acts as the person who saved it.
+- Moving an issue names a transition or the status it leads to. The workflow must offer it, and one that needs an approval asks for it.
+- A rule's own changes do not start it again, and chains of rules stop after 5.
+- Development events need the project's [Git webhook](#webhooks).
+
+**Rules are Flows.** Each rule is a [Flow](FLOWS.md): its runs, versions and errors are there, and so is everything the builder does not offer, such as branches or other systems. The **WeManageIt Event** trigger has the Work [events](FLOWS-WMI-NODES.md#wemanageit-event-trigger), and the **Work Issue** node changes issues (see [Work Issue](flow-nodes/work-issue.md)). A rule starts only if the person who saved it may browse the issue, and the event holds the key, summary, status and similar fields, never comment or description text.
+
+The list shows every Flow that uses Work events or the Work Issue node, with the projects it names, what starts it, what it does and its last five audit entries. **Edit** opens the rule builder, or Flows for a rule that has become more than the builder can show. **Turn Off** keeps a rule without running it. A project lists the rules that name it and those that name none, which may act in any project.
 
 ## Alert Intake
 
@@ -473,10 +587,13 @@ An instance administrator can post a project's issue events to a chat channel in
 
 - **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are listed under that issue's **Related**.
 - **GitHub Events**: the same for GitHub, Gitea and Forgejo, with the secret as the webhook's secret and `application/json` as its content type. Send pushes, pull requests, workflow runs and deployment statuses.
+- **From Delivery Metrics**: takes the events of a GitLab or GitHub [webhook source of Delivery Metrics](DELIVERY-METRICS.md#webhook-sources), so one webhook at the Git server serves both. Only instance administrators see these connections and choose one, since a source may carry any repository's events. It has no address or secret of its own, and pauses while the source is off. At the Git server, also turn on the events listed above.
 - **Incoming (Signed)**: other systems create issues or comment, posting JSON with three headers: `X-WMI-Timestamp` (Unix seconds), `X-WMI-Delivery` (a unique ID) and `X-WMI-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Deliveries older than 5 minutes are refused, and a delivery ID is taken once (a repeat answers 409).
 - **Outgoing (Signed)**: the project's issue events are posted to an `https` address with the same three headers, so the receiver can check them the same way. A failed delivery is tried again 5 times, waiting 2, 4, 8, 16 and 32 minutes.
 
 **Development Rules** move issues when Git does: choose a status for a branch created, a merge request opened, a merge request merged or a deployment succeeded (in any environment, or one you name). The issue moves as the webhook's person, only through a transition they may use that needs no approval and no more fields. A finished issue stays finished.
+
+What Git told is listed on the project's [Development](#development) tab.
 
 **Create Branch** under an issue's **Related** gives a branch name with the issue's key, and the command that makes it, so the branch links itself once pushed.
 
@@ -493,6 +610,62 @@ An incoming webhook's address is `/hooks/work/<id>`; a reverse proxy with a sign
 - A reply joins an issue only when its sender first wrote it by email, reported it or watches it; otherwise it opens a new issue.
 - Automatic replies, mailing lists and mail marked as spam are skipped; each sender may send 10 a minute and each project takes 30 a minute. Handing mail to a project needs a project administrator, so the Flow must be saved by one.
 - Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
+
+## Development
+
+A project's **Development** tab lists what its [Git webhooks](#webhooks) told about its issues: **Merge Requests**, **Builds**, **Deployments**, **Branches** and **Commits**. Each line links to the Git server and names its issues with their status. Choose what to show and its state, or search by title or issue key. The last deployment to each environment is above the list.
+
+- Only what names an issue of the project is listed: put a key, such as `OPS-12`, in the branch, the title or the commit message. A deployment that names none is found through its commit.
+- What names only issues you may not see is left out.
+- An entry shows its newest state. Commits and branches have none.
+- The [Delivery report](#reports) counts deployments and how long changes take.
+
+## Forms
+
+A form asks people for what an issue needs, in your words. Every project has
+a **Forms** tab, not only service desks. Each answer opens an issue there.
+
+- **Fill In** opens a form for anyone who may create issues in the project.
+  They become the issue's reporter and get a link to it, where they can attach
+  files. The form's own address can be shared with them.
+- Project administrators choose **New Form**: a name, the issue type, and the
+  questions, with a preview beside them. The summary is always asked. Other
+  questions are Description, Priority, Due Date, Components and the project's
+  custom fields of type text, long text, link, number, date, choice and
+  checkbox. Assets, people and groups are not asked.
+- Each question has its own wording and hint. It can be required, filled in
+  beforehand, hidden from people (the issue then takes the value you give), or
+  asked only when an earlier question has a certain answer.
+- **Answers** lists the issues a form opened. In a search, that is
+  `form = "Report a Problem"`, also as an automation rule's query.
+- **Stop Taking Answers** closes a form and keeps it. Removing one keeps the
+  issues it opened.
+
+### Public Forms
+
+A form has no public link until a project administrator turns it on, for that
+form alone: **More**, **Public Link**, **Turn On Public Link**. Anyone with
+the link can then fill in the form without an account, at
+`/public/forms/<key>`.
+
+- The page shows the form's name, introduction and questions, with the choices
+  of the fields it asks. It shows nothing else of the project, and the person
+  is not told the issue's key.
+- The issue names who answered, when the form asks for a name and email, and
+  the form it came from. A name given there is not checked. Text from a public
+  form mentions and notifies nobody.
+- Answers use the right to create issues of the administrator who turned the
+  link on. When they lose it, or their account ends, the link stops working;
+  another administrator can turn it on again.
+- One address sends at most 5 answers a minute, and a form takes at most 30 a
+  minute. Files cannot be attached. Programs that fill in every field are
+  ignored.
+- **Make New Link** ends the old address. **Turn Off**, **Stop Taking
+  Answers**, archiving the project and removing the form end it too. Turning a
+  link on or off is audited as `work.form.publish` and `work.form.unpublish`.
+
+The link is outside WeManageIt's sign-in, so the server must be reachable by
+the people you send it to. Search engines are told not to list it.
 
 ## Service Desk
 
@@ -512,7 +685,7 @@ In **Project Settings**, **Service Desk**, **Settings**, a project administrator
 - may turn on **Show Staff Replies as From Support**: customers then see every staff reply as from Support. Otherwise they see the member of staff's display name (or Support when they have none), never a username;
 - sets the desk's limits: **Files per Customer (MB)** (200 by default), **Files for This Desk (MB)** (10240 by default) and **New Requests per Minute** for the whole desk (30 by default). Files staff show on the portal do not count.
 
-A project made from the **Service Desk** template starts with the desk turned on.
+A project made from a template under **IT and Service**, except Incidents, starts with the desk turned on.
 
 ### Customers and Organisations
 
@@ -594,7 +767,7 @@ Work keeps problem records and change requests beside incidents. Every organisat
 - **Problems.** A problem is the underlying cause of one or more incidents. Link it to them with **Causes** (the problem causes the incident), and to the change that removes it with **Fixes**. The Problem workflow goes Open, Investigating, Known Error (the cause is known and a workaround is recorded), Resolved and Closed.
 - **Change requests.** A change request is an issue of the **Change** type, or one that follows the built-in **Change** workflow or a copy of it. The Change workflow goes Draft, Awaiting Approval, Scheduled, Implementing, Verifying and Closed: **Approve** goes through [Approvals](APPROVALS.md), and **Start Implementing** is refused during a change freeze in the [Change Calendar](CHANGE-CALENDAR.md). **Cancel** closes a change that has not started (Draft, Awaiting Approval or Scheduled); a change that is Implementing or Verifying is closed by **Close** or **Back Out**, both only once its review is recorded. An open change request with a start date (or, without one, a due date) shows on the Change Calendar as a planned change on that day, for administrators.
 - **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful With Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. By default this may be the person who implemented the change. To have someone else review it, tick **Review by Someone Else** under **Reviews** in the workflow's editor: the issue's assignee is then refused. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** and **Back Out** have it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
-- **New projects.** Projects made from the **Incident** and **Service Desk** templates offer the Problem and Change types, with the Problem and Change workflows for them.
+- **New projects.** Projects made from the **Incidents**, **Service Desk** and **IT Service Management** templates offer the Problem and Change types, with the Problem and Change workflows for them.
 
 ### Major Incidents
 

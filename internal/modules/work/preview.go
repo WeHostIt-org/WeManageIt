@@ -3,6 +3,7 @@ package work
 import (
 	"net/http"
 	"slices"
+	"strings"
 
 	"wemanageit/internal/platform"
 )
@@ -28,12 +29,17 @@ type RulesPreview struct {
 	Rights []RightTrace `json:"rights"`
 }
 
+// permissionNames are the wide permissions as People and Access names them.
+var permissionNames = map[string]string{"edit": "Edit Issues", "comment": "Comment"}
+
 func (r Rule) label() string {
 	switch {
 	case r.PrincipalKind == "everyone":
 		return "everyone signed in"
 	case r.PrincipalKind == "group" && r.PrincipalName == "":
 		return "one of their groups"
+	case r.PrincipalKind == "role":
+		return "the role " + r.PrincipalName
 	case r.PrincipalKind == "group":
 		return "the group " + r.PrincipalName
 	case r.PrincipalName == "":
@@ -64,6 +70,26 @@ func trace(v Viewer, leadID string, rules []Rule) []RightTrace {
 		}
 		return ""
 	}
+	// The wide permission a rule gives this one in, and who by.
+	within := func(p string) (string, string) {
+		for wide, parts := range permissionParts {
+			if slices.Contains(parts, p) && gives(wide) != "" {
+				return wide, gives(wide)
+			}
+		}
+		return "", ""
+	}
+	// What someone holds on issues of their own.
+	own := func(p string) string {
+		kinds := []string{}
+		for _, r := range rules {
+			if onIssue(r.PrincipalKind) && can.OnIssue(v, []Rule{r}, v.UserID, v.UserID)[p] {
+				kinds = append(kinds, map[string]string{"reporter": "they reported", "assignee": "assigned to them"}[r.PrincipalKind])
+			}
+		}
+		slices.Sort(kinds)
+		return strings.Join(kinds, " or ")
+	}
 	why := func(p string) string {
 		switch {
 		case v.Limited:
@@ -78,10 +104,15 @@ func trace(v Viewer, leadID string, rules []Rule) []RightTrace {
 			return "No rule applies to this person"
 		case can[p] && gives(p) != "":
 			return "Given by the rule for " + gives(p)
+		case can[p] && gives("administer") == "":
+			wide, by := within(p)
+			return "Included in " + permissionNames[wide] + ", given by the rule for " + by
 		case can[p]:
 			return "Included in Administer, given by the rule for " + gives("administer")
 		case !can["browse"] && gives(p) != "":
 			return "Needs Browse, which no rule gives"
+		case own(p) != "":
+			return "Only on issues " + own(p)
 		}
 		return "No rule that applies gives it"
 	}
@@ -112,6 +143,16 @@ func (m *Module) previewRules(w http.ResponseWriter, r *http.Request) {
 	if len(in.Rules) > 200 {
 		platform.Error(w, 400, "At most 200 rules")
 		return
+	}
+	members, err := m.roleMembers(ctx, m.DB, p.ID)
+	if err != nil {
+		fail(w, err, "Roles")
+		return
+	}
+	for i, x := range in.Rules {
+		if x.PrincipalKind == "role" {
+			in.Rules[i].members = members[p.ID][x.PrincipalID]
+		}
 	}
 	name, ok := m.person(ctx, in.UserID)
 	if !ok {

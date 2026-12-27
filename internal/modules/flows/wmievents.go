@@ -29,6 +29,8 @@ type Event struct {
 	// Kind and ID are what the event is about, for the owner's read
 	// check (a permission kind such as stack or server; "" skips it).
 	Kind, ID string
+	// FlowID starts that Flow only; empty starts every Flow that listens.
+	FlowID string
 	// Data is the trigger's item.
 	Data map[string]any
 	// Tenant is the tenant the event belongs to. Unset, it is the tenant
@@ -46,7 +48,10 @@ var EventTypes = []string{
 	"runbook.completed", "runbook.failed", "runbook.abandoned",
 	"approval.approved", "approval.rejected",
 	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
-	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
+	"work.issue.sla_breached", "work.issue.linked", "work.issue.moved", "work.issue.deleted", "work.issue.work_logged", "work.issue.button",
+	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",
+	"work.code.branch_created", "work.code.commit_pushed", "work.code.merge_request_opened", "work.code.merge_request_merged",
+	"work.code.build_succeeded", "work.code.build_failed", "work.code.deployment_succeeded", "work.code.deployment_failed",
 }
 
 // FlowOnlyEventTypes are the EventTypes that start Flows only and are
@@ -58,7 +63,10 @@ var EventTypes = []string{
 // the notification catalogue (TestNotifyInternalEvents).
 var FlowOnlyEventTypes = []string{
 	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
-	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
+	"work.issue.sla_breached", "work.issue.linked", "work.issue.moved", "work.issue.deleted", "work.issue.work_logged", "work.issue.button",
+	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",
+	"work.code.branch_created", "work.code.commit_pushed", "work.code.merge_request_opened", "work.code.merge_request_merged",
+	"work.code.build_succeeded", "work.code.build_failed", "work.code.deployment_succeeded", "work.code.deployment_failed",
 }
 
 // maxEventChain is how many Flow runs an event chain may pass through.
@@ -235,6 +243,9 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 	for _, ef := range flows {
 		// A Flow hears only its own tenant's events (TN5).
 		if ef.tenant != e.Tenant {
+			continue
+		}
+		if e.FlowID != "" && ef.flow.ID != e.FlowID {
 			continue
 		}
 		if e.WorkspaceID != "" && ef.flow.WorkspaceID != e.WorkspaceID {

@@ -85,7 +85,7 @@ type VersionMoved struct {
 func (m *Module) releaseCheck(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	p, err := m.owning(r, "work_versions", id)
+	p, err := m.owning(r, "work_versions", id, "versions")
 	if err != nil {
 		fail(w, err, "Version")
 		return
@@ -201,7 +201,7 @@ func (m *Module) openVersion(ctx context.Context, p projectRow, id, not string) 
 func (m *Module) releaseVersion(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	p, err := m.owning(r, "work_versions", id)
+	p, err := m.owning(r, "work_versions", id, "versions")
 	if err != nil {
 		fail(w, err, "Version")
 		return
@@ -249,6 +249,7 @@ func (m *Module) releaseVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Version")
 		return
 	}
+	m.emitVersion(ctx, id, "released", v.Name)
 	platform.JSON(w, 200, VersionMoved{Issues: moved})
 }
 
@@ -257,7 +258,7 @@ func (m *Module) releaseVersion(w http.ResponseWriter, r *http.Request) {
 func (m *Module) mergeVersion(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	p, err := m.owning(r, "work_versions", id)
+	p, err := m.owning(r, "work_versions", id, "versions")
 	if err != nil {
 		fail(w, err, "Version")
 		return
@@ -361,7 +362,7 @@ func (m *Module) sharedReleases(ctx context.Context, v Viewer, id string) ([]Sha
 		if c["browse"] {
 			seen = append(seen, pid)
 		}
-		if c["administer"] {
+		if c["versions"] {
 			admin = append(admin, pid)
 		}
 	}
@@ -462,7 +463,7 @@ func (m *Module) putSharedRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, x := range in.VersionIDs {
-		if _, err := m.owning(r, "work_versions", x); err != nil {
+		if _, err := m.owning(r, "work_versions", x, "versions"); err != nil {
 			fail(w, err, "Version")
 			return
 		}

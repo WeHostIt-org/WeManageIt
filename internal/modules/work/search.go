@@ -339,7 +339,7 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 		for _, f := range fieldNames() {
 			add(f, wqlFields[f].label)
 		}
-		rows, err := m.DB.Query(ctx, `SELECT name,view_access FROM work_field_defs WHERE tenant_id=$1 AND NOT archived ORDER BY position,name LIMIT 200`, tenantOf(ctx))
+		rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (position,name) name,view_access FROM work_field_defs WHERE tenant_id=$1 AND NOT archived AND (project_id IS NULL OR project_id::text=ANY($2)) ORDER BY position,name,view_access DESC LIMIT 200`, tenantOf(ctx), sc.projects)
 		if err == nil {
 			for rows.Next() {
 				var name, access string
@@ -405,7 +405,7 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 	case "type":
 		return fromRows(`SELECT name,name FROM work_issue_types WHERE tenant_id=$1 AND NOT archived ORDER BY position`, t)
 	case "status":
-		return fromRows(`SELECT name,name FROM work_statuses WHERE tenant_id=$1 AND NOT archived ORDER BY position`, t)
+		return fromRows(`SELECT name,name FROM work_statuses WHERE tenant_id=$1 AND NOT archived AND (project_id IS NULL OR project_id::text=ANY($2)) GROUP BY name ORDER BY min(position)`, t, s.projects)
 	case "statusCategory":
 		for _, c := range []string{"To Do", "In Progress", "Done"} {
 			add(strconv.Quote(c), c)
@@ -484,6 +484,8 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		return fromRows(`SELECT x.n,x.n FROM (SELECT name n FROM work_link_types WHERE tenant_id=$1 UNION SELECT outward FROM work_link_types WHERE tenant_id=$1 UNION SELECT inward FROM work_link_types WHERE tenant_id=$1) x ORDER BY 1 LIMIT 100`, t)
 	case "requestType":
 		return fromRows(`SELECT DISTINCT name,name FROM work_request_types WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) ORDER BY name LIMIT 100`, t, s.projects)
+	case "form":
+		return fromRows(`SELECT DISTINCT name,name FROM work_forms WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) ORDER BY name LIMIT 100`, t, s.projects)
 	case "organisation":
 		return fromRows(`SELECT DISTINCT o.name,o.name FROM work_orgs o JOIN work_issues i ON i.org_id=o.id AND i.tenant_id=o.tenant_id WHERE o.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND `+s.sees("i")+` ORDER BY o.name LIMIT 100`, t, s.projects)
 	case "sla":

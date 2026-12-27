@@ -57,8 +57,8 @@ func (m *Module) updateWorklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !((was.UserID == v.UserID && can["edit"]) || can["administer"]) {
-		platform.Error(w, 403, "Only the person who logged it or a project administrator changes a work log")
+	if !(was.UserID == v.UserID && can["log_work"] || can["edit_all_work"]) {
+		platform.Error(w, 403, "You may not change this work log")
 		return
 	}
 	var in WorklogInput

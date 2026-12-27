@@ -105,9 +105,10 @@ try {
   }
   await request("/auth/login", "POST", login);
 
-  // A project, created on Projects, opens on its Summary.
+  // A project, created on Projects, opens on its template's tab.
   await page.goto(base + "/#Work%20projects");
   await page.getByRole("button", { name: "Create Project" }).first().click();
+  await page.getByRole("button", { name: /^Software Sprints/ }).click();
   await page.getByLabel(/^Name/).fill("Operations");
   await expect(page.getByLabel(/^Key/)).toHaveValue("OPERAT");
   await page.getByLabel(/^Key/).fill(key);
@@ -115,7 +116,7 @@ try {
   await expect(
     page.getByRole("heading", { name: "Operations", level: 1 }),
   ).toBeVisible();
-  await expect(tab("Summary")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("Board")).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Actions for Operations" }).click();
   await page.getByRole("menuitem", { name: "Project Settings" }).click();
   await expect(tab("Project Settings")).toHaveAttribute(

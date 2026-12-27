@@ -69,6 +69,10 @@ type Module struct {
 	IncidentsVisible func(r *http.Request, ids []string) map[string]bool
 	// Notify sends the weekly report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
+	// Delivered passes on a delivery of a GitLab or GitHub source once it
+	// was checked and recorded: the event's name and delivery ID are the
+	// forge's own headers, empty when it sends none.
+	Delivered func(ctx context.Context, source, event, delivery string, body []byte)
 
 	now    func() time.Time
 	purged time.Time

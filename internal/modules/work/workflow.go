@@ -124,6 +124,8 @@ type Workflow struct {
 	Versions []WorkflowVersion `json:"versions,omitempty"`
 	// Counts is the number of issues in each status (administrators).
 	Counts map[string]int `json:"counts,omitempty"`
+	// OwnerID is the project it belongs to; empty when it is shared.
+	OwnerID string `json:"ownerProjectId"`
 }
 
 // WorkflowVersion is a published version.
@@ -144,6 +146,9 @@ type WorkflowInput struct {
 	CopyFrom    string `json:"copyFrom"`
 	Archived    bool   `json:"archived"`
 	Version     int    `json:"version"`
+	// OwnerID makes the workflow one project's own when creating; it does
+	// not change after.
+	OwnerID string `json:"ownerProjectId,omitempty"`
 }
 
 // DraftInput saves a workflow's draft.
@@ -196,10 +201,6 @@ type querier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
-
-// TemplateWorkflows is the built-in workflow each project template starts
-// with.
-var TemplateWorkflows = map[string]string{"software": "scrum", "scrum": "scrum", "bugs": "bug-triage", "kanban": "kanban", "tasks": "simple", "incident": "incident", "servicedesk": "simple"}
 
 // Step types, by where they go.
 var (
@@ -303,7 +304,7 @@ func seedWorkflows(ctx context.Context, tx pgx.Tx, t int64) error {
 		return err
 	}
 	ids := map[string]string{}
-	rows, err := tx.Query(ctx, `SELECT id::text,lower(name) FROM work_statuses WHERE tenant_id=$1`, t)
+	rows, err := tx.Query(ctx, `SELECT id::text,lower(name) FROM work_statuses WHERE tenant_id=$1 AND project_id IS NULL`, t)
 	if err != nil {
 		return err
 	}
@@ -430,7 +431,7 @@ func workflowOf(ctx context.Context, q querier, projectID, typeID string) (strin
 	if err == nil {
 		return id, nil
 	}
-	err = q.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY archived,builtin<>'simple',created_at LIMIT 1`, tenantOf(ctx)).Scan(&id)
+	err = q.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND published>0 AND project_id IS NULL ORDER BY archived,builtin<>'simple',created_at LIMIT 1`, tenantOf(ctx)).Scan(&id)
 	return id, err
 }
 
@@ -494,12 +495,12 @@ func moveStatusTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, from, to st
 
 // Reading and editing workflows.
 
-const workflowColumns = `id::text,name,description,builtin,published,definition,draft,draft_by,draft_at,version,archived,updated_at`
+const workflowColumns = `id::text,name,description,builtin,published,definition,draft,draft_by,draft_at,version,archived,updated_at,COALESCE(project_id::text,'')`
 
 func scanWorkflow(row pgx.Row) (Workflow, error) {
 	var w Workflow
 	var def, draft []byte
-	err := row.Scan(&w.ID, &w.Name, &w.Description, &w.Builtin, &w.Published, &def, &draft, &w.DraftBy, &w.DraftAt, &w.Version, &w.Archived, &w.UpdatedAt)
+	err := row.Scan(&w.ID, &w.Name, &w.Description, &w.Builtin, &w.Published, &def, &draft, &w.DraftBy, &w.DraftAt, &w.Version, &w.Archived, &w.UpdatedAt, &w.OwnerID)
 	if err != nil {
 		return w, err
 	}
@@ -537,8 +538,8 @@ func normalized(d Definition) Definition {
 	return d
 }
 
-// mayAdminWork is an instance administrator: workflows belong to the
-// whole tenant.
+// mayAdminWork is an instance administrator: they run what every project
+// shares.
 func mayAdminWork(v Viewer) bool { return v.Admin }
 
 func (m *Module) listWorkflows(w http.ResponseWriter, r *http.Request) {
@@ -571,9 +572,15 @@ func (m *Module) listWorkflows(w http.ResponseWriter, r *http.Request) {
 		}
 		crow.Close()
 	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Workflows")
+		return
+	}
+	list = seenOwners(list, func(wf Workflow) string { return wf.OwnerID }, cans)
 	out := []Workflow{}
 	for _, wf := range list {
-		if mayAdminWork(v) {
+		if mayAdminWork(v) || wf.OwnerID != "" && cans[wf.OwnerID]["administer"] {
 			wf.Projects, wf.Issues = counts[wf.ID][0], counts[wf.ID][1]
 		} else {
 			// Others see names to choose from, not how workflows are built.
@@ -581,7 +588,7 @@ func (m *Module) listWorkflows(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			wf = Workflow{ID: wf.ID, Name: wf.Name, Description: wf.Description, Builtin: wf.Builtin, Published: wf.Published,
-				Definition: Definition{Statuses: wf.Definition.Statuses, Initial: wf.Definition.Initial, Transitions: []Transition{}}, UpdatedAt: wf.UpdatedAt}
+				Definition: Definition{Statuses: wf.Definition.Statuses, Initial: wf.Definition.Initial, Transitions: []Transition{}}, UpdatedAt: wf.UpdatedAt, OwnerID: wf.OwnerID}
 		}
 		out = append(out, wf)
 	}
@@ -597,13 +604,8 @@ func (m *Module) workflow(ctx context.Context, id string) (Workflow, error) {
 
 func (m *Module) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators read how workflows are built")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
+	wf, _, ok := m.ownWorkflow(w, r, "read how workflows are built")
+	if !ok {
 		return
 	}
 	rows, err := m.DB.Query(ctx, `SELECT number,note,moved,published_by,published_at FROM work_workflow_versions WHERE tenant_id=$1 AND workflow_id::text=$2 ORDER BY number DESC LIMIT 100`, tenantOf(ctx), wf.ID)
@@ -647,16 +649,16 @@ func workflowMeta(in WorkflowInput) (WorkflowInput, error) {
 func (m *Module) createWorkflow(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	if !mayAdminWork(v) {
-		platform.Error(w, 403, "Only administrators create workflows")
-		return
-	}
 	var in WorkflowInput
 	if !platform.Decode(w, r, &in) {
 		return
 	}
 	var err error
 	if in, err = workflowMeta(in); err != nil {
+		fail(w, err, "Workflow")
+		return
+	}
+	if err := m.mayOwn(ctx, v, in.OwnerID); err != nil {
 		fail(w, err, "Workflow")
 		return
 	}
@@ -667,11 +669,21 @@ func (m *Module) createWorkflow(w http.ResponseWriter, r *http.Request) {
 	draft := Definition{}
 	if in.CopyFrom != "" {
 		src, err := m.workflow(ctx, in.CopyFrom)
+		if err == nil && src.OwnerID != "" {
+			err = m.mayOwn(ctx, v, src.OwnerID)
+		}
 		if err != nil {
 			fail(w, err, "Workflow to copy")
 			return
 		}
+		if src.OwnerID != "" && src.OwnerID != in.OwnerID {
+			platform.Error(w, 400, "Another project owns this workflow, and its statuses; copy a shared one")
+			return
+		}
 		draft = src.Definition
+		if !v.Admin {
+			draft = withoutOutside(draft)
+		}
 	} else {
 		// To do, in progress and done, from the tenant's statuses.
 		statuses, err := m.statuses(ctx)
@@ -681,7 +693,7 @@ func (m *Module) createWorkflow(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, cat := range []string{"todo", "in_progress", "done"} {
 			for _, s := range statuses {
-				if s.Category == cat && !s.Archived {
+				if s.Category == cat && !s.Archived && (s.OwnerID == "" || s.OwnerID == in.OwnerID) {
 					draft.Statuses = append(draft.Statuses, s.ID)
 					draft.Transitions = append(draft.Transitions, Transition{ID: slug(s.Name) + "-" + strconv.Itoa(len(draft.Transitions)+1), Name: s.Name, Global: true, To: s.ID})
 					break
@@ -696,11 +708,14 @@ func (m *Module) createWorkflow(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(draft)
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_workflows(tenant_id,id,name,description,draft,draft_by,draft_at,created_by) VALUES($1,$2,$3,$4,$5,$6,now(),$6)`,
-			tenantOf(ctx), id, in.Name, in.Description, raw, v.Name); err != nil {
+		if err := roomForOwned(ctx, tx, "work_workflows", in.OwnerID); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.workflow.create", id, "success", nil, map[string]string{"name": in.Name, "copyFrom": in.CopyFrom})
+		if _, err := tx.Exec(ctx, `INSERT INTO work_workflows(tenant_id,id,name,description,draft,draft_by,draft_at,created_by,project_id) VALUES($1,$2,$3,$4,$5,$6,now(),$6,NULLIF($7,'')::uuid)`,
+			tenantOf(ctx), id, in.Name, in.Description, raw, v.Name, in.OwnerID); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.workflow.create", id, "success", nil, map[string]string{"name": in.Name, "copyFrom": in.CopyFrom, "project": in.OwnerID})
 	})
 	if err != nil {
 		fail(w, err, "Workflow")
@@ -716,8 +731,8 @@ func (m *Module) createWorkflow(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators change workflows")
+	wf, _, ok := m.ownWorkflow(w, r, "change workflows")
+	if !ok {
 		return
 	}
 	var in WorkflowInput
@@ -726,11 +741,6 @@ func (m *Module) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	if in, err = workflowMeta(in); err != nil {
-		fail(w, err, "Workflow")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
 		fail(w, err, "Workflow")
 		return
 	}
@@ -765,10 +775,10 @@ func (m *Module) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, wf)
 }
 
-// checkDefinition checks a definition against the tenant's statuses,
+// checkDefinition checks a definition against the shared statuses and its owner's,
 // issue types, link types and fields. strict (publishing) also needs at
 // least one status and transition targets inside the workflow.
-func (m *Module) checkDefinition(ctx context.Context, d Definition, strict bool) (Definition, error) {
+func (m *Module) checkDefinition(ctx context.Context, d Definition, owner string, strict bool) (Definition, error) {
 	d = normalized(d)
 	statuses, err := m.statuses(ctx)
 	if err != nil {
@@ -776,7 +786,9 @@ func (m *Module) checkDefinition(ctx context.Context, d Definition, strict bool)
 	}
 	known := map[string]Status{}
 	for _, s := range statuses {
-		known[s.ID] = s
+		if s.OwnerID == "" || s.OwnerID == owner {
+			known[s.ID] = s
+		}
 	}
 	if len(d.Statuses) > 50 || len(d.Transitions) > 200 {
 		return d, refuse(400, "A workflow has at most 50 statuses and 200 transitions")
@@ -887,7 +899,7 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 		}
 		if id, ok := strings.CutPrefix(f, "cf:"); ok && uuidPattern.MatchString(id) {
 			var exists bool
-			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_field_defs WHERE tenant_id=$1 AND id::text=$2)`, tenantOf(ctx), id).Scan(&exists)
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_field_defs WHERE tenant_id=$1 AND id::text=$2 AND type<>'calculated')`, tenantOf(ctx), id).Scan(&exists)
 			if exists {
 				return nil
 			}
@@ -1018,24 +1030,27 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 
 func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := m.viewer(r)
-	if !mayAdminWork(v) {
-		platform.Error(w, 403, "Only administrators change workflows")
+	wf, v, ok := m.ownWorkflow(w, r, "change workflows")
+	if !ok {
 		return
 	}
 	var in DraftInput
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
+	def, err := m.checkDefinition(ctx, in.Definition, wf.OwnerID, false)
 	if err != nil {
 		fail(w, err, "Workflow")
 		return
 	}
-	def, err := m.checkDefinition(ctx, in.Definition, false)
-	if err != nil {
-		fail(w, err, "Workflow")
-		return
+	if known := []Definition{wf.Definition}; !v.Admin {
+		if wf.Draft != nil {
+			known = append(known, *wf.Draft)
+		}
+		if addsOutside(def, known...) {
+			platform.Error(w, 403, "Only administrators add webhooks and Flows to a workflow, or change the transition they are on")
+			return
+		}
 	}
 	raw, _ := json.Marshal(def)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -1059,20 +1074,15 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators change workflows")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
+	wf, _, ok := m.ownWorkflow(w, r, "change workflows")
+	if !ok {
 		return
 	}
 	if wf.Published == 0 {
 		platform.Error(w, 409, "A workflow never published keeps its draft; archive it instead")
 		return
 	}
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE work_workflows SET draft=NULL,draft_by='',draft_at=NULL,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), wf.ID); err != nil {
 			return err
 		}
@@ -1118,9 +1128,8 @@ func (m *Module) publishFreeze(ctx context.Context, r *http.Request, wf Workflow
 // statuses it drops, in one transaction.
 func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := m.viewer(r)
-	if !mayAdminWork(v) {
-		platform.Error(w, 403, "Only administrators publish workflows")
+	wf, v, ok := m.ownWorkflow(w, r, "publish workflows")
+	if !ok {
 		return
 	}
 	var in PublishInput
@@ -1132,16 +1141,11 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Workflow")
 		return
 	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
-		return
-	}
 	if wf.Draft == nil {
 		platform.Error(w, 409, "There is no draft to publish")
 		return
 	}
-	def, err := m.checkDefinition(ctx, *wf.Draft, true)
+	def, err := m.checkDefinition(ctx, *wf.Draft, wf.OwnerID, true)
 	if err != nil {
 		fail(w, err, "Workflow")
 		return
@@ -1198,9 +1202,8 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 // simulate walks a path of statuses and says which transition each step
 // would use and what it would check.
 func (m *Module) simulate(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators simulate workflows")
+	wf, _, ok := m.ownWorkflow(w, r, "simulate workflows")
+	if !ok {
 		return
 	}
 	var in SimulateInput
@@ -1209,11 +1212,6 @@ func (m *Module) simulate(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(in.Path) < 2 || len(in.Path) > 50 {
 		platform.Error(w, 400, "A path has 2 to 50 statuses")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
 		return
 	}
 	def := wf.Definition
@@ -1264,13 +1262,8 @@ func Simulate(def Definition, path []string) []SimulatedStep {
 // their host only, since they may carry credentials.
 func (m *Module) exportWorkflow(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !mayAdminWork(m.viewer(r)) {
-		platform.Error(w, 403, "Only administrators export workflows")
-		return
-	}
-	wf, err := m.workflow(ctx, r.PathValue("id"))
-	if err != nil {
-		fail(w, err, "Workflow")
+	wf, _, ok := m.ownWorkflow(w, r, "export workflows")
+	if !ok {
 		return
 	}
 	def := wf.Definition
@@ -1423,7 +1416,7 @@ func (m *Module) putProjectWorkflows(w http.ResponseWriter, r *http.Request) {
 	}
 	check := func(id string) bool {
 		var ok bool
-		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_workflows WHERE tenant_id=$1 AND id::text=$2 AND published>0 AND NOT archived)`, tenantOf(ctx), id).Scan(&ok)
+		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_workflows WHERE tenant_id=$1 AND id::text=$2 AND published>0 AND NOT archived AND (project_id IS NULL OR project_id=$3))`, tenantOf(ctx), id, p.ID).Scan(&ok)
 		return uuidPattern.MatchString(id) && ok
 	}
 	if !check(in.Default) {

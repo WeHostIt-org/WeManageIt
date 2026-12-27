@@ -371,7 +371,7 @@ function IssueGrid({
             {tree.shown.map(({ row: r, depth, open }, n) => {
               const p = projects.find((x) => x.id === r.projectId);
               const mayEdit =
-                !r.deletedAt && !!p && !p.archivedAt && can(p, "edit");
+                !r.deletedAt && !!p && !p.archivedAt && can(p, "edit_fields");
               const listed = rows.indexOf(r);
               const of = group && group !== "parent" ? groupOf(r, group) : null;
               const before =
@@ -547,7 +547,9 @@ function IssueGrid({
                               ? "transition"
                               : c === "assignee"
                                 ? "assign"
-                                : "edit",
+                                : c === "due" || c === "start"
+                                  ? "schedule"
+                                  : "edit_fields",
                           ) ? (
                           <EditCell
                             row={r}

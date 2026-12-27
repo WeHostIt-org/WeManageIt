@@ -227,6 +227,8 @@ try {
     "Board",
     "List",
     "Calendar",
+    "Forms",
+    "Development",
     "Reports",
   ]);
   // One that was opened is under Recent Projects until it is starred.

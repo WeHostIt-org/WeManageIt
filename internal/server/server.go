@@ -2578,6 +2578,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.Event = func(ctx context.Context, typ, kind, id string, data map[string]any) {
 		flowModule.Fire(ctx, flows.Event{Type: typ, Kind: kind, ID: id, Data: data})
 	}
+	workModule.Buttons = func(ctx context.Context, data map[string]any) ([]work.IssueButton, error) {
+		list, err := flowModule.WorkButtons(ctx, flows.Event{Type: work.ButtonEvent, Data: data})
+		out := make([]work.IssueButton, len(list))
+		for i, b := range list {
+			out[i] = work.IssueButton(b)
+		}
+		return out, err
+	}
+	workModule.Press = func(ctx context.Context, flowID, issueID string, data map[string]any) bool {
+		return flowModule.Fire(ctx, flows.Event{Type: work.ButtonEvent, Kind: "work_issue", ID: issueID, FlowID: flowID, Data: data}) > 0
+	}
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded))))), a.Can
@@ -3878,6 +3889,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryMetrics.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.DeliveryReport, Level: "info", Title: title, Message: message})
 	}
+	// A project of Work can take the Git events of a source kept here.
+	if has("deliverymetrics") && has("work") {
+		deliveryMetrics.Delivered = workModule.GitDelivery
+		workModule.GitSources = func(ctx context.Context) ([]work.GitSource, error) {
+			list, err := deliveryMetrics.GitSources(ctx)
+			out := make([]work.GitSource, len(list))
+			for i, s := range list {
+				out[i] = work.GitSource{ID: s.ID, Name: s.Name, Kind: s.Kind, Enabled: s.Enabled}
+			}
+			return out, err
+		}
+	}
 	deliveryMetrics.Register(route("deliverymetrics", private))
 	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
 	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
@@ -4058,6 +4081,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	})
 	// Custom panels' sandbox frame: a fixed document, no session or data.
 	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
+	// A Work project's public form: its own page too (work/forms.go).
+	public.HandleFunc("GET /public/forms/{key}", workModule.FormPage(filepath.Join(webDir, "public-form.html")))
 	// A public dashboard: its own page without the app shell, under a
 	// strict policy, served only for a live link (publicdash.go).
 	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))

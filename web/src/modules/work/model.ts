@@ -1,4 +1,5 @@
 // Work workspace (docs/WORK.md): the shapes Core's /api/work answers.
+import type { WorkTab } from "../../lib/workroute";
 import { api } from "../../lib/api";
 import { formatFields } from "../../lib/datetime";
 
@@ -12,6 +13,23 @@ export type Permission =
   | "delete"
   | "watchers"
   | "sprints"
+  | "edit_fields"
+  | "schedule"
+  | "link"
+  | "attach"
+  | "log_work"
+  | "add_comments"
+  | "edit_own_comments"
+  | "delete_own_comments"
+  | "edit_all_comments"
+  | "delete_all_comments"
+  | "delete_all_files"
+  | "edit_all_work"
+  | "change_reporter"
+  | "components"
+  | "versions"
+  | "boards"
+  | "forms"
   | "administer";
 
 /** RulesPreview is what a person could do under a set of rules. */
@@ -29,26 +47,70 @@ export const permissionLabels: Record<Permission, string> = {
   delete: "Delete Issues",
   watchers: "Manage Watchers",
   sprints: "Manage Sprints",
+  edit_fields: "Edit Fields",
+  schedule: "Schedule Issues",
+  link: "Link Issues",
+  attach: "Attach Files",
+  log_work: "Log Work",
+  add_comments: "Add Comments",
+  edit_own_comments: "Edit Own Comments",
+  delete_own_comments: "Delete Own Comments",
+  edit_all_comments: "Edit All Comments",
+  delete_all_comments: "Delete All Comments",
+  delete_all_files: "Delete All Files",
+  edit_all_work: "Edit All Work Logs",
+  change_reporter: "Change Reporter",
+  components: "Manage Components",
+  versions: "Manage Versions",
+  boards: "Manage Boards",
+  forms: "Manage Forms",
   administer: "Administer",
 };
+
+/** permissionGroups is the order rights are offered in. */
+export const permissionGroups: { label: string; rights: Permission[] }[] = [
+  {
+    label: "Issues",
+    rights: [
+      "browse",
+      "create",
+      "edit",
+      "assign",
+      "transition",
+      "change_reporter",
+      "delete",
+    ],
+  },
+  {
+    label: "Comments, Files and Time",
+    rights: [
+      "comment",
+      "edit_all_comments",
+      "delete_all_comments",
+      "delete_all_files",
+      "edit_all_work",
+      "watchers",
+    ],
+  },
+  {
+    label: "Project",
+    rights: [
+      "sprints",
+      "boards",
+      "components",
+      "versions",
+      "forms",
+      "administer",
+    ],
+  },
+];
 
 /** Presets offered when adding a rule; each is a plain permission list. */
 export const presets: Record<string, Permission[]> = {
   Viewer: ["browse"],
   Commenter: ["browse", "comment"],
   Member: ["browse", "create", "edit", "assign", "transition", "comment"],
-  Admin: [
-    "browse",
-    "create",
-    "edit",
-    "assign",
-    "transition",
-    "comment",
-    "delete",
-    "watchers",
-    "sprints",
-    "administer",
-  ],
+  Admin: ["browse", "administer"],
 };
 
 /** Plugins granted each Work extension (plugin API 16). */
@@ -157,6 +219,8 @@ export type Status = {
   category: "todo" | "in_progress" | "done";
   position: number;
   archived: boolean;
+  /** The project it belongs to; empty when it is shared. */
+  ownerProjectId: string;
 };
 
 export type LinkType = {
@@ -168,7 +232,11 @@ export type LinkType = {
 };
 
 export type Principal = { id: string; name: string };
-export type Principals = { people: Principal[]; groups: Principal[] };
+export type Principals = {
+  people: Principal[];
+  groups: Principal[];
+  roles: Principal[];
+};
 
 export type Project = {
   id: string;
@@ -190,9 +258,31 @@ export type Project = {
   total: number;
   /** desk marks a service project: one whose service desk is on. */
   desk: boolean;
+  /** view is the tab a new project opens on; templateName what its template
+   * is called. */
+  view: WorkTab;
+  templateName: string;
   /** The person's own star, and when they last opened the project. */
   starred: boolean;
   viewedAt: string | null;
+};
+
+/** What a new project can start from: built in, or saved from a project. */
+export type ProjectTemplate = {
+  id: string;
+  name: string;
+  group: string;
+  description: string;
+  issueTypes: { name: string; icon: string }[];
+  statuses: { name: string; category: Status["category"] }[];
+  fields: string[];
+  requests: string[];
+  board: "scrum" | "kanban";
+  view: string;
+  desk: boolean;
+  savedBy?: string;
+  savedAt?: string;
+  canRemove: boolean;
 };
 
 /** One bar of a project summary's breakdown; id is what an issue filter
@@ -233,7 +323,8 @@ export type ProjectOverview = {
 
 export type Rule = {
   id?: string;
-  principalKind: "everyone" | "group" | "user";
+  principalKind:
+    "everyone" | "group" | "user" | "role" | "reporter" | "assignee";
   principalId: string;
   principalName?: string;
   permissions: Permission[];
@@ -243,7 +334,21 @@ export type Rules = {
   rules: Rule[];
   fingerprint: string;
   permissions: Permission[];
+  /** The narrower rights a wide one includes. */
+  parts: Partial<Record<Permission, Permission[]>>;
+  /** What a rule for the reporter or the assignee can give. */
+  onIssues: Permission[];
 };
+
+/** A project role: one name for every project, its own people in each. */
+export type Role = {
+  id: string;
+  name: string;
+  description: string;
+  projects: number;
+};
+export type RoleMember = { kind: "user" | "group"; id: string; name: string };
+export type ProjectRole = Role & { members: RoleMember[] };
 
 export type Component = {
   id: string;
@@ -296,7 +401,8 @@ export type FieldType =
   | "runbook"
   | "money"
   | "duration"
-  | "plugin";
+  | "plugin"
+  | "calculated";
 
 export const fieldTypeLabels: Record<FieldType, string> = {
   text: "Short Text",
@@ -318,8 +424,23 @@ export const fieldTypeLabels: Record<FieldType, string> = {
   runbook: "Runbook",
   money: "Money",
   duration: "Duration",
+  calculated: "Calculated",
   plugin: "Plugin Field Type",
 };
+
+/** What a formula can read of an issue itself, besides custom fields. */
+export const formulaFields = [
+  "Story Points",
+  "Original Estimate",
+  "Remaining Estimate",
+  "Time Spent",
+  "Votes",
+  "Start Date",
+  "Due Date",
+  "Created",
+  "Updated",
+  "Resolved",
+];
 
 export type Field = {
   id: string;
@@ -332,6 +453,8 @@ export type Field = {
   default?: unknown;
   required: boolean;
   validation: { min?: number; max?: number; maxLength?: number };
+  /** The project it belongs to; empty when it is shared. */
+  ownerProjectId: string;
   viewAccess: "browse" | "administer";
   editAccess: "edit" | "administer";
   position: number;
@@ -339,6 +462,8 @@ export type Field = {
   version: number;
   /** pluginType names a plugin field type (plugin/type). */
   pluginType?: string;
+  /** A calculated field's formula, with fields' names in braces. */
+  formula?: string;
 };
 
 export type Screen = {
@@ -500,6 +625,7 @@ export type Comment = {
   editedAt: string | null;
   reactions: Reaction[];
   canEdit: boolean;
+  canDelete: boolean;
   limit: CommentLimit;
 };
 
@@ -553,6 +679,7 @@ export type Worklog = {
   startedAt: string;
   note: string;
   createdAt: string;
+  canEdit?: boolean;
 };
 
 export type Attachment = {
@@ -569,6 +696,7 @@ export type Attachment = {
   portal?: boolean;
   /** commentId is the comment the file was pasted into. */
   commentId?: string;
+  canDelete?: boolean;
 };
 
 export type Link = {
@@ -630,34 +758,6 @@ export const categoryLabels: Record<Status["category"], string> = {
   todo: "To Do",
   in_progress: "In Progress",
   done: "Done",
-};
-
-export const templates: Record<string, { label: string; hint: string }> = {
-  software: {
-    label: "Software",
-    hint: "Initiatives, epics, stories, tasks, bugs and sub-tasks.",
-  },
-  scrum: {
-    label: "Scrum",
-    hint: "Epics, stories, tasks, bugs and sub-tasks, planned in sprints.",
-  },
-  kanban: {
-    label: "Kanban",
-    hint: "Epics, tasks, bugs and sub-tasks on one flow.",
-  },
-  bugs: {
-    label: "Bug Tracking",
-    hint: "Epics, bugs, tasks and sub-tasks, triaged before they are worked on.",
-  },
-  tasks: { label: "Tasks", hint: "Tasks and sub-tasks." },
-  incident: {
-    label: "Incidents",
-    hint: "Incidents, tasks and sub-tasks.",
-  },
-  servicedesk: {
-    label: "Service Desk",
-    hint: "Customer requests through the support portal: tasks, incidents and sub-tasks.",
-  },
 };
 
 export const statusTone = (c: Status["category"]) =>
@@ -743,6 +843,15 @@ export function issueFromHash(hash = location.hash) {
   return /^[A-Z][A-Z0-9]{1,9}-\d+$/.test(key) ? key : "";
 }
 
+/** usable keeps what is shared or a project's own; all of it without one. */
+export const usable = <T extends { ownerProjectId?: string }>(
+  list: T[],
+  project: string,
+) =>
+  list.filter(
+    (x) => !project || !x.ownerProjectId || x.ownerProjectId === project,
+  );
+
 export const workApi = {
   schedule: (key: string, startDate: string, dueDate: string) =>
     api<{ key: string; startDate: string; dueDate: string }>(
@@ -752,15 +861,19 @@ export const workApi = {
     ),
   settings: () => api<WorkSettings>("/work/settings"),
   types: () => api<IssueType[]>("/work/issue-types"),
-  statuses: () => api<Status[]>("/work/statuses"),
+  /** Every status there is or, with a project's ID, the ones it can use. */
+  statuses: (project = "") =>
+    api<Status[]>("/work/statuses").then((l) => usable(l, project)),
   linkTypes: () => api<LinkType[]>("/work/link-types"),
-  fields: () => api<Field[]>("/work/fields"),
+  fields: (project = "") =>
+    api<Field[]>("/work/fields").then((l) => usable(l, project)),
   projects: (archived = false) =>
     api<Project[]>("/work/projects" + (archived ? "?archived=true" : "")),
   project: (key: string) =>
     api<Project>("/work/projects/" + encodeURIComponent(key)),
   overview: (key: string) =>
     api<ProjectOverview>(`/work/projects/${encodeURIComponent(key)}/summary`),
+  roles: () => api<Role[]>("/work/roles"),
   principals: (q = "", project = "") => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
@@ -842,6 +955,8 @@ export type Workflow = {
   draftAt: string | null;
   version: number;
   archived: boolean;
+  /** The project it belongs to; empty when it is shared. */
+  ownerProjectId: string;
   updatedAt: string;
   projects: number;
   issues: number;

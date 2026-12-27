@@ -701,7 +701,7 @@ export function CreateIssue({
   const summary = useRef<HTMLInputElement>(null);
   const p = projects.find((x) => x.key === form.projectId);
   const parts = useParts(form.projectId);
-  const sprints = can(p, "edit")
+  const sprints = can(p, "schedule")
     ? joinable(parts.sprints, can(p, "sprints"))
     : [];
   const people = usePeople(form.projectId);
@@ -756,6 +756,7 @@ export function CreateIssue({
   const custom = fields.filter(
     (f) =>
       !f.archived &&
+      f.type !== "calculated" &&
       (screen
         ? screen.fields.includes("cf:" + f.id)
         : (!f.projectIds?.length || f.projectIds.includes(p?.id ?? "")) &&
@@ -1060,7 +1061,7 @@ export function CreateIssue({
             />
           </Field>
         )}
-        {can(p, "edit") && (
+        {can(p, "edit_fields") && (
           <SecurityField
             creating
             project={form.projectId}
@@ -1092,7 +1093,7 @@ export function CreateIssue({
           onChange={(description) => setForm((f) => ({ ...f, description }))}
         />
       )}
-      {can(p, "edit") && <FilePicker files={files} onChange={setFiles} />}
+      {can(p, "attach") && <FilePicker files={files} onChange={setFiles} />}
       <ErrorBox error={error} />
       <p role="status" className={last ? undefined : "sr-only"}>
         {last && (

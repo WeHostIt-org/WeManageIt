@@ -1,10 +1,11 @@
 // A request type's form: the portal shows it to customers, and Work to the
 // staff who raise a request for one.
 import { Field } from "../components/ui";
+import "./request-form.css";
 
 type Option = { id: string; value: string };
 type ShowWhen = { fieldId: string; equals: string };
-type FormField = {
+export type FormField = {
   fieldId: string;
   label: string;
   help: string;
@@ -175,7 +176,8 @@ export function RequestFields({
   );
 }
 
-function FormInput({
+/** FormInput asks one field of a form. */
+export function FormInput({
   field: f,
   value,
   onChange,

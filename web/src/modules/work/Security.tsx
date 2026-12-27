@@ -196,7 +196,11 @@ function LevelForm({
     level?.members ?? [],
   );
   const [isDefault, setDefault] = useState(level?.default ?? false);
-  const [who, setWho] = useState<Principals>({ people: [], groups: [] });
+  const [who, setWho] = useState<Principals>({
+    people: [],
+    groups: [],
+    roles: [],
+  });
   const [error, setError] = useState("");
   useEffect(() => {
     workApi

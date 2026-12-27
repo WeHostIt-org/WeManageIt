@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions", "work_request_approvals", "work_schemes", "work_scheme_uses"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions", "work_request_approvals", "work_schemes", "work_scheme_uses", "work_project_templates", "work_forms", "work_roles", "work_role_members"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -755,6 +755,8 @@ type Module struct {
 	DB *pgxpool.Pool
 	// Now is the clock, for tests.
 	Now func() time.Time
+	// addresses limits what strangers ask of the public forms.
+	addresses addressLimits
 	// API is Core's API behind authorization and the audit trail: the
 	// Infrastructure panel and asset, alert and runbook references read
 	// through it as the reader. Nil turns those reads off.
@@ -772,8 +774,15 @@ type Module struct {
 	// able to browse: work_issue and the issue, or work_project and the
 	// sprint's project.
 	Event func(ctx context.Context, typ, kind, id string, data map[string]any)
+	// Buttons are the rules an issue offers as buttons, and Press starts
+	// one: false when it did not start (Flows).
+	Buttons func(ctx context.Context, data map[string]any) ([]IssueButton, error)
+	Press   func(ctx context.Context, flowID, issueID string, data map[string]any) bool
 	// Vault seals webhook secrets.
 	Vault *platform.Vault
+	// GitSources are Delivery Metrics' Git connections, whose deliveries
+	// come to GitDelivery. Nil without that page.
+	GitSources func(ctx context.Context) ([]GitSource, error)
 	// Customers makes customer accounts for the service desk (auth). Nil
 	// refuses to create them.
 	Customers CustomerAccounts
@@ -1211,6 +1220,60 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV39 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=39)`).Scan(&appliedV39); err != nil {
+		return nil, err
+	}
+	if !appliedV39 {
+		if _, err = tx.Exec(ctx, schemaV39); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV40 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=40)`).Scan(&appliedV40); err != nil {
+		return nil, err
+	}
+	if !appliedV40 {
+		if _, err = tx.Exec(ctx, schemaV40); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV41 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=41)`).Scan(&appliedV41); err != nil {
+		return nil, err
+	}
+	if !appliedV41 {
+		if _, err = tx.Exec(ctx, schemaV41); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV42 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=42)`).Scan(&appliedV42); err != nil {
+		return nil, err
+	}
+	if !appliedV42 {
+		if _, err = tx.Exec(ctx, schemaV42); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV43 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=43)`).Scan(&appliedV43); err != nil {
+		return nil, err
+	}
+	if !appliedV43 {
+		if _, err = tx.Exec(ctx, schemaV43); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV44 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=44)`).Scan(&appliedV44); err != nil {
+		return nil, err
+	}
+	if !appliedV44 {
+		if _, err = tx.Exec(ctx, schemaV44); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1289,6 +1352,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV42 {
+		if _, err = tx.Exec(ctx, indexesV42); err != nil {
+			return nil, err
+		}
+	}
 	if !appliedV14 {
 		if _, err = tx.Exec(ctx, indexesV14); err != nil {
 			return nil, err
@@ -1332,6 +1400,7 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
 	// The Work calendar feed: the subscription token is the credential.
 	mux.HandleFunc("GET /api/work/calendar.ics", m.icsFeed)
+	m.registerPublicForms(mux)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -1352,6 +1421,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects", m.listProjects)
 	mux.HandleFunc("POST /api/work/projects", m.createProject)
 	mux.HandleFunc("GET /api/work/projects/{project}", m.getProject)
+	mux.HandleFunc("GET /api/work/project-templates", m.listProjectTemplates)
+	mux.HandleFunc("POST /api/work/project-templates", m.saveProjectTemplate)
+	mux.HandleFunc("DELETE /api/work/project-templates/{id}", m.removeProjectTemplate)
 	mux.HandleFunc("PUT /api/work/projects/{project}", m.updateProject)
 	mux.HandleFunc("GET /api/work/projects/{project}/summary", m.projectSummary)
 	mux.HandleFunc("POST /api/work/projects/{project}/star", m.starProject)
@@ -1405,6 +1477,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/move", m.moveIssue)
 	mux.HandleFunc("PUT /api/work/issues/{issue}/flag", m.flagIssue)
 	mux.HandleFunc("POST /api/work/issues/{issue}/archive", m.archiveIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}/buttons", m.issueButtons)
+	mux.HandleFunc("POST /api/work/issues/{issue}/buttons/{id}", m.pressButton)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/archive", m.unarchiveIssue)
 	mux.HandleFunc("GET /api/work/issues/{issue}/history", m.history)
 	mux.HandleFunc("GET /api/work/issues/{issue}/comments", m.listComments)
@@ -1426,6 +1500,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/projects/{project}/request-types", m.createRequestType)
 	mux.HandleFunc("PUT /api/work/projects/{project}/request-types/{id}", m.updateRequestType)
 	mux.HandleFunc("DELETE /api/work/projects/{project}/request-types/{id}", m.deleteRequestType)
+	mux.HandleFunc("GET /api/work/roles", m.listRoles)
+	mux.HandleFunc("POST /api/work/roles", m.createRole)
+	mux.HandleFunc("PUT /api/work/roles/{id}", m.updateRole)
+	mux.HandleFunc("DELETE /api/work/roles/{id}", m.deleteRole)
+	mux.HandleFunc("GET /api/work/projects/{project}/roles", m.projectRoles)
+	mux.HandleFunc("PUT /api/work/projects/{project}/roles/{role}", m.putRoleMembers)
+	mux.HandleFunc("GET /api/work/projects/{project}/forms", m.listForms)
+	mux.HandleFunc("POST /api/work/projects/{project}/forms", m.createForm)
+	mux.HandleFunc("PUT /api/work/projects/{project}/forms/{id}", m.updateForm)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/forms/{id}", m.deleteForm)
+	mux.HandleFunc("PUT /api/work/projects/{project}/forms/{id}/link", m.linkForm)
+	mux.HandleFunc("POST /api/work/projects/{project}/forms/{id}/answers", m.submitForm)
 	mux.HandleFunc("GET /api/work/projects/{project}/queues", m.listQueues)
 	mux.HandleFunc("POST /api/work/projects/{project}/queues", m.saveQueue)
 	mux.HandleFunc("PUT /api/work/projects/{project}/queues/{id}", m.saveQueue)
@@ -1581,6 +1667,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects/{project}/dev-rules", m.getDevRules)
 	mux.HandleFunc("PUT /api/work/projects/{project}/dev-rules", m.putDevRules)
 	mux.HandleFunc("GET /api/work/projects/{project}/delivery", m.deliveryReport)
+	mux.HandleFunc("GET /api/work/projects/{project}/development", m.development)
+	mux.HandleFunc("GET /api/work/projects/{project}/git-sources", m.listGitSources)
 	mux.HandleFunc("GET /api/work/preferences", m.getPreferences)
 	mux.HandleFunc("PUT /api/work/preferences", m.putPreferences)
 	mux.HandleFunc("GET /api/work/marks", m.listMarks)

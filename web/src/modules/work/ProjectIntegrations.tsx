@@ -414,10 +414,15 @@ type Hook = {
   actorId: string;
   enabled: boolean;
   endpoint: string;
+  /** The Git connection of Delivery Metrics it takes its events from. */
+  sourceId: string;
+  sourceName: string;
   secret?: string;
   lastDeliveryAt: string | null;
   lastStatus: string;
 };
+
+type GitSource = { id: string; name: string; kind: string; enabled: boolean };
 
 const hookKinds: Record<string, string> = {
   gitlab: "GitLab Events",
@@ -439,7 +444,15 @@ export function HooksPanel({ project }: { project: Project }) {
     url: "",
     events: ["transitioned", "resolved"],
     actorId: "",
+    sourceId: "",
   });
+  const [sources, setSources] = useState<GitSource[]>([]);
+  // Only instance administrators are given any.
+  useEffect(() => {
+    api<GitSource[]>(base(project) + "/git-sources")
+      .then(setSources)
+      .catch(() => {});
+  }, [project.key]);
   const load = () =>
     api<Hook[]>(base(project) + "/hooks")
       .then(setList)
@@ -455,7 +468,13 @@ export function HooksPanel({ project }: { project: Project }) {
         enabled: true,
       });
       if (h.secret) setSecret({ name: h.name, secret: h.secret });
-      setForm({ ...form, name: "", url: "" });
+      setForm({
+        ...form,
+        name: "",
+        url: "",
+        kind: form.sourceId ? "gitlab" : form.kind,
+        sourceId: "",
+      });
       await load();
     } catch (e) {
       setError(message(e));
@@ -512,7 +531,13 @@ export function HooksPanel({ project }: { project: Project }) {
                     {h.name} {!h.enabled && <Badge>Off</Badge>}
                   </td>
                   <td>{hookKinds[h.kind] ?? h.kind}</td>
-                  <td className="work-mono">{h.url || h.endpoint}</td>
+                  <td className={h.sourceId ? undefined : "work-mono"}>
+                    {h.sourceId
+                      ? h.sourceName
+                        ? `Delivery Metrics: ${h.sourceName}`
+                        : "Its Git connection was removed"
+                      : h.url || h.endpoint}
+                  </td>
                   <td>
                     {h.lastDeliveryAt
                       ? `${formatDateTime(h.lastDeliveryAt)}: ${h.lastStatus}`
@@ -526,12 +551,14 @@ export function HooksPanel({ project }: { project: Project }) {
                       >
                         {h.enabled ? "Turn Off" : "Turn On"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => change(h, { rotate: true })}
-                      >
-                        New Secret
-                      </button>
+                      {!h.sourceId && (
+                        <button
+                          type="button"
+                          onClick={() => change(h, { rotate: true })}
+                        >
+                          New Secret
+                        </button>
+                      )}
                       {removing === h.id ? (
                         <Button className="danger" onClick={() => remove(h)}>
                           Confirm Remove
@@ -559,14 +586,34 @@ export function HooksPanel({ project }: { project: Project }) {
         </Field>
         <Field label="Kind">
           <select
-            value={form.kind}
-            onChange={(e) => setForm({ ...form, kind: e.target.value })}
+            value={form.sourceId ? "source:" + form.sourceId : form.kind}
+            onChange={(e) => {
+              const v = e.target.value;
+              const s = sources.find((x) => "source:" + x.id === v);
+              setForm({
+                ...form,
+                kind: s ? s.kind : v,
+                sourceId: s ? s.id : "",
+                name: s && !form.name.trim() ? s.name : form.name,
+              });
+            }}
           >
             {Object.entries(hookKinds).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
               </option>
             ))}
+            {sources.length > 0 && (
+              <optgroup label="From Delivery Metrics">
+                {sources
+                  .filter((s) => !list?.some((h) => h.sourceId === s.id))
+                  .map((s) => (
+                    <option key={s.id} value={"source:" + s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
         </Field>
         {form.kind === "outbound" ? (
@@ -668,7 +715,7 @@ export function DevRulesPanel({ project }: { project: Project }) {
       .then(take)
       .catch((e) => setError(message(e)));
     workApi
-      .statuses()
+      .statuses(project.id)
       .then(setStatuses)
       .catch(() => {});
   }, [project.key]);
