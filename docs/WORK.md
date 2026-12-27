@@ -15,6 +15,7 @@ Work has two levels. The sidebar holds what spans projects; everything about one
 | Home | What needs you first: approvals you may answer, comments that mention you, and your issues that are late or flagged. Under it, the issues assigned to you, those you watch and those you viewed, what is due and planned today, and the projects, boards, filters and dashboards you starred or opened lately. The number beside **Home** counts what needs you |
 | Projects | Projects you may browse, and **Create Project** |
 | Starred Projects | The projects you starred, one click away |
+| Starred Views | The boards, filters and dashboards you starred |
 | Recent Projects | The projects you opened last that are not starred |
 | Filters | Search with WQL or the basic builder; the built-in **All Issues** filter; saved, shared and subscribed filters; export and bulk changes |
 | Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
@@ -82,9 +83,13 @@ Press **?** anywhere in Work for the list, which also turns single keys off for 
 | / | Go to the page's search box |
 | J, K | Go to the next or the previous issue; Enter opens it |
 | A | Assign the open issue |
+| I | Assign the open issue to you |
+| L | Change the open issue's labels |
+| W | Watch the open issue, or stop |
 | M | Write a comment |
 | E | Edit the open issue |
 | . | Open the issue's actions |
+| Z | Show the board full screen, or leave it |
 | ? | Show the shortcuts |
 
 ## Rights
@@ -118,7 +123,7 @@ Who may create projects is a setting (**Work Settings**, **General**): everyone 
 
 An issue has a summary, a type, a status, a priority (highest to lowest), an assignee, a reporter, labels, components, fix and affected versions, a due date, a start date, story points, a sprint, estimates, a parent and the custom fields that apply to it. Its description and comments are Markdown.
 
-**Creating and editing.** **Create Issue** asks for the fields of the project's **Create** [screen](#screens), and takes files too; components, versions and sprints show when the project has some to choose from. **Labels** offers the labels in use, and **Parent** finds the issues one level above by key or summary. A sprint needs **Edit Issues**, and the active one also **Manage Sprints**. **Edit** changes the same fields and the type, to another type at the same level. Project administrators also change the reporter.
+**Creating and editing.** **Create Issue** asks for the fields of the project's **Create** [screen](#screens), and takes files too; components, versions and sprints show when the project has some to choose from. **Labels** offers the labels in use, and **Parent** finds the issues one level above by key or summary. A sprint needs **Edit Issues**, and the active one also **Manage Sprints**. **Edit** changes the same fields and the type, to another type at the same level. Project administrators also change the reporter. Tick **Create Another** to keep the form open after an issue is created: the next one starts with the same fields, without the summary, description and files.
 
 **Changing one thing.** The pencil beside the summary, the description or a field under **Details** changes just that, in place: Enter saves and Escape puts it back. Fields without a value are behind **Show More Fields**.
 
@@ -132,7 +137,9 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **Editing at the same time.** Every save names the version of the issue it started from. If someone saved in between, the save is refused so nothing is overwritten: reload the issue and make the change again.
 
-**History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out.
+**History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out. **All** shows the comments and the history as one list. **Oldest First** or **Newest First** above them turns the order around, and this browser remembers it.
+
+**Details.** An issue's fields, custom fields included, stand under **Details**. Choose a value or its pencil to change it there; **Show More Fields** shows the empty ones. An issue with an estimate or logged work also shows a time bar: what was logged, what is left and what went over the estimate.
 
 **Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it on the project's **List** tab, or under **Filters**, **All Issues**, with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
 
@@ -158,7 +165,7 @@ Comments are **internal** (your team) or **public** (also for customers, in a pr
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
-You watch the issues you create. Anyone who may browse an issue can watch it or vote for it.
+You watch the issues you create. Anyone who may browse an issue can watch it or vote for it. **More**, **Show Watchers** lists who watches it.
 
 ## Work Log
 
@@ -240,7 +247,7 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
 - **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
 - **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
-- **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** under its first column, stay with its own project.
+- **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** in its columns, stay with its own project.
 - **Backlog Statuses** (kanban): statuses kept off the board, in a list on the **Backlog** tab. Rank the issues there and move them to a column when they are ready.
 - **Parallel Sprints** (scrum): lets the board run up to 5 sprints at once. The board shows one at a time; choose it above the columns.
 - **Card Colours**: up to 10 rules, each a name, a [WQL](#wql) query and a colour. A card takes the first rule it matches, and shows the rule's name beside the colour.
@@ -251,7 +258,9 @@ A new board has a column per status of the project's workflows. **Board Settings
 
 **Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). The menu on each card does the same with single clicks: **Move to In Progress** and so on. Click a card, or press Enter on it, to open the issue beside the board. Moving to another column changes the issue's status: it uses the workflow transition that leads there and needs **Change Status**. When the workflow has no such transition, or it needs fields, a comment or an approval, the card goes back and a message over the board says why, until you dismiss it or move another card. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
 
-Select cards with their check boxes to move them together or take them out of the sprint; those that could not move stay selected. **Create Issue** under the first column adds an issue there (and, for people with **Manage Sprints**, to the active sprint).
+Select cards with their check boxes to move them together or take them out of the sprint; those that could not move stay selected. **Create Issue** in a column adds an issue there (and, for people with **Manage Sprints**, to the active sprint). In a swimlane it also takes the lane's assignee, epic or priority. When the workflow does not let a new issue go straight to that column, the issue is created in its first status and the board says why it did not move.
+
+**Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away. **Show Child Issues** in the menu beside the board's star lists each card's child issues on it, in this browser.
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
@@ -259,11 +268,13 @@ A board shows its first 5,000 cards; narrow larger boards with a quick filter or
 
 The **Backlog** tab belongs to a scrum board, or to a kanban board that keeps statuses in its backlog. Drag an issue to rank it, or onto a sprint or a version; the menu beside each issue does the same. **Versions** lists the unreleased versions with their progress: choose one to see only its issues.
 
-For a scrum board it lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Move Up**, **Move Down** and the **Move to** choices in each issue's menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
+For a scrum board it lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Move to Top**, **Move Up**, **Move Down**, **Move to Bottom** and the other **Move to** choices in each issue's menu rank issues and move them between sprints and the backlog. Tick several issues to move them together with **Move Selected To**. **Create Issue** under a sprint or the backlog adds one there. **Split Issue** in an issue's menu creates new issues from it, one for each line you write, with its type, priority, labels, components, parent and sprint; the issue itself stays as it is. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
 
 People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time, unless **Parallel Sprints** is on. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
 
 Closed sprints list under **Closed Sprints**, with their **Sprint Report** and a **Retrospective**: what went well, what to improve and actions.
+
+**Work per Person** in a sprint lists each assignee with their issues and their share of the estimate. Choose an issue's status, priority or assignee in the backlog to change it there.
 
 **Epics and Versions** shows or hides the panel beside the backlog. Its **Epics** list the project's open epics with how many of their issues are done; choose one to show only its issues.
 

@@ -1,5 +1,6 @@
 // The projects a person may browse, as the sidebar and the project pages
 // share them: starring one anywhere shows everywhere at once.
+import { workHash } from "../../lib/workroute";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -66,6 +67,12 @@ const loadMarks = () =>
     .finally(() => {
       marksLoading = null;
     }));
+
+/** markHash is where a starred board, filter or dashboard opens. */
+export const markHash = (m: Mark) =>
+  m.kind === "board"
+    ? workHash(m.projectKey, "board", { board: m.id })
+    : `#Work ${m.kind}s?${m.kind}=${encodeURIComponent(m.id)}`;
 
 /** useMarks is the boards, filters and dashboards the person starred or
  * opened, loaded again when they star one. */
@@ -142,4 +149,26 @@ export function useWorkHash() {
     };
   }, []);
   return location.hash;
+}
+
+/** useKept is a yes or no that this browser remembers, no until chosen. */
+export function useKept(key: string) {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "true";
+    } catch {
+      return false;
+    }
+  });
+  return [
+    on,
+    (next: boolean) => {
+      setOn(next);
+      try {
+        localStorage.setItem(key, String(next));
+      } catch {
+        /* Storage can be unavailable; the choice lasts while this is open. */
+      }
+    },
+  ] as const;
 }

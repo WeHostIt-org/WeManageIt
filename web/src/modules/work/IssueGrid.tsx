@@ -446,7 +446,7 @@ function cell(r: IssueRow, c: string, fields: Field[]): ReactNode {
 
 /** EditCell shows a value as a button; choosing it opens the control. Enter
  * or leaving it saves, Escape keeps the old value. */
-function EditCell({
+export function EditCell({
   row: r,
   column,
   children,

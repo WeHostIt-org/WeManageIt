@@ -1,5 +1,5 @@
 import { assert, test } from "../observe/lib/testing";
-import { laneOf, passes } from "./board";
+import { laneFields, laneOf, passes, perPerson } from "./board";
 import { cardEstimate, type Card } from "./model";
 
 const card: Card = {
@@ -58,4 +58,34 @@ test("cards show estimates in the board's unit", () => {
   assert(cardEstimate(card, "count") === "");
   assert(cardEstimate({ ...card, storyPoints: null }, "points") === "");
   assert(cardEstimate(card, "time") !== "");
+});
+
+test("a new issue takes what its swimlane says", () => {
+  assert.deepEqual<unknown>(laneFields(card, "assignee", ["assign"]), {
+    assigneeId: "u1",
+  });
+  assert.deepEqual<unknown>(laneFields(card, "assignee", []), {});
+  assert.deepEqual<unknown>(laneFields(card, "epic", []), {
+    parentId: "OPS-9",
+  });
+  assert.deepEqual<unknown>(laneFields(card, "priority", []), {
+    priority: "high",
+  });
+  assert.deepEqual<unknown>(laneFields(undefined, "epic", []), {});
+});
+
+test("a sprint's work adds up for each person", () => {
+  const of = (assigneeId: string, storyPoints: number | null) => ({
+    assigneeId,
+    assigneeName: assigneeId.toUpperCase(),
+    storyPoints,
+  });
+  assert.deepEqual(
+    perPerson([of("", 9), of("a", 2), of("b", 5), of("a", null)], "points"),
+    [
+      { id: "b", name: "B", issues: 1, estimate: 5 },
+      { id: "a", name: "A", issues: 2, estimate: 2 },
+      { id: "", name: "", issues: 1, estimate: 9 },
+    ],
+  );
 });

@@ -12,9 +12,13 @@ export const shortcutList: [string, string][] = [
   ["J", "Next issue"],
   ["K", "Previous issue"],
   ["A", "Assign the open issue"],
+  ["I", "Assign the open issue to me"],
+  ["L", "Change the open issue's labels"],
+  ["W", "Watch the open issue, or stop"],
   ["M", "Write a comment"],
   ["E", "Edit the open issue"],
   [".", "Open the issue's actions"],
+  ["Z", "Show the board full screen, or leave it"],
   ["?", "Show these shortcuts"],
 ];
 

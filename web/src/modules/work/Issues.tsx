@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import {
+  issueHash,
   can,
   categoryLabels,
   openIssue,
@@ -387,11 +388,15 @@ export function CreateIssue({
   const [screen, setScreen] = useState<Screen | null>(null);
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  // another keeps the form open after an issue; last is the one just made.
+  const [another, setAnother] = useState(false);
+  const [last, setLast] = useState<Issue | null>(null);
   // partly is a created issue some of whose files were refused.
   const [partly, setPartly] = useState<{
     issue: Issue;
     failed: string[];
   } | null>(null);
+  const summary = useRef<HTMLInputElement>(null);
   const p = projects.find((x) => x.key === form.projectId);
   const parts = useParts(form.projectId);
   const sprints = can(p, "edit")
@@ -508,7 +513,14 @@ export function CreateIssue({
         failed.push(`${f.name}: ${message(e)}`);
       }
     if (failed.length) setPartly({ issue: made, failed });
-    else onCreated(made);
+    else if (another) {
+      // The next one is alike but for its words and files.
+      setLast(made);
+      setForm((f) => ({ ...f, summary: "", description: "" }));
+      setFiles([]);
+      setTemplate("");
+      summary.current?.focus();
+    } else onCreated(made);
   }
   if (partly)
     return (
@@ -623,6 +635,7 @@ export function CreateIssue({
         )}
         <Field label="Summary" required>
           <input
+            ref={summary}
             className="work-wide"
             value={form.summary}
             maxLength={255}
@@ -779,7 +792,22 @@ export function CreateIssue({
       )}
       {can(p, "edit") && <FilePicker files={files} onChange={setFiles} />}
       <ErrorBox error={error} />
+      <p role="status" className={last ? undefined : "sr-only"}>
+        {last && (
+          <>
+            Created <a href={issueHash(last.key)}>{last.key}</a> {last.summary}
+          </>
+        )}
+      </p>
       <div className="form-actions">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={another}
+            onChange={(e) => setAnother(e.target.checked)}
+          />
+          Create Another
+        </label>
         <button type="button" onClick={onClose}>
           Cancel
         </button>

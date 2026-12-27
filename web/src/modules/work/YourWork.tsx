@@ -7,10 +7,10 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox } from "../../components/ui";
 import { Ago, Tabs } from "../../components/workspace";
 import { allIssuesHash, workHash } from "../../lib/workroute";
-import { dayLabel, issueHash, type Mark } from "./model";
+import { dayLabel, issueHash } from "./model";
 import { needsTitle, type Need } from "./needs";
 import { ItemStar, ProjectBadge } from "./ProjectBadge";
-import { useMarks, useWorkProjects } from "./store";
+import { markHash, useMarks, useWorkProjects } from "./store";
 import { Today } from "./Today";
 import { IssueRows } from "./ui";
 import { useWorkNeeds } from "./useNeeds";
@@ -22,10 +22,6 @@ const Prompt = lazy(() =>
 );
 
 const markLabels = { board: "Board", filter: "Filter", dashboard: "Dashboard" };
-const markHash = (m: Mark) =>
-  m.kind === "board"
-    ? workHash(m.projectKey, "board", { board: m.id })
-    : `#Work ${m.kind}s?${m.kind}=${encodeURIComponent(m.id)}`;
 
 /** Home is what the person needs to see first: what waits for them, their
  * day, their issues, then the projects, boards, filters and dashboards they

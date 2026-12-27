@@ -113,8 +113,15 @@ export function IssueKey({ issueKey }: { issueKey: string }) {
 export function IssueRows({
   rows,
   aside,
+  edit,
 }: {
   rows: (IssueRow & { label?: string })[];
+  /** edit lets a value be changed where it is shown. */
+  edit?: (
+    row: IssueRow,
+    column: "status" | "assignee",
+    shown: ReactNode,
+  ) => ReactNode;
   aside?: (row: IssueRow) => ReactNode;
 }) {
   return (
@@ -128,14 +135,27 @@ export function IssueRows({
               {r.summary} <IssueKey issueKey={r.key} />
             </span>
           </span>
-          <StatusBadge row={r} />
-          <PersonMark id={r.assigneeId} name={r.assigneeName} />
+          {both(r, edit)}
           {aside?.(r)}
         </li>
       ))}
     </ul>
   );
 }
+
+const both = (
+  r: IssueRow,
+  edit: Parameters<typeof IssueRows>[0]["edit"] = (_, __, shown) => shown,
+) => (
+  <>
+    {edit(r, "status", <StatusBadge row={r} />)}
+    {edit(
+      r,
+      "assignee",
+      <PersonMark id={r.assigneeId} name={r.assigneeName} />,
+    )}
+  </>
+);
 
 /** IssueTable lists issues; their summaries are people's text, shown as
  * text. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Eye, EyeOff, Maximize2, Pencil, X } from "lucide-react";
+import { ArrowDownUp, Eye, EyeOff, Maximize2, Pencil, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
 import ActionGroup from "../../components/ActionGroup";
@@ -61,12 +61,13 @@ import {
   type ProjectParts,
 } from "./FieldPickers";
 import { joinable, parentTypes } from "./issueFields";
-import { usePreferences } from "./store";
+import { useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import { CustomInput, customText, IssueRows, usePeople } from "./ui";
 import { Details } from "./Details";
-import { EpicMark, TypeMark } from "./marks";
+import { EpicMark, PersonMark, TypeMark } from "./marks";
+import { EditCell } from "./IssueGrid";
 import { NextStep } from "./NextStep";
 import { Related, useLinks } from "./Related";
 import { blockersOf } from "./steps";
@@ -250,10 +251,38 @@ export default function IssueView({
     "" | "assign" | "clone" | "move" | "flag"
   >("");
   const [tab, setTab] = useState("comments");
+  const [newest, setNewest] = useKept("wmi.work.newestFirst");
+  const [watchers, setWatchers] = useState(false);
   const live = !!issue && !issue.archived && !issue.deletedAt;
   useShortcuts({
     a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
     e: live && can(issue, "edit") ? () => setEditing(true) : undefined,
+    i:
+      live && can(issue, "assign") && can(issue, "edit")
+        ? () =>
+            void act(async () => {
+              const me = await api<{ id: string }>("/me");
+              await api(path, "PUT", {
+                revision: issue.revision,
+                assigneeId: me.id,
+              });
+            })
+        : undefined,
+    l:
+      live && can(issue, "edit")
+        ? () =>
+            document
+              .querySelector<HTMLElement>(
+                '.work-details [aria-label="Edit Labels"]',
+              )
+              ?.click()
+        : undefined,
+    w: live
+      ? () =>
+          void act(() =>
+            api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
+          )
+      : undefined,
     m:
       live && can(issue, "comment")
         ? () => {
@@ -366,9 +395,6 @@ export default function IssueView({
       </div>
     );
   const writable = !issue.archived && !issue.deletedAt;
-  const visibleFields = fields.filter(
-    (f) => issue.fields && issue.fields[f.id] !== undefined,
-  );
   const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
   const save = async (change: Record<string, unknown>) => {
     const text = [change.summary, change.description].filter(Boolean);
@@ -437,6 +463,7 @@ export default function IssueView({
               ]}
               more={[
                 ...(pane && editable ? [edit] : []),
+                { label: "Show Watchers", onSelect: () => setWatchers(true) },
                 ...(writable
                   ? [
                       {
@@ -537,16 +564,6 @@ export default function IssueView({
             editable={editable}
             onSave={(description) => save({ description })}
           />
-          {visibleFields.length > 0 && (
-            <Panel title="Fields">
-              <Facts
-                items={visibleFields.map((f) => [
-                  f.name,
-                  customText(f, issue.fields?.[f.id], people),
-                ])}
-              />
-            </Panel>
-          )}
           {(issue.children?.length ?? 0) > 0 ||
           (writable && can(issue, "create") && level >= 0) ? (
             <Panel
@@ -576,7 +593,23 @@ export default function IssueView({
                     max={children.length}
                     value={childrenDone}
                   />
-                  <IssueRows rows={children} />
+                  <IssueRows
+                    rows={children}
+                    edit={
+                      editable
+                        ? (row, column, shown) => (
+                            <EditCell
+                              row={row}
+                              column={column}
+                              onError={setError}
+                              onChanged={() => void load()}
+                            >
+                              {shown}
+                            </EditCell>
+                          )
+                        : undefined
+                    }
+                  />
                 </>
               )}
             </Panel>
@@ -588,22 +621,42 @@ export default function IssueView({
             active={tab}
             onChange={setTab}
             tabs={[
+              { id: "all", label: "All" },
               { id: "comments", label: "Comments" },
               { id: "history", label: "History" },
               { id: "worklog", label: "Work Log" },
             ]}
           >
+            <button
+              type="button"
+              className="work-quiet work-order"
+              onClick={() => setNewest(!newest)}
+            >
+              <ArrowDownUp size={16} aria-hidden="true" />
+              {newest ? "Newest First" : "Oldest First"}
+            </button>
+            {tab === "all" && (
+              <AllActivity issue={issue} fields={fields} newest={newest} />
+            )}
             {tab === "comments" && (
               <Comments
                 issue={issue}
+                newest={newest}
                 writable={writable}
                 draft={draft}
                 onDraftUsed={() => setDraft(null)}
               />
             )}
-            {tab === "history" && <History issue={issue} fields={fields} />}
+            {tab === "history" && (
+              <History issue={issue} fields={fields} newest={newest} />
+            )}
             {tab === "worklog" && (
-              <WorkLog issue={issue} writable={writable} onChange={load} />
+              <WorkLog
+                issue={issue}
+                writable={writable}
+                newest={newest}
+                onChange={load}
+              />
             )}
           </Tabs>
         </div>
@@ -614,6 +667,7 @@ export default function IssueView({
             people={people}
             parts={parts}
             types={types}
+            fields={fields}
             onSaved={(i) => (i.hidden ? setNotFound(true) : setIssue(i))}
           />
           <RequestPanel issue={issue} />
@@ -652,6 +706,9 @@ export default function IssueView({
             else setIssue(i);
           }}
         />
+      )}
+      {watchers && (
+        <Watchers issue={issue} onClose={() => setWatchers(false)} />
       )}
       {dialog === "assign" && (
         <AssignIssue
@@ -1155,11 +1212,13 @@ function EditIssue({
 
 function Comments({
   issue,
+  newest,
   writable,
   draft,
   onDraftUsed,
 }: {
   issue: Issue;
+  newest: boolean;
   writable: boolean;
   draft?: { text: string; n: number } | null;
   onDraftUsed?: () => void;
@@ -1224,7 +1283,7 @@ function Comments({
       ) : list.length === 0 ? (
         <p className="muted">No comments yet.</p>
       ) : (
-        list.map((c) => (
+        inOrder(list, newest).map((c) => (
           <article key={c.id} className="work-comment">
             <div className="work-comment-head">
               <strong>{c.authorName}</strong>
@@ -1454,7 +1513,113 @@ const fieldNames: Record<string, string> = {
   runbook: "Runbook",
 };
 
-function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
+/** inOrder is a list that Core gives oldest first, as the person reads it. */
+const inOrder = <T,>(list: T[], newest: boolean) =>
+  newest ? [...list].reverse() : list;
+
+/** Watchers lists who hears of the issue's changes. */
+function Watchers({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+  const [list, setList] = useState<{ userId: string; name: string }[] | null>(
+    null,
+  );
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<{ userId: string; name: string }[]>(
+      `/work/issues/${enc(issue.key)}/watchers`,
+    )
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  }, [issue.key]);
+  return (
+    <Modal title={`Watchers of ${issue.key}`} onClose={onClose}>
+      <ErrorBox error={error} />
+      {!list ? (
+        !error && <LoadingPlaceholder label="Loading the watchers" />
+      ) : list.length === 0 ? (
+        <p className="muted">Nobody watches this issue.</p>
+      ) : (
+        <ul className="work-lines">
+          {list.map((w) => (
+            <li key={w.userId}>
+              <span className="work-who">
+                <PersonMark id={w.userId} name={w.name} />
+                <span aria-hidden="true">{w.name}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
+/** AllActivity reads the comments and the history as one list. Logged work
+ * is in the history. */
+function AllActivity({
+  issue,
+  fields,
+  newest,
+}: {
+  issue: Issue;
+  fields: WorkField[];
+  newest: boolean;
+}) {
+  const [list, setList] = useState<
+    { at: string; comment?: Comment; change?: Change }[] | null
+  >(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const path = `/work/issues/${enc(issue.key)}`;
+    Promise.all([
+      api<Comment[]>(path + "/comments"),
+      api<Change[]>(path + "/history"),
+    ])
+      .then(([comments, changes]) =>
+        setList(
+          [
+            ...changes.map((change) => ({ at: change.at, change })),
+            ...comments.map((comment) => ({ at: comment.createdAt, comment })),
+          ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+        ),
+      )
+      .catch((e) => setError(message(e)));
+  }, [issue.key, issue.revision]);
+  if (error) return <ErrorBox error={error} />;
+  if (!list) return <LoadingPlaceholder label="Loading the activity" />;
+  return (
+    <ol className="work-history">
+      {inOrder(list, newest).map((x, i) =>
+        x.comment ? (
+          <li key={x.comment.id} className="work-comment">
+            <div className="work-comment-head">
+              <strong>{x.comment.authorName}</strong> commented{" "}
+              <Ago at={x.at} />
+              {x.comment.visibility === "public" && <Badge>Public</Badge>}
+              {x.comment.limit.kind && (
+                <Badge>Only {x.comment.limit.name}</Badge>
+              )}
+            </div>
+            <DocsMarkdown source={x.comment.body} view={issueView} />
+          </li>
+        ) : (
+          <li key={i}>
+            <ChangeLine change={x.change!} fields={fields} />
+          </li>
+        ),
+      )}
+    </ol>
+  );
+}
+
+function History({
+  issue,
+  fields,
+  newest,
+}: {
+  issue: Issue;
+  fields: WorkField[];
+  newest: boolean;
+}) {
   const [list, setList] = useState<Change[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -1462,67 +1627,82 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
       .then(setList)
       .catch((e) => setError(message(e)));
   }, [issue.key, issue.revision]);
-  const name = (f: string) =>
-    f.startsWith("cf:")
-      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
-      : (fieldNames[f] ?? f);
   if (error) return <ErrorBox error={error} />;
   if (!list) return <LoadingPlaceholder label="Loading the history" />;
   return (
     <ol className="work-history">
-      {list.map((c, i) => (
+      {inOrder(list, newest).map((c, i) => (
         <li key={i}>
-          <strong>{c.actorName || "Someone"}</strong>{" "}
-          {c.field === "trash" ? (
-            "moved the issue to the trash"
-          ) : c.field === "restored" ? (
-            "restored the issue"
-          ) : c.field === "archived" ? (
-            "archived the issue"
-          ) : c.field === "unarchived" ? (
-            "brought the issue back from the archive"
-          ) : c.field === "clone" ? (
-            <>cloned it from {c.to}</>
-          ) : c.field === "flag" ? (
-            c.to ? (
-              <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
-            ) : (
-              "took the flag off"
-            )
-          ) : c.field === "created" ? (
-            "created the issue"
-          ) : c.field === "worklog" ? (
-            c.from ? (
-              <>
-                changed logged work from {duration(Number(c.from))} to{" "}
-                {duration(Number(c.to))}
-              </>
-            ) : (
-              <>logged {duration(Number(c.to))}</>
-            )
-          ) : (
-            <>
-              changed {name(c.field)}
-              {c.from && (
-                <>
-                  {" "}
-                  from <q>{clip(show(c.field, c.from))}</q>
-                </>
-              )}
-              {c.to && (
-                <>
-                  {" "}
-                  to <q>{clip(show(c.field, c.to))}</q>
-                </>
-              )}
-            </>
-          )}{" "}
-          <span className="work-muted">
-            <Ago at={c.at} />
-          </span>
+          <ChangeLine change={c} fields={fields} />
         </li>
       ))}
     </ol>
+  );
+}
+
+/** ChangeLine says one change of an issue in words. */
+function ChangeLine({
+  change: c,
+  fields,
+}: {
+  change: Change;
+  fields: WorkField[];
+}) {
+  const name = (f: string) =>
+    f.startsWith("cf:")
+      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
+      : (fieldNames[f] ?? f);
+  return (
+    <>
+      <strong>{c.actorName || "Someone"}</strong>{" "}
+      {c.field === "trash" ? (
+        "moved the issue to the trash"
+      ) : c.field === "restored" ? (
+        "restored the issue"
+      ) : c.field === "archived" ? (
+        "archived the issue"
+      ) : c.field === "unarchived" ? (
+        "brought the issue back from the archive"
+      ) : c.field === "clone" ? (
+        <>cloned it from {c.to}</>
+      ) : c.field === "flag" ? (
+        c.to ? (
+          <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
+        ) : (
+          "took the flag off"
+        )
+      ) : c.field === "created" ? (
+        "created the issue"
+      ) : c.field === "worklog" ? (
+        c.from ? (
+          <>
+            changed logged work from {duration(Number(c.from))} to{" "}
+            {duration(Number(c.to))}
+          </>
+        ) : (
+          <>logged {duration(Number(c.to))}</>
+        )
+      ) : (
+        <>
+          changed {name(c.field)}
+          {c.from && (
+            <>
+              {" "}
+              from <q>{clip(show(c.field, c.from))}</q>
+            </>
+          )}
+          {c.to && (
+            <>
+              {" "}
+              to <q>{clip(show(c.field, c.to))}</q>
+            </>
+          )}
+        </>
+      )}{" "}
+      <span className="work-muted">
+        <Ago at={c.at} />
+      </span>
+    </>
   );
 }
 
@@ -1539,10 +1719,12 @@ const clip = (s: string) => (s.length > 200 ? s.slice(0, 200) + "…" : s);
 
 function WorkLog({
   issue,
+  newest,
   writable,
   onChange,
 }: {
   issue: Issue;
+  newest: boolean;
   writable: boolean;
   onChange: () => void;
 }) {

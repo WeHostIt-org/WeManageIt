@@ -312,3 +312,16 @@ main > :has(> .work-frame),
     outline-offset: -1px;
   }
 }
+
+/* ---- a board full screen -------------------------------------------------- */
+:root[data-work-full] .app-shell[data-area="Work"] {
+  > .app-header,
+  > .sidebar,
+  .work-project > .work-head,
+  .work-project > .tabs > .tab-strip {
+    display: none;
+  }
+  > .main-shell {
+    margin-left: 0;
+  }
+}

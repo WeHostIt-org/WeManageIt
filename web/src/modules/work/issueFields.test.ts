@@ -6,6 +6,7 @@ import {
   parentQuery,
   parentTypes,
   splitLabels,
+  timeOf,
 } from "./issueFields";
 import type { IssueType, Sprint } from "./model";
 
@@ -61,4 +62,13 @@ test("closed sprints take no issues, and started ones need Manage Sprints", () =
 
 test("names stand for ids, also for one that is gone", () => {
   assert.equal(named(["1", "2"], [{ id: "1", name: "API" }]), "API, Unknown");
+});
+
+test("the time bar covers what was planned, logged and left", () => {
+  const time = (e: number | null, r: number | null, s: number) =>
+    timeOf({ originalEstimate: e, remainingEstimate: r, timeSpent: s });
+  assert.deepEqual(time(null, null, 0), { whole: 0, left: 0, over: 0 });
+  assert.deepEqual(time(300, null, 120), { whole: 300, left: 180, over: 0 });
+  assert.deepEqual(time(300, 240, 120), { whole: 360, left: 240, over: 0 });
+  assert.deepEqual(time(60, 0, 90), { whole: 90, left: 0, over: 30 });
 });
