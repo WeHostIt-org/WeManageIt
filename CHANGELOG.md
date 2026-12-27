@@ -2,6 +2,12 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.48.0 — 2026-12-27
+
+### Features
+
+- Add first boards, more templates and the missing issue fields to Work ([`d21d3efd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d21d3efddb9783ce80f8429c925069f912670816))
+
 ## 1.47.1 — 2026-12-26
 
 ### Fixes and improvements
