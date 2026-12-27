@@ -351,12 +351,10 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	var tr *Transition
-	for _, t := range usable(def, x.statusID, s, v, can, p.LeadID) {
-		if (in.Transition != "" && t.ID == in.Transition) || (in.Transition == "" && in.StatusID != "" && t.To == in.StatusID) {
-			tr = &t
-			break
-		}
+	tr, err := m.pick(ctx, usable(def, x.statusID, s, v, can, p.LeadID), in)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
 	}
 	if tr == nil {
 		platform.Error(w, 409, "That transition is not available from this status")
@@ -378,6 +376,34 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	m.runAfter(ctx, x, p, after)
 	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+// pick finds the transition asked for: by ID, by the status it leads to, or
+// by name, its own before its status's, as automation rules write it.
+func (m *Module) pick(ctx context.Context, offered []Transition, in TransitionInput) (*Transition, error) {
+	find := func(ok func(Transition) bool) *Transition {
+		if i := slices.IndexFunc(offered, ok); i >= 0 {
+			return &offered[i]
+		}
+		return nil
+	}
+	if in.Transition == "" {
+		return find(func(t Transition) bool { return in.StatusID != "" && t.To == in.StatusID }), nil
+	}
+	if t := find(func(t Transition) bool { return t.ID == in.Transition }); t != nil {
+		return t, nil
+	}
+	name := strings.TrimSpace(in.Transition)
+	if t := find(func(t Transition) bool { return strings.EqualFold(t.Name, name) }); t != nil {
+		return t, nil
+	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return find(func(t Transition) bool {
+		return slices.ContainsFunc(statuses, func(s Status) bool { return s.ID == t.To && strings.EqualFold(s.Name, name) })
+	}), nil
 }
 
 // afterCommit is work a transition does once it has committed: notices,

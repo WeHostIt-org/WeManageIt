@@ -81,7 +81,7 @@ func seedServiceManagement(ctx context.Context, tx pgx.Tx, t int64) error {
 		}
 	}
 	ids := map[string]string{}
-	rows, err := tx.Query(ctx, `SELECT id::text,lower(name) FROM work_statuses WHERE tenant_id=$1`, t)
+	rows, err := tx.Query(ctx, `SELECT id::text,lower(name) FROM work_statuses WHERE tenant_id=$1 AND project_id IS NULL`, t)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func seedServiceManagement(ctx context.Context, tx pgx.Tx, t int64) error {
 			continue
 		}
 		var have bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_workflows WHERE tenant_id=$1 AND (builtin=$2 OR lower(name)=lower($3)))`, t, b.key, b.name).Scan(&have); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_workflows WHERE tenant_id=$1 AND project_id IS NULL AND (builtin=$2 OR lower(name)=lower($3)))`, t, b.key, b.name).Scan(&have); err != nil {
 			return err
 		}
 		if !have {
@@ -122,7 +122,7 @@ func assignTypeWorkflows(ctx context.Context, tx pgx.Tx, projectID string) error
 	_, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,type_id,workflow_id)
  SELECT p.tenant_id,gen_random_uuid(),p.id,ty.id,w.id FROM work_projects p
  JOIN work_issue_types ty ON ty.tenant_id=p.tenant_id AND ty.id=ANY(p.issue_type_ids) AND lower(ty.name) IN ('problem','change')
- JOIN work_workflows w ON w.tenant_id=p.tenant_id AND w.builtin=lower(ty.name) AND w.published>0 AND NOT w.archived
+ JOIN work_workflows w ON w.tenant_id=p.tenant_id AND w.builtin=lower(ty.name) AND w.published>0 AND NOT w.archived AND (w.project_id IS NULL OR w.project_id=p.id)
  WHERE p.tenant_id=$1 AND p.id::text=$2`, tenantOf(ctx), projectID)
 	return err
 }

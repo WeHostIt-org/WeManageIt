@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Tabs } from "../../components/workspace";
+import { ProjectScope } from "./ProjectScope";
 import { SettingScope } from "../../components/SettingsSection";
 import {
   categoryLabels,
@@ -13,7 +14,9 @@ import {
   priorities,
   priorityLabels,
   systemFieldLabels,
+  usable,
   workApi,
+  type Project,
   type Definition,
   type Field as WorkField,
   type IssueType,
@@ -71,8 +74,19 @@ const kinds = {
 type StepList = keyof typeof kinds;
 
 /** Workflows lists the tenant's workflows and opens one to edit. */
-export function Workflows({ admin }: { admin: boolean }) {
-  const [list, setList] = useState<Workflow[] | null>(null);
+/** Workflows lists the shared workflows or, with a project, its own. */
+export function Workflows({
+  admin,
+  project,
+  onChange,
+}: {
+  admin: boolean;
+  project?: Project;
+  onChange?: () => void;
+}) {
+  const [all, setList] = useState<Workflow[] | null>(null);
+  const owner = project?.id ?? "";
+  const list = all && all.filter((w) => w.ownerProjectId === owner);
   const [error, setError] = useState("");
   const [open, setOpen] = useState("");
   const [create, setCreate] = useState<{
@@ -90,7 +104,10 @@ export function Workflows({ admin }: { admin: boolean }) {
     if (!create) return;
     setError("");
     try {
-      const w = await api<Workflow>("/work/workflows", "POST", create);
+      const w = await api<Workflow>("/work/workflows", "POST", {
+        ...create,
+        ownerProjectId: owner,
+      });
       setCreate(null);
       await load();
       setOpen(w.id);
@@ -105,12 +122,13 @@ export function Workflows({ admin }: { admin: boolean }) {
         onBack={() => {
           setOpen("");
           void load();
+          onChange?.();
         }}
       />
     );
   return (
     <Panel
-      title="Workflows"
+      title={project ? "This Project's Own Workflows" : "Workflows"}
       meta={list ? String(list.length) : undefined}
       action={
         admin && (
@@ -123,17 +141,26 @@ export function Workflows({ admin }: { admin: boolean }) {
         )
       }
     >
-      <SettingScope scope="workspace" detail="in every Work project" />
+      {project ? (
+        <ProjectScope project={project} />
+      ) : (
+        <SettingScope scope="workspace" detail="in every Work project" />
+      )}
       <p className="help-text">
-        A workflow is the statuses an issue moves through and the transitions
-        between them. Each project chooses one for each issue type in its
-        Project Settings, under Workflows.
+        {project
+          ? "A workflow of its own is for this project alone and is changed by its administrators. It moves issues through the shared statuses and the project's own. Publish it, then choose it above."
+          : "A workflow is the statuses an issue moves through and the transitions between them. Each project chooses one for each issue type in its Project Settings, under Workflows."}
       </p>
       <ErrorBox error={error} />
       {!list ? (
         !error && <LoadingPlaceholder label="Loading workflows" />
       ) : (
         <ul className="work-list">
+          {list.length === 0 && (
+            <li className="muted">
+              {project ? "It uses shared workflows only." : "No workflows yet."}
+            </li>
+          )}
           {list.map((w) => (
             <li key={w.id}>
               <strong>{w.name}</strong>
@@ -146,7 +173,8 @@ export function Workflows({ admin }: { admin: boolean }) {
               {w.archived && <Badge>Archived</Badge>}
               {admin && (
                 <span className="work-muted">
-                  {w.projects} projects, {w.issues} issues
+                  {!project && `${w.projects} projects, `}
+                  {w.issues} issues
                 </span>
               )}
               {admin && (
@@ -176,8 +204,10 @@ export function Workflows({ admin }: { admin: boolean }) {
                 }
               >
                 <option value="">To Do, In Progress and Done</option>
-                {(list ?? [])
-                  .filter((w) => w.published > 0)
+                {usable(all ?? [], owner)
+                  .filter(
+                    (w) => w.published > 0 && (owner || !w.ownerProjectId),
+                  )
                   .map((w) => (
                     <option key={w.id} value={w.id}>
                       A copy of {w.name}
@@ -240,13 +270,21 @@ function WorkflowEditor({ id, onBack }: { id: string; onBack: () => void }) {
         setDirty(false);
       })
       .catch((e) => setError(message(e)));
+  const owner = wf?.ownerProjectId;
   useEffect(() => {
     void load();
+  }, [id]);
+  useEffect(() => {
+    if (owner === undefined) return;
     workApi
       .statuses()
-      .then(setStatuses)
+      .then((l) =>
+        setStatuses(
+          l.filter((s) => !s.ownerProjectId || s.ownerProjectId === owner),
+        ),
+      )
       .catch(() => {});
-  }, [id]);
+  }, [owner]);
   if (!wf)
     return (
       <Panel title="Workflow">
@@ -1099,7 +1137,9 @@ function StepEditor({
 }) {
   const fieldOptions = [
     ...Object.entries(systemFieldLabels),
-    ...fields.filter((f) => !f.archived).map((f) => ["cf:" + f.id, f.name]),
+    ...fields
+      .filter((f) => !f.archived && f.type !== "calculated")
+      .map((f) => ["cf:" + f.id, f.name]),
   ];
   const set = (p: Partial<Step>) => onChange({ ...s, ...p });
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);

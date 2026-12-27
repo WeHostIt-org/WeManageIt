@@ -247,6 +247,8 @@ var pages = []Node{
 	{"work/work-boards", "Work boards"},
 	{"work/backlog", "Backlog"},
 	{"work/work-reports", "Work reports"},
+	{"work/work-forms", "Work forms"},
+	{"work/work-development", "Work development"},
 	{"work/work-filters", "Work filters"},
 	{"work/work-dashboards", "Work dashboards"},
 	{"work/work-queues", "Work queues"},

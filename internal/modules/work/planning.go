@@ -486,8 +486,8 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["edit"] {
-		platform.Error(w, 403, "You may not edit issues in this project")
+	if !can["schedule"] {
+		platform.Error(w, 403, "You may not schedule issues in this project")
 		return
 	}
 	if err := m.allow(ctx, v.UserID, "plan-write", planWritesPerMin); err != nil {
@@ -517,6 +517,7 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 	// One transaction reads and writes the dates under a row lock, so two
 	// moves cannot pass each other, and a trashed issue is not moved.
 	var newStart, newDue string
+	var moved []string
 	changed := false
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var curStart, curDue string
@@ -546,11 +547,13 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if newStart != curStart {
+			moved = append(moved, "startDate")
 			if err := historyTx(ctx, tx, x.id, v, "startDate", curStart, newStart); err != nil {
 				return err
 			}
 		}
 		if newDue != curDue {
+			moved = append(moved, "dueDate")
 			if err := historyTx(ctx, tx, x.id, v, "dueDate", curDue, newDue); err != nil {
 				return err
 			}
@@ -565,7 +568,7 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]string{"key": x.key, "startDate": newStart, "dueDate": newDue})
 		return
 	}
-	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
+	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name, moved...)
 	platform.JSON(w, 200, map[string]string{"key": x.key, "startDate": newStart, "dueDate": newDue})
 }
 
@@ -1947,7 +1950,7 @@ func (m *Module) applyScenarioDates(w http.ResponseWriter, r *http.Request) {
 				// Issues the caller may not see are neither named nor moved.
 				continue
 			}
-			if !can["edit"] || writable(x, pr) != nil || !cans[pr.ID]["browse"] {
+			if !can["schedule"] || writable(x, pr) != nil || !cans[pr.ID]["browse"] {
 				out.Skipped = append(out.Skipped, x.key)
 				continue
 			}
@@ -1997,7 +2000,7 @@ func (m *Module) applyScenarioDates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, d := range done {
-		m.activity(ctx, d.proj, d.id, "updated", v.UserID, v.Name)
+		m.activity(ctx, d.proj, d.id, "updated", v.UserID, v.Name, "startDate", "dueDate")
 	}
 	platform.JSON(w, 200, out)
 }

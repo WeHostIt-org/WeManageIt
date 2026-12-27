@@ -254,6 +254,8 @@ func (c *compiler) related(n *wqlNode) (cond string, ok bool, err error) {
 		})
 	case "requestType":
 		cond, err = c.set(n, named("i.request_type_id IN (SELECT x.id FROM work_request_types x WHERE x.tenant_id=$1 AND lower(x.name)=lower(%s))"), "i.request_type_id IS NULL")
+	case "form":
+		cond, err = c.set(n, named("i.form_id IN (SELECT x.id FROM work_forms x WHERE x.tenant_id=$1 AND lower(x.name)=lower(%s))"), "i.form_id IS NULL")
 	case "organisation":
 		cond, err = c.set(n, named("i.org_id IN (SELECT x.id FROM work_orgs x WHERE x.tenant_id=$1 AND lower(x.name)=lower(%s))"), "i.org_id IS NULL")
 	case "sla":

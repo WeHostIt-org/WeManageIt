@@ -848,7 +848,7 @@ func (m *Module) sprintEvents(ctx context.Context, v Viewer, sprintID string) ([
 }
 
 // sprintIssues puts issues into a sprint or takes them out (back to the
-// backlog). Edit Issues is enough: planning is editing. In a started
+// backlog). Schedule Issues is enough. In a started
 // sprint each is a scope change.
 func (m *Module) sprintIssues(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -858,8 +858,8 @@ func (m *Module) sprintIssues(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Sprint")
 		return
 	}
-	if !can["edit"] {
-		platform.Error(w, 403, "You may not edit issues in this project")
+	if !can["schedule"] {
+		platform.Error(w, 403, "You may not schedule issues in this project")
 		return
 	}
 	if b.Archived || p.ArchivedAt != nil {
@@ -1045,7 +1045,7 @@ func (m *Module) putRetro(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Sprint")
 		return
 	}
-	if !can["comment"] && !can["sprints"] {
+	if !can["add_comments"] && !can["sprints"] {
 		platform.Error(w, 403, "You may not write this sprint's retrospective")
 		return
 	}
@@ -1207,8 +1207,8 @@ func (m *Module) rankIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if !can["edit"] {
-		platform.Error(w, 403, "You may not edit issues in this project")
+	if !can["schedule"] {
+		platform.Error(w, 403, "You may not schedule issues in this project")
 		return
 	}
 	var in RankInput

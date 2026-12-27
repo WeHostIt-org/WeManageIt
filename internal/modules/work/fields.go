@@ -18,7 +18,7 @@ import (
 
 // FieldTypes are the custom field types.
 var FieldTypes = []string{"text", "longtext", "number", "date", "datetime", "select", "multiselect", "cascading", "user", "group",
-	"label", "checkbox", "url", "version", "asset", "alert", "runbook", "money", "duration", "plugin"}
+	"label", "checkbox", "url", "version", "asset", "alert", "runbook", "money", "duration", "plugin", "calculated"}
 
 // Option is a choice of a select, multi-select, checkbox or cascading
 // field; a cascading field's options hold their second-level choices.
@@ -60,6 +60,12 @@ type Field struct {
 	Version     int             `json:"version"`
 	// PluginType names a plugin field type (plugin/type) for type plugin.
 	PluginType string `json:"pluginType,omitempty"`
+	// OwnerID is the project it belongs to; empty when it is shared.
+	OwnerID string `json:"ownerProjectId"`
+	// Formula is a calculated field's, with fields' names in braces.
+	Formula string `json:"formula,omitempty"`
+	// formula is Formula as stored, with fields' IDs.
+	formula string
 }
 
 // FieldInput creates or changes a custom field (administrators). A field's
@@ -82,6 +88,11 @@ type FieldInput struct {
 	// PluginType names a plugin's field type (plugin/type) for type
 	// plugin; it does not change once created.
 	PluginType string `json:"pluginType,omitempty"`
+	// OwnerID makes the field one project's own when creating; it does not
+	// change after, and projectIds then names that project alone.
+	OwnerID string `json:"ownerProjectId,omitempty"`
+	// Formula is a calculated field's, with fields' names in braces.
+	Formula string `json:"formula,omitempty"`
 }
 
 func (f Field) appliesTo(projectID, typeID string) bool {
@@ -93,18 +104,18 @@ func (f Field) visible(can Can) bool {
 }
 
 func (f Field) editable(can Can) bool {
-	return (f.EditAccess == "administer" && can["administer"]) || (f.EditAccess != "administer" && can["edit"])
+	return f.Type != "calculated" && ((f.EditAccess == "administer" && can["administer"]) || (f.EditAccess != "administer" && can["edit_fields"]))
 }
 
 // settable says whether a person may give the field a value: when
 // creating, Create Issues is enough for fields anyone may edit.
 func (f Field) settable(can Can, create bool) bool {
-	return f.editable(can) || (create && f.EditAccess != "administer" && can["create"])
+	return f.editable(can) || (create && f.Type != "calculated" && f.EditAccess != "administer" && can["create"])
 }
 
 func (m *Module) fields(ctx context.Context) ([]Field, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,description,type,options,COALESCE((SELECT array_agg(x::text) FROM unnest(project_ids) x),'{}'),
- COALESCE((SELECT array_agg(x::text) FROM unnest(type_ids) x),'{}'),default_value,required,validation,view_access,edit_access,position,archived,version,plugin_type
+ COALESCE((SELECT array_agg(x::text) FROM unnest(type_ids) x),'{}'),default_value,required,validation,view_access,edit_access,position,archived,version,plugin_type,COALESCE(project_id::text,''),formula
  FROM work_field_defs WHERE tenant_id=$1 ORDER BY position,name`, tenantOf(ctx))
 	if err != nil {
 		return nil, err
@@ -115,7 +126,7 @@ func (m *Module) fields(ctx context.Context) ([]Field, error) {
 		var f Field
 		var opts, val []byte
 		var def []byte
-		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.Type, &opts, &f.ProjectIDs, &f.TypeIDs, &def, &f.Required, &val, &f.ViewAccess, &f.EditAccess, &f.Position, &f.Archived, &f.Version, &f.PluginType); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.Type, &opts, &f.ProjectIDs, &f.TypeIDs, &def, &f.Required, &val, &f.ViewAccess, &f.EditAccess, &f.Position, &f.Archived, &f.Version, &f.PluginType, &f.OwnerID, &f.formula); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(opts, &f.Options)
@@ -128,6 +139,7 @@ func (m *Module) fields(ctx context.Context) ([]Field, error) {
 		}
 		out = append(out, f)
 	}
+	finishFields(out)
 	return out, rows.Err()
 }
 
@@ -202,7 +214,10 @@ func (m *Module) fieldInput(ctx context.Context, in FieldInput, existing *Field)
 		return in, err
 	}
 	if existing != nil {
-		in.Type, in.PluginType = existing.Type, existing.PluginType
+		in.Type, in.PluginType, in.OwnerID = existing.Type, existing.PluginType, existing.OwnerID
+	}
+	if in.OwnerID != "" {
+		in.ProjectIDs = []string{in.OwnerID}
 	}
 	if in.Type == "plugin" {
 		// The plugin is checked when values are set, where it must be
@@ -224,6 +239,14 @@ func (m *Module) fieldInput(ctx context.Context, in FieldInput, existing *Field)
 	}
 	if !slices.Contains([]string{"browse", "administer"}, in.ViewAccess) || !slices.Contains([]string{"edit", "administer"}, in.EditAccess) {
 		return in, refuse(400, "viewAccess must be browse or administer; editAccess edit or administer")
+	}
+	if in.Type == "calculated" {
+		in.Required, in.Default, in.Validation = false, nil, Validation{}
+		if in.Formula, err = m.checkFormula(ctx, in); err != nil {
+			return in, err
+		}
+	} else {
+		in.Formula = ""
 	}
 	hasOptions := slices.Contains([]string{"select", "multiselect", "checkbox", "cascading"}, in.Type)
 	if !hasOptions {
@@ -329,28 +352,37 @@ func (m *Module) fieldInput(ctx context.Context, in FieldInput, existing *Field)
 }
 
 func (m *Module) createField(w http.ResponseWriter, r *http.Request) {
-	m.saveConfig(w, r, "Field", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
+	m.saveOwned(w, r, "Field", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
 		var in FieldInput
 		if err := decodeInto(r, &in); err != nil {
+			return nil, err
+		}
+		if err := m.mayOwn(ctx, m.viewer(r), in.OwnerID); err != nil {
 			return nil, err
 		}
 		in, err := m.fieldInput(ctx, in, nil)
 		if err != nil {
 			return nil, err
 		}
+		if err := roomForOwned(ctx, tx, "work_field_defs", in.OwnerID); err != nil {
+			return nil, err
+		}
 		opts, _ := json.Marshal(in.Options)
 		val, _ := json.Marshal(in.Validation)
-		_, err = tx.Exec(ctx, `INSERT INTO work_field_defs(tenant_id,id,name,description,type,options,project_ids,type_ids,default_value,required,validation,view_access,edit_access,position,archived,created_by,plugin_type)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, tenantOf(ctx), id, in.Name, in.Description, in.Type, opts, in.ProjectIDs, in.TypeIDs,
-			nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, platform.ContextUser(ctx).Username, in.PluginType)
+		_, err = tx.Exec(ctx, `INSERT INTO work_field_defs(tenant_id,id,name,description,type,options,project_ids,type_ids,default_value,required,validation,view_access,edit_access,position,archived,created_by,plugin_type,project_id,formula)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NULLIF($18,'')::uuid,$19)`, tenantOf(ctx), id, in.Name, in.Description, in.Type, opts, in.ProjectIDs, in.TypeIDs,
+			nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, platform.ContextUser(ctx).Username, in.PluginType, in.OwnerID, in.Formula)
 		return in, err
 	}, "work.field.create")
 }
 
 func (m *Module) updateField(w http.ResponseWriter, r *http.Request) {
-	m.saveConfig(w, r, "Field", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
+	m.saveOwned(w, r, "Field", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
 		var in FieldInput
 		if err := decodeInto(r, &in); err != nil {
+			return nil, err
+		}
+		if err := m.mayChange(ctx, tx, r, "work_field_defs", id); err != nil {
 			return nil, err
 		}
 		list, err := m.fields(ctx)
@@ -367,8 +399,8 @@ func (m *Module) updateField(w http.ResponseWriter, r *http.Request) {
 		opts, _ := json.Marshal(in.Options)
 		val, _ := json.Marshal(in.Validation)
 		tag, err := tx.Exec(ctx, `UPDATE work_field_defs SET name=$3,description=$4,options=$5,project_ids=$6,type_ids=$7,default_value=$8,required=$9,validation=$10,
- view_access=$11,edit_access=$12,position=$13,archived=$14,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$15`,
-			tenantOf(ctx), id, in.Name, in.Description, opts, in.ProjectIDs, in.TypeIDs, nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, in.Version)
+ view_access=$11,edit_access=$12,position=$13,archived=$14,formula=$16,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$15`,
+			tenantOf(ctx), id, in.Name, in.Description, opts, in.ProjectIDs, in.TypeIDs, nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, in.Version, in.Formula)
 		if err == nil && tag.RowsAffected() == 0 {
 			return nil, refuse(409, "Someone changed this field; reload it and try again")
 		}

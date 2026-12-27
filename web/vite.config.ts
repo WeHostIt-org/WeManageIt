@@ -118,6 +118,7 @@ export default defineConfig({
       "/files-api": "http://127.0.0.1:8080",
       "/portal-api": "http://127.0.0.1:8080",
       "/public/api": "http://127.0.0.1:8080",
+      "/hooks": "http://127.0.0.1:8080",
     },
   },
   build: {
@@ -132,6 +133,8 @@ export default defineConfig({
         // A public dashboard (/public/dashboards/<key>) and a render job's
         // page draw a dashboard without the app shell.
         "public-dashboard": path.resolve(__dirname, "public-dashboard.html"),
+        // A Work form's public page (/public/forms/<key>).
+        "public-form": path.resolve(__dirname, "public-form.html"),
       },
     },
   },

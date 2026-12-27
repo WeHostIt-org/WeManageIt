@@ -450,49 +450,8 @@ func (m *Module) checkRequestType(ctx context.Context, r *http.Request, p projec
 			}
 		}
 	}
-	seen := map[string]bool{}
-	for i, x := range in.Fields {
-		f, ok := byID[x.FieldID]
-		if !ok || f.Archived || !f.appliesTo(p.ID, in.TypeID) || !slices.Contains(requestFieldTypes, f.Type) || seen[x.FieldID] {
-			return in, refuse(400, "Each form field is a text, number, date, choice, checkbox or asset field of the issue type, once")
-		}
-		seen[x.FieldID] = true
-		if f.Type == "asset" {
-			if x.Assets, err = m.checkAssetOptions(ctx, r, x.Assets, offered[x.FieldID]); err != nil {
-				return in, err
-			}
-			if x.Hidden || (len(x.Default) > 0 && string(x.Default) != "null") {
-				return in, refuse(400, "An asset field is shown, without a default")
-			}
-		} else {
-			x.Assets = nil
-		}
-		if x.Label, err = line(x.Label, 80, "Label"); err != nil {
-			return in, err
-		}
-		if x.Help, err = line(x.Help, 300, "Help"); err != nil {
-			return in, err
-		}
-		if len(x.Default) > 0 && string(x.Default) != "null" {
-			if _, err := f.normalize(x.Default); err != nil {
-				return in, refuse(400, "The default of "+f.Name+" is not a valid value")
-			}
-		}
-		if x.Hidden && (len(x.Default) == 0 || string(x.Default) == "null") && x.Required {
-			return in, refuse(400, "A hidden required field needs a default")
-		}
-		if x.ShowWhen != nil {
-			if x.ShowWhen.FieldID == x.FieldID || !slices.ContainsFunc(in.Fields[:i], func(o RequestField) bool { return o.FieldID == x.ShowWhen.FieldID }) {
-				return in, refuse(400, "A field is shown depending on a field above it")
-			}
-			if x.ShowWhen.Equals, err = line(x.ShowWhen.Equals, 200, "Value"); err != nil {
-				return in, err
-			}
-		}
-		in.Fields[i] = x
-	}
-	if in.Fields == nil {
-		in.Fields = []RequestField{}
+	if in.Fields, err = m.checkFormFields(ctx, r, p.ID, in.TypeID, in.Fields, byID, offered, "of the issue type, once"); err != nil {
+		return in, err
 	}
 	if in.PluginForm = strings.TrimSpace(in.PluginForm); in.PluginForm != "" {
 		if !pluginRef.MatchString(in.PluginForm) {
@@ -503,6 +462,58 @@ func (m *Module) checkRequestType(ctx context.Context, r *http.Request, p projec
 		}
 	}
 	return in, nil
+}
+
+// checkFormFields checks what a form asks: each field once, of an allowed
+// type, with a default that fits, shown depending only on fields above it.
+// offered are the assets the form already offered, by field.
+func (m *Module) checkFormFields(ctx context.Context, r *http.Request, projectID, typeID string, list []RequestField, byID map[string]Field, offered map[string][]Option, which string) ([]RequestField, error) {
+	seen := map[string]bool{}
+	for i, x := range list {
+		var err error
+		f, ok := byID[x.FieldID]
+		if !ok || f.Archived || !f.appliesTo(projectID, typeID) || !slices.Contains(requestFieldTypes, f.Type) || seen[x.FieldID] {
+			return nil, refuse(400, "Each form field is a text, number, date, choice, checkbox or asset field "+which)
+		}
+		seen[x.FieldID] = true
+		if f.Type == "asset" {
+			if x.Assets, err = m.checkAssetOptions(ctx, r, x.Assets, offered[x.FieldID]); err != nil {
+				return nil, err
+			}
+			if x.Hidden || (len(x.Default) > 0 && string(x.Default) != "null") {
+				return nil, refuse(400, "An asset field is shown, without a default")
+			}
+		} else {
+			x.Assets = nil
+		}
+		if x.Label, err = line(x.Label, 80, "Label"); err != nil {
+			return nil, err
+		}
+		if x.Help, err = line(x.Help, 300, "Help"); err != nil {
+			return nil, err
+		}
+		if len(x.Default) > 0 && string(x.Default) != "null" {
+			if _, err := f.normalize(x.Default); err != nil {
+				return nil, refuse(400, "The default of "+f.Name+" is not a valid value")
+			}
+		}
+		if x.Hidden && (len(x.Default) == 0 || string(x.Default) == "null") && x.Required {
+			return nil, refuse(400, "A hidden required field needs a default")
+		}
+		if x.ShowWhen != nil {
+			if x.ShowWhen.FieldID == x.FieldID || !slices.ContainsFunc(list[:i], func(o RequestField) bool { return o.FieldID == x.ShowWhen.FieldID }) {
+				return nil, refuse(400, "A field is shown depending on a field above it")
+			}
+			if x.ShowWhen.Equals, err = line(x.ShowWhen.Equals, 200, "Value"); err != nil {
+				return nil, err
+			}
+		}
+		list[i] = x
+	}
+	if list == nil {
+		list = []RequestField{}
+	}
+	return list, nil
 }
 
 func (m *Module) createRequestType(w http.ResponseWriter, r *http.Request) {

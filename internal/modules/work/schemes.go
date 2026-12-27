@@ -214,10 +214,25 @@ func (m *Module) captureScheme(ctx context.Context, r *http.Request, v Viewer, r
 			if err != nil {
 				return parts, err
 			}
+			for _, a := range append([]WorkflowAssignment{{WorkflowID: wf.Default}}, wf.Types...) {
+				if x, err := m.workflow(ctx, a.WorkflowID); err == nil && x.OwnerID != "" {
+					return parts, refuse(409, "The project uses a workflow of its own, "+x.Name+", which other projects cannot; leave out the workflows")
+				}
+			}
 			parts.Workflows = &wf
 		case "screens":
 			if parts.Screens, err = m.ownScreens(ctx, p.ID); err != nil {
 				return parts, err
+			}
+			fields, err := m.fields(ctx)
+			if err != nil {
+				return parts, err
+			}
+			// Other projects lack the fields this one owns.
+			for i := range parts.Screens {
+				parts.Screens[i].Fields = slices.DeleteFunc(parts.Screens[i].Fields, func(x string) bool {
+					return slices.ContainsFunc(fields, func(f Field) bool { return f.OwnerID != "" && x == "cf:"+f.ID })
+				})
 			}
 		}
 	}

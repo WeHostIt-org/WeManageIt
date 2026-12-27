@@ -78,6 +78,8 @@ curl https://wemanageit.example.com/hooks/delivery-metrics/SOURCE-ID \
 
 A delivery is at most 1 MiB. A source may send 120 a minute and one address 300, 8 of them at once; more are answered with status 429. An unknown source, one that is off and a wrong secret get the same answer. Only the fields above are kept from a delivery; names and email addresses in it are not.
 
+**Work:** a project in Work can take the events of a GitLab or GitHub source too, so issues link to their merge requests, builds and deployments without a second webhook. Choose the source under the project's [webhooks](WORK.md#webhooks), and turn on the merge request and pipeline events (GitHub: pull requests and workflow runs) here as well. Work passes over sources that are off, and a project keeps what it already has when the source is removed.
+
 **Remove Source** says how many deployments came from the source and asks what happens to them. **Keep History**, the default, leaves them in every number under the source's name; nothing can change them any more. **Remove Its Deployments** deletes them for good, so past numbers change. If the same pipeline is connected again as a new source, its services appear anew: count the old ones as part of them under **Services**.
 
 ## Weekly report

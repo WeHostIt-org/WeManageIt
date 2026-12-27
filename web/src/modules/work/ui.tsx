@@ -507,6 +507,10 @@ export function customText(
       const m = value as { amount: number; currency: string };
       return `${m.amount} ${m.currency}`;
     }
+    case "calculated":
+      return Number(value).toLocaleString(undefined, {
+        maximumFractionDigits: 4,
+      });
     case "datetime":
       return formatDateTime(String(value));
     default:

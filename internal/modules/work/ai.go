@@ -145,7 +145,7 @@ func (m *Module) aiHelperList(w http.ResponseWriter, r *http.Request) {
 	allowed := map[string]bool{}
 	for _, name := range []string{"summary", "suggest", "reply", "explain"} {
 		h := aiHelpers[name]
-		if (name == "reply" && !can["comment"]) || (name == "suggest" && !can["edit"]) {
+		if (name == "reply" && !can["add_comments"]) || (name == "suggest" && !can["edit_fields"]) {
 			continue
 		}
 		ok, seen := allowed[h.capability]
@@ -209,7 +209,7 @@ func (m *Module) aiHelper(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if (in.Helper == "reply" && !can["comment"]) || (in.Helper == "suggest" && !can["edit"]) {
+	if (in.Helper == "reply" && !can["add_comments"]) || (in.Helper == "suggest" && !can["edit_fields"]) {
 		platform.Error(w, 403, "You may not do that on this issue")
 		return
 	}

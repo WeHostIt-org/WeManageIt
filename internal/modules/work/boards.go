@@ -307,7 +307,7 @@ func (m *Module) board(ctx context.Context, v Viewer, id string) (Board, project
 	if err != nil {
 		return b, p, nil, err
 	}
-	b.CanEdit, b.CanPlan = can["administer"], can["sprints"] && b.Kind == "scrum"
+	b.CanEdit, b.CanPlan = can["boards"], can["sprints"] && b.Kind == "scrum"
 	return b, p, can, nil
 }
 
@@ -350,7 +350,7 @@ func (m *Module) listBoards(w http.ResponseWriter, r *http.Request) {
 	for i := range list {
 		c := cans[list[i].ProjectID]
 		list[i].Config.ProjectIDs = slices.DeleteFunc(list[i].Config.ProjectIDs, func(id string) bool { return !cans[id]["browse"] })
-		list[i].CanEdit, list[i].CanPlan = c["administer"], c["sprints"] && list[i].Kind == "scrum"
+		list[i].CanEdit, list[i].CanPlan = c["boards"], c["sprints"] && list[i].Kind == "scrum"
 	}
 	if list == nil {
 		list = []Board{}
@@ -532,8 +532,8 @@ func (m *Module) createBoard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if !can["administer"] {
-		platform.Error(w, 403, "Only project administrators create boards")
+	if !can["boards"] {
+		platform.Error(w, 403, "You may not manage boards in this project")
 		return
 	}
 	if p.ArchivedAt != nil {
@@ -610,8 +610,8 @@ func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
-	if !can["administer"] {
-		platform.Error(w, 403, "Only project administrators change boards")
+	if !can["boards"] {
+		platform.Error(w, 403, "You may not manage boards in this project")
 		return
 	}
 	var in BoardInput
@@ -739,7 +739,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Broken = []string{}
-	if bcan["administer"] {
+	if bcan["boards"] {
 		out.Broken = broken
 	}
 	if len(cards) > maxCards {
@@ -951,7 +951,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Before != "" || in.After != "" {
-		if !can["edit"] {
+		if !can["schedule"] {
 			if !moved {
 				platform.Error(w, 403, "You may not rank issues in this project")
 				return

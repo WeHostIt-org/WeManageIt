@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -34,6 +35,10 @@ type Project struct {
 	Total int `json:"total"`
 	// Desk marks a service project: one whose service desk is on.
 	Desk bool `json:"desk"`
+	// View is the tab the project opens on, from its template.
+	View string `json:"view"`
+	// TemplateName is the template as people read it.
+	TemplateName string `json:"templateName"`
 	// Starred and ViewedAt are the caller's own: whether they starred the
 	// project, and when they last opened it.
 	Starred  bool       `json:"starred"`
@@ -41,7 +46,8 @@ type Project struct {
 }
 
 // ProjectInput creates or changes a project. key and template are set
-// when it is created and do not change.
+// when it is created and do not change; template is a built-in one's name or
+// a saved one's ID.
 type ProjectInput struct {
 	Key          string   `json:"key"`
 	Name         string   `json:"name"`
@@ -54,27 +60,12 @@ type ProjectInput struct {
 	Version      int      `json:"version"`
 }
 
-// schemaV35 leaves which project templates exist to Templates, so adding
-// one needs no change of the table.
+// schemaV35 leaves which project templates exist to builtinTemplates, so
+// adding one needs no change of the table.
 const schemaV35 = `
 ALTER TABLE work_projects DROP CONSTRAINT IF EXISTS work_projects_template_check;
 ALTER TABLE work_projects ADD CONSTRAINT work_projects_template_check CHECK(template ~ '^[a-z][a-z-]{1,39}$');
 INSERT INTO module_migrations VALUES('work',35) ON CONFLICT DO NOTHING;`
-
-// Templates are the project templates and the issue types each enables.
-var Templates = map[string][]string{
-	"software": {"Initiative", "Epic", "Story", "Task", "Bug", "Sub-task"},
-	"scrum":    {"Epic", "Story", "Task", "Bug", "Sub-task"},
-	"kanban":   {"Epic", "Task", "Bug", "Sub-task"},
-	"bugs":     {"Epic", "Bug", "Task", "Sub-task"},
-	"tasks":    {"Task", "Sub-task"},
-	"incident": {"Incident", "Problem", "Change", "Task", "Sub-task"},
-	// servicedesk turns the service desk on (desk.go).
-	"servicedesk": {"Task", "Incident", "Problem", "Change", "Sub-task"},
-}
-
-// templateBoards is the kind of board each template's project starts with.
-var templateBoards = map[string]string{"software": "scrum", "scrum": "scrum", "kanban": "kanban", "bugs": "kanban", "tasks": "kanban", "incident": "kanban", "servicedesk": "kanban"}
 
 // Rules are a project's rights with the fingerprint to send when changing
 // them.
@@ -82,6 +73,10 @@ type Rules struct {
 	Rules       []Rule   `json:"rules"`
 	Fingerprint string   `json:"fingerprint"`
 	Permissions []string `json:"permissions"`
+	// Parts are the narrower permissions a wide one includes, and OnIssues
+	// the ones a rule for the reporter or the assignee can give.
+	Parts    map[string][]string `json:"parts"`
+	OnIssues []string            `json:"onIssues"`
 }
 
 // RulesInput replaces a project's rules.
@@ -290,9 +285,14 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The key is 2 to 10 capital letters and digits, starting with a letter")
 		return
 	}
-	if _, ok := Templates[in.Template]; !ok {
-		platform.Error(w, 400, "template must be software, scrum, kanban, bugs, tasks, incident or servicedesk")
+	base, saved, err := m.chosenTemplate(ctx, in.Template)
+	if err != nil {
+		fail(w, err, "Project")
 		return
+	}
+	in.Template = base.id
+	if saved != nil {
+		in.Icon, in.Category = cmp.Or(in.Icon, saved.Icon), cmp.Or(in.Category, saved.Category)
 	}
 	if in.LeadID == "" {
 		in.LeadID = v.UserID
@@ -301,47 +301,29 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if len(in.IssueTypeIDs) == 0 {
-		types, err := m.issueTypes(ctx)
-		if err != nil {
-			fail(w, err, "Project")
-			return
-		}
-		for _, name := range Templates[in.Template] {
-			for _, t := range types {
-				if !t.Archived && t.Name == name && t.Level <= s.MaxLevel {
-					in.IssueTypeIDs = append(in.IssueTypeIDs, t.ID)
-				}
-			}
-		}
-	}
-	statuses, err := m.statuses(ctx)
-	if err != nil {
-		fail(w, err, "Project")
-		return
-	}
 	leadName, _ := m.person(ctx, in.LeadID)
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if len(in.IssueTypeIDs) == 0 {
+			var err error
+			if saved != nil {
+				in.IssueTypeIDs, err = savedTypesTx(ctx, tx, *saved)
+			} else {
+				in.IssueTypeIDs, err = templateTypesTx(ctx, tx, base, s.MaxLevel)
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_projects(tenant_id,id,key,name,description,template,category,icon,lead_id,lead_name,issue_type_ids,created_by)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
 			return err
 		}
-		if in.Template == "servicedesk" {
-			if _, err := tx.Exec(ctx, `UPDATE work_projects SET desk=jsonb_build_object('enabled',true) WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id); err != nil {
+		if saved != nil {
+			if err := applySavedTx(ctx, tx, *saved, id, in.Key, v.Name); err != nil {
 				return err
 			}
-		}
-		// The template's built-in workflow, or the tenant's first one.
-		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
- SELECT $1,$2,$3,id FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY archived,builtin<>$4,created_at LIMIT 1`, tenantOf(ctx), platform.ID(), id, TemplateWorkflows[in.Template]); err != nil {
-			return err
-		}
-		// Problems and changes follow their own built-in workflows.
-		if err := assignTypeWorkflows(ctx, tx, id); err != nil {
-			return err
-		}
-		if err := firstBoardTx(ctx, tx, statuses, id, templateBoards[in.Template], v.Name); err != nil {
+		} else if err := applyBuiltinTx(ctx, tx, base, id, v.Name); err != nil {
 			return err
 		}
 		// The creator administers the project they made, also when they
@@ -483,7 +465,7 @@ func (m *Module) getRules(w http.ResponseWriter, r *http.Request) {
 	if rules == nil {
 		rules = []Rule{}
 	}
-	platform.JSON(w, 200, Rules{Rules: rules, Fingerprint: fingerprint(rules), Permissions: Permissions})
+	platform.JSON(w, 200, Rules{Rules: rules, Fingerprint: fingerprint(rules), Permissions: Permissions, Parts: permissionParts, OnIssues: onIssues})
 }
 
 func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
@@ -528,13 +510,24 @@ func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "A rule names a group that does not exist")
 				return
 			}
+		case "role":
+			if !uuidPattern.MatchString(x.PrincipalID) || m.DB.QueryRow(ctx, `SELECT name FROM work_roles WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.PrincipalID).Scan(&x.PrincipalName) != nil {
+				platform.Error(w, 400, "A rule names a project role that does not exist")
+				return
+			}
+		case "reporter", "assignee":
+			x.PrincipalID, x.PrincipalName = "", map[string]string{"reporter": "Reporter", "assignee": "Assignee"}[x.PrincipalKind]
+			if x.Deny {
+				platform.Error(w, 400, "A rule for the reporter or the assignee gives rights; it does not deny them")
+				return
+			}
 		default:
-			platform.Error(w, 400, "principalKind must be everyone, group or user")
+			platform.Error(w, 400, "principalKind must be everyone, group, user, role, reporter or assignee")
 			return
 		}
 		key := x.PrincipalKind + ":" + x.PrincipalID
 		if seen[key] {
-			platform.Error(w, 400, "Each person or group has one rule")
+			platform.Error(w, 400, "Each person, group or role has one rule")
 			return
 		}
 		seen[key] = true
@@ -544,10 +537,14 @@ func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "Unknown permission "+perm)
 				return
 			}
+			if onIssue(x.PrincipalKind) && !slices.Contains(onIssues, perm) {
+				platform.Error(w, 400, "A rule for the reporter or the assignee is about their own issues; it cannot give "+perm)
+				return
+			}
 		}
 		if x.Deny {
 			x.Permissions = []string{}
-		} else if len(x.Permissions) > 0 && !slices.Contains(x.Permissions, "browse") {
+		} else if len(x.Permissions) > 0 && !onIssue(x.PrincipalKind) && !slices.Contains(x.Permissions, "browse") {
 			platform.Error(w, 400, "Every permission needs browse")
 			return
 		}
@@ -639,8 +636,8 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if !can["administer"] {
-		platform.Error(w, 403, "Only project administrators manage components")
+	if !can["components"] {
+		platform.Error(w, 403, "You may not manage components in this project")
 		return
 	}
 	var in ComponentInput
@@ -668,8 +665,8 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 }
 
 // owning finds the project that owns a row of table by its ID and checks
-// the caller administers it.
-func (m *Module) owning(r *http.Request, table, id string) (projectRow, error) {
+// the caller holds a right in it.
+func (m *Module) owning(r *http.Request, table, id, right string) (projectRow, error) {
 	ctx := r.Context()
 	if !uuidPattern.MatchString(id) {
 		return projectRow{}, errNotFound
@@ -682,8 +679,8 @@ func (m *Module) owning(r *http.Request, table, id string) (projectRow, error) {
 	if err != nil {
 		return p, err
 	}
-	if !can["administer"] {
-		return p, refuse(403, "Only project administrators change this")
+	if !can[right] {
+		return p, refuse(403, "You may not change this in this project")
 	}
 	return p, nil
 }
@@ -691,7 +688,7 @@ func (m *Module) owning(r *http.Request, table, id string) (projectRow, error) {
 func (m *Module) updateComponent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	if _, err := m.owning(r, "work_components", id); err != nil {
+	if _, err := m.owning(r, "work_components", id, "components"); err != nil {
 		fail(w, err, "Component")
 		return
 	}
@@ -778,8 +775,8 @@ func (m *Module) createVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if !can["administer"] {
-		platform.Error(w, 403, "Only project administrators manage versions")
+	if !can["versions"] {
+		platform.Error(w, 403, "You may not manage versions in this project")
 		return
 	}
 	var in VersionInput
@@ -802,13 +799,14 @@ func (m *Module) createVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Version")
 		return
 	}
+	m.emitVersion(ctx, id, "created", m.viewer(r).Name)
 	platform.JSON(w, 201, Version{ID: id, ProjectID: p.ID, Name: in.Name, Description: in.Description, StartDate: in.StartDate, ReleaseDate: in.ReleaseDate, Released: in.Released, Archived: in.Archived})
 }
 
 func (m *Module) updateVersion(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	if _, err := m.owning(r, "work_versions", id); err != nil {
+	if _, err := m.owning(r, "work_versions", id, "versions"); err != nil {
 		fail(w, err, "Version")
 		return
 	}

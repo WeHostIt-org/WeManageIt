@@ -258,9 +258,9 @@ export default function IssueView({
   const live = !!issue && !issue.archived && !issue.deletedAt;
   useShortcuts({
     a: live && can(issue, "assign") ? () => setDialog("assign") : undefined,
-    e: live && can(issue, "edit") ? () => setEditing(true) : undefined,
+    e: live && can(issue, "edit_fields") ? () => setEditing(true) : undefined,
     i:
-      live && can(issue, "assign") && can(issue, "edit")
+      live && can(issue, "assign")
         ? () =>
             void act(async () => {
               const me = await api<{ id: string }>("/me");
@@ -271,7 +271,7 @@ export default function IssueView({
             })
         : undefined,
     l:
-      live && can(issue, "edit")
+      live && can(issue, "edit_fields")
         ? () =>
             document
               .querySelector<HTMLElement>(
@@ -286,7 +286,7 @@ export default function IssueView({
           )
       : undefined,
     m:
-      live && can(issue, "comment")
+      live && can(issue, "add_comments")
         ? () => {
             setTab("comments");
             // The box is there once the tab is.
@@ -307,6 +307,50 @@ export default function IssueView({
   // draft is an AI reply draft for the comment box, with a counter so the
   // same text can be placed twice.
   const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
+  // Automation rules the issue offers as buttons; they may depend on what
+  // the issue is now.
+  const [buttons, setButtons] = useState<{ id: string; name: string }[]>([]);
+  const [ran, setRan] = useState("");
+  const shown = useRef("");
+  useEffect(() => {
+    shown.current = issue?.key ?? "";
+    setRan("");
+    return () => {
+      shown.current = "";
+    };
+  }, [issue?.key]);
+  const mayPress = !!issue && can(issue, "edit") && !issue.deletedAt;
+  useEffect(() => {
+    if (!mayPress) return setButtons([]);
+    let stale = false;
+    api<{ id: string; name: string }[]>(
+      `/work/issues/${encodeURIComponent(issue.key)}/buttons`,
+    )
+      .then((l) => !stale && setButtons(l))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [issue?.key, issue?.revision, mayPress]);
+  async function press(b: { id: string; name: string }) {
+    if (!issue) return;
+    setError("");
+    setRan("");
+    try {
+      await api(
+        `/work/issues/${encodeURIComponent(issue.key)}/buttons/${b.id}`,
+        "POST",
+      );
+      setRan(`${b.name} has started. What it changes shows here shortly.`);
+      // Its steps run in the background, one after another.
+      for (const seconds of [2, 5, 10, 20])
+        setTimeout(() => {
+          if (shown.current === issue.key) void load();
+        }, seconds * 1000);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   const path = "/work/issues/" + enc(issueKey);
   const load = () =>
     api<Issue>(path)
@@ -405,7 +449,7 @@ export default function IssueView({
       await api<Issue>(path, "PUT", { revision: issue.revision, ...change }),
     );
   };
-  const editable = writable && can(issue, "edit");
+  const editable = writable && can(issue, "edit_fields");
   const edit = { label: "Edit", onSelect: () => setEditing(true) };
   const children = issue.children ?? [];
   const childrenDone = children.filter(
@@ -506,6 +550,10 @@ export default function IssueView({
                           },
                     ]
                   : []),
+                ...buttons.map((b) => ({
+                  label: "Run Rule: " + b.name,
+                  onSelect: () => void press(b),
+                })),
                 ...(writable && can(issue, "create")
                   ? [{ label: "Clone", onSelect: () => setDialog("clone") }]
                   : []),
@@ -541,6 +589,11 @@ export default function IssueView({
         }
       />
       <ErrorBox error={error} />
+      {ran && (
+        <p className="work-note" role="status">
+          {ran}
+        </p>
+      )}
       <NextStep
         issue={issue}
         fields={fields}
@@ -899,6 +952,7 @@ function EditIssue({
   const editable = fields.filter(
     (f) =>
       !f.archived &&
+      f.type !== "calculated" &&
       (!f.projectIds?.length || f.projectIds.includes(issue.projectId)) &&
       (!f.typeIds?.length || f.typeIds.includes(form.typeId)) &&
       (f.editAccess === "edit" || can(issue, "administer")),
@@ -1065,7 +1119,7 @@ function EditIssue({
             </select>
           </Field>
         )}
-        {can(issue, "administer") && !issue.reporterCustomer && (
+        {can(issue, "change_reporter") && !issue.reporterCustomer && (
           <Field label="Reporter">
             <select
               value={form.reporterId}
@@ -1254,7 +1308,7 @@ function Comments({
   const [visibility, setVisibility] = useState("internal");
   const [limits, setLimits] = useState<CommentLimit[]>([]);
   useEffect(() => {
-    if (!can(issue, "comment")) return;
+    if (!can(issue, "add_comments")) return;
     api<CommentLimit[]>(
       `/work/projects/${enc(issue.projectKey)}/comment-limits`,
     )
@@ -1277,7 +1331,8 @@ function Comments({
       .catch((e) => setError(message(e)));
   useEffect(() => {
     void load();
-  }, [issue.key]);
+    // A rule or someone else may have commented since.
+  }, [issue.key, issue.updatedAt]);
   async function run(f: () => Promise<unknown>) {
     setError("");
     try {
@@ -1313,7 +1368,7 @@ function Comments({
                   value={editing.body}
                   onChange={(body) => setEditing((x) => x && { ...x, body })}
                   onImage={
-                    can(issue, "edit")
+                    can(issue, "attach")
                       ? (f) => attachImage(issue, f, true)
                       : undefined
                   }
@@ -1355,7 +1410,7 @@ function Comments({
                     className="work-reaction"
                     aria-pressed={!!r?.mine}
                     aria-label={`${emojiNames[e]}: ${r?.count ?? 0}`}
-                    disabled={!writable || !can(issue, "comment")}
+                    disabled={!writable || !can(issue, "add_comments")}
                     onClick={() =>
                       run(() =>
                         api(`/work/comments/${c.id}/reactions`, "POST", {
@@ -1370,24 +1425,24 @@ function Comments({
                 );
               })}
               {writable && c.canEdit && editing?.id !== c.id && (
-                <>
-                  <button type="button" onClick={() => setEditing(c)}>
-                    Edit
-                  </button>
-                  <Button
-                    onClick={() =>
-                      run(() => api("/work/comments/" + c.id, "DELETE"))
-                    }
-                  >
-                    Remove
-                  </Button>
-                </>
+                <button type="button" onClick={() => setEditing(c)}>
+                  Edit
+                </button>
+              )}
+              {writable && c.canDelete && editing?.id !== c.id && (
+                <Button
+                  onClick={() =>
+                    run(() => api("/work/comments/" + c.id, "DELETE"))
+                  }
+                >
+                  Remove
+                </Button>
               )}
             </div>
           </article>
         ))
       )}
-      {writable && can(issue, "comment") && (
+      {writable && can(issue, "add_comments") && (
         <div className="work-form work-new-comment">
           <div className="work-wide">
             <RichText
@@ -1396,7 +1451,7 @@ function Comments({
               value={body}
               onChange={setBody}
               onImage={
-                can(issue, "edit")
+                can(issue, "attach")
                   ? (f) => attachImage(issue, f, true)
                   : undefined
               }
@@ -1830,7 +1885,7 @@ function WorkLog({
                 <Ago at={w.startedAt} />
               </span>
               {w.note && <span className="work-summary">{w.note}</span>}
-              {writable && (can(issue, "administer") || can(issue, "edit")) && (
+              {writable && w.canEdit && (
                 <>
                   <button
                     type="button"
@@ -1846,7 +1901,7 @@ function WorkLog({
           ))}
         </ul>
       )}
-      {writable && can(issue, "edit") && (
+      {writable && can(issue, "log_work") && (
         <div className="work-filters">
           <Field label="Time Spent" hint="Such as 2h 30m.">
             <input
@@ -1999,7 +2054,7 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
               {issue.requestTypeId && !writable && a.portal && (
                 <Badge>On Portal</Badge>
               )}
-              {writable && can(issue, "edit") && (
+              {writable && a.canDelete && (
                 <Button
                   aria-label={`Remove ${a.name}`}
                   onClick={() => remove(a)}
@@ -2013,7 +2068,7 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
       ) : (
         <p className="muted">No files.</p>
       )}
-      {writable && can(issue, "edit") && (
+      {writable && can(issue, "attach") && (
         <div>
           <input
             ref={input}

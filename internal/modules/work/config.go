@@ -98,6 +98,8 @@ type Status struct {
 	Category string `json:"category"`
 	Position int    `json:"position"`
 	Archived bool   `json:"archived"`
+	// OwnerID is the project it belongs to; empty when it is shared.
+	OwnerID string `json:"ownerProjectId"`
 }
 
 // StatusInput creates or changes a status (administrators).
@@ -106,6 +108,9 @@ type StatusInput struct {
 	Category string `json:"category"`
 	Position int    `json:"position"`
 	Archived bool   `json:"archived"`
+	// OwnerID makes the status one project's own when creating; it does not
+	// change after.
+	OwnerID string `json:"ownerProjectId,omitempty"`
 }
 
 // LinkType is a kind of link between issues, read one way (outward, "blocks")
@@ -160,6 +165,8 @@ type Principal struct {
 type Principals struct {
 	People []Principal `json:"people"`
 	Groups []Principal `json:"groups"`
+	// Roles are the project roles, for those who write rules.
+	Roles []Principal `json:"roles"`
 }
 
 const seedLockKey = ":wmi.work.seed"
@@ -457,11 +464,13 @@ func (m *Module) updateIssueType(w http.ResponseWriter, r *http.Request) {
 	}, "work.issue_type.update")
 }
 
+const statusColumns = `id::text,name,category,position,archived,COALESCE(project_id::text,'')`
+
 func (m *Module) statuses(ctx context.Context) ([]Status, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,category,position,archived FROM work_statuses WHERE tenant_id=$1 ORDER BY position,name`, tenantOf(ctx))
+	rows, err := m.DB.Query(ctx, `SELECT `+statusColumns+` FROM work_statuses WHERE tenant_id=$1 ORDER BY position,name`, tenantOf(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -469,11 +478,18 @@ func (m *Module) statuses(ctx context.Context) ([]Status, error) {
 }
 
 func (m *Module) listStatuses(w http.ResponseWriter, r *http.Request) {
-	list, err := m.statuses(r.Context())
+	ctx := r.Context()
+	list, err := m.statuses(ctx)
 	if err != nil {
 		fail(w, err, "Statuses")
 		return
 	}
+	cans, _, err := m.browsable(ctx, m.viewer(r))
+	if err != nil {
+		fail(w, err, "Statuses")
+		return
+	}
+	list = seenOwners(list, func(s Status) string { return s.OwnerID }, cans)
 	platform.JSON(w, 200, list)
 }
 
@@ -492,7 +508,7 @@ func statusInput(in StatusInput) (StatusInput, error) {
 }
 
 func (m *Module) createStatus(w http.ResponseWriter, r *http.Request) {
-	m.saveConfig(w, r, "Status", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
+	m.saveOwned(w, r, "Status", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
 		var in StatusInput
 		if err := decodeInto(r, &in); err != nil {
 			return nil, err
@@ -501,19 +517,28 @@ func (m *Module) createStatus(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO work_statuses(tenant_id,id,name,category,position,archived) VALUES($1,$2,$3,$4,$5,$6)`, tenantOf(ctx), id, in.Name, in.Category, in.Position, in.Archived)
+		if err := m.mayOwn(ctx, m.viewer(r), in.OwnerID); err != nil {
+			return nil, err
+		}
+		if err := roomForOwned(ctx, tx, "work_statuses", in.OwnerID); err != nil {
+			return nil, err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO work_statuses(tenant_id,id,name,category,position,archived,project_id) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,'')::uuid)`, tenantOf(ctx), id, in.Name, in.Category, in.Position, in.Archived, in.OwnerID)
 		return in, err
 	}, "work.status.create")
 }
 
 func (m *Module) updateStatus(w http.ResponseWriter, r *http.Request) {
-	m.saveConfig(w, r, "Status", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
+	m.saveOwned(w, r, "Status", func(ctx context.Context, tx pgx.Tx, id string) (any, error) {
 		var in StatusInput
 		if err := decodeInto(r, &in); err != nil {
 			return nil, err
 		}
 		in, err := statusInput(in)
 		if err != nil {
+			return nil, err
+		}
+		if err := m.mayChange(ctx, tx, r, "work_statuses", id); err != nil {
 			return nil, err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE work_statuses SET name=$3,category=$4,position=$5,archived=$6 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id, in.Name, in.Category, in.Position, in.Archived)
@@ -522,7 +547,7 @@ func (m *Module) updateStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil && in.Archived {
 			var live int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_statuses WHERE tenant_id=$1 AND NOT archived`, tenantOf(ctx)).Scan(&live); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_statuses WHERE tenant_id=$1 AND NOT archived AND project_id IS NULL`, tenantOf(ctx)).Scan(&live); err != nil {
 				return nil, err
 			}
 			if live == 0 {
@@ -606,11 +631,17 @@ func (m *Module) updateLinkType(w http.ResponseWriter, r *http.Request) {
 // saveConfig runs a tenant-wide configuration change for administrators,
 // audited, and answers the changed list's item ID.
 func (m *Module) saveConfig(w http.ResponseWriter, r *http.Request, what string, apply func(ctx context.Context, tx pgx.Tx, id string) (any, error), action string) {
-	ctx := r.Context()
 	if platform.CurrentUser(r).Role != "admin" {
 		platform.Error(w, 403, "Only administrators change "+strings.ToLower(what)+"s")
 		return
 	}
+	m.saveOwned(w, r, what, apply, action)
+}
+
+// saveOwned is saveConfig for what a project may own too: apply checks who
+// may change it (mayOwn).
+func (m *Module) saveOwned(w http.ResponseWriter, r *http.Request, what string, apply func(ctx context.Context, tx pgx.Tx, id string) (any, error), action string) {
+	ctx := r.Context()
 	if err := m.ensure(ctx); err != nil {
 		fail(w, err, what)
 		return
@@ -689,7 +720,7 @@ func (m *Module) screenFor(ctx context.Context, projectID, typeID, kind string) 
 			return s, err
 		}
 		for _, f := range fields {
-			if !f.Archived && f.appliesTo(projectID, typeID) {
+			if !f.Archived && f.appliesTo(projectID, typeID) && (kind != "create" || f.Type != "calculated") {
 				s.Fields = append(s.Fields, "cf:"+f.ID)
 			}
 		}
@@ -778,7 +809,7 @@ func (m *Module) putScreen(w http.ResponseWriter, r *http.Request) {
 	for _, f := range in.Fields {
 		ok := slices.Contains(SystemFields, f)
 		if id, cf := strings.CutPrefix(f, "cf:"); cf {
-			ok = slices.ContainsFunc(fields, func(d Field) bool { return d.ID == id })
+			ok = slices.ContainsFunc(fields, func(d Field) bool { return d.ID == id && (d.OwnerID == "" || d.OwnerID == projectID) })
 		}
 		if !ok || seen[f] {
 			platform.Error(w, 400, "Unknown or repeated field "+f)
@@ -838,7 +869,7 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 	v := m.viewer(r)
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	q = Cut(q, 64)
-	out := Principals{People: []Principal{}, Groups: []Principal{}}
+	out := Principals{People: []Principal{}, Groups: []Principal{}, Roles: []Principal{}}
 	type person struct {
 		id, name, role string
 		groups         []string
@@ -919,6 +950,11 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 	if rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM iam_groups WHERE tenant_id=$1 AND ($2='' OR strpos(lower(name),$2)>0) ORDER BY lower(name) LIMIT 50`, tenantOf(ctx), q); err == nil {
 		if g, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Principal]); err == nil && g != nil {
 			out.Groups = g
+		}
+	}
+	if roles, err := m.roles(ctx); err == nil {
+		for _, x := range roles {
+			out.Roles = append(out.Roles, Principal{ID: x.ID, Name: x.Name})
 		}
 	}
 	platform.JSON(w, 200, out)

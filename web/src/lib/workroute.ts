@@ -14,6 +14,8 @@ export type WorkTab =
   | "board"
   | "list"
   | "calendar"
+  | "forms"
+  | "development"
   | "reports"
   | "queues"
   | "settings";
@@ -30,6 +32,8 @@ export const workTabs: readonly {
   { id: "board", label: "Board", page: "Work boards" },
   { id: "list", label: "List", page: "Issues" },
   { id: "calendar", label: "Calendar", page: "Work calendar" },
+  { id: "forms", label: "Forms", page: "Work forms" },
+  { id: "development", label: "Development", page: "Work development" },
   { id: "reports", label: "Reports", page: "Work reports" },
   { id: "queues", label: "Queues", page: "Work queues" },
   { id: "settings", label: "Project Settings", page: "Work project settings" },

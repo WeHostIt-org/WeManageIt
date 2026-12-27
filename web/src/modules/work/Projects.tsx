@@ -4,20 +4,9 @@ import { useLive } from "../../lib/live";
 import { projectSettingsHash, workHash } from "../../lib/workroute";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
-import {
-  can,
-  templates,
-  workApi,
-  type Project,
-  type WorkSettings,
-} from "./model";
+import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
+import { can, workApi, type Project, type WorkSettings } from "./model";
+import { CreateProject } from "./ProjectTemplates";
 import { ProjectBadge, ProjectStar } from "./ProjectBadge";
 import { projectsChanged, projectsEvent } from "./store";
 import "./work.css";
@@ -93,7 +82,7 @@ export default function WorkProjects() {
           onCreated={(p) => {
             setCreating(false);
             projectsChanged();
-            location.hash = workHash(p.key);
+            location.hash = workHash(p.key, p.view);
           }}
         />
       )}
@@ -116,8 +105,7 @@ export function ProjectCards({ projects }: { projects: Project[] }) {
             <ProjectStar project={p} />
           </div>
           <p>
-            {p.key} · {templates[p.template]?.label ?? p.template} · Lead{" "}
-            {p.leadName || "nobody"}
+            {p.key} · {p.templateName} · Lead {p.leadName || "nobody"}
           </p>
           {p.description && <p>{p.description}</p>}
           <p>
@@ -141,106 +129,3 @@ export function ProjectCards({ projects }: { projects: Project[] }) {
     </ul>
   );
 }
-
-function CreateProject({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (p: Project) => void;
-}) {
-  const [form, setForm] = useState({
-    key: "",
-    name: "",
-    template: "software",
-    description: "",
-  });
-  const [error, setError] = useState("");
-  async function create() {
-    setError("");
-    try {
-      onCreated(await api<Project>("/work/projects", "POST", form));
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  return (
-    <Modal title="Create Project" onClose={onClose}>
-      <div className="work-form">
-        <Field label="Name" required>
-          <input
-            value={form.name}
-            maxLength={120}
-            onChange={(e) => {
-              const name = e.target.value;
-              const auto = name
-                .toUpperCase()
-                .replace(/[^A-Z0-9]/g, "")
-                .slice(0, 6);
-              setForm({
-                ...form,
-                name,
-                key:
-                  form.key === "" || form.key === suggest(form.name)
-                    ? auto
-                    : form.key,
-              });
-            }}
-          />
-        </Field>
-        <Field
-          label="Key"
-          required
-          hint="2 to 10 capital letters and digits, starting with a letter. Issue keys start with it, and it never changes."
-        >
-          <input
-            value={form.key}
-            maxLength={10}
-            spellCheck={false}
-            onChange={(e) =>
-              setForm({ ...form, key: e.target.value.toUpperCase() })
-            }
-          />
-        </Field>
-        <Field label="Template">
-          <select
-            value={form.template}
-            onChange={(e) => setForm({ ...form, template: e.target.value })}
-          >
-            {Object.entries(templates).map(([id, t]) => (
-              <option key={id} value={id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <p className="help-text">{templates[form.template]?.hint}</p>
-      <Field label="Description">
-        <textarea
-          value={form.description}
-          maxLength={4000}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-      </Field>
-      <p className="help-text">
-        You lead the project and hold every right in it. Add rules to share it.
-      </p>
-      <ErrorBox error={error} />
-      <div className="form-actions">
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
-        <Button className="primary" onClick={create}>
-          Create Project
-        </Button>
-      </div>
-    </Modal>
-  );
-}
-
-const suggest = (name: string) =>
-  name
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 6);

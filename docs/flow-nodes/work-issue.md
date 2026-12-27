@@ -16,7 +16,7 @@ Work Issue creates, changes and finds [Work](../WORK.md) issues as the person th
 | Priority (`priority`) | `highest` to `lowest`, with `create`, `update` and `bulk`. | none |
 | Assignee (`assignee`) | A person's ID, with `create`, `update`, `assign` and `bulk`; empty with `assign` unassigns. | none |
 | Labels (`labels`) | With `create` and `update` (replacing them), and `bulk` (adding them). | none |
-| Transition (`transition`) | With `transition` (required): its name or ID. | none |
+| Transition (`transition`) | With `transition` (required): its name or ID, or the name of the status it leads to. | none |
 | Comment (`comment`) | With `comment` (required) and `transition`. Comments are internal. | none |
 | Linked issue (`target`) | With `link` (required): the other issue's key or ID. | none |
 | Link type (`linkType`) | With `link`: the type's name or ID. | `Relates` |

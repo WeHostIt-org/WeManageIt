@@ -128,7 +128,7 @@ export function AIHelpers({
   }
   const canApply =
     answer?.helper === "suggest" &&
-    can(issue, "edit") &&
+    can(issue, "edit_fields") &&
     (!!answer.assigneeId || !!answer.componentId);
   return (
     <Panel title="Helpers">

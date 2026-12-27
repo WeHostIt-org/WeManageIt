@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -16,7 +17,28 @@ import (
 // Permissions are what a person may do in a project. Browse is needed for
 // everything else: without it the project and its issues do not exist for
 // them.
-var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "sprints", "administer"}
+var Permissions = []string{"browse", "create",
+	"edit", "edit_fields", "schedule", "link", "attach", "log_work",
+	"assign", "transition",
+	"comment", "add_comments", "edit_own_comments", "delete_own_comments",
+	"delete", "watchers", "sprints",
+	"edit_all_comments", "delete_all_comments", "delete_all_files", "edit_all_work", "change_reporter", "components", "versions", "boards", "forms",
+	"administer"}
+
+// permissionParts are the narrower permissions a wide one includes. The wide
+// ones came first and still mean all they did, so a rule that names them
+// gives what it always gave; a rule can also give a part alone. Administer
+// includes every permission.
+var permissionParts = map[string][]string{
+	"edit":    {"edit_fields", "schedule", "link", "attach", "log_work"},
+	"comment": {"add_comments", "edit_own_comments", "delete_own_comments"},
+}
+
+// onIssues are the permissions a rule for an issue's reporter or assignee
+// can give: those about the one issue. Seeing the project needs another
+// rule.
+var onIssues = []string{"edit", "edit_fields", "schedule", "link", "attach", "log_work", "assign", "transition",
+	"comment", "add_comments", "edit_own_comments", "delete_own_comments", "delete", "watchers", "edit_all_comments", "delete_all_comments", "delete_all_files", "edit_all_work", "change_reporter"}
 
 func knownPermission(p string) bool { return slices.Contains(Permissions, p) }
 
@@ -38,8 +60,9 @@ type Viewer struct {
 }
 
 // Rule is one entry of a project's rights: a principal (everyone signed
-// in, a group or a person: Applies To) and the permissions it grants, or a
-// deny, which removes every permission.
+// in, a group, a person or a project role: Applies To) and the permissions
+// it grants, or a deny, which removes every permission. A rule for the
+// reporter or the assignee applies to them on their own issues (OnIssue).
 type Rule struct {
 	ID            string   `json:"id"`
 	PrincipalKind string   `json:"principalKind"`
@@ -47,6 +70,8 @@ type Rule struct {
 	PrincipalName string   `json:"principalName"`
 	Permissions   []string `json:"permissions"`
 	Deny          bool     `json:"deny"`
+	// members hold a role in the project, for a role's rule.
+	members []RoleMember
 }
 
 func (r Rule) matches(v Viewer) bool {
@@ -57,6 +82,8 @@ func (r Rule) matches(v Viewer) bool {
 		return v.Groups[r.PrincipalID]
 	case "user":
 		return r.PrincipalID != "" && r.PrincipalID == v.UserID
+	case "role":
+		return slices.ContainsFunc(r.members, func(x RoleMember) bool { return x.includes(v) })
 	}
 	return false
 }
@@ -112,7 +139,46 @@ func Evaluate(v Viewer, leadID string, rules []Rule) Can {
 			can[p] = true
 		}
 	}
+	can.fill()
 	return can
+}
+
+// fill adds the parts of the wide permissions the set holds.
+func (c Can) fill() {
+	for wide, parts := range permissionParts {
+		if c[wide] {
+			for _, p := range parts {
+				c[p] = true
+			}
+		}
+	}
+}
+
+// onIssue says whether a rule is about people's own issues.
+func onIssue(kind string) bool { return kind == "reporter" || kind == "assignee" }
+
+// OnIssue adds to a person's permissions in a project what its rules give
+// the reporter and the assignee of an issue. It gives nothing to someone who
+// may not browse the project.
+func (c Can) OnIssue(v Viewer, rules []Rule, reporterID, assigneeID string) Can {
+	if !c["browse"] || v.UserID == "" || v.Limited {
+		return c
+	}
+	out := c
+	for _, r := range rules {
+		if r.PrincipalKind == "reporter" && reporterID == v.UserID || r.PrincipalKind == "assignee" && assigneeID == v.UserID {
+			if len(out) == len(c) {
+				out = maps.Clone(c)
+			}
+			for _, p := range r.Permissions {
+				if slices.Contains(onIssues, p) {
+					out[p] = true
+				}
+			}
+			out.fill()
+		}
+	}
+	return out
 }
 
 // viewer loads the caller's groups.
@@ -165,6 +231,7 @@ func scanProject(row pgx.Row) (projectRow, error) {
 	var p projectRow
 	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Template, &p.Category, &p.Icon, &p.LeadID, &p.LeadName,
 		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt, &p.Desk)
+	p.View, p.TemplateName = firstView(p.Template), templateName(p.Template)
 	return p, err
 }
 
@@ -201,7 +268,7 @@ func (m *Module) rules(ctx context.Context, q interface {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string][]Rule{}
+	out, roles := map[string][]Rule{}, false
 	for rows.Next() {
 		var pid string
 		var r Rule
@@ -209,8 +276,23 @@ func (m *Module) rules(ctx context.Context, q interface {
 			return nil, err
 		}
 		out[pid] = append(out[pid], r)
+		roles = roles || r.PrincipalKind == "role"
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil || !roles {
+		return out, err
+	}
+	members, err := m.roleMembers(ctx, q, projectID)
+	if err != nil {
+		return nil, err
+	}
+	for pid, list := range out {
+		for i, r := range list {
+			if r.PrincipalKind == "role" {
+				list[i].members = members[pid][r.PrincipalID]
+			}
+		}
+	}
+	return out, nil
 }
 
 // project loads one project by ID or key and decides the caller's

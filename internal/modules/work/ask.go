@@ -73,7 +73,7 @@ func (m *Module) askPrompt(ctx context.Context, v Viewer, text string) (string, 
 	}
 	t := tenantOf(ctx)
 	data := "Projects: " + strings.Join(projects, ", ") +
-		"\nStatuses: " + names(`SELECT name FROM work_statuses WHERE tenant_id=$1 AND NOT archived ORDER BY position LIMIT 60`, t) +
+		"\nStatuses: " + names(`SELECT name FROM work_statuses WHERE tenant_id=$1 AND NOT archived AND project_id IS NULL ORDER BY position LIMIT 60`, t) +
 		"\nIssue types: " + names(`SELECT name FROM work_issue_types WHERE tenant_id=$1 AND NOT archived ORDER BY position LIMIT 40`, t) +
 		"\nPriorities: " + strings.Join(idsOf(c.Priorities, false), ", ") +
 		"\nResolutions: " + strings.Join(idsOf(c.Resolutions, false), ", ") +

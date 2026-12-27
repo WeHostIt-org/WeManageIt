@@ -7,13 +7,12 @@ import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Facts, Panel, Status } from "../../components/workspace";
 import { differs } from "../../components/SettingsSection";
 import { edited, ProjectScope } from "./ProjectScope";
+import { SaveAsTemplate } from "./ProjectTemplates";
 import { WorkRules } from "./Automation";
 import { ProjectBoards } from "./Boards";
 import {
   can,
-  permissionLabels,
-  presets,
-  templates,
+  usable,
   workApi,
   planApi,
   importApi,
@@ -21,13 +20,9 @@ import {
   type PluginPanelsSetting,
   type Team,
   type IssueType,
-  type Permission,
   type Principals,
   type Project,
   type ProjectWorkflows,
-  type Rule,
-  type Rules,
-  type RulesPreview,
   type Version,
   type Workflow,
 } from "./model";
@@ -43,6 +38,9 @@ import {
 import { SecurityLevels } from "./Security";
 import { ServiceDeskPanel } from "./ServiceDesk";
 import { IssueTemplates } from "./Templates";
+import { Fields, Statuses } from "./WorkSettings";
+import { Workflows } from "./Workflows";
+import { ProjectRoles, ProjectRules } from "./Rights";
 import { MergeVersion, ReleaseVersion, SharedReleases } from "./Releasing";
 import { SettingsNav, TabHead, usePeople } from "./ui";
 import "./work.css";
@@ -59,6 +57,8 @@ const sections: Section[] = [
   { id: "components", label: "Components" },
   { id: "versions", label: "Versions" },
   { id: "workflows", label: "Workflows" },
+  { id: "statuses", label: "Statuses", admin: true },
+  { id: "fields", label: "Fields", admin: true },
   { id: "boards", label: "Boards" },
   { id: "notifications", label: "Notifications" },
   { id: "desk", label: "Service Desk", admin: true },
@@ -108,7 +108,12 @@ export default function ProjectSettings({
         {current.id === "details" && (
           <ProjectForm project={project} types={types} onSaved={onChange} />
         )}
-        {current.id === "access" && <ProjectRules project={project} />}
+        {current.id === "access" && (
+          <>
+            <ProjectRules project={project} />
+            <ProjectRoles project={project} />
+          </>
+        )}
         {current.id === "security" && <SecurityLevels project={project} />}
         {current.id === "templates" && (
           <IssueTemplates project={project} types={types} />
@@ -118,6 +123,8 @@ export default function ProjectSettings({
         {current.id === "workflows" && (
           <ProjectWorkflowsPanel project={project} types={types} />
         )}
+        {current.id === "statuses" && <Statuses admin project={project} />}
+        {current.id === "fields" && <Fields admin project={project} />}
         {current.id === "boards" && <ProjectBoards project={project} />}
         {current.id === "notifications" && (
           <ProjectNotificationsPanel project={project} />
@@ -159,7 +166,11 @@ function ProjectForm({
   onSaved: (p: Project) => void;
 }) {
   const [form, setForm] = useState(project);
-  const [people, setPeople] = useState<Principals>({ people: [], groups: [] });
+  const [people, setPeople] = useState<Principals>({
+    people: [],
+    groups: [],
+    roles: [],
+  });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   useEffect(() => {
@@ -215,7 +226,7 @@ function ProjectForm({
       <Facts
         items={[
           ["Key", <span className="work-key">{project.key}</span>],
-          ["Template", templates[project.template]?.label ?? project.template],
+          ["Template", project.templateName],
         ]}
       />
       <div className="work-form">
@@ -299,6 +310,7 @@ function ProjectForm({
         >
           Export Configuration
         </a>
+        <SaveAsTemplate project={project} />
         <Button className="primary" onClick={save}>
           Save Project
         </Button>
@@ -307,337 +319,11 @@ function ProjectForm({
   );
 }
 
-function ProjectRules({ project }: { project: Project }) {
-  const [rules, setRules] = useState<Rules | null>(null);
-  const [list, setList] = useState<Rule[]>([]);
-  const [who, setWho] = useState<Principals>({ people: [], groups: [] });
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
-  const path = `/work/projects/${encodeURIComponent(project.key)}/rules`;
-  const load = () =>
-    api<Rules>(path)
-      .then((r) => {
-        setRules(r);
-        setList(r.rules);
-      })
-      .catch((e) => setError(message(e)));
-  useEffect(() => {
-    void load();
-    workApi
-      .principals()
-      .then(setWho)
-      .catch(() => {});
-  }, [project.key]);
-  async function save() {
-    setError("");
-    setSaved("");
-    try {
-      const r = await api<Rules>(path, "PUT", {
-        rules: list,
-        fingerprint: rules?.fingerprint,
-      });
-      setRules(r);
-      setList(r.rules);
-      setSaved("Rights saved.");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  const set = (i: number, r: Rule) =>
-    setList(list.map((x, n) => (n === i ? r : x)));
-  if (!rules) return <ErrorBox error={error} />;
-  const unsaved = differs({ rules: list }, { rules: rules.rules });
-  return (
-    <Panel title="People and Access" meta={String(list.length)}>
-      <ProjectScope project={project} changed={unsaved} />
-      <p className="help-text">
-        The lead and administrators hold every right. A rule gives people,
-        groups or everyone signed in a set of rights; a deny rule takes every
-        right away from whoever it names, whatever other rules say.
-      </p>
-      {list.length === 0 ? (
-        <p className="help-text">
-          No rules: only the lead and administrators see this project.
-        </p>
-      ) : (
-        <TableWrap label="Rules">
-          <table className="work-table">
-            <thead>
-              <tr>
-                <th scope="col">Applies To</th>
-                <th scope="col">Rights</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((r, i) => (
-                <tr key={i}>
-                  <td>
-                    {r.principalKind === "everyone"
-                      ? "Everyone signed in"
-                      : (r.principalName ?? r.principalId)}
-                    <small className="work-sub">
-                      {r.principalKind === "group"
-                        ? "Group"
-                        : r.principalKind === "user"
-                          ? "Person"
-                          : ""}
-                    </small>
-                  </td>
-                  <td>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={r.deny}
-                        onChange={(e) =>
-                          set(i, {
-                            ...r,
-                            deny: e.target.checked,
-                            permissions: e.target.checked ? [] : ["browse"],
-                          })
-                        }
-                      />
-                      Deny Every Right
-                    </label>
-                    {!r.deny && (
-                      <div className="work-check-grid">
-                        {rules.permissions.map((p) => (
-                          <label key={p} className="check">
-                            <input
-                              type="checkbox"
-                              checked={r.permissions.includes(p)}
-                              onChange={(e) =>
-                                set(i, {
-                                  ...r,
-                                  permissions: e.target.checked
-                                    ? [...r.permissions, p]
-                                    : r.permissions.filter((x) => x !== p),
-                                })
-                              }
-                            />
-                            {permissionLabels[p] ?? p}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                  <td className="work-cell-actions">
-                    <button
-                      type="button"
-                      onClick={() => setList(list.filter((_, n) => n !== i))}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
-      <AddRule who={who} onAdd={(r) => setList([...list, r])} />
-      <ErrorBox error={error} />
-      <p className="work-note" role="status">
-        {saved}
-      </p>
-      <div className="form-actions">
-        <button type="button" onClick={() => setList(rules.rules)}>
-          Undo Changes
-        </button>
-        <Button className="primary" onClick={save}>
-          Save Rights
-        </Button>
-      </div>
-      <RightsPreview
-        key={project.key}
-        path={path + "/preview"}
-        people={who.people}
-        rules={list}
-        edited={unsaved}
-      />
-    </Panel>
-  );
-}
-
-/** RightsPreview asks Core what one person could do under the rules shown
- * above, saved or not, and which rule gives or denies each right. */
-function RightsPreview({
-  path,
-  people,
-  rules,
-  edited,
-}: {
-  path: string;
-  people: Principals["people"];
-  rules: Rule[];
-  edited: boolean;
-}) {
-  const [person, setPerson] = useState("");
-  const [shown, setShown] = useState<{
-    rules: Rule[];
-    person: string;
-    answer: RulesPreview;
-  } | null>(null);
-  const [error, setError] = useState("");
-  // An answer for other rules or another person would mislead.
-  const answer =
-    shown?.rules === rules && shown.person === person ? shown.answer : null;
-  async function preview() {
-    setError("");
-    try {
-      const a = await api<RulesPreview>(path, "POST", {
-        userId: person,
-        rules,
-      });
-      setShown({ rules, person, answer: a });
-    } catch (e) {
-      setShown(null);
-      setError(message(e));
-    }
-  }
-  return (
-    <section className="work-preview" aria-labelledby="rights-preview">
-      <h3 id="rights-preview">Preview Rights</h3>
-      <p className="help-text">
-        See what one person could do under the rules above
-        {edited ? ", with your unsaved changes" : ""}, and which rule decides
-        it. Nothing is saved.
-      </p>
-      <div className="work-filters">
-        <Field label="Person">
-          <select value={person} onChange={(e) => setPerson(e.target.value)}>
-            <option value="">Choose</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div>
-          <Button disabled={!person} onClick={preview}>
-            Preview Rights
-          </Button>
-        </div>
-      </div>
-      <ErrorBox error={error} />
-      <p className="sr-only" role="status">
-        {answer &&
-          `${answer.name} would have ${answer.rights.filter((r) => r.allowed).length} of ${answer.rights.length} rights.`}
-      </p>
-      {answer && (
-        <TableWrap label={`Rights of ${answer.name}`}>
-          <table className="work-table">
-            <thead>
-              <tr>
-                <th scope="col">Right</th>
-                <th scope="col">Result</th>
-                <th scope="col">Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              {answer.rights.map((r) => (
-                <tr key={r.permission}>
-                  <th scope="row">
-                    {permissionLabels[r.permission] ?? r.permission}
-                  </th>
-                  <td>
-                    <Status tone={r.allowed ? "good" : "neutral"}>
-                      {r.allowed ? "Allowed" : "Not allowed"}
-                    </Status>
-                  </td>
-                  <td>{r.why}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
-    </section>
-  );
-}
-
-function AddRule({
-  who,
-  onAdd,
-}: {
-  who: Principals;
-  onAdd: (r: Rule) => void;
-}) {
-  const [kind, setKind] = useState<Rule["principalKind"]>("user");
-  const [id, setId] = useState("");
-  const [preset, setPreset] = useState("Member");
-  const choices = kind === "group" ? who.groups : who.people;
-  return (
-    <div className="work-filters">
-      <Field label="Applies To">
-        <select
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value as Rule["principalKind"]);
-            setId("");
-          }}
-        >
-          <option value="user">A Person</option>
-          <option value="group">A Group</option>
-          <option value="everyone">Everyone Signed In</option>
-        </select>
-      </Field>
-      {kind !== "everyone" && (
-        <Field label={kind === "group" ? "Group" : "Person"}>
-          <select value={id} onChange={(e) => setId(e.target.value)}>
-            <option value="">Choose</option>
-            {choices.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <Field label="Rights">
-        <select value={preset} onChange={(e) => setPreset(e.target.value)}>
-          {Object.keys(presets).map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-          <option value="Deny">Deny</option>
-        </select>
-      </Field>
-      <div>
-        <button
-          type="button"
-          disabled={kind !== "everyone" && !id}
-          onClick={() => {
-            onAdd({
-              principalKind: kind,
-              principalId: kind === "everyone" ? "" : id,
-              principalName:
-                kind === "everyone"
-                  ? "Everyone signed in"
-                  : choices.find((c) => c.id === id)?.name,
-              permissions:
-                preset === "Deny" ? [] : ([...presets[preset]] as Permission[]),
-              deny: preset === "Deny",
-            });
-            setId("");
-          }}
-        >
-          Add Rule
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function Components({ project }: { project: Project }) {
   const [list, setList] = useState<Component[] | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const admin = can(project, "administer");
+  const admin = can(project, "components");
   const path = `/work/projects/${encodeURIComponent(project.key)}/components`;
   const load = () =>
     api<Component[]>(path)
@@ -807,6 +493,10 @@ function ProjectWorkflowsPanel({
   const [current, setCurrent] = useState<ProjectWorkflows | null>(null);
   const [form, setForm] = useState<ProjectWorkflows | null>(null);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const list = () =>
+    api<Workflow[]>("/work/workflows")
+      .then(setWorkflows)
+      .catch(() => {});
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const path = `/work/projects/${encodeURIComponent(project.key)}/workflows`;
@@ -817,12 +507,12 @@ function ProjectWorkflowsPanel({
         setForm(w);
       })
       .catch((e) => setError(message(e)));
-    api<Workflow[]>("/work/workflows")
-      .then(setWorkflows)
-      .catch(() => {});
+    void list();
   }, [project.key]);
   const admin = can(project, "administer");
-  const usable = workflows.filter((w) => w.published > 0 && !w.archived);
+  const choices = usable(workflows, project.id).filter(
+    (w) => w.published > 0 && !w.archived,
+  );
   const nameOf = (id: string) =>
     workflows.find((w) => w.id === id)?.name ?? "Unknown workflow";
   async function save() {
@@ -841,84 +531,92 @@ function ProjectWorkflowsPanel({
   const typeOf = (id: string) =>
     form?.types.find((t) => t.typeId === id)?.workflowId ?? "";
   return (
-    <Panel title="Workflows">
-      <ProjectScope
-        project={project}
-        changed={admin && edited(form, current)}
-      />
-      <p className="help-text">
-        The statuses and transitions this project's issues follow. Changing a
-        workflow moves the issues onto it at once; an issue whose status the new
-        workflow lacks goes to its first status.
-      </p>
-      <ErrorBox error={error} />
-      {!form || !current ? (
-        !error && <LoadingPlaceholder label="Loading workflows" />
-      ) : !admin ? (
-        <Facts
-          items={[
-            ["Default", nameOf(current.default)],
-            ...current.types.map(
-              (t) =>
-                [
-                  types.find((x) => x.id === t.typeId)?.name ?? "A type",
-                  nameOf(t.workflowId),
-                ] as [string, string],
-            ),
-          ]}
+    <>
+      <Panel title="Workflows">
+        <ProjectScope
+          project={project}
+          changed={admin && edited(form, current)}
         />
-      ) : (
-        <>
-          <div className="work-form">
-            <Field label="Default Workflow">
-              <select
-                value={form.default}
-                onChange={(e) => setForm({ ...form, default: e.target.value })}
-              >
-                {usable.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
+        <p className="help-text">
+          The statuses and transitions this project's issues follow. Changing a
+          workflow moves the issues onto it at once; an issue whose status the
+          new workflow lacks goes to its first status.
+        </p>
+        <ErrorBox error={error} />
+        {!form || !current ? (
+          !error && <LoadingPlaceholder label="Loading workflows" />
+        ) : !admin ? (
+          <Facts
+            items={[
+              ["Default", nameOf(current.default)],
+              ...current.types.map(
+                (t) =>
+                  [
+                    types.find((x) => x.id === t.typeId)?.name ?? "A type",
+                    nameOf(t.workflowId),
+                  ] as [string, string],
+              ),
+            ]}
+          />
+        ) : (
+          <>
+            <div className="work-form">
+              <Field label="Default Workflow">
+                <select
+                  value={form.default}
+                  onChange={(e) =>
+                    setForm({ ...form, default: e.target.value })
+                  }
+                >
+                  {choices.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                      {w.ownerProjectId && " (this project's own)"}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {types
+                .filter((t) => !t.archived)
+                .map((t) => (
+                  <Field key={t.id} label={t.name}>
+                    <select
+                      value={typeOf(t.id)}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          types: [
+                            ...form.types.filter((x) => x.typeId !== t.id),
+                            ...(e.target.value
+                              ? [{ typeId: t.id, workflowId: e.target.value }]
+                              : []),
+                          ],
+                        })
+                      }
+                    >
+                      <option value="">The Default Workflow</option>
+                      {choices.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                          {w.ownerProjectId && " (this project's own)"}
+                          {w.ownerProjectId && " (this project's own)"}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                 ))}
-              </select>
-            </Field>
-            {types
-              .filter((t) => !t.archived)
-              .map((t) => (
-                <Field key={t.id} label={t.name}>
-                  <select
-                    value={typeOf(t.id)}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        types: [
-                          ...form.types.filter((x) => x.typeId !== t.id),
-                          ...(e.target.value
-                            ? [{ typeId: t.id, workflowId: e.target.value }]
-                            : []),
-                        ],
-                      })
-                    }
-                  >
-                    <option value="">The Default Workflow</option>
-                    {usable.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ))}
-          </div>
-          <div className="form-actions">
-            {saved && <span role="status">Saved</span>}
-            <Button className="primary" onClick={save}>
-              Save Workflows
-            </Button>
-          </div>
-        </>
-      )}
-    </Panel>
+            </div>
+            <div className="form-actions">
+              {saved && <span role="status">Saved</span>}
+              <Button className="primary" onClick={save}>
+                Save Workflows
+              </Button>
+            </div>
+          </>
+        )}
+      </Panel>
+      {admin && <Workflows admin project={project} onChange={list} />}
+    </>
   );
 }
 
@@ -935,7 +633,7 @@ function Versions({ project }: { project: Project }) {
     setSaid(text);
     void load();
   };
-  const admin = can(project, "administer");
+  const admin = can(project, "versions");
   const path = `/work/projects/${encodeURIComponent(project.key)}/versions`;
   const load = () =>
     api<Version[]>(path)

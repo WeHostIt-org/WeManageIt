@@ -97,8 +97,9 @@ export function Related({
       await load();
     });
   const editable = writable && can(issue, "edit");
-  const removeButton = (name: string, run: () => void) =>
-    editable && (
+  const mayLink = writable && can(issue, "link");
+  const removeButton = (name: string, run: () => void, may = editable) =>
+    may && (
       <button
         type="button"
         className="icon-button"
@@ -151,7 +152,7 @@ export function Related({
       title="Related"
       meta={links.list && infra && count > 0 ? String(count) : undefined}
       action={
-        editable && (
+        (editable || mayLink) && (
           <button
             type="button"
             className="work-quiet"
@@ -173,6 +174,7 @@ export function Related({
       {adding && (
         <AddRelated
           issue={issue}
+          kinds={{ issues: mayLink, things: editable }}
           onAdded={async () => {
             await Promise.all([links.reload(), load()]);
           }}
@@ -192,14 +194,18 @@ export function Related({
         <IssueRows
           rows={links.list.map((l) => ({ ...l.issue, label: l.label }))}
           aside={(row) =>
-            removeButton(row.key, () => {
-              const link = links.list?.find((l) => l.issue.id === row.id);
-              if (link)
-                void act(async () => {
-                  await api("/work/links/" + link.id, "DELETE");
-                  await links.reload();
-                });
-            })
+            removeButton(
+              row.key,
+              () => {
+                const link = links.list?.find((l) => l.issue.id === row.id);
+                if (link)
+                  void act(async () => {
+                    await api("/work/links/" + link.id, "DELETE");
+                    await links.reload();
+                  });
+              },
+              mayLink,
+            )
           }
         />
       )}
@@ -259,15 +265,18 @@ export function Related({
 /** AddRelated links another issue, or a thing by its kind and ID. */
 function AddRelated({
   issue,
+  kinds,
   onAdded,
   onClose,
 }: {
   issue: Issue;
+  /** What may be linked: other issues, things of other modules. */
+  kinds: { issues: boolean; things: boolean };
   onAdded: () => Promise<void>;
   onClose: () => void;
 }) {
   const [types, setTypes] = useState<LinkType[]>([]);
-  const [kind, setKind] = useState("issue");
+  const [kind, setKind] = useState(kinds.issues ? "issue" : "asset");
   const [choice, setChoice] = useState("");
   const [ref, setRef] = useState("");
   const [title, setTitle] = useState("");
@@ -318,12 +327,13 @@ function AddRelated({
     >
       <Field label="Kind">
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="issue">Issue</option>
-          {Object.entries(refKinds).map(([id, l]) => (
-            <option key={id} value={id}>
-              {l}
-            </option>
-          ))}
+          {kinds.issues && <option value="issue">Issue</option>}
+          {kinds.things &&
+            Object.entries(refKinds).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
         </select>
       </Field>
       {kind === "issue" && (

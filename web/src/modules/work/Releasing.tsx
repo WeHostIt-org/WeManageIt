@@ -273,7 +273,7 @@ export function SharedReleases({ project }: { project: Project }) {
       setError(message(e));
     }
   }
-  const mayAdd = can(project, "administer") && !project.archivedAt;
+  const mayAdd = can(project, "versions") && !project.archivedAt;
   if (list?.length === 0 && !mayAdd) return null;
   return (
     <Panel
@@ -412,7 +412,7 @@ function SharedReleaseForm({
   useEffect(() => {
     api<Project[]>("/work/projects")
       .then((l) =>
-        setProjects(l.filter((p) => can(p, "administer") && !p.archivedAt)),
+        setProjects(l.filter((p) => can(p, "versions") && !p.archivedAt)),
       )
       .catch((e) => setError(message(e)));
   }, []);

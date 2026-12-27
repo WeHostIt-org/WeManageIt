@@ -99,6 +99,15 @@ func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, append([]Source{}, list...))
 }
 
+// GitSources are the sources for the modules that take their events on.
+func (m *Module) GitSources(ctx context.Context) ([]Source, error) {
+	rows, err := m.DB.Query(ctx, sourceColumns+`WHERE s.kind IN ('gitlab','github') ORDER BY lower(s.name),s.id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanSource)
+}
+
 func (in *SourceInput) check() string {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len([]rune(in.Name)) > 80 {
@@ -398,6 +407,13 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	if status != 200 {
 		platform.Error(w, status, result)
 		return
+	}
+	if m.Delivered != nil && kind != "generic" {
+		event, delivery := r.Header.Get("X-GitHub-Event"), r.Header.Get("X-GitHub-Delivery")
+		if kind == "gitlab" {
+			event, delivery = r.Header.Get("X-Gitlab-Event"), r.Header.Get("X-Gitlab-Event-UUID")
+		}
+		m.Delivered(ctx, id, event, delivery, body)
 	}
 	platform.JSON(w, 200, HookResult{result})
 }

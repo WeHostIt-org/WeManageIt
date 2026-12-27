@@ -327,7 +327,16 @@ export default function WorkBacklog({ project }: { project: Project }) {
   ];
   /** cell is a value that is changed where it stands. */
   const cell = (row: IssueRow, column: string, shown: ReactNode) =>
-    can(project, "edit") ? (
+    can(
+      project,
+      column === "due" || column === "start"
+        ? "schedule"
+        : column === "assignee"
+          ? "assign"
+          : column === "status"
+            ? "transition"
+            : "edit_fields",
+    ) ? (
       <EditCell
         row={row}
         column={column}

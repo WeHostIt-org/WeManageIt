@@ -1,6 +1,8 @@
 package flows
 
 import (
+	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -132,4 +134,30 @@ func (m *Module) workRules(w http.ResponseWriter, r *http.Request) {
 		out = append(out, rule)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// WorkButton is a rule people start from an issue.
+type WorkButton struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// WorkButtons lists the Flows an event would start, without starting them:
+// the buttons an issue offers.
+func (m *Module) WorkButtons(ctx context.Context, e Event) ([]WorkButton, error) {
+	flows, err := m.eventFlows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	data := maps.Clone(e.Data)
+	data["event"] = e.Type
+	out := []WorkButton{}
+	for _, ef := range flows {
+		if ef.tenant == tenant.Of(ctx) && slices.ContainsFunc(ef.nodes, func(n Node) bool { return (eventTrigger{}).matches(&n, e, Item{JSON: data}) }) {
+			out = append(out, WorkButton{ID: ef.flow.ID, Name: ef.flow.Name, Description: ef.flow.Description})
+		}
+	}
+	slices.SortFunc(out, func(a, b WorkButton) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
 }
