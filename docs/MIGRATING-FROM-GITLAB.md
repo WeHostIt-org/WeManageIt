@@ -41,6 +41,6 @@ Confidential GitLab issues come in like any other issue; restrict the Work proje
 
 - Old GitLab issue addresses lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or the reference group/project#12.
 - **Close Import** drops the stored copy of what was read.
-- Keep linking merge requests to issues from GitLab: see [Links and the Infrastructure Panel](WORK.md#links-and-the-infrastructure-panel).
+- Keep linking merge requests to issues from GitLab: see [Related Issues and Infrastructure](WORK.md#related-issues-and-infrastructure).
 
 See [Work](WORK.md#imports) for the import screens in full.

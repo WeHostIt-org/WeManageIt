@@ -4,11 +4,11 @@ import { message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { Badge, Field as FormField, TableWrap } from "../../components/ui";
 import { Ago } from "../../components/workspace";
+import { PersonMark, TypeMark } from "./marks";
 import {
   categoryLabels,
   issueHash,
   priorityLabels,
-  statusTone,
   workApi,
   type Field,
   type IssueRow,
@@ -92,10 +92,10 @@ export function SettingsNav({
  * reading. */
 export function StatusBadge({ row }: { row: IssueRow }) {
   return (
-    <Badge tone={statusTone(row.statusCategory)}>
+    <span className={"badge work-status " + row.statusCategory}>
       {row.statusName}
       <span className="sr-only"> ({categoryLabels[row.statusCategory]})</span>
-    </Badge>
+    </span>
   );
 }
 
@@ -105,6 +105,35 @@ export function IssueKey({ issueKey }: { issueKey: string }) {
     <a className="work-key" href={issueHash(issueKey)}>
       {issueKey}
     </a>
+  );
+}
+
+/** IssueRows are issues as lines: type, summary and key, status and who has
+ * it. label is what one is to the issue that lists it. */
+export function IssueRows({
+  rows,
+  aside,
+}: {
+  rows: (IssueRow & { label?: string })[];
+  aside?: (row: IssueRow) => ReactNode;
+}) {
+  return (
+    <ul className="work-lines">
+      {rows.map((r) => (
+        <li key={(r.label ?? "") + r.id} data-issue={r.key}>
+          <TypeMark icon={r.typeIcon} name={r.typeName} />
+          <span className="work-line-main">
+            {r.label && <small className="work-muted">{r.label}</small>}
+            <span>
+              {r.summary} <IssueKey issueKey={r.key} />
+            </span>
+          </span>
+          <StatusBadge row={r} />
+          <PersonMark id={r.assigneeId} name={r.assigneeName} />
+          {aside?.(r)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -95,6 +95,7 @@
     "test:flow-insights": "node tests/flow-insights.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "test:work-layout": "node tests/work-layout.mjs",
+    "test:work-panel": "node tests/work-panel.mjs",
     "test:work-screens": "node tests/work-screens.mjs",
     "test:work-fields": "node tests/work-fields.mjs",
     "test:work-settings-scope": "node tests/work-settings-scope.mjs",

@@ -185,17 +185,19 @@ try {
   // The sidebar holds the Work level, in order, and none of a project's own
   // pages.
   await page.goto(base + "/#Your%20work");
-  await expect(
-    sidebar.getByRole("button", { name: "Your Work", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("button", { name: /^Home/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   const names = async (label) =>
     (
       await sidebar
         .getByRole("navigation", { name: label })
         .getByRole("button")
+        .locator(".nav-text")
         .allTextContents()
     ).map((s) => s.trim());
-  assert.deepEqual(await names("Main navigation"), ["Your Work", "Projects"]);
+  assert.deepEqual(await names("Main navigation"), ["Home", "Projects"]);
   assert.deepEqual(await names("Across Projects"), [
     "Filters",
     "Dashboards",
@@ -226,11 +228,15 @@ try {
     "List",
     "Calendar",
     "Reports",
-    "Project Settings",
   ]);
-  await expect(
-    sidebar.getByRole("button", { name: "Projects", exact: true }),
-  ).toHaveAttribute("aria-current", "true");
+  // One that was opened is under Recent Projects until it is starred.
+  if (!again)
+    await expect(
+      sidebar
+        .getByRole("navigation", { name: "Recent Projects" })
+        .getByRole("button", { name: called })
+        .first(),
+    ).toHaveAttribute("aria-current", "true");
   const metric = (name) =>
     page
       .locator(".metric-strip > div")
@@ -297,16 +303,20 @@ try {
   ).toHaveCount(0);
   assert.equal(hash(), `#work-project/${ops}/list?assignee=none`);
   await shot("list");
-  // Its filters come back from the address, and Back returns to them.
+  // An issue opens beside the list, and Back closes it with the filters
+  // kept.
   await page.getByRole("link", { name: ops + "-3", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Rotate the backup keys", level: 1 }),
+    page
+      .getByRole("complementary", { name: `Issue ${ops}-3` })
+      .getByRole("heading", { name: /^Rotate the backup keys/, level: 2 }),
   ).toBeVisible();
   await expect(starred).toHaveAttribute("aria-current", "true");
   await page.goBack();
+  await expect(page.locator(".work-panel")).toHaveCount(0);
   await expect(page.getByLabel("Assignee")).toHaveValue("none");
 
-  // Board: columns are divided by lines and only cards are boxed.
+  // Board: a column is a borderless tray that its cards stand on.
   await page.goto(`${base}/#work-project/${ops}/board`);
   const columns = page.locator(".work-column");
   const cardIn = (n, key) =>
@@ -315,13 +325,9 @@ try {
   assert.deepEqual(
     await columns.nth(1).evaluate((e) => {
       const s = getComputedStyle(e);
-      return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth];
+      return [s.borderWidth, s.backgroundColor === "rgba(0, 0, 0, 0)"];
     }),
-    ["0px", "0px", "0px"],
-  );
-  assert.equal(
-    await columns.nth(1).evaluate((e) => getComputedStyle(e).borderLeftWidth),
-    "1px",
+    ["0px", false],
   );
   await shot("board");
   const card = (key) =>
@@ -339,7 +345,7 @@ try {
       .evaluate((e) => e.scrollIntoView({ behavior: "instant" }));
     await page.waitForTimeout(300);
     await card(key).dragTo(columns.nth(to), {
-      sourcePosition: { x: 200, y: 20 },
+      sourcePosition: { x: 120, y: 20 },
       targetPosition: { x: 150, y: 80 },
     });
   };
@@ -365,14 +371,14 @@ try {
   await menu.focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("menuitem", { name: "In Progress" }),
+    page.getByRole("menuitem", { name: "Move to In Progress" }),
   ).toBeFocused();
   await shot("board-move-to");
   await page.keyboard.press("Enter");
   await expect(cardIn(1, ops + "-3")).toBeVisible();
   await expect.poll(() => statusOf(ops + "-3")).toBe("In Progress");
   await page.getByRole("button", { name: `Move To: ${ops}-6` }).click();
-  await page.getByRole("menuitem", { name: "Done" }).click();
+  await page.getByRole("menuitem", { name: "Move to Done" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: ops + "-6" }),
   ).toContainText("No transition you may use");
@@ -399,7 +405,7 @@ try {
     await expect
       .poll(hash, { message: old })
       .toContain(want.replace("%20", " ").replace("+", " "));
-    await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+    await expect(page.getByRole("heading").first()).toBeVisible();
     await visited;
   }
   await expect(page.getByLabel("Saved Filter")).toHaveValue("all");
@@ -457,7 +463,10 @@ try {
   // Create Issue starts in the project that is open.
   await page.goto(`${base}/#work-project/${desk}/list`);
   await expect(tab("List")).toHaveAttribute("aria-selected", "true");
-  await sidebar.getByRole("button", { name: "Create Issue" }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Create Issue" })
+    .click();
   await expect(page.getByRole("dialog").getByLabel(/^Project/)).toHaveValue(
     desk,
   );
@@ -570,7 +579,9 @@ try {
   ).toHaveCount(0);
   await viewer.page.goto(`${base}/#work-project/${ops}/board`);
   await viewer.page.getByRole("button", { name: `Move To: ${ops}-1` }).click();
-  await viewer.page.getByRole("menuitem", { name: "In Progress" }).click();
+  await viewer.page
+    .getByRole("menuitem", { name: "Move to In Progress" })
+    .click();
   await expect(viewer.page.getByRole("alert")).toContainText(
     "may not change the status",
   );

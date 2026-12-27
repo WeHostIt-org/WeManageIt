@@ -159,7 +159,7 @@ body.dg-kiosk .app-header {
   justify-content: center;
   min-width: 44px;
 }
-.app-header .head-find > button {
+.app-header .head-find > button:where(:not(.head-create)) {
   display: flex;
   align-items: center;
   gap: var(--space-10);

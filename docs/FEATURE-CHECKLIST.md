@@ -2579,7 +2579,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
 - [x] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
-- [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
+- [x] WMI-2701 — Home page: what needs you, then open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
 - [x] WMI-2703 — Assignment and mention notices decided per recipient when sent, after the change commits, only to people who may browse the project.
 - [x] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
@@ -2615,7 +2615,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
 - [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
 - [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
-- [x] WMI-3920 — Work in two levels: a sidebar for what spans projects (Create Issue, Your Work, Projects, Starred Projects, Filters, Dashboards, Plans, Goals, Teams, Work Settings), and each project's pages as its own tabs.
+- [x] WMI-3920 — Work in two levels: a sidebar for what spans projects (Home, Projects, Starred and Recent Projects, Filters, Dashboards, Plans, Goals, Teams, Work Settings), and each project's pages as its own tabs.
 - [x] WMI-3921 — Project header with name, key and star over the tabs Summary, Timeline, Backlog, Board, List, Calendar, Reports, Queues (service projects only) and Project Settings, each with its own address, keyboard operable and scrolling inside its strip at 320 px.
 - [x] WMI-3922 — Project Summary: open, created, done, due soon, overdue and unassigned counts, breakdowns by status, priority, type and person that open the issues they count, due next and recent activity, for people who may browse the project.
 - [x] WMI-3923 — A List tab per project and a built-in All Issues filter over every project the person may browse, with their filters in the address.
@@ -2632,7 +2632,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3934 — Move an issue to another project with a plan first: new key, types and statuses mapped, what stays behind listed, old keys keep working, security levels never opened unasked.
 - [x] WMI-3935 — Flag an issue as stuck with a note, shown on its page, in lists and on its card, and searchable.
 - [x] WMI-3936 — Archive done issues: read-only, out of lists, boards and searches, still in reports, and brought back at any time.
-- [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Your Work with the ones opened lately; each person's own, and only what they may still open.
+- [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Home with the ones opened lately; each person's own, and only what they may still open.
 - [x] WMI-3938 — Choose, order and sort the columns of issue lists and searches, custom fields included, kept per person
 - [x] WMI-3939 — Split View: the chosen issue beside its list on wide screens
 - [x] WMI-3940 — Change status, priority, assignee, labels, dates, points and size straight from a list, and tick rows for Bulk Change
@@ -2676,6 +2676,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3981 — Lines between blocking and blocked issues on the timeline and in plans
 - [x] WMI-3982 — Automatic schedule of a plan as a scenario, by dependencies, hours and absences
 - [x] WMI-3983 — Import straight from an issue tracker's address through its API, with attachments
+- [x] WMI-4258 — An issue opens beside the board, backlog or list, by mouse or keyboard, with an address to share
+- [x] WMI-4259 — Change an issue's summary, description and fields in place, and move it to its next step with one button
+- [x] WMI-4260 — Home leads with what needs the person: approvals, mentions, and late or flagged issues, counted in the sidebar
 
 #### Performance
 

@@ -181,7 +181,7 @@ try {
         await page.getByRole("button", { name: "Preview Rights" }).click();
         await expect(
           page.getByRole("region", { name: /^Rights of/ }),
-        ).toContainText("holds every right");
+        ).toContainText(/holds? every right/);
       }
       const by = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
