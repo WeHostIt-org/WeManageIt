@@ -263,6 +263,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/policy/providers/{provider}", m.putProviderPolicy)
 	mux.HandleFunc("POST /api/ai/policy/flows", m.setFlowsMode)
 	mux.HandleFunc("POST /api/ai/kill-switch", m.killSwitch)
+	mux.HandleFunc("PUT /api/ai/kill-switch/reason", m.killReason)
 	mux.HandleFunc("GET /api/ai/providers", m.listProviders)
 	mux.HandleFunc("POST /api/ai/providers/{provider}/test", m.testProvider)
 	mux.HandleFunc("GET /api/ai/providers/{provider}/models", m.providerModels)

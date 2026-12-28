@@ -3,23 +3,25 @@
 // diagram crafted to carry script or links shows only as a picture.
 import mermaid from "mermaid";
 
-let ready = false;
+let ready = "";
 let seq = 0;
 
+// setup takes the theme in use, again when it has changed.
 function setup() {
-  if (ready) return;
-  const dark = document.documentElement.style.colorScheme !== "light";
+  const dark = document.documentElement.dataset.theme !== "light";
+  const theme = dark ? "dark" : "neutral";
+  if (ready === theme) return;
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
     htmlLabels: false,
     flowchart: { htmlLabels: false },
-    theme: dark ? "dark" : "neutral",
+    theme,
     // A picture cannot load the app's web font: a system font instead.
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
     maxTextSize: 50_000,
   });
-  ready = true;
+  ready = theme;
 }
 
 /** renderMermaid turns diagram source into an image address. */

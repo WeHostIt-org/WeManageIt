@@ -128,7 +128,8 @@ export function summaryOf(markdown: string) {
 // readable is a document as the Wiki shows it. The Markdown reader builds
 // text, never HTML, so the few HTML lines GitLab draws (the README's centred
 // banner and badges, folded sections, comments) would show as tags: comments
-// and centred blocks go, and a fold's summary becomes a heading.
+// and centred blocks go, a fold's summary becomes a heading, and an alert
+// (> [!WARNING]) is a quote that starts with its title.
 export function readable(markdown: string) {
   const out: string[] = [];
   let fence = "",
@@ -164,6 +165,13 @@ export function readable(markdown: string) {
         continue;
       }
       if (/^\s*<\/?details[^>]*>\s*$/i.test(l)) continue;
+      const alert = l.match(/^ {0,3}> ?\[!([a-z]+)\]\s*(.*?)\s*$/i);
+      if (alert) {
+        const kind =
+          alert[1][0].toUpperCase() + alert[1].slice(1).toLowerCase();
+        out.push(`> **${alert[2] || kind}**`, ">");
+        continue;
+      }
     }
     out.push(l);
   }

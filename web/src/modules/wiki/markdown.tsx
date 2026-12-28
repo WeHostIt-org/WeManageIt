@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, FileCode2, Link2 } from "lucide-react";
 import { plain, resolveLink, type Doc } from "./catalog";
 import { wikiHash } from "../../lib/wiki";
+import { useTheme } from "../docs/useTheme";
 
 // A Markdown reader for the documentation: CommonMark blocks and inlines
 // plus GitHub tables, task items, strikethrough and bare links. It builds
@@ -793,6 +794,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
 // loads and when it cannot be drawn.
 function Diagram({ code }: { code: string }) {
   const [src, setSrc] = useState("");
+  const theme = useTheme();
   useEffect(() => {
     let live = true;
     import("../docs/mermaid")
@@ -802,7 +804,7 @@ function Diagram({ code }: { code: string }) {
     return () => {
       live = false;
     };
-  }, [code]);
+  }, [code, theme]);
   if (!src) return <CodeBlock code={code} lang="mermaid" />;
   return (
     <figure className="wiki-diagram">

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 230" role="img" aria-labelledby="t">
+  <title id="t">Live demo: try WeManageIt in your browser at demo.wemanageit.dev</title>
+  <rect width="960" height="230" rx="28" fill="#15191d"/>
+  <rect x="1" y="1" width="958" height="228" rx="27" fill="none" stroke="#f3f5f7" stroke-opacity=".18" stroke-width="1"/>
+  <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+    <rect x="48" y="38" width="136" height="28" rx="14" fill="#f331c5"/>
+    <circle cx="66" cy="52" r="4" fill="#15191d"/>
+    <text x="78" y="57" font-size="14" font-weight="700" fill="#15191d">Public Demo</text>
+    <text x="48" y="112" font-size="33" font-weight="700" fill="#f3f5f7">Try It In Your Browser</text>
+    <text x="48" y="145" font-size="19" fill="#b9c1c8">Look around a complete WeManageIt, with nothing to install.</text>
+    <text x="48" y="188" font-size="20" font-weight="600" fill="#00cbea">demo.wemanageit.dev</text>
+    <rect x="664" y="83" width="248" height="64" rx="14" fill="#00cbea"/>
+    <text x="690" y="122" font-size="20" font-weight="700" fill="#15191d">Open The Demo</text>
+    <path d="M873 107l9 8-9 8M864 115h18" fill="none" stroke="#15191d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

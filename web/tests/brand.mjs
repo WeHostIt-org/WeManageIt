@@ -217,51 +217,60 @@ try {
           height: 32,
         });
         const box = await page.locator(".head-brand .brand").boundingBox();
-        assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+        // The smallest phones give the room beside the mark to the search.
+        assert.ok(
+          box.width >= (width > 320 ? 44 : 32) && box.height >= 44,
+          JSON.stringify(box),
+        );
         await sideways(page);
         await shoot(page, `header-${width}-${scheme}`);
       }
       await page.context().close();
     });
 
-    await check(`the classic sidebar is dark in both (${scheme})`, async () => {
-      const page = await open({ scheme, switcher: "classic" });
-      const logo = await one(page, ".sidebar", { file: "logo-dark.svg" });
-      assert.ok(logo.height >= 42 && logo.height <= 43, JSON.stringify(logo));
-      await shoot(page, "sidebar-" + scheme);
-      await page.context().close();
-      const small = await open({
-        scheme,
-        switcher: "classic",
-        collapsed: true,
-      });
-      await one(small, ".sidebar", {
-        file: "icon.svg",
-        width: 32,
-        height: 32,
-        name: "WeManageIt home",
-      });
-      await shoot(small, "sidebar-collapsed-" + scheme);
-      // The phone's drawer: the close button stays clear of the logo.
-      await small.setViewportSize({ width: 390, height: 900 });
-      await small
-        .getByRole("button", { name: "Open navigation" })
-        .first()
-        .click();
-      await small.waitForTimeout(300);
-      await one(small, ".sidebar", { file: "logo-dark.svg" });
-      const [logoBox, close] = [
-        await small.locator(".sidebar .brand-logo").boundingBox(),
-        await small.locator(".sidebar .mobile-close").boundingBox(),
-      ];
-      assert.ok(
-        logoBox.x + logoBox.width <= close.x ||
-          logoBox.y >= close.y + close.height,
-        JSON.stringify([logoBox, close]),
-      );
-      await shoot(small, "drawer-390-" + scheme);
-      await small.context().close();
-    });
+    await check(
+      `the classic sidebar follows the theme (${scheme})`,
+      async () => {
+        const page = await open({ scheme, switcher: "classic" });
+        const logo = await one(page, ".sidebar", {
+          file: `logo-${scheme}.svg`,
+        });
+        assert.ok(logo.height >= 42 && logo.height <= 43, JSON.stringify(logo));
+        await shoot(page, "sidebar-" + scheme);
+        await page.context().close();
+        const small = await open({
+          scheme,
+          switcher: "classic",
+          collapsed: true,
+        });
+        await one(small, ".sidebar", {
+          file: "icon.svg",
+          width: 32,
+          height: 32,
+          name: "WeManageIt home",
+        });
+        await shoot(small, "sidebar-collapsed-" + scheme);
+        // The phone's drawer: the close button stays clear of the logo.
+        await small.setViewportSize({ width: 390, height: 900 });
+        await small
+          .getByRole("button", { name: "Open navigation" })
+          .first()
+          .click();
+        await small.waitForTimeout(300);
+        await one(small, ".sidebar", { file: `logo-${scheme}.svg` });
+        const [logoBox, close] = [
+          await small.locator(".sidebar .brand-logo:visible").boundingBox(),
+          await small.locator(".sidebar .mobile-close").boundingBox(),
+        ];
+        assert.ok(
+          logoBox.x + logoBox.width <= close.x ||
+            logoBox.y >= close.y + close.height,
+          JSON.stringify([logoBox, close]),
+        );
+        await shoot(small, "drawer-390-" + scheme);
+        await small.context().close();
+      },
+    );
 
     await check(`sign-in shows it at 64 px (${scheme})`, async () => {
       const page = await open({ scheme, signedIn: false });

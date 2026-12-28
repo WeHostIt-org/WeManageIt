@@ -361,7 +361,8 @@ export default function MonitorPage({
                       {m.state.message}
                     </>
                   ) : (
-                    "No check has run yet."
+                    // A check without a message still ran.
+                    !m.state.recent?.length && "No check has run yet."
                   )}
                 </p>
                 {operator && m.state.status === "down" && (

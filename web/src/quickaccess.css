@@ -450,7 +450,7 @@ a.qa-open:hover .qa-title {
   border-radius: 50%;
   background: currentColor;
   color: inherit;
-  stroke: var(--panel);
+  stroke: var(--side-ground);
   stroke-width: 3;
 }
 .sidebar .qa-side-entry.unavailable .qa-side-sub::before {
@@ -492,7 +492,7 @@ a.qa-open:hover .qa-title {
     opacity: 0;
   }
 }
-/* Renaming a favourite in the sidebar, which is dark in every theme. */
+/* Renaming a favourite in the sidebar. */
 .sidebar .qa-side-form {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -505,9 +505,9 @@ a.qa-open:hover .qa-title {
   width: 100%;
   min-height: 38px;
   padding: 0 var(--space-12);
-  color: #f3f5f7;
-  background: #20262c;
-  border: 1px solid #56616c;
+  color: var(--side-strong);
+  background: var(--side-field);
+  border: 1px solid var(--side-field-edge);
   border-radius: var(--radius-control);
   font-size: 0.875rem;
 }
@@ -515,9 +515,9 @@ a.qa-open:hover .qa-title {
   justify-content: center;
   min-height: 34px;
   padding: 0 var(--space-8);
-  color: #f3f5f7;
-  background: #20262c;
-  border: 1px solid #56616c;
+  color: var(--side-strong);
+  background: var(--side-field);
+  border: 1px solid var(--side-field-edge);
   border-radius: var(--radius-control);
   font-size: 0.875rem;
 }

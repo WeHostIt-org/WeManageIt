@@ -1497,7 +1497,49 @@ html:has(.context-bar) {
 
 /* Charts */
 .line-chart {
+  position: relative;
   margin: 0;
+}
+.chart-pick {
+  pointer-events: none;
+}
+.chart-pick line {
+  stroke: var(--secondary);
+  stroke-width: 1;
+}
+/* The values at the sample pointed at, beside its line and never under the
+   pointer's way. */
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  display: grid;
+  gap: var(--space-4);
+  max-width: 16rem;
+  margin-left: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  color: var(--foreground);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chart-tip.before {
+  margin-left: calc(-1 * var(--space-12));
+  transform: translateX(-100%);
+}
+.chart-tip > span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  color: var(--secondary);
+}
+.chart-tip b {
+  color: var(--foreground);
+  white-space: nowrap;
 }
 .line-chart > svg {
   display: block;

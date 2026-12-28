@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../modules/observe/lib/testing";
-import LineChart, { axisNumber, yAxisLeft } from "./LineChart";
+import LineChart, { axisNumber, sampleAt, yAxisLeft } from "./LineChart";
 
 test("short y labels keep the usual 40 px margin", () => {
   assert.equal(yAxisLeft(["0", "25", "50", "75", "100"]), 40);
@@ -62,4 +62,18 @@ test("every y label starts inside the drawing", () => {
       );
   }
   assert.equal(axisNumber(1500), "1.5K");
+});
+
+test("the tooltip reads the nearest sample and never fills a gap", () => {
+  const at = (minute: number) => Date.UTC(2026, 0, 1, 0, minute);
+  const p = points([10, 20, 30, 40]);
+  assert.equal(sampleAt(p, at(1)), 20);
+  assert.equal(sampleAt(p, at(1) + 20_000), 20);
+  assert.equal(
+    sampleAt([{ ...p[0], value: null }, ...p.slice(1)], at(0)),
+    null,
+  );
+  // A series that ended earlier has no value there.
+  assert.equal(sampleAt(p, at(30)), null);
+  assert.equal(sampleAt([], at(1)), null);
 });

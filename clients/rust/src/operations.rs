@@ -10358,13 +10358,24 @@ impl Client {
 
     /// Turn the AI kill switch on or off.
     ///
-    /// On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+    /// On stops every AI call (Flows included) and all MCP access at once. A reason is optional and can follow (PUT /api/ai/kill-switch/reason). Turned on again while on, it keeps who turned it on, when, and the reason unless a new one is given. Off needs a recent sign-in. Audited (ai.killswitch.on and off).
     ///
     /// `POST /api/ai/kill-switch` · requires administrator.
     ///
     /// Body schema: `AIKillSwitchInput` in the OpenAPI contract.
     pub async fn turn_a_i_kill_switch_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/ai/kill-switch", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Say why the AI kill switch is on.
+    ///
+    /// Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).
+    ///
+    /// `PUT /api/ai/kill-switch/reason` · requires administrator.
+    ///
+    /// Body schema: `AIKillReasonInput` in the OpenAPI contract.
+    pub async fn say_why_a_i_kill_switch_is_on<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/kill-switch/reason", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List AI providers.

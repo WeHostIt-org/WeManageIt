@@ -87,3 +87,11 @@ test("readable drops HTML the reader would show as tags, but not in code", () =>
     "\n### Status: Uptime\n- One\n",
   );
 });
+
+test("readable shows an alert as a quote that starts with its title", () => {
+  assert.equal(
+    readable("> [!warning] Read This\n> Text\n\n> [!NOTE]\n> More"),
+    "> **Read This**\n>\n> Text\n\n> **Note**\n>\n> More",
+  );
+  assert.equal(readable("```\n> [!NOTE]\n```"), "```\n> [!NOTE]\n```");
+});

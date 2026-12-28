@@ -15,6 +15,7 @@ import {
   type Redaction,
 } from "./model";
 import { FlowsNotice } from "./shared";
+import { formatDateTime } from "../../lib/datetime";
 import { aiStatusChanged } from "./KillSwitchBanner";
 import { helpersList, type Helper } from "./assistant/AIHelp";
 import { differs, SettingScope } from "../../components/SettingsSection";
@@ -61,6 +62,7 @@ export default function AIPolicy() {
     knowledgeModel: "",
   });
   const [helperList, setHelperList] = useState<Helper[]>([]);
+  // The reason follows the switch: it is asked for once all AI has stopped.
   const [reason, setReason] = useState("");
   const load = useCallback(async () => {
     try {
@@ -94,7 +96,20 @@ export default function AIPolicy() {
       setP(
         await api<Policy>("/ai/kill-switch", "POST", {
           on,
-          reason: on ? reason.trim() : "",
+        }),
+      );
+      aiStatusChanged();
+      setReason("");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function explain() {
+    try {
+      setP(
+        await api<Policy>("/ai/kill-switch/reason", "PUT", {
+          reason: reason.trim(),
         }),
       );
       aiStatusChanged();
@@ -159,34 +174,52 @@ export default function AIPolicy() {
             </p>
             <HelpTip doc="ai" section="Kill switch">
               Turning it on stops every AI call, Flows included, and all AI
-              access over MCP at once. Turning it off asks you to sign in again
-              if you have not recently.
+              access over MCP at once; you can say why afterwards. Turning it
+              off asks you to sign in again if you have not recently.
             </HelpTip>
+            {p.killSwitch && (
+              <p>
+                Turned on{p.killBy && ` by ${p.killBy}`}
+                {p.killAt && ` at ${formatDateTime(p.killAt)}`}.{" "}
+                {p.killReason
+                  ? `Reason: ${p.killReason}`
+                  : "No reason given yet."}
+              </p>
+            )}
             {edit &&
               (p.killSwitch ? (
-                <button type="button" onClick={() => void kill(false)}>
-                  Turn Kill Switch Off
-                </button>
-              ) : (
-                <form
-                  className="ai-kill"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void kill(true);
-                  }}
-                >
-                  <Field label="Reason">
-                    <input
-                      value={reason}
-                      maxLength={300}
-                      placeholder="What happened"
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </Field>
-                  <button type="submit" className="danger">
-                    Turn Kill Switch On
+                <>
+                  <form
+                    className="ai-kill"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void explain();
+                    }}
+                  >
+                    <Field label={p.killReason ? "New Reason" : "Reason"}>
+                      <input
+                        value={reason}
+                        maxLength={300}
+                        placeholder="What happened"
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                    </Field>
+                    <button type="submit" disabled={!reason.trim()}>
+                      Save Reason
+                    </button>
+                  </form>
+                  <button type="button" onClick={() => void kill(false)}>
+                    Turn Kill Switch Off
                   </button>
-                </form>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => void kill(true)}
+                >
+                  Turn Kill Switch On
+                </button>
               ))}
           </Panel>
           <Panel title="Flows">
