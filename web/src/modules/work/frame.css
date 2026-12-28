@@ -160,7 +160,7 @@
   background: var(--tint-red);
   color: var(--on-red);
 }
-/* The map of every area has the dark sidebar's colours of its own. */
+/* The map of every area has the sidebar's colours of its own. */
 .app-shell[data-area="Work"] > .sidebar .nav-map-filter {
   color: var(--foreground);
   background: var(--panel);

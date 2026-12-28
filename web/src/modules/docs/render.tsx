@@ -19,6 +19,7 @@ import {
   liveRefsOf,
 } from "./model";
 import { LiveBlock, LiveProvider } from "./Live";
+import { useTheme } from "./useTheme";
 
 // The Docs workspace's Markdown view. Pages are written by people, so the
 // text is untrusted: it is parsed into React elements and never set as
@@ -189,6 +190,7 @@ export function Mermaid({ source }: { source: string }) {
   const [state, setState] = useState<
     { kind: "loading" } | { kind: "ok"; src: string } | { kind: "bad" }
   >({ kind: "loading" });
+  const theme = useTheme();
   useEffect(() => {
     let live = true;
     setState({ kind: "loading" });
@@ -199,7 +201,7 @@ export function Mermaid({ source }: { source: string }) {
     return () => {
       live = false;
     };
-  }, [source]);
+  }, [source, theme]);
   if (state.kind === "ok")
     return (
       <figure className="docs-diagram">

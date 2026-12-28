@@ -98,7 +98,7 @@ To replace a key, add a new one; the old one is archived. Removing a key stops i
 
 ## Kill Switch
 
-The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on asks for a reason. While it is on, a banner at the top of every page says so, with the reason and who turned it on, to everyone who holds Use AI and to administrators. Turning it off asks an administrator to sign in again if they have not recently.
+The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on takes one press and never waits for a reason. The page then asks for one, which can be given or changed while the switch is on; both are in the audit log. While it is on, a banner at the top of every page says so, with the reason and who turned it on, to everyone who holds Use AI and to administrators. Turning it off asks an administrator to sign in again if they have not recently.
 
 ## Flows
 
@@ -164,6 +164,8 @@ How rules combine:
 
 **Search Sections** finds a page or workspace by name, **In Workspace** keeps one workspace, and **Only what has a rule** keeps the rows with a rule of their own. Each page names the workspace it is in.
 
+A page without a rule of its own shows its workspace's, marked **Inherited**. Where a workspace's Deny wins over a page's own Allow, the page shows Deny and says so. Under each workspace is its state across all its pages and capabilities: **All Allowed**, **All Denied**, **Not Set**, or the count of each, with a bar. Both follow your changes before they are saved. They cover the rules you have open (everyone, a group or yourself); [What AI May Do Here](#what-ai-may-do-here) has the final decision for a person.
+
 Press a cell to move it between inherit, allow and deny. Changes are listed before saving, with the pages below that keep their own rule. A reason is recorded in the audit log. If someone else changed the rules since you opened the page, saving is refused; reload and try again.
 
 When you test what AI may do for yourself, you see each decision and why, but not who wrote the rule or their reason.
@@ -228,6 +230,7 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | PUT | `/api/ai/policy/providers/{provider}` | Administrators |
 | POST | `/api/ai/policy/flows` | Administrators |
 | POST | `/api/ai/kill-switch` | Administrators |
+| PUT | `/api/ai/kill-switch/reason` | Administrators |
 | GET | `/api/ai/providers` | Everyone |
 | POST | `/api/ai/providers/{provider}/test`, GET `/api/ai/providers/{provider}/models` | Managers |
 | PUT | `/api/ai/keys/{provider}`, POST `/api/ai/keys/{id}/remove` | Managers; the key for everyone (scope global) administrators only |

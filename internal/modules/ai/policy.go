@@ -745,7 +745,10 @@ func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.On {
-		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=true,kill_reason=$2,kill_by=$3,kill_at=now(),version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
+		// Pressed again while it is on, it keeps who stopped AI first and
+		// when, and a reason already given.
+		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=true,kill_reason=CASE WHEN kill_switch AND $2='' THEN kill_reason ELSE $2 END,
+ kill_by=CASE WHEN kill_switch THEN kill_by ELSE $3 END,kill_at=CASE WHEN kill_switch THEN kill_at ELSE now() END,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
 			tid(ctx), clip(strings.TrimSpace(in.Reason), 300), u.Username)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=false,kill_reason='',kill_by='',kill_at=NULL,version=version+1,updated_by=$2,updated_at=now() WHERE tenant_id=$1`,
@@ -765,6 +768,54 @@ func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = m.CheckFlowsNotice(ctx)
+	v, _ := m.policyView(ctx, u)
+	platform.JSON(w, 200, v)
+}
+
+// KillReasonInput says why the kill switch is on.
+type KillReasonInput struct {
+	Reason string `json:"reason"`
+}
+
+// killReason records why the kill switch is on. The switch itself never
+// waits for a reason, so people give it afterwards; this never turns the
+// switch on or off.
+func (m *Module) killReason(w http.ResponseWriter, r *http.Request) {
+	if !m.admin(w, r) {
+		return
+	}
+	var in KillReasonInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	reason := clip(strings.TrimSpace(in.Reason), 300)
+	if reason == "" {
+		platform.Error(w, 400, "Say why the kill switch is on")
+		return
+	}
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the reason")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var before string
+	err = tx.QueryRow(ctx, `SELECT kill_reason FROM ai_policy WHERE tenant_id=$1 AND kill_switch FOR UPDATE`, tid(ctx)).Scan(&before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 409, "The kill switch is off, so there is nothing to explain")
+		return
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_reason=$2,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`, tid(ctx), reason, u.Username)
+	}
+	if err == nil {
+		err = platform.AuditTx(ctx, tx, r, "ai.killswitch.reason", "ai/policy", "success", map[string]any{"reason": before}, map[string]any{"reason": reason})
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not save the reason")
+		return
+	}
 	v, _ := m.policyView(ctx, u)
 	platform.JSON(w, 200, v)
 }

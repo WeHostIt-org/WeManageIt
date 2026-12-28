@@ -36,7 +36,7 @@
 .sidebar .work-nav + .work-nav {
   margin-top: var(--space-12);
   padding-top: var(--space-12);
-  border-top: 1px solid #30373f;
+  border-top: 1px solid var(--side-edge);
 }
 .sidebar .work-nav .nav-text {
   min-width: 0;

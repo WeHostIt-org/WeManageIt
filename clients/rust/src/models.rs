@@ -1441,6 +1441,14 @@ pub struct AIKeyInput {
     pub scope: ::std::option::Option<::std::string::String>,
 }
 
+/// `AIKillReasonInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIKillReasonInput {
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
 /// `AIKillSwitchInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

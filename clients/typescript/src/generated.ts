@@ -34,6 +34,7 @@ export type AIKey = { createdAt: string; id: string; owner: string; ownerName: s
 export type AIKeyCreate = { client?: string; days?: number; domains?: string[] | null; ipAllow?: string[] | null; name: string; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
 export type AIKeyCreated = { endpoint: string; id: string; key: string; };
 export type AIKeyInput = { groupId?: string; key: string; scope?: string; };
+export type AIKillReasonInput = { reason: string; };
 export type AIKillSwitchInput = { on: boolean; reason?: string; };
 export type AIKnowledgeHit = { ref: string; score: number; source: string; text: string; title: string; };
 export type AIKnowledgeState = { by: string; chunks: number; embedder: string; error: string; finishedAt: string | null; items: number; on: boolean; skipped: number; startedAt: string | null; state: string; stored: Record<string, number> | null; };
@@ -8894,10 +8895,16 @@ export interface Operations {
   chooseHowFlowsAICallsAreDecided(body: AIFlowsModeInput): Promise<AIPolicyView>;
   /**
    * Turn the AI kill switch on or off.
-   * On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+   * On stops every AI call (Flows included) and all MCP access at once. A reason is optional and can follow (PUT /api/ai/kill-switch/reason). Turned on again while on, it keeps who turned it on, when, and the reason unless a new one is given. Off needs a recent sign-in. Audited (ai.killswitch.on and off).
    * `POST /api/ai/kill-switch` · requires administrator.
    */
   turnAIKillSwitchOnOrOff(body: AIKillSwitchInput): Promise<AIPolicyView>;
+  /**
+   * Say why the AI kill switch is on.
+   * Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).
+   * `PUT /api/ai/kill-switch/reason` · requires administrator.
+   */
+  sayWhyAIKillSwitchIsOn(body: AIKillReasonInput): Promise<AIPolicyView>;
   /**
    * List AI providers.
    * Every provider with its adapter, whether it is local or cloud, its address, whether the caller may use it now (and why not) and the caller's own key's dates and last test. Administrators and Manage AI holders also see each provider's policy, its global and group keys' dates and tests, and how many people saved their own key. Never a key.
@@ -24627,6 +24634,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sayWhetherConversationMayBecomeIssueDraft: ["GET","/api/work/ai/thread",[],false],
   sayWhetherSearchingInYourOwnWordsIsOffered: ["GET","/api/work/ai/search",[],false],
   sayWhoUsesDevice: ["PUT","/api/devices/{id}",["id"],true],
+  sayWhyAIKillSwitchIsOn: ["PUT","/api/ai/kill-switch/reason",[],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanCommitsNow: ["POST","/api/secret-commits/scan",[],true],

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform/tenant"
@@ -253,24 +254,37 @@ func TestAIWorkspace(t *testing.T) {
 
 	// The kill switch stops every AI call, Flows' kept Credentials and MCP
 	// included.
-	f.call(f.admin, "POST", "/api/ai/kill-switch", map[string]any{"on": true, "reason": "Investigating"}, 200)
+	f.call(f.admin, "POST", "/api/ai/kill-switch", map[string]any{"on": true}, 200)
 	refused(allow(viewer, "ai_openai", "", "gpt-5"), "kill switch")
 	refused(m.Authorize(ctx, ai.Call{UserID: viewer, Provider: "ai_anthropic", Feature: "test"}), "kill switch")
 	f.call(f.admin, "POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, 503)
 	// Every page's banner reads the state.
 	var st struct {
-		KillSwitch bool   `json:"killSwitch"`
-		KillReason string `json:"killReason"`
+		KillSwitch bool       `json:"killSwitch"`
+		KillReason string     `json:"killReason"`
+		KillAt     *time.Time `json:"killAt"`
 	}
 	f.decode(f.call(f.admin, "GET", "/api/ai/status", nil, 200), &st)
-	if !st.KillSwitch || st.KillReason != "Investigating" {
+	if !st.KillSwitch || st.KillReason != "" || st.KillAt == nil {
 		t.Fatalf("status = %+v", st)
+	}
+	// The reason comes afterwards and leaves the switch as it was. Pressing
+	// the switch again keeps the reason and the time.
+	stopped := *st.KillAt
+	f.call(f.viewer, "PUT", "/api/ai/kill-switch/reason", map[string]any{"reason": "x"}, 403)
+	f.call(f.admin, "PUT", "/api/ai/kill-switch/reason", map[string]any{"reason": " "}, 400)
+	f.call(f.admin, "PUT", "/api/ai/kill-switch/reason", map[string]any{"reason": "Investigating"}, 200)
+	f.call(f.admin, "POST", "/api/ai/kill-switch", map[string]any{"on": true}, 200)
+	f.decode(f.call(f.admin, "GET", "/api/ai/status", nil, 200), &st)
+	if !st.KillSwitch || st.KillReason != "Investigating" || st.KillAt == nil || !st.KillAt.Equal(stopped) {
+		t.Fatalf("status with its reason = %+v", st)
 	}
 	f.call(f.admin, "POST", "/api/ai/providers/ai_ollama/test", map[string]any{"source": "global"}, 403)
 	if d := m.Decide(ctx, ai.Question{UserID: adminID, Node: "infrastructure", Capability: "explain"}); d.Allowed {
 		t.Fatal("the kill switch denies every permission")
 	}
 	f.call(f.admin, "POST", "/api/ai/kill-switch", map[string]any{"on": false}, 200)
+	f.call(f.admin, "PUT", "/api/ai/kill-switch/reason", map[string]any{"reason": "Late"}, 409)
 	f.call(f.admin, "POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, 200)
 
 	// The permission engine through its API.
@@ -360,7 +374,7 @@ func TestAIWorkspace(t *testing.T) {
 		}
 	}
 	rows.Close()
-	for _, a := range []string{"ai.key.create", "ai.key.remove", "ai.killswitch.on", "ai.killswitch.off", "ai.permissions.update", "ai.policy.update"} {
+	for _, a := range []string{"ai.key.create", "ai.key.remove", "ai.killswitch.on", "ai.killswitch.reason", "ai.killswitch.off", "ai.permissions.update", "ai.policy.update"} {
 		if !actions[a] {
 			t.Fatalf("%s was not audited: %v", a, actions)
 		}

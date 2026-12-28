@@ -17,13 +17,33 @@
 [![Database: PostgreSQL 18](docs/readme/badge-database.svg)](compose.yaml)
 [![Desktop: Rust and Slint](docs/readme/badge-desktop.svg)](desktop)
 
-**[Quick Start](#quick-start)** · **[Apps](#wemanageit-apps)** · **[Features](#features)** · **[Documentation](#documentation)** · **[Contributing](CONTRIBUTING.md)** · **[Changelog](CHANGELOG.md)**
+**[Live Demo](#live-demo)** · **[Quick Start](#quick-start)** · **[Apps](#wemanageit-apps)** · **[Features](#features)** · **[Documentation](#documentation)** · **[Contributing](CONTRIBUTING.md)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 ---
 
+> [!warning] AI Disclaimer
+> ### AI Is Heavily Used In This Project
+>
+> WeManageIt is developed with heavy use of AI tools:
+>
+> - **Primarily:** Claude Code
+> - **Minor Usage:** ChatGPT Codex and Google Gemini
+
 WeManageIt runs your servers, containers, Compose stacks, clusters, automation, backups, security and monitoring from one self-hosted tool: one Core server, and outbound agents on the hosts it manages. It is built with Go, React/TypeScript and PostgreSQL, licensed AGPL-3.0, and has no paid feature tiers. It aims to replace Komodo and Portainer; what is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md).
+
+## Live Demo
+
+<div align="center">
+
+<a href="https://demo.wemanageit.dev"><img src="docs/readme/demo.svg" alt="Live demo: try WeManageIt in your browser at demo.wemanageit.dev" width="880"></a>
+
+**No Sign-In** · **Sample Data** · **Read-Only** · **Starts Afresh Every 6 Hours**
+
+</div>
+
+The [live demo](https://demo.wemanageit.dev) runs an invented online shop on five servers, with its Stacks, monitors, incidents, backups and costs. Look around freely: nothing you click can change it. New here? Choose **Take The Tour** at the top. To host a demo of your own, see [Running a public demo](docs/DEMO.md).
 
 ## Project
 
@@ -405,4 +425,4 @@ Modules register their own routes. Shared platform code does not know individual
 
 Copyright (c) 2026 WeManageIt contributors. Licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`); see [LICENSE](LICENSE). If you run a modified version for users over a network, the AGPL requires offering those users its source code.
 
-Original implementation; no Komodo or Portainer source was copied. Third-party dependencies, the bundled font and the scanners in the images retain their own licenses.
+Third-party dependencies, the bundled font and the scanners in the images retain their own licenses.

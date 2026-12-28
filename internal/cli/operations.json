@@ -14201,9 +14201,21 @@
     "Method": "POST",
     "Path": "/api/ai/kill-switch",
     "Title": "Turn the AI kill switch on or off",
-    "Note": "On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).",
+    "Note": "On stops every AI call (Flows included) and all MCP access at once. A reason is optional and can follow (PUT /api/ai/kill-switch/reason). Turned on again while on, it keeps who turned it on, when, and the reason unless a new one is given. Off needs a recent sign-in. Audited (ai.killswitch.on and off).",
     "Access": "admin",
     "Input": "AIKillSwitchInput",
+    "Output": "AIPolicyView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhyAIKillSwitchIsOn",
+    "Method": "PUT",
+    "Path": "/api/ai/kill-switch/reason",
+    "Title": "Say why the AI kill switch is on",
+    "Note": "Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).",
+    "Access": "admin",
+    "Input": "AIKillReasonInput",
     "Output": "AIPolicyView",
     "Params": [],
     "Status": 200

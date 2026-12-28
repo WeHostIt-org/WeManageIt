@@ -141,11 +141,13 @@ try {
     // The heading also holds its help button.
     has: page.getByRole("heading", { name: /^Kill Switch/ }),
   });
-  await kill.getByLabel("Reason").fill("Browser test");
+  // One press stops AI; the reason follows.
   await kill.getByRole("button", { name: "Turn Kill Switch On" }).click();
   await expect(kill).toContainText("On: All AI Stopped");
   const banner = page.locator(".ai-banner");
   await expect(banner).toContainText("AI kill switch is on.");
+  await kill.getByLabel("Reason").fill("Browser test");
+  await kill.getByRole("button", { name: "Save Reason" }).click();
   await expect(banner).toContainText("Browser test");
   await go(page, "AI providers");
   await expect(page.locator(".ai-banner")).toBeVisible();

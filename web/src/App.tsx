@@ -2875,7 +2875,7 @@ export default function App() {
         }
         inert={narrow && !mobile}
       >
-        <Brand home dark compact />
+        <Brand home compact />
         <button
           className="mobile-close icon-button"
           aria-label="Close navigation"

@@ -29,26 +29,24 @@
   --ws-gray: #9aa6b2;
 }
 
-/* The sidebar is dark in every theme. */
+/* In the sidebar, with its colours (graphite.css). */
 .workspace-select {
   display: grid;
   gap: 4px;
   margin: 0 0 12px;
   padding: 0 12px;
   font-size: 0.875rem;
-  color: #aab4bf;
+  color: var(--side-quiet);
 }
 .workspace-select select {
   width: 100%;
   min-width: 0;
-  color: #f3f5f7;
-  background-color: #20262c;
-  border: 1px solid #30373f;
-  /* The dark theme's chevron: the sidebar is dark in every theme. */
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aab4bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color: var(--side-strong);
+  background-color: var(--side-field);
+  border: 1px solid var(--side-field-edge);
 }
 .workspace-select select:focus-visible {
-  outline: 2px solid #00cbea;
+  outline: 2px solid var(--cyan);
   outline-offset: 1px;
 }
 
