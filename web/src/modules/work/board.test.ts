@@ -1,5 +1,5 @@
 import { assert, test } from "../observe/lib/testing";
-import { laneFields, laneOf, passes, perPerson } from "./board";
+import { blockedColumns, laneFields, laneOf, passes, perPerson } from "./board";
 import { cardEstimate, type Card } from "./model";
 
 const card: Card = {
@@ -88,4 +88,19 @@ test("a sprint's work adds up for each person", () => {
       { id: "", name: "", issues: 1, estimate: 9 },
     ],
   );
+});
+
+test("columns no transition leads to are blocked", () => {
+  const columns = [["a"], ["b", "c"], ["d"], ["e"]].map((statusIds) => ({
+    statusIds,
+  }));
+  const at = (status: string, ...to: string[]) =>
+    blockedColumns(
+      columns,
+      status,
+      to.map((toId) => ({ toId })),
+    ).join();
+  assert(at("a", "c") === "2,3");
+  assert(at("b") === "0,2,3");
+  assert(at("a", "a", "b", "d", "e") === "");
 });

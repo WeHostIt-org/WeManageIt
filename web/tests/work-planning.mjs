@@ -91,7 +91,17 @@ try {
   // together, one goes to the top, and one is split.
   await page.goto(`${base}/#work-project/${key}/backlog`);
   await page.getByRole("button", { name: "Create Issue in Sprint A" }).click();
+  // The type is asked for, and nothing is made without it.
+  const inline = page.locator(".work-inline-create");
+  await expect(inline.getByLabel("Type")).toBeFocused();
+  await expect(inline.getByLabel("Type")).toHaveValue("");
   await page.getByLabel("Summary of the New").fill("Four");
+  await page.keyboard.press("Enter");
+  await expect(inline.getByRole("alert")).toHaveText("Choose a type.");
+  if (shots)
+    await page.screenshot({ path: path.join(shots, "inline-type.png") });
+  await inline.getByLabel("Type").selectOption("Task");
+  await page.getByLabel("Summary of the New").focus();
   await page.keyboard.press("Enter");
   const row = (n) =>
     page.locator(".work-backlog-list > li").filter({
@@ -137,6 +147,7 @@ try {
   await lane
     .getByRole("button", { name: "Create Issue in In Progress, Low" })
     .click();
+  await inline.getByLabel("Type").selectOption("Bug");
   await page.getByLabel("Summary of the New").fill("Made here");
   await page.keyboard.press("Enter");
   await expect(
@@ -154,6 +165,11 @@ try {
     .click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Create Another").check();
+  await form.getByLabel("Summary").fill("No type");
+  await expect(
+    form.getByRole("button", { name: "Create Issue" }),
+  ).toBeDisabled();
+  await form.getByLabel(/^Type/).selectOption("Story");
   for (const summary of ["First of two", "Second of two"]) {
     await form.getByLabel("Summary").fill(summary);
     await form.getByRole("button", { name: "Create Issue" }).click();

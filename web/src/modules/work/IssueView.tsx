@@ -60,7 +60,7 @@ import {
   useParts,
   type ProjectParts,
 } from "./FieldPickers";
-import { joinable, parentTypes } from "./issueFields";
+import { joinable, parentTypes, typeChoices } from "./issueFields";
 import { useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
@@ -957,15 +957,8 @@ function EditIssue({
       (!f.typeIds?.length || f.typeIds.includes(form.typeId)) &&
       (f.editAccess === "edit" || can(issue, "administer")),
   );
-  const level = types.find((t) => t.id === issue.typeId)?.level;
-  // An issue changes only to a type at its own level.
-  const sameLevel = types.filter(
-    (t) =>
-      t.id === issue.typeId ||
-      (t.level === level &&
-        !t.archived &&
-        !!project?.issueTypeIds.includes(t.id)),
-  );
+  const level = types.find((t) => t.id === form.typeId)?.level;
+  const choices = typeChoices(types, issue.typeId, project);
   const parents = parentTypes(types, level ?? 0, project?.issueTypeIds ?? []);
   const sprints = joinable(parts.sprints, can(issue, "sprints"));
   // An issue leaves a started sprint only by people who manage sprints.
@@ -1074,13 +1067,13 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, summary: e.target.value })}
           />
         </Field>
-        {sameLevel.length > 1 && (
+        {choices.length > 1 && (
           <Field label="Type">
             <select
               value={form.typeId}
               onChange={(e) => setForm({ ...form, typeId: e.target.value })}
             >
-              {sameLevel.map((t) => (
+              {choices.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>

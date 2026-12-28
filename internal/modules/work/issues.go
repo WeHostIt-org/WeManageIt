@@ -843,7 +843,7 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 	if err != nil {
 		return "", "", err
 	}
-	def, err := definition(ctx, m.DB, wf)
+	def, err := projectDefinition(ctx, m.DB, p.ID, wf)
 	if err != nil || def.Initial == "" {
 		return "", "", errors.Join(err, refuse(409, "The workflow has no first status"))
 	}
@@ -1067,8 +1067,28 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ty.Level != cur.TypeLevel {
-			platform.Error(w, 400, "An issue changes only to a type at the same level")
-			return
+			if !p.FreeMoves {
+				platform.Error(w, 400, "An issue changes only to a type at the same level")
+				return
+			}
+			// What hangs on the level must fit the new one.
+			var children bool
+			if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues WHERE tenant_id=$1 AND parent_id::text=$2 AND deleted_at IS NULL)`, tenantOf(ctx), x.id).Scan(&children); err != nil {
+				fail(w, err, "Issue")
+				return
+			}
+			if children {
+				platform.Error(w, 409, "The issue has child issues, which "+ty.Name+" may not hold; give them another parent first")
+				return
+			}
+			if ty.Level != 0 && cur.SprintID != "" {
+				platform.Error(w, 409, "Take the issue out of its sprint first; "+ty.Name+" is not planned in sprints")
+				return
+			}
+			if level = ty.Level; in.ParentID == nil {
+				none := ""
+				in.ParentID = &none
+			}
 		}
 		// A type that follows another workflow moves the issue into it:
 		// that is for project administrators, and never under a waiting
@@ -1089,7 +1109,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		} else {
 			was, _ = workflowOf(ctx, m.DB, p.ID, cur.TypeID)
 		}
-		if was != nextWF {
+		if was != nextWF && !p.FreeMoves {
 			if !can["administer"] {
 				platform.Error(w, 403, "That type follows another workflow; only project administrators change to it")
 				return

@@ -36,8 +36,9 @@ import {
   pinnedFirst,
   rowId,
   timeOf,
+  typeChoices,
 } from "./issueFields";
-import { PersonMark, PriorityMark } from "./marks";
+import { PersonMark, PriorityMark, TypeMark } from "./marks";
 import { savePreferences, usePreferences } from "./store";
 import { CustomInput, customText } from "./ui";
 
@@ -95,6 +96,10 @@ export function Details({
       await api<Issue>(path, "PUT", { revision: issue.revision, ...change }),
     );
   const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
+  // A sub-task needs a parent, which only the Edit form asks for as well.
+  const kinds = typeChoices(types, issue.typeId, project).filter(
+    (t) => t.level >= 0 || level < 0,
+  );
   const parents = parentTypes(types, level, project?.issueTypeIds ?? []);
   const sprints = joinable(parts.sprints, can(issue, "sprints"));
   // An issue leaves a started sprint only by people who manage sprints.
@@ -229,6 +234,32 @@ export function Details({
         </select>
       ),
       save: (assigneeId) => put({ assigneeId }),
+    }),
+    row<string>({
+      label: "Type",
+      shown: (
+        <span className="work-who">
+          <TypeMark icon={issue.typeIcon} name={issue.typeName} />
+          <span aria-hidden="true">{issue.typeName}</span>
+        </span>
+      ),
+      empty: false,
+      may: edits && kinds.length > 1,
+      value: issue.typeId,
+      edit: (v, _, done) => (
+        <select
+          aria-label="Type"
+          value={v}
+          onChange={(e) => done(e.target.value)}
+        >
+          {kinds.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      ),
+      save: (typeId) => put({ typeId }),
     }),
     row<string>({
       label: "Priority",

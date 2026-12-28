@@ -390,7 +390,7 @@ func (m *Module) planMove(ctx context.Context, r *http.Request, v Viewer, x issu
 	if err != nil {
 		return mv, err
 	}
-	def, err := definition(ctx, m.DB, wf)
+	def, err := projectDefinition(ctx, m.DB, target.ID, wf)
 	if err != nil {
 		return mv, err
 	}

@@ -173,6 +173,7 @@ try {
   await page.keyboard.press("c");
   const form = page.getByRole("dialog");
   const field = (name) => form.getByLabel(name, { exact: true });
+  await form.getByLabel(/^Type/).selectOption("Task");
   await expect(field("Components")).toBeVisible();
   await form.getByLabel(/^Summary/).fill("Charge a saved card");
   const labels = field("Labels");
@@ -299,8 +300,9 @@ try {
   await page.waitForTimeout(300);
   await page.keyboard.press("c");
   await expect(form.getByLabel(/^Type/).locator("option:checked")).toHaveText(
-    "Bug",
+    "Choose a Type",
   );
+  await form.getByLabel(/^Type/).selectOption("Bug");
   await expect(field("Components")).toHaveCount(0);
   await form.getByLabel(/^Project/).selectOption(key);
   await field("Components").selectOption({ label: "API" });

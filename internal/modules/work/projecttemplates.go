@@ -917,7 +917,7 @@ func applySavedTx(ctx context.Context, tx pgx.Tx, c savedTemplate, projectID, ke
 		c.Notifications = json.RawMessage(`{}`)
 	}
 	texts, _ := json.Marshal(c.NoticeTexts)
-	if _, err := tx.Exec(ctx, `UPDATE work_projects SET notify_rules=$3,notice_texts=$4,desk=CASE WHEN $5 THEN jsonb_build_object('enabled',true) ELSE desk END WHERE tenant_id=$1 AND id::text=$2`, t, projectID, c.Notifications, texts, c.Desk); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE work_projects SET notify_rules=$3,notice_texts=$4,desk=CASE WHEN $5 THEN jsonb_build_object('enabled',true) ELSE desk END,free_moves=$6 WHERE tenant_id=$1 AND id::text=$2`, t, projectID, c.Notifications, texts, c.Desk, c.Workflows.Free != nil && *c.Workflows.Free); err != nil {
 		return err
 	}
 	for _, a := range append([]WorkflowAssignment{{WorkflowID: c.Workflows.Default}}, c.Workflows.Types...) {

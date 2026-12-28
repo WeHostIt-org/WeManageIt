@@ -187,6 +187,9 @@ type SimulatedStep struct {
 type ProjectWorkflows struct {
 	Default string               `json:"default"`
 	Types   []WorkflowAssignment `json:"types"`
+	// Free turns the workflows' limits off: issues move from any status to
+	// any other the project uses. Left out of a change, it stays as it is.
+	Free *bool `json:"free,omitempty"`
 }
 
 // WorkflowAssignment assigns a workflow to an issue type in a project.
@@ -457,7 +460,7 @@ func placeTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID string) error {
 	if err != nil {
 		return err
 	}
-	def, err := definition(ctx, tx, wf)
+	def, err := projectDefinition(ctx, tx, projectID, wf)
 	if err != nil {
 		return err
 	}
@@ -1179,8 +1182,9 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, "Someone changed this workflow; reload it and try again")
 		}
 		// Issues in statuses the new version drops move, with history, in
-		// batches and up to maxMoves.
-		n, err := moveAwayTx(ctx, tx, tenantOf(ctx), v, `workflow_id::text=$3`, []any{wf.ID}, def, in.StatusMap, true)
+		// batches and up to maxMoves. Those of projects that move freely
+		// may stay in any status.
+		n, err := moveAwayTx(ctx, tx, tenantOf(ctx), v, `workflow_id::text=$3 AND NOT EXISTS(SELECT 1 FROM work_projects p WHERE p.tenant_id=$1 AND p.id=work_issues.project_id AND p.free_moves)`, []any{wf.ID}, def, in.StatusMap, true)
 		if err != nil {
 			return err
 		}
@@ -1369,7 +1373,7 @@ func (m *Module) projectWorkflows(ctx context.Context, projectID string) (Projec
 	if out.Default == "" {
 		out.Default, _ = workflowOf(ctx, m.DB, projectID, "")
 	}
-	return out, nil
+	return out, m.DB.QueryRow(ctx, `SELECT free_moves FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&out.Free)
 }
 
 func (m *Module) getProjectWorkflows(w http.ResponseWriter, r *http.Request) {
@@ -1444,6 +1448,11 @@ func (m *Module) putProjectWorkflows(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if in.Free != nil {
+			if _, err := tx.Exec(ctx, `UPDATE work_projects SET free_moves=$3 WHERE tenant_id=$1 AND id=$2`, t, p.ID, *in.Free); err != nil {
+				return err
+			}
+		}
 		if err := replaceProjectTx(ctx, tx, v, p.ID); err != nil {
 			return err
 		}
@@ -1488,7 +1497,7 @@ func replaceProjectTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID string
 		if err != nil {
 			return err
 		}
-		def, err := definition(ctx, tx, wf)
+		def, err := projectDefinition(ctx, tx, projectID, wf)
 		if err != nil {
 			return err
 		}

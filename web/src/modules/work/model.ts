@@ -258,6 +258,8 @@ export type Project = {
   total: number;
   /** desk marks a service project: one whose service desk is on. */
   desk: boolean;
+  /** freeMoves says that its workflows' limits are off. */
+  freeMoves: boolean;
   /** view is the tab a new project opens on; templateName what its template
    * is called. */
   view: WorkTab;
@@ -997,6 +999,8 @@ export type Transitions = {
 export type ProjectWorkflows = {
   default: string;
   types: { typeId: string; workflowId: string }[];
+  /** free turns the workflows' limits off. */
+  free?: boolean;
 };
 
 export type SimulatedStep = {

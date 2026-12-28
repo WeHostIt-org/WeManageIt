@@ -1,6 +1,8 @@
 // Board logic kept apart from the page so it is unit tested.
 import {
   priorityLabels,
+  type AvailableTransition,
+  type BoardColumn,
   type BoardConfig,
   type Card,
   type QuickFilter,
@@ -120,5 +122,22 @@ export function perPerson(
       b.estimate - a.estimate ||
       b.issues - a.issues ||
       a.name.localeCompare(b.name),
+  );
+}
+
+/** blockedColumns are the positions of the columns a card cannot move to: no
+ * transition it may use leads to one of their statuses. A column whose
+ * transition needs more, such as an approval, is not blocked: the board says
+ * what it needs. */
+export function blockedColumns(
+  columns: Pick<BoardColumn, "statusIds">[],
+  statusId: string,
+  transitions: Pick<AvailableTransition, "toId">[],
+) {
+  return columns.flatMap((c, i) =>
+    c.statusIds.includes(statusId) ||
+    transitions.some((t) => c.statusIds.includes(t.toId))
+      ? []
+      : [i],
   );
 }

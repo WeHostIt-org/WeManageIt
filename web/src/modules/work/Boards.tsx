@@ -41,10 +41,17 @@ import {
   type Project,
   type QuickFilter,
   type Status,
+  type Transitions,
   searchApi,
   type IssueRow,
 } from "./model";
-import { laneFields, laneOf, neighbours, passes } from "./board";
+import {
+  blockedColumns,
+  laneFields,
+  laneOf,
+  neighbours,
+  passes,
+} from "./board";
 import { InlineCreate } from "./InlineCreate";
 import { workHash } from "../../lib/workroute";
 import { besideNow, besideOf } from "./panel";
@@ -827,6 +834,30 @@ function BoardGrid({
   // The column a dragged card is over, so the drop is shown before it is made.
   const [over, setOver] = useState("");
 
+  // The columns the held card cannot move to. They grey out as soon as Core
+  // says which; a drop there still asks Core, which says why not.
+  const held = dragging ?? picked?.card;
+  const [blocked, setBlocked] = useState<number[]>([]);
+  useEffect(() => {
+    setBlocked([]);
+    if (!held) return;
+    let current = true;
+    api<Transitions>(
+      "/work/issues/" + encodeURIComponent(held.key) + "/transitions",
+    )
+      .then(
+        (t) =>
+          current &&
+          setBlocked(
+            blockedColumns(view.columns, held.statusId, t.transitions),
+          ),
+      )
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [held?.id]);
+
   function drop(column: number, target: Card[], index: number, c: Card) {
     const rest = target.filter((x) => x.id !== c.id);
     const { before, after } = neighbours(c.key, rest, index);
@@ -891,7 +922,10 @@ function BoardGrid({
     }
     e.preventDefault();
     setPicked({ card: c, column, index });
-    onSay(`${view.columns[column].name}, position ${index + 1}.`);
+    onSay(
+      `${view.columns[column].name}, position ${index + 1}.` +
+        (blocked.includes(column) ? ` ${c.key} cannot move here.` : ""),
+    );
   }
 
   return (
@@ -948,7 +982,8 @@ function BoardGrid({
                     "work-column" +
                     (picked?.column === i || (dragging && over === lane + i)
                       ? " work-column-target"
-                      : "")
+                      : "") +
+                    (held && blocked.includes(i) ? " work-column-blocked" : "")
                   }
                   onDragOver={(e) => {
                     if (!dragging) return;

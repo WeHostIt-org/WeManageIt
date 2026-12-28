@@ -808,7 +808,7 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		if err != nil {
 			return nil, err
 		}
-		def, err := definition(ctx, m.DB, wf)
+		def, err := projectDefinition(ctx, m.DB, p.ID, wf)
 		if err != nil {
 			return nil, err
 		}
