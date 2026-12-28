@@ -43,7 +43,7 @@ const limitFields: LimitField[] = [
   },
   {
     key: "concurrent",
-    label: "Events At Once",
+    label: "Events at Once",
     hint: "How many events each WeManageIt server counts at a time. More are asked to come back in a few seconds.",
     min: 2,
     max: 1024,
@@ -229,7 +229,7 @@ function SitePage({
     ...(manage
       ? [
           { id: "install", label: "Install" },
-          { id: "sharing", label: "Sharing And Import" },
+          { id: "sharing", label: "Sharing and Import" },
         ]
       : []),
   ];
@@ -378,7 +378,7 @@ function SitePage({
       </Tabs>
       {editing && (
         <Settings
-          title={`Settings Of ${site.name}`}
+          title={`Settings of ${site.name}`}
           settings={site}
           tenant={list.tenant}
           admin={admin}
@@ -521,7 +521,7 @@ function LiveView({ path }: { path: string }) {
               },
             ]}
           />
-          <Panel title="Page Views By Minute">
+          <Panel title="Page Views by Minute">
             <BarChart
               label="Page views by minute"
               categories={l.minutes.map((_, i) =>

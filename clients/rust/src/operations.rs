@@ -218,7 +218,7 @@ impl Client {
 
     /// Save your sections.
     ///
-    /// hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+    /// hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, menu, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
     ///
     /// `PUT /api/me/sections` · requires any role.
     ///
@@ -6996,7 +6996,7 @@ impl Client {
 
     /// Read a Proxmox cluster's capacity.
     ///
-    /// Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
+    /// Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; rightsizing suggestions for running guests that use far less than they have (review only).
     ///
     /// `GET /api/proxmox/{id}/capacity` · requires administrator.
     pub async fn read_proxmox_cluster_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -10358,13 +10358,24 @@ impl Client {
 
     /// Turn the AI kill switch on or off.
     ///
-    /// On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+    /// On stops every AI call (Flows included) and all MCP access at once. A reason is optional and can follow (PUT /api/ai/kill-switch/reason). Turned on again while on, it keeps who turned it on, when, and the reason unless a new one is given. Off needs a recent sign-in. Audited (ai.killswitch.on and off).
     ///
     /// `POST /api/ai/kill-switch` · requires administrator.
     ///
     /// Body schema: `AIKillSwitchInput` in the OpenAPI contract.
     pub async fn turn_a_i_kill_switch_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/ai/kill-switch", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Say why the AI kill switch is on.
+    ///
+    /// Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).
+    ///
+    /// `PUT /api/ai/kill-switch/reason` · requires administrator.
+    ///
+    /// Body schema: `AIKillReasonInput` in the OpenAPI contract.
+    pub async fn say_why_a_i_kill_switch_is_on<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/kill-switch/reason", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List AI providers.
@@ -11099,12 +11110,12 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
     }
 
-    /// Read the right-sizing recommendations.
+    /// Read the rightsizing recommendations.
     ///
     /// docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
     ///
     /// `GET /api/right-sizing` · requires any role.
-    pub async fn read_right_sizing_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_rightsizing_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/right-sizing", query, None).await
     }
 
@@ -11118,12 +11129,12 @@ impl Client {
         self.call("POST", "/api/right-sizing/refresh", &[], None).await
     }
 
-    /// Read the right-sizing settings.
+    /// Read the rightsizing settings.
     ///
     /// The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
     ///
     /// `GET /api/right-sizing/settings` · requires administrator.
-    pub async fn read_right_sizing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_rightsizing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/right-sizing/settings", query, None).await
     }
 
@@ -11956,7 +11967,7 @@ impl Client {
 
     /// Add a Transfer Job.
     ///
-    /// Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+    /// Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read and Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
     ///
     /// `POST /api/transfer-jobs` · requires any role.
     ///
@@ -19892,7 +19903,7 @@ impl Client {
 
     /// Create a Work project.
     ///
-    /// Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+    /// Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The template custom takes the whole set-up in custom instead: issue types by name (one Work lacks needs an administrator), statuses in board order, fields, board (kanban or scrum), the tab it opens on, freeMoves (on when left out) and desk; its statuses, fields and workflow are the project's own. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
     ///
     /// `POST /api/work/projects` · requires any role.
     ///

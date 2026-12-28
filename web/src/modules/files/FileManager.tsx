@@ -574,10 +574,10 @@ export default function FileManager({
                       }
                     />
                   </th>
-                  <th>NAME</th>
-                  <th>SIZE</th>
-                  <th>MODIFIED</th>
-                  <th>MODE</th>
+                  <th>Name</th>
+                  <th>Size</th>
+                  <th>Modified</th>
+                  <th>Mode</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>

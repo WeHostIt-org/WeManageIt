@@ -228,7 +228,7 @@ export function setPanes(panes: Record<string, number>) {
   }).catch(() => {});
 }
 
-/** Saves how the person changes workspaces: new, classic or default (the
+/** Saves how the person changes workspaces: new, menu, classic or default (the
  * instance's choice). */
 export async function saveSwitcher(switcher: string) {
   setSectionView(

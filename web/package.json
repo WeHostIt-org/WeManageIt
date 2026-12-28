@@ -102,6 +102,7 @@
     "test:work-forms": "node tests/work-forms.mjs",
     "test:work-roles": "node tests/work-roles.mjs",
     "test:work-owned": "node tests/work-owned.mjs",
+    "test:work-custom": "node tests/work-custom.mjs",
     "test:work-development": "node tests/work-development.mjs",
     "test:work-views": "node tests/work-views.mjs",
     "test:work-screens": "node tests/work-screens.mjs",

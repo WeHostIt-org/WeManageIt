@@ -232,7 +232,7 @@ try {
     },
   );
 
-  await page.getByRole("tab", { name: "Sharing And Import" }).click();
+  await page.getByRole("tab", { name: "Sharing and Import" }).click();
   await page.getByText(/1,240 of 2,000,000 rows used/).waitFor();
   await page.getByRole("button", { name: "New Share Link" }).click();
   await page.getByRole("textbox", { name: /^Name/ }).fill("Client");

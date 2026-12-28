@@ -465,11 +465,11 @@ function FindingDialog({
 
 type FindingPage = { items: Finding[]; total: number };
 const findingColumns = [
-  "PRIORITY",
-  "ADVISORY",
-  "PACKAGE",
-  "AFFECTED",
-  "WORKFLOW",
+  "Priority",
+  "Advisory",
+  "Package",
+  "Affected",
+  "Workflow",
 ];
 
 /** FindingResults is the results pane: placeholder rows until the first

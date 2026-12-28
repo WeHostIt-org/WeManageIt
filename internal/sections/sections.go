@@ -61,8 +61,8 @@ type Prefs struct {
 	// full-width page to. A pane they never resized is left out.
 	Panes map[string]float64 `json:"panes,omitempty"`
 	// Switcher is how they change workspaces: new (the full-screen
-	// switcher), classic (the menu in the header) or default, the
-	// instance's choice. Empty is default.
+	// switcher), menu (the classic menu in the new header), classic (the
+	// header and menu from before) or default, the instance's choice. Empty is default.
 	Switcher string `json:"switcher,omitempty"`
 	// PinnedAreas are the workspaces they keep at the top of the switcher,
 	// by id, in their order.
@@ -70,7 +70,7 @@ type Prefs struct {
 }
 
 // Switchers are the values Switcher may have.
-var Switchers = []string{"new", "classic", "default"}
+var Switchers = []string{"new", "menu", "classic", "default"}
 
 // maxPinnedAreas is more than there are workspaces.
 const maxPinnedAreas = 50
@@ -115,7 +115,7 @@ func validPane(name string, size float64) bool {
 func (p Prefs) Normalize() (Prefs, error) {
 	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped, Panes: p.Panes, Switcher: p.Switcher}
 	if p.Switcher != "" && !slices.Contains(Switchers, p.Switcher) {
-		return Prefs{Hidden: []string{}}, errors.New("switcher must be new, classic or default")
+		return Prefs{Hidden: []string{}}, errors.New("switcher must be new, menu, classic or default")
 	}
 	var err error
 	if out.PinnedAreas, err = pinnedAreas(p.PinnedAreas); err != nil {
@@ -166,7 +166,8 @@ type Lock struct {
 type Effective struct {
 	Prefs
 	Locks map[string]Lock `json:"locks"`
-	// SwitcherDefault is the instance's workspace switcher, new or classic,
+	// SwitcherDefault is the instance's workspace switcher: new, menu or
+	// classic,
 	// for people who did not choose their own.
 	// Only the person's own view carries it (InstanceSwitcher).
 	SwitcherDefault string `json:"switcherDefault,omitempty"`
@@ -355,7 +356,7 @@ func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 // settings cannot be read.
 func InstanceSwitcher(ctx context.Context, q Querier) string {
 	var s string
-	if q.QueryRow(ctx, `SELECT COALESCE(value->>'switcher','') FROM settings WHERE key='general'`).Scan(&s) == nil && s == "classic" {
+	if q.QueryRow(ctx, `SELECT COALESCE(value->>'switcher','') FROM settings WHERE key='general'`).Scan(&s) == nil && (s == "menu" || s == "classic") {
 		return s
 	}
 	return "new"

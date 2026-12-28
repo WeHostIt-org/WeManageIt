@@ -937,7 +937,7 @@ function Card({
       </div>
       <div className="schedule-summary">
         <div>
-          <small>{s.kind === "once" ? "ONCE" : "CRON / TIMEZONE"}</small>
+          <small>{s.kind === "once" ? "Once" : "Cron / Timezone"}</small>
           <p>
             {s.kind === "once" ? (
               date(s.runAt ?? s.nextRun, s.timezone)
@@ -958,12 +958,12 @@ function Card({
         </div>
         {s.nodeId ? (
           <div>
-            <small>ENDS</small>
+            <small>Ends</small>
             <p>{s.endsAt ? date(s.endsAt, s.timezone) : "No end date"}</p>
           </div>
         ) : (
           <div>
-            <small>MISSED RUNS</small>
+            <small>Missed Runs</small>
             <p>
               {s.missedPolicy === "once" ? "Catch up once" : "Skip"} · Skip
               overlaps

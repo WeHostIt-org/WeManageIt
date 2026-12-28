@@ -360,7 +360,7 @@ export function AccessibilityButton({
           <section aria-label="Help">
             <h3>Help</h3>
             <Toggle
-              label="Show Help Text On Pages"
+              label="Show Help Text on Pages"
               checked={look.help}
               onChange={(help) => choose({ help })}
             />

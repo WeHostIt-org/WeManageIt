@@ -92,11 +92,11 @@ export function Requests({ list }: { list: CrowdSecRequest[] }) {
       <table aria-label="CrowdSec requests">
         <thead>
           <tr>
-            <th>REQUEST</th>
-            <th>WHERE</th>
-            <th>BY</th>
-            <th>WHEN</th>
-            <th>STATE</th>
+            <th>Request</th>
+            <th>Where</th>
+            <th>By</th>
+            <th>When</th>
+            <th>State</th>
           </tr>
         </thead>
         <tbody>
@@ -352,13 +352,13 @@ function DecisionTable({
       <table aria-label="Active decisions">
         <thead>
           <tr>
-            <th>VALUE</th>
-            {showPlace && <th>WHERE</th>}
-            <th>REMEDY</th>
-            <th>SCENARIO</th>
-            <th>ORIGIN</th>
-            <th>COUNTRY</th>
-            <th>ENDS</th>
+            <th>Value</th>
+            {showPlace && <th>Where</th>}
+            <th>Remedy</th>
+            <th>Scenario</th>
+            <th>Origin</th>
+            <th>Country</th>
+            <th>Ends</th>
             {onUnban && <th aria-label="Actions" />}
           </tr>
         </thead>
@@ -837,13 +837,13 @@ export function ServerCrowdSec({
                   <table aria-label="CrowdSec alerts">
                     <thead>
                       <tr>
-                        <th>WHEN</th>
-                        <th>SCENARIO</th>
-                        <th>SOURCE</th>
-                        <th>COUNTRY</th>
-                        <th>NETWORK</th>
-                        <th>EVENTS</th>
-                        <th>DECISIONS</th>
+                        <th>When</th>
+                        <th>Scenario</th>
+                        <th>Source</th>
+                        <th>Country</th>
+                        <th>Network</th>
+                        <th>Events</th>
+                        <th>Decisions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -882,12 +882,12 @@ export function ServerCrowdSec({
                     <table aria-label="Bouncers">
                       <thead>
                         <tr>
-                          <th>NAME</th>
-                          <th>STATE</th>
-                          <th>TYPE</th>
-                          <th>VERSION</th>
-                          <th>ADDRESS</th>
-                          <th>LAST PULL</th>
+                          <th>Name</th>
+                          <th>State</th>
+                          <th>Type</th>
+                          <th>Version</th>
+                          <th>Address</th>
+                          <th>Last Pull</th>
                           {admin && <th aria-label="Actions" />}
                         </tr>
                       </thead>
@@ -948,11 +948,11 @@ export function ServerCrowdSec({
                     <table aria-label="Machines">
                       <thead>
                         <tr>
-                          <th>MACHINE</th>
-                          <th>STATE</th>
-                          <th>VERSION</th>
-                          <th>ADDRESS</th>
-                          <th>LAST HEARTBEAT</th>
+                          <th>Machine</th>
+                          <th>State</th>
+                          <th>Version</th>
+                          <th>Address</th>
+                          <th>Last Heartbeat</th>
                           {admin && <th aria-label="Actions" />}
                         </tr>
                       </thead>
@@ -1016,10 +1016,10 @@ export function ServerCrowdSec({
                     <table aria-label="Hub items">
                       <thead>
                         <tr>
-                          <th>ITEM</th>
-                          <th>KIND</th>
-                          <th>VERSION</th>
-                          <th>STATE</th>
+                          <th>Item</th>
+                          <th>Kind</th>
+                          <th>Version</th>
+                          <th>State</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1086,10 +1086,10 @@ export function ServerCrowdSec({
                       <table aria-label="Allowlist entries">
                         <thead>
                           <tr>
-                            <th>ALLOWLIST</th>
-                            <th>VALUE</th>
-                            <th>COMMENT</th>
-                            <th>EXPIRES</th>
+                            <th>Allowlist</th>
+                            <th>Value</th>
+                            <th>Comment</th>
+                            <th>Expires</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1183,13 +1183,13 @@ export function HistoryTable({
       <table aria-label="History">
         <thead>
           <tr>
-            <th>WHEN</th>
-            <th>EVENT</th>
-            <th>VALUE</th>
-            {showEngine && <th>ENGINE</th>}
-            <th>WHERE</th>
-            <th>REASON</th>
-            <th>BY</th>
+            <th>When</th>
+            <th>Event</th>
+            <th>Value</th>
+            {showEngine && <th>Engine</th>}
+            <th>Where</th>
+            <th>Reason</th>
+            <th>By</th>
           </tr>
         </thead>
         <tbody>
@@ -1753,12 +1753,12 @@ export default function CrowdSecPage({
                   <table aria-label="Servers and Local APIs">
                     <thead>
                       <tr>
-                        <th>NAME</th>
-                        <th>CROWDSEC</th>
-                        <th>DECISIONS</th>
-                        <th>ALERTS IN 24 H</th>
-                        <th>BOUNCERS</th>
-                        <th>LAST READ</th>
+                        <th>Name</th>
+                        <th>CrowdSec</th>
+                        <th>Decisions</th>
+                        <th>Alerts in 24 h</th>
+                        <th>Bouncers</th>
+                        <th>Last Read</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1930,10 +1930,10 @@ export default function CrowdSecPage({
                   <table aria-label="Bouncers across the fleet">
                     <thead>
                       <tr>
-                        <th>BOUNCER</th>
-                        <th>SERVER</th>
-                        <th>STATE</th>
-                        <th>LAST PULL</th>
+                        <th>Bouncer</th>
+                        <th>Server</th>
+                        <th>State</th>
+                        <th>Last Pull</th>
                       </tr>
                     </thead>
                     <tbody>

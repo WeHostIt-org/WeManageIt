@@ -6,15 +6,15 @@ Administrators manage stacks from **Infrastructure → Compose Stacks**. All dep
 
 The page opens on the list of saved Stacks. Each shows its Server, source (**Editor**, **Host Files** or **Git** with its repository), latest deploy, state (**Running**, **Partly Running**, **Stopped** or **Unknown**) and health, and updates live. If the list cannot be read, the page says why with **Retry**.
 
-Choose a Stack to open it in the editor, or **New Compose Stack** to start one. The Stack's name, its Server and whether it is saved (**Saved**, **Unsaved Changes** or **Not Saved Yet**) stay in view above the editor, and on wider screens **Save Definition**, **Deploy** and the other actions stay in view below it. A new Stack shows only **Save Definition** and **Cancel** until it is saved. **All Stacks** goes back to the list and asks before it discards unsaved changes. On a phone the open Stack takes the whole page.
+Choose a Stack to open it in the editor, or **New Compose Stack** to start one. The Stack's name, its Server and whether it is saved (**Saved**, **Unsaved Changes** or **Not Saved Yet**) stay in view above the editor, in one bar with **Save Definition**, **Deploy** and the other actions. In a narrow window the actions show as icons; point at one for its name and what it does. **Save Definition** is available once you change something, and **Start** is not while every service runs. A new Stack shows only **Save Definition** and **Cancel** until it is saved. With unsaved changes, opening another Stack, another tab or another page, or going back with **All Stacks**, asks first. On a phone the open Stack takes the whole page.
 
 - **Search** matches the Stack's name (also its Compose project name), its Server, its Git repository, branch, run directory and file paths, its host file paths, and its services by name or image. A Stack found by a service lists the matching services under its name.
-- **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
+- **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted From Git**, **Image Updates Available**, **Webhook On**, **Starred**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
 - **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
 - The open Stack is in the address too, as `stack=` and its ID. A reload or a link opens that Stack beside the list, and Back and Forward move between the Stacks you opened and the list, asking first when there are unsaved changes. Without `stack=` the page shows the list. A link to a Stack that is no longer saved shows the list and says so.
 - The star at the end of a Stack's row, and beside its name once it is open, keeps the Stack in [Quick Access](QUICK-ACCESS.md#star-one-item).
-- A Git Stack whose running configuration differs from its repository is marked **Drifted from Git** under its name. Open it for **Review Git Differences**: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
+- A Git Stack whose running configuration differs from its repository is marked **Drifted From Git** with an icon beside its name, and an image update with another; point at an icon for what it means. Open it for **Review Git Differences**: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
 
 ### Git drift and image updates
 
@@ -22,7 +22,7 @@ These are two different things, and a Stack can have either, both or neither:
 
 | The list says | What it means | What settles it |
 | --- | --- | --- |
-| **Drifted from Git** | A Git Stack runs with other settings than its repository has: someone changed the Stack, its files or its containers on the Server. | Open the Stack, **Review Git Differences**, then **Deploy From Git** or **Keep Server Changes** |
+| **Drifted From Git** | A Git Stack runs with other settings than its repository has: someone changed the Stack, its files or its containers on the Server. | Open the Stack, **Review Git Differences**, then **Deploy From Git** or **Keep Server Changes** |
 | **Image Update Available** | A registry has a newer image for a tag the Stack uses. Its settings are unchanged. | **Pull Images**, then **Deploy**; or **Update** on several Stacks |
 
 A Git Stack whose repository has newer commits is neither: it is **behind**, and the **Git Behind** filter finds it.
@@ -31,7 +31,7 @@ A Git Stack whose repository has newer commits is neither: it is **behind**, and
 
 Tick the box beside each Stack, or use **Select All Shown** (every Stack the search and filters show), **Select Stacks With Updates** (Stacks with image updates available) or **Select Drifted Stacks** (Git Stacks that differ from their repository; **Deploy** then brings them all back in line with Git). A bar then shows how many are selected and the actions; **Clear Selection** unticks them all. The selection keeps Stacks a filter later hides, and the bar counts them.
 
-- **Update** pulls every image again, then deploys (as **Pull And Redeploy** does). It leads the bar when a selected Stack has image updates.
+- **Update** pulls every image again, then deploys (as **Pull and Redeploy** does). It leads the bar when a selected Stack has image updates.
 - **Deploy**, **Pull Images**, **Start** and **Stop** run the same action as on one Stack. **Restart** stops each Stack, then starts it once the stop has finished.
 
 One confirmation names the action and lists the Stacks. Stop and Restart say that services go down. Stacks the action does not apply to are listed as skipped with the reason (Start skips a running Stack or one with no containers yet; Stop skips one that is not running). The impact check and change windows apply to the whole batch, as for one Stack.
@@ -49,6 +49,7 @@ Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the se
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
 - **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff**, **Deploy From Git** and **Keep Server Changes** ([Git Stack drift](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). On the other tabs, a drifted Stack shows a notice with **Review Git Differences**.
 - **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
+- On the other tabs, administrators have **Deploy**, **Pull Images**, **Restart**, **Start**, **Stop** and **Tear Down** in a bar under the summary, so there is no need to open the configuration first.
 - **Software**: the packages in the images the Stack runs, from their SBOMs, with CycloneDX and SPDX exports ([Software inventory](VULNERABILITIES.md#software-inventory)).
 - **Logs**: all services' logs together, read live from the engine; **Open in Explore** opens the Stack's stored logs.
 - **Observe**: the Stack in [Observe](OBSERVABILITY.md#inventory-and-observe): its containers' CPU and memory with the Stack's deploys marked, its stored logs, **Recent Deploys** and traces, each with **Open in Explore**.
@@ -110,7 +111,7 @@ The move then runs as an execution:
 
 1. For a Git Stack, the deployed commit is fetched first, so an unreachable repository costs no downtime.
 2. The Stack stops, and its directory is copied with owners, modes, times, links and extended attributes (owners and attributes on Linux only). Other files of the repository come with the next step.
-3. The copy is compared with the original: every file with its size, mode and owner, or also its content with **Verify With Checksums**.
+3. The copy is compared with the original: every file with its size, mode and owner, or also its content with **Verify with Checksums**.
 4. The Stack's containers are created again from the new directory, at the same commit and without its deploy steps or scripts, and must keep running. Turn on **Keep the Stack Stopped After the Move** to only create them. A Stack that was stopped stays stopped; in a Stack that runs, all services start, as with a deploy.
 5. A Git Stack's working directory is cleared, so it uses the projects directory like any other. A Stack of host files gets the new directory as its working directory, and its files' paths follow.
 
@@ -210,8 +211,8 @@ Compose's `up` pulls only images that are missing on the Server. A Stack that fo
   - images pinned by digest (`@sha256:`), built images, images built or loaded on the Server without a registry digest, and references Core cannot resolve (`${VAR}`) are never pulled by this check; Compose still pulls images that are missing.
 
   The deploy log has one line per service with the decision, for example `web: nginx:latest has a newer image in its registry (d1 → d2); pulling it.` A Git Stack's services are checked from its running containers, because its Compose files are fetched when the deploy runs. **Recreate** and rollbacks deploy from the images on the Server and skip the check. The API's `pull: true` still pulls every image (`up --pull always`), and `local: true` never pulls.
-- **Pull Images** (Stack actions, and **Pull {service}** on each service) pulls the images of the Stack, or of the chosen services, without recreating anything (`compose pull`; a service with both `image` and `build` pulls its image too). Before it starts, the dialog lists what a redeploy interrupts, each container once. It then shows each image as Compose pulls it, then a table with the image each service runs, the image its reference named before and after the pull (digest, or ID when there is none), and its state: newer image pulled, already latest, built on the Server, pinned by digest, not on the Server, skipped by Compose (not compared with its registry), or unknown. Services whose containers run an older image than the one now pulled can be recreated from there: **Recreate** deploys just those services from the images on the Server (`up --pull never --no-deps`). **Pull And Redeploy** pulls and deploys in one step.
-- Pull Images is queued like other Stack actions: administrators (or people a permission raises), the Git-only lock and the per-project lock apply, and it is audited as `stack.pull` (Pull And Redeploy and Recreate as `stack.redeploy`). The last ten results of each Stack are kept; `GET /api/stacks/{id}/pull` returns the latest, or one execution's with `job=`.
+- **Pull Images** (Stack actions, and **Pull {service}** on each service) pulls the images of the Stack, or of the chosen services, without recreating anything (`compose pull`; a service with both `image` and `build` pulls its image too). Before it starts, the dialog lists what a redeploy interrupts, each container once. It then shows each image as Compose pulls it, then a table with the image each service runs, the image its reference named before and after the pull (digest, or ID when there is none), and its state: newer image pulled, already latest, built on the Server, pinned by digest, not on the Server, skipped by Compose (not compared with its registry), or unknown. Services whose containers run an older image than the one now pulled can be recreated from there: **Recreate** deploys just those services from the images on the Server (`up --pull never --no-deps`). **Pull and Redeploy** pulls and deploys in one step.
+- Pull Images is queued like other Stack actions: administrators (or people a permission raises), the Git-only lock and the per-project lock apply, and it is audited as `stack.pull` (Pull and Redeploy and Recreate as `stack.redeploy`). The last ten results of each Stack are kept; `GET /api/stacks/{id}/pull` returns the latest, or one execution's with `job=`.
 - After a pull, Core checks the Server's images against their registries again, so Image Updates shows the new digest. After every deploy it compares what now runs with the digests it last found (without asking registries), so a recreated service stops showing an update straight away.
 - Agents too old for automatic image updates do not know `pull` and fetch only missing images; upgrade them.
 
@@ -269,7 +270,7 @@ A Stack of host files with a working directory (any project you took over in pla
 - **Compose (Default):** what WeManageIt does for any Stack.
 - **Script:** a command run in the Stack's working directory, such as `./update.sh --force`, with optional environment and a timeout (30 minutes unless you set one, at most 4 hours; the execution timeout in Settings also applies).
 
-Which action is which: **Deploy** is Deploy; **Update** is Pull And Redeploy, an automatic image update and a scheduled or Flow update that pulls first; **Pull** is Pull Images; **Stop** and **Down** are Stop and Tear Down. Start, Recreate (deploying from the images on the Server), rollbacks and any action on chosen services always use Compose, since a script runs for the whole Stack. Bulk actions, schedules, Flows, GitOps and automatic updates queue the same executions, so they run the script too, and the confirmation of a Stack whose action is a script names the command.
+Which action is which: **Deploy** is Deploy; **Update** is Pull and Redeploy, an automatic image update and a scheduled or Flow update that pulls first; **Pull** is Pull Images; **Stop** and **Down** are Stop and Tear Down. Start, Recreate (deploying from the images on the Server), rollbacks and any action on chosen services always use Compose, since a script runs for the whole Stack. Bulk actions, schedules, Flows, GitOps and automatic updates queue the same executions, so they run the script too, and the confirmation of a Stack whose action is a script names the command.
 
 **Find Scripts** reads the working directory (only reads: nothing is run) and suggests what it finds: `update.sh`, `upgrade.sh`, `deploy.sh`, `install.sh`, and `Makefile` targets `update`, `upgrade` and `deploy`. A non-interactive flag (`--force`, `--yes`, `--non-interactive` and the like) is added only when the script's own text parses it; otherwise the suggestion says the script may ask questions. **Use** fills the action in; nothing is saved until you save the settings.
 
@@ -290,7 +291,7 @@ Which action is which: **Deploy** is Deploy; **Update** is Pull And Redeploy, an
 1. On the agent's Server, allow mailcow's directory: `install.sh --update-options --stack-dirs /opt/mailcow-dockerized`. mailcow's `update.sh` must run as root, so the agent must run as root (the systemd service does).
 2. In Compose Stacks, open **Not Managed Yet**, choose **Take Over** on `mailcowdockerized` and confirm. The dialog lists `update.sh --force` for Update.
 3. Open the new Stack's settings. Under **Commands**, press **Find Scripts**, then **Use** beside Update (or set Update to **Script** and enter `./update.sh --force`). Leave Deploy, Pull, Stop and Down on Compose. Save.
-4. Press **Pull Images**, then **Pull And Redeploy**: the confirmation names `./update.sh --force`, and the execution shows the script's output as it runs.
+4. Press **Pull Images**, then **Pull and Redeploy**: the confirmation names `./update.sh --force`, and the execution shows the script's output as it runs.
 
 `--force` is the flag mailcow's `update.sh` documents as "Force update, do not ask questions"; WeManageIt suggests it only when the script in the directory parses it. Some of its prompts have no flag (a hostname without a subdomain, `SYSCTL_IPV6_DISABLED=1` in `mailcow.conf`): with input closed they end the run, so fix the cause and run it again. `update.sh` can also change files outside its directory; under the agent's systemd sandbox only allowed directories are writable.
 
@@ -326,7 +327,7 @@ Stack saves and shared-value mutations are transactionally audited. Stack settin
 
 ## Freeze windows
 
-Deploy, start, stop, restart, down and Pull Images (`compose.*` executions other than validate, test and removing an old directory, so Relocate Stack too) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
+Deploy, start, stop, restart, down and Pull Images (`compose.*` executions other than validate, test and removing an old directory, so Relocate Stack too) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull and Redeploy is held the same way.
 
 ## Verification and live acceptance
 

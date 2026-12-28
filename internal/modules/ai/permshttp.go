@@ -22,7 +22,7 @@ var Presets = []Preset{
 	{ID: "explain", Title: "Explain Only", Capabilities: []string{"available", "explain"}},
 	{ID: "read", Title: "Read-Only Helper", Capabilities: []string{"available", "read.metrics", "read.config", "read.state", "explain"}},
 	{ID: "troubleshoot", Title: "Troubleshooter", Capabilities: []string{"available", "read.metrics", "read.config", "read.state", "logs", "explain", "error_help"}},
-	{ID: "operator", Title: "Operator With Approvals", Capabilities: []string{"available", "read.metrics", "read.config", "read.state", "logs", "explain", "error_help", "propose", "act"}},
+	{ID: "operator", Title: "Operator with Approvals", Capabilities: []string{"available", "read.metrics", "read.config", "read.state", "logs", "explain", "error_help", "propose", "act"}},
 }
 
 // Preset is a starting point for the rules.

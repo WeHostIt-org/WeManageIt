@@ -1,7 +1,7 @@
 import { LoadingPlaceholder } from "../../../components/Skeleton";
 // The Profiles card on a Server's, Stack's or container's Observe tab: the
 // five functions using the most CPU over the range, with Open in Profiles;
-// a Stack adds Compare With Last Deploy. On a Server without a Profiler an
+// a Stack adds Compare with Last Deploy. On a Server without a Profiler an
 // administrator may install one here. Nothing shows while no profile store
 // is in use.
 import { useMemo, useState } from "react";
@@ -117,7 +117,7 @@ export default function ProfilesCard({
                 mode: "diff",
               })}
             >
-              <GitCompare size={15} aria-hidden="true" /> Compare With Last
+              <GitCompare size={15} aria-hidden="true" /> Compare with Last
               Deploy
             </a>
           )}

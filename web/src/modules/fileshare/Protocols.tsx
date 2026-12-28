@@ -390,7 +390,7 @@ function SFTPPanel({
               onChange={(e) => setRsa(e.target.checked)}
             />
             <span>
-              Offer An RSA Host Key
+              Offer an RSA Host Key
               <HelpTip as="small" doc="fileshare">
                 For clients too old for Ed25519
               </HelpTip>
@@ -845,7 +845,7 @@ function PagePanel({
     <Panel title="File Share Page">
       <div className="fs-form">
         <div className="form-grid">
-          <Field label="Path On Core">
+          <Field label="Path on Core">
             <input className="mono" value={page.path} readOnly />
           </Field>
           <div className="field">
@@ -918,7 +918,7 @@ function PagePanel({
                 checked={sameSite}
                 onChange={(e) => setSameSite(e.target.checked)}
               />
-              <span>Same Site As Core</span>
+              <span>Same Site as Core</span>
             </label>
           </>
         )}

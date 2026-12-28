@@ -436,7 +436,7 @@ export function SecurityPolicyPanel() {
               <thead>
                 <tr>
                   <th scope="col">Change</th>
-                  <th scope="col">What changed</th>
+                  <th scope="col">What Changed</th>
                   <th scope="col">By</th>
                 </tr>
               </thead>
@@ -527,8 +527,8 @@ export function AllSessions({
                 <tr>
                   <th scope="col">Person</th>
                   <th scope="col">Browser</th>
-                  <th scope="col">Proven with</th>
-                  <th scope="col">Last active</th>
+                  <th scope="col">Proven With</th>
+                  <th scope="col">Last Active</th>
                   <th scope="col">
                     <span className="sr-only">End</span>
                   </th>

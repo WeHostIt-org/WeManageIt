@@ -100,7 +100,7 @@ export function SampleData() {
             disabled={busy}
             onClick={() => void open()}
           >
-            Explore With Sample Data
+            Explore with Sample Data
           </button>
         )}
         {(s.state === "ready" || starting) && (

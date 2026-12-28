@@ -298,7 +298,7 @@ before you approve.
 
 The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
 allowing break-glass next to it, turning off **Rotations Someone Starts Need a Second Administrator**, or turning on
-**People With the Reveal Right May Ask for a Value** or **Let AI Clients Read Config Files**, needs a recent sign-in, a reason and the approval of another
+**People with the Reveal Right May Ask for a Value** or **Let AI Clients Read Config Files**, needs a recent sign-in, a reason and the approval of another
 administrator within 24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark
 off a secret needs the same.
 
@@ -320,7 +320,7 @@ Rotate the secret afterwards.
 
 ### Reveals somebody else asks for
 
-With **People With the Reveal Right May Ask for a Value** on, a person with the reveal right on a secret can ask for
+With **People with the Reveal Right May Ask for a Value** on, a person with the reveal right on a secret can ask for
 its value under **My Access**. It is off by default. An administrator approves each one, whatever the second
 administrator setting says, and the person opens the value once. The same rules hold: a browser, a recent sign-in, a
 reason, and a record.

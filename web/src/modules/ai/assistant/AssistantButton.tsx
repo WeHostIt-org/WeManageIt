@@ -171,7 +171,7 @@ export function AssistantButton({
               className="link-button"
               onClick={() => void hideHere()}
             >
-              Hide On This Page
+              Hide on This Page
             </button>
           </p>
         </section>
@@ -182,7 +182,7 @@ export function AssistantButton({
         className={`ai-fab${live.running ? " busy" : ""}`}
         aria-expanded={open}
         aria-keyshortcuts="Alt+Shift+A"
-        aria-label={live.running ? "Assistant, Writing A Reply" : "Assistant"}
+        aria-label={live.running ? "Assistant, Writing a Reply" : "Assistant"}
         title={here?.line ?? "Assistant"}
         onClick={() => (open ? close() : setOpen(true))}
       >

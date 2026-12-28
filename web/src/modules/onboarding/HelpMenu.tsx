@@ -80,14 +80,14 @@ export default function HelpMenu({
           run: go(pageHash("Welcome")),
         },
         {
-          label: "Take The Tour",
+          label: "Take the Tour",
           icon: <Route size={17} aria-hidden="true" />,
           run: () => startTour(),
         },
         ...(pageTour
           ? [
               {
-                label: "Tour Of This Page",
+                label: "Tour of This Page",
                 hint: `${pageTour.place ?? pageTitle(pageTour.page!)} · ${minutesText(pageTour)}`,
                 icon: <Footprints size={17} aria-hidden="true" />,
                 run: () => startTour(pageTour.id),
@@ -130,7 +130,7 @@ export default function HelpMenu({
       run: () => setKeys(true),
     },
     {
-      label: "Help Hints On This Page",
+      label: "Help Hints on This Page",
       hint: look.help ? "On" : "Off",
       icon: <Lightbulb size={17} aria-hidden="true" />,
       checked: look.help,

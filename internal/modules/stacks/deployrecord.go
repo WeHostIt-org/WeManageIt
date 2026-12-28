@@ -118,6 +118,10 @@ func maskConfig(raw []byte, values []string) (string, error) {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key, value := n.Content[i], n.Content[i+1]
 				key.Style = 0
+				// Named without a value: nothing to mask, and Compose does not set it.
+				if inEnvironment && value.Tag == "!!null" {
+					continue
+				}
 				if inEnvironment && value.Kind == yaml.ScalarNode {
 					value.Value, value.Tag, value.Style = Masked, "!!str", 0
 					continue

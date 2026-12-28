@@ -336,7 +336,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
                   <th>Kind</th>
                   <th>Mode</th>
                   <th>State</th>
-                  <th className="num">Events, 24 h</th>
+                  <th className="num">Events, 24 H</th>
                   <th>Last Event</th>
                   {trash && admin && (
                     <th>

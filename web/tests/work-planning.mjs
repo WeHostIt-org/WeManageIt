@@ -281,6 +281,43 @@ try {
   await page.getByText("0 of 1 child issues done").click();
   await expect(page.getByRole("link", { name: "Under four" })).toBeVisible();
 
+  // Board Settings: titles, columns and the foot take the whole width, and a
+  // column's fields stay inside its card (#36).
+  await page.getByRole("button", { name: "Board Actions" }).click();
+  await page.getByRole("menuitem", { name: "Board Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Board Settings" });
+  await settings.getByRole("button", { name: "Add Quick Filter" }).click();
+  if (shots)
+    await page.screenshot({ path: path.join(shots, "board-settings.png") });
+  const layout = await settings.evaluate((d) => {
+    const box = (e) => e.getBoundingClientRect();
+    const form = box(d.querySelector(".work-form"));
+    return {
+      narrow: [...d.querySelectorAll(".work-form > h3")]
+        .filter((e) => box(e).width < form.width - 1)
+        .map((e) => e.textContent),
+      foot: box(d.querySelector(".form-actions")).width >= form.width,
+      out: [...d.querySelectorAll(".work-board-column")].filter((c) =>
+        [...c.querySelectorAll("input, select, button")].some(
+          (e) => box(e).right > box(c).right || box(e).left < box(c).left,
+        ),
+      ).length,
+      columns: d.querySelectorAll(".work-board-column").length,
+    };
+  });
+  assert.ok(layout.columns >= 2);
+  assert.deepEqual(layout.narrow, []);
+  assert.equal(layout.out, 0);
+  assert.ok(layout.foot);
+  if (shots)
+    for (const [i, y] of [500, 1100, 1700, 9999].entries()) {
+      await settings.evaluate((d, top) => d.scrollTo(0, top), y);
+      await page.screenshot({
+        path: path.join(shots, `board-settings-${i + 1}.png`),
+      });
+    }
+  await settings.getByRole("button", { name: "Cancel" }).click();
+
   // A starred board is in the sidebar.
   const views = page
     .getByRole("navigation", { name: "Starred Views" })

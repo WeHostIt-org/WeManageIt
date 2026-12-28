@@ -261,14 +261,14 @@ export default function TransferJobPage({
             {job?.flowMissing ? (
               <Status tone="bad">Flow Missing</Status>
             ) : (
-              readOnly && <Status tone="warn">Edited In Flow Builder</Status>
+              readOnly && <Status tone="warn">Edited in Flow Builder</Status>
             )}
           </p>
         </div>
         <div className="fs-actions">
           {job && !job.flowMissing && (
             <a className="button" href={flowLink(job.flowId)}>
-              Open In Flow Builder
+              Open in Flow Builder
             </a>
           )}
           <button
@@ -379,7 +379,7 @@ export default function TransferJobPage({
             </div>
           </Panel>
 
-          <Panel title="What To Transfer">
+          <Panel title="What to Transfer">
             <div className="fs-form">
               <div className="fs-choices" role="radiogroup" aria-label="Mode">
                 {transferModes.map((m) => (
@@ -421,7 +421,7 @@ export default function TransferJobPage({
                     onChange={(e) => set("newerThan", e.target.value)}
                   />
                 </Field>
-                <Field label="When A File Exists">
+                <Field label="When a File Exists">
                   <select
                     value={form.overwrite}
                     onChange={(e) =>
@@ -466,7 +466,7 @@ export default function TransferJobPage({
             </div>
           </Panel>
 
-          <Panel title="Schedule And Alerts">
+          <Panel title="Schedule and Alerts">
             <div className="form-grid">
               <Field label="Runs">
                 <select
@@ -634,7 +634,7 @@ export default function TransferJobPage({
                     last && last.moved ? countText(last.moved) : undefined,
                   ],
                   [
-                    "Moved To Trash",
+                    "Moved to Trash",
                     last && last.trashed ? countText(last.trashed) : undefined,
                   ],
                   [
@@ -656,7 +656,7 @@ export default function TransferJobPage({
                 ]}
               />
               {job && !job.flowMissing && (
-                <a href={flowRunsLink(job.flowId)}>All Runs In Executions</a>
+                <a href={flowRunsLink(job.flowId)}>All Runs in Executions</a>
               )}
             </div>
           </Panel>
@@ -839,7 +839,7 @@ function DryRun({ result: r }: { result: TransferResult }) {
             ["Would Skip", `${countText(r.skipped)} (unchanged)`],
             ["Would Move", r.moved ? countText(r.moved) : undefined],
             [
-              "Would Move To Trash",
+              "Would Move to Trash",
               r.trashed ? countText(r.trashed) : undefined,
             ],
             ["Failed", countText(r.failed)],
@@ -851,8 +851,8 @@ function DryRun({ result: r }: { result: TransferResult }) {
           <table aria-label="Dry run failures">
             <thead>
               <tr>
-                <th>PATH</th>
-                <th>ERROR</th>
+                <th>Path</th>
+                <th>Error</th>
               </tr>
             </thead>
             <tbody>
@@ -873,9 +873,9 @@ function DryRun({ result: r }: { result: TransferResult }) {
           <table aria-label="Dry run actions">
             <thead>
               <tr>
-                <th>PATH</th>
-                <th>ACTION</th>
-                <th className="fs-numeric">SIZE</th>
+                <th>Path</th>
+                <th>Action</th>
+                <th className="fs-numeric">Size</th>
               </tr>
             </thead>
             <tbody>

@@ -144,11 +144,11 @@ export default function IntrusionPage({ user }: { user: User }) {
                 <table aria-label="Blocked addresses">
                   <thead>
                     <tr>
-                      <th>VALUE</th>
-                      <th>ENGINES</th>
-                      <th>WHERE</th>
-                      <th>REASON</th>
-                      <th>SINCE</th>
+                      <th>Value</th>
+                      <th>Engines</th>
+                      <th>Where</th>
+                      <th>Reason</th>
+                      <th>Since</th>
                       {act && <th aria-label="Actions" />}
                     </tr>
                   </thead>

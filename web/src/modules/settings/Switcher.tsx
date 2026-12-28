@@ -1,5 +1,5 @@
 // SwitcherPreference is how a person changes workspaces: the new full-screen
-// switcher, the classic menu, or whatever the instance uses. It is saved to
+// switcher, the classic menu in either header, or whatever the instance uses. It is saved to
 // their account (docs/WORKSPACE-SWITCHER.md).
 import { useState } from "react";
 import { PanelsTopLeft } from "lucide-react";
@@ -7,6 +7,11 @@ import { message } from "../../lib/api";
 import { saveSwitcher, useSectionView } from "../../lib/sections";
 import { ErrorBox, Field } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  switcherChoices,
+  switcherNames,
+  switcherOf,
+} from "../../components/switcher/areas";
 import { useSettingsCard } from "./shell";
 
 export function SwitcherPreference() {
@@ -32,21 +37,24 @@ export function SwitcherPreference() {
       </h3>
       <HelpTip doc="settings.switcher" className="muted">
         New has the new header, and a switcher with your workspaces, search and
-        what needs you. Classic brings back the header and menu from before.
+        what needs you. New Header, Classic Menu keeps that header and brings
+        back the short workspace menu. Classic brings back both from before.
       </HelpTip>
       <ErrorBox error={error} />
-      <Field label="Header And Switcher">
+      <Field label="Header and Switcher">
         <select
           value={view.switcher || "default"}
           onChange={(e) => void choose(e.target.value)}
         >
           <option value="default">
-            {view.switcherDefault === "classic"
-              ? "Instance Default (Classic)"
-              : "Instance Default (New)"}
+            Instance Default (
+            {switcherNames[switcherOf({ ...view, switcher: "default" })]})
           </option>
-          <option value="new">New</option>
-          <option value="classic">Classic</option>
+          {switcherChoices.map((c) => (
+            <option key={c} value={c}>
+              {switcherNames[c]}
+            </option>
+          ))}
         </select>
       </Field>
       <p className="muted" role="status">

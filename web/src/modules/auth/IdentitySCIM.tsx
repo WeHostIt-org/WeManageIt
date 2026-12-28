@@ -104,9 +104,9 @@ export function ScimConnectors({
         <table>
           <thead>
             <tr>
-              <th>CONNECTOR</th>
-              <th>MANAGES</th>
-              <th>STATE</th>
+              <th>Connector</th>
+              <th>Manages</th>
+              <th>State</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>

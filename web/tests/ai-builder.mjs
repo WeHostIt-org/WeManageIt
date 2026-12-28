@@ -4,9 +4,9 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { fieldLabel, openArea, createWorkspace } from "./support.mjs";
 
-// Build With AI and Evaluations against the real server and a mock
+// Build with AI and Evaluations against the real server and a mock
 // Anthropic endpoint: a described Flow proposed on the canvas, accepted
-// and saved with its version note; Fix With AI on a node that failed,
+// and saved with its version note; Fix with AI on a node that failed,
 // with its parameter diff applied; and an Evaluation whose cases are
 // imported, run on the saved version with live progress, and scored.
 const base = process.env.WMI_BASE_URL;
@@ -249,12 +249,12 @@ try {
     },
   });
 
-  // --- Build With AI: describe, review on the canvas, accept, save ---
+  // --- Build with AI: describe, review on the canvas, accept, save ---
   await openArea(page, "Automation");
   await nav("Flows");
   await page.getByRole("button", { name: /^Greeter/ }).click();
-  await page.getByRole("button", { name: "Build With AI" }).click();
-  const build = page.getByRole("complementary", { name: "Build With AI" });
+  await page.getByRole("button", { name: "Build with AI" }).click();
+  const build = page.getByRole("complementary", { name: "Build with AI" });
   await build.getByLabel("Model Credential").selectOption(cred.id);
   await build.getByRole("button", { name: "Create", exact: true }).click();
   await build
@@ -289,15 +289,15 @@ try {
   assert.equal(asked.model, "claude-opus-5-5");
   assert.ok(JSON.stringify(asked.system).includes("core.set: "));
 
-  // --- Fix With AI: a run fails, the fix shows as a diff and applies ---
+  // --- Fix with AI: a run fails, the fix shows as a diff and applies ---
   await call(`/api/flows/${flow.id}/run`, { version: 2, input: {} });
   await expect(node("greet").locator(".bn-node.failed")).toBeVisible({
     timeout: 20000,
   });
   await node("greet").click();
   const details = page.locator(".nd-panel");
-  await details.getByRole("button", { name: "Fix With AI" }).click();
-  const fix = details.getByRole("region", { name: "Fix With AI" });
+  await details.getByRole("button", { name: "Fix with AI" }).click();
+  const fix = details.getByRole("region", { name: "Fix with AI" });
   await expect(fix.getByLabel("Model Credential")).toHaveValue(cred.id);
   await fix.getByRole("button", { name: "Suggest a Fix" }).click();
   await expect(fix).toContainText("Falls back to there");
@@ -359,7 +359,7 @@ try {
   await expect(page.locator(".ev-list-row")).toContainText("75% on v3");
   assert.deepEqual(errors, []);
   console.log(
-    "AI Builder browser checks passed: a proposal on the canvas accepted and saved with its version note, Fix With AI on a failed node, and an Evaluation imported, run and scored live.",
+    "AI Builder browser checks passed: a proposal on the canvas accepted and saved with its version note, Fix with AI on a failed node, and an Evaluation imported, run and scored live.",
   );
 } catch (e) {
   await shot("failure").catch(() => {});

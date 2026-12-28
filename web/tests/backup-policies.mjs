@@ -1680,7 +1680,7 @@ try {
   await expect(health).toContainText("2 of 3 policies enabled");
   const totals = page.getByLabel(control("Backup totals"));
   await expect(totals).toContainText("1 of 2");
-  await expect(totals).toContainText("Restore tested");
+  await expect(totals).toContainText("Restore Tested");
   await expect(
     page.getByRole("region", { name: "Repositories" }),
   ).toContainText("5.0 GiB stored, 1 of 2 measured");
@@ -1694,7 +1694,7 @@ try {
     points.getByRole("list", { name: "nightly: last 4 runs, oldest first" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Needs attention" }),
+    page.getByRole("region", { name: "Needs Attention" }),
   ).toContainText("Last run failed: Nothing to back up");
   await expect(
     page.getByRole("region", { name: "Last 30 days" }),
@@ -2784,7 +2784,7 @@ try {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Overview", exact: true })
     .click();
-  await expect(page.getByLabel(control("Estate summary"))).toContainText(
+  await expect(page.getByLabel(control("Estate Summary"))).toContainText(
     "1 need attention",
   );
   await openPage(page, "Backups");
@@ -3114,7 +3114,7 @@ try {
   );
   await accountMenu(page);
   await page
-    .getByRole("button", { name: control("Sign-In And Security") })
+    .getByRole("button", { name: control("Sign-In and Security") })
     .click();
   // A display name, shown instead of the unchanged username.
   const profile = page.getByRole("region", { name: "Name", exact: true });
@@ -3131,7 +3131,7 @@ try {
   await expect(page.locator(".head-identity")).toContainText("Backup Admin");
   await expect(page.locator(".head-identity")).toContainText("backup-admin");
   await page
-    .getByRole("button", { name: control("Sign-In And Security") })
+    .getByRole("button", { name: control("Sign-In and Security") })
     .click();
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const qr = page

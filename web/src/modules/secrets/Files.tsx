@@ -81,11 +81,11 @@ export function FilesTab() {
                   <table aria-label="Config file trees">
                     <thead>
                       <tr>
-                        <th>TREE</th>
-                        <th>FILES</th>
-                        <th>ASSIGNED</th>
-                        <th>VERSION</th>
-                        <th>CHANGED</th>
+                        <th>Tree</th>
+                        <th>Files</th>
+                        <th>Assigned</th>
+                        <th>Version</th>
+                        <th>Changed</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -499,10 +499,10 @@ function Effective({ files }: { files: TreeFile[] }) {
           <table aria-label="Files that are delivered">
             <thead>
               <tr>
-                <th>FILE</th>
-                <th>FROM</th>
-                <th>MODE</th>
-                <th>REFERS TO</th>
+                <th>File</th>
+                <th>From</th>
+                <th>Mode</th>
+                <th>Refers To</th>
               </tr>
             </thead>
             <tbody>
@@ -558,10 +558,10 @@ function Versions({
         <table aria-label="Versions">
           <thead>
             <tr>
-              <th>VERSION</th>
-              <th>SAVED</th>
-              <th>NOTE</th>
-              <th>ACTIONS</th>
+              <th>Version</th>
+              <th>Saved</th>
+              <th>Note</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -860,10 +860,10 @@ export function Deliveries({ a }: { a: Assignment }) {
       <table aria-label={`Servers with ${a.folder}`}>
         <thead>
           <tr>
-            <th>SERVER</th>
-            <th>STATE</th>
-            <th>LAST DELIVERED</th>
-            <th>FOLDER</th>
+            <th>Server</th>
+            <th>State</th>
+            <th>Last Delivered</th>
+            <th>Folder</th>
           </tr>
         </thead>
         <tbody>

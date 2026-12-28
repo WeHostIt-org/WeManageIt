@@ -70,7 +70,7 @@ export function evalState(r: EvalRun | null): {
   if (r.state === "failed")
     return {
       tone: "warn",
-      text: `${r.passed} Of ${r.passed + r.failed} Passed`,
+      text: `${r.passed} of ${r.passed + r.failed} Passed`,
     };
   return { tone: "bad", text: "Stopped" };
 }
@@ -134,7 +134,7 @@ export function AssistantEvals() {
 
   return (
     <Panel
-      title="Assistant And Helper Evaluations"
+      title="Assistant and Helper Evaluations"
       action={
         <button type="button" onClick={() => setEditing("new")}>
           Add Evaluation
@@ -394,7 +394,7 @@ function EvalForm({
         <Field label="Model" hint="Empty uses the provider's default.">
           <input value={model} onChange={(e) => setModel(e.target.value)} />
         </Field>
-        <Field label="Token Budget Per Run">
+        <Field label="Token Budget per Run">
           <input
             type="number"
             min={1000}

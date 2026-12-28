@@ -1124,9 +1124,9 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
             <caption className="sr-only">Planned renames</caption>
             <thead>
               <tr>
-                <th scope="col">Current name</th>
-                <th scope="col">New name</th>
-                <th scope="col">From claim</th>
+                <th scope="col">Current Name</th>
+                <th scope="col">New Name</th>
+                <th scope="col">From Claim</th>
               </tr>
             </thead>
             <tbody>

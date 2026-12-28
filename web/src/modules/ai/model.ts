@@ -232,6 +232,60 @@ export function nextEffect(layer: Layer, e: Effect): Effect {
   return list[(list.indexOf(e) + 1) % list.length];
 }
 
+/** pageEffect is what one set of rules does on a page: its own rule and its
+ * workspace's, combined as the server does (engine.go): a deny on either
+ * wins, and a page without a rule takes its workspace's. overruled says the
+ * page's own Allow has no effect. */
+export function pageEffect(own: Effect, workspace: Effect) {
+  const effect: Effect =
+    own === "deny" || workspace === "deny"
+      ? "deny"
+      : own === "allow" || workspace === "allow"
+        ? "allow"
+        : "inherit";
+  return {
+    effect,
+    inherited: effect !== "inherit" && own !== effect,
+    overruled: own === "allow" && effect === "deny",
+  };
+}
+
+export type Tally = { allow: number; deny: number; unset: number };
+
+/** tallyOf counts what a set of rules does on every page of a workspace,
+ * for every capability. */
+export function tallyOf(
+  category: { key: string; pages: { key: string }[] },
+  capabilities: { id: string }[],
+  effectAt: (node: string, capability: string) => Effect,
+): Tally {
+  const out: Tally = { allow: 0, deny: 0, unset: 0 };
+  for (const c of capabilities) {
+    const workspace = effectAt(category.key, c.id);
+    const effects = category.pages.length
+      ? category.pages.map(
+          (p) => pageEffect(effectAt(p.key, c.id), workspace).effect,
+        )
+      : [workspace];
+    for (const e of effects) out[e === "inherit" ? "unset" : e]++;
+  }
+  return out;
+}
+
+/** tallyText is a workspace's state in words. */
+export function tallyText({ allow, deny, unset }: Tally) {
+  if (!allow && !deny) return "Not Set";
+  if (!deny && !unset) return "All Allowed";
+  if (!allow && !unset) return "All Denied";
+  return [
+    allow && `${allow} Allowed`,
+    deny && `${deny} Denied`,
+    unset && `${unset} Not Set`,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+}
+
 export const keyModeLabels: Record<KeyMode, string> = {
   per_user: "Per User",
   group: "Group",
@@ -249,7 +303,7 @@ export const keyModeHelp: Record<KeyMode, string> = {
 
 export const cloudModeLabels: Record<ProviderPolicy["cloudMode"], string> = {
   none: "Off (Local Only)",
-  all: "Everyone With Use AI",
+  all: "Everyone with Use AI",
   groups: "Chosen Groups",
 };
 
@@ -267,7 +321,7 @@ export function providerState(p: Provider): {
     return { tone: "neutral", text: "Disabled" };
   if (p.locality === "cloud" && p.policy && p.policy.cloudMode === "none")
     return { tone: "neutral", text: "Cloud Use Off" };
-  return { tone: "warn", text: "Not Available To You" };
+  return { tone: "warn", text: "Not Available to You" };
 }
 
 /** keyState describes a stored key without its value. */

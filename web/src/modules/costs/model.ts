@@ -234,7 +234,7 @@ export const budgetScopes: [string, string][] = [
 export const manualTargets: [string, string][] = [
   ["server", "Server"],
   ["stack", "Stack"],
-  ["tag", "Servers With a Tag"],
+  ["tag", "Servers with a Tag"],
   ["proxmox-node", "Proxmox Node"],
   ["none", "Nothing (Shared Cost)"],
 ];
@@ -366,7 +366,7 @@ export const breakdownTitle = (by: string, noun: string) =>
   by === "unattached" ? "Unattached Costs" : `Costs by ${noun}`;
 
 /** unattachedRef is the resource an unattached cost row is for, as the
- * Assign To Server request names it, or "" when it has none. */
+ * Assign to Server request names it, or "" when it has none. */
 export function unattachedRef(key: string) {
   const ref = key.split("|")[1] ?? "";
   return /^[^/]+:[^/]+\/.+/.test(ref) ? ref : "";

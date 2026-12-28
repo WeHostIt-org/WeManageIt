@@ -203,7 +203,7 @@ export function LinkPage({
                   [
                     "What Changed",
                     pageServed(edition, "Change calendar") ? (
-                      <a href={calendarHash}>Open The Change Calendar</a>
+                      <a href={calendarHash}>Open the Change Calendar</a>
                     ) : undefined,
                   ],
                 ]}
@@ -232,7 +232,7 @@ export function LinkPage({
           read={history}
           loading="Loading the history…"
           empty={
-            <Empty title="No Measurements In This Window">
+            <Empty title="No Measurements in This Window">
               Nothing was measured in this window. Choose a longer one.
             </Empty>
           }
@@ -414,7 +414,7 @@ function Paths({ paths }: { paths: NetPath[] }) {
       {!a.error && (
         <p>
           <Status tone={a.reached ? "good" : "warn"}>
-            {a.reached ? "Reached The Target" : "Did Not Reach The Target"}
+            {a.reached ? "Reached the Target" : "Did Not Reach the Target"}
           </Status>{" "}
           {b && !b.error && (
             <Status tone={moved ? "warn" : "good"}>

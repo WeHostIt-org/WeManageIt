@@ -219,7 +219,7 @@ export function ContainerReview({
           <thead>
             <tr>
               <th scope="col">Part</th>
-              <th scope="col">From the backup</th>
+              <th scope="col">From the Backup</th>
               <th scope="col">On {server}</th>
               <th scope="col">Size</th>
             </tr>

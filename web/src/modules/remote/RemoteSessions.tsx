@@ -197,7 +197,7 @@ export default function RemoteSessions({
                           ) : (
                             <Eye size={16} aria-hidden="true" />
                           )}
-                          {s.canType ? "Join And Type" : "Watch"}
+                          {s.canType ? "Join and Type" : "Watch"}
                         </button>
                       )}
                       {s.canShare && s.live && (
@@ -536,7 +536,7 @@ function TeleportSessions({ list }: { list: TeleportSession[] }) {
                         }
                       >
                         <ExternalLink size={16} aria-hidden="true" />
-                        Open In Teleport
+                        Open in Teleport
                       </a>
                     )}
                   </td>

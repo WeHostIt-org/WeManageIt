@@ -135,7 +135,7 @@ export function AIHelpButton({
     <>
       <button type="button" onClick={() => setOpen(true)}>
         <Bot size={15} aria-hidden="true" />
-        {label ?? (kind === "error" ? "Help With AI" : "Explain With AI")}
+        {label ?? (kind === "error" ? "Help with AI" : "Explain with AI")}
       </button>
       {open && (
         <HelpDialog
@@ -210,7 +210,7 @@ function HelpDialog({
               It goes with this one message and is not kept in the conversation.
             </p>
             <fieldset className="ai-help-parts">
-              <legend className="sr-only">Parts To Share</legend>
+              <legend className="sr-only">Parts to Share</legend>
               {preview.parts.map((part) => (
                 <div key={part.id} className="ai-help-part">
                   <label className="check">
@@ -270,7 +270,7 @@ function HelpDialog({
               disabled={busy || !kept.length || !question.trim()}
               onClick={() => void go()}
             >
-              Send To Assistant
+              Send to Assistant
             </button>
           )}
         </div>
@@ -387,7 +387,7 @@ export function AIHelperButton({
             }}
           >
             <p className="help-text">{helper.description}</p>
-            <Field label="What Do You Want To Know">
+            <Field label="What Do You Want to Know">
               <textarea
                 rows={3}
                 maxLength={500}
@@ -468,7 +468,7 @@ export function PageHelpers({ node }: { node: string }) {
       .trim()
       .slice(0, 8000);
   return (
-    <div className="ai-helpers" aria-label="AI Helpers For This Page">
+    <div className="ai-helpers" aria-label="AI Helpers for This Page">
       {here.map((h) => (
         <AIHelperButton
           key={h.key}

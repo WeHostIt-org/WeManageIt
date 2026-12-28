@@ -768,7 +768,7 @@ function postgresMetrics(s: Sample): Metric[] {
     },
     { label: "Active", value: count(g.active) },
     {
-      label: "Idle In Transaction",
+      label: "Idle in Transaction",
       value: count(g.idle_in_transaction),
       detail: g.state_hidden
         ? `${count(g.state_hidden)} not readable`
@@ -950,7 +950,7 @@ function LoginForm({
                   disabled={discovered && !instance?.environmentId}
                   onChange={(e) => set({ throughAgent: e.target.checked })}
                 />
-                Connect Through The Server's Agent
+                Connect Through the Server's Agent
               </label>
             )}
             {f.throughAgent && !discovered && (
@@ -1058,7 +1058,7 @@ function LoginForm({
                   checked={f.clearLogin}
                   onChange={(e) => set({ clearLogin: e.target.checked })}
                 />
-                Remove The Login And Stop Monitoring
+                Remove the Login and Stop Monitoring
               </label>
             )}
           </>
@@ -1157,8 +1157,8 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <Field
-          label="Idle In Transaction"
-          hint="Seconds, 1 to 86400. Open transactions idle this long are marked Idle In Transaction Too Long."
+          label="Idle in Transaction"
+          hint="Seconds, 1 to 86400. Open transactions idle this long are marked Idle in Transaction Too Long."
         >
           <input
             required

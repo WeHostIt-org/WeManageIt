@@ -868,7 +868,7 @@ try {
   const plan = page.getByRole("dialog");
   const what = plan.getByLabel("What the plan does");
   await expect(what).toContainText("Clears1");
-  await expect(what).toContainText("Probably clears1");
+  await expect(what).toContainText("Probably Clears1");
   await expect(what).toContainText("Remain1");
   await expect(what).toContainText("Riskmedium");
   await plan.getByText("1 findings remain, and why").click();

@@ -47,8 +47,8 @@ export default function MonitorChecks({
           <table className="st-table">
             <thead>
               <tr>
-                <th scope="col">Vantage point</th>
-                <th scope="col">Latest result</th>
+                <th scope="col">Vantage Point</th>
+                <th scope="col">Latest Result</th>
                 <th scope="col">When</th>
                 <th scope="col" className="num">
                   Response

@@ -240,7 +240,7 @@ func (m *Module) createShareUser(w http.ResponseWriter, r *http.Request) {
 	for i := range in.Grants {
 		g := &in.Grants[i]
 		if g.Level != "read" && g.Level != "upload" && g.Level != "write" {
-			platform.Error(w, 400, "First grants are Read, Upload Only or Read And Write; add Manage on the share")
+			platform.Error(w, 400, "First grants are Read, Upload Only or Read and Write; add Manage on the share")
 			return
 		}
 		cidrs, err := cleanCIDRs(g.AllowCIDRs)

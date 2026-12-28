@@ -132,7 +132,7 @@ export function MachineTargetFields({
               <tr>
                 <th scope="col">Disk of {manifest.hostname}</th>
                 <th scope="col">Was</th>
-                <th scope="col">Restore onto</th>
+                <th scope="col">Restore Onto</th>
               </tr>
             </thead>
             <tbody>

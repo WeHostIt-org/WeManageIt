@@ -49,6 +49,7 @@ import { registryId } from "./panels";
 import { panelTypes } from "../observe/panels/registry";
 import { HelpTip } from "../../components/HelpTip";
 import { Playlists } from "./Playlists";
+import "../observe/editor/observe-editor.css";
 
 // Manage lists a person's dashboards and the folders they may see:
 // create (blank, from a template, as a copy or by importing Grafana JSON),
@@ -905,10 +906,10 @@ function Library({ folders }: { folders: Folder[] }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Library panel</th>
+                <th scope="col">Library Panel</th>
                 <th scope="col">Type</th>
                 <th scope="col">Folder</th>
-                <th scope="col">Used on</th>
+                <th scope="col">Used On</th>
                 <th scope="col">Changed</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>

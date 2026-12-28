@@ -214,6 +214,7 @@ td {
 }
 .crumbs ol {
   display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-8);
   margin: 0 0 var(--space-12);
@@ -486,6 +487,13 @@ td {
 .status-text svg {
   flex: none;
 }
+/* Among words, a status stands on their line: its first item is an empty
+   word, so the line it shares is its words' and not its icon's. */
+:is(.resource-meta, .host-state) .status-text::before {
+  content: "\200B";
+  width: 0;
+  margin-inline-end: calc(-1 * var(--space-6));
+}
 .status-text.good {
   color: var(--status-good);
 }
@@ -514,6 +522,11 @@ td {
   align-items: start;
   padding: var(--row-pad) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
+}
+/* The dashboard's list has no leading icon: its text takes the wide column
+   and Review keeps its own width. */
+.attention-list li:not(:has(> svg)) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .attention-list li:last-child {
   border-bottom: 0;
@@ -760,6 +773,9 @@ td {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   gap: var(--space-16) var(--space-20);
   margin: 0;
+}
+.facts ~ .button-row {
+  margin-top: var(--space-16);
 }
 .facts dt {
   color: var(--secondary);
@@ -1022,24 +1038,24 @@ td {
   width: auto;
   padding-block: 0;
 }
-.stack-item small.stack-update {
-  color: var(--cyan);
-}
-/* The open Stack and its Server stay in view above the editor, and its
-   actions below it. */
-.stack-editor-head {
+/* The open Stack, its Server and what can be done to it stay in view above
+   the editor. */
+.stack-editor-bar {
   position: sticky;
   top: 0;
   z-index: 6;
+  margin: -23px -23px var(--gap);
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius-inset) var(--radius-inset) 0 0;
+}
+.stack-editor-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8) var(--space-16);
-  margin: -23px -23px var(--gap);
   padding: 12px 23px;
-  background: var(--panel-raised);
   border-bottom: 1px solid var(--edge);
-  border-radius: var(--radius-inset) var(--radius-inset) 0 0;
 }
 .stack-editor-target {
   flex: 1 1 12rem;
@@ -1060,22 +1076,72 @@ td {
 .stack-editor-target svg {
   flex: none;
 }
-html:has(.stack-editor-head) {
-  scroll-padding-block: 6rem;
+.stack-editor-bar > .stack-controls {
+  padding: 12px 23px;
 }
-.stack-layout:not(.single) .stack-settings-index {
-  top: 6rem;
+.stack-editor-bar .editor-actions {
+  align-items: center;
+  gap: var(--space-6);
 }
-@media (min-width: 801px) {
-  .stack-actions {
+.stack-editor-bar .editor-actions button {
+  padding-inline: var(--space-12);
+}
+html:has(.stack-editor-bar) {
+  scroll-padding-block: 9.5rem 1rem;
+}
+.stack-layout .stack-settings-index {
+  top: 9.5rem;
+}
+/* The Stack's own page has its name in the bar above this one. */
+.stack-layout.single .stack-editor-bar {
+  top: 2.75rem;
+}
+/* A Stack's buttons keep only their icons where the bar has no room for
+   their names; the name is the tip. */
+.stack-controls {
+  container-type: inline-size;
+}
+.stack-controls > p {
+  margin: var(--space-8) 0 0;
+}
+@container (max-width: 76rem) {
+  .stack-actions .button-label {
+    display: none;
+  }
+  .stack-editor-bar .stack-actions button:has(> .button-label) {
+    justify-content: center;
+    width: 2.75rem;
+    padding: 0;
+  }
+}
+@container (max-width: 40rem) {
+  .stack-controls .button-row .button-label {
+    display: none;
+  }
+  .stack-controls .button-row button {
+    justify-content: center;
+    width: 2.75rem;
+    padding: 0;
+  }
+}
+/* On a phone the buttons take several lines, so only the head stays. */
+@media (max-width: 800px) {
+  .stack-editor-bar {
+    display: contents;
+  }
+  .stack-editor-head {
     position: sticky;
-    bottom: 0;
-    z-index: 5;
-    align-items: center;
-    margin: 0 -23px;
-    padding: 12px 23px;
+    top: 0;
+    z-index: 6;
+    margin: -23px -23px 0;
     background: var(--panel-raised);
-    border-top: 1px solid var(--edge);
+  }
+  .stack-editor-bar > .stack-controls {
+    margin-bottom: var(--gap);
+    padding-inline: 0;
+  }
+  html:has(.stack-editor-bar) {
+    scroll-padding-block: 6rem 1rem;
   }
 }
 /* On a phone the open Stack takes the page; All Stacks goes back. */
@@ -1431,7 +1497,49 @@ html:has(.context-bar) {
 
 /* Charts */
 .line-chart {
+  position: relative;
   margin: 0;
+}
+.chart-pick {
+  pointer-events: none;
+}
+.chart-pick line {
+  stroke: var(--secondary);
+  stroke-width: 1;
+}
+/* The values at the sample pointed at, beside its line and never under the
+   pointer's way. */
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  display: grid;
+  gap: var(--space-4);
+  max-width: 16rem;
+  margin-left: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  color: var(--foreground);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chart-tip.before {
+  margin-left: calc(-1 * var(--space-12));
+  transform: translateX(-100%);
+}
+.chart-tip > span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  color: var(--secondary);
+}
+.chart-tip b {
+  color: var(--foreground);
+  white-space: nowrap;
 }
 .line-chart > svg {
   display: block;
@@ -2955,6 +3063,13 @@ a.button {
   ) {
   margin-top: var(--gap);
 }
+/* Controls and stat tiles after a panel stand off its edge the same way
+   (Detections: Updates Every 15 Seconds, then the tabs). */
+:is(.page-layer, .scoped-module)
+  > :is(.panel, .rpanel, .workspace-columns, .table-wrap)
+  + :is(.toolbar, .metric-strip, .notice) {
+  margin-top: var(--gap);
+}
 /* A stat-tile strip ends on its rule; what follows keeps the page gap
    below it (Fail2ban: the strip, then the Servers and Bans panels). */
 :is(.page-layer, .scoped-module)
@@ -4181,9 +4296,14 @@ input[type="file"]::file-selector-button {
 /* A toolbar that holds a labelled field lines its controls up on their
    bottom edge, so a button sits level with the select beside it, not with
    its label. */
-.toolbar:has(> .field) {
+.toolbar:has(> .field, > label:not([class]) > select) {
   align-items: flex-end;
   flex-wrap: wrap;
+}
+/* Beside a labelled control, a checkbox lines up with the control. */
+.toolbar:has(> .field, > label:not([class]) > select) > .check {
+  min-height: 2.75rem;
+  align-items: center;
 }
 
 /* Form grids: every control in a row of fields starts on one line, however

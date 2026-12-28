@@ -18,13 +18,13 @@ export type ItemText = {
 
 export const itemTexts: Record<string, ItemText> = {
   server: {
-    title: "Add A Server",
+    title: "Add an Environment",
     page: "Environments",
     goals: ["monitor", "containers", "secure"],
   },
-  monitor: { title: "Add A Monitor", page: "Monitors", goals: ["monitor"] },
+  monitor: { title: "Add a Monitor", page: "Monitors", goals: ["monitor"] },
   channel: {
-    title: "Set Up A Notification Channel",
+    title: "Set Up a Notification Channel",
     page: "Channels",
     goals: ["monitor", "automate"],
   },
@@ -52,7 +52,7 @@ export const itemTexts: Record<string, ItemText> = {
     goals: ["containers", "automate"],
   },
   sections: {
-    title: "Choose The Sections You Use",
+    title: "Choose the Sections You Use",
     page: "Settings",
     hash: settingsHash("account", "sections"),
     goals: ["explore"],
@@ -121,7 +121,7 @@ export const quickCards: QuickCard[] = [
   },
   {
     id: "monitor",
-    title: "Add A Monitor",
+    title: "Add a Monitor",
     text: "Check a website, port or service, and hear when it goes down.",
     page: "Monitors",
     role: "operator",
@@ -154,7 +154,7 @@ export const quickCards: QuickCard[] = [
   },
   {
     id: "app",
-    title: "Install An App",
+    title: "Install an App",
     text: "Start one from the ready-made templates.",
     page: "App templates",
     role: "admin",
@@ -179,12 +179,12 @@ export function roleCards(
   const cards: RoleCard[] = [
     {
       title: "See What Is Running",
-      text: "Your servers and containers, how busy they are and what changed.",
+      text: "Your environments and their containers, how busy they are and what changed.",
       page: "Environments",
-      link: "Open Servers",
+      link: "Open Environments",
     },
     {
-      title: "Act On Alerts",
+      title: "Act on Alerts",
       text: operator
         ? "See what needs attention, acknowledge it and follow it up."
         : "See what needs attention and since when.",
@@ -203,7 +203,7 @@ export function roleCards(
   return [
     ...cards.filter((c) => shown(c.page!)),
     {
-      title: "Ask For More Access",
+      title: "Ask for More Access",
       text: "Some actions need an approval, or a right your administrator gives.",
       link: "How Approvals Work",
       href: helpLink("approvals"),

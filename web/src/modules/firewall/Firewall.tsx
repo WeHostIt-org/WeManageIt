@@ -122,12 +122,12 @@ function Events({ list, label }: { list: SecurityEvent[]; label: string }) {
       <table aria-label={label}>
         <thead>
           <tr>
-            <th>WHEN</th>
-            <th>WHAT</th>
-            <th>SOURCE</th>
-            <th>FROM</th>
-            <th>PORT</th>
-            <th>SERVER</th>
+            <th>When</th>
+            <th>What</th>
+            <th>Source</th>
+            <th>From</th>
+            <th>Port</th>
+            <th>Server</th>
           </tr>
         </thead>
         <tbody>
@@ -204,12 +204,12 @@ function OverviewTab({
           <table aria-label="Servers and their firewalls">
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>STATE</th>
-                <th>CONTROLLING</th>
-                <th>ENGINES</th>
-                <th>RULES</th>
-                <th>FRESHNESS</th>
+                <th>Server</th>
+                <th>State</th>
+                <th>Controlling</th>
+                <th>Engines</th>
+                <th>Rules</th>
+                <th>Freshness</th>
               </tr>
             </thead>
             <tbody>
@@ -309,10 +309,10 @@ function OverviewTab({
               <table aria-label="Top blocked sources">
                 <thead>
                   <tr>
-                    <th>ADDRESS</th>
-                    <th>COUNTRY</th>
-                    <th>NETWORK</th>
-                    <th>EVENTS</th>
+                    <th>Address</th>
+                    <th>Country</th>
+                    <th>Network</th>
+                    <th>Events</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -339,8 +339,8 @@ function OverviewTab({
               <table aria-label="Top blocked ports">
                 <thead>
                   <tr>
-                    <th>PORT</th>
-                    <th>EVENTS</th>
+                    <th>Port</th>
+                    <th>Events</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -438,12 +438,12 @@ function BlocksTab() {
             <table aria-label="Blocked addresses across sources">
               <thead>
                 <tr>
-                  <th>ADDRESS</th>
-                  <th>SOURCES</th>
-                  <th>SERVERS</th>
-                  <th>WHERE</th>
-                  <th>COUNTRY</th>
-                  <th>SINCE</th>
+                  <th>Address</th>
+                  <th>Sources</th>
+                  <th>Servers</th>
+                  <th>Where</th>
+                  <th>Country</th>
+                  <th>Since</th>
                 </tr>
               </thead>
               <tbody>
@@ -599,11 +599,11 @@ function RulesTab({
                 <table aria-label="Firewall engines on this Server">
                   <thead>
                     <tr>
-                      <th>ENGINE</th>
-                      <th>STATE</th>
-                      <th>VERSION</th>
-                      <th>DEFAULT POLICY</th>
-                      <th>RULES</th>
+                      <th>Engine</th>
+                      <th>State</th>
+                      <th>Version</th>
+                      <th>Default Policy</th>
+                      <th>Rules</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -687,12 +687,12 @@ function RulesTab({
                 <table aria-label="Firewall rules">
                   <thead>
                     <tr>
-                      <th>ENGINE</th>
-                      <th>CHAIN</th>
-                      <th>ACTION</th>
-                      <th>MATCHES</th>
-                      <th>PACKETS</th>
-                      <th>NATIVE</th>
+                      <th>Engine</th>
+                      <th>Chain</th>
+                      <th>Action</th>
+                      <th>Matches</th>
+                      <th>Packets</th>
+                      <th>Native</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -742,9 +742,9 @@ function RulesTab({
                 <table aria-label="Ports Docker publishes">
                   <thead>
                     <tr>
-                      <th>CONTAINER</th>
-                      <th>HOST PORT</th>
-                      <th>CONTAINER PORT</th>
+                      <th>Container</th>
+                      <th>Host Port</th>
+                      <th>Container Port</th>
                     </tr>
                   </thead>
                   <tbody>

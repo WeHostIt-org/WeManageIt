@@ -214,7 +214,7 @@ export function QueuePanel() {
                 Waiting
               </th>
               <th scope="col" className="num">
-                Oldest wait
+                Oldest Wait
               </th>
               <th scope="col" className="num">
                 Running

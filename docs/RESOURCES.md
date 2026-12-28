@@ -72,14 +72,14 @@ The themes are generated rather than hand-written:
 
 ## Keyboard and screen readers
 
-- **Skip To Content** is the first thing Tab reaches on every page. It appears while focused; Enter moves focus to the page, past the sidebar and top bar.
+- **Skip to Content** is the first thing Tab reaches on every page. It appears while focused; Enter moves focus to the page, past the sidebar and top bar.
 - On a narrow screen the menu button opens the sidebar and puts focus on its first item. The page behind it is dimmed and cannot be reached until it closes: **Tab** and **Shift+Tab** go round the sidebar's own items. **Escape**, or a click on the dimmed page, closes it and returns focus to the menu button.
 - Rows of tabs take one Tab stop: the arrow keys, **Home** and **End** move between tabs and select them.
 - A table that can scroll sideways takes a Tab stop of its own, named after the table or its section, so the arrow keys scroll it.
 - A field that must be filled in says **Required** beside its label (fields whose label already says "optional" or "required" do not repeat it).
 - Status colours are never the only signal: inbox items say **Critical** or **Warning**, run states are named for screen readers, and a warning, blocked or success notice starts with its own icon.
 - The window title names the open page, then the instance, so browser tabs and history are told apart.
-- A link to an address that names no page shows **Page Not Found** inside the usual sidebar and top bar, with the address it was given in the sentence (a very long one shortened, the whole address in its tooltip), **Go To Overview** (or **Go To Dashboard** when your dashboard is your start page) and **Search**; the window title reads "Page Not Found".
+- A link to an address that names no page shows **Page Not Found** inside the usual sidebar and top bar, with the address it was given in the sentence (a very long one shortened, the whole address in its tooltip), **Go to Overview** (or **Go to Dashboard** when your dashboard is your start page) and **Search**; the window title reads "Page Not Found".
 - **Minimal** motion, chosen under **Accessibility** in the header (or asked for by the device), also stops smooth scrolling, spinner animation and the sweep over loading placeholders.
 - Before a delete, remove or other action that needs a second thought, the app asks in its own dialog: its title names the thing, the confirm button names the action (**Delete Rule**, **Remove Group**), and focus starts on **Cancel**. **Escape**, **Cancel**, **Close** or a click outside the dialog cancels; Tab stays inside the dialog, and focus returns to the button you pressed.
 - A list or table still loading is a status named **Loading**, with grey placeholder rows under the real column headings.

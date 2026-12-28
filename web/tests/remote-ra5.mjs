@@ -3,7 +3,7 @@
 // that shows host names as text only, offers downloads only within the
 // policy and uploads the raw file; a port forward shows the CLI command
 // and opens nothing; the owner of a session shares typing and takes it
-// back; a person who may type sees Join And Type; Teleport sessions link
+// back; a person who may type sees Join and Type; Teleport sessions link
 // to https players only; the policy editor's RA5 controls; 390px screens.
 //
 //   node tests/remote-ra5.mjs [dist]
@@ -464,7 +464,7 @@ for (const [width, suffix] of [
   await dialog
     .getByLabel("Blocked File Types", { exact: true })
     .fill(".EXE, ps1");
-  await dialog.getByLabel("Scan Files For Malware", { exact: true }).check();
+  await dialog.getByLabel("Scan Files for Malware", { exact: true }).check();
   await dialog.getByLabel("Allow Shared Typing", { exact: true }).check();
   await dialog.getByRole("button", { name: "Add Command Rule" }).click();
   await dialog.getByLabel("Pattern 1", { exact: true }).fill("^drop\\s");

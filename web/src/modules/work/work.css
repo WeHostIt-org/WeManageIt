@@ -974,6 +974,58 @@
   min-height: 6rem;
 }
 
+/* Board Settings: a title above what it is about, a card for each column and
+   quick filter, and the buttons in reach at the foot. */
+.work-board-settings {
+  gap: var(--space-16) var(--gap);
+}
+.work-board-settings > h3 {
+  margin: var(--space-12) 0 0;
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--divider);
+  font-size: 1rem;
+}
+.work-board-settings > .help-text,
+.work-board-settings > .work-fieldset {
+  margin: 0;
+}
+/* A one-line field keeps its height beside a list. */
+.work-board-settings > .field {
+  align-content: start;
+  grid-template-rows: auto;
+  grid-auto-rows: max-content;
+}
+.work-board-settings > .field > :is(input, select:not([multiple])) {
+  align-self: start;
+}
+.work-board-settings > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.work-board-column {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16) var(--space-16);
+}
+.work-board-column > :is(.field:not(:has([type="number"])), .work-actions) {
+  grid-column: 1 / -1;
+}
+.work-board-column > .field {
+  margin: 0;
+}
+.work-board-column > button {
+  justify-self: start;
+}
+.work-board-column select[multiple] {
+  min-height: 8rem;
+}
+.work-board-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-20);
+}
+
 /* A tab's one row of filters, and what else it offers at its end. */
 .work-bar {
   display: flex;
@@ -2698,11 +2750,15 @@ a.work-cal-entry:hover {
 }
 .work-gallery-main {
   display: grid;
+  /* A row is as tall as what it holds, also when they do not all fit. */
+  grid-auto-rows: max-content;
   gap: var(--space-16);
   align-content: start;
   /* One height whatever is found, so the dialog does not jump. */
   height: min(60vh, 34rem);
   overflow-y: auto;
+  /* What is hidden from sight in a template stays inside the scroll. */
+  position: relative;
   padding: 2px;
 }
 .work-gallery-main h3,
@@ -2726,6 +2782,8 @@ a.work-cal-entry:hover {
 }
 .work-gallery-main button.work-template {
   display: grid;
+  /* A button centres its columns, which would indent a short text. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   align-content: start;
   justify-items: start;

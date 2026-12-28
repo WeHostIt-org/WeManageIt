@@ -384,11 +384,11 @@ export default function UpdateProposals({ admin }: { admin: boolean }) {
                 <table aria-label="Proposals">
                   <thead>
                     <tr>
-                      <th>UPDATE</th>
-                      <th>VERSIONS</th>
-                      <th>KNOWN VULNERABILITIES</th>
-                      <th>STATE</th>
-                      <th>ACTIONS</th>
+                      <th>Update</th>
+                      <th>Versions</th>
+                      <th>Known Vulnerabilities</th>
+                      <th>State</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -473,10 +473,10 @@ export default function UpdateProposals({ admin }: { admin: boolean }) {
               <table aria-label="Sources">
                 <thead>
                   <tr>
-                    <th>SOURCE</th>
-                    <th>POLICY</th>
-                    <th>LAST SCAN</th>
-                    <th>ACTIONS</th>
+                    <th>Source</th>
+                    <th>Policy</th>
+                    <th>Last Scan</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -672,10 +672,10 @@ function Images({
             <table aria-label="Images">
               <thead>
                 <tr>
-                  <th>IMAGE</th>
-                  <th>WHERE</th>
-                  <th>STATE</th>
-                  <th>KNOWN VULNERABILITIES</th>
+                  <th>Image</th>
+                  <th>Where</th>
+                  <th>State</th>
+                  <th>Known Vulnerabilities</th>
                 </tr>
               </thead>
               <tbody>
@@ -767,9 +767,9 @@ function Activity() {
         <table aria-label="Activity">
           <thead>
             <tr>
-              <th>WHEN</th>
-              <th>SOURCE</th>
-              <th>WHAT HAPPENED</th>
+              <th>When</th>
+              <th>Source</th>
+              <th>What Happened</th>
             </tr>
           </thead>
           <tbody>

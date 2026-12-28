@@ -50,7 +50,7 @@ const capSecrets = "read.secrets"
 var CapabilityTitles = map[string]string{
 	"available": "Available", "read.metrics": "Read Metrics", "read.config": "Read Configuration", "read.state": "Read State",
 	"read.audit": "Read Audit", "read.personal": "Read Users and Personal Data", "logs": "Read Logs", "explain": "Explain",
-	"error_help": "Error Help", "propose": "Propose Changes", "act": "Act With Approval",
+	"error_help": "Error Help", "propose": "Propose Changes", "act": "Act with Approval",
 }
 
 // Tiers are what a key or grant's tier lets through (AI2 sets them).

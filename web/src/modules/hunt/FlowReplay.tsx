@@ -121,14 +121,14 @@ export default function FlowReplay({ servers }: { servers: Environment[] }) {
               <table aria-label="Flow replay">
                 <thead>
                   <tr>
-                    <th>SLOT</th>
-                    <th>PEER</th>
-                    <th>DIRECTION</th>
-                    <th>PORT</th>
-                    <th>PROCESS</th>
-                    <th>CONNECTIONS</th>
-                    <th>IN</th>
-                    <th>OUT</th>
+                    <th>Slot</th>
+                    <th>Peer</th>
+                    <th>Direction</th>
+                    <th>Port</th>
+                    <th>Process</th>
+                    <th>Connections</th>
+                    <th>In</th>
+                    <th>Out</th>
                   </tr>
                 </thead>
                 <tbody>

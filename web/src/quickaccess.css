@@ -123,6 +123,39 @@
 .section-title .title-with-star {
   margin-bottom: 8px;
 }
+/* A page's title, its "?", star and pin run on like words: the marks follow
+   the last word when the title wraps, each centred on that line and as far
+   from the next as the "?" is from the title. */
+.title-with-star:has(> h1) {
+  display: block;
+  font-size: 2.125rem;
+  line-height: 1.15;
+}
+.title-with-star > h1 {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+}
+.title-with-star > h1 ~ .page-star-wrap {
+  height: 1lh;
+  align-items: center;
+  margin-left: var(--space-4);
+  vertical-align: top;
+  font-size: inherit;
+  line-height: inherit;
+}
+.title-with-star > h1 ~ .page-star-wrap + .page-star-wrap {
+  margin-left: calc(-1 * var(--space-4));
+}
+/* The buttons beside a title wrap before it does. */
+.section-title:has(> .stack-top-actions) > div:first-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.section-title > .stack-top-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 
 /* The star of one item in its row or card: beside its name, on its line. */
 .title-with-star > :is(h2, h3) {
@@ -417,7 +450,7 @@ a.qa-open:hover .qa-title {
   border-radius: 50%;
   background: currentColor;
   color: inherit;
-  stroke: var(--panel);
+  stroke: var(--side-ground);
   stroke-width: 3;
 }
 .sidebar .qa-side-entry.unavailable .qa-side-sub::before {
@@ -436,10 +469,57 @@ a.qa-open:hover .qa-title {
   background: transparent;
   color: inherit;
 }
+.sidebar .qa-side-rename {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
 @media (hover: hover) {
-  .sidebar .qa-side-remove:hover {
+  .sidebar :is(.qa-side-remove, .qa-side-rename):hover {
     border-color: currentColor;
   }
+  /* The pencil shows on the favourite pointed at or focused; its room is
+     kept, so nothing moves. */
+  .sidebar .qa-side-entry:not(:hover, :focus-within) .qa-side-rename {
+    opacity: 0;
+  }
+}
+/* Renaming a favourite in the sidebar. */
+.sidebar .qa-side-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12) var(--space-8);
+}
+.sidebar .qa-side-form input {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 var(--space-12);
+  color: var(--side-strong);
+  background: var(--side-field);
+  border: 1px solid var(--side-field-edge);
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+}
+.sidebar .qa-side-form button {
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 var(--space-8);
+  color: var(--side-strong);
+  background: var(--side-field);
+  border: 1px solid var(--side-field-edge);
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
 }
 /* The Favourites block ends with a rule before the page list. */
 .sidebar .qa-side-nav {

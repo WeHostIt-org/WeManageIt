@@ -105,7 +105,7 @@ function PeopleUsage({ admin }: { admin: boolean }) {
       <SectionTitle
         helpDoc="ai"
         eyebrow="Artificial Intelligence"
-        title="AI Usage By Person"
+        title="AI Usage by Person"
         description={`What each person's AI calls used in ${data?.month ?? "this month"}, and their personal limits.`}
         action={
           admin && (

@@ -202,11 +202,11 @@ function GraphRunTable({
       <table aria-label="Nodes in this run">
         <thead>
           <tr>
-            <th>NODE</th>
-            <th>STATE</th>
-            <th>ITEMS IN</th>
-            <th>ITEMS OUT</th>
-            <th>TIME</th>
+            <th>Node</th>
+            <th>State</th>
+            <th>Items In</th>
+            <th>Items Out</th>
+            <th>Time</th>
             <th aria-label="Executions" />
           </tr>
         </thead>
@@ -400,7 +400,7 @@ export default function Flows({
     [actions, setActions] = useState<Named[]>([]),
     [pluginSteps, setPluginSteps] = useState<Contribution[]>([]),
     [notice, setNotice] = useState(""),
-    // builtNote collects accepted Build With AI summaries for the version note.
+    // builtNote collects accepted Build with AI summaries for the version note.
     [builtNote, setBuiltNote] = useState<string[]>([]),
     [error, setError] = useState(""),
     // The Executions drawer and tab: whether the shown run follows new
@@ -854,7 +854,7 @@ export default function Flows({
     return data as T;
   }
   // save saves the editor's Flow and gives its ID once saved.
-  // A note given with Save With Note… is kept with the version.
+  // A note given with Save with Note… is kept with the version.
   async function save(
     e?: FormEvent | null,
     note?: string,
@@ -935,7 +935,7 @@ export default function Flows({
     if (canWrite) {
       add({
         id: "save-note",
-        label: "Save With Note…",
+        label: "Save with Note…",
         keywords: "publish version",
         icon: <BookmarkPlus size={15} />,
         run: () => {
@@ -2229,10 +2229,10 @@ export default function Flows({
                     <table aria-label="Flow runs">
                       <thead>
                         <tr>
-                          <th>STARTED</th>
-                          <th>STATE</th>
-                          <th>OF</th>
-                          <th>BY</th>
+                          <th>Started</th>
+                          <th>State</th>
+                          <th>Of</th>
+                          <th>By</th>
                           <th aria-label="Actions" />
                         </tr>
                       </thead>
@@ -2622,7 +2622,7 @@ export default function Flows({
         />
       )}
       {dialog === "saveNote" && editing && (
-        <Modal title="Save With Note" onClose={() => setDialog(null)}>
+        <Modal title="Save with Note" onClose={() => setDialog(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();

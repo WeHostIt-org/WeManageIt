@@ -295,7 +295,7 @@ func TestServiceDesk(t *testing.T) {
 	h.mu.Lock()
 	var risk, breach int
 	for _, n := range h.notice {
-		if strings.HasPrefix(n.Title, "SLA At Risk: "+second.Key) {
+		if strings.HasPrefix(n.Title, "SLA at Risk: "+second.Key) {
 			risk++
 		}
 		if strings.HasPrefix(n.Title, "SLA Breached: "+second.Key) {

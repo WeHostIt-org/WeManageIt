@@ -273,7 +273,7 @@ function NewImport({
               checked={allowPrivate}
               onChange={(e) => setAllowPrivate(e.target.checked)}
             />
-            Allow A Private Address
+            Allow a Private Address
           </label>
           <p className="help-text">
             Tick this only for a server on your own network (such as 10.x or

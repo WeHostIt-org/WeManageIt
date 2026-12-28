@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // Error Help against the real server and a fake local model
-// (docs/AI-ASSISTANT.md, Error Help And Logs): no Help With AI button until
+// (docs/AI-ASSISTANT.md, Error Help and Logs): no Help with AI button until
 // an administrator turns Error Help on in AI Policy, then one on a failed
 // execution; pressing it sends nothing and shows What Will Be Shared, a
 // part can be left out, and sending opens the reply on the AI Assistant
@@ -149,14 +149,14 @@ try {
   if (await output.count()) await output.first().click();
   await expect(page.getByText(/failed/i).first()).toBeVisible();
   await page.waitForTimeout(800);
-  await expect(page.getByRole("button", { name: "Help With AI" })).toHaveCount(
+  await expect(page.getByRole("button", { name: "Help with AI" })).toHaveCount(
     0,
   );
 
   // The administrator turns it on.
   await go(page, encodeURIComponent("AI policy"));
   await page.getByRole("heading", { name: "AI Policy" }).waitFor();
-  await page.getByLabel("Offer Help With AI on errors and failed runs").check();
+  await page.getByLabel("Offer Help with AI on errors and failed runs").check();
   await page.getByRole("button", { name: "Save Policy" }).click();
   await expect(page.getByText("Policy saved.")).toBeVisible();
   await shoot(page, "ai-policy-help");
@@ -165,7 +165,7 @@ try {
   await page.goto(base + "/#" + run, { waitUntil: "load" });
   await page.reload({ waitUntil: "load" });
   if (await output.count()) await output.first().click();
-  const help = page.getByRole("button", { name: "Help With AI" }).first();
+  const help = page.getByRole("button", { name: "Help with AI" }).first();
   await expect(help).toBeVisible();
   await help.click();
   const dialog = page.getByRole("dialog", { name: "What Will Be Shared" });
@@ -176,7 +176,7 @@ try {
   // Leave out the summary of the run, then send.
   const about = dialog.getByLabel(/^About /);
   await about.uncheck();
-  await dialog.getByRole("button", { name: "Send To Assistant" }).click();
+  await dialog.getByRole("button", { name: "Send to Assistant" }).click();
   await page.getByRole("heading", { name: "AI Assistant" }).waitFor();
   const log = page.getByRole("list", { name: "Conversation" });
   await expect(log).toContainText("engine is not reachable");

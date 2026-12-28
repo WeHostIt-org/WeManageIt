@@ -433,7 +433,7 @@ function EvaluationView({
 
       {byVersion.length > 0 && (
         <section className="ev-versions" aria-label="Score by version">
-          <h4>Score By Version</h4>
+          <h4>Score by Version</h4>
           <p className="help-text">
             The average score of the cases in each version's latest run. Choose
             a version to see its cases.
@@ -469,13 +469,13 @@ function EvaluationView({
           <table aria-label="Evaluation runs">
             <thead>
               <tr>
-                <th>VERSION</th>
-                <th>STATE</th>
-                <th>SCORE</th>
-                <th>PASSED</th>
-                <th>STARTED</th>
-                <th>BY</th>
-                <th>AI COST</th>
+                <th>Version</th>
+                <th>State</th>
+                <th>Score</th>
+                <th>Passed</th>
+                <th>Started</th>
+                <th>By</th>
+                <th>AI Cost</th>
               </tr>
             </thead>
             <tbody>
@@ -557,12 +557,12 @@ function EvaluationView({
             <table aria-label="Case results">
               <thead>
                 <tr>
-                  <th>CASE</th>
-                  <th>SCORE</th>
+                  <th>Case</th>
+                  <th>Score</th>
                   {other && <th>v{other.version}</th>}
-                  <th>CHECKS</th>
-                  <th>OUTPUT</th>
-                  <th>TIME</th>
+                  <th>Checks</th>
+                  <th>Output</th>
+                  <th>Time</th>
                 </tr>
               </thead>
               <tbody>
@@ -650,7 +650,7 @@ function EvaluationView({
                 <Upload size={15} /> Import
               </button>
               <button type="button" onClick={() => setCaseDialog("run")}>
-                Add From An Execution
+                Add From an Execution
               </button>
             </div>
           )}
@@ -659,9 +659,9 @@ function EvaluationView({
           <table aria-label="Evaluation cases">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>INPUT</th>
-                <th>EXPECTED</th>
+                <th>Name</th>
+                <th>Input</th>
+                <th>Expected</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -978,7 +978,7 @@ function CaseFromRun({
       .catch((e) => setError(message(e)));
   }, [flowId]);
   return (
-    <Modal title="Add From An Execution" onClose={onClose}>
+    <Modal title="Add From an Execution" onClose={onClose}>
       <HelpTip doc="flows.builder" className="muted small">
         The execution's input becomes the case's input, and its output the
         expected output, to check later versions against.
@@ -1276,7 +1276,7 @@ function EvaluationEditor({
         )}
         {skippable.length > 0 && (
           <fieldset>
-            <legend>Allowed To Run</legend>
+            <legend>Allowed to Run</legend>
             <p className="muted small">
               These nodes change things or wait, so evaluations skip them and
               pass their items on. Allow the ones that are safe to run.

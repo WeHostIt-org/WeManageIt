@@ -59,6 +59,9 @@ func TestSwitcherAndPins(t *testing.T) {
 	if p, err = (Prefs{PinnedAreas: []string{}}).Normalize(); err != nil || p.PinnedAreas == nil || len(p.PinnedAreas) != 0 {
 		t.Fatalf("cleared: %+v %v", p, err)
 	}
+	if p, err = (Prefs{Switcher: "menu"}).Normalize(); err != nil || p.Switcher != "menu" {
+		t.Fatalf("the menu in the new header: %+v %v", p, err)
+	}
 	for _, bad := range []Prefs{{Switcher: "old"}, {PinnedAreas: []string{"<b>"}}, {PinnedAreas: []string{""}}, {PinnedAreas: []string{"observe/traces"}}} {
 		if p, err := bad.Normalize(); err == nil {
 			t.Errorf("accepted %+v as %+v", bad, p)

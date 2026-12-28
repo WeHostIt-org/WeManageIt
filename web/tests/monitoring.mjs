@@ -295,10 +295,10 @@ try {
   await expect(tooltip).toHaveCount(0);
   await cpu.getByRole("button", { name: "Show table for CPU" }).click();
   await expect(cpu.getByRole("columnheader")).toHaveText([
-    "TIME",
-    "EDGE-TORONTO-01",
-    "STORAGE-MONTREAL",
-    "BUILD-RUNNER",
+    "Time",
+    "edge-toronto-01",
+    "storage-montreal",
+    "build-runner",
   ]);
   assert.ok((await cpu.getByRole("row").count()) > 280);
   await cpu.getByRole("button", { name: "Show chart for CPU" }).click();

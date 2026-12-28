@@ -143,10 +143,10 @@ export function ExposureTab({
                   <table aria-label="Secrets found outside">
                     <thead>
                       <tr>
-                        <th>SECRET</th>
-                        <th>FOUND IN</th>
-                        <th>PLACE</th>
-                        <th>SINCE</th>
+                        <th>Secret</th>
+                        <th>Found In</th>
+                        <th>Place</th>
+                        <th>Since</th>
                       </tr>
                     </thead>
                     <tbody>

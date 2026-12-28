@@ -277,7 +277,7 @@ function ProtectWithBackups({
     }
   }
   return (
-    <Modal title="Protect With Backups" onClose={onClose}>
+    <Modal title="Protect with Backups" onClose={onClose}>
       {done ? (
         <>
           <p>
@@ -410,7 +410,7 @@ export function OpenBaoPanel({
       action={
         status?.initialized ? (
           <button type="button" onClick={() => setBackups(true)}>
-            <DatabaseBackup size={16} aria-hidden="true" /> Protect With Backups
+            <DatabaseBackup size={16} aria-hidden="true" /> Protect with Backups
           </button>
         ) : undefined
       }

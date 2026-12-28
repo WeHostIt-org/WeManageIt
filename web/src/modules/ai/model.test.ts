@@ -18,6 +18,10 @@ import {
   effectsFor,
   keyState,
   nextEffect,
+  pageEffect,
+  tallyOf,
+  tallyText,
+  type Effect,
   parsePatterns,
   providerState,
   ruleKey,
@@ -132,7 +136,7 @@ test("provider state says why in words", () => {
     ).text,
     "Cloud Use Off",
   );
-  assert.equal(providerState(provider({})).text, "Not Available To You");
+  assert.equal(providerState(provider({})).text, "Not Available to You");
 });
 
 test("key state never needs the key", () => {
@@ -254,7 +258,7 @@ test("assistant evaluations: run state in words", () => {
   );
   assert.equal(
     evalState({ ...run, state: "failed", passed: 1, failed: 2 }).text,
-    "1 Of 3 Passed",
+    "1 of 3 Passed",
   );
   assert.equal(
     evalState({ ...run, state: "stopped", passed: 0, failed: 0 }).tone,
@@ -272,4 +276,39 @@ test("pullProgress shows Ollama's status and the share done", () => {
     pullProgress({ pullStatus: "", pullTotal: 10, pullDone: 99 }),
     "100%",
   );
+});
+
+test("a page shows its workspace's rule until it has its own; a deny wins", () => {
+  const cases: [Effect, Effect, Effect, boolean, boolean][] = [
+    // own, workspace, shown, inherited, overruled
+    ["inherit", "inherit", "inherit", false, false],
+    ["inherit", "allow", "allow", true, false],
+    ["inherit", "deny", "deny", true, false],
+    ["allow", "inherit", "allow", false, false],
+    ["allow", "deny", "deny", true, true],
+    ["deny", "allow", "deny", false, false],
+    ["deny", "deny", "deny", false, false],
+  ];
+  for (const [own, workspace, effect, inherited, overruled] of cases)
+    assert.deepEqual(
+      pageEffect(own, workspace),
+      { effect, inherited, overruled },
+      `${own} under ${workspace}`,
+    );
+});
+
+test("a workspace's state follows its rule and its pages' own", () => {
+  const cat = { key: "w", pages: ["a", "b", "c"].map((k) => ({ key: k })) };
+  const caps = [{ id: "read" }, { id: "logs" }];
+  const text = (rules: Record<string, Effect>) =>
+    tallyText(tallyOf(cat, caps, (n, c) => rules[n + "|" + c] ?? "inherit"));
+  assert.equal(text({}), "Not Set");
+  const all: Record<string, Effect> = { "w|read": "allow", "w|logs": "allow" };
+  assert.equal(text(all), "All Allowed");
+  assert.equal(text({ ...all, "b|logs": "deny" }), "5 Allowed | 1 Denied");
+  assert.equal(
+    text({ "w|read": "deny", "w|logs": "deny", "a|read": "allow" }),
+    "All Denied",
+  );
+  assert.equal(text({ "w|read": "allow" }), "3 Allowed | 3 Not Set");
 });

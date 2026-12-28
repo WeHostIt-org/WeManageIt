@@ -627,7 +627,7 @@ export function CatalogAdmin({
                 <tr>
                   <th scope="col">Catalog</th>
                   <th scope="col">Templates</th>
-                  <th scope="col">Deploys to</th>
+                  <th scope="col">Deploys To</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>

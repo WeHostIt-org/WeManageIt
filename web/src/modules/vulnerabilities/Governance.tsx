@@ -376,11 +376,11 @@ export function Exceptions({
           <table aria-label="Exceptions">
             <thead>
               <tr>
-                <th>EXCEPTION</th>
-                <th>SCOPE</th>
-                <th>JUSTIFICATION</th>
-                <th>STATUS</th>
-                <th>ACTIONS</th>
+                <th>Exception</th>
+                <th>Scope</th>
+                <th>Justification</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -907,10 +907,10 @@ export function Plans({
                     />
                   </th>
                 )}
-                <th>PLAN</th>
-                <th>STEPS</th>
-                <th>STATUS</th>
-                <th>LAST RUN</th>
+                <th>Plan</th>
+                <th>Steps</th>
+                <th>Status</th>
+                <th>Last Run</th>
               </tr>
             </thead>
             <tbody>
@@ -1232,11 +1232,11 @@ export function CoverageTab({ data }: { data: Overview }) {
         <table aria-label="Coverage">
           <thead>
             <tr>
-              <th>SERVER</th>
-              <th>LAST SCAN</th>
-              <th>IMAGES</th>
-              <th>SERVER PACKAGES</th>
-              <th>GAPS</th>
+              <th>Server</th>
+              <th>Last Scan</th>
+              <th>Images</th>
+              <th>Server Packages</th>
+              <th>Gaps</th>
             </tr>
           </thead>
           <tbody>
@@ -1338,10 +1338,10 @@ export function GateTab({ data }: { data: Overview }) {
           <table aria-label="Gate decisions">
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>WHAT</th>
-                <th>OUTCOME</th>
-                <th>REASONS</th>
+                <th>When</th>
+                <th>What</th>
+                <th>Outcome</th>
+                <th>Reasons</th>
               </tr>
             </thead>
             <tbody>

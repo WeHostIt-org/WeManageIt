@@ -633,7 +633,7 @@ export type GitSync = {
 
 const syncStatus: Record<string, string> = {
   synced: "Synced",
-  attention: "Synced, With Items to Check",
+  attention: "Synced, with Items to Check",
   error: "Failed",
 };
 

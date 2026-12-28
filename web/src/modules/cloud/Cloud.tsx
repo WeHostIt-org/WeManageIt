@@ -533,11 +533,11 @@ function ProvidersTab({
       <table>
         <thead>
           <tr>
-            <th>CONNECTION</th>
-            <th>STATE</th>
-            <th>SERVERS</th>
-            <th>CHANGES</th>
-            <th>RAILS</th>
+            <th>Connection</th>
+            <th>State</th>
+            <th>Servers</th>
+            <th>Changes</th>
+            <th>Rails</th>
             {admin && <th aria-label="Actions" />}
           </tr>
         </thead>
@@ -663,7 +663,7 @@ function ServersTab({
     filters.iac && {
       key: "iac",
       label:
-        filters.iac === "managed" ? "Managed By IaC" : "Not Managed By IaC",
+        filters.iac === "managed" ? "Managed by IaC" : "Not Managed by IaC",
       remove: () => set({ iac: "" }),
     },
   ].filter(Boolean) as { key: string; label: string; remove: () => void }[];
@@ -719,7 +719,7 @@ function ServersTab({
             ))}
           </select>
         </Field>
-        <Field label="Infrastructure As Code">
+        <Field label="Infrastructure as Code">
           <select
             value={filters.iac}
             onChange={(e) =>
@@ -727,8 +727,8 @@ function ServersTab({
             }
           >
             <option value="">All</option>
-            <option value="managed">Managed By IaC</option>
-            <option value="unmanaged">Not Managed By IaC</option>
+            <option value="managed">Managed by IaC</option>
+            <option value="unmanaged">Not Managed by IaC</option>
           </select>
         </Field>
       </FilterBar>
@@ -736,12 +736,12 @@ function ServersTab({
         <table>
           <thead>
             <tr>
-              <th>SERVER</th>
-              <th>KIND</th>
-              <th>STATUS</th>
-              <th>SIZE</th>
-              <th>MONTHLY</th>
-              <th>LINKED SERVER</th>
+              <th>Server</th>
+              <th>Kind</th>
+              <th>Status</th>
+              <th>Size</th>
+              <th>Monthly</th>
+              <th>Linked Server</th>
             </tr>
           </thead>
           <tbody>
@@ -772,7 +772,7 @@ function ServersTab({
                   )}
                   {s.managedBy && (
                     <small title={s.managedBy.address}>
-                      <Status tone="neutral">Managed By IaC</Status>{" "}
+                      <Status tone="neutral">Managed by IaC</Status>{" "}
                       {s.managedBy.project} / {s.managedBy.environment}
                     </small>
                   )}
@@ -890,11 +890,11 @@ function CatalogTab({
             <table>
               <thead>
                 <tr>
-                  <th>TYPE</th>
-                  <th>SIZE</th>
-                  <th>MONTHLY</th>
-                  <th>HOURLY</th>
-                  <th>RAILS</th>
+                  <th>Type</th>
+                  <th>Size</th>
+                  <th>Monthly</th>
+                  <th>Hourly</th>
+                  <th>Rails</th>
                 </tr>
               </thead>
               <tbody>
@@ -1440,7 +1440,7 @@ function ServerDialog({
           ...(s.managedBy
             ? [
                 [
-                  "Managed By IaC",
+                  "Managed by IaC",
                   `${s.managedBy.project} / ${s.managedBy.environment}: ${s.managedBy.address}`,
                 ] as [string, string],
               ]
@@ -1969,10 +1969,10 @@ function HousekeepingTab({
             <table>
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>FINDING</th>
-                  <th>ESTIMATED MONTHLY</th>
-                  <th>WHY</th>
+                  <th>Server</th>
+                  <th>Finding</th>
+                  <th>Estimated Monthly</th>
+                  <th>Why</th>
                 </tr>
               </thead>
               <tbody>
@@ -2064,10 +2064,10 @@ function ActivityTab({
         <table>
           <thead>
             <tr>
-              <th>CHANGE</th>
-              <th>STATE</th>
-              <th>ASKED BY</th>
-              <th>PROVIDER'S ANSWER</th>
+              <th>Change</th>
+              <th>State</th>
+              <th>Asked By</th>
+              <th>Provider'S Answer</th>
               <th aria-label="Actions" />
             </tr>
           </thead>

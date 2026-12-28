@@ -1,14 +1,33 @@
-/* The sidebar's map of every workspace (NavMap.tsx). The sidebar is dark in
-   every theme, so its colours are the sidebar's own. */
+/* The sidebar's map of every workspace (NavMap.tsx). Its colours
+   are the sidebar's (graphite.css), which follow the theme. */
+.sidebar .nav-map .nav-map-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 38px;
+  margin-top: var(--space-12);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--side-quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+}
+.nav-map-heading[aria-expanded="true"] > .nav-map-chevron {
+  transform: rotate(90deg);
+}
 .nav-map-filter {
   box-sizing: border-box;
   width: calc(100% - 24px);
   min-height: 38px;
   margin: 0 12px var(--space-8);
   padding: 0 var(--space-12);
-  color: #f3f5f7;
-  background: #20262c;
-  border: 1px solid #56616c;
+  color: var(--side-strong);
+  background: var(--side-field);
+  border: 1px solid var(--side-field-edge);
   border-radius: var(--radius-control);
   font-size: 0.875rem;
 }
@@ -17,11 +36,12 @@
   min-height: 100vh;
 }
 .nav-map-filter::placeholder {
-  color: #aab4bf;
+  color: var(--side-quiet);
 }
 .nav-map-filter:focus-visible,
+.nav-map-heading:focus-visible,
 .nav-map summary:focus-visible {
-  outline: 2px solid #00cbea;
+  outline: 2px solid var(--cyan);
   outline-offset: 1px;
 }
 .nav-map summary {
@@ -32,7 +52,7 @@
   box-sizing: border-box;
   padding: 10px 12px;
   border-radius: var(--radius-control);
-  color: #c6ced6;
+  color: var(--side-ink);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -42,9 +62,10 @@
   display: none;
 }
 @media (hover: hover) {
+  .sidebar .nav-map .nav-map-heading:hover,
   .nav-map summary:hover {
-    color: #f3f5f7;
-    background: #242c33;
+    color: var(--side-strong);
+    background: var(--side-hover);
   }
 }
 .nav-map summary svg,
@@ -70,7 +91,7 @@
 .nav-map-none {
   margin: 0;
   padding: 0 12px;
-  color: #aab4bf;
+  color: var(--side-quiet);
   font-size: 0.875rem;
 }
 /* The narrow rail has no room for words; the workspace button and Ctrl+K

@@ -5,7 +5,7 @@ Sample data lets an administrator look around a complete WeManageIt before conne
 ## Look around
 
 1. Open **Settings → Updates & Platform → Sample Data** and choose **Make Sample Data**. It takes a minute or two.
-2. Choose **Explore With Sample Data**. Your browser now shows the sample data, with a banner on every page.
+2. Choose **Explore with Sample Data**. Your browser now shows the sample data, with a banner on every page.
 3. Choose **Leave Sample Data** in the banner to go back to your own installation.
 
 Only the browser that opened it sees the sample data. Everyone else, your other browsers included, keeps working with the real installation, which runs on as usual.

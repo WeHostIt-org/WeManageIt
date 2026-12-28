@@ -25,6 +25,7 @@ import {
   type DetectorView,
 } from "./behaviourModel";
 import { SettingScope } from "../../components/SettingsSection";
+import { titleCase } from "../../lib/workspaces";
 
 function Sev({ f }: { f: BehaviourFinding["finding"] }) {
   const label = f.severity[0].toUpperCase() + f.severity.slice(1);
@@ -182,10 +183,10 @@ function FindingDialog({
           <table aria-label="Evidence">
             <thead>
               <tr>
-                <th>AT</th>
-                <th>KIND</th>
+                <th>At</th>
+                <th>Kind</th>
                 {cols.map((c) => (
-                  <th key={c}>{c.toUpperCase()}</th>
+                  <th key={c}>{titleCase(c)}</th>
                 ))}
               </tr>
             </thead>
@@ -282,10 +283,10 @@ function DetectorTable({ detectors }: { detectors: DetectorView[] }) {
       <table aria-label="Behaviour detectors">
         <thead>
           <tr>
-            <th>DETECTOR</th>
-            <th>STATE</th>
-            <th>NOISE</th>
-            <th>READS</th>
+            <th>Detector</th>
+            <th>State</th>
+            <th>Noise</th>
+            <th>Reads</th>
           </tr>
         </thead>
         <tbody>
@@ -702,10 +703,10 @@ export default function BehaviourTab() {
             <table aria-label="Behaviour findings">
               <thead>
                 <tr>
-                  <th>FINDING</th>
-                  <th>SEVERITY</th>
-                  <th>SERVER</th>
-                  <th>LAST SEEN</th>
+                  <th>Finding</th>
+                  <th>Severity</th>
+                  <th>Server</th>
+                  <th>Last Seen</th>
                 </tr>
               </thead>
               <tbody>

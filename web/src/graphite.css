@@ -178,21 +178,55 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* The sidebar and the sign-in story panel are dark in every theme, so
-   focus rings and accents on them use the bright cyan. */
-.sidebar,
+/* The sign-in story panel is dark in every theme, so focus rings and
+   accents on it use the bright cyan. */
 .auth-story {
   --cyan: #00cbea;
+}
+/* The sidebar follows the theme. Everything in it takes its colours from
+   these, so a new part of it follows as well. */
+.sidebar {
+  --side-ground: var(--panel);
+  --side-edge: var(--edge);
+  --side-ink: #3d4852;
+  --side-strong: var(--foreground);
+  --side-quiet: var(--secondary);
+  --side-hover: var(--panel-raised);
+  --side-active: var(--selected);
+  --side-active-ink: color-mix(in srgb, var(--cyan) 80%, #000000);
+  --side-field: var(--panel);
+  --side-field-edge: #74818d;
+  --side-count: var(--panel-raised);
+}
+:root[data-contrast="more"] .sidebar {
+  --side-ink: var(--foreground);
+}
+:root[data-theme="dark"] .sidebar {
+  --side-ground: #15191d;
+  --side-edge: #30373f;
+  --side-ink: #c6ced6;
+  --side-strong: #f3f5f7;
+  --side-quiet: #aab4bf;
+  --side-hover: #242c33;
+  --side-active: #12303a;
+  --side-active-ink: #00d4f3;
+  --side-field: #20262c;
+  --side-field-edge: #56616c;
+  --side-count: #29353d;
+  --scroll-thumb: #727e89;
+}
+:root[data-theme="dark"][data-contrast="more"] .sidebar {
+  --side-ink: var(--foreground);
+  --side-quiet: var(--secondary);
 }
 .sidebar {
   width: 258px;
   padding: 27px 16px 24px;
-  background: #15191d;
-  border-right: 1px solid #30373f;
+  background: var(--side-ground);
+  border-right: 1px solid var(--side-edge);
+  color: var(--side-ink);
   overflow-y: auto;
-  /* The sidebar is dark in every theme: its own thumb (4.3:1) and track. */
-  --scroll-thumb: #727e89;
-  scrollbar-color: var(--scroll-thumb) #15191d;
+  scrollbar-color: var(--scroll-thumb) var(--side-ground);
 }
 /* The logo (components/ui.tsx Brand): the official file at a fixed height,
    its width set before it loads. A place sets --brand-height. */
@@ -236,7 +270,6 @@ button:disabled {
   line-height: 1.4;
   color: var(--secondary);
 }
-.sidebar .brand-family,
 .auth-story .brand-family {
   color: #aab4bf;
 }
@@ -244,7 +277,7 @@ button:disabled {
   --brand-height: 43px;
   flex-shrink: 0;
   padding: 0 var(--space-8) 21px;
-  color: #f3f5f7;
+  color: var(--side-strong);
 }
 :is(.boot, .auth-story, .auth-mobile-brand, .upgrade-card) > .brand {
   --brand-height: 64px;
@@ -284,21 +317,21 @@ button:disabled {
 .sidebar nav button {
   min-height: 41px;
   font-size: 0.875rem;
-  color: #c6ced6;
+  color: var(--side-ink);
   padding: 10px 12px;
 }
 .sidebar nav button.active {
-  color: #00d4f3;
-  background: #12303a;
+  color: var(--side-active-ink);
+  background: var(--side-active);
 }
 @media (hover: hover) {
   .sidebar nav button:hover:not(:disabled) {
-    color: #f3f5f7;
-    background: #242c33;
+    color: var(--side-strong);
+    background: var(--side-hover);
   }
 }
 .sidebar .nav-label {
-  color: #aab4bf;
+  color: var(--side-quiet);
   font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -308,8 +341,8 @@ button:disabled {
   margin-top: 16px;
 }
 .nav-count {
-  background: #29353d;
-  color: #e5edf3;
+  background: var(--side-count, #29353d);
+  color: var(--side-strong, #e5edf3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -882,7 +915,7 @@ td {
 }
 .inbox-popover li {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 2px;
 }
 .inbox-popover li .inbox-open {
@@ -892,8 +925,8 @@ td {
 .inbox-actions {
   display: flex;
   flex: none;
+  align-items: stretch;
   gap: 2px;
-  padding-top: 4px;
   opacity: 0;
 }
 .inbox-popover li:hover .inbox-actions,
@@ -905,9 +938,14 @@ td {
     opacity: 1;
   }
 }
-.inbox-actions .icon-button {
-  width: auto;
-  padding: 4px;
+/* Each action is as tall as its notification, its icon in the middle. */
+.inbox-popover li .inbox-actions .icon-button {
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0;
 }
 .inbox-message {
   display: block;
@@ -945,7 +983,7 @@ td {
     background: var(--scroll-thumb) padding-box;
   }
   .sidebar::-webkit-scrollbar-track {
-    background: #15191d;
+    background: var(--side-ground);
   }
 }
 @media (forced-colors: active) {
@@ -962,7 +1000,7 @@ td {
 }
 .sidebar .nav-hidden-link {
   margin-top: var(--space-8);
-  color: #aab4bf;
+  color: var(--side-quiet);
 }
 @media (min-width: 801px) {
   @media (prefers-reduced-motion: no-preference) {
@@ -1012,7 +1050,7 @@ td {
   :root[data-sidebar="collapsed"] .sidebar nav:not(:first-of-type) {
     margin-top: var(--space-12);
     padding-top: var(--space-12);
-    border-top: 1px solid #30373f;
+    border-top: 1px solid var(--side-edge);
   }
 }
 @media (max-width: 800px) {
@@ -1039,18 +1077,19 @@ td {
 .sections-actions [role="status"]:empty {
   display: none;
 }
+/* Columns rather than a grid: workspaces have from two to thirty pages, and
+   a short one leaves no gap under it. */
 .sections-list {
-  display: grid;
-  align-items: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: var(--space-12);
+  columns: 17rem;
+  column-gap: var(--space-12);
 }
 .sections-workspace {
   border: 1px solid var(--divider);
   border-radius: var(--radius-tag);
   padding: var(--space-8) var(--space-12) var(--space-12);
-  margin: 0;
+  margin: 0 0 var(--space-12);
   min-width: 0;
+  break-inside: avoid;
 }
 .sections-workspace legend {
   padding: 0 var(--space-6);

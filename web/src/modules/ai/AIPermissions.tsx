@@ -20,13 +20,17 @@ import { filterSections } from "../../lib/sectionFilter";
 import {
   effectLabels,
   nextEffect,
+  pageEffect,
   ruleKey,
+  tallyOf,
+  tallyText,
   type Effect,
   type Effective,
   type Layer,
   type Rule,
   type RuleDiff,
   type RuleList,
+  type Tally,
   type Tree,
 } from "./model";
 import { Overrides, type Change } from "./AIOverrides";
@@ -38,6 +42,24 @@ const layerLabels: Record<Layer, string> = {
   group: "A Group",
   user: "Only Me",
 };
+
+// WorkspaceState is what the rules shown do across a workspace's pages, in
+// words and as a bar.
+function WorkspaceState({ tally }: { tally: Tally }) {
+  const total = tally.allow + tally.deny + tally.unset;
+  const share = (n: number) => ({ width: `${(n / total) * 100}%` });
+  return (
+    <span className="ai-tally">
+      <small>{tallyText(tally)}</small>
+      {(tally.allow > 0 || tally.deny > 0) && (
+        <span className="ai-tally-bar" aria-hidden="true">
+          <span className="allow" style={share(tally.allow)} />
+          <span className="deny" style={share(tally.deny)} />
+        </span>
+      )}
+    </span>
+  );
+}
 
 export default function AIPermissions({ admin }: { admin: boolean }) {
   const [tree, setTree] = useState<Tree | null>(null);
@@ -207,20 +229,49 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
   );
   // Matching pages are shown without opening their workspace first.
   const filtering = !!(filter.query.trim() || filter.only);
-  const cell = (node: string, title: string) =>
+  // A page's cells show what is in force there: its own rule or, marked as
+  // inherited, its workspace's.
+  const cell = (node: string, title: string, workspace?: string) =>
     caps.map((c) => {
-      const e = effectAt(node, c.id);
+      const own = effectAt(node, c.id);
+      const {
+        effect: e,
+        inherited,
+        overruled,
+      } = pageEffect(own, workspace ? effectAt(workspace, c.id) : "inherit");
       const changed = !!pending[ruleKey({ node, capability: c.id })];
+      const why = overruled
+        ? ", inherited: the workspace's Deny wins over this page's Allow"
+        : inherited
+          ? ", inherited"
+          : "";
       return (
         <td key={c.id} data-label={c.title} className="ai-cell">
           <button
             type="button"
-            className={"ai-effect " + e + (changed ? " changed" : "")}
-            aria-label={`${c.title} on ${title}: ${effectLabels[e]}${changed ? ", not saved" : ""}`}
+            className={
+              "ai-effect " +
+              e +
+              (inherited ? " inherited" : "") +
+              (changed ? " changed" : "")
+            }
+            aria-label={`${c.title} on ${title}: ${effectLabels[e]}${why}${changed ? ", not saved" : ""}`}
+            title={
+              overruled
+                ? "This page's own Allow has no effect: its workspace's Deny wins"
+                : undefined
+            }
             onClick={() => press(node, c.id)}
           >
-            {e === "inherit" ? "–" : effectLabels[e]}
-            {changed && <span aria-hidden="true">*</span>}
+            <span>
+              {e === "inherit" ? "–" : effectLabels[e]}
+              {changed && <span aria-hidden="true"> *</span>}
+            </span>
+            {inherited && (
+              <small aria-hidden="true">
+                {overruled ? "Overrules Allow" : "Inherited"}
+              </small>
+            )}
           </button>
         </td>
       );
@@ -318,7 +369,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
           <HelpTip doc="ai" section="Permissions">
             {layer === "user"
               ? "Your own rules only narrow what AI may do for you: set Deny where you want it to stay out. They never widen what your administrator allowed."
-              : "Press a cell to move it between Inherit (–), Allow and Deny. A page inherits its workspace's rule; a Deny anywhere, for anyone the rule reaches, wins over every Allow."}
+              : "Press a cell to move it between Inherit (–), Allow and Deny. A page inherits its workspace's rule and shows it as Inherited; a Deny anywhere, for anyone the rule reaches, wins over every Allow. The counts under a workspace cover its pages, for the rules shown here."}
           </HelpTip>
           <SectionFilter
             {...filter}
@@ -331,7 +382,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Workspace Or Page</th>
+                  <th scope="col">Workspace or Page</th>
                   {caps.map((c) => (
                     <th key={c.id} scope="col">
                       {c.title}
@@ -370,6 +421,14 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
                           )}
                           {cat.title}
                         </button>
+                        <WorkspaceState
+                          tally={tallyOf(
+                            tree.categories.find((x) => x.key === cat.key) ??
+                              cat,
+                            caps,
+                            effectAt,
+                          )}
+                        />
                       </th>
                       {cell(cat.key, cat.title)}
                     </tr>,
@@ -382,7 +441,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
                                 In {cat.title}
                               </small>
                             </th>
-                            {cell(p.key, `${p.title} in ${cat.title}`)}
+                            {cell(p.key, `${p.title} in ${cat.title}`, cat.key)}
                           </tr>
                         ))
                       : []),
@@ -492,7 +551,7 @@ function EffectiveView({ tree, admin }: { tree: Tree; admin: boolean }) {
   return (
     <Panel title="What AI May Do Here">
       <div className="toolbar">
-        <Field label="Workspace Or Page">
+        <Field label="Workspace or Page">
           <select value={node} onChange={(ev) => setNode(ev.target.value)}>
             {tree.categories.map((c) => (
               <optgroup key={c.key} label={c.title}>

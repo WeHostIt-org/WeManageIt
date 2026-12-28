@@ -136,11 +136,11 @@ test("Ansible runs: checks count changes, schedules are named", () => {
   assert.equal(triggerLabel(run({ trigger: "flow" })), "Flow, as alex");
   assert.equal(
     hostAccessLabel(run({ hostAccess: "none" })),
-    "Not Checked On Hosts",
+    "Not Checked on Hosts",
   );
   assert.equal(
     hostAccessLabel(run({ hostAccess: "login" })),
-    "Checked On Hosts, Approved",
+    "Checked on Hosts, Approved",
   );
   assert.equal(hostAccessLabel(run({})), "");
   assert.deepEqual(splitList("web, db\n tag_x ,,"), ["web", "db", "tag_x"]);

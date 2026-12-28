@@ -149,7 +149,7 @@ export function Editor({
   // model is what Visual mode drew: each block's source and markup, so
   // untouched blocks read back exactly as they were.
   const model = useRef<VisualModel | null>(null);
-  // selectAfter is source to select once Write mode shows (Edit In Write).
+  // selectAfter is source to select once Write mode shows (Edit in Write).
   const selectAfter = useRef<string | null>(null);
   const dirty =
     title !== base.title || body !== base.body || slug !== page.slug;

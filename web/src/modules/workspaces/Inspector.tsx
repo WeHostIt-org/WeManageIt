@@ -232,9 +232,9 @@ export default function Inspector({
               <table aria-label="Runs">
                 <thead>
                   <tr>
-                    <th>WHEN</th>
-                    <th>STATE</th>
-                    <th>BY</th>
+                    <th>When</th>
+                    <th>State</th>
+                    <th>By</th>
                     <th aria-label="Output" />
                   </tr>
                 </thead>

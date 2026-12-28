@@ -1120,8 +1120,8 @@ export function TraceSearch({
           <tr>
             <th scope="col">Trace</th>
             <th scope="col">Started</th>
-            <th scope="col">Root service</th>
-            <th scope="col">Root span</th>
+            <th scope="col">Root Service</th>
+            <th scope="col">Root Span</th>
             <th scope="col" className="num">
               Duration
             </th>

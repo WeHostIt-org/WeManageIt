@@ -76,6 +76,7 @@ import {
 } from "./model";
 import "./cases.css";
 import { SettingScope } from "../../components/SettingsSection";
+import { titleCase } from "../../lib/workspaces";
 
 function SeverityText({ s }: { s: Severity }) {
   return <Status tone={severityTone(s)}>{severityLabel(s)}</Status>;
@@ -109,14 +110,14 @@ function CasesTable({
       <table aria-label="Security Cases">
         <thead>
           <tr>
-            <th>CASE</th>
-            <th>TITLE</th>
-            <th>SEVERITY</th>
-            <th>STATUS</th>
-            <th>ASSIGNEE</th>
-            <th>SERVERS</th>
-            <th>TARGET</th>
-            <th>UPDATED</th>
+            <th>Case</th>
+            <th>Title</th>
+            <th>Severity</th>
+            <th>Status</th>
+            <th>Assignee</th>
+            <th>Servers</th>
+            <th>Target</th>
+            <th>Updated</th>
           </tr>
         </thead>
         <tbody>
@@ -831,9 +832,9 @@ function RecordSearch({ c, onAdded }: { c: Case; onAdded: (c: Case) => void }) {
             <table aria-label="Records found">
               <thead>
                 <tr>
-                  <th>AT</th>
-                  <th>SERVER</th>
-                  <th>RECORD</th>
+                  <th>At</th>
+                  <th>Server</th>
+                  <th>Record</th>
                   <th>
                     <span className="sr-only">Add</span>
                   </th>
@@ -1518,9 +1519,9 @@ function Samples({ samples }: { samples: Record<string, string>[] }) {
       <table aria-label="Sample records">
         <thead>
           <tr>
-            <th>AT</th>
+            <th>At</th>
             {cols.map((k) => (
-              <th key={k}>{k.toUpperCase()}</th>
+              <th key={k}>{titleCase(k)}</th>
             ))}
           </tr>
         </thead>
@@ -2012,9 +2013,9 @@ function SettingsTab() {
           <table aria-label="Response and resolution targets">
             <thead>
               <tr>
-                <th>SEVERITY</th>
-                <th>RESPOND WITHIN (HOURS)</th>
-                <th>RESOLVE WITHIN (HOURS)</th>
+                <th>Severity</th>
+                <th>Respond Within (Hours)</th>
+                <th>Resolve Within (Hours)</th>
               </tr>
             </thead>
             <tbody>

@@ -35,7 +35,7 @@ File Transfer copies, moves or syncs files between [File Sharing](../FILE-SHARIN
 
 The node runs as the run's user (a Transfer Job's owner for its scheduled runs):
 
-- a **share** end uses their own grants with protocol *job*: Read for a source (and Read And Write to **move** out of it), Upload Only or more for a target (Read And Write to replace or trash files). The share's quota, maximum file size and hidden-file rule apply, and every file appears in the share's **Activity** with the run.
+- a **share** end uses their own grants with protocol *job*: Read for a source (and Read and Write to **move** out of it), Upload Only or more for a target (Read and Write to replace or trash files). The share's quota, maximum file size and hidden-file rule apply, and every file appears in the share's **Activity** with the run.
 - a **File Connection** end needs File sharing management and use of the connection's Credential.
 
 Each run is audited as `fileshare.transfer.run` with its counts. Folders and files are walked on Core, with at most 200,000 files per run; symbolic links are not followed. Files are written under a temporary name and renamed once complete, so a target never shows a half-written file. An interrupted file starts again from the beginning on the next run.

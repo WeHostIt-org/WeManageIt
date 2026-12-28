@@ -404,11 +404,11 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
           <table aria-label="Relationships">
             <thead>
               <tr>
-                <th>FROM</th>
-                <th>RELATIONSHIP</th>
-                <th>TO</th>
-                <th>ORIGIN</th>
-                <th>EVIDENCE</th>
+                <th>From</th>
+                <th>Relationship</th>
+                <th>To</th>
+                <th>Origin</th>
+                <th>Evidence</th>
                 <th />
               </tr>
             </thead>
@@ -910,10 +910,10 @@ function Identifiers({ asset }: { asset: AssetDetail }) {
       <table aria-label="Identifiers">
         <thead>
           <tr>
-            <th>SCHEME</th>
-            <th>VALUE</th>
-            <th>STRENGTH</th>
-            <th>TRUSTED</th>
+            <th>Scheme</th>
+            <th>Value</th>
+            <th>Strength</th>
+            <th>Trusted</th>
           </tr>
         </thead>
         <tbody>

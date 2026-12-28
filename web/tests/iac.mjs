@@ -659,7 +659,7 @@ await context.route("http://wmi.test/**", async (route) => {
     ]);
   if (p === "/iac/waivers" && req.method() === "POST")
     return json({ id: "w2" }, 201);
-  // Cloud, for its IaC parts: the Managed By IaC badge and filter, and a
+  // Cloud, for its IaC parts: the Managed by IaC badge and filter, and a
   // pool that scales through an IaC environment.
   if (p === "/cloud")
     return json({
@@ -1206,7 +1206,7 @@ for (const label of [
 assert.ok(
   await ansibleEnv
     .getByRole("checkbox", {
-      name: "Automatic Checks On Hosts (Administrators Only)",
+      name: "Automatic Checks on Hosts (Administrators Only)",
     })
     .isDisabled(),
 );
@@ -1256,7 +1256,7 @@ assert.ok(
 );
 assert.ok(
   await checkDialog
-    .getByRole("checkbox", { name: "Check On Hosts as deploy, After Approval" })
+    .getByRole("checkbox", { name: "Check on Hosts As deploy, After Approval" })
     .isVisible(),
 );
 await checkDialog.getByRole("textbox", { name: "Hosts" }).fill("tag_web, db-1");
@@ -1287,7 +1287,7 @@ assert.ok(
 );
 assert.ok(
   await page
-    .getByText("Checked On Hosts, Approved", { exact: true })
+    .getByText("Checked on Hosts, Approved", { exact: true })
     .isVisible(),
 );
 assert.ok(await page.getByRole("cell", { name: "web_2" }).isVisible());
@@ -1384,11 +1384,11 @@ await shot("iac-resources");
 await open("#Cloud?tab=servers", "Cloud");
 const cloudServers = page.getByRole("region", { name: "Cloud servers" });
 await cloudServers.getByText("web-1").waitFor();
-assert.ok(await cloudServers.getByText("Managed By IaC").isVisible());
+assert.ok(await cloudServers.getByText("Managed by IaC").isVisible());
 assert.ok(await cloudServers.getByText("network / staging").isVisible());
 await page.getByRole("button", { name: "Filters", exact: true }).click();
 await page
-  .getByRole("combobox", { name: "Infrastructure As Code" })
+  .getByRole("combobox", { name: "Infrastructure as Code" })
   .selectOption("unmanaged");
 await cloudServers.getByText("old-db").waitFor();
 assert.equal(await cloudServers.getByText("web-1").count(), 0);

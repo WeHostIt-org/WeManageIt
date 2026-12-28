@@ -112,7 +112,7 @@ func (j *jiraSource) do(ctx context.Context, path string) (*http.Response, error
 		req.Header.Set("X-Atlassian-Token", "no-check")
 		resp, err := j.client.Do(req)
 		if err != nil {
-			return nil, badSource("Jira could not be reached at %s (a private address needs Allow A Private Address)", j.base)
+			return nil, badSource("Jira could not be reached at %s (a private address needs Allow a Private Address)", j.base)
 		}
 		if resp.StatusCode != http.StatusTooManyRequests || try >= 3 {
 			return resp, nil

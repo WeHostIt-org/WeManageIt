@@ -167,7 +167,7 @@ export default function Silences({ user }: { user: User }) {
                   <th scope="col">State</th>
                   <th scope="col">Window</th>
                   <th scope="col">Comment</th>
-                  <th scope="col">Created by</th>
+                  <th scope="col">Created By</th>
                   {canWrite && (
                     <th scope="col">
                       <span className="sr-only">Actions</span>

@@ -178,7 +178,7 @@ export function InstanceWorkspaces() {
               <th scope="col">Workspace</th>
               <th scope="col">Colour</th>
               <th scope="col" className="num">
-                Trash kept
+                Trash Kept
               </th>
               <th scope="col" className="num">
                 Items

@@ -72,7 +72,7 @@ export default function SampleDataSwitch() {
             })
           }
         >
-          Open The Sample
+          Open the Sample
         </button>
       )}
       <ErrorBox

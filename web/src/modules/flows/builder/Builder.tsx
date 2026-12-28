@@ -217,7 +217,7 @@ type NodeData = {
   // peers are the people co-editing the Flow who selected this node.
   peers?: { name: string; color: string }[];
   diff?: Status;
-  // mark is what a Build With AI proposal does to the node.
+  // mark is what a Build with AI proposal does to the node.
   mark?: "added" | "changed" | "removed";
   // change: the node changed since the shown test run, or comes after one
   // that did (changed.ts).
@@ -640,7 +640,7 @@ export type BuilderProps = {
   diff?: GraphDiff["status"];
   // focus centres the canvas on a node (at changes with each request).
   focus?: { id: string; at: number };
-  // marks show a Build With AI proposal: what it adds, changes and removes.
+  // marks show a Build with AI proposal: what it adds, changes and removes.
   marks?: Record<string, "added" | "changed" | "removed">;
   // changes mark the nodes changed since the shown test run, and the
   // stale ones after them.
@@ -700,7 +700,7 @@ function Canvas({
   const zoom = useStore((s) => s.transform[2]);
   const wrapper = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  // A Build With AI proposal comes into view as it arrives, in the part
+  // A Build with AI proposal comes into view as it arrives, in the part
   // of the canvas a floating side panel leaves free.
   const proposing = !!marks;
   useEffect(() => {

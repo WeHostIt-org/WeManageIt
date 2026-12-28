@@ -468,7 +468,7 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
             <tr>
               <th scope="col">Type</th>
               <th scope="col">Name</th>
-              <th scope="col">Points to</th>
+              <th scope="col">Points To</th>
             </tr>
           </thead>
           <tbody>

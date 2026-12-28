@@ -37,7 +37,7 @@ export function ErrorSummary({
       {explained && (
         <a href={explanationLink(explained)}>
           <BookOpen size={14} aria-hidden="true" />
-          How To Fix This
+          How to Fix This
         </a>
       )}
       {(explained || !short.whole) && <FullError text={text} />}

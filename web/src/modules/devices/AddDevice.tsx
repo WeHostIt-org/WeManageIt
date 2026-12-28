@@ -302,11 +302,11 @@ export function OpenCodes() {
         <table aria-label="Unused install codes">
           <thead>
             <tr>
-              <th>DEVICE</th>
-              <th>FOR</th>
-              <th>MADE BY</th>
-              <th>EXPIRES</th>
-              <th>ACTIONS</th>
+              <th>Device</th>
+              <th>For</th>
+              <th>Made By</th>
+              <th>Expires</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>

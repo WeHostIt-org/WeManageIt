@@ -218,12 +218,12 @@ function Images({
             <table aria-label="Images">
               <thead>
                 <tr>
-                  <th>IMAGE</th>
-                  <th>RUNS ON</th>
-                  <th>SIGNATURE</th>
-                  <th>BASE</th>
-                  <th>COMPONENT LIST</th>
-                  <th>ACTIONS</th>
+                  <th>Image</th>
+                  <th>Runs On</th>
+                  <th>Signature</th>
+                  <th>Base</th>
+                  <th>Component List</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -495,9 +495,9 @@ function Components() {
           <table aria-label="Components">
             <thead>
               <tr>
-                <th>COMPONENT</th>
-                <th>LICENCE</th>
-                <th>USED BY</th>
+                <th>Component</th>
+                <th>Licence</th>
+                <th>Used By</th>
               </tr>
             </thead>
             <tbody>

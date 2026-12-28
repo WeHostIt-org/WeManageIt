@@ -710,8 +710,8 @@ function Browser({
           <table aria-label={"Tags of " + repository}>
             <thead>
               <tr>
-                <th>TAG</th>
-                <th>IMAGE</th>
+                <th>Tag</th>
+                <th>Image</th>
                 <th aria-label="Pull" />
               </tr>
             </thead>

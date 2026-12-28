@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fieldLabel, createWorkspace } from "./support.mjs";
 
 // AI4 helpers against the real server and a fake local model
-// (docs/AI-ASSISTANT.md, Error Help And Logs): no Help With AI button until
+// (docs/AI-ASSISTANT.md, Error Help and Logs): no Help with AI button until
 // an administrator turns Error Help on in AI Policy, then one on a failed
 // execution; pressing it sends nothing and shows What Will Be Shared, a
 // part can be left out, and sending opens the reply on the AI Assistant
@@ -158,7 +158,7 @@ try {
   await expect(dialog).toContainText("Nothing has been sent yet");
   assert.equal(received.length, 0, "a preview reached the model");
   await shoot(page, "ai-helper-preview");
-  await dialog.getByRole("button", { name: "Send To Assistant" }).click();
+  await dialog.getByRole("button", { name: "Send to Assistant" }).click();
   await page.getByRole("heading", { name: "AI Assistant" }).waitFor();
   const log = page.getByRole("list", { name: "Conversation" });
   await expect(log).toContainText("engine is not reachable");
@@ -173,9 +173,9 @@ try {
   ).toBeVisible();
   await shoot(page, "ai-digests");
 
-  // Search By Meaning in Docs Search.
+  // Search by Meaning in Docs Search.
   await go(page, encodeURIComponent("Docs search"));
-  await expect(page.getByLabel("Search By Meaning")).toBeVisible();
+  await expect(page.getByLabel("Search by Meaning")).toBeVisible();
   await shoot(page, "docs-search-meaning");
 
   // Phones: the pages fit at 390 and 320 px.

@@ -382,9 +382,9 @@ export function Performance() {
             <table aria-label="Cached answers">
               <thead>
                 <tr>
-                  <th>ANSWERS</th>
-                  <th>FROM CACHE</th>
-                  <th>READ LIVE</th>
+                  <th>Answers</th>
+                  <th>From Cache</th>
+                  <th>Read Live</th>
                 </tr>
               </thead>
               <tbody>
@@ -445,13 +445,13 @@ export function PageTiming() {
             <table aria-label="Time to usable data by page">
               <thead>
                 <tr>
-                  <th scope="col">PAGE</th>
-                  <th scope="col">FIRST VISITS</th>
-                  <th scope="col">FIRST P50</th>
-                  <th scope="col">FIRST P95</th>
-                  <th scope="col">REPEAT VISITS</th>
-                  <th scope="col">REPEAT P50</th>
-                  <th scope="col">REPEAT P95</th>
+                  <th scope="col">Page</th>
+                  <th scope="col">First Visits</th>
+                  <th scope="col">First P50</th>
+                  <th scope="col">First P95</th>
+                  <th scope="col">Repeat Visits</th>
+                  <th scope="col">Repeat P50</th>
+                  <th scope="col">Repeat P95</th>
                 </tr>
               </thead>
               <tbody>

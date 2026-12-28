@@ -32,6 +32,24 @@ export function filterMap<P extends MapPage, G extends MapGroup<P>>(
     .filter((g) => g.pages.length > 0);
 }
 
+const hiddenKey = "wmi.nav.map.hidden";
+/** Whether this browser keeps the map folded away under its heading. */
+export function mapHidden(): boolean {
+  try {
+    return localStorage.getItem(hiddenKey) === "1";
+  } catch {
+    return false;
+  }
+}
+export function keepMapHidden(hidden: boolean) {
+  try {
+    if (hidden) localStorage.setItem(hiddenKey, "1");
+    else localStorage.removeItem(hiddenKey);
+  } catch {
+    // It shows again on the next visit.
+  }
+}
+
 const openKey = "wmi.nav.map";
 export function openGroups(): string[] {
   try {

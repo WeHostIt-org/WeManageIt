@@ -351,10 +351,10 @@ function Policies({ results }: { results: Result[] }) {
       <table aria-label="Policies of this device">
         <thead>
           <tr>
-            <th>POLICY</th>
-            <th>RESULT</th>
-            <th>FINDINGS</th>
-            <th>SINCE</th>
+            <th>Policy</th>
+            <th>Result</th>
+            <th>Findings</th>
+            <th>Since</th>
           </tr>
         </thead>
         <tbody>
@@ -420,8 +420,8 @@ function Software({ d }: { d: Detail }) {
         <table aria-label="Installed software">
           <thead>
             <tr>
-              <th>PACKAGE</th>
-              <th>VERSION</th>
+              <th>Package</th>
+              <th>Version</th>
             </tr>
           </thead>
           <tbody>
@@ -455,9 +455,9 @@ function Network({ d }: { d: Detail }) {
               <table aria-label="Services">
                 <thead>
                   <tr>
-                    <th>SERVICE</th>
-                    <th>NOW</th>
-                    <th>AT START</th>
+                    <th>Service</th>
+                    <th>Now</th>
+                    <th>At Start</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -483,9 +483,9 @@ function Network({ d }: { d: Detail }) {
             <table aria-label="Network interfaces">
               <thead>
                 <tr>
-                  <th>INTERFACE</th>
-                  <th>STATE</th>
-                  <th>ADDRESSES</th>
+                  <th>Interface</th>
+                  <th>State</th>
+                  <th>Addresses</th>
                 </tr>
               </thead>
               <tbody>

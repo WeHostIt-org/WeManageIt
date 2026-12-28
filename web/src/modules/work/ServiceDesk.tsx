@@ -2258,7 +2258,7 @@ export function CannedResponses() {
                 setEditing({ ...editing, shared: e.target.checked })
               }
             />
-            Share With the Desk's Agents
+            Share with the Desk's Agents
           </label>
           <ErrorBox error={error} />
           <div className="work-actions">

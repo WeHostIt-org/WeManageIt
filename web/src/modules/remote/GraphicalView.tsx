@@ -280,7 +280,7 @@ export default function GraphicalView({
         {!readOnly && (
           <button onClick={() => setPanel((p) => !p)} aria-expanded={panel}>
             <ClipboardCopy size={16} aria-hidden="true" />
-            Clipboard And Files
+            Clipboard and Files
           </button>
         )}
         {scale < 1 && (
@@ -295,7 +295,7 @@ export default function GraphicalView({
       {panel && !readOnly && (
         <div className="graphical-panel">
           <label>
-            <span>From The Desktop</span>
+            <span>From the Desktop</span>
             <textarea readOnly value={desktopText} rows={3} />
           </label>
           <button
@@ -306,7 +306,7 @@ export default function GraphicalView({
             Copy Text
           </button>
           <label>
-            <span>To The Desktop</span>
+            <span>To the Desktop</span>
             <textarea
               value={toSend}
               rows={3}
@@ -319,7 +319,7 @@ export default function GraphicalView({
           </button>
           <label className="graphical-upload">
             <Upload size={16} aria-hidden="true" />
-            <span>Send A File</span>
+            <span>Send a File</span>
             <input type="file" onChange={(e) => void upload(e)} />
           </label>
           {files.length > 0 && (

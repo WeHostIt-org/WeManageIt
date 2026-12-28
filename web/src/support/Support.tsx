@@ -656,9 +656,9 @@ function MyRequests({ orgs }: { orgs: Org[] }) {
       <div className="sd-scope" role="group" aria-label="Show">
         {[
           ["all", "All"],
-          ["mine", "Raised By Me"],
+          ["mine", "Raised by Me"],
           ["participant", "I Take Part In"],
-          ...(orgs.length > 0 ? [["org", "Shared With My Organisation"]] : []),
+          ...(orgs.length > 0 ? [["org", "Shared with My Organisation"]] : []),
         ].map(([v, l]) => (
           <button
             key={v}
@@ -1098,7 +1098,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         <h1 id="sd-signin">Sign In</h1>
         <p className="muted">Ask for help and follow your requests.</p>
         <ErrorBox error={error} />
-        <Field label="Username Or Email">
+        <Field label="Username or Email">
           <input
             value={username}
             autoFocus

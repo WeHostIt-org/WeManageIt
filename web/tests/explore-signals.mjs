@@ -267,7 +267,7 @@ await check("an empty Query Library offers them too", async () => {
   await starters.waitFor();
   await shot(page, "library-starters");
   const href = await starters
-    .getByRole("link", { name: "Traces With Errors" })
+    .getByRole("link", { name: "Traces with Errors" })
     .getAttribute("href");
   const p = new URLSearchParams(href.split("?")[1]);
   assert.equal(p.get("ds"), "wmi-traces");

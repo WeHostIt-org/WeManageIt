@@ -150,8 +150,8 @@ try {
   await shoot(page, "ai-local-models");
 
   // Use it as the Ollama provider.
-  await page.getByRole("button", { name: "Use As Provider" }).click();
-  await page.getByRole("button", { name: "Use As Provider" }).last().click();
+  await page.getByRole("button", { name: "Use as Provider" }).click();
+  await page.getByRole("button", { name: "Use as Provider" }).last().click();
   await expect(page.getByRole("cell", { name: "ai_ollama" })).toBeVisible();
   const policy = await call("GET", "/api/ai/policy");
   const ollama = policy.providers.find((p) => p.name === "ai_ollama");
@@ -191,7 +191,7 @@ try {
   });
   await go(page, "AI evaluations");
   await page
-    .getByRole("heading", { name: "Assistant And Helper Evaluations" })
+    .getByRole("heading", { name: "Assistant and Helper Evaluations" })
     .waitFor();
   await page.getByRole("button", { name: "Add Evaluation" }).click();
   const form = page.getByRole("dialog");

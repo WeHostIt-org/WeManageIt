@@ -244,7 +244,7 @@ export default function WorkFilters() {
               <Button onClick={() => setSaving("save")}>Save Filter</Button>
             )}
             <Button onClick={() => setSaving("saveAs")}>
-              {current ? "Save As New Filter" : "Save Filter"}
+              {current ? "Save as New Filter" : "Save Filter"}
             </Button>
             {current && (
               <Button onClick={() => setSubscribing(true)}>

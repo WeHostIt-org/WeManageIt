@@ -51,7 +51,7 @@ export default function EnvironmentSetup({
       ) : (
         <SetupChecklist
           id={"environment." + e.id}
-          title="Setup For This Environment"
+          title="Setup for This Environment"
           steps={environmentSteps(
             {
               id: e.id,

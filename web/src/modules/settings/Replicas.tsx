@@ -90,11 +90,11 @@ export function Replicas() {
         <table aria-label="Core replicas">
           <thead>
             <tr>
-              <th>CORE</th>
-              <th>ROLE</th>
-              <th>VERSION</th>
-              <th>STARTED</th>
-              <th>LAST SEEN</th>
+              <th>Core</th>
+              <th>Role</th>
+              <th>Version</th>
+              <th>Started</th>
+              <th>Last Seen</th>
             </tr>
           </thead>
           <tbody>

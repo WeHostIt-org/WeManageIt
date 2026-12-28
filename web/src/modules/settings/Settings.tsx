@@ -71,6 +71,7 @@ import {
 
 // Cards that take the grid's full width: tables and long forms.
 const wide = new Set([
+  "sections",
   "reading",
   "sign-in",
   "people",

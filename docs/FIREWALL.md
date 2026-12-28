@@ -733,7 +733,7 @@ its daily storage cap shows **Capped**.
 It updates as alerts arrive; **Pause** stops that.
 
 Each alert is also a security event with the source `ids`. When a Server has alerts of the severity set in **Alert
-On Severity** (high by default), it raises a **Firewall intrusion detection alert**; it is resolved after an hour
+on Severity** (high by default), it raises a **Firewall intrusion detection alert**; it is resolved after an hour
 without one.
 
 ### Rule Changes
@@ -1057,7 +1057,7 @@ are for administrators only.
 | Intrusion Detection Approval Groups | Administrators and operators | Up to 20 groups |
 | Requester May Approve Intrusion Detection Changes | Off | |
 | Keep Packets | 7 days | 1–30, at most Keep Full Addresses |
-| Alert On Severity | High | High, high and medium, or all |
+| Alert on Severity | High | High, high and medium, or all |
 | Allow Reverse DNS Lookups | Off | 30 lookups an hour per person (300 in all), public addresses only, for holders of Firewall Investigations |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is

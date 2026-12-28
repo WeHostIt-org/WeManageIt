@@ -1244,7 +1244,7 @@ function EnvironmentForm({
                 disabled={!form.checkLogin}
                 onChange={(e) => set({ autoHostChecks: e.target.checked })}
               />
-              <span>Automatic Checks On Hosts (Administrators Only)</span>
+              <span>Automatic Checks on Hosts (Administrators Only)</span>
             </label>
             <label className="iac-check">
               <input
@@ -1553,7 +1553,7 @@ function CheckDialog({
             checked={onHosts}
             onChange={(e) => setOnHosts(e.target.checked)}
           />
-          <span>Check On Hosts as {env.sshLogin}, After Approval</span>
+          <span>Check on Hosts As {env.sshLogin}, After Approval</span>
         </label>
         <Field
           label="Hosts"
@@ -1580,7 +1580,7 @@ function CheckDialog({
           </button>
           <button className="primary" type="submit" disabled={busy}>
             <Play size={16} />
-            {onHosts ? "Ask for Check On Hosts" : "Start Check"}
+            {onHosts ? "Ask for Check on Hosts" : "Start Check"}
           </button>
         </div>
       </form>

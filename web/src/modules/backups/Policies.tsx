@@ -1298,10 +1298,10 @@ function Runs({
           <table aria-label="Runs">
             <thead>
               <tr>
-                <th>STARTED</th>
-                <th>OUTCOME</th>
-                <th>REPOSITORIES</th>
-                <th>OUTPUT</th>
+                <th>Started</th>
+                <th>Outcome</th>
+                <th>Repositories</th>
+                <th>Output</th>
               </tr>
             </thead>
             <tbody>
@@ -1493,12 +1493,12 @@ export default function Policies({
           <table aria-label="Backup policies">
             <thead>
               <tr>
-                <th>POLICY</th>
-                <th>SOURCES</th>
-                <th>REPOSITORIES</th>
-                <th>SCHEDULE</th>
-                <th>LAST RUN</th>
-                <th>ACTIONS</th>
+                <th>Policy</th>
+                <th>Sources</th>
+                <th>Repositories</th>
+                <th>Schedule</th>
+                <th>Last Run</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

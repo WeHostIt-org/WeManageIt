@@ -109,11 +109,11 @@ export default function PatchingPanel() {
           <table aria-label="Patch runs">
             <thead>
               <tr>
-                <th>RUN</th>
-                <th>STATE</th>
-                <th>DEVICES</th>
-                <th>STARTED BY</th>
-                <th>ACTIONS</th>
+                <th>Run</th>
+                <th>State</th>
+                <th>Devices</th>
+                <th>Started By</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -185,10 +185,10 @@ function Targets({
       <table aria-label="Devices of this run">
         <thead>
           <tr>
-            <th>DEVICE</th>
-            <th>GROUP</th>
+            <th>Device</th>
+            <th>Group</th>
             <th>{review ? "UPDATES WAITING" : "UPDATES"}</th>
-            <th>STATE</th>
+            <th>State</th>
           </tr>
         </thead>
         <tbody>

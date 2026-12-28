@@ -15,6 +15,7 @@ import {
   type Redaction,
 } from "./model";
 import { FlowsNotice } from "./shared";
+import { formatDateTime } from "../../lib/datetime";
 import { aiStatusChanged } from "./KillSwitchBanner";
 import { helpersList, type Helper } from "./assistant/AIHelp";
 import { differs, SettingScope } from "../../components/SettingsSection";
@@ -61,6 +62,7 @@ export default function AIPolicy() {
     knowledgeModel: "",
   });
   const [helperList, setHelperList] = useState<Helper[]>([]);
+  // The reason follows the switch: it is asked for once all AI has stopped.
   const [reason, setReason] = useState("");
   const load = useCallback(async () => {
     try {
@@ -84,7 +86,7 @@ export default function AIPolicy() {
     if (
       !on &&
       !(await confirmAction({
-        title: "Turn The AI Kill Switch Off?",
+        title: "Turn the AI Kill Switch Off?",
         body: "AI calls and AI access over MCP resume at once, as the policy and permission rules allow.",
         confirmLabel: "Turn Off",
       }))
@@ -94,7 +96,20 @@ export default function AIPolicy() {
       setP(
         await api<Policy>("/ai/kill-switch", "POST", {
           on,
-          reason: on ? reason.trim() : "",
+        }),
+      );
+      aiStatusChanged();
+      setReason("");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function explain() {
+    try {
+      setP(
+        await api<Policy>("/ai/kill-switch/reason", "PUT", {
+          reason: reason.trim(),
         }),
       );
       aiStatusChanged();
@@ -159,34 +174,52 @@ export default function AIPolicy() {
             </p>
             <HelpTip doc="ai" section="Kill switch">
               Turning it on stops every AI call, Flows included, and all AI
-              access over MCP at once. Turning it off asks you to sign in again
-              if you have not recently.
+              access over MCP at once; you can say why afterwards. Turning it
+              off asks you to sign in again if you have not recently.
             </HelpTip>
+            {p.killSwitch && (
+              <p>
+                Turned on{p.killBy && ` by ${p.killBy}`}
+                {p.killAt && ` at ${formatDateTime(p.killAt)}`}.{" "}
+                {p.killReason
+                  ? `Reason: ${p.killReason}`
+                  : "No reason given yet."}
+              </p>
+            )}
             {edit &&
               (p.killSwitch ? (
-                <button type="button" onClick={() => void kill(false)}>
-                  Turn Kill Switch Off
-                </button>
-              ) : (
-                <form
-                  className="ai-kill"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void kill(true);
-                  }}
-                >
-                  <Field label="Reason">
-                    <input
-                      value={reason}
-                      maxLength={300}
-                      placeholder="What happened"
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </Field>
-                  <button type="submit" className="danger">
-                    Turn Kill Switch On
+                <>
+                  <form
+                    className="ai-kill"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void explain();
+                    }}
+                  >
+                    <Field label={p.killReason ? "New Reason" : "Reason"}>
+                      <input
+                        value={reason}
+                        maxLength={300}
+                        placeholder="What happened"
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                    </Field>
+                    <button type="submit" disabled={!reason.trim()}>
+                      Save Reason
+                    </button>
+                  </form>
+                  <button type="button" onClick={() => void kill(false)}>
+                    Turn Kill Switch Off
                   </button>
-                </form>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => void kill(true)}
+                >
+                  Turn Kill Switch On
+                </button>
               ))}
           </Panel>
           <Panel title="Flows">
@@ -221,7 +254,7 @@ export default function AIPolicy() {
                   </button>
                 ) : (
                   <button type="button" onClick={() => void flows("policy")}>
-                    Make Flows Follow The Policy
+                    Make Flows Follow the Policy
                   </button>
                 )}
               </div>
@@ -277,7 +310,7 @@ export default function AIPolicy() {
                   />
                 </Field>
               </Panel>
-              <Panel title="Acting And Retention">
+              <Panel title="Acting and Retention">
                 <label className="check">
                   <input
                     type="checkbox"
@@ -343,7 +376,7 @@ export default function AIPolicy() {
                   </fieldset>
                 ))}
               </Panel>
-              <Panel title="Ops Digests And Knowledge Store">
+              <Panel title="Ops Digests and Knowledge Store">
                 <HelpTip doc="ai.assistant" section="Ops Digests">
                   Digests let people schedule a daily or weekly summary, sent
                   through the Alerters they choose. Each run reads as its owner,
@@ -383,9 +416,9 @@ export default function AIPolicy() {
                       <option value="local">
                         Built In (Nothing Leaves Core)
                       </option>
-                      <option value="ai_ollama">Ollama On Your Network</option>
+                      <option value="ai_ollama">Ollama on Your Network</option>
                       <option value="ai_openai_compatible">
-                        OpenAI-Compatible On Your Network
+                        OpenAI-Compatible on Your Network
                       </option>
                     </select>
                   </Field>
@@ -408,8 +441,8 @@ export default function AIPolicy() {
                   model.
                 </p>
               </Panel>
-              <Panel title="Error Help And Logs">
-                <HelpTip doc="ai.assistant" section="Error Help And Logs">
+              <Panel title="Error Help and Logs">
+                <HelpTip doc="ai.assistant" section="Error Help and Logs">
                   Both are off until you turn them on here. Permission rules
                   then decide where, down to one container, and people can turn
                   Error Help off for themselves. Nothing is sent until a person
@@ -424,7 +457,7 @@ export default function AIPolicy() {
                       setHelp({ ...help, errorHelp: e.target.checked })
                     }
                   />
-                  Offer Help With AI on errors and failed runs
+                  Offer Help with AI on errors and failed runs
                 </label>
                 <label className="check">
                   <input
@@ -443,7 +476,7 @@ export default function AIPolicy() {
                   This also covers AI clients over MCP.
                 </p>
                 <div className="ai-help-limits">
-                  <Field label="Log Lines Per Read">
+                  <Field label="Log Lines per Read">
                     <input
                       type="number"
                       min={10}
@@ -467,7 +500,7 @@ export default function AIPolicy() {
                       }
                     />
                   </Field>
-                  <Field label="Log Reads Per Person Per Hour">
+                  <Field label="Log Reads per Person per Hour">
                     <input
                       type="number"
                       min={1}

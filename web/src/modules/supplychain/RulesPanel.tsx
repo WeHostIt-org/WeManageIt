@@ -174,10 +174,10 @@ export default function RulesPanel({
             <table aria-label="Trusted signers">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>FINGERPRINT</th>
-                  <th>ADDED</th>
-                  <th>ACTIONS</th>
+                  <th>Name</th>
+                  <th>Fingerprint</th>
+                  <th>Added</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -273,10 +273,10 @@ export default function RulesPanel({
             <table aria-label="Deployment rules">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>IMAGES</th>
-                  <th>IF NOT MET</th>
-                  <th>ACTIONS</th>
+                  <th>Rule</th>
+                  <th>Images</th>
+                  <th>If Not Met</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -382,9 +382,9 @@ export default function RulesPanel({
             <table aria-label="Decisions">
               <thead>
                 <tr>
-                  <th>WHEN</th>
-                  <th>DEPLOYMENT</th>
-                  <th>RESULT</th>
+                  <th>When</th>
+                  <th>Deployment</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>

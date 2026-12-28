@@ -87,9 +87,9 @@ export default function DiscoveryPanel({
             <table aria-label="Routes">
               <thead>
                 <tr>
-                  <th>DESTINATION</th>
-                  <th>GATEWAY</th>
-                  <th>INTERFACE</th>
+                  <th>Destination</th>
+                  <th>Gateway</th>
+                  <th>Interface</th>
                 </tr>
               </thead>
               <tbody>
@@ -143,10 +143,10 @@ export default function DiscoveryPanel({
             <table aria-label="Findings">
               <thead>
                 <tr>
-                  <th>ADDRESS OR NETWORK</th>
-                  <th>FINDING</th>
-                  <th>LAST SEEN</th>
-                  <th>ACTIONS</th>
+                  <th>Address or Network</th>
+                  <th>Finding</th>
+                  <th>Last Seen</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -234,11 +234,11 @@ export default function DiscoveryPanel({
             <table aria-label="Sources">
               <thead>
                 <tr>
-                  <th>SOURCE</th>
-                  <th>STATE</th>
-                  <th>REPORTED</th>
-                  <th>ROUTING DOMAIN</th>
-                  <th>ACTIONS</th>
+                  <th>Source</th>
+                  <th>State</th>
+                  <th>Reported</th>
+                  <th>Routing Domain</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>

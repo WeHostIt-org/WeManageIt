@@ -663,7 +663,7 @@ function Pages({ i }: { i: Incident }) {
               <th scope="col">By</th>
               <th scope="col">Event</th>
               <th scope="col">State</th>
-              <th scope="col">Last error</th>
+              <th scope="col">Last Error</th>
             </tr>
           </thead>
           <tbody>

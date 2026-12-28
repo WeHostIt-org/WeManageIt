@@ -245,7 +245,7 @@ async function session(role) {
   await ask.getByRole("button", { name: "Open Connection" }).click();
   await page.getByRole("region", { name: "Split view" }).waitFor();
   assert.equal(JSON.parse(launches()[0].body).connectionId, "c1");
-  // This app's own Open In New Tab hands a single-use token over and the
+  // This app's own Open in New Tab hands a single-use token over and the
   // new tab starts at once.
   const token = await page.evaluate(() => {
     const t = "0123abcd-0000-4000-8000-00000000c0de";

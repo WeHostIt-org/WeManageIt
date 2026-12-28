@@ -60,6 +60,8 @@ type ProjectInput struct {
 	LeadID       string   `json:"leadId"`
 	IssueTypeIDs []string `json:"issueTypeIds"`
 	Version      int      `json:"version"`
+	// Custom is the set-up of a new project whose template is custom.
+	Custom *CustomProject `json:"custom,omitempty"`
 }
 
 // schemaV35 leaves which project templates exist to builtinTemplates, so
@@ -303,12 +305,31 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
+	if (in.Template == customID && saved == nil) != (in.Custom != nil) {
+		platform.Error(w, 400, "custom goes with the template custom, and only with it")
+		return
+	}
+	var fields []Field
+	if in.Custom != nil {
+		if len(in.IssueTypeIDs) > 0 {
+			platform.Error(w, 400, "Name a custom project's issue types in custom.issueTypes")
+			return
+		}
+		custom, own, err := m.customInput(ctx, v, *in.Custom, s.MaxLevel)
+		if err != nil {
+			fail(w, err, "Project")
+			return
+		}
+		in.Custom, fields = &custom, own
+	}
 	leadName, _ := m.person(ctx, in.LeadID)
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if len(in.IssueTypeIDs) == 0 {
 			var err error
-			if saved != nil {
+			if in.Custom != nil {
+				in.IssueTypeIDs, err = customTypesTx(ctx, tx, *in.Custom, s.MaxLevel)
+			} else if saved != nil {
 				in.IssueTypeIDs, err = savedTypesTx(ctx, tx, *saved)
 			} else {
 				in.IssueTypeIDs, err = templateTypesTx(ctx, tx, base, s.MaxLevel)
@@ -321,7 +342,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
 			return err
 		}
-		if saved != nil {
+		if in.Custom != nil {
+			if err := applyCustomTx(ctx, tx, *in.Custom, fields, id, v.Name); err != nil {
+				return err
+			}
+		} else if saved != nil {
 			if err := applySavedTx(ctx, tx, *saved, id, in.Key, v.Name); err != nil {
 				return err
 			}

@@ -52,7 +52,7 @@ export function startersFor(
     case "traceql":
       return [
         { title: "Newest Traces", text: "{ }" },
-        { title: "Traces With Errors", text: "{ status = error }" },
+        { title: "Traces with Errors", text: "{ status = error }" },
         { title: "Slow Traces", text: "{ duration > 500ms }" },
       ];
     default:
@@ -82,7 +82,7 @@ export function StarterQueries({
   if (!list.length) return null;
   return (
     <section className="ox-starters" aria-label="Starter queries">
-      <h3>Start With One of These</h3>
+      <h3>Start with One of These</h3>
       <ul>
         {list.map((s) => (
           <li key={s.title}>
@@ -106,7 +106,7 @@ export function StarterLinks({ sources }: { sources: Datasource[] }) {
   if (!list.length) return null;
   return (
     <section className="ox-starters" aria-label="Starter queries">
-      <h3>Start With One of These</h3>
+      <h3>Start with One of These</h3>
       <ul>
         {list.map(({ ds, s }) => (
           <li key={ds.uid + s.title}>

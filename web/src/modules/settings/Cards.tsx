@@ -18,6 +18,10 @@ import {
 } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { pageHash } from "../../lib/workspaces";
+import {
+  switcherChoices,
+  switcherNames,
+} from "../../components/switcher/areas";
 import { setSwitcherDefault } from "../../lib/sections";
 import { useFormErrors } from "../../lib/formErrors";
 import { ResetMFA } from "./ResetMFA";
@@ -201,15 +205,18 @@ export function Workspace(props: GeneralProps) {
           />
         </Field>
         <Field
-          label="Header And Switcher"
+          label="Header and Switcher"
           hint="For people who did not choose their own under Your Account."
         >
           <select
             value={g.form.switcher || "new"}
             onChange={(e) => g.setForm({ ...g.form, switcher: e.target.value })}
           >
-            <option value="new">New</option>
-            <option value="classic">Classic</option>
+            {switcherChoices.map((c) => (
+              <option key={c} value={c}>
+                {switcherNames[c]}
+              </option>
+            ))}
           </select>
         </Field>
         <Field

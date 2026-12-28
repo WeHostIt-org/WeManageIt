@@ -22,7 +22,7 @@
     {
       "id": "connections-used",
       "type": "obs.stat",
-      "title": "Connections In Use",
+      "title": "Connections in Use",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "description": "Connections against max_connections, the highest of the databases shown.",
@@ -41,7 +41,7 @@
     {
       "id": "tps",
       "type": "obs.stat",
-      "title": "Transactions Per Second",
+      "title": "Transactions per Second",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "description": "Commits and rollbacks per second, all databases shown.",
@@ -91,7 +91,7 @@
     {
       "id": "connections",
       "type": "obs.timeseries",
-      "title": "Connections By State",
+      "title": "Connections by State",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "targets": [
@@ -107,7 +107,7 @@
     {
       "id": "throughput",
       "type": "obs.timeseries",
-      "title": "Transactions And Rows Written",
+      "title": "Transactions and Rows Written",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "targets": [
@@ -121,7 +121,7 @@
     {
       "id": "waits",
       "type": "obs.timeseries",
-      "title": "Idle Transactions And Lock Waits",
+      "title": "Idle Transactions and Lock Waits",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "description": "How long the oldest idle transaction and the oldest lock wait have lasted.",

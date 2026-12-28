@@ -73,6 +73,8 @@ test("a person's choice beats the instance's, and new is the default", () => {
     "new",
   );
   assert.equal(switcherOf({ switcher: "classic" }), "classic");
+  assert.equal(switcherOf({ switcher: "menu" }), "menu");
+  assert.equal(switcherOf({ switcherDefault: "menu" }), "menu");
 });
 
 test("arrow keys go by row and column", () => {

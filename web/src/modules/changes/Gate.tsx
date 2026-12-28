@@ -327,7 +327,7 @@ function RefusalDialog({
                     : "Request Approval"
                   : busy
                     ? "Overriding…"
-                    : "Override And Retry"}
+                    : "Override and Retry"}
               </button>
             </div>
           </form>

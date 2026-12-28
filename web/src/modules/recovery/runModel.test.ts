@@ -183,7 +183,7 @@ test("step problems check the new fields", () => {
 
 test("rollback mode, skipped steps and stale data read honestly", () => {
   assert.equal(runStatus("running", "rollback")[0], "Rolling Back");
-  assert.equal(runStatus("finished_skipped")[0], "Finished With Skipped Steps");
+  assert.equal(runStatus("finished_skipped")[0], "Finished with Skipped Steps");
   assert.equal(stepStatus("skipped", "engine")[0], "Skipped After a Failure");
   assert.equal(stepStatus("skipped", "person")[0], "Skipped");
   assert.equal(isStale(0, 31_000), true);

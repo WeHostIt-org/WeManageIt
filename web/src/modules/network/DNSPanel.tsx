@@ -100,10 +100,10 @@ export default function DNSPanel({ admin }: { admin: boolean }) {
             <table aria-label="Changed records">
               <thead>
                 <tr>
-                  <th>RECORD</th>
-                  <th>FROM</th>
-                  <th>TO</th>
-                  <th>RESULT</th>
+                  <th>Record</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,10 +183,10 @@ export default function DNSPanel({ admin }: { admin: boolean }) {
                             />
                           </th>
                         )}
-                        <th>RECORD</th>
-                        <th>DIFFERENCE</th>
-                        <th>NOW</th>
-                        <th>IN THE PLAN</th>
+                        <th>Record</th>
+                        <th>Difference</th>
+                        <th>Now</th>
+                        <th>In the Plan</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -248,9 +248,9 @@ export default function DNSPanel({ admin }: { admin: boolean }) {
               <table aria-label="Zones">
                 <thead>
                   <tr>
-                    <th>ZONE</th>
-                    <th>KEEP RECORDS FOR</th>
-                    <th>ACTIONS</th>
+                    <th>Zone</th>
+                    <th>Keep Records For</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -312,10 +312,10 @@ export default function DNSPanel({ admin }: { admin: boolean }) {
               <table aria-label="DNS changes">
                 <thead>
                   <tr>
-                    <th>REQUESTED</th>
-                    <th>RECORDS</th>
-                    <th>STATE</th>
-                    <th>ACTIONS</th>
+                    <th>Requested</th>
+                    <th>Records</th>
+                    <th>State</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>

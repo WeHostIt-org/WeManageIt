@@ -193,10 +193,10 @@ function Groups({ people }: { people: Person[] }) {
         <table>
           <thead>
             <tr>
-              <th>GROUP</th>
-              <th>ROLE</th>
-              <th>MEMBERS</th>
-              <th>SOURCE</th>
+              <th>Group</th>
+              <th>Role</th>
+              <th>Members</th>
+              <th>Source</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -443,9 +443,9 @@ function GroupMembers({
         <table>
           <thead>
             <tr>
-              <th>PERSON</th>
-              <th>FROM</th>
-              <th>ADDED</th>
+              <th>Person</th>
+              <th>From</th>
+              <th>Added</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -751,10 +751,10 @@ function Permissions({
         <table>
           <thead>
             <tr>
-              <th>WHO</th>
-              <th>PERMISSION</th>
-              <th>EXPIRES</th>
-              <th>BY</th>
+              <th>Who</th>
+              <th>Permission</th>
+              <th>Expires</th>
+              <th>By</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>

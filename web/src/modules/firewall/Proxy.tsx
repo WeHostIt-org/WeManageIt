@@ -33,6 +33,7 @@ import {
   type ProxyView,
   type SecurityEvent,
 } from "./model";
+import { titleCase } from "../../lib/workspaces";
 
 /** usePoll calls read every seconds while the page is visible. */
 function usePoll(read: () => unknown, seconds: number) {
@@ -71,8 +72,8 @@ function TopList({
           <table aria-label={label}>
             <thead>
               <tr>
-                <th>{label.toUpperCase()}</th>
-                <th>COUNT</th>
+                <th>{titleCase(label)}</th>
+                <th>Count</th>
               </tr>
             </thead>
             <tbody>
@@ -104,12 +105,12 @@ function Requests({ list, label }: { list: SecurityEvent[]; label: string }) {
       <table aria-label={label}>
         <thead>
           <tr>
-            <th>WHEN</th>
-            <th>WHAT</th>
-            <th>FROM</th>
-            <th>REQUEST</th>
-            <th>RULE</th>
-            <th>WHERE</th>
+            <th>When</th>
+            <th>What</th>
+            <th>From</th>
+            <th>Request</th>
+            <th>Rule</th>
+            <th>Where</th>
           </tr>
         </thead>
         <tbody>
@@ -467,12 +468,12 @@ export function ProxyTab() {
               <table aria-label="Servers and their proxies">
                 <thead>
                   <tr>
-                    <th>SERVER</th>
-                    <th>STATE</th>
-                    <th>LOG</th>
-                    <th>REQUESTS</th>
-                    <th>REFUSED</th>
-                    <th>FRESHNESS</th>
+                    <th>Server</th>
+                    <th>State</th>
+                    <th>Log</th>
+                    <th>Requests</th>
+                    <th>Refused</th>
+                    <th>Freshness</th>
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -588,13 +589,13 @@ export function ProxyTab() {
                 <table aria-label="Routers and their requests">
                   <thead>
                     <tr>
-                      <th>ROUTER</th>
-                      <th>SERVER</th>
-                      <th>REQUESTS</th>
-                      <th>PER MINUTE</th>
-                      <th>5XX</th>
-                      <th>REFUSED</th>
-                      <th>MEAN RESPONSE</th>
+                      <th>Router</th>
+                      <th>Server</th>
+                      <th>Requests</th>
+                      <th>Per Minute</th>
+                      <th>5xx</th>
+                      <th>Refused</th>
+                      <th>Mean Response</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -875,11 +876,11 @@ export function CloudflareTab() {
                       <table aria-label={`Zones of ${c.name}`}>
                         <thead>
                           <tr>
-                            <th>ZONE</th>
-                            <th>STATUS</th>
-                            <th>PLAN</th>
-                            <th>SECURITY LEVEL</th>
-                            <th>EVENTS READ</th>
+                            <th>Zone</th>
+                            <th>Status</th>
+                            <th>Plan</th>
+                            <th>Security Level</th>
+                            <th>Events Read</th>
                           </tr>
                         </thead>
                         <tbody>

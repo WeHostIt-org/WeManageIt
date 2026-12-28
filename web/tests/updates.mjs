@@ -234,7 +234,7 @@ try {
   await page.reload();
 
   // Settings: on by default; add a notification webhook.
-  await openPage(page, "Image updates");
+  await openPage(page, "Image Updates");
   await expect(page.getByText("Nothing checked yet")).toBeVisible();
   const summary = page.getByLabel("Update summary");
   await expect(summary).toContainText("On");
@@ -333,7 +333,7 @@ try {
     .fill("browser-updates-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
-  await openPage(viewer, "Image updates");
+  await openPage(viewer, "Image Updates");
   await expect(viewer.getByRole("table", { name: "Images" })).toContainText(
     "Update available",
   );

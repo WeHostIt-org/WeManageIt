@@ -81,7 +81,7 @@ export function Brand({
           </>
         )}
         {product !== edition.family && (
-          <small className="brand-family">Part Of {edition.family}</small>
+          <small className="brand-family">Part of {edition.family}</small>
         )}
       </span>
       {compact && (

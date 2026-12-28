@@ -16,7 +16,7 @@ export const shortcuts: {
     ],
   },
   {
-    title: "In The Switcher",
+    title: "In the Switcher",
     keys: [
       { keys: ["↑"], does: "Go up a row, and from the top to search" },
       { keys: ["↓"], does: "Go down a row" },

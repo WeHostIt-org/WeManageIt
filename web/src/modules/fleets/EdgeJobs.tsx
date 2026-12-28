@@ -133,7 +133,7 @@ export default function EdgeJobs({
                 <tr>
                   <th scope="col">Job</th>
                   <th scope="col">Schedule</th>
-                  <th scope="col">Last run</th>
+                  <th scope="col">Last Run</th>
                 </tr>
               </thead>
               <tbody>

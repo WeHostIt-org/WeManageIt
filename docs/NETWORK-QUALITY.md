@@ -17,12 +17,12 @@ A Server without network probes can still be in a group: the others measure it, 
 | Setting | What it does |
 | --- | --- |
 | Full Mesh | Every Server measures every other |
-| Hub And Spoke | Every Server and each hub measure each other; the spokes do not measure one another |
+| Hub and Spoke | Every Server and each hub measure each other; the spokes do not measure one another |
 | Custom Pairs | Only the pairs you name, in both directions |
 | External Targets | Up to 50 hosts outside your Servers, by name or address. Every Server of the group measures them, or only the hubs in a hub and spoke group |
 | Method | **ICMP Echo** (a ping), **TCP Connect** (the time a connection to a port takes; a refused connection counts as an answer) or **UDP Echo** (between agents started with `-network-echo-port` and the group's **UDP Echo Port**; external targets are measured with ICMP instead) |
 | Seconds Between Rounds | 5 to 60 |
-| Packets A Round | 1 to 20 |
+| Packets a Round | 1 to 20 |
 | Packet Size | Up to 1,400 bytes, filled with a counter and never with your data |
 | Most Links | 200 by default, 2,000 at most, counting both directions |
 
@@ -106,7 +106,7 @@ Everyone sees the links between Servers they may read; a link to a Server you ma
 | What you see | What to do |
 | --- | --- |
 | **Network Probes Off** | Turn on **Network Probes** in the agent's options |
-| **Waiting For Its Plan** | The agent collects its plan within a minute. If it stays, check that the Server is online and its agent is as new as Core |
+| **Waiting for Its Plan** | The agent collects its plan within a minute. If it stays, check that the Server is online and its agent is as new as Core |
 | "sending ICMP is not permitted" | The agent needs `CAP_NET_RAW`, or its group in `net.ipv4.ping_group_range`. A TCP group needs neither |
 | **Unreachable** with ICMP but the Server works | A firewall drops ICMP. Allow it, or measure with TCP to an open port |
 | **Unreachable** with UDP | Start the target's agent with `-network-echo-port` and the group's port, and open that UDP port to the group's Servers. The two Servers' clocks must agree to within 30 seconds |

@@ -203,14 +203,14 @@ export const methodLabels: Record<Method, string> = {
 };
 export const topologyLabels: Record<Topology, string> = {
   full: "Full Mesh",
-  hub: "Hub And Spoke",
+  hub: "Hub and Spoke",
   custom: "Custom Pairs",
 };
 export const reasonLabels: Record<NetPath["reason"], string> = {
   baseline: "Healthy Baseline",
   degraded: "When It Degraded",
   recovered: "After Recovery",
-  manual: "Captured By Hand",
+  manual: "Captured by Hand",
 };
 
 /** newGroup is Core's defaults (GroupInput in internal/modules/netquality). */

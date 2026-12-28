@@ -206,7 +206,7 @@ export function GroupForm({
           <div className="form-grid">
             {picks("Servers", list, f.members, (members) => set({ members }))}
             {picks(
-              "Servers With These Tags",
+              "Servers with These Tags",
               tags.map((t) => [t, t]),
               f.tags,
               (tags) => set({ tags }),
@@ -331,7 +331,7 @@ export function GroupForm({
             {f.method === "tcp" && number("TCP Port", "port", 1, 65535)}
             {f.method === "udp" && number("UDP Echo Port", "port", 1, 65535)}
             {number("Seconds Between Rounds", "intervalSeconds", 5, 60)}
-            {number("Packets A Round", "count", 1, 20)}
+            {number("Packets a Round", "count", 1, 20)}
             {f.method !== "tcp" &&
               number("Packet Size (Bytes)", "size", 0, 1400)}
             {number("Timeout (Milliseconds)", "timeoutMs", 100, 5000)}
@@ -404,7 +404,7 @@ export function GroupForm({
               checked={f.capturePaths}
               onChange={(e) => set({ capturePaths: e.target.checked })}
             />
-            Capture Paths When A Link Changes
+            Capture Paths When a Link Changes
           </label>
           <label className="check">
             <input

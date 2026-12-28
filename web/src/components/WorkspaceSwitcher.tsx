@@ -115,7 +115,7 @@ export default function WorkspaceSwitcher({
           const buttons = Array.from(
             host.current!.querySelectorAll<HTMLButtonElement>(
               // The areas only, not the "?" beside their names.
-              ".workspace-options > button:not(:disabled)",
+              ".workspace-options > button",
             ),
           );
           const index = buttons.indexOf(
@@ -155,35 +155,30 @@ export default function WorkspaceSwitcher({
           className="workspace-options"
           aria-label="Workspace areas"
         >
-          {workspaceAreas.map((name) => {
-            const AreaIcon = areaIcons[name],
-              allowed = available.includes(name);
-            return (
-              <button
-                key={name}
-                disabled={!allowed}
-                aria-current={name === area ? "true" : undefined}
-                onClick={() => {
-                  onChange(name);
-                  setOpen(false);
-                  trigger.current?.focus();
-                }}
-              >
-                <AreaIcon size={21} />
-                <span>
-                  <strong>{areaTitle(name)}</strong>
-                  <HelpTip as="small" keep={!allowed}>
-                    {allowed
-                      ? descriptions[name]
-                      : name === "Websites"
-                        ? "An administrator adds you to a site"
-                        : "Administrator access required"}
-                  </HelpTip>
-                </span>
-                {name === area && <Check size={18} />}
-              </button>
-            );
-          })}
+          {/* Only what the person can open: the others are not named. */}
+          {workspaceAreas
+            .filter((name) => available.includes(name))
+            .map((name) => {
+              const AreaIcon = areaIcons[name];
+              return (
+                <button
+                  key={name}
+                  aria-current={name === area ? "true" : undefined}
+                  onClick={() => {
+                    onChange(name);
+                    setOpen(false);
+                    trigger.current?.focus();
+                  }}
+                >
+                  <AreaIcon size={21} />
+                  <span>
+                    <strong>{areaTitle(name)}</strong>
+                    <HelpTip as="small">{descriptions[name]}</HelpTip>
+                  </span>
+                  {name === area && <Check size={18} />}
+                </button>
+              );
+            })}
         </nav>
       )}
     </div>

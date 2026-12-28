@@ -858,11 +858,11 @@ export default function Routes({
               </div>
               <div className="schedule-summary">
                 <div>
-                  <small>RESPONSE</small>
+                  <small>Response</small>
                   <p>{r.kind === "static" ? "Files" : modes[r.mode]}</p>
                 </div>
                 <div>
-                  <small>AUTHENTICATION</small>
+                  <small>Authentication</small>
                   <p>
                     {auths[r.auth]}
                     {r.auth === "signature" && !r.hasSecret
@@ -879,7 +879,7 @@ export default function Routes({
                     )}
                 </div>
                 <div>
-                  <small>ARGUMENTS</small>
+                  <small>Arguments</small>
                   <p>
                     {r.kind === "static"
                       ? "—"

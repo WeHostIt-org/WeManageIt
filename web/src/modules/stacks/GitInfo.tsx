@@ -306,7 +306,7 @@ function DeployedConfig({ info }: { info: StackGitInfo }) {
                 <tr>
                   <th scope="col">Commit</th>
                   <th scope="col">Branch</th>
-                  <th scope="col">Deployed by</th>
+                  <th scope="col">Deployed By</th>
                   <th scope="col">When</th>
                   <th scope="col">Config</th>
                 </tr>
@@ -569,7 +569,7 @@ export default function GitInfo({ stack }: { stack: Stack }) {
                   <th scope="col">Service</th>
                   <th scope="col">Container</th>
                   <th scope="col">Image</th>
-                  <th scope="col">Digest in use</th>
+                  <th scope="col">Digest in Use</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>

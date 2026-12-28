@@ -169,7 +169,7 @@ export const levels: { id: Level; label: string; detail: string }[] = [
   },
   {
     id: "write",
-    label: "Read And Write",
+    label: "Read and Write",
     detail: "Also replace, rename, make folders, delete",
   },
   {
@@ -184,7 +184,7 @@ export const levelLabel = (l: string) =>
 
 export const sourceLabels: Record<Source, string> = {
   folder: "Folder",
-  mount: "Disk Or Mount",
+  mount: "Disk or Mount",
   volume: "Docker Volume",
   remote: "Gateway",
 };
@@ -279,7 +279,7 @@ export function shareState(s: Share): { tone: Tone; text: string } {
   const pct = usagePercent(s);
   if (pct !== null && pct >= 90) return { tone: "warn", text: `Quota ${pct}%` };
   if (s.source === "volume")
-    return { tone: "warn", text: "Read Only On This Server" };
+    return { tone: "warn", text: "Read Only on This Server" };
   return { tone: "good", text: "Available" };
 }
 
@@ -346,7 +346,7 @@ export function outcomeText(outcome: string) {
 export const actionLabels: Record<string, string> = {
   upload: "Upload",
   download: "Download",
-  zip: "Download As Zip",
+  zip: "Download as Zip",
   mkdir: "New Folder",
   rename: "Rename",
   delete: "Delete",
@@ -585,9 +585,9 @@ export function listenerText(p: FileProtocol): { tone: Tone; text: string } {
   if (p.state.role === "standby")
     return {
       tone: "good",
-      text: `Listening On ${port} · Forwarding To The Active Core`,
+      text: `Listening on ${port} · Forwarding to the Active Core`,
     };
-  return { tone: "good", text: `Listening On ${port} · ${sessions}` };
+  return { tone: "good", text: `Listening on ${port} · ${sessions}` };
 }
 
 // listenProblem checks a listen address as the server does.
@@ -603,7 +603,7 @@ export function listenProblem(s: string) {
 // standby does not listen.
 export function ftpsText(p: FileProtocol): { tone: Tone; text: string } {
   if (p.enabled && p.state.role === "standby")
-    return { tone: "neutral", text: "Served By The Active Core" };
+    return { tone: "neutral", text: "Served by the Active Core" };
   return listenerText(p);
 }
 
@@ -1300,7 +1300,7 @@ export const transferActionLabels: Record<string, string> = {
   copy: "Copy",
   replace: "Replace",
   move: "Move",
-  trash: "Move To Trash",
+  trash: "Move to Trash",
 };
 export const transferActionLabel = (a: string) => transferActionLabels[a] ?? a;
 
@@ -1576,7 +1576,7 @@ export function connectorStateText(
     case "agent-too-old":
       return out("warn", "Agent Too Old", detail || "Upgrade the agent");
     case "port-in-use":
-      return out("bad", "Port In Use");
+      return out("bad", "Port in Use");
     case "offline":
       return out("warn", "Offline");
     default:

@@ -374,11 +374,11 @@ export function ThreatIntelTab({ admin }: { admin: boolean }) {
             <table aria-label="Threat intel feeds">
               <thead>
                 <tr>
-                  <th>FEED</th>
-                  <th>STATE</th>
-                  <th>ACTION</th>
-                  <th>ENTRIES</th>
-                  <th>MATCHED 24H</th>
+                  <th>Feed</th>
+                  <th>State</th>
+                  <th>Action</th>
+                  <th>Entries</th>
+                  <th>Matched 24h</th>
                   {admin && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -447,11 +447,11 @@ export function ThreatIntelTab({ admin }: { admin: boolean }) {
             <table aria-label="Threat intel matches">
               <thead>
                 <tr>
-                  <th>ADDRESS</th>
-                  <th>FEED</th>
-                  <th>SEEN ON</th>
-                  <th>HITS</th>
-                  <th>LAST SEEN</th>
+                  <th>Address</th>
+                  <th>Feed</th>
+                  <th>Seen On</th>
+                  <th>Hits</th>
+                  <th>Last Seen</th>
                 </tr>
               </thead>
               <tbody>

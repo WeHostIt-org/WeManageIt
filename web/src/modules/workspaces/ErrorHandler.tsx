@@ -227,7 +227,7 @@ export function ErrorHandler({
               <tr>
                 <th scope="col">Failed</th>
                 <th scope="col">When</th>
-                <th scope="col">Handler run</th>
+                <th scope="col">Handler Run</th>
               </tr>
             </thead>
             <tbody>

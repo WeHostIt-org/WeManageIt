@@ -58,10 +58,10 @@ function KeyTable({
             <thead>
               <tr>
                 <th>{keyLabel}</th>
-                {showServer && <th>SERVER</th>}
+                {showServer && <th>Server</th>}
                 <th>{egress ? "SENT" : "RECEIVED"}</th>
                 <th>{egress ? "RECEIVED" : "SENT"}</th>
-                <th>REMOTES</th>
+                <th>Remotes</th>
               </tr>
             </thead>
             <tbody>
@@ -176,15 +176,15 @@ function Flows({
           <table aria-label="Flows in this period">
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>DIRECTION</th>
-                <th>REMOTE</th>
-                <th>PORT</th>
-                <th>PROCESS OR CONTAINER</th>
-                <th>RECEIVED</th>
-                <th>SENT</th>
-                <th>CONNECTIONS</th>
-                <th>LAST</th>
+                <th>Server</th>
+                <th>Direction</th>
+                <th>Remote</th>
+                <th>Port</th>
+                <th>Process or Container</th>
+                <th>Received</th>
+                <th>Sent</th>
+                <th>Connections</th>
+                <th>Last</th>
               </tr>
             </thead>
             <tbody>
@@ -432,13 +432,13 @@ export function TrafficTab({
               <table aria-label="Servers and their traffic sampling">
                 <thead>
                   <tr>
-                    <th>SERVER</th>
-                    <th>STATE</th>
-                    <th>READS</th>
-                    <th>LAST SAMPLE</th>
-                    <th>RECEIVED</th>
-                    <th>SENT</th>
-                    <th>FRESHNESS</th>
+                    <th>Server</th>
+                    <th>State</th>
+                    <th>Reads</th>
+                    <th>Last Sample</th>
+                    <th>Received</th>
+                    <th>Sent</th>
+                    <th>Freshness</th>
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -574,13 +574,13 @@ export function TrafficTab({
                     <table aria-label="Remote addresses with the most traffic">
                       <thead>
                         <tr>
-                          <th>REMOTE</th>
-                          <th>WHERE</th>
-                          <th>PORTS</th>
-                          <th>RECEIVED</th>
-                          <th>SENT</th>
-                          <th>CONNECTIONS</th>
-                          <th>SERVERS</th>
+                          <th>Remote</th>
+                          <th>Where</th>
+                          <th>Ports</th>
+                          <th>Received</th>
+                          <th>Sent</th>
+                          <th>Connections</th>
+                          <th>Servers</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -624,14 +624,14 @@ export function TrafficTab({
                 <KeyTable
                   title="Ports"
                   label="Ports with the most traffic"
-                  keyLabel="PORT"
+                  keyLabel="Port"
                   list={view.ports}
                   empty="No ports in this period."
                 />
                 <KeyTable
                   title="Processes"
                   label="Processes with the most traffic"
-                  keyLabel="PROCESS"
+                  keyLabel="Process"
                   list={view.processes}
                   showServer
                   empty="No process was named in this period."
@@ -640,7 +640,7 @@ export function TrafficTab({
               <KeyTable
                 title="Container Egress"
                 label="Containers by bytes sent"
-                keyLabel="CONTAINER"
+                keyLabel="Container"
                 list={view.containers}
                 showServer
                 egress
@@ -650,7 +650,7 @@ export function TrafficTab({
                 <KeyTable
                   title="Countries"
                   label="Traffic by country"
-                  keyLabel="COUNTRY"
+                  keyLabel="Country"
                   list={view.countries}
                   empty={
                     view.geoip
@@ -661,7 +661,7 @@ export function TrafficTab({
                 <KeyTable
                   title="Networks"
                   label="Traffic by network (AS)"
-                  keyLabel="NETWORK"
+                  keyLabel="Network"
                   list={view.networks}
                   empty={
                     view.geoip
@@ -676,11 +676,11 @@ export function TrafficTab({
                     <table aria-label="New destinations">
                       <thead>
                         <tr>
-                          <th>WHEN</th>
-                          <th>DESTINATION</th>
-                          <th>PORT</th>
-                          <th>FROM</th>
-                          <th>SERVER</th>
+                          <th>When</th>
+                          <th>Destination</th>
+                          <th>Port</th>
+                          <th>From</th>
+                          <th>Server</th>
                         </tr>
                       </thead>
                       <tbody>

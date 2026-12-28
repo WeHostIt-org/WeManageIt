@@ -192,10 +192,10 @@ function Digest({ d }: { d: SecurityDigest }) {
             <table aria-label="Rules with the most hits">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>SEVERITY</th>
-                  <th>HITS</th>
-                  <th>FALSE POSITIVES</th>
+                  <th>Rule</th>
+                  <th>Severity</th>
+                  <th>Hits</th>
+                  <th>False Positives</th>
                 </tr>
               </thead>
               <tbody>
@@ -379,7 +379,7 @@ function DeliveriesTab() {
       loading={
         <LoadingPlaceholder
           label="Loading sent reports…"
-          headers={["SENT", "BY", "REPORT"]}
+          headers={["Sent", "By", "Report"]}
         />
       }
       empty={
@@ -394,9 +394,9 @@ function DeliveriesTab() {
           <table aria-label="Security reports sent">
             <thead>
               <tr>
-                <th>SENT</th>
-                <th>BY</th>
-                <th>REPORT</th>
+                <th>Sent</th>
+                <th>By</th>
+                <th>Report</th>
               </tr>
             </thead>
             <tbody>

@@ -225,7 +225,7 @@ export function PageTourBanner({
   return (
     <section className="tour-banner" aria-label="Page tour">
       <div>
-        <strong>New To {name}?</strong>
+        <strong>New to {name}?</strong>
         <p>
           A {words.minutes}-minute tour shows {words.about}
         </p>
@@ -237,7 +237,7 @@ export function PageTourBanner({
           onClick={() => startTour(words.id)}
           title={minutesText(words)}
         >
-          Take The Tour
+          Take the Tour
         </button>
         <button
           type="button"

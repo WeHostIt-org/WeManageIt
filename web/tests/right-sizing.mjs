@@ -367,7 +367,7 @@ try {
     .getByRole("main")
     .getByRole("button", { name: "Settings", exact: true })
     .click();
-  dialog = page.getByRole("dialog", { name: "Right-Sizing Settings" });
+  dialog = page.getByRole("dialog", { name: "Rightsizing Settings" });
   await dialog.getByLabel(/^CPU Headroom/).fill("40");
   await dialog.getByLabel(/^Evidence Window/).selectOption("30");
   await shoot(page, "right-sizing-settings");

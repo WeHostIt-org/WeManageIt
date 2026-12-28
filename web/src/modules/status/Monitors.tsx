@@ -345,9 +345,9 @@ export default function Monitors({
                     )}
                     <th scope="col">Monitor</th>
                     <th scope="col">State</th>
-                    <th scope="col">Recent checks</th>
+                    <th scope="col">Recent Checks</th>
                     <th scope="col" className="num">
-                      Uptime 24 h
+                      Uptime 24 H
                     </th>
                     <th scope="col" className="num">
                       Response

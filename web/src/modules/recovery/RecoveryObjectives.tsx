@@ -189,14 +189,14 @@ export default function RecoveryObjectivesPage() {
                       />
                     </th>
                   )}
-                  <th>SERVICE</th>
-                  <th>BACKUP</th>
+                  <th>Service</th>
+                  <th>Backup</th>
                   <th>RPO</th>
-                  <th>NEWEST COPY</th>
+                  <th>Newest Copy</th>
                   <th>RTO</th>
-                  <th>RESTORE TEST</th>
-                  <th>COPIES</th>
-                  <th className="numeric">SCORE</th>
+                  <th>Restore Test</th>
+                  <th>Copies</th>
+                  <th className="numeric">Score</th>
                 </tr>
               </thead>
               <tbody>

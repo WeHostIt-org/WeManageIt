@@ -805,11 +805,11 @@ export function triggerLabel(r: Run): string {
 export function hostAccessLabel(r: Run): string {
   switch (r.hostAccess) {
     case "none":
-      return "Not Checked On Hosts";
+      return "Not Checked on Hosts";
     case "check_login":
       return "Checked as the Check Login";
     case "login":
-      return "Checked On Hosts, Approved";
+      return "Checked on Hosts, Approved";
     default:
       return "";
   }

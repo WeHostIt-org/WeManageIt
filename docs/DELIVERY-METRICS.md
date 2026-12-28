@@ -5,9 +5,9 @@
 | Number | What it is |
 | --- | --- |
 | Deployment Frequency | Successful deployments a day, over the period |
-| Lead Time For Changes | The median time from a commit to the end of the deployment that brought it |
+| Lead Time for Changes | The median time from a commit to the end of the deployment that brought it |
 | Change Failure Rate | The share of finished deployments that failed or caused trouble |
-| Time To Restore | The median time from the start of an incident to its end |
+| Time to Restore | The median time from the start of an incident to its end |
 
 Each number is shown against the same length of time before it. The page is in the full WeManageIt only: the smaller editions do not deploy anything.
 

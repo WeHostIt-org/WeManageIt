@@ -127,6 +127,13 @@
 .inc-timeline .inc-pre {
   grid-column: 1 / -1;
 }
+/* Pin stays at the end of the entry's first line, whatever is under it. */
+.inc-timeline > li > button {
+  grid-area: 1 / 4;
+  min-height: 2rem;
+  padding: 0 var(--space-10);
+  font-size: var(--text-detail);
+}
 .inc-pre {
   white-space: pre-wrap;
   margin: 0;
@@ -213,6 +220,11 @@
   }
   .inc-timeline > li {
     grid-template-columns: 1fr;
+  }
+  .inc-timeline > li > button {
+    grid-area: auto;
+    justify-self: start;
+    min-height: 2.75rem;
   }
   .inc-sticky {
     position: sticky;

@@ -122,7 +122,7 @@ export async function createWorkspace(page) {
 // skipWelcome leaves the welcome page, which opens at a person's first sign-in,
 // for Operations Overview.
 export async function skipWelcome(page) {
-  await page.getByRole("button", { name: "Skip For Now", exact: true }).click();
+  await page.getByRole("button", { name: "Skip for Now", exact: true }).click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();

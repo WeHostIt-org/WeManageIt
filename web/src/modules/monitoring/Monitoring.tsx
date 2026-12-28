@@ -188,9 +188,9 @@ function Chart({
           <table>
             <thead>
               <tr>
-                <th>TIME</th>
+                <th>Time</th>
                 {lines.map((l) => (
-                  <th key={l.id}>{l.name.toUpperCase()}</th>
+                  <th key={l.id}>{l.name}</th>
                 ))}
               </tr>
             </thead>

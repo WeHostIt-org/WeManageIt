@@ -2,8 +2,8 @@
 .environment-view {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-4);
-  margin-bottom: var(--space-12);
+  gap: var(--space-8);
+  margin-bottom: var(--space-20);
 }
 .environment-view > button[aria-pressed="true"] {
   border-color: var(--ink);

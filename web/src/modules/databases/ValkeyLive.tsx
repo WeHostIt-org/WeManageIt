@@ -142,7 +142,7 @@ export function ValkeyOverview({
           ]}
         />
       </Panel>
-      <Panel title="Operations And Traffic">
+      <Panel title="Operations and Traffic">
         <MetricStrip
           label="Operations and network traffic"
           items={[
@@ -220,12 +220,12 @@ export function ValkeyOverview({
           by WeManageIt from the running totals between samples.
         </p>
       </Panel>
-      <Panel title="Keys And Hits">
+      <Panel title="Keys and Hits">
         <MetricStrip
           label="Keys, hits and expiry"
           items={[
             { label: "Keys", value: count(g.keys) },
-            { label: "Keys With Expiry", value: count(g.keys_with_expiry) },
+            { label: "Keys with Expiry", value: count(g.keys_with_expiry) },
             { label: "Hit Ratio", value: percent(r.hit_ratio) },
             { label: "Hits", value: rate(r.keyspace_hits) },
             { label: "Misses", value: rate(r.keyspace_misses) },
@@ -269,7 +269,7 @@ export function ValkeyOverview({
               items={[
                 ["Role", "Replica"],
                 [
-                  "Link To Primary",
+                  "Link to Primary",
                   info.master_link_status === "up" ? (
                     <Status tone="good">Up</Status>
                   ) : (
@@ -424,8 +424,8 @@ export function ValkeyCommands({ sample: s }: { sample: Sample }) {
           >
             <option value="time">Total Time</option>
             <option value="calls">Calls</option>
-            <option value="perCall">Time Per Call</option>
-            <option value="rate">Calls Per Second</option>
+            <option value="perCall">Time per Call</option>
+            <option value="rate">Calls per Second</option>
           </select>
         </label>
       }
@@ -445,9 +445,9 @@ export function ValkeyCommands({ sample: s }: { sample: Sample }) {
               <tr>
                 <th scope="col">Command</th>
                 <th scope="col">Calls</th>
-                <th scope="col">Calls Per Second</th>
+                <th scope="col">Calls per Second</th>
                 <th scope="col">Total Time</th>
-                <th scope="col">Time Per Call</th>
+                <th scope="col">Time per Call</th>
                 <th scope="col">Failed</th>
                 <th scope="col">Rejected</th>
               </tr>
@@ -508,7 +508,7 @@ export function ValkeyClients({
             checked={grouped}
             onChange={(e) => setGrouped(e.target.checked)}
           />
-          Group By Client Name
+          Group by Client Name
         </label>
         {sensitive && (
           <label className="check">
@@ -517,7 +517,7 @@ export function ValkeyClients({
               checked={masked}
               onChange={(e) => onMask(e.target.checked)}
             />
-            Mask Arguments And Addresses
+            Mask Arguments and Addresses
           </label>
         )}
       </div>

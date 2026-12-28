@@ -94,7 +94,7 @@ func (m *Module) authorize(ctx context.Context, c Call) (bool, error) {
 	}
 	if inTenant {
 		if !pp.AllowTenants {
-			return false, refuse("not allowed in tenants", "%s is not allowed for tenants' work; a platform administrator can turn on Allow In Tenants for it in Artificial Intelligence → Providers", prov.Title)
+			return false, refuse("not allowed in tenants", "%s is not allowed for tenants' work; a platform administrator can turn on Allow in Tenants for it in Artificial Intelligence → Providers", prov.Title)
 		}
 	} else if m.HasRight == nil || c.UserID == "" || !m.HasRight(ctx, c.UserID, RightUse) {
 		return false, refuse("Use AI right", "this needs the Use AI right (ai.use); ask an administrator to grant it")

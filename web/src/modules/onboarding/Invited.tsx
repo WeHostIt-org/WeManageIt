@@ -48,10 +48,10 @@ export default function Invited({
                 className="primary"
                 onClick={() => startTour()}
               >
-                Take The 2-Minute Tour
+                Take the 2-Minute Tour
               </button>
               <button type="button" onClick={onHome}>
-                Go To Overview
+                Go to Overview
               </button>
             </div>
           </section>

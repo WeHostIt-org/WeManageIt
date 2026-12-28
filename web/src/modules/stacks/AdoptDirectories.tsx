@@ -76,7 +76,7 @@ export default function AdoptDirectories({
             <thead>
               <tr>
                 <th scope="col">Stack</th>
-                <th scope="col">Working directory</th>
+                <th scope="col">Working Directory</th>
                 <th scope="col">Outcome</th>
               </tr>
             </thead>

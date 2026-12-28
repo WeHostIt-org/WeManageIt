@@ -43,6 +43,9 @@
   padding: 0;
   margin: 0 0 var(--space-16);
 }
+.ai-kill + button {
+  margin-top: var(--space-16);
+}
 .ai-kill {
   display: flex;
   flex-wrap: wrap;
@@ -114,6 +117,44 @@
 .ai-effect.deny {
   color: var(--status-bad);
   font-weight: 600;
+}
+/* Taken from the workspace: lighter, and said in words. */
+.ai-effect.inherited {
+  flex-direction: column;
+  gap: 0;
+  border-style: dashed;
+  font-weight: 500;
+}
+.ai-effect small {
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: normal;
+}
+.ai-tally {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 14rem;
+  /* The name above is a button with a tall press area. */
+  margin-top: calc(-1 * var(--space-8));
+}
+.ai-tally small {
+  color: var(--secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ai-tally-bar {
+  display: flex;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--edge);
+}
+.ai-tally-bar > .allow {
+  background: var(--status-good);
+}
+.ai-tally-bar > .deny {
+  background: var(--status-bad);
 }
 .ai-effect.changed {
   outline: 2px dashed currentColor;

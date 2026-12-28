@@ -143,7 +143,7 @@ try {
   await editor().getByRole("button", { name: "Save Schedule" }).click();
   await editor().waitFor({ state: "hidden" });
   const once = page.locator(".procedure-card", { hasText: "one-off" });
-  await expect(once).toContainText("ONCE");
+  await expect(once).toContainText("Once");
 
   // The timeline shows upcoming runs.
   await page.getByRole("button", { name: "Timeline", exact: true }).click();

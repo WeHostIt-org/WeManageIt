@@ -317,6 +317,9 @@ var templateWorkflows = []builtinWorkflow{
 }
 
 func templateOf(id string) (builtinTemplate, bool) {
+	if id == customID {
+		return customTemplate, true
+	}
 	i := slices.IndexFunc(builtinTemplates, func(t builtinTemplate) bool { return t.id == id })
 	if i < 0 {
 		return builtinTemplate{}, false
@@ -564,6 +567,7 @@ type savedTemplate struct {
 	Icon          string                `json:"icon"`
 	Category      string                `json:"category"`
 	Desk          bool                  `json:"desk"`
+	View          string                `json:"view,omitempty"`
 	TypeIDs       []string              `json:"typeIds"`
 	Workflows     ProjectWorkflows      `json:"workflows"`
 	Notifications json.RawMessage       `json:"notifications"`
@@ -652,7 +656,7 @@ func (m *Module) projectTemplates(ctx context.Context, v Viewer) ([]ProjectTempl
 	for _, x := range saved {
 		at, c := x.at, x.content
 		p := ProjectTemplate{ID: x.id, Name: x.name, Group: savedGroup, Description: x.description, IssueTypes: []TemplateType{}, Statuses: c.Statuses, Fields: []string{}, Requests: []string{},
-			Board: "kanban", View: firstView(c.Base), Desk: c.Desk, SavedBy: x.byName, SavedAt: &at, CanRemove: v.Admin || x.by == v.UserID}
+			Board: "kanban", View: cmp.Or(c.View, firstView(c.Base)), Desk: c.Desk, SavedBy: x.byName, SavedAt: &at, CanRemove: v.Admin || x.by == v.UserID}
 		if len(c.Boards) > 0 {
 			p.Board = c.Boards[0].Kind
 		}
@@ -701,7 +705,7 @@ func (m *Module) projectTemplates(ctx context.Context, v Viewer) ([]ProjectTempl
 // captureTemplate reads what a template keeps of a project.
 func (m *Module) captureTemplate(ctx context.Context, p projectRow) (savedTemplate, error) {
 	t := tenantOf(ctx)
-	c := savedTemplate{Base: p.Template, Key: p.Key, Icon: p.Icon, Category: p.Category, Desk: p.Desk, TypeIDs: p.IssueTypeIDs, NoticeTexts: map[string]NoticeText{},
+	c := savedTemplate{Base: p.Template, Key: p.Key, Icon: p.Icon, Category: p.Category, Desk: p.Desk, View: p.View, TypeIDs: p.IssueTypeIDs, NoticeTexts: map[string]NoticeText{},
 		Boards: []savedBoard{}, FieldIDs: []string{}, Components: []ComponentFile{}, Requests: []RequestType{}, Statuses: []TemplateStatus{}}
 	var texts []byte
 	if err := m.DB.QueryRow(ctx, `SELECT notify_rules,notice_texts FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, t, p.ID).Scan(&c.Notifications, &texts); err != nil {
@@ -917,7 +921,7 @@ func applySavedTx(ctx context.Context, tx pgx.Tx, c savedTemplate, projectID, ke
 		c.Notifications = json.RawMessage(`{}`)
 	}
 	texts, _ := json.Marshal(c.NoticeTexts)
-	if _, err := tx.Exec(ctx, `UPDATE work_projects SET notify_rules=$3,notice_texts=$4,desk=CASE WHEN $5 THEN jsonb_build_object('enabled',true) ELSE desk END,free_moves=$6 WHERE tenant_id=$1 AND id::text=$2`, t, projectID, c.Notifications, texts, c.Desk, c.Workflows.Free != nil && *c.Workflows.Free); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE work_projects SET notify_rules=$3,notice_texts=$4,desk=CASE WHEN $5 THEN jsonb_build_object('enabled',true) ELSE desk END,free_moves=$6,view=$7 WHERE tenant_id=$1 AND id::text=$2`, t, projectID, c.Notifications, texts, c.Desk, c.Workflows.Free != nil && *c.Workflows.Free, c.View); err != nil {
 		return err
 	}
 	for _, a := range append([]WorkflowAssignment{{WorkflowID: c.Workflows.Default}}, c.Workflows.Types...) {

@@ -14,7 +14,7 @@ whole server, is separate and unchanged.
   create, change, archive and restore shares, grant and revoke access, and read Activity. Sharing a system folder and
   allowing anonymous upload still need an administrator.
 - A **Manage grant** on a share lets its holder grant and revoke access to that share, read its Activity and see it in
-  **File sharing → Shares**. They can give at most Read And Write, and cannot change or archive the share.
+  **File sharing → Shares**. They can give at most Read and Write, and cannot change or archive the share.
 
 Others don't see the workspace. Anyone with a grant sees **File Share** in the account menu.
 
@@ -44,7 +44,7 @@ User** tag. **New Share User** creates one of three kinds:
   (7 days): the account is created, as a Share User, when they first sign in through that provider, and their
   **Initial Access** is granted then. No account is ever linked by email address.
 
-**Initial Access** grants one share at once (Read, Upload Only or Read And Write, with allowed addresses); add more on
+**Initial Access** grants one share at once (Read, Upload Only or Read and Write, with allowed addresses); add more on
 the share's Access tab. **Self-Service** (on by default) lets them set a file access password and manage their SSH
 keys themselves on **My Access**.
 
@@ -86,11 +86,11 @@ Only hashes of passwords are stored (bcrypt, as account passwords), and no passw
 - **Name** and **Slug.** The slug (lowercase letters, digits and dashes) names the share in addresses, such as
   `/files/ap-drop/`. It is unique.
 - **Source:**
-  - **Folder On A Server:** an absolute path on a server with an agent, such as `/srv/exchange`. It must exist and be a
+  - **Folder on a Server:** an absolute path on a server with an agent, such as `/srv/exchange`. It must exist and be a
     folder.
-  - **Disk Or Mount:** a mount point the server reports (from its mount table, with the filesystem's UUID where the
+  - **Disk or Mount:** a mount point the server reports (from its mount table, with the filesystem's UUID where the
     server has one). If a different disk is later mounted there, or none, the share shows **Mount Changed** and refuses
-    access until a manager clicks **Confirm The Disk Now Mounted**. Core checks the mount at most every 5 minutes.
+    access until a manager clicks **Confirm the Disk Now Mounted**. Core checks the mount at most every 5 minutes.
   - **Docker Volume:** a volume with the `local` driver on the server's Docker. Volume shares are **read-only**: the
     agent never changes files under `/var/lib/docker`.
   - **Remote Location** arrives with File Connections.
@@ -134,8 +134,8 @@ A share's **Access** tab lists its grants. **Grant Access** gives one of:
 |---|---|
 | **Read** | List and download. |
 | **Upload Only** | Upload new files. They see only their own uploads, never replace a file, and never see anything else. |
-| **Read And Write** | Also replace, rename, move, make folders and delete. |
-| **Manage** | Also grant others (up to Read And Write) and read Activity. |
+| **Read and Write** | Also replace, rename, move, make folders and delete. |
+| **Manage** | Also grant others (up to Read and Write) and read Activity. |
 
 Each grant is to a **person** (a user or a Share User), a **WeManageIt group** (members at the time
 of each request; the built-in everyone group means every regular account), or a **directory group** from an SSO or
@@ -161,9 +161,9 @@ Inside a share:
 - **Download** a file (resumable: ranges are honoured), or a folder as a **zip**, streamed, up to 10 GiB and 100,000
   files.
 - **Upload** with the button or by dropping files on the table. Uploads go in 8 MiB pieces and resume on their own
-  after a dropped connection. A name that exists asks **Replace**, **Keep Both** or **Skip**; Replace needs Read And
+  after a dropped connection. A name that exists asks **Replace**, **Keep Both** or **Skip**; Replace needs Read and
   Write.
-- **New Folder**, **Rename**, **Move** and **Delete** for Read And Write.
+- **New Folder**, **Rename**, **Move** and **Delete** for Read and Write.
 
 The server's name and the share's folder are never shown on this page. Downloads are always sent as attachments, so a
 shared HTML file can't run in WeManageIt's address.
@@ -194,7 +194,7 @@ single sign-on sign in on Core's main address. A failed re-check of a verified n
 error. Clearing the field removes the name.
 
 Core refuses its own names and status page domains. A name on the same site as Core (for example `files.example.com`
-next to `core.example.com`) needs **Same Site As Core** ticked, because pages there count as same-site to Core's
+next to `core.example.com`) needs **Same Site as Core** ticked, because pages there count as same-site to Core's
 cookies; a name under another domain is safer. Changes and checks are audited (`fileshare.hostname.update`,
 `fileshare.hostname.verify`).
 
@@ -216,7 +216,7 @@ File programs such as `sftp`, `scp`, WinSCP, FileZilla, Cyberduck and rclone rea
 - **Host Key:** an Ed25519 key made when SFTP is first turned on, sealed with the master key and the same on every
   Core. The page shows its `SHA256:` fingerprint and the `known_hosts` line to compare. **Rotate Host Key** (you
   confirm it's you) makes a new one: the current key keeps answering for 7 days while OpenSSH clients with
-  `UpdateHostKeys` learn the new one, then the new key answers. **Offer An RSA Host Key** adds an RSA 3072 key for
+  `UpdateHostKeys` learn the new one, then the new key answers. **Offer an RSA Host Key** adds an RSA 3072 key for
   clients too old for Ed25519.
 
 **Connecting.** The username is the WeManageIt username. The password is a [file access
@@ -229,7 +229,7 @@ command.
 **What you see.** `/` lists your shares that allow SFTP (or SCP) for you from your address, as folders named by
 their slug: `/finance-drop/2026/q3.xlsx`. `/` itself cannot be changed. Levels apply as on the File Share page:
 Read lists and downloads; Upload Only uploads new files and lists only what you uploaded in the last 24 hours; Read
-And Write also replaces, renames and deletes. Quota and the largest file size apply while a file is written; an upload
+and Write also replaces, renames and deletes. Quota and the largest file size apply while a file is written; an upload
 lands under its name only when the client closes it. Hidden files follow the share's setting.
 
 **Limits.** Moving between shares is refused (copy, then delete). Resuming an upload part-way through, appending and
@@ -320,7 +320,7 @@ download limit reached or locked), downloads and uploads. **Revoke** stops a lin
 all its links.
 
 **A link acts as you.** It works only while your own access allows it: when your grant is revoked, expires or drops
-below what the link needs (Read for files, Upload Only for a drop box, Read And Write for files with uploads), the link
+below what the link needs (Read for files, Upload Only for a drop box, Read and Write for files with uploads), the link
 stops working and visitors see that it is no longer available. A grant limited to addresses never makes links.
 
 **What visitors get.** The link's page shows the files with **Download** and **Download Folder (Zip)**, or the drop
@@ -370,7 +370,7 @@ mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049,nolock,ro 10.20.0.15:/
 presented too: its traffic passes through the connector's server, and the panel says so.
 
 The panel shows each connector's state: **Listening**, **Agent Option Missing** (reinstall with
-`--file-connector nfs`), **Agent Too Old**, **Port In Use**, **Offline** or **Error**. The active Core keeps the
+`--file-connector nfs`), **Agent Too Old**, **Port in Use**, **Offline** or **Error**. The active Core keeps the
 connection open and reconnects within a minute when it drops; the agent stops listening whenever it is not connected.
 If the identity loses access to a presented share, the connection ends and is opened again. Activity records NFS
 downloads with the protocol `nfs`; changes are audited (`fileshare.connector.create`, `.update`).
@@ -406,7 +406,7 @@ also see their SSH Servers here (changed under Infrastructure → SSH Servers).
   **Base Folder** everything is under, and a Credential from a workspace: an **SSH** Credential for SFTP (its pinned
   host keys are checked) or a **Basic Auth** Credential (user and password) for FTPS and WebDAV. The Credential's
   allowed hosts must name the host, and you need use of the Credential. SMB and NFS connections come later.
-- **Pin The Server Certificate** (FTPS, WebDAV) reads the server's certificate when you save and refuses the
+- **Pin the Server Certificate** (FTPS, WebDAV) reads the server's certificate when you save and refuses the
   connection if it ever changes; a self-signed certificate then works too. Without it the certificate must be valid
   for the host name.
 - **Networks.** Every connection goes through Core's egress guard: cloud metadata addresses are never reachable, and
@@ -438,18 +438,18 @@ folders in step. People with File sharing management and the developer role in a
 
 - **From And To:** a Source and a Target, each a share or a File Connection with a folder. The target folder must
   exist. Object Storage ends are not available yet.
-- **What To Transfer:** **Copy** (the source stays as it is), **Move** (each source file is removed after its copy is
+- **What to Transfer:** **Copy** (the source stays as it is), **Move** (each source file is removed after its copy is
   verified) or **Sync** (the target is made to match the source). **Include** and **Exclude** take patterns separated
   by commas: `*.csv` matches names in every folder, `reports/*.pdf` a path from the source folder. **Only Files
-  Newer Than** a number of days. **When A File Exists:** Replace If Newer, Never Replace or Always Replace. **Verify:**
+  Newer Than** a number of days. **When a File Exists:** Replace If Newer, Never Replace or Always Replace. **Verify:**
   SHA-256 (the copy is read back and compared) or Size Only.
 - **Mirror Deletions** (Sync only): files in the target that are gone from the source are moved to
   `.wmi-trash/<date>/` in the target folder. Nothing is ever removed from the target; empty that folder yourself
   when you no longer need it.
-- **Schedule And Alerts:** Daily At, Every N Minutes, Weekly On, Cron or Only When Run, in a time zone; **On Failure**
+- **Schedule and Alerts:** Daily At, Every N Minutes, Weekly On, Cron or Only When Run, in a time zone; **On Failure**
   sends an alert to the Alerters you choose.
-- **Run As:** a job runs as whoever saved it last. A share end uses their own grants (Read on a source, Read And
-  Write to move out of it; Upload Only or more on a target, Read And Write to replace or trash files), so a job
+- **Run As:** a job runs as whoever saved it last. A share end uses their own grants (Read on a source, Read and
+  Write to move out of it; Upload Only or more on a target, Read and Write to replace or trash files), so a job
   stops working when their access does; a File Connection end needs File sharing management and use of its
   Credential. The share's quota, maximum file size and hidden files apply, and each file is in the share's
   **Activity** (protocol *job*).
@@ -457,8 +457,8 @@ folders in step. People with File sharing management and the developer role in a
   shows the last ten with what each copied, skipped and failed.
 
 A job is saved as a Flow named **Transfer: <name>** with one [File Transfer](flow-nodes/file-transfer.md) node and its
-schedule, so its runs are in **Executions** and it can be retried like any Flow. **Open In Flow Builder** opens it;
-once you change it there, the Transfer Job form is read-only and shows **Edited In Flow Builder**.
+schedule, so its runs are in **Executions** and it can be retried like any Flow. **Open in Flow Builder** opens it;
+once you change it there, the Transfer Job form is read-only and shows **Edited in Flow Builder**.
 
 Saving and running are audited as `fileshare.transferjob.create`, `.update` and `.run`; each run's counts as
 `fileshare.transfer.run`. A file interrupted part-way starts again from the beginning on the next run.

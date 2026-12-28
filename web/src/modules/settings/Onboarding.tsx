@@ -77,18 +77,18 @@ export function OnboardingPreferences() {
                   )
                 }
               />
-              Show The Setup Checklist
+              Show the Setup Checklist
             </label>
           </fieldset>
           <div className="ob-actions">
             <a className="button" href="#Welcome">
-              Open The Welcome Page
+              Open the Welcome Page
             </a>
             <button type="button" onClick={() => startTour()}>
-              Take The Tour
+              Take the Tour
             </button>
             <button type="button" onClick={() => startTour("pages")}>
-              Tour The Main Pages
+              Tour the Main Pages
             </button>
             <button type="button" onClick={openWhatsNew}>
               What&apos;s New
@@ -118,7 +118,7 @@ export function OnboardingPreferences() {
 
 const cards: [string, string][] = [
   ["health", "Is This Install Healthy?"],
-  ["goals", "What Do You Want To Do First?"],
+  ["goals", "What Do You Want to Do First?"],
   ["quick-start", "Quick Start"],
   ["preferences", "Make It Yours"],
   ["sample-data", "Sample Data"],
@@ -246,20 +246,20 @@ export function OnboardingSettingsCard({
       ) : (
         <form className="form-stack" onSubmit={(e) => void save(e)}>
           <fieldset className="ob-choices">
-            <legend>What Opens By Itself</legend>
-            {box("Welcome Page At The First Sign-In", s.enabled, (enabled) =>
+            <legend>What Opens by Itself</legend>
+            {box("Welcome Page at the First Sign-In", s.enabled, (enabled) =>
               change({ enabled }),
             )}
             {!tenant &&
-              box("What's New After An Upgrade", s.whatsNew, (whatsNew) =>
+              box("What's New After an Upgrade", s.whatsNew, (whatsNew) =>
                 change({ whatsNew }),
               )}
             {!tenant &&
-              box("Page Tours, Offered On The Page", s.pageTours, (pageTours) =>
+              box("Page Tours, Offered on the Page", s.pageTours, (pageTours) =>
                 change({ pageTours }),
               )}
             {box(
-              "Main Tour At Each Sign-In Until Finished",
+              "Main Tour at Each Sign-In Until Finished",
               s.requireTour,
               (requireTour) => change({ requireTour }),
             )}
@@ -343,7 +343,7 @@ export function OnboardingSettingsCard({
           {!tenant && (
             <>
               <fieldset className="ob-choices">
-                <legend>Parts Of The Welcome Page</legend>
+                <legend>Parts of the Welcome Page</legend>
                 {cards.map(([id, label]) =>
                   box(label, !s.hiddenCards.includes(id), (on) =>
                     toggle("hiddenCards", id, on),
@@ -396,12 +396,12 @@ export function OnboardingSettingsCard({
                   disabled={!who}
                   onClick={() => void startAgain(who)}
                 >
-                  Start Again For This Person
+                  Start Again for This Person
                 </button>
               </>
             )}
             <button type="button" onClick={() => void startAgain("")}>
-              Start Again For Everyone
+              Start Again for Everyone
             </button>
           </div>
         </fieldset>

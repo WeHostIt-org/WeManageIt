@@ -219,8 +219,8 @@ export function NamespacesTab({
                 <tr>
                   <th scope="col">Namespace</th>
                   <th scope="col">Quota</th>
-                  <th scope="col">Container defaults</th>
-                  <th scope="col">Who may use it</th>
+                  <th scope="col">Container Defaults</th>
+                  <th scope="col">Who May Use It</th>
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -404,7 +404,7 @@ function CapacityPanel({
         label="Quota capacity"
         items={[
           {
-            label: "CPU promised",
+            label: "CPU Promised",
             value: `${capacity.quotaCpu} of ${Math.round(capacity.cpu * 100) / 100}`,
             detail: (
               <Status
@@ -421,7 +421,7 @@ function CapacityPanel({
             ),
           },
           {
-            label: "Memory promised",
+            label: "Memory Promised",
             value: `${bytes(capacity.quotaMemory)} of ${bytes(capacity.memory)}`,
             detail: (
               <Status
@@ -438,7 +438,7 @@ function CapacityPanel({
             ),
           },
           {
-            label: "Without a quota",
+            label: "Without a Quota",
             value: String(capacity.unbounded),
             detail:
               capacity.unbounded > 0
@@ -446,7 +446,7 @@ function CapacityPanel({
                 : "Every namespace is bounded",
           },
           {
-            label: "Overcommit limit",
+            label: "Overcommit Limit",
             value: capacity.limit
               ? `${Math.round(capacity.limit * 100)}%`
               : "None",

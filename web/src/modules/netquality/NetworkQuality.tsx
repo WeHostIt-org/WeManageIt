@@ -164,7 +164,7 @@ export default function NetworkQuality({ user }: { user: User }) {
               }))}
             />
             {o.worst.length > 0 && (
-              <Panel title="Links In Trouble" flush>
+              <Panel title="Links in Trouble" flush>
                 <LinkTable
                   links={o.worst}
                   onOpen={open}
@@ -380,7 +380,7 @@ function hostState(h: Host): ["good" | "warn" | "neutral", string] {
   if (!h.probes) return ["neutral", "Network Probes Off"];
   if (h.planError || h.problem) return ["warn", "Needs Attention"];
   if (!h.groups.length) return ["neutral", "In No Group"];
-  return h.current ? ["good", "Measuring"] : ["warn", "Waiting For Its Plan"];
+  return h.current ? ["good", "Measuring"] : ["warn", "Waiting for Its Plan"];
 }
 
 function Servers({ user, manage }: { user: User; manage: boolean }) {
@@ -638,7 +638,7 @@ function SettingsForm({ manage }: { manage: boolean }) {
               "Longer history and captured paths, 7 to 1100 days.",
             )}
             {number(
-              "Packets A Second From Each Server",
+              "Packets a Second From Each Server",
               "packetsPerSecond",
               1,
               100,

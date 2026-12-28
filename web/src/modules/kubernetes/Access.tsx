@@ -244,7 +244,7 @@ export function AccessTab({
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Person or group</th>
+                      <th scope="col">Person or Group</th>
                       <th scope="col">Role</th>
                       <th scope="col">Namespaces</th>
                       <th scope="col">Expires</th>

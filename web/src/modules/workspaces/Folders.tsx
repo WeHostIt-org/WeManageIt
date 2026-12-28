@@ -183,9 +183,9 @@ export default function Folders({
           <table aria-label="Folders">
             <thead>
               <tr>
-                <th>FOLDER</th>
-                <th>OWNERS</th>
-                <th>ITEMS</th>
+                <th>Folder</th>
+                <th>Owners</th>
+                <th>Items</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -420,9 +420,9 @@ function Sharing({
         <table aria-label="Folder permissions">
           <thead>
             <tr>
-              <th>WHO</th>
-              <th>MAY</th>
-              <th>BY</th>
+              <th>Who</th>
+              <th>May</th>
+              <th>By</th>
               <th aria-label="Actions" />
             </tr>
           </thead>

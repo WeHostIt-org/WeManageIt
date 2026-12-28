@@ -108,7 +108,7 @@ INSERT INTO module_migrations VALUES('ai',1);`
 // migrations are applied in order: version n is migrations[n-1].
 var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13}
 
-// schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
+// schemaV2 adds Allow in Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
 const schemaV2 = `ALTER TABLE ai_providers ADD COLUMN allow_tenants boolean NOT NULL DEFAULT false;
 INSERT INTO module_migrations VALUES('ai',2);`
@@ -263,6 +263,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/policy/providers/{provider}", m.putProviderPolicy)
 	mux.HandleFunc("POST /api/ai/policy/flows", m.setFlowsMode)
 	mux.HandleFunc("POST /api/ai/kill-switch", m.killSwitch)
+	mux.HandleFunc("PUT /api/ai/kill-switch/reason", m.killReason)
 	mux.HandleFunc("GET /api/ai/providers", m.listProviders)
 	mux.HandleFunc("POST /api/ai/providers/{provider}/test", m.testProvider)
 	mux.HandleFunc("GET /api/ai/providers/{provider}/models", m.providerModels)

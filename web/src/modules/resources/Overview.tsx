@@ -205,7 +205,7 @@ export default function Overview({
             : pending(summaryRead.phase),
         },
     {
-      label: "Needs attention",
+      label: "Needs Attention",
       value: knownCount(attentionRead, attention && open),
       detail: attention
         ? [
@@ -255,7 +255,7 @@ export default function Overview({
         }
       />
       {summaryRead.error ? <ReadStatus read={summaryRead} /> : null}
-      <MetricStrip label="Estate summary" items={metrics} />
+      <MetricStrip label="Estate Summary" items={metrics} />
       <div className="workspace-columns">
         <Panel
           title="Needs Attention"

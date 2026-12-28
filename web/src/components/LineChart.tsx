@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { formatDate, formatDateTime, formatTime } from "../lib/datetime";
 import ChartHeight, { useCompactCharts } from "./ChartHeight";
 
@@ -31,6 +36,28 @@ function stats(points: Point[]) {
     average: values.reduce((a, b) => a + b, 0) / values.length,
     peak: Math.max(...values),
   };
+}
+
+/** sampleAt is a series' value at a time: the nearest sample, when it is no
+ * further away than the series' own usual step. Null where a sample is
+ * missing, so a gap is never read as its neighbour's value. */
+export function sampleAt(points: Point[], at: number): number | null {
+  const times = points.map((p) => new Date(p.at).getTime());
+  let best = -1;
+  times.forEach((t, i) => {
+    if (best < 0 || Math.abs(t - at) < Math.abs(times[best] - at)) best = i;
+  });
+  if (best < 0) return null;
+  const step =
+    times.length > 1
+      ? (Math.max(...times) - Math.min(...times)) / (times.length - 1)
+      : 0;
+  const value = points[best].value;
+  return Math.abs(times[best] - at) <= step &&
+    value !== null &&
+    Number.isFinite(value)
+    ? value
+    : null;
 }
 
 const MIN = 60_000,
@@ -216,6 +243,8 @@ export default function LineChart({
   // fewer of them fit on a narrow screen.
   const [box, setBox] = useState<HTMLElement | null>(null);
   const [W, setW] = useState(640);
+  // The sample pointed at, touched or reached with the arrow keys.
+  const [picked, setPicked] = useState<number | null>(null);
   useEffect(() => {
     const el = box;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -296,6 +325,47 @@ export default function LineChart({
       ? `${s.label}: current ${st.current.toFixed(1)}${unit}, average ${st.average.toFixed(1)}${unit}, peak ${st.peak.toFixed(1)}${unit}`
       : `${s.label}: no samples`;
   });
+  // The tooltip: every series' value at one sample's time.
+  const moments = [
+    ...new Set(
+      shown
+        .flatMap((s) => s.points)
+        .map((p) => time(p.at))
+        .filter(Number.isFinite),
+    ),
+  ].sort((m, n) => m - n);
+  const nearest = (t: number) =>
+    moments.reduce((m, n) => (Math.abs(n - t) < Math.abs(m - t) ? n : m));
+  // New data may have dropped the picked sample.
+  const at =
+    picked === null || picked < t0 || picked > t1 ? null : nearest(picked);
+  const readings =
+    at === null
+      ? []
+      : shown.map((s) => ({ label: s.label, value: sampleAt(s.points, at) }));
+  const point = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width === 0) return;
+    const px = ((e.clientX - r.left) / r.width) * W;
+    setPicked(nearest(a + ((px - left) / plot) * span));
+  };
+  const step = (e: KeyboardEvent) => {
+    const last = moments.length - 1;
+    const i = at === null ? -1 : moments.indexOf(at);
+    const next = {
+      ArrowLeft: i < 0 ? last : Math.max(0, i - 1),
+      ArrowRight: i < 0 ? 0 : Math.min(last, i + 1),
+      Home: 0,
+      End: last,
+    }[e.key];
+    if (next !== undefined) {
+      e.preventDefault();
+      setPicked(moments[next]);
+    } else if (e.key === "Escape" && at !== null) {
+      e.stopPropagation();
+      setPicked(null);
+    }
+  };
   return (
     <figure
       className="line-chart"
@@ -306,6 +376,13 @@ export default function LineChart({
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`${label}. ${summaries.join(". ")}.`}
+        tabIndex={0}
+        onPointerMove={point}
+        onPointerDown={point}
+        // A lifted finger keeps its reading; a touch elsewhere ends it.
+        onPointerLeave={(e) => e.pointerType !== "touch" && setPicked(null)}
+        onBlur={() => setPicked(null)}
+        onKeyDown={step}
       >
         {yTicks.map((v) => (
           <g key={v}>
@@ -378,7 +455,46 @@ export default function LineChart({
             </g>
           );
         })}
+        {at !== null && (
+          <g className="chart-pick">
+            <line x1={x(at)} x2={x(at)} y1={top} y2={H - bottom} />
+            {readings.map(
+              (r, i) =>
+                r.value !== null && (
+                  <circle
+                    key={i}
+                    className={"chart-dot series-" + i}
+                    cx={x(at)}
+                    cy={y(r.value)}
+                    r={4}
+                  />
+                ),
+            )}
+          </g>
+        )}
       </svg>
+      <div className="chart-tip-live" aria-live="polite">
+        {at !== null && (
+          <div
+            className={"chart-tip" + (x(at) > left + plot / 2 ? " before" : "")}
+            style={{ left: `${(x(at) / W) * 100}%` }}
+          >
+            <strong>
+              {utc ? formatDate(at, { timeZone: "UTC" }) : formatDateTime(at)}
+            </strong>
+            {readings.map((r, i) => (
+              <span key={i}>
+                {r.label}{" "}
+                <b>
+                  {r.value === null
+                    ? "No sample"
+                    : `${r.value.toFixed(1)}${unit}`}
+                </b>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
       <figcaption>
         <ul className="chart-legend">
           {shown.map((s, i) => {

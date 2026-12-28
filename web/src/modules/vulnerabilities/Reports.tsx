@@ -141,9 +141,9 @@ export function ReportsTab({
         <table aria-label="Reports">
           <thead>
             <tr>
-              <th>REPORT</th>
-              <th>DOWNLOAD</th>
-              <th>SEND</th>
+              <th>Report</th>
+              <th>Download</th>
+              <th>Send</th>
             </tr>
           </thead>
           <tbody>

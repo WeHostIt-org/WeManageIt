@@ -870,7 +870,7 @@ export function ApplicationsTab({
                   <th scope="col">Application</th>
                   <th scope="col">State</th>
                   <th scope="col">Image</th>
-                  <th scope="col">Reachable at</th>
+                  <th scope="col">Reachable At</th>
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>

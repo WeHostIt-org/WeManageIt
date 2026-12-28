@@ -717,7 +717,7 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 			return err
 		}
 		if target != "" && target != v.UserID {
-			after.notices = append(after.notices, Notice{UserID: target, Kind: "assigned", Title: "Assigned To You: " + x.key, Body: s.summary, Link: "#work/" + x.key})
+			after.notices = append(after.notices, Notice{UserID: target, Kind: "assigned", Title: "Assigned to You: " + x.key, Body: s.summary, Link: "#work/" + x.key})
 		}
 		return historyTx(ctx, tx, x.id, v, "assignee", s.assignee, name)
 	case "clear_resolution":

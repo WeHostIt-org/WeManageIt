@@ -89,11 +89,11 @@ export const settingsCategories: SettingsCategory[] = [
         "New workspaces start with",
         "Add a Default Member",
       ]),
-      card("datetime-defaults", "Date And Time Defaults", [
+      card("datetime-defaults", "Date and Time Defaults", [
         "Time Zone",
         "Date Format",
         "Clock",
-        "First Day Of The Week",
+        "First Day of the Week",
         "12-hour",
         "24-hour",
         "timezone",
@@ -101,13 +101,13 @@ export const settingsCategories: SettingsCategory[] = [
       card("onboarding", "Onboarding", [
         "Welcome Message",
         "Links",
-        "What Opens By Itself",
+        "What Opens by Itself",
         "Checklist Items",
-        "Parts Of The Welcome Page",
+        "Parts of the Welcome Page",
         "What's New",
         "tours",
         "first sign-in",
-        "Start Again For Everyone",
+        "Start Again for Everyone",
       ]),
       card("config", "Configuration as Code", [
         "Apply a Configuration",
@@ -139,12 +139,12 @@ export const settingsCategories: SettingsCategory[] = [
       ),
       card(
         "datetime",
-        "Date And Time",
+        "Date and Time",
         [
           "Time Zone",
           "Date Format",
           "Clock",
-          "First Day Of The Week",
+          "First Day of the Week",
           "12-hour",
           "24-hour",
           "timezone",
@@ -193,7 +193,7 @@ export const settingsCategories: SettingsCategory[] = [
         [
           "Welcome Page",
           "Setup Checklist",
-          "Take The Tour",
+          "Take the Tour",
           "What's New",
           "tours",
           "Start Again",
@@ -208,7 +208,7 @@ export const settingsCategories: SettingsCategory[] = [
       ),
       card(
         "sign-in",
-        "Sign-In And Security",
+        "Sign-In and Security",
         [
           "Authenticator app",
           "Passkeys",
@@ -274,7 +274,7 @@ export const settingsCategories: SettingsCategory[] = [
         "tab=providers",
       ),
       away(
-        "Sections For Everyone",
+        "Sections for Everyone",
         "Identity & access",
         "Always Shown, Always Hidden or User's Choice for each workspace and page, per person, group or instance.",
         ["hide sections", "always hidden", "always shown", "master control"],

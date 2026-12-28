@@ -232,9 +232,9 @@ export function FindingFixes({
           <table className="fix-candidates" aria-label="Updates checked">
             <thead>
               <tr>
-                <th>UPDATE</th>
-                <th>FOR THIS FINDING</th>
-                <th>RISK</th>
+                <th>Update</th>
+                <th>For This Finding</th>
+                <th>Risk</th>
               </tr>
             </thead>
             <tbody>
@@ -332,7 +332,7 @@ export function PlanSummary({ plan }: { plan: Plan }) {
             detail: "checked updates",
           },
           {
-            label: "Probably clears",
+            label: "Probably Clears",
             value: s.likely.length,
             detail: "not checked",
           },
@@ -397,9 +397,9 @@ export function StepDetail({ item }: { item: Plan["items"][number] }) {
           <table className="fix-candidates" aria-label="Packages">
             <thead>
               <tr>
-                <th>PACKAGE</th>
-                <th>FROM</th>
-                <th>TO</th>
+                <th>Package</th>
+                <th>From</th>
+                <th>To</th>
               </tr>
             </thead>
             <tbody>

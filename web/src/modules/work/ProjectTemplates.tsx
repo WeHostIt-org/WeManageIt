@@ -6,11 +6,15 @@ import { Button } from "../../components/Button";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { startSetup, type CustomSetup } from "./custom";
+import { CustomProject, CustomProjectChoice } from "./CustomProject";
 import { TypeMark } from "./marks";
 import { can, type Project, type ProjectTemplate } from "./model";
 import { findTemplates, groupsOf, keyFor } from "./gallery";
 
 const path = "/work/project-templates";
+
+const noTemplates: ProjectTemplate[] = [];
 
 const viewNames: Record<string, string> = {
   backlog: "Backlog",
@@ -30,6 +34,9 @@ export function CreateProject({
 }) {
   const [list, setList] = useState<ProjectTemplate[] | null>(null);
   const [chosen, setChosen] = useState<ProjectTemplate | null>(null);
+  const [custom, setCustom] = useState(false);
+  // The set-up is kept while the person looks at the templates again.
+  const [setup, setSetup] = useState<CustomSetup>(startSetup);
   const [group, setGroup] = useState("");
   const [words, setWords] = useState("");
   const [error, setError] = useState("");
@@ -57,6 +64,18 @@ export function CreateProject({
       setError(message(e));
     }
   }
+  if (custom)
+    return (
+      <CustomProject
+        key="custom"
+        templates={list ?? noTemplates}
+        setup={setup}
+        onChange={setSetup}
+        onBack={() => setCustom(false)}
+        onClose={onClose}
+        onCreated={onCreated}
+      />
+    );
   if (chosen)
     return (
       <NameProject
@@ -72,8 +91,8 @@ export function CreateProject({
   return (
     <Modal key="pick" wide title="Create Project" onClose={onClose}>
       <p className="work-note">
-        Choose what the project is for. You can change everything a template
-        sets up later.
+        Choose what the project is for, or set it up yourself. You can change
+        all of it later.
       </p>
       <ErrorBox error={error} />
       {!list ? (
@@ -102,9 +121,10 @@ export function CreateProject({
             </div>
           </div>
           <div className="work-gallery-main" aria-live="polite">
+            <CustomProjectChoice onChoose={() => setCustom(true)} />
             {found.length === 0 && (
               <p className="work-note">
-                No template fits. Try other words, or all templates.
+                No template fits. Try other words, or make a Custom Project.
               </p>
             )}
             {groupsOf(found).map((g) => (

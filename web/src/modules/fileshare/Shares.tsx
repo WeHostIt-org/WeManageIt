@@ -245,7 +245,7 @@ function ShareList({ user }: { user: User }) {
               detail: `${summary.onServers} on servers · ${summary.volumes} volumes · ${summary.gateway} gateway`,
             },
             {
-              label: "People With Access",
+              label: "People with Access",
               value: summary.people,
               detail: `${summary.shareUsers} Share Users · ${summary.users} users`,
             },
@@ -345,12 +345,12 @@ function ShareList({ user }: { user: User }) {
             <table aria-label="Shares">
               <thead>
                 <tr>
-                  <th>SHARE</th>
-                  <th>SOURCE</th>
-                  <th>ACCESS</th>
-                  <th>PROTOCOLS</th>
-                  <th>USAGE</th>
-                  <th>STATE</th>
+                  <th>Share</th>
+                  <th>Source</th>
+                  <th>Access</th>
+                  <th>Protocols</th>
+                  <th>Usage</th>
+                  <th>State</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -602,12 +602,12 @@ function ShareDialog({
                 [
                   [
                     "folder",
-                    "Folder On A Server",
+                    "Folder on a Server",
                     "A path on a server with an agent",
                   ],
                   [
                     "mount",
-                    "Disk Or Mount",
+                    "Disk or Mount",
                     "A whole disk or mount point on a server",
                   ],
                   [
@@ -718,7 +718,7 @@ function ShareDialog({
                   </Field>
                 )}
                 {source === "mount" && (
-                  <Field label="Disk Or Mount">
+                  <Field label="Disk or Mount">
                     <select
                       value={path}
                       onChange={(e) => setPath(e.target.value)}
@@ -793,7 +793,7 @@ function ShareDialog({
             )}
             {source === "volume" && (
               <p className="fs-callout">
-                <strong>Read Only On This Server.</strong> Docker volumes are
+                <strong>Read Only on This Server.</strong> Docker volumes are
                 shared read-only: the agent never changes files under
                 /var/lib/docker.
               </p>
@@ -1056,7 +1056,7 @@ function ShareDetail({
           at {share.path} than when the share was made, so access is refused.{" "}
           {manager && (
             <button className="link-button" onClick={confirmMount}>
-              Confirm The Disk Now Mounted
+              Confirm the Disk Now Mounted
             </button>
           )}
         </p>
@@ -1147,11 +1147,11 @@ function ShareDetail({
                   <table aria-label="Grants">
                     <thead>
                       <tr>
-                        <th>PRINCIPAL</th>
-                        <th>LEVEL</th>
-                        <th>EXPIRES</th>
-                        <th>ADDRESSES</th>
-                        <th>PROTOCOLS</th>
+                        <th>Principal</th>
+                        <th>Level</th>
+                        <th>Expires</th>
+                        <th>Addresses</th>
+                        <th>Protocols</th>
                         <th aria-label="Actions" />
                       </tr>
                     </thead>
@@ -1374,7 +1374,7 @@ function GrantDialog({
   share: Share;
   grant?: Grant;
   // false for someone who manages the share only through a Manage grant:
-  // they can give at most Read And Write.
+  // they can give at most Read and Write.
   manager: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -1687,14 +1687,14 @@ function Activity({ share }: { share: Share }) {
           <table aria-label="Activity">
             <thead>
               <tr>
-                <th>TIME</th>
-                <th>WHO</th>
-                <th>ACTION</th>
-                <th>PATH</th>
-                <th className="fs-numeric">SIZE</th>
-                <th>PROTOCOL</th>
-                <th>ADDRESS</th>
-                <th>OUTCOME</th>
+                <th>Time</th>
+                <th>Who</th>
+                <th>Action</th>
+                <th>Path</th>
+                <th className="fs-numeric">Size</th>
+                <th>Protocol</th>
+                <th>Address</th>
+                <th>Outcome</th>
               </tr>
             </thead>
             <tbody>

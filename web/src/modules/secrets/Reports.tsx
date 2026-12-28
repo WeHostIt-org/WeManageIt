@@ -9,6 +9,7 @@ import { Facts, Panel, Status } from "../../components/workspace";
 import { Loaded } from "./Loaded";
 import { ReasonField } from "./Rotation";
 import { reasonProblem } from "./model";
+import { titleCase } from "../../lib/workspaces";
 
 export type Report = {
   kind: string;
@@ -89,7 +90,7 @@ export function ReportsTab() {
                   <thead>
                     <tr>
                       {r.columns.map((c) => (
-                        <th key={c}>{c.toUpperCase()}</th>
+                        <th key={c}>{titleCase(c)}</th>
                       ))}
                     </tr>
                   </thead>
@@ -315,7 +316,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             <table aria-label="What the import does">
               <thead>
                 <tr>
-                  <th>SECRET</th>
+                  <th>Secret</th>
                   <th>{out.applied ? "DONE" : "WILL DO"}</th>
                 </tr>
               </thead>

@@ -100,11 +100,11 @@ export function Artifacts({
             <thead>
               <tr>
                 <th>SBOM</th>
-                <th>COVERAGE</th>
-                <th>OPEN</th>
-                <th>LAST SCAN</th>
-                <th>USED BY</th>
-                <th>ACTIONS</th>
+                <th>Coverage</th>
+                <th>Open</th>
+                <th>Last Scan</th>
+                <th>Used By</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

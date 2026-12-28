@@ -23,7 +23,7 @@ export default function NotFound({
   onHome,
 }: {
   path: string;
-  /** homeLabel names the start page the button opens: "Go To Dashboard". */
+  /** homeLabel names the start page the button opens: "Go to Dashboard". */
   homeLabel: string;
   onHome: () => void;
 }) {

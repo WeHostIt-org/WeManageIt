@@ -180,10 +180,10 @@ export default function AssistPanel({
             <table aria-label="Earlier sessions">
               <thead>
                 <tr>
-                  <th>ASKED BY</th>
-                  <th>REASON</th>
-                  <th>RESULT</th>
-                  <th>WHEN</th>
+                  <th>Asked By</th>
+                  <th>Reason</th>
+                  <th>Result</th>
+                  <th>When</th>
                 </tr>
               </thead>
               <tbody>

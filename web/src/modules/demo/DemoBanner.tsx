@@ -36,7 +36,7 @@ export function DemoBanner({ demo }: { demo: DemoStatus | null }) {
         {demoText(demo)}
       </span>
       <button type="button" onClick={() => startTour("pages")}>
-        Take The Tour
+        Take the Tour
       </button>
       {demo.sandbox ? (
         <a href="/sample-data/leave">Leave Sample Data</a>

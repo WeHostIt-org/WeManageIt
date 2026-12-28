@@ -158,7 +158,7 @@ try {
   }
 
   // Visual mode changes only the block edited; a block it cannot carry
-  // over unchanged is read-only, with Edit In Write.
+  // over unchanged is read-only, with Edit in Write.
   {
     const tricky = [
       "Intro paragraph.",
@@ -199,7 +199,7 @@ try {
       tricky.replace("Intro paragraph.", "Intro paragraph. Edited."),
     );
     await page.getByRole("radio", { name: "Visual" }).click();
-    await page.getByRole("button", { name: "Edit In Write" }).click();
+    await page.getByRole("button", { name: "Edit in Write" }).click();
     await expect(page.getByRole("radio", { name: "Write" })).toBeChecked();
     await page.getByRole("button", { name: "Save Page" }).click();
     await expect(
@@ -230,7 +230,7 @@ try {
     await expect(
       row.getByText("The page above it is in the trash too."),
     ).toBeVisible();
-    await row.getByRole("button", { name: "Restore With Its Parents" }).click();
+    await row.getByRole("button", { name: "Restore with Its Parents" }).click();
     await expect(page.getByText("Restored “Disks”.")).toBeVisible();
     const back = await request(`/docs/pages/${parent.id}`);
     assert.ok(!back.deletedAt, "the parent came back too");

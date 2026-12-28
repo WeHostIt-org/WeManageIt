@@ -93,7 +93,7 @@ export function WelcomeBar({
         {roleNames[user.role] ?? user.role}
       </span>
       <button type="button" onClick={onHome}>
-        Skip For Now
+        Skip for Now
       </button>
     </div>
   );
@@ -129,7 +129,7 @@ function Setup({ user, shown, onAddServer, onHome }: WelcomeProps) {
                 className="primary"
                 onClick={() => startTour()}
               >
-                Take The 2-Minute Tour
+                Take the 2-Minute Tour
               </button>
               {shown("Environments") && (
                 <button type="button" onClick={onAddServer}>
@@ -212,7 +212,7 @@ export function BringBack() {
           )
         }
       >
-        Show The Checklist
+        Show the Checklist
       </button>
     </section>
   );
@@ -264,7 +264,7 @@ export function FindAgain() {
           <CircleHelp size={16} aria-hidden="true" /> Help, then Welcome Page
         </li>
         <li>
-          <CircleHelp size={16} aria-hidden="true" /> Help, then Take The Tour
+          <CircleHelp size={16} aria-hidden="true" /> Help, then Take the Tour
         </li>
         <li>
           <kbd>Ctrl</kbd> <kbd>K</kbd> and type “tour”
@@ -287,7 +287,7 @@ export function Goals() {
   if (!s) return null;
   return (
     <section aria-labelledby="ob-goals">
-      <h2 id="ob-goals">What Do You Want To Do First?</h2>
+      <h2 id="ob-goals">What Do You Want to Do First?</h2>
       <p id="ob-goals-help">
         Choose any. This puts what you chose first and hides nothing.
       </p>
@@ -411,7 +411,7 @@ export function Preferences() {
               choose({ theme: e.target.value as typeof look.theme })
             }
           >
-            <option value="system">Same As My Device</option>
+            <option value="system">Same as My Device</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>

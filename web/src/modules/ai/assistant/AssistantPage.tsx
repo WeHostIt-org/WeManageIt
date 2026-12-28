@@ -229,7 +229,7 @@ function MySettings({
             checked={p.showButton}
             onChange={(e) => setP({ ...p, showButton: e.target.checked })}
           />
-          Show The Floating Button
+          Show the Floating Button
         </label>
         <Field label="Button Corner">
           <select
@@ -251,7 +251,7 @@ function MySettings({
             checked={p.shareContext}
             onChange={(e) => setP({ ...p, shareContext: e.target.checked })}
           />
-          Share The Page I Am On By Default
+          Share the Page I Am On by Default
         </label>
         <p className="help-text">
           When shared, the assistant gets the page's name, the item it shows and
@@ -278,11 +278,11 @@ function MySettings({
             checked={!p.errorHelpOff}
             onChange={(e) => setP({ ...p, errorHelpOff: !e.target.checked })}
           />
-          Offer Help With AI On Errors
+          Offer Help with AI on Errors
         </label>
         <p className="help-text">
           Where an administrator turned Error Help on, errors and failed runs
-          show a Help With AI button. Nothing is sent until you have seen what
+          show a Help with AI button. Nothing is sent until you have seen what
           would be shared and send it.
         </p>
         <Field label="Provider">
@@ -307,7 +307,7 @@ function MySettings({
             placeholder="The provider's default"
           />
         </Field>
-        <Field label="Pages Without The Button">
+        <Field label="Pages Without the Button">
           {p.hiddenPages.length === 0 ? (
             <p className="help-text">None. Hide it on a page from its panel.</p>
           ) : (
@@ -406,7 +406,7 @@ function AdminSettings({
   return (
     <>
       <ErrorBox error={error} />
-      <Panel title="Floating Button And Budgets">
+      <Panel title="Floating Button and Budgets">
         <form
           className="ai-settings-form"
           onSubmit={(e) => {
@@ -437,7 +437,7 @@ function AdminSettings({
           </Field>
           {s.buttonMode === "groups" && (
             <fieldset className="ai-groups">
-              <legend>Groups That See The Button</legend>
+              <legend>Groups That See the Button</legend>
               {groups.map((g) => (
                 <label key={g.id} className="check">
                   <input
@@ -457,7 +457,7 @@ function AdminSettings({
               ))}
             </fieldset>
           )}
-          <Field label="Token Budget Per Turn">
+          <Field label="Token Budget per Turn">
             <input
               type="number"
               min={1000}
@@ -468,7 +468,7 @@ function AdminSettings({
               }
             />
           </Field>
-          <Field label="Tool Calls Per Turn">
+          <Field label="Tool Calls per Turn">
             <input
               type="number"
               min={0}
@@ -490,7 +490,7 @@ function AdminSettings({
               }
             />
           </Field>
-          <Field label="Replies At Once Per Person">
+          <Field label="Replies at Once per Person">
             <input
               type="number"
               min={1}
@@ -501,7 +501,7 @@ function AdminSettings({
               }
             />
           </Field>
-          <Field label="Replies At Once In The Instance">
+          <Field label="Replies at Once in the Instance">
             <input
               type="number"
               min={1}
@@ -522,7 +522,7 @@ function AdminSettings({
               checked={s.redactLocal}
               onChange={(e) => setS({ ...s, redactLocal: e.target.checked })}
             />
-            Redact For Local Providers Too
+            Redact for Local Providers Too
           </label>
           <p className="help-text">
             Cloud providers always get redacted text, by the rules in AI Policy.
@@ -541,7 +541,7 @@ function AdminSettings({
           </div>
         </form>
       </Panel>
-      <Panel title="Group And Instance Limits">
+      <Panel title="Group and Instance Limits">
         <p className="help-text">
           Monthly limits on the assistant's use, for a group's members together
           or for the whole instance. Flows have their own limits.
