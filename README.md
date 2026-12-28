@@ -98,7 +98,14 @@ Every app includes sign-in, users and security, the audit trail, settings, execu
 
 ## Quick Start
 
-Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
+Requires Git, Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Get WeManageIt from its [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
+
+```sh
+git clone https://github.com/WeHostIt-org/WeManageIt.git
+cd WeManageIt
+```
+
+Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
 
 ```sh
 echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env

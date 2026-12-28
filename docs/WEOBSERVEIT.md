@@ -11,7 +11,12 @@ WeObserveIt is the Observe edition of WeManageIt: metrics, logs and traces, dash
 
 ## Install
 
-1. Copy `compose.observe.yaml` from the release (or this repository) to a directory on the host.
+1. In a directory of its own on the host, download `compose.observe.yaml` from the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
+
+   ```sh
+   curl -fLO https://raw.githubusercontent.com/WeHostIt-org/WeManageIt/main/compose.observe.yaml
+   ```
+
 2. Next to it, create a `.env` file with the registry, and the version if you do not want `latest`:
 
    ```

@@ -45,7 +45,7 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 
 ## Check a release
 
-Everything a release contains is signed with one key. Its public half is `internal/releasekey/release-signing.pub` in the source; get it once from a place you trust, and keep it. The checks use [cosign](https://docs.sigstore.dev/cosign/system_config/installation/). `--insecure-ignore-tlog=true` only means that the signatures are not in a public log; the signature itself is checked.
+Everything a release contains is signed with one key. Its public half is [`internal/releasekey/release-signing.pub`](https://github.com/WeHostIt-org/WeManageIt/blob/main/internal/releasekey/release-signing.pub) in the public GitHub repository; get it once, and keep it. The checks use [cosign](https://docs.sigstore.dev/cosign/system_config/installation/). `--insecure-ignore-tlog=true` only means that the signatures are not in a public log; the signature itself is checked.
 
 **The installer**, with `wemanageit-install.sh.sig` beside it:
 

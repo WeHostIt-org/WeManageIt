@@ -60,11 +60,11 @@ So a Core or a connection that serves another agent cannot also serve a signatur
 - The script Core serves is the `install.sh` of Core's version in the repository, byte for byte, so you can compare the two.
 - A Core whose administrator set `WMI_RELEASE_PUBLIC_KEY` (a fork that signs its own releases) serves the script with that key instead.
 - `--release-key FILE` names the key on the command line.
-- For a check that does not depend on Core at all, fetch `install.sh` from the repository at Core's release tag, compare it, and run it with the same options. The script then holds the key, so a compromised Core can serve neither a matching script nor a matching agent.
+- For a check that does not depend on Core at all, fetch `install.sh` from the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt) at Core's release tag, compare it, and run it with the same options. The script then holds the key, so a compromised Core can serve neither a matching script nor a matching agent.
 
 ## Docker container
 
-The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, set `WMI_REGISTRY` in a `.env` file beside it to your release's registry, run `docker login` for that registry with a token that has `read_registry`, set the Core address and server name (the file uses the `agent:latest` image of that registry, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
+The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then download [`compose.agent.yaml`](https://raw.githubusercontent.com/WeHostIt-org/WeManageIt/main/compose.agent.yaml) from the public GitHub repository to the host, set `WMI_REGISTRY` in a `.env` file beside it to your release's registry, run `docker login` for that registry with a token that has `read_registry`, set the Core address and server name (the file uses the `agent:latest` image of that registry, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
 
 Differences from the systemd service:
 
