@@ -2,6 +2,14 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.49.1 — 2026-12-28
+
+### Fixes and improvements
+
+- Fix the demo feedback: light sidebar, chart values, AI permissions and kill switch ([`8ecbf825`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ecbf8256ed09b712046cf96ce479b776ddd720e))
+- Fix the open issues and add Custom Project ([`45303f5f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/45303f5fae04ca754e3c02023eb28ff8386875c5))
+- Let a Work project move cards freely, and ask for a new issue's type ([`79ed634a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/79ed634aac8e2b64a6d8b363752d0358be10e6b3))
+
 ## 1.49.0 — 2026-12-27
 
 ### Features
