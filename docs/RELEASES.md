@@ -169,13 +169,12 @@ The release job fills in `images` and `feed` from its own project, and `plugins`
 
 ## Using the images
 
-The examples use `registry.example.com/wemanageit`. Put your release's registry in its place; its release notes name it. When it is private, log in with a token that has `read_registry` before pulling.
+WeManageIt's images are in the public registry `registry.wehostit.org/wehostit_staff/wemanageit`, which needs no login. For images from a private registry of your own, put its address in its place and run `docker login` first.
 
 Core with Docker Compose: `compose.yaml` runs `$WMI_REGISTRY/server:$WMI_TAG` and PostgreSQL. With no `WMI_TAG` that is `:latest`, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades):
 
 ```sh
-echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
-docker login registry.example.com
+echo 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit' >> .env
 docker compose pull app && docker compose up -d
 ```
 

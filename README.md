@@ -105,12 +105,13 @@ git clone https://github.com/WeHostIt-org/WeManageIt.git
 cd WeManageIt
 ```
 
-Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
+Name the registry the images are in, in a `.env` file beside `compose.yaml`. This one is public and needs no login:
 
 ```sh
-echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
-docker login registry.example.com
+echo 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit' >> .env
 ```
+
+In Windows PowerShell, use `Add-Content .env 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit'` instead.
 
 Only this machine can open WeManageIt then. Add `WMI_BIND=` and this host's address (or `0.0.0.0` for all of them) to let other machines and agents in.
 

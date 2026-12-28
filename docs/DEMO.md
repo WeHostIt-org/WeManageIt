@@ -17,7 +17,7 @@ A demo is always an installation of its own, with its own database. To look at s
 2. Beside it, write a `.env` file. Take the proxy image's digest from its registry and check it yourself:
 
    ```sh
-   WMI_REGISTRY=registry.example.com/wemanageit
+   WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit
    WMI_VERSION=1.0.0
    DEMO_HOST=demo.example.com
    CADDY_IMAGE=caddy:2-alpine@sha256:<digest>
