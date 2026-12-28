@@ -8,6 +8,7 @@ import {
   splitLabels,
   pinnedFirst,
   timeOf,
+  typeChoices,
 } from "./issueFields";
 import type { IssueType, Sprint } from "./model";
 
@@ -92,4 +93,23 @@ test("pinned details come first, also while empty", () => {
   );
   assert.equal(more, 1);
   assert.equal(pinnedFirst(rows, [], true).shown.length, 3);
+});
+
+test("a type changes at its own level, or to any when moving freely", () => {
+  const type = (id: string, level: number, archived = false) =>
+    ({ id, level, archived }) as IssueType;
+  const types = [
+    type("epic", 1),
+    type("story", 0),
+    type("task", 0),
+    type("old", 0, true),
+    type("other", 0),
+  ];
+  const offered = (freeMoves: boolean) =>
+    typeChoices(types, "story", {
+      issueTypeIds: ["epic", "story", "task", "old"],
+      freeMoves,
+    }).map((t) => t.id);
+  assert.deepEqual(offered(false), ["story", "task"]);
+  assert.deepEqual(offered(true), ["epic", "story", "task"]);
 });

@@ -35,6 +35,8 @@ type Project struct {
 	Total int `json:"total"`
 	// Desk marks a service project: one whose service desk is on.
 	Desk bool `json:"desk"`
+	// FreeMoves says that its workflows' limits are off.
+	FreeMoves bool `json:"freeMoves"`
 	// View is the tab the project opens on, from its template.
 	View string `json:"view"`
 	// TemplateName is the template as people read it.

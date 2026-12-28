@@ -245,7 +245,7 @@ func (m *Module) issueWorkflow(ctx context.Context, v Viewer, x issueRef, s issu
 			return "", Definition{}, err
 		}
 	}
-	def, err := definition(ctx, m.DB, s.workflowID)
+	def, err := projectDefinition(ctx, m.DB, x.projectID, s.workflowID)
 	return s.workflowID, normalized(def), err
 }
 
@@ -466,7 +466,7 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 		if wf == nil {
 			return refuse(409, "The workflow changed; reload the issue and try again")
 		}
-		def, err := definition(ctx, tx, *wf)
+		def, err := projectDefinition(ctx, tx, p.ID, *wf)
 		if err != nil {
 			return err
 		}
@@ -801,7 +801,7 @@ func (m *Module) newIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectR
 	if err != nil {
 		return "", err
 	}
-	def, err := definition(ctx, tx, wf)
+	def, err := projectDefinition(ctx, tx, p.ID, wf)
 	if err != nil || def.Initial == "" {
 		return "", errors.Join(err, refuse(409, "The workflow has no first status"))
 	}

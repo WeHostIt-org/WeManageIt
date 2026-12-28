@@ -121,7 +121,11 @@ export default function ProjectSettings({
         {current.id === "components" && <Components project={project} />}
         {current.id === "versions" && <Versions project={project} />}
         {current.id === "workflows" && (
-          <ProjectWorkflowsPanel project={project} types={types} />
+          <ProjectWorkflowsPanel
+            project={project}
+            types={types}
+            onChange={onChange}
+          />
         )}
         {current.id === "statuses" && <Statuses admin project={project} />}
         {current.id === "fields" && <Fields admin project={project} />}
@@ -486,9 +490,11 @@ function Components({ project }: { project: Project }) {
 function ProjectWorkflowsPanel({
   project,
   types,
+  onChange,
 }: {
   project: Project;
   types: IssueType[];
+  onChange: () => void;
 }) {
   const [current, setCurrent] = useState<ProjectWorkflows | null>(null);
   const [form, setForm] = useState<ProjectWorkflows | null>(null);
@@ -524,6 +530,7 @@ function ProjectWorkflowsPanel({
       setCurrent(w);
       setForm(w);
       setSaved(true);
+      onChange();
     } catch (e) {
       setError(message(e));
     }
@@ -548,6 +555,7 @@ function ProjectWorkflowsPanel({
         ) : !admin ? (
           <Facts
             items={[
+              ["Move Freely", current.free ? "On" : "Off"],
               ["Default", nameOf(current.default)],
               ...current.types.map(
                 (t) =>
@@ -560,6 +568,22 @@ function ProjectWorkflowsPanel({
           />
         ) : (
           <>
+            <div className="work-free">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!form.free}
+                  aria-describedby="work-free-moves"
+                  onChange={(e) => setForm({ ...form, free: e.target.checked })}
+                />
+                Move Freely
+              </label>
+              <p className="work-muted" id="work-free-moves">
+                {current.free && !form.free
+                  ? "The workflows below apply again once you save. An issue whose status its workflow lacks goes to the workflow's first status."
+                  : "Issues move to any status this project uses, its own included, and change to any type. The rules, required fields and approvals of the workflows below are not checked. People still need the right to change an issue."}
+              </p>
+            </div>
             <div className="work-form">
               <Field label="Default Workflow">
                 <select
@@ -598,7 +622,6 @@ function ProjectWorkflowsPanel({
                       {choices.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name}
-                          {w.ownerProjectId && " (this project's own)"}
                           {w.ownerProjectId && " (this project's own)"}
                         </option>
                       ))}

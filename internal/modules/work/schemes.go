@@ -219,6 +219,8 @@ func (m *Module) captureScheme(ctx context.Context, r *http.Request, v Viewer, r
 					return parts, refuse(409, "The project uses a workflow of its own, "+x.Name+", which other projects cannot; leave out the workflows")
 				}
 			}
+			// Whether a project moves freely is its own choice.
+			wf.Free = nil
 			parts.Workflows = &wf
 		case "screens":
 			if parts.Screens, err = m.ownScreens(ctx, p.ID); err != nil {
