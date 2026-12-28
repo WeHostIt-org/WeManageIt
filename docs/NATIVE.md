@@ -8,7 +8,7 @@ Core also runs without containers, as a system service on Linux, Windows or macO
 - `core.env.example`, the example settings
 - the platform's service file
 
-To build the archives yourself, build the web app, then run `VERSION=… sh scripts/package-server.sh`.
+To build the archives yourself, clone the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt), build the web app, then run `VERSION=… sh scripts/package-server.sh`.
 
 ## What Core needs on the machine
 
