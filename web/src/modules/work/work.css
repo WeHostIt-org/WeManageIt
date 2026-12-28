@@ -1149,6 +1149,15 @@
   outline: 2px dashed var(--cyan);
   outline-offset: -2px;
 }
+/* The held card cannot move here. */
+.work-column-blocked {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.work-column-blocked.work-column-target {
+  background: var(--work-column, var(--panel-raised));
+  outline-color: var(--secondary);
+}
 .work-column-head {
   display: flex;
   flex-wrap: wrap;
@@ -1359,9 +1368,21 @@ button.work-order {
 .work-time p {
   margin: 0;
 }
+.work-free {
+  display: grid;
+  gap: var(--space-6);
+  margin-bottom: var(--space-16);
+}
+.work-free p {
+  margin: 0;
+}
 .work-inline-create {
   display: grid;
   gap: var(--space-6);
+}
+.work-inline-create [role="alert"] {
+  margin: 0;
+  color: var(--status-bad);
 }
 .work-inline-open {
   display: flex;

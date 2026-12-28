@@ -610,7 +610,7 @@ export function BreakDown({
   const [list, setList] = useState(() =>
     items.map((i) => ({ ...i, keep: true })),
   );
-  const [typeId, setTypeId] = useState(types[0]?.id ?? "");
+  const [typeId, setTypeId] = useState(types.length === 1 ? types[0].id : "");
   const [error, setError] = useState("");
   const kept = list.filter((i) => i.keep && i.summary.trim());
   if (items.length === 0)
@@ -655,6 +655,7 @@ export function BreakDown({
       ))}
       <Field label="Issue Type">
         <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+          {!typeId && <option value="">Choose a Type</option>}
           {types.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}

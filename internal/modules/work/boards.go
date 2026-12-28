@@ -378,7 +378,7 @@ func defaultColumns(ctx context.Context, q querier, statuses []Status, projectID
 	if err != nil {
 		return nil, err
 	}
-	def, err := definition(ctx, q, wf)
+	def, err := projectDefinition(ctx, q, projectID, wf)
 	if err != nil {
 		return nil, err
 	}
@@ -932,7 +932,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if tr == nil {
-			platform.Error(w, 409, "No transition you may use leads from this card's status to "+col.Name)
+			platform.Error(w, 409, "No transition you may use leads from this card's status to "+col.Name+". To let cards move anywhere, a project administrator turns on Move Freely in Project Settings, Workflows")
 			return
 		}
 		if tr.Approval != nil || len(missing(*tr, s)) > 0 {

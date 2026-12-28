@@ -250,7 +250,7 @@ func (m *Module) applyApproved(ctx context.Context, id, responder string) {
 		failed("The issue or its workflow changed while it waited; ask again")
 		return
 	}
-	def, err := definition(rc, m.DB, wf)
+	def, err := projectDefinition(rc, m.DB, p.ID, wf)
 	if err != nil {
 		failed("The workflow could not be read")
 		return

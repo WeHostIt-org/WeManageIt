@@ -713,11 +713,12 @@ export function CreateIssue({
         ? t.level === parent.level - 1 || (parent.level === 0 && t.level === -1)
         : t.level >= 0),
   );
-  // A bug tracking project starts on a bug, others on a task.
-  const usual = p?.template === "bugs" ? "Bug" : "Task";
+  // The person chooses the type, unless there is only one.
   const typeId = allowed.some((t) => t.id === form.typeId)
     ? form.typeId
-    : ((allowed.find((t) => t.name === usual) ?? allowed[0])?.id ?? "");
+    : allowed.length === 1
+      ? allowed[0].id
+      : "";
   const level = allowed.find((t) => t.id === typeId)?.level ?? 0;
   const parents = parentTypes(types, level, p?.issueTypeIds ?? []);
   useEffect(() => {
@@ -737,14 +738,19 @@ export function CreateIssue({
       .then((l) => setTemplates(l.filter((t) => !t.archived)))
       .catch(() => setTemplates([]));
   }, [p?.id]);
-  const offered = templates.filter((t) => !t.typeId || t.typeId === typeId);
+  const offered = templates.filter(
+    (t) => !t.typeId || !typeId || t.typeId === typeId,
+  );
   /** fill puts a template's parts in the form; parts it leaves empty stay. */
   function fill(id: string) {
     setTemplate(id);
-    const c = templates.find((t) => t.id === id)?.content;
+    const chosen = templates.find((t) => t.id === id);
+    const c = chosen?.content;
     if (!c) return;
     setForm((f) => ({
       ...f,
+      // A template for one type chooses it.
+      typeId: chosen.typeId || f.typeId,
       summary: c.summary || f.summary,
       description: c.description || f.description,
       priority: c.priority || f.priority,
@@ -903,6 +909,7 @@ export function CreateIssue({
               })
             }
           >
+            {!typeId && <option value="">Choose a Type</option>}
             {allowed.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}

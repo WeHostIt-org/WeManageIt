@@ -129,6 +129,10 @@ try {
   await page.keyboard.press("Enter");
   await expect(page.getByText("Second, renamed")).toBeVisible();
   await page.getByRole("button", { name: "Create Issue in the List" }).click();
+  await page
+    .locator(".work-inline-create")
+    .getByLabel("Type")
+    .selectOption("Task");
   await page.getByLabel(/^Summary of the New/).fill("Made in the list");
   await page.keyboard.press("Enter");
   await expect(
@@ -235,6 +239,7 @@ try {
     .click();
   const create = page.getByRole("dialog");
   await expect(create.getByLabel("Due Date")).toHaveValue(day(0));
+  await create.getByLabel(/^Type/).selectOption("Task");
   await create.getByLabel("Summary").fill("Made on a day");
   await create.getByRole("button", { name: "Create Issue" }).click();
   await expect(

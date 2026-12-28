@@ -1,6 +1,6 @@
 // What the issue forms offer: the types that may be a parent, the sprints
 // an issue may join, and labels out of typed text.
-import type { IssueType, Sprint } from "./model";
+import type { IssueType, Project, Sprint } from "./model";
 
 /** parentTypes are the types one level above an issue at a level, among
  * those its project uses: a sub-task's parent is a standard issue. */
@@ -79,4 +79,21 @@ export function pinnedFirst<
     shown: [...pinned, ...rest.filter((r) => all || !hidden.includes(r))],
     more: hidden.length,
   };
+}
+
+/** typeChoices are the types an issue may change to: those of its project at
+ * its own level or, when the project moves freely, at any. */
+export function typeChoices(
+  types: IssueType[],
+  now: string,
+  project: Pick<Project, "issueTypeIds" | "freeMoves"> | null,
+) {
+  const level = types.find((t) => t.id === now)?.level;
+  return types.filter(
+    (t) =>
+      t.id === now ||
+      ((project?.freeMoves || t.level === level) &&
+        !t.archived &&
+        !!project?.issueTypeIds.includes(t.id)),
+  );
 }

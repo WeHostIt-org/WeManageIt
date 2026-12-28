@@ -116730,6 +116730,8 @@ pub struct WorkProject {
     pub description: ::std::string::String,
     #[serde(rename = "desk")]
     pub desk: bool,
+    #[serde(rename = "freeMoves")]
+    pub free_moves: bool,
     #[serde(rename = "icon")]
     pub icon: ::std::string::String,
     #[serde(rename = "id")]
@@ -117075,6 +117077,8 @@ pub struct WorkProjectTemplateStatusesItem {
 pub struct WorkProjectWorkflows {
     #[serde(rename = "default")]
     pub default: ::std::string::String,
+    #[serde(rename = "free", skip_serializing_if = "::std::option::Option::is_none")]
+    pub free: ::std::option::Option<bool>,
     #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
     pub types: ::std::option::Option<::std::vec::Vec<WorkProjectWorkflowsTypesItem>>,
 }
@@ -118056,6 +118060,8 @@ pub struct WorkSchemePartsScreensItem {
 pub struct WorkSchemePartsWorkflows {
     #[serde(rename = "default")]
     pub default: ::std::string::String,
+    #[serde(rename = "free", skip_serializing_if = "::std::option::Option::is_none")]
+    pub free: ::std::option::Option<bool>,
     #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
     pub types: ::std::option::Option<::std::vec::Vec<WorkSchemePartsWorkflowsTypesItem>>,
 }

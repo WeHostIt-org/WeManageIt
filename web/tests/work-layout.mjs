@@ -357,7 +357,16 @@ try {
   await expect.poll(() => statusOf(ops + "-2")).toBe("In Progress");
   // It does not when there is no transition: the card goes back and the
   // board says why until told otherwise.
-  await drag(ops + "-3", 2);
+  const blocked = page.locator(".work-column-blocked");
+  await card(ops + "-3").hover({ position: { x: 120, y: 20 } });
+  await page.mouse.down();
+  await columns.nth(1).hover();
+  await columns.nth(2).hover();
+  await expect(blocked).toHaveCount(1);
+  await expect(columns.nth(2)).toHaveClass(/work-column-blocked/);
+  await shot("board-blocked");
+  await page.mouse.up();
+  await expect(blocked).toHaveCount(0);
   const refused = page.getByRole("alert").filter({ hasText: ops + "-3" });
   await expect(refused).toContainText("No transition you may use");
   await expect(refused).toBeInViewport({ ratio: 1 });
@@ -385,6 +394,42 @@ try {
     page.getByRole("alert").filter({ hasText: ops + "-6" }),
   ).toContainText("No transition you may use");
   assert.equal(await statusOf(ops + "-6"), "To Do");
+
+  // Move Freely lifts the workflow's rules, and gives them back.
+  const freely = page.getByRole("checkbox", { name: "Move Freely" });
+  const setFreely = async (on) => {
+    await page.goto(`${base}/#work-project/${ops}/settings/workflows`);
+    await freely.setChecked(on);
+    if (on) await shot("move-freely");
+    await page.getByRole("button", { name: "Save Workflows" }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.goto(`${base}/#work-project/${ops}/board`);
+    await expect(cardIn(0, ops + "-6")).toBeVisible();
+  };
+  await setFreely(true);
+  await drag(ops + "-6", 2);
+  await expect.poll(() => statusOf(ops + "-6")).toBe("Done");
+  await card(ops + "-6")
+    .getByRole("link", { name: ops + "-6" })
+    .click();
+  const beside = page.getByRole("complementary", { name: `Issue ${ops}-6` });
+  await beside.getByRole("button", { name: /^Edit Type/ }).click();
+  await shot("type-in-place");
+  await beside.getByLabel("Type", { exact: true }).selectOption("Epic");
+  await expect
+    .poll(async () => (await request(`/work/issues/${ops}-6`)).typeName)
+    .toBe("Epic");
+  const six = await request(`/work/issues/${ops}-6`);
+  await request(`/work/issues/${ops}-6`, "PUT", {
+    revision: six.revision,
+    typeId: typeId("Task"),
+  });
+  await page.goto(`${base}/#work-project/${ops}/board`);
+  await page.reload();
+  await expect(cardIn(2, ops + "-6")).toBeVisible();
+  await drag(ops + "-6", 0);
+  await expect.poll(() => statusOf(ops + "-6")).toBe("To Do");
+  await setFreely(false);
 
   // Old links open the project they name, or the one opened last.
   for (const [old, want] of [
