@@ -178,7 +178,9 @@ echo 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit' >> .env
 docker compose pull app && docker compose up -d
 ```
 
-To pin a version, set `WMI_TAG=1.4.2`. To run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service. A pinned image is upgraded by hand. An agent on a Docker host uses `compose.agent.yaml` with the same two settings. The Swarm stack (`deploy/swarm/stack.yaml`) needs `WEMANAGEIT_IMAGE`: the server image with its version and digest. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
+When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`. Every Compose file reads both settings. In-app upgrades keep the address the container runs, so they work with either naming when the registry holds the same signed images.
+
+To pin a version, set `WMI_TAG=1.4.2`. To run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service. A pinned image is upgraded by hand. An agent on a Docker host uses `compose.agent.yaml` with the same settings. The Swarm stack (`deploy/swarm/stack.yaml`) needs `WEMANAGEIT_IMAGE`: the server image with its version and digest. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
 
 Upgrading by hand is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.
 

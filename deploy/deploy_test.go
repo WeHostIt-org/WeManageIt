@@ -327,6 +327,10 @@ func TestComposeFiles(t *testing.T) {
 			if s.Image != "" && !strings.HasPrefix(s.Image, "${WMI_REGISTRY:") && !strings.Contains(s.Image, "@sha256:") && !strings.HasPrefix(s.Image, "${CADDY_IMAGE:?") {
 				t.Errorf("%s: %s runs %s", name, service, s.Image)
 			}
+			// A registry may name them <prefix>server instead of server.
+			if strings.HasPrefix(s.Image, "${WMI_REGISTRY:") && !strings.Contains(s.Image, "}/${WMI_IMAGE_PREFIX:-}") {
+				t.Errorf("%s: %s ignores WMI_IMAGE_PREFIX: %s", name, service, s.Image)
+			}
 			for _, p := range s.Ports {
 				// The demo is meant for everyone, behind its own proxy.
 				if name != "compose.demo.yaml" && !strings.HasPrefix(p, "${WMI_BIND:-127.0.0.1}:") {
