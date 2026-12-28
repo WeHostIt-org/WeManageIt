@@ -10367,6 +10367,75 @@ impl Client {
         self.call("POST", "/api/ai/kill-switch", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the kill switches.
+    ///
+    /// Every kill switch with its state and what runs now, the stop in effect (current) with the executions that are finishing, stopping or could not be stopped, and the newest 50 log entries. Main instance only.
+    ///
+    /// `GET /api/kill-switches` · requires administrator.
+    pub async fn read_kill_switches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kill-switches", query, None).await
+    }
+
+    /// Read which kill switches are on.
+    ///
+    /// Which of the switches Kill All stops are on, for the banner on every page. Who stopped them is left out in tenants.
+    ///
+    /// `GET /api/kill-switches/status` · requires any role.
+    pub async fn read_which_kill_switches_are_on(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kill-switches/status", query, None).await
+    }
+
+    /// List uses of the kill switches.
+    ///
+    /// The newest 500, newest first.
+    ///
+    /// `GET /api/kill-switches/log` · requires administrator.
+    pub async fn list_uses_of_kill_switches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kill-switches/log", query, None).await
+    }
+
+    /// Export uses of the kill switches.
+    ///
+    /// Every entry as CSV: when, who, what and why.
+    ///
+    /// `GET /api/kill-switches/log.csv` · requires administrator.
+    pub async fn export_uses_of_kill_switches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kill-switches/log.csv", query, None).await
+    }
+
+    /// Stop with kill switches.
+    ///
+    /// all stops AI, automations and agent jobs; otherwise name the switches (ai, automations, jobs, cloud, fim, assessments). New work is refused at once, what waits is cancelled and what runs is asked to stop, except restores, package updates and infrastructure changes under way. Never waits for a sign-in; the reason is optional and can follow. Audited (killswitch.on).
+    ///
+    /// `POST /api/kill-switches/stop` · requires administrator.
+    ///
+    /// Body schema: `KillInput` in the OpenAPI contract.
+    pub async fn stop_with_kill_switches<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kill-switches/stop", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Turn stopped switches back on.
+    ///
+    /// Needs a reason and a recent sign-in. Work that was stopped stays stopped. Audited (killswitch.off).
+    ///
+    /// `POST /api/kill-switches/resume` · requires administrator.
+    ///
+    /// Body schema: `KillInput` in the OpenAPI contract.
+    pub async fn turn_stopped_switches_back_on<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kill-switches/resume", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Say why a kill switch was used.
+    ///
+    /// Gives or replaces the reason of a stop, at most 300 characters. Audited (killswitch.reason).
+    ///
+    /// `PUT /api/kill-switches/events/{id}/reason` · requires administrator.
+    ///
+    /// Body schema: `KillReasonInput` in the OpenAPI contract.
+    pub async fn say_why_kill_switch_was_used<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/kill-switches/events/{id}/reason", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Say why the AI kill switch is on.
     ///
     /// Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).
@@ -10678,6 +10747,195 @@ impl Client {
         self.call("POST", &crate::path("/api/me/ai/oauth/requests/{id}/deny", &[("id", id)]), &[], None).await
     }
 
+    /// Read your YOLO Mode.
+    ///
+    /// Whether the caller may turn YOLO Mode on (and why not), how they confirm (password or prompts), the times and the most they may choose, what they have on now, and, with conversation, that conversation's newest one, on or ended.
+    ///
+    /// `GET /api/ai/yolo` · requires any role.
+    pub async fn read_your_y_o_l_o_mode(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/yolo", query, None).await
+    }
+
+    /// Begin to turn on YOLO Mode.
+    ///
+    /// Step 1: conversationId (the caller's own), minutes (15, 60 or 240, up to the policy's longest) and maxUsd. From a browser session only. Nothing is on until the last step. 403 when the policy, the caller's rights, the act tier or the kill switch refuse it.
+    ///
+    /// `POST /api/ai/yolo` · requires any role.
+    ///
+    /// Body schema: `AIYoloBegin` in the OpenAPI contract.
+    pub async fn begin_to_turn_on_y_o_l_o_mode<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/yolo", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Confirm a step of YOLO Mode.
+    ///
+    /// The steps in order, within 10 minutes, from the same browser session. Step 2: agreed (three times true). Step 3: password for an account with a password here, always asked and counted for lockout like sign-in, which turns it on; phrase YOLO MODE for an account that signs in with SSO only. Step 4 (SSO only): refused for the first 3 seconds, then turns it on. Audited (ai.yolo.on).
+    ///
+    /// `POST /api/ai/yolo/{id}/confirm` · requires any role.
+    ///
+    /// Body schema: `AIYoloConfirm` in the OpenAPI contract.
+    pub async fn confirm_step_of_y_o_l_o_mode<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/yolo/{id}/confirm", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End YOLO Mode.
+    ///
+    /// The caller's own, or anyone's for an administrator. At once, without a sign-in. Audited (ai.yolo.off).
+    ///
+    /// `POST /api/ai/yolo/{id}/end` · requires any role.
+    pub async fn end_y_o_l_o_mode(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/yolo/{id}/end", &[("id", id)]), &[], None).await
+    }
+
+    /// List YOLO Mode that is on.
+    ///
+    /// Everyone's: who, how it was confirmed, the time left, what it spent and how much it did. The conversation's title only for the caller's own.
+    ///
+    /// `GET /api/ai/yolo/active` · requires administrator.
+    pub async fn list_y_o_l_o_mode_that_is_on(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/yolo/active", query, None).await
+    }
+
+    /// Read the YOLO Mode policy.
+    ///
+    /// Whether people may use it (off by default), who, the longest time, the most it may spend, and whether it may run Scripts and Flows or act on production Servers without asking.
+    ///
+    /// `GET /api/ai/yolo/policy` · requires administrator.
+    pub async fn read_y_o_l_o_mode_policy(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/yolo/policy", query, None).await
+    }
+
+    /// Change the YOLO Mode policy.
+    ///
+    /// Letting it do more needs a recent sign-in. Turning it off ends every one that is on. Audited (ai.yolo.policy).
+    ///
+    /// `PUT /api/ai/yolo/policy` · requires administrator.
+    ///
+    /// Body schema: `AIYoloPolicy` in the OpenAPI contract.
+    pub async fn change_y_o_l_o_mode_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/yolo/policy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your instructions and memory.
+    ///
+    /// What the assistant is told in the caller's conversations: everyone's instructions, their own, what it remembers of them, shared memories, and suggestions (all for administrators, otherwise the caller's own). Another person's are never shown, administrators included.
+    ///
+    /// `GET /api/ai/memory` · requires any role.
+    pub async fn read_your_instructions_and_memory(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/memory", query, None).await
+    }
+
+    /// Add a memory.
+    ///
+    /// At most 500 characters; one of the caller's own, or, with shared, one for everyone: at once by an administrator, otherwise as a suggestion (state asking). Text that looks like a password or key is refused. 200 memories at most.
+    ///
+    /// `POST /api/ai/memory` · requires any role.
+    ///
+    /// Body schema: `AIMemoryInput` in the OpenAPI contract.
+    pub async fn add_memory<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/memory", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save your instructions.
+    ///
+    /// The caller's own instructions (at most 4,000 characters) and whether to use them.
+    ///
+    /// `PUT /api/ai/memory/mine` · requires any role.
+    ///
+    /// Body schema: `AIMyInstructions` in the OpenAPI contract.
+    pub async fn save_your_instructions<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/memory/mine", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Choose what the assistant remembers.
+    ///
+    /// remember: off, nothing new is kept and what is kept is not used. askFirst: each new memory waits for the caller.
+    ///
+    /// `PUT /api/ai/memory/settings` · requires any role.
+    ///
+    /// Body schema: `AIMemorySettings` in the OpenAPI contract.
+    pub async fn choose_what_assistant_remembers<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/memory/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget everything.
+    ///
+    /// Deletes all the caller's own memories for good. Audited (ai.memory.clear), without content.
+    ///
+    /// `POST /api/ai/memory/clear` · requires any role.
+    pub async fn forget_everything(&self) -> Result<Value> {
+        self.call("POST", "/api/ai/memory/clear", &[], None).await
+    }
+
+    /// Change a memory.
+    ///
+    /// The caller's own; a shared one for administrators, or for whoever suggested it while it waits. 404 otherwise.
+    ///
+    /// `PUT /api/ai/memory/items/{id}` · requires any role.
+    ///
+    /// Body schema: `AIMemoryInput` in the OpenAPI contract.
+    pub async fn change_memory<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/memory/items/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a memory.
+    ///
+    /// Stops using it at once; it can be kept again for 10 minutes, then it is deleted. Also rejects a suggestion. The same people as changing it.
+    ///
+    /// `POST /api/ai/memory/items/{id}/forget` · requires any role.
+    pub async fn forget_memory(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/memory/items/{id}/forget", &[("id", id)]), &[], None).await
+    }
+
+    /// Keep a memory.
+    ///
+    /// Brings back a forgotten one, keeps one the assistant asked about, or, for administrators, approves a suggestion.
+    ///
+    /// `POST /api/ai/memory/items/{id}/keep` · requires any role.
+    pub async fn keep_memory(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/memory/items/{id}/keep", &[("id", id)]), &[], None).await
+    }
+
+    /// List versions of everyone's instructions.
+    ///
+    /// The last 50, newest first.
+    ///
+    /// `GET /api/ai/memory/everyone` · requires administrator.
+    pub async fn list_versions_of_everyone_s_instructions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/memory/everyone", query, None).await
+    }
+
+    /// Save everyone's instructions.
+    ///
+    /// At most 4,000 characters. base is the version it was edited from, 0 for the first (409 when someone else saved meanwhile). Audited (ai.memory.instructions).
+    ///
+    /// `PUT /api/ai/memory/everyone` · requires administrator.
+    ///
+    /// Body schema: `AIEveryoneInput` in the OpenAPI contract.
+    pub async fn save_everyone_s_instructions<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/memory/everyone", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Choose what people may use.
+    ///
+    /// Own instructions, own memory, temporary conversations, suggesting shared memories, and forgetDays (0 never, 90 or 365). Audited (ai.memory.policy).
+    ///
+    /// `PUT /api/ai/memory/policy` · requires administrator.
+    ///
+    /// Body schema: `AIMemoryPolicy` in the OpenAPI contract.
+    pub async fn choose_what_people_may_use<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/memory/policy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Count people's memories.
+    ///
+    /// How many memories each person has, and whether they wrote instructions. Never what they say.
+    ///
+    /// `GET /api/ai/memory/people` · requires administrator.
+    pub async fn count_people_s_memories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/memory/people", query, None).await
+    }
+
     /// Read the assistant state.
     ///
     /// Whether the caller may use the assistant (and why not), the kill switch, whether the floating button is on for them, the settings, their preferences, the chat providers with why each blocked one is not offered, the default provider and model, whether the act tier applies, and the retention in days. Administrators also get group and instance limits and the groups. Closed inside tenants.
@@ -10729,11 +10987,13 @@ impl Client {
 
     /// Start a conversation.
     ///
-    /// Needs Use AI. 409 at 500 conversations.
+    /// Needs Use AI. temporary: it uses no memory and keeps none, is not listed, and is deleted when cleared, when the next conversation starts, or after a day. 409 at 500 conversations.
     ///
     /// `POST /api/ai/assistant/conversations` · requires any role.
-    pub async fn start_conversation(&self) -> Result<Value> {
-        self.call("POST", "/api/ai/assistant/conversations", &[], None).await
+    ///
+    /// Body schema: `AIConversationInput` in the OpenAPI contract.
+    pub async fn start_conversation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/assistant/conversations", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a conversation.

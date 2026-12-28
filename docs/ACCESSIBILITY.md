@@ -67,6 +67,12 @@ Choose **Accessibility** in the header to open the panel. It scrolls inside the 
 | Motion  | Motion                  | Minimal, Balanced or Full.                                                                                                             |
 | Help    | Show Help Text on Pages | The same switch as the Help button.                                                                                                    |
 
+### Clicks outside a dialog
+
+A click outside a dialog closes it, like its Close button and `Esc`. When something in the dialog was changed, WeManageIt asks first: **Keep Editing** or **Discard Changes**. A dialog that shows a key, link or secret once stays open, because closing it would lose what it shows.
+
+To keep every dialog open until it is closed with its button or `Esc`, open **Settings**, then **Appearance & Reading**, and turn off **Close dialogs with a click outside**. The choice is kept in this browser.
+
 ### Compact tables and charts
 
 Tables use Comfortable rows unless you choose otherwise. A table with three rows or more has a **Compact Rows** button at the right end of its header: it brings that table's rows closer together, and pressing it again puts them back. Under a chart, **Compact Charts** makes every chart shorter. Both choices are kept for you in this browser, each table on its own, and leave the **Spacing** setting as it is.

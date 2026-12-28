@@ -7,15 +7,16 @@ export type AIAssistantHere = { available: boolean; can: Record<string, boolean>
 export type AIAssistantPrefs = { errorHelpOff?: boolean; finishInBackground?: boolean; hiddenPages?: string[] | null; model?: string; position?: string; provider?: string; shareContext?: boolean; showButton?: boolean; };
 export type AIAssistantSettings = { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; };
 export type AIAssistantSettingsInput = { buttonGroups?: string[] | null; buttonMode: string; maxRunningPerson?: number; maxRunningTotal?: number; reason?: string; redactLocal?: boolean; replyTokens?: number; turnTokens?: number; turnTools?: number; updatedBy?: string; version: number; };
-export type AIAssistantState = { actEnabled: boolean; admin: boolean; buttonEnabled: boolean; canAct: boolean; canUse: boolean; digests: boolean; groups: ({ id: string; name: string; })[] | null; killSwitch: boolean; knowledge: boolean; limits: ({ capUsd: number | null; groupId: string; groupName: string; tokens: number | null; })[] | null; model: string; prefs: { errorHelpOff: boolean; finishInBackground: boolean; hiddenPages: string[] | null; model: string; position: string; provider: string; shareContext: boolean; showButton: boolean; }; provider: string; providers: ({ defaultModel: string; locality: string; models: string[] | null; name: string; title: string; usable: boolean; why: string; })[] | null; retentionDays: number; settings: { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; }; why: string; };
+export type AIAssistantState = { actEnabled: boolean; admin: boolean; buttonEnabled: boolean; canAct: boolean; canUse: boolean; digests: boolean; groups: ({ id: string; name: string; })[] | null; killSwitch: boolean; knowledge: boolean; limits: ({ capUsd: number | null; groupId: string; groupName: string; tokens: number | null; })[] | null; model: string; prefs: { errorHelpOff: boolean; finishInBackground: boolean; hiddenPages: string[] | null; model: string; position: string; provider: string; shareContext: boolean; showButton: boolean; }; provider: string; providers: ({ defaultModel: string; locality: string; models: string[] | null; name: string; title: string; usable: boolean; why: string; })[] | null; retentionDays: number; settings: { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; }; temporary: boolean; why: string; };
 export type AIChatInput = { context?: { filters?: Record<string, string> | null; item?: { id?: string; kind?: string; name?: string; } | null; node?: string; share?: boolean; title?: string; } | null; help?: { parts?: string[] | null; shareId?: string; } | null; model?: string; provider?: string; text: string; };
 export type AICleared = { cleared: number; };
 export type AIConsentInput = { domains?: string[] | null; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
 export type AIConsentRedirect = { redirect: string; };
 export type AIConsentRequest = { actEnabled: boolean; client: string; clientId: string; clientKind: string; clientUri: string; grantDays: number; maxTier: string; redirectHost: string; refusal: string; tier: string; username: string; };
-export type AIConversation = { createdAt: string; id: string; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; model: string; provider: string; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; running: boolean; title: string; updatedAt: string; };
-export type AIConversationExport = { createdAt: string; exportedAt: string; kind: string; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; title: string; };
-export type AIConversationSummary = { createdAt: string; id: string; messages: number; model: string; provider: string; running: boolean; title: string; updatedAt: string; };
+export type AIConversation = { createdAt: string; id: string; memories: ({ addedBy: string; approvedBy: string; createdAt: string; from: string; id: string; shared: boolean; state: string; text: string; })[] | null; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; memories: ({ how: string; id: string; })[] | null; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; model: string; provider: string; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; unasked: boolean; username: string; why: string; })[] | null; running: boolean; temporary: boolean; title: string; updatedAt: string; };
+export type AIConversationExport = { createdAt: string; exportedAt: string; kind: string; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; memories: ({ how: string; id: string; })[] | null; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; unasked: boolean; username: string; why: string; })[] | null; title: string; };
+export type AIConversationInput = { temporary?: boolean; };
+export type AIConversationSummary = { createdAt: string; id: string; messages: number; model: string; provider: string; running: boolean; temporary: boolean; title: string; updatedAt: string; };
 export type AIDigest = { cadence: string; enabled: boolean; hour: number; id: string; lastAt: string | null; lastError: string; lastState: string; model: string; name: string; nextAt: string; provider: string; route: string[] | null; sections: string[] | null; weekday: number; };
 export type AIDigestAlerter = { aiDigests: boolean; id: string; kind: string; name: string; };
 export type AIDigestInput = { cadence: string; enabled?: boolean; hour?: number; model: string; name: string; provider: string; route: string[] | null; sections: string[] | null; weekday?: number; };
@@ -24,12 +25,14 @@ export type AIEffective = { decisions: Record<string, { allowed: boolean; layer:
 export type AIEval = { canEdit: boolean; cases: ({ expectTools: string[] | null; forbidTools: string[] | null; input: string; item: { id: string; kind: string; name: string; } | null; mustContain: string[] | null; mustNotContain: string[] | null; name: string; text: string; })[] | null; createdAt: string; createdBy: string; hash: string; id: string; lastRun: { error: string; evalHash: string; evalId: string; evalVersion: number; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; } | null; maxTokens: number; model: string; name: string; provider: string; target: string; title: string; updatedAt: string; version: number; };
 export type AIEvalInput = { cases: ({ expectTools?: string[] | null; forbidTools?: string[] | null; input?: string; item?: { id?: string; kind?: string; name?: string; } | null; mustContain?: string[] | null; mustNotContain?: string[] | null; name?: string; text?: string; })[] | null; maxTokens?: number; model?: string; name: string; provider?: string; target: string; version?: number; };
 export type AIEvalRun = { error: string; evalHash: string; evalId: string; evalVersion: number; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; };
+export type AIEveryoneInput = { base?: number; text?: string; };
 export type AIFlowsModeInput = { mode: string; };
 export type AIGroupLimit = { capUsd?: number | null; groupId?: string; groupName?: string; tokens?: number | null; };
 export type AIHelpInput = { details?: Record<string, string> | null; error?: string; item?: { id?: string; kind?: string; name?: string; } | null; kind: string; logs?: { container?: string; datasource?: string; kind?: string; minutes?: number; query?: string; server?: string; source?: string; until?: string; } | null; model?: string; node: string; provider?: string; title?: string; };
 export type AIHelpPreview = { expiresAt: string; kind: string; locality: string; model: string; parts: ({ cut: boolean; id: string; masked: number; text: string; title: string; })[] | null; provider: string; providerTitle: string; question: string; redacted: boolean; shareId: string; skipped: string[] | null; sources: ({ ref: string; title: string; })[] | null; title: string; };
 export type AIHelper = { category: string; description: string; itemKind: string; key: string; needsQuery: boolean; needsText: boolean; node: string; on: boolean; title: string; };
 export type AIHelperInput = { helper: string; item?: { id?: string; kind?: string; name?: string; } | null; model?: string; node?: string; provider?: string; query?: string; text?: string; };
+export type AIInstructions = { author: string; createdAt: string; id: number; text: string; };
 export type AIKey = { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; };
 export type AIKeyCreate = { client?: string; days?: number; domains?: string[] | null; ipAllow?: string[] | null; name: string; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
 export type AIKeyCreated = { endpoint: string; id: string; key: string; };
@@ -39,11 +42,18 @@ export type AIKillSwitchInput = { on: boolean; reason?: string; };
 export type AIKnowledgeHit = { ref: string; score: number; source: string; text: string; title: string; };
 export type AIKnowledgeState = { by: string; chunks: number; embedder: string; error: string; finishedAt: string | null; items: number; on: boolean; skipped: number; startedAt: string | null; state: string; stored: Record<string, number> | null; };
 export type AIMe = { canUse: boolean; defaultModels: Record<string, string> | null; limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; totals: { calls: number; costUsd: number; tokens: number; }; usage: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
+export type AIMemory = { addedBy: string; approvedBy: string; createdAt: string; from: string; id: string; shared: boolean; state: string; text: string; };
+export type AIMemoryInput = { shared?: boolean; text: string; };
+export type AIMemoryPerson = { instructions: boolean; memories: number; username: string; };
+export type AIMemoryPolicy = { forgetDays?: number; instructions?: boolean; memory?: boolean; suggest?: boolean; temporary?: boolean; };
+export type AIMemorySettings = { askFirst?: boolean; remember?: boolean; };
+export type AIMemoryState = { admin: boolean; askFirst: boolean; everyone: { author: string; createdAt: string; id: number; text: string; } | null; instructions: string; mine: ({ addedBy: string; approvedBy: string; createdAt: string; from: string; id: string; shared: boolean; state: string; text: string; })[] | null; policy: { forgetDays: number; instructions: boolean; memory: boolean; suggest: boolean; temporary: boolean; }; remember: boolean; shared: ({ addedBy: string; approvedBy: string; createdAt: string; from: string; id: string; shared: boolean; state: string; text: string; })[] | null; useInstructions: boolean; waiting: ({ addedBy: string; approvedBy: string; createdAt: string; from: string; id: string; shared: boolean; state: string; text: string; })[] | null; };
 export type AIModel = { id: string; title: string; };
 export type AIModelDeployInput = { bindAddress: string; cpus?: string; environmentId: string; gpu?: boolean; gpuMemoryMb?: number; keepAlive?: string; memory?: string; models?: string[] | null; name?: string; port?: number; };
 export type AIModelInput = { model: string; };
 export type AIModelServer = { canManageModels: boolean; checkedAt: string | null; createdAt: string; createdBy: string; enabled: boolean; endpoint: string; environmentId: string; error: string; gpuAlertPercent: number; gpuMemoryMb: number; id: string; installation: string; kind: string; kindTitle: string; latencyMs: number; loaded: ({ expiresAt: string | null; name: string; size: number; vram: number; })[] | null; models: ({ family: string; name: string; parameters: string; quantization: string; size: number; })[] | null; name: string; pendingPulls: string[] | null; provider: string; pullDone: number; pullError: string; pullStartedAt: string | null; pullStatus: string; pullTotal: number; pulling: string; tokensPerSec: number; tpsAt: string | null; tpsModel: string; up: boolean; version: number; vramUsed: number; };
 export type AIModelServerInput = { enabled?: boolean; endpoint: string; gpuAlertPercent?: number; gpuMemoryMb?: number; kind: string; name: string; version?: number; };
+export type AIMyInstructions = { text?: string; use?: boolean; };
 export type AIOverview = { actEnabled: boolean; admin: boolean; canUse: boolean; cloudEnabled: number; flowsMode: string; instance: { calls: number; costUsd: number; tokens: number; } | null; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; localReady: number; manager: boolean; me: { calls: number; costUsd: number; tokens: number; }; month: string; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; rules: number; };
 export type AIPermissionTree = { canGroups: boolean; canInstance: boolean; capabilities: ({ id: string; title: string; })[] | null; categories: ({ key: string; pages: ({ key: string; tabs: ({ key: string; title: string; })[] | null; title: string; })[] | null; title: string; })[] | null; groups: ({ id: string; name: string; })[] | null; layers: string[] | null; presets: ({ capabilities: string[] | null; id: string; title: string; })[] | null; };
 export type AIPermissionsDefinition = { kind: string; rules: ({ capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; })[] | null; version: number; };
@@ -58,7 +68,7 @@ export type AIProviderTest = { adapter: string; locality: string; message: strin
 export type AIProviderTestInput = { groupId?: string; source?: string; };
 export type AIRedactionResult = { applies: boolean; counts: Record<string, number> | null; text: string; };
 export type AIRedactionTest = { provider: string; text: string; };
-export type AIRequest = { approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; };
+export type AIRequest = { approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; unasked: boolean; username: string; why: string; };
 export type AIRevokeInput = { reason?: string; };
 export type AIRule = { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; };
 export type AIRuleDiff = { before: string; capability: string; effect: string; itemId: string; itemKind: string; node: string; overridden: string[] | null; };
@@ -71,6 +81,13 @@ export type AIStopResult = { stopping: boolean; };
 export type AIUserLimit = { capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; };
 export type AIUserLimitInput = { capUsd?: number | null; provider?: string; tokens?: number | null; userId?: string; };
 export type AIUsersUsage = { limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; rows: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
+export type AIYolo = { acted: number; asked: number; capUsd: number; conversationId: string; endedAt: string | null; endedWhy: string; expiresAt: string | null; id: string; method: string; minutes: number; on: boolean; spentUsd: number; startedAt: string | null; title: string; username: string; };
+export type AIYoloBegin = { conversationId: string; maxUsd: number; minutes: number; };
+export type AIYoloConfirm = { agreed?: boolean[] | null; password?: string; phrase?: string; step: number; };
+export type AIYoloEnded = { ended: boolean; };
+export type AIYoloPolicy = { allowed?: boolean; groups?: string[] | null; maxMinutes?: number; maxUsd?: number; runProduction?: boolean; runScripts?: boolean; who?: string; };
+export type AIYoloState = { active: ({ acted: number; asked: number; capUsd: number; conversationId: string; endedAt: string | null; endedWhy: string; expiresAt: string | null; id: string; method: string; minutes: number; on: boolean; spentUsd: number; startedAt: string | null; title: string; username: string; })[] | null; allowed: boolean; last: { acted: number; asked: number; capUsd: number; conversationId: string; endedAt: string | null; endedWhy: string; expiresAt: string | null; id: string; method: string; minutes: number; on: boolean; spentUsd: number; startedAt: string | null; title: string; username: string; } | null; maxUsd: number; method: string; minutes: number[] | null; runProduction: boolean; runScripts: boolean; why: string; };
+export type AIYoloStep = { id: string; method: string; on: boolean; step: number; steps: number; waitSeconds: number; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
 export type AccessCatalog = { kinds: ({ label: string; name: string; specific: string[] | null; })[] | null; levels: string[] | null; rights: ({ description: string; label: string; name: string; separated: boolean; })[] | null; specifics: Record<string, string> | null; };
 export type AccessReview = { closedAt: string | null; closedBy: string; createdAt: string; createdBy: string; decided: number; dueAt: string; id: string; items: ({ appliedAt: string | null; decidedAt: string | null; decidedBy: string; decision: string; dueAt: string; note: string; review: string; reviewId: string; reviewer: string; snapshot: Record<string, unknown> | null; userId: string; username: string; })[] | null; name: string; repeatDays: number; revoked: number; scope: { dueDays: number; name: string; providerId: string; repeatDays: number; role: string; workspace: string; }; total: number; };
@@ -147,15 +164,15 @@ export type AlerterKind = { builtin: boolean; docs: string; fields: ({ default: 
 export type AnalyticsImported = { dimension: string; rows: number; skipped: number; };
 export type AnalyticsLive = { minutes: number[] | null; pages: ({ count: number; value: string; visitors: number; visits: number; })[] | null; visitors: number; };
 export type AnalyticsNewShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; path: string; };
-export type AnalyticsReport = { breakdowns: Record<string, ({ count: number; value: string; visitors: number; visits: number; })[] | null> | null; from: string; goals: ({ kind: string; match: string; name: string; rate: number | null; visits: number; })[] | null; imported: boolean; previous: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; series: ({ at: string; views: number; visitors: number; visits: number; })[] | null; site: string; timezone: string; to: string; totals: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; unit: string; };
+export type AnalyticsReport = { breakdowns: Record<string, ({ count: number; value: string; visitors: number; visits: number; })[] | null> | null; from: string; funnels: ({ name: string; steps: ({ kept: number | null; kind: string; match: string; name: string; rate: number | null; visits: number; })[] | null; })[] | null; goals: ({ kind: string; match: string; name: string; rate: number | null; visits: number; })[] | null; imported: boolean; previous: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; series: ({ at: string; views: number; visitors: number; visits: number; })[] | null; site: string; timezone: string; to: string; totals: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; unit: string; };
 export type AnalyticsRow = { count: number; value: string; visitors: number; visits: number; };
 export type AnalyticsSettings = { limits: { concurrent?: number; concurrentSite?: number; importRows?: number; secretParameters?: string[] | null; }; revision: number; };
 export type AnalyticsShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; };
 export type AnalyticsShareInput = { days: number; name: string; };
-export type AnalyticsSite = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; };
-export type AnalyticsSiteInput = { domains: string[] | null; enabled?: boolean; goals?: ({ kind?: string; match?: string; name?: string; })[] | null; keepMonths?: number; keepQuery?: string[] | null; logPath?: string; logServer?: string; name: string; report?: string; respectSignals?: boolean; revision?: number; timezone?: string; };
-export type AnalyticsSiteList = { importRows: number; imported: number; manage: boolean; sites: ({ createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; })[] | null; tenant: boolean; };
-export type AnalyticsSiteSecret = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; secret: string; timezone: string; };
+export type AnalyticsSite = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; funnels: ({ name: string; steps: ({ kind: string; match: string; name: string; })[] | null; })[] | null; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; };
+export type AnalyticsSiteInput = { domains: string[] | null; enabled?: boolean; funnels?: ({ name?: string; steps?: ({ kind?: string; match?: string; name?: string; })[] | null; })[] | null; goals?: ({ kind?: string; match?: string; name?: string; })[] | null; keepMonths?: number; keepQuery?: string[] | null; logPath?: string; logServer?: string; name: string; report?: string; respectSignals?: boolean; revision?: number; timezone?: string; };
+export type AnalyticsSiteList = { importRows: number; imported: number; manage: boolean; sites: ({ createdAt: string; domains: string[] | null; enabled: boolean; events: number; funnels: ({ name: string; steps: ({ kind: string; match: string; name: string; })[] | null; })[] | null; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; })[] | null; tenant: boolean; };
+export type AnalyticsSiteSecret = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; funnels: ({ name: string; steps: ({ kind: string; match: string; name: string; })[] | null; })[] | null; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; secret: string; timezone: string; };
 export type AnalyticsView = { id: string; name: string; query: string; };
 export type AnalyticsViewInput = { name: string; query: string; };
 export type ApiScope = { explicit: boolean; routes: number; scope: string; };
@@ -667,15 +684,15 @@ export type Error = { error: string; request_id?: string; };
 export type ErrorEventRow = { at: string; environment: string; hash: string; id: string; release: string; traceId: string; };
 export type ErrorEventView = { at: string; contexts: Record<string, string> | null; crumbs: ({ at: string | null; category: string; data: Record<string, string> | null; level: string; message: string; })[] | null; environment: string; exceptions: ({ frames: ({ after: string[] | null; before: string[] | null; code: string; column: number; file: string; function: string; inApp: boolean; line: number; mapped: boolean; module: string; vars: Record<string, string> | null; })[] | null; handled: boolean | null; module: string; type: string; value: string; })[] | null; extra: Record<string, string> | null; id: string; level: string; library: string; logger: string; message: string; newer: string; older: string; platform: string; release: string; request: { data: string; headers: Record<string, string> | null; method: string; url: string; } | null; server: string; tags: Record<string, string> | null; traceId: string; transaction: string; user: Record<string, string> | null; };
 export type ErrorIssue = { assignee: string; culprit: string; events: number; firstAt: string; firstRelease: string; id: string; ignoredEvents: number | null; ignoredUntil: string | null; lastAt: string; lastRelease: string; level: string; nextRelease: boolean; number: number; platform: string; project: string; projectId: string; regressedAt: string | null; resolvedIn: string; revision: number; status: string; title: string; trend: number[] | null; users: number; };
-export type ErrorIssueDetail = { assignee: string; culprit: string; deployed: ({ commit: string; createdAt: string; deployedAt: string | null; environment: string; events: number; id: string; lastAt: string | null; newIssues: number; sourceMaps: number; url: string; version: string; })[] | null; environments: ({ count: number; value: string; })[] | null; events: number; firstAt: string; firstRelease: string; from: string; groups: ({ hash: string; kept: number; title: string; })[] | null; hours: number; id: string; ignoredEvents: number | null; ignoredUntil: string | null; kept: number; lastAt: string; lastRelease: string; level: string; nextRelease: boolean; number: number; platform: string; project: string; projectId: string; regressedAt: string | null; releases: ({ count: number; value: string; })[] | null; resolvedIn: string; revision: number; status: string; tags: ({ name: string; values: ({ count: number; value: string; })[] | null; })[] | null; title: string; trend: number[] | null; users: number; };
+export type ErrorIssueDetail = { assignee: string; culprit: string; deployed: ({ commit: string; createdAt: string; deployedAt: string | null; environment: string; events: number; id: string; lastAt: string | null; newIssues: number; sourceMaps: number; url: string; version: string; })[] | null; environments: ({ count: number; value: string; })[] | null; events: number; firstAt: string; firstRelease: string; from: string; groups: ({ hash: string; kept: number; title: string; })[] | null; hours: number; id: string; ignoredEvents: number | null; ignoredUntil: string | null; kept: number; lastAt: string; lastRelease: string; level: string; nextRelease: boolean; number: number; platform: string; project: string; projectId: string; regressedAt: string | null; releases: ({ count: number; value: string; })[] | null; resolvedIn: string; revision: number; stack: string; status: string; tags: ({ name: string; values: ({ count: number; value: string; })[] | null; })[] | null; title: string; trend: number[] | null; users: number; };
 export type ErrorIssueInput = { assignee?: string; ignoreEvents?: number; ignoreHours?: number; nextRelease?: boolean; resolvedIn?: string; revision: number; status: string; };
 export type ErrorIssueList = { environments: string[] | null; items: ({ assignee: string; culprit: string; events: number; firstAt: string; firstRelease: string; id: string; ignoredEvents: number | null; ignoredUntil: string | null; lastAt: string; lastRelease: string; level: string; nextRelease: boolean; number: number; platform: string; project: string; projectId: string; regressedAt: string | null; resolvedIn: string; revision: number; status: string; title: string; trend: number[] | null; users: number; })[] | null; total: number; };
 export type ErrorKey = { createdAt: string; createdBy: string; id: string; key: string; name: string; };
 export type ErrorKeyInput = { name: string; };
 export type ErrorMergeInput = { issues: string[] | null; };
-export type ErrorProject = { alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; };
-export type ErrorProjectInput = { alerts?: { hourly?: number; level?: string; new?: boolean; regression?: boolean; spike?: boolean; }; enabled?: boolean; filters?: { crawlers?: boolean; environments?: string[] | null; extensions?: boolean; local?: boolean; messages?: string[] | null; releases?: string[] | null; }; keepDays?: number; name: string; origins?: string[] | null; perMinute?: number; platform?: string; privacy?: { keepAddresses?: boolean; keepBodies?: boolean; keepEmails?: boolean; keepVariables?: boolean; names?: string[] | null; patterns?: string[] | null; }; protect?: boolean; revision?: number; rules?: ({ field?: string; group?: string; match?: string; })[] | null; sample?: number; };
-export type ErrorProjectList = { manage: boolean; mapStorage: number; mapsKept: number; projects: ({ alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; })[] | null; tenant: boolean; triage: boolean; };
+export type ErrorProject = { alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; deploys: { environment: string; prefix: string; service: string; stack: string; }; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; };
+export type ErrorProjectInput = { alerts?: { hourly?: number; level?: string; new?: boolean; regression?: boolean; spike?: boolean; }; deploys?: { environment?: string; prefix?: string; service?: string; stack?: string; }; enabled?: boolean; filters?: { crawlers?: boolean; environments?: string[] | null; extensions?: boolean; local?: boolean; messages?: string[] | null; releases?: string[] | null; }; keepDays?: number; name: string; origins?: string[] | null; perMinute?: number; platform?: string; privacy?: { keepAddresses?: boolean; keepBodies?: boolean; keepEmails?: boolean; keepVariables?: boolean; names?: string[] | null; patterns?: string[] | null; }; protect?: boolean; revision?: number; rules?: ({ field?: string; group?: string; match?: string; })[] | null; sample?: number; };
+export type ErrorProjectList = { manage: boolean; mapStorage: number; mapsKept: number; projects: ({ alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; deploys: { environment: string; prefix: string; service: string; stack: string; }; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; })[] | null; tenant: boolean; triage: boolean; };
 export type ErrorRelease = { commit: string; createdAt: string; deployedAt: string | null; environment: string; events: number; id: string; lastAt: string | null; newIssues: number; sourceMaps: number; url: string; version: string; };
 export type ErrorReleaseInput = { commit?: string; deployed?: boolean; environment?: string; url?: string; version: string; };
 export type ErrorSettings = { limits: { concurrent?: number; concurrentProject?: number; mapStorage?: number; }; revision: number; };
@@ -1102,6 +1119,12 @@ export type JobPage = { items: Job[]; nextCursor: number; searched: number; };
 export type JobResolve = { note?: string; resolved?: boolean; };
 export type JobSettings = { concurrency?: number; coreTags?: string[] | null; flowSlots?: number; paused?: boolean; problemRetentionDays?: number | null; retentionDays?: number; timeoutMinutes?: number; };
 export type JobSummary = { day: { cancelled: number; failed: number; p95Seconds: number | null; succeeded: number; successRate: number | null; }; dispatcher: { action: string; error: string; heartbeat: string | null; holder: string; leader: boolean; ok: boolean; problem: string; repaired: number; restarts: number; running: number; since: string; state: string; stuck: ({ holding: boolean; id: string; label: string; since: string; })[] | null; }; kinds: string[] | null; oldestPendingAt: string | null; paused: boolean; pending: number; people: string[] | null; running: number; slots: { busy: number; stuck: number; total: number; }; tags: string[] | null; unresolved: number; waiting: Record<string, { code: string; link: string; linkLabel: string; reason: string; }> | null; };
+export type KillEvent = { actor: string; at: string; id: string; reason: string; reasonAt: string | null; reasonBy: string; stop: boolean; switches: string[] | null; titles: string[] | null; whole: boolean; };
+export type KillInput = { all?: boolean; reason?: string; switches?: string[] | null; };
+export type KillLogExport = string;
+export type KillReasonInput = { reason: string; };
+export type KillStatus = { all: boolean; by: string; stopped: string[] | null; titles: string[] | null; };
+export type KillSwitches = { allStopped: boolean; current: { actor: string; at: string; id: string; reason: string; reasonAt: string | null; reasonBy: string; stop: boolean; stopped: number; switches: string[] | null; titles: string[] | null; whole: boolean; work: ({ actor: string; canStop: boolean; jobId: string; label: string; startedAt: string | null; state: string; why: string; })[] | null; } | null; log: ({ actor: string; at: string; id: string; reason: string; reasonAt: string | null; reasonBy: string; stop: boolean; switches: string[] | null; titles: string[] | null; whole: boolean; })[] | null; switches: ({ description: string; id: string; inAll: boolean; page: string; reason: string; running: number; stopped: boolean; stoppedAt: string | null; stoppedBy: string; title: string; })[] | null; };
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
@@ -8900,6 +8923,48 @@ export interface Operations {
    */
   turnAIKillSwitchOnOrOff(body: AIKillSwitchInput): Promise<AIPolicyView>;
   /**
+   * Read the kill switches.
+   * Every kill switch with its state and what runs now, the stop in effect (current) with the executions that are finishing, stopping or could not be stopped, and the newest 50 log entries. Main instance only.
+   * `GET /api/kill-switches` · requires administrator.
+   */
+  readKillSwitches(query?: Query): Promise<KillSwitches>;
+  /**
+   * Read which kill switches are on.
+   * Which of the switches Kill All stops are on, for the banner on every page. Who stopped them is left out in tenants.
+   * `GET /api/kill-switches/status` · requires any role.
+   */
+  readWhichKillSwitchesAreOn(query?: Query): Promise<KillStatus>;
+  /**
+   * List uses of the kill switches.
+   * The newest 500, newest first.
+   * `GET /api/kill-switches/log` · requires administrator.
+   */
+  listUsesOfKillSwitches(query?: Query): Promise<KillEvent[]>;
+  /**
+   * Export uses of the kill switches.
+   * Every entry as CSV: when, who, what and why.
+   * `GET /api/kill-switches/log.csv` · requires administrator.
+   */
+  exportUsesOfKillSwitches(query?: Query): Promise<KillLogExport>;
+  /**
+   * Stop with kill switches.
+   * all stops AI, automations and agent jobs; otherwise name the switches (ai, automations, jobs, cloud, fim, assessments). New work is refused at once, what waits is cancelled and what runs is asked to stop, except restores, package updates and infrastructure changes under way. Never waits for a sign-in; the reason is optional and can follow. Audited (killswitch.on).
+   * `POST /api/kill-switches/stop` · requires administrator.
+   */
+  stopWithKillSwitches(body: KillInput): Promise<KillSwitches>;
+  /**
+   * Turn stopped switches back on.
+   * Needs a reason and a recent sign-in. Work that was stopped stays stopped. Audited (killswitch.off).
+   * `POST /api/kill-switches/resume` · requires administrator.
+   */
+  turnStoppedSwitchesBackOn(body: KillInput): Promise<KillSwitches>;
+  /**
+   * Say why a kill switch was used.
+   * Gives or replaces the reason of a stop, at most 300 characters. Audited (killswitch.reason).
+   * `PUT /api/kill-switches/events/{id}/reason` · requires administrator.
+   */
+  sayWhyKillSwitchWasUsed(id: string, body: KillReasonInput): Promise<KillSwitches>;
+  /**
    * Say why the AI kill switch is on.
    * Gives or replaces the reason, at most 300 characters, without changing the switch. Refused (409) while it is off. Audited (ai.killswitch.reason).
    * `PUT /api/ai/kill-switch/reason` · requires administrator.
@@ -9086,6 +9151,120 @@ export interface Operations {
    */
   declineOAuthClient(id: string): Promise<AIConsentRedirect>;
   /**
+   * Read your YOLO Mode.
+   * Whether the caller may turn YOLO Mode on (and why not), how they confirm (password or prompts), the times and the most they may choose, what they have on now, and, with conversation, that conversation's newest one, on or ended.
+   * `GET /api/ai/yolo` · requires any role.
+   */
+  readYourYOLOMode(query?: Query): Promise<AIYoloState>;
+  /**
+   * Begin to turn on YOLO Mode.
+   * Step 1: conversationId (the caller's own), minutes (15, 60 or 240, up to the policy's longest) and maxUsd. From a browser session only. Nothing is on until the last step. 403 when the policy, the caller's rights, the act tier or the kill switch refuse it.
+   * `POST /api/ai/yolo` · requires any role.
+   */
+  beginToTurnOnYOLOMode(body: AIYoloBegin): Promise<AIYoloStep>;
+  /**
+   * Confirm a step of YOLO Mode.
+   * The steps in order, within 10 minutes, from the same browser session. Step 2: agreed (three times true). Step 3: password for an account with a password here, always asked and counted for lockout like sign-in, which turns it on; phrase YOLO MODE for an account that signs in with SSO only. Step 4 (SSO only): refused for the first 3 seconds, then turns it on. Audited (ai.yolo.on).
+   * `POST /api/ai/yolo/{id}/confirm` · requires any role.
+   */
+  confirmStepOfYOLOMode(id: string, body: AIYoloConfirm): Promise<AIYoloStep>;
+  /**
+   * End YOLO Mode.
+   * The caller's own, or anyone's for an administrator. At once, without a sign-in. Audited (ai.yolo.off).
+   * `POST /api/ai/yolo/{id}/end` · requires any role.
+   */
+  endYOLOMode(id: string): Promise<AIYoloEnded>;
+  /**
+   * List YOLO Mode that is on.
+   * Everyone's: who, how it was confirmed, the time left, what it spent and how much it did. The conversation's title only for the caller's own.
+   * `GET /api/ai/yolo/active` · requires administrator.
+   */
+  listYOLOModeThatIsOn(query?: Query): Promise<AIYolo[]>;
+  /**
+   * Read the YOLO Mode policy.
+   * Whether people may use it (off by default), who, the longest time, the most it may spend, and whether it may run Scripts and Flows or act on production Servers without asking.
+   * `GET /api/ai/yolo/policy` · requires administrator.
+   */
+  readYOLOModePolicy(query?: Query): Promise<AIYoloPolicy>;
+  /**
+   * Change the YOLO Mode policy.
+   * Letting it do more needs a recent sign-in. Turning it off ends every one that is on. Audited (ai.yolo.policy).
+   * `PUT /api/ai/yolo/policy` · requires administrator.
+   */
+  changeYOLOModePolicy(body: AIYoloPolicy): Promise<AIYoloPolicy>;
+  /**
+   * Read your instructions and memory.
+   * What the assistant is told in the caller's conversations: everyone's instructions, their own, what it remembers of them, shared memories, and suggestions (all for administrators, otherwise the caller's own). Another person's are never shown, administrators included.
+   * `GET /api/ai/memory` · requires any role.
+   */
+  readYourInstructionsAndMemory(query?: Query): Promise<AIMemoryState>;
+  /**
+   * Add a memory.
+   * At most 500 characters; one of the caller's own, or, with shared, one for everyone: at once by an administrator, otherwise as a suggestion (state asking). Text that looks like a password or key is refused. 200 memories at most.
+   * `POST /api/ai/memory` · requires any role.
+   */
+  addMemory(body: AIMemoryInput): Promise<AIMemory>;
+  /**
+   * Save your instructions.
+   * The caller's own instructions (at most 4,000 characters) and whether to use them.
+   * `PUT /api/ai/memory/mine` · requires any role.
+   */
+  saveYourInstructions(body: AIMyInstructions): Promise<AIMemoryState>;
+  /**
+   * Choose what the assistant remembers.
+   * remember: off, nothing new is kept and what is kept is not used. askFirst: each new memory waits for the caller.
+   * `PUT /api/ai/memory/settings` · requires any role.
+   */
+  chooseWhatAssistantRemembers(body: AIMemorySettings): Promise<AIMemoryState>;
+  /**
+   * Forget everything.
+   * Deletes all the caller's own memories for good. Audited (ai.memory.clear), without content.
+   * `POST /api/ai/memory/clear` · requires any role.
+   */
+  forgetEverything(): Promise<AICleared>;
+  /**
+   * Change a memory.
+   * The caller's own; a shared one for administrators, or for whoever suggested it while it waits. 404 otherwise.
+   * `PUT /api/ai/memory/items/{id}` · requires any role.
+   */
+  changeMemory(id: string, body: AIMemoryInput): Promise<AIMemory>;
+  /**
+   * Forget a memory.
+   * Stops using it at once; it can be kept again for 10 minutes, then it is deleted. Also rejects a suggestion. The same people as changing it.
+   * `POST /api/ai/memory/items/{id}/forget` · requires any role.
+   */
+  forgetMemory(id: string): Promise<AIMemory>;
+  /**
+   * Keep a memory.
+   * Brings back a forgotten one, keeps one the assistant asked about, or, for administrators, approves a suggestion.
+   * `POST /api/ai/memory/items/{id}/keep` · requires any role.
+   */
+  keepMemory(id: string): Promise<AIMemory>;
+  /**
+   * List versions of everyone's instructions.
+   * The last 50, newest first.
+   * `GET /api/ai/memory/everyone` · requires administrator.
+   */
+  listVersionsOfEveryoneSInstructions(query?: Query): Promise<AIInstructions[]>;
+  /**
+   * Save everyone's instructions.
+   * At most 4,000 characters. base is the version it was edited from, 0 for the first (409 when someone else saved meanwhile). Audited (ai.memory.instructions).
+   * `PUT /api/ai/memory/everyone` · requires administrator.
+   */
+  saveEveryoneSInstructions(body: AIEveryoneInput): Promise<AIMemoryState>;
+  /**
+   * Choose what people may use.
+   * Own instructions, own memory, temporary conversations, suggesting shared memories, and forgetDays (0 never, 90 or 365). Audited (ai.memory.policy).
+   * `PUT /api/ai/memory/policy` · requires administrator.
+   */
+  chooseWhatPeopleMayUse(body: AIMemoryPolicy): Promise<AIMemoryState>;
+  /**
+   * Count people's memories.
+   * How many memories each person has, and whether they wrote instructions. Never what they say.
+   * `GET /api/ai/memory/people` · requires administrator.
+   */
+  countPeopleSMemories(query?: Query): Promise<AIMemoryPerson[]>;
+  /**
    * Read the assistant state.
    * Whether the caller may use the assistant (and why not), the kill switch, whether the floating button is on for them, the settings, their preferences, the chat providers with why each blocked one is not offered, the default provider and model, whether the act tier applies, and the retention in days. Administrators also get group and instance limits and the groups. Closed inside tenants.
    * `GET /api/ai/assistant` · requires any role.
@@ -9117,10 +9296,10 @@ export interface Operations {
   listYourConversations(query?: Query): Promise<AIConversationSummary[]>;
   /**
    * Start a conversation.
-   * Needs Use AI. 409 at 500 conversations.
+   * Needs Use AI. temporary: it uses no memory and keeps none, is not listed, and is deleted when cleared, when the next conversation starts, or after a day. 409 at 500 conversations.
    * `POST /api/ai/assistant/conversations` · requires any role.
    */
-  startConversation(): Promise<AIConversationSummary>;
+  startConversation(body: AIConversationInput): Promise<AIConversationSummary>;
   /**
    * Read a conversation.
    * The caller's own conversation (404 for anyone else's) with its last 200 messages and the requests it opened.
@@ -21879,6 +22058,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addLinkType: ["POST","/api/work/link-types",[],true],
   addLocalModelServer: ["POST","/api/ai/model-servers",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
+  addMemory: ["POST","/api/ai/memory",[],true],
   addNetworkObject: ["POST","/api/ipam/objects/{kind}",["kind"],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
   addNoteOnAddress: ["POST","/api/firewall/investigate/notes",[],true],
@@ -22037,6 +22217,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   banAddressOnSeveralServers: ["POST","/api/fail2ban/ban",[],true],
   banAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/ban",["id"],true],
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
+  beginToTurnOnYOLOMode: ["POST","/api/ai/yolo",[],true],
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   bringArchivedIssueBack: ["DELETE","/api/work/issues/{issue}/archive",["issue"],false],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
@@ -22149,6 +22330,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/tenants/{id}/members/{user}",["id","user"],true],
   changeMemberSRole2: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changeMemory: ["PUT","/api/ai/memory/items/{id}",["id"],true],
   changeMyAISettings: ["PUT","/api/ai/me/settings",[],true],
   changeNetworkObject: ["PUT","/api/ipam/objects/{kind}/{id}",["kind","id"],true],
   changeNetworkPathsSettings: ["PUT","/api/firewall/paths/settings",[],true],
@@ -22236,6 +22418,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeWorkProject: ["PUT","/api/work/projects/{project}",["project"],true],
   changeWorkSettings: ["PUT","/api/work/settings",[],true],
   changeWorkflowSNameOrArchiveIt: ["PUT","/api/work/workflows/{id}",["id"],true],
+  changeYOLOModePolicy: ["PUT","/api/ai/yolo/policy",[],true],
   changeYourAssistantPreferences: ["PUT","/api/ai/assistant/prefs",[],true],
   changeYourOnboarding: ["PUT","/api/me/onboarding",[],true],
   checkAppManifest: ["POST","/api/app-catalog/check",[],true],
@@ -22284,8 +22467,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseProjectSWorkflows: ["PUT","/api/work/projects/{project}/workflows",["project"],true],
   chooseServerSAssessment: ["PUT","/api/environments/{id}/assessment",["id"],true],
   chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
+  chooseWhatAssistantRemembers: ["PUT","/api/ai/memory/settings",[],true],
   chooseWhatIsCollectedOnServer: ["PUT","/api/environments/{id}/firewall/collect",["id"],true],
   chooseWhatIsWatchedOnServer: ["PUT","/api/environments/{id}/fim",["id"],true],
+  chooseWhatPeopleMayUse: ["PUT","/api/ai/memory/policy",[],true],
   chooseWherePluginAppears: ["PUT","/api/plugins/{id}/area",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
@@ -22323,6 +22508,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   confirmInfrastructureAsCodeWebhook: ["POST","/api/iac/projects/{id}/webhook/confirm",["id"],false],
   confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
   confirmShareSMount: ["POST","/api/file-shares/{id}/confirm-mount",["id"],false],
+  confirmStepOfYOLOMode: ["POST","/api/ai/yolo/{id}/confirm",["id"],true],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
@@ -22340,6 +22526,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   countExcludedTimeAgain: ["DELETE","/api/observe/slos/{id}/exclusions/{exclusion}",["id","exclusion"],false],
+  countPeopleSMemories: ["GET","/api/ai/memory/people",[],false],
   createAccessPolicy: ["POST","/api/remote/policies",[],true],
   createAction: ["POST","/api/actions",[],true],
   createActiveResponseRule: ["POST","/api/firewall/response/rules",[],true],
@@ -22673,6 +22860,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   endReadinessExemption: ["DELETE","/api/readiness/exemptions/{id}",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
   endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
+  endYOLOMode: ["POST","/api/ai/yolo/{id}/end",["id"],false],
   enforceActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/enforce",["id"],true],
   estimateCloudPool: ["POST","/api/cloud/pools/estimate",[],true],
   evaluateReadinessNow: ["POST","/api/readiness/evaluate",[],false],
@@ -22705,6 +22893,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
   exportTenant: ["GET","/api/tenants/{id}/export",["id"],false],
   exportUsageForBilling: ["GET","/api/tenancy/billing/usage",[],false],
+  exportUsesOfKillSwitches: ["GET","/api/kill-switches/log.csv",[],false],
   exportWorkflowAsMarkdown: ["GET","/api/work/workflows/{id}/export",["id"],false],
   exportWorkflowAsYAML: ["GET","/api/work/workflows/{id}/yaml",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
@@ -22725,6 +22914,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
+  forgetEverything: ["POST","/api/ai/memory/clear",[],false],
+  forgetMemory: ["POST","/api/ai/memory/items/{id}/forget",["id"],false],
   forgetProxmoxNodeSPinnedIdentity: ["DELETE","/api/proxmox/{id}/nodes/{node}/identity",["id","node"],true],
   forgetPublicSiteSRoute: ["POST","/api/docs/spaces/{space}/site/route/forget",["space"],true],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
@@ -22815,6 +23006,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
   keepFirewallChange: ["POST","/api/firewall/changes/{id}/keep",["id"],false],
   keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
+  keepMemory: ["POST","/api/ai/memory/items/{id}/keep",["id"],false],
   keepStandingAccessAfterReview: ["POST","/api/remote/access/{id}/review",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   leaveRepositoryOutOfScanOfCommits: ["PUT","/api/secret-commits/repositories/{id}",["id"],true],
@@ -23360,7 +23552,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
+  listUsesOfKillSwitches: ["GET","/api/kill-switches/log",[],false],
   listVEXStatements: ["GET","/api/supply-chain/vex",[],false],
+  listVersionsOfEveryoneSInstructions: ["GET","/api/ai/memory/everyone",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
   listWallLinks: ["GET","/api/start/pages/{id}/links",["id"],false],
@@ -23408,6 +23602,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceSVectorStores: ["GET","/api/flows/ai/vector-stores",[],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
   listWorkspacesPluginIsEnabledFor: ["GET","/api/plugins/{id}/workspaces",["id"],false],
+  listYOLOModeThatIsOn: ["GET","/api/ai/yolo/active",[],false],
   listYourConversations: ["GET","/api/ai/assistant/conversations",[],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],
   listYourOpsDigests: ["GET","/api/ai/digests",[],false],
@@ -23854,6 +24049,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
   readJourneySRun: ["GET","/api/uptime/monitors/{id}/journey-runs/{run}",["id","run"],false],
   readKeptReport: ["GET","/api/firewall/reports/runs/{id}",["id"],false],
+  readKillSwitches: ["GET","/api/kill-switches",[],false],
   readKnowledgeBaseFeedback: ["GET","/api/work/projects/{project}/kb-feedback",["project"],false],
   readKnowledgeStoreSStatus: ["GET","/api/ai/knowledge",[],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
@@ -24162,6 +24358,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhetherUpdatesFixFinding: ["GET","/api/vulnerabilities/findings/{id}/fixes",["id"],false],
   readWhetherYouHaveCalendarAddress: ["GET","/api/work/ical-token",[],false],
   readWhichGuestsBackupServerProtects: ["GET","/api/proxmox/{id}/pbs-protection",["id"],false],
+  readWhichKillSwitchesAreOn: ["GET","/api/kill-switches/status",[],false],
   readWindmillScriptsForImporting: ["POST","/api/actions/import/windmill",[],true],
   readWorkCalendar: ["GET","/api/work/calendar",[],false],
   readWorkProject: ["GET","/api/work/projects/{project}",["project"],false],
@@ -24180,11 +24377,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSErrorHandler: ["GET","/api/workspaces/{id}/error-handler",["id"],false],
   readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  readYOLOModePolicy: ["GET","/api/ai/yolo/policy",[],false],
   readYourAccessToSecrets: ["GET","/api/secret-access/mine",[],false],
   readYourCalendarSubscription: ["GET","/api/changes/ical-token",[],false],
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourDateAndTimeSettings: ["GET","/api/me/datetime",[],false],
   readYourDraftOfPage: ["GET","/api/docs/pages/{id}/draft",["id"],false],
+  readYourInstructionsAndMemory: ["GET","/api/ai/memory",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationPreferences: ["GET","/api/me/notify/preferences",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
@@ -24194,6 +24393,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readYourSearchDetail: ["GET","/api/me/search",[],false],
   readYourSections: ["GET","/api/me/sections",[],false],
   readYourTenants: ["GET","/api/tenancy/me",[],false],
+  readYourYOLOMode: ["GET","/api/ai/yolo",[],false],
   rebootOrShutDownProxmoxNode: ["POST","/api/proxmox/{id}/nodes/{node}/power",["id","node"],true],
   rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
@@ -24565,6 +24765,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveDocsPage: ["PUT","/api/docs/pages/{id}",["id"],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
+  saveEveryoneSInstructions: ["PUT","/api/ai/memory/everyone",[],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
   saveFileIntegritySettings: ["PUT","/api/fim/settings",[],true],
@@ -24625,6 +24826,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   saveYourDateAndTimeSettings: ["PUT","/api/me/datetime",[],true],
+  saveYourInstructions: ["PUT","/api/ai/memory/mine",[],true],
   saveYourNotificationPreferences: ["PUT","/api/me/notify/preferences",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   saveYourQuickAccess: ["PUT","/api/me/quick-access",[],true],
@@ -24635,6 +24837,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sayWhetherSearchingInYourOwnWordsIsOffered: ["GET","/api/work/ai/search",[],false],
   sayWhoUsesDevice: ["PUT","/api/devices/{id}",["id"],true],
   sayWhyAIKillSwitchIsOn: ["PUT","/api/ai/kill-switch/reason",[],true],
+  sayWhyKillSwitchWasUsed: ["PUT","/api/kill-switches/events/{id}/reason",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanCommitsNow: ["POST","/api/secret-commits/scan",[],true],
@@ -24752,7 +24955,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   starBoardFilterOrDashboard: ["POST","/api/work/marks/{kind}/{id}/star",["kind","id"],false],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
   starWorkProject: ["POST","/api/work/projects/{project}/star",["project"],false],
-  startConversation: ["POST","/api/ai/assistant/conversations",[],false],
+  startConversation: ["POST","/api/ai/assistant/conversations",[],true],
   startExternalScan: ["POST","/api/firewall/exposure/scans",[],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startMovingSecretsToNewMasterKey: ["POST","/api/secrets/master-key/start",[],true],
@@ -24782,6 +24985,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopWatchingIssue: ["DELETE","/api/work/issues/{issue}/watchers",["issue"],false],
   stopWatchingPage: ["DELETE","/api/docs/pages/{id}/watch",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
+  stopWithKillSwitches: ["POST","/api/kill-switches/stop",[],true],
   streamLivePanels: ["POST","/api/observe/stream",[],true],
   subscribeToSavedFilter: ["PUT","/api/work/filters/{id}/subscription",["id"],true],
   suggestChildIssues: ["POST","/api/work/issues/{issue}/ai/breakdown",["issue"],false],
@@ -24857,6 +25061,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnOnICSFeed: ["POST","/api/oncall/schedules/{id}/ics",["id"],false],
   turnSentenceIntoWQLQuery: ["POST","/api/work/ai/search",[],true],
+  turnStoppedSwitchesBackOn: ["POST","/api/kill-switches/resume",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   turnTenancyOnOrOff: ["PUT","/api/tenancy/settings",[],true],
   unarchiveNotification: ["POST","/api/notifications/{id}/unarchive",["id"],false],
