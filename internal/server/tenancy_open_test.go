@@ -553,6 +553,8 @@ func TestTenancyOpenModules(t *testing.T) {
 	// hear writes in each. A tenant's stream hears its own tenant's changes
 	// only; the platform's hears all of them.
 	cover("GET /api/events")
+	// What was written above is announced first, so nobody hears it late.
+	time.Sleep(2 * time.Second)
 	annHears, veraHears, benHears, staffHears := f.listen(ann), f.listen(vera), f.listen(ben), f.listen(f.admin)
 	f.expect(ann, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 8, "version": 0}, nil, 200, "")
 	var bravoPolicy struct{ SessionHours int }

@@ -1,0 +1,166 @@
+/* YOLO Mode (docs/YOLO-MODE.md). */
+
+/* The banner on every page, laid out as the kill switch one. */
+.yolo-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  border: 1px solid var(--status-warn);
+  color: var(--foreground);
+  white-space: normal;
+}
+.yolo-banner-text {
+  flex: 1 1 16rem;
+}
+.yolo-clock {
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.yolo-start {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* The steps. */
+.yolo-step {
+  margin: 0 0 var(--space-8);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.yolo-lengths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-10);
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  border: 0;
+}
+.yolo-lengths legend {
+  margin-bottom: var(--space-8);
+  padding: 0;
+  font-weight: 600;
+}
+.yolo-lengths label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 3rem;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.yolo-lengths label:has(:checked) {
+  border-color: var(--cyan);
+}
+.yolo-lengths input {
+  width: 1.125rem;
+  min-height: 1.125rem;
+  margin: 0;
+}
+.yolo-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-16) var(--space-20);
+}
+.yolo-lists h3 {
+  margin: 0 0 var(--space-4);
+  font-size: 1rem;
+}
+.yolo-lists ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yolo-lists li {
+  display: flex;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
+}
+.yolo-lists svg {
+  flex: none;
+  margin-top: var(--space-2);
+}
+.yolo-lists .good {
+  color: var(--status-good);
+}
+.yolo-lists .warn {
+  color: var(--status-warn);
+}
+.yolo-phrase {
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+}
+
+/* What it did, under the conversation. */
+.yolo-ended {
+  padding: var(--space-12);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+.yolo-ended p {
+  margin: 0 0 var(--space-4);
+}
+.yolo-ended p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.yolo-ended dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-24);
+  margin: var(--space-8) 0 0;
+}
+.yolo-ended dt {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.yolo-ended dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The policy card on AI Policy. */
+.yolo-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 var(--space-20);
+  align-items: end;
+}
+.yolo-policy small {
+  display: block;
+  color: var(--secondary);
+}
+.yolo-always {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yolo-always li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-6) 0;
+}
+.yolo-always svg {
+  flex: none;
+  color: var(--secondary);
+}
+.yolo-policy h3 {
+  margin: 0 0 var(--space-4);
+  font-size: 1rem;
+}
+.yolo-policy .check {
+  margin: var(--space-10) 0;
+}
+.yolo-active small {
+  display: block;
+  color: var(--secondary);
+  font-weight: 400;
+}

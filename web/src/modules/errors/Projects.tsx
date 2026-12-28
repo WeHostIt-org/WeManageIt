@@ -7,6 +7,7 @@ import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { invalidateCached } from "../../lib/pagecache";
 import { confirmAction } from "../../components/ConfirmDialog";
+import { serves, useEdition } from "../../lib/edition";
 import { ListState } from "../../components/ListState";
 import RowMenu from "../../components/RowMenu";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
@@ -217,6 +218,7 @@ export function ProjectForm({
     }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const edition = useEdition();
   const set = (next: Partial<ProjectSettings>) => setF({ ...f, ...next });
   const privacy = (next: Partial<ProjectSettings["privacy"]>) =>
     set({ privacy: { ...f.privacy, ...next } });
@@ -505,6 +507,12 @@ export function ProjectForm({
             </Field>
           </fieldset>
         )}
+        {!tenant && serves(edition, "stacks") && (
+          <DeployFields
+            value={f.deploys}
+            onChange={(deploys) => set({ deploys })}
+          />
+        )}
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -516,6 +524,99 @@ export function ProjectForm({
         </div>
       </form>
     </Modal>
+  );
+}
+
+type SavedStack = {
+  id: string;
+  name: string;
+  services?: { name: string }[];
+  configuration?: { git?: { repositoryId?: string } | null };
+};
+
+// DeployFields choose the Stack that runs the application, whose deploys
+// record its releases.
+function DeployFields({
+  value,
+  onChange,
+}: {
+  value: ProjectSettings["deploys"];
+  onChange: (d: ProjectSettings["deploys"]) => void;
+}) {
+  const stacks = useList<SavedStack[]>("/stacks");
+  const set = (next: Partial<typeof value>) => onChange({ ...value, ...next });
+  const chosen = stacks.data?.find((s) => s.id === value.stack);
+  const services = (chosen?.services ?? []).map((s) => s.name);
+  if (value.service && !services.includes(value.service))
+    services.push(value.service);
+  return (
+    <fieldset>
+      <legend>Deployments</legend>
+      <p className="muted small">
+        Each deploy of the Stack records the release, and an issue shows what
+        changed there before it began.
+      </p>
+      <Field
+        label="Stack (Optional)"
+        hint={
+          stacks.error
+            ? "Your Stacks could not be loaded."
+            : "The Stack that runs this application."
+        }
+      >
+        <select
+          value={value.stack}
+          onChange={(e) => set({ stack: e.target.value, service: "" })}
+        >
+          <option value="">None</option>
+          {value.stack && !chosen && (
+            <option value={value.stack}>The Stack chosen before</option>
+          )}
+          {stacks.data?.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {value.stack && (
+        <>
+          <Field
+            label="Version From"
+            hint="A service whose image has no tag, or only latest, records no release."
+          >
+            <select
+              value={value.service}
+              onChange={(e) => set({ service: e.target.value })}
+            >
+              <option value="">Git commit</option>
+              {services.map((s) => (
+                <option key={s} value={s}>
+                  Image tag of {s}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Text Before It (Optional)"
+            hint="So it matches what the application sends, such as shop@."
+          >
+            <input
+              maxLength={100}
+              value={value.prefix}
+              onChange={(e) => set({ prefix: e.target.value })}
+            />
+          </Field>
+          <Field label="Environment (Optional)" hint="Such as production.">
+            <input
+              maxLength={64}
+              value={value.environment}
+              onChange={(e) => set({ environment: e.target.value })}
+            />
+          </Field>
+        </>
+      )}
+    </fieldset>
   );
 }
 

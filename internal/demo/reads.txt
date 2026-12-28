@@ -42,6 +42,12 @@ allow  /api/agents/trust-anchors
 allow  /api/agents/{id}/docker-restriction
 allow  /api/ai/access
 allow  /api/ai/access/requests
+allow  /api/ai/memory
+allow  /api/ai/memory/everyone
+allow  /api/ai/memory/people
+allow  /api/ai/yolo
+allow  /api/ai/yolo/active
+allow  /api/ai/yolo/policy
 allow  /api/ai/assistant
 allow  /api/ai/assistant/conversations
 allow  /api/ai/assistant/conversations/{id}
@@ -670,6 +676,10 @@ allow  /api/jobs/{id}
 allow  /api/jobs/{id}/details
 allow  /api/jobs/{id}/events
 allow  /api/jobs/{id}/links
+allow  /api/kill-switches
+allow  /api/kill-switches/log
+refuse /api/kill-switches/log.csv
+allow  /api/kill-switches/status
 refuse /api/kubernetes/helm/charts
 allow  /api/kubernetes/helm/repositories
 refuse /api/kubernetes/helm/repositories/{repo}/charts/{chart}

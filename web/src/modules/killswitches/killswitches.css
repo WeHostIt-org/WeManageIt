@@ -1,0 +1,165 @@
+/* Kill Switches (docs/KILL-SWITCHES.md). */
+
+/* The banner on every page, laid out as the change freeze one. */
+.kill-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.kill-banner a {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+/* Kill All: what it stops on the left, the button on the right. */
+.kill-switches {
+  container-type: inline-size;
+}
+.kill-all {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+  align-items: center;
+  gap: var(--space-32);
+  padding: var(--space-24);
+  margin-bottom: var(--gap);
+}
+.kill-on {
+  align-items: start;
+}
+.kill-all h2 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+.kill-all-text > p {
+  margin: var(--space-6) 0 var(--space-16);
+  color: var(--secondary);
+  max-width: 60ch;
+}
+.kill-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12) var(--space-32);
+  margin: 0;
+}
+.kill-counts dt {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.kill-counts dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* The one filled red area in the app: white on #b3261e is 6.5:1. */
+.kill-switches .kill-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 7.75rem;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: #b3261e;
+  color: #ffffff;
+  white-space: normal;
+}
+.kill-switches .kill-button b {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: 1.625rem;
+}
+@media (hover: hover) {
+  .kill-switches .kill-button:hover:not(:disabled) {
+    background: #97201a;
+    color: #ffffff;
+  }
+}
+.kill-switches .kill-button.armed {
+  box-shadow:
+    0 0 0 3px var(--panel),
+    0 0 0 6px var(--status-bad);
+}
+.kill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  margin-top: var(--space-16);
+}
+td .kill-row {
+  margin-top: 0;
+}
+.kill-row > span {
+  flex: 1 1 10rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+td .kill-row > span {
+  flex: none;
+}
+.kill-reason h3 {
+  margin: 0 0 var(--space-4);
+  font-size: 1rem;
+}
+.kill-reason p {
+  margin: 0 0 var(--space-12);
+  overflow-wrap: anywhere;
+}
+.kill-reason .kill-row {
+  margin-top: var(--space-10);
+}
+
+.kill-table small {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--secondary);
+  font-weight: 400;
+  white-space: normal;
+}
+.kill-table th[scope="row"] {
+  font-weight: 600;
+  white-space: normal;
+}
+.kill-table td {
+  white-space: normal;
+}
+.kill-actions > :is(a, button) + :is(a, button) {
+  margin-left: var(--space-12);
+}
+.kill-empty {
+  margin: 0;
+  padding: var(--space-16) var(--panel-pad);
+  color: var(--secondary);
+}
+.kill-picks {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  border: 0;
+}
+.kill-picks small {
+  display: block;
+  color: var(--secondary);
+}
+@container (max-width: 50rem) {
+  .kill-all {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-20);
+    padding: var(--space-16);
+  }
+}
+@media (min-width: 641px) {
+  .kill-table {
+    table-layout: fixed;
+  }
+  .kill-table .kill-actions {
+    text-align: right;
+  }
+}

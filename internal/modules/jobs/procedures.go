@@ -122,7 +122,10 @@ func (m *Module) CancelChildren(ctx context.Context, parent string) error {
 	return tx.Commit(ctx)
 }
 func cancelChildren(ctx context.Context, tx pgx.Tx, parent string) error {
-	rows, err := tx.Query(ctx, `UPDATE jobs SET cancel_requested=true,state=CASE WHEN state='pending' THEN 'cancelled' ELSE state END,finished_at=CASE WHEN state='pending' THEN now() ELSE finished_at END WHERE parent_id=$1 AND state IN ('pending','running') AND NOT cancel_requested RETURNING id,actor,state`, parent)
+	// A coordinator a kill switch stopped leaves a restore or package update
+	// it started to finish, as the kill switch does (stops.go).
+	rows, err := tx.Query(ctx, `UPDATE jobs SET cancel_requested=true,state=CASE WHEN state='pending' THEN 'cancelled' ELSE state END,finished_at=CASE WHEN state='pending' THEN now() ELSE finished_at END WHERE parent_id=$1 AND state IN ('pending','running') AND NOT cancel_requested
+ AND NOT (state='running' AND kind=ANY($2) AND EXISTS(SELECT 1 FROM job_stops WHERE stopped)) RETURNING id,actor,state`, parent, finishKinds)
 	if err != nil {
 		return err
 	}

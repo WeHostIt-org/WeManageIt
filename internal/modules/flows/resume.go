@@ -320,6 +320,11 @@ func (m *Module) resume(ctx context.Context, id string) error {
 	if errors.Is(err, jobs.ErrBusy) {
 		return nil
 	}
+	var stopped *jobs.StoppedError
+	if errors.As(err, &stopped) {
+		// It keeps waiting until automations are turned back on.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

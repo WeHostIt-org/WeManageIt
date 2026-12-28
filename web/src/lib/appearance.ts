@@ -26,6 +26,8 @@ export type Appearance = {
   easyFont: boolean;
   // help shows the explanations on every page; off hides them.
   help: boolean;
+  // clickOutside closes a dialog on a click outside it (components/ui.tsx).
+  clickOutside: boolean;
 };
 export const colourVisions = [
   "standard",
@@ -54,6 +56,7 @@ export const defaultAppearance: Appearance = {
   bolderText: false,
   easyFont: false,
   help: false,
+  clickOutside: true,
 };
 export const appearanceKey = "wmi.appearance";
 
@@ -82,6 +85,7 @@ export function parseAppearance(stored: string | null): Appearance {
       bolderText: saved.bolderText === true,
       easyFont: saved.easyFont === true,
       help: saved.help === true,
+      clickOutside: saved.clickOutside !== false,
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
         : "system",
@@ -201,6 +205,7 @@ export function setAppearance(
   root.dataset.bolderText = String(a.bolderText);
   root.dataset.easyFont = String(a.easyFont);
   root.dataset.help = a.help ? "on" : "off";
+  root.dataset.clickOutside = String(a.clickOutside);
   root.dataset.theme = r.theme;
   root.dataset.contrast = r.contrast;
   root.dataset.embedded = String(embedded);

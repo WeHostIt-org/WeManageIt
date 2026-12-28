@@ -16,7 +16,9 @@ import {
 } from "./model";
 import { FlowsNotice } from "./shared";
 import { formatDateTime } from "../../lib/datetime";
-import { aiStatusChanged } from "./KillSwitchBanner";
+import { killSwitchesChanged } from "../killswitches/KillSwitchBanner";
+import { pageHash } from "../../lib/workspaces";
+import { YoloPolicyCard } from "./assistant/YoloPolicyCard";
 import { helpersList, type Helper } from "./assistant/AIHelp";
 import { differs, SettingScope } from "../../components/SettingsSection";
 
@@ -98,7 +100,7 @@ export default function AIPolicy() {
           on,
         }),
       );
-      aiStatusChanged();
+      killSwitchesChanged();
       setReason("");
       setError("");
     } catch (e) {
@@ -112,7 +114,7 @@ export default function AIPolicy() {
           reason: reason.trim(),
         }),
       );
-      aiStatusChanged();
+      killSwitchesChanged();
       setReason("");
       setError("");
     } catch (e) {
@@ -166,7 +168,12 @@ export default function AIPolicy() {
           {edit && p.noticeDue && (
             <FlowsNotice onDone={load} notice={p.notice} />
           )}
-          <Panel title="Kill Switch">
+          <Panel
+            title="Kill Switch"
+            action={
+              edit && <a href={pageHash("Kill Switches")}>All Kill Switches</a>
+            }
+          >
             <p>
               <Status tone={p.killSwitch ? "bad" : "good"}>
                 {p.killSwitch ? "On: All AI Stopped" : "Off: AI Runs"}
@@ -209,7 +216,7 @@ export default function AIPolicy() {
                     </button>
                   </form>
                   <button type="button" onClick={() => void kill(false)}>
-                    Turn Kill Switch Off
+                    Turn AI Back On
                   </button>
                 </>
               ) : (
@@ -218,10 +225,11 @@ export default function AIPolicy() {
                   className="danger"
                   onClick={() => void kill(true)}
                 >
-                  Turn Kill Switch On
+                  Stop AI Now
                 </button>
               ))}
           </Panel>
+          {edit && <YoloPolicyCard />}
           <Panel title="Flows">
             <p>
               <Status tone={p.flowsMode === "policy" ? "good" : "warn"}>

@@ -198,7 +198,11 @@ export function LinksTab({
         />
       )}
       {created && (
-        <Modal title="Link Created" onClose={() => setCreated(null)}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Link Created"
+          onClose={() => setCreated(null)}
+        >
           <div className="fs-form">
             <p className="muted">
               Shown once. Copy it now: WeManageIt keeps only a hash, so this

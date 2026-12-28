@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type HTMLAttributes,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
   type SyntheticEvent,
 } from "react";
@@ -465,7 +466,7 @@ export function Modal({
   role,
   describedBy,
   initialFocus,
-  closeOnBackdrop = false,
+  closeOnBackdrop = role !== "alertdialog",
   onKeyDown,
 }: {
   title: string;
@@ -481,12 +482,20 @@ export function Modal({
   // initialFocus takes focus when the dialog opens, instead of the first
   // control.
   initialFocus?: RefObject<HTMLElement | null>;
-  // closeOnBackdrop closes the dialog on a click outside its box.
+  // closeOnBackdrop closes the dialog on a click outside its box, after a
+  // question when something in it was changed. Turn it off where closing
+  // loses what cannot be seen again, such as a key that is shown once.
   closeOnBackdrop?: boolean;
   onKeyDown?: (e: KeyboardEvent<HTMLDialogElement>) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  // changed: something in the dialog was typed, picked or dropped.
+  const changed = useRef(false);
+  // pressed: the press began on the backdrop, so letting go there is a
+  // click on it and not the end of selecting text.
+  const pressed = useRef(false);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     // Focus returns to whatever opened the dialog.
     const opener = document.activeElement as HTMLElement | null;
@@ -510,23 +519,21 @@ export function Modal({
       aria-modal={role === "alertdialog" ? true : undefined}
       onCancel={onClose}
       onKeyDown={onKeyDown}
-      onClick={
-        closeOnBackdrop
-          ? (e) => {
-              // The backdrop belongs to the dialog element: a click on it
-              // lands outside the dialog's box.
-              if (
-                e.target === e.currentTarget &&
-                outsideBox(
-                  e.currentTarget.getBoundingClientRect(),
-                  e.clientX,
-                  e.clientY,
-                )
-              )
-                onClose();
-            }
-          : undefined
-      }
+      onInput={(e) => {
+        // Searching a list changes nothing that could be lost.
+        if (!(e.target as Element).matches('[type="search"]'))
+          changed.current = true;
+      }}
+      onDrop={() => (changed.current = true)}
+      onPointerDown={(e) => (pressed.current = onBackdrop(e))}
+      onClick={(e) => {
+        if (changesChoice(e.target)) changed.current = true;
+        if (!closeOnBackdrop || !pressed.current || !onBackdrop(e)) return;
+        pressed.current = false;
+        if (document.documentElement.dataset.clickOutside === "false") return;
+        if (changed.current) setAsking(true);
+        else onClose();
+      }}
     >
       <div className="modal-head">
         <h2 id={heading}>{title}</h2>
@@ -542,7 +549,67 @@ export function Modal({
       <ErrorBoundary label={`Dialog "${title}"`} compact>
         {children}
       </ErrorBoundary>
+      {asking && (
+        <DiscardQuestion
+          onKeep={() => setAsking(false)}
+          onDiscard={() => {
+            setAsking(false);
+            onClose();
+          }}
+        />
+      )}
     </dialog>
+  );
+}
+// onBackdrop tells whether a press or click was on a dialog's backdrop. The
+// backdrop belongs to the dialog element: a click on it lands outside the
+// dialog's box.
+function onBackdrop(e: MouseEvent<HTMLDialogElement>) {
+  return (
+    e.target === e.currentTarget &&
+    outsideBox(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY)
+  );
+}
+// changesChoice tells whether a click changes a choice that is made with a
+// button: a switch, an option of a list or a pressed button. Those send no
+// input event.
+export function changesChoice(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest(
+      '[role="switch"], [role="option"], [role="radio"], [role="checkbox"], [role="menuitemradio"], [aria-pressed]',
+    )
+  );
+}
+function DiscardQuestion({
+  onKeep,
+  onDiscard,
+}: {
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
+  const keep = useRef<HTMLButtonElement>(null);
+  const text = useId();
+  return (
+    <Modal
+      title="Discard Changes?"
+      role="alertdialog"
+      describedBy={text}
+      initialFocus={keep}
+      onClose={onKeep}
+    >
+      <p id={text} className="confirm-body">
+        What you entered in this window is not saved.
+      </p>
+      <div className="form-actions">
+        <button type="button" ref={keep} onClick={onKeep}>
+          Keep Editing
+        </button>
+        <button type="button" className="danger" onClick={onDiscard}>
+          Discard Changes
+        </button>
+      </div>
+    </Modal>
   );
 }
 // BreakableName lets a long identifier wrap after _ - . or / rather than

@@ -31,6 +31,7 @@ func TestWidgetSettings(t *testing.T) {
 		widget("i", "verdict", ""),
 		widget("j", "slos", `{"service":"0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f","states":["low","exhausted"],"limit":5}`),
 		widget("k", "readiness", `{"owner":"none","tier":"1","below":true,"limit":5}`),
+		widget("l", "errors", `{"project":"0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f","sort":"events","limit":5}`),
 	}
 	for _, w := range ok {
 		if err := checkWidget(&w, false); err != nil {
@@ -50,6 +51,8 @@ func TestWidgetSettings(t *testing.T) {
 		"service not an ID":  widget("a", "slos", `{"service":"x&state=low"}`),
 		"unknown SLO state":  widget("a", "slos", `{"states":["fine"]}`),
 		"team not an ID":     widget("a", "readiness", `{"owner":"x&tier=1"}`),
+		"project not an ID":  widget("a", "errors", `{"project":"x&status=all"}`),
+		"unknown order":      widget("a", "errors", `{"sort":"users"}`),
 		"unknown tier":       widget("a", "readiness", `{"tier":"9"}`),
 		"group in a group":   widget("a", "group", `{"children":[{"id":"x","type":"group"}]}`),
 		"group child is bad": widget("a", "group", `{"children":[{"id":"x","type":"alerts","config":{"limit":0}}]}`),
@@ -141,9 +144,10 @@ func TestCollectSharesReads(t *testing.T) {
 		widget("d", "alerts", `{"limit":10}`),
 		widget("e", "group", `{"children":[{"id":"x","type":"alerts","config":{"limit":10}},{"id":"y","type":"monitors","config":{"tag":"0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f"}}]}`),
 		widget("f", "clock", ""),
+		widget("g", "errors", `{"project":"0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f","sort":"first"}`),
 	}
 	keys, by := collect(ws)
-	want := []string{"/api/alerts?state=open&limit=10", "/api/attention", "/api/summary", "/api/uptime/monitors?recent=1&tag=0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f", "/api/uptime/overview"}
+	want := []string{"/api/alerts?state=open&limit=10", "/api/attention", "/api/errors/issues?limit=10&project=0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f&sort=first", "/api/summary", "/api/uptime/monitors?recent=1&tag=0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f", "/api/uptime/overview"}
 	if strings.Join(keys, " ") != strings.Join(want, " ") {
 		t.Fatalf("keys %v", keys)
 	}

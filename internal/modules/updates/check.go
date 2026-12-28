@@ -410,6 +410,12 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 			// hold it, and the next check tries again.
 			j, err = m.Jobs.Enqueue(platform.WithChangeOrigin(ctx, platform.OriginAutomation), owner, p.Kind, p.Resource, p.Label, p.Payload)
 		}
+		if errors.As(err, new(*jobs.StoppedError)) {
+			// A kill switch is on: nothing failed, and the check after it is
+			// turned off tries again.
+			fmt.Fprintf(out, "%s: %s was not updated: %v.\n", envName, t.name, err)
+			continue
+		}
 		if err != nil {
 			// Not recorded as queued, so the next check tries again.
 			m.event(ctx, envID, t.kind, t.id, strings.Join(t.images, ", "), "", "failed", err.Error(), "")

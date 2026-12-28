@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/alerts"
@@ -103,6 +104,9 @@ type Module struct {
 	// StepUp asks for a recent sign-in, answering the request when there
 	// was none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// KillRecorded notes a use of the kill switch in the Kill Switches log
+	// (killswitches.Module), in the change's transaction.
+	KillRecorded func(ctx context.Context, tx pgx.Tx, u platform.User, id string, stop bool, reason string) error
 	// OpenApproval holds a change for Approvals.
 	OpenApproval func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
 	// CloseApproval withdraws an approval whose change was cancelled.
@@ -399,6 +403,12 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		if in.Paused {
 			action = "cloud.killswitch.on"
 		}
+		if m.KillRecorded != nil {
+			if err = m.KillRecorded(ctx, tx, u, "cloud", in.Paused, in.PauseReason); err != nil {
+				platform.Error(w, 500, "Could not save the Cloud settings")
+				return
+			}
+		}
 	}
 	if err = platform.AuditTx(ctx, tx, r, action, "cloud", "success", before, in); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the Cloud settings")
@@ -406,6 +416,35 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s, _, _ := m.settings(ctx)
 	platform.JSON(w, 200, s)
+}
+
+// Paused says whether the kill switch is on, and Changing counts the
+// changes being made now.
+func (m *Module) Paused(ctx context.Context) (bool, error) {
+	s, _, err := m.settings(ctx)
+	return s.Paused, err
+}
+
+func (m *Module) Changing(ctx context.Context) (int, error) {
+	var n int
+	err := m.DB.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE state='sending'`).Scan(&n)
+	return n, err
+}
+
+// SetPausedTx turns the kill switch on or off in tx.
+func (m *Module) SetPausedTx(ctx context.Context, tx pgx.Tx, u platform.User, on bool, reason string) error {
+	if !on {
+		_, err := tx.Exec(ctx, `UPDATE cloud_settings SET paused=false,paused_by='',paused_at=NULL,pause_reason='',version=version+1,updated_by=$1,updated_at=now() WHERE id`, u.Username)
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE cloud_settings SET paused=true,paused_by=$1,paused_at=$2,pause_reason=$3,version=version+1,updated_by=$1,updated_at=now() WHERE id AND NOT paused`, u.Username, m.now().UTC(), clip(reason, 300))
+	return err
+}
+
+// ExplainPauseTx says why the kill switch is on, in tx.
+func (m *Module) ExplainPauseTx(ctx context.Context, tx pgx.Tx, u platform.User, reason string) error {
+	_, err := tx.Exec(ctx, `UPDATE cloud_settings SET pause_reason=$1,version=version+1,updated_by=$2,updated_at=now() WHERE id AND paused`, clip(reason, 300), u.Username)
+	return err
 }
 
 // errPaused is the kill switch's answer.

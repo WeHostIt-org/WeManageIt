@@ -34,6 +34,12 @@ export type ProjectSettings = {
     spike: boolean;
     level: string;
   };
+  deploys: {
+    stack: string;
+    service: string;
+    prefix: string;
+    environment: string;
+  };
 };
 export type Project = ProjectSettings & {
   id: string;
@@ -125,6 +131,8 @@ export type IssueDetail = Issue & {
   tags: { name: string; values: Share[] }[];
   groups: { hash: string; title: string; kept: number }[];
   deployed: Release[];
+  /** The Stack that runs the application, when its project names it. */
+  stack: string;
   kept: number;
 };
 export type EventRow = {
@@ -222,6 +230,7 @@ export const newProject: ProjectSettings = {
     spike: true,
     level: "warning",
   },
+  deploys: { stack: "", service: "", prefix: "", environment: "" },
 };
 
 export const settingsOf = (p: ProjectSettings): ProjectSettings => ({
@@ -237,6 +246,7 @@ export const settingsOf = (p: ProjectSettings): ProjectSettings => ({
   filters: p.filters,
   rules: p.rules,
   alerts: p.alerts,
+  deploys: p.deploys,
 });
 
 export const count = (n: number) => n.toLocaleString();

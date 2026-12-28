@@ -159,6 +159,23 @@ type GoalResult struct {
 	Rate *float64 `json:"rate"`
 }
 
+// StepResult is how many visits came as far as a funnel's step, having gone
+// through all before it.
+type StepResult struct {
+	Goal
+	Visits int64 `json:"visits"`
+	// Rate is their share of the visits that began the funnel, and Kept of
+	// those at the step before; nil without visits.
+	Rate *float64 `json:"rate"`
+	Kept *float64 `json:"kept"`
+}
+
+// FunnelResult is how far visits came through a funnel.
+type FunnelResult struct {
+	Name  string       `json:"name"`
+	Steps []StepResult `json:"steps"`
+}
+
 // Report is a site's analytics over a time.
 type Report struct {
 	Site     string    `json:"site"`
@@ -173,6 +190,7 @@ type Report struct {
 	// Breakdowns are the ten most frequent values of each dimension.
 	Breakdowns map[string][]Row `json:"breakdowns"`
 	Goals      []GoalResult     `json:"goals"`
+	Funnels    []FunnelResult   `json:"funnels"`
 	// Imported says that numbers brought from another tool are included.
 	Imported bool `json:"imported"`
 }
@@ -331,27 +349,74 @@ func (m *Module) breakdown(ctx context.Context, q querier, x question, dimension
 	return append([]Row{}, list...), err
 }
 
+// reached is the condition an event e that reaches g meets, with the value
+// it binds as n.
+func (g Goal) reached(n string) (sql, value string) {
+	kind, col := KindEvent, "name"
+	if g.Kind == "page" {
+		kind, col = KindView, "path"
+	}
+	sql = `e.kind='` + kind + `' AND `
+	if prefix, ok := strings.CutSuffix(g.Match, "*"); ok {
+		return sql + `starts_with(e.` + col + `,` + n + `)`, prefix
+	}
+	return sql + `e.` + col + `=` + n, g.Match
+}
+
+// funnels follows visits through each funnel: a step counts once it comes
+// after the step before it, whatever happened in between.
+func (m *Module) funnels(ctx context.Context, q querier, x question) ([]FunnelResult, error) {
+	out := []FunnelResult{}
+	for _, f := range x.site.Funnels {
+		where, args := x.where()
+		sql, counts := `WITH s0 AS (SELECT v.id AS visit FROM web_analytics_visits v WHERE `+where+`)`, []string{}
+		r := FunnelResult{Name: f.Name, Steps: make([]StepResult, len(f.Steps))}
+		into := make([]any, len(f.Steps))
+		for i, g := range f.Steps {
+			match, value := g.reached("$" + strconv.Itoa(len(args)+1))
+			args = append(args, value)
+			if i > 0 {
+				// One event is never two steps.
+				match += ` AND e.at>=p.at AND e.id<>p.event`
+			}
+			sql += `,s` + strconv.Itoa(i+1) + ` AS (SELECT p.visit,n.at,n.event FROM s` + strconv.Itoa(i) + ` p CROSS JOIN LATERAL (SELECT e.at,e.id AS event FROM web_analytics_events e WHERE e.visit_id=p.visit AND ` + match + ` ORDER BY e.at LIMIT 1) n)`
+			counts = append(counts, `(SELECT count(*) FROM s`+strconv.Itoa(i+1)+`)`)
+			r.Steps[i].Goal, into[i] = g, &r.Steps[i].Visits
+		}
+		if err := q.QueryRow(ctx, sql+` SELECT `+strings.Join(counts, ","), args...).Scan(into...); err != nil {
+			return nil, err
+		}
+		for i := range r.Steps {
+			s := &r.Steps[i]
+			s.Rate = share(s.Visits, r.Steps[0].Visits)
+			if i > 0 {
+				s.Kept = share(s.Visits, r.Steps[i-1].Visits)
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func share(n, of int64) *float64 {
+	if of == 0 {
+		return nil
+	}
+	v := float64(n) / float64(of)
+	return &v
+}
+
 func (m *Module) goals(ctx context.Context, q querier, x question, visits int64) ([]GoalResult, error) {
 	out := []GoalResult{}
 	where, args := x.where()
 	n := "$" + strconv.Itoa(len(args)+1)
 	for _, g := range x.site.Goals {
-		kind, col := KindEvent, "name"
-		if g.Kind == "page" {
-			kind, col = KindView, "path"
-		}
-		match, value := `e.`+col+`=`+n, g.Match
-		if prefix, ok := strings.CutSuffix(g.Match, "*"); ok {
-			match, value = `starts_with(e.`+col+`,`+n+`)`, prefix
-		}
+		match, value := g.reached(n)
 		r := GoalResult{Goal: g}
-		if err := q.QueryRow(ctx, `SELECT count(*) FROM web_analytics_visits v WHERE `+where+` AND EXISTS(SELECT 1 FROM web_analytics_events e WHERE e.visit_id=v.id AND e.kind='`+kind+`' AND `+match+`)`, append(slices.Clone(args), value)...).Scan(&r.Visits); err != nil {
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM web_analytics_visits v WHERE `+where+` AND EXISTS(SELECT 1 FROM web_analytics_events e WHERE e.visit_id=v.id AND `+match+`)`, append(slices.Clone(args), value)...).Scan(&r.Visits); err != nil {
 			return nil, err
 		}
-		if visits > 0 {
-			rate := float64(r.Visits) / float64(visits)
-			r.Rate = &rate
-		}
+		r.Rate = share(r.Visits, visits)
 		out = append(out, r)
 	}
 	return out, nil
@@ -375,7 +440,10 @@ func (m *Module) report(ctx context.Context, x question) (Report, error) {
 				return err
 			}
 		}
-		out.Goals, err = m.goals(ctx, tx, x, out.Totals.Visits)
+		if out.Goals, err = m.goals(ctx, tx, x, out.Totals.Visits); err != nil {
+			return err
+		}
+		out.Funnels, err = m.funnels(ctx, tx, x)
 		return err
 	})
 	return out, err
