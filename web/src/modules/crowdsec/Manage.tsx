@@ -1142,6 +1142,7 @@ function RegistrationsView({
       )}
       {secret && (
         <Modal
+          closeOnBackdrop={false}
           title={
             secret.kind === "machine"
               ? "Machine Credentials"

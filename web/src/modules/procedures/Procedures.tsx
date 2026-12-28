@@ -699,6 +699,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
       )}
       {confirmation && (
         <Modal
+          closeOnBackdrop={false}
           title={
             confirmation.kind === "run"
               ? "Run This Procedure?"

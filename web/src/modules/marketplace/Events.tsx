@@ -273,7 +273,11 @@ function SecretDialog({
   const copy = (what: string, value: string) =>
     void navigator.clipboard?.writeText(value).then(() => setCopied(what));
   return (
-    <Modal title={`${source.label}: Webhook Secret`} onClose={onClose}>
+    <Modal
+      closeOnBackdrop={false}
+      title={`${source.label}: Webhook Secret`}
+      onClose={onClose}
+    >
       {made ? (
         <div className="plugin-secret">
           <Status tone="warn">

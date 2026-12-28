@@ -104,7 +104,12 @@ export default function AddDevice({
   );
   if (install)
     return (
-      <Modal title={"Install on " + name} onClose={onClose} medium>
+      <Modal
+        closeOnBackdrop={false}
+        title={"Install on " + name}
+        onClose={onClose}
+        medium
+      >
         <ErrorBox error={error} />
         <p>
           Run this on the device as a user who can use sudo. An administrator

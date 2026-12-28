@@ -54,6 +54,14 @@
   gap: var(--space-8);
   margin-block-end: var(--space-8);
 }
+fieldset:has(> .wa-goal, > .wa-funnel) {
+  margin-block-end: var(--space-16);
+}
+.wa-funnel {
+  margin-block-end: var(--space-16);
+  padding-block-end: var(--space-16);
+  border-block-end: 1px solid var(--line);
+}
 .wa-stack {
   display: grid;
   gap: var(--space-16);

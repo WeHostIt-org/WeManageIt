@@ -1142,6 +1142,7 @@ function SourcePage({
       </Tabs>
       {rotating && (
         <Modal
+          closeOnBackdrop={false}
           title={rotated ? "New Secret" : "Rotate Secret?"}
           onClose={() => {
             setRotating(false);

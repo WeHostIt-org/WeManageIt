@@ -157,6 +157,11 @@ func Accepted(w http.ResponseWriter, j Job, err error) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	var stopped *StoppedError
+	if errors.As(err, &stopped) {
+		platform.Error(w, 423, stopped.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not queue execution")
 		return

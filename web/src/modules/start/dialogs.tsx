@@ -370,7 +370,7 @@ export function WallDialog({
     }
   }
   return (
-    <Modal title="Wall Links" onClose={onClose} medium>
+    <Modal closeOnBackdrop={false} title="Wall Links" onClose={onClose} medium>
       <ErrorBox error={error} />
       <p>
         Anyone with a wall link sees this page without signing in, with the

@@ -137,6 +137,10 @@ type Module struct {
 	// FIMScan asks a Server's agent for a file integrity scan (the agents
 	// module); nil leaves file integrity monitoring off.
 	FIMScan func(ctx context.Context, agent string, in agentprotocol.FIMScanRequest) (agentprotocol.FIMScan, error)
+	// KillRecorded notes a use of the file integrity or assessment kill
+	// switch in the Kill Switches log (killswitches.Module), in the
+	// change's transaction.
+	KillRecorded func(ctx context.Context, tx pgx.Tx, u platform.User, id string, stop bool, reason string) error
 	// Files keeps Cases' uploads (the binary data store); nil refuses
 	// uploads.
 	Files EvidenceStore

@@ -285,7 +285,7 @@ func (m *Module) take(ctx context.Context, p *known, raw []byte, r *http.Request
 		person = h.Sum(nil)[:16]
 	}
 	p.scrub.event(e)
-	alert, fresh, err := m.keep(ctx, p, e, person, now)
+	alert, change, fresh, err := m.keep(ctx, p, e, person, now)
 	if err != nil {
 		slog.WarnContext(ctx, "Errors: an event was not kept", "project", p.ID, "error", err)
 		return "", 0, http.StatusServiceUnavailable, "Try again shortly"
@@ -296,6 +296,9 @@ func (m *Module) take(ctx context.Context, p *known, raw []byte, r *http.Request
 	}
 	if alert != nil {
 		m.tell(ctx, p, *alert)
+	}
+	if change != nil {
+		m.changed(ctx, p, *change)
 	}
 	return e.ID, 0, 0, ""
 }
@@ -364,65 +367,79 @@ func (m *Module) tell(ctx context.Context, p *known, a Alert) {
 	}
 }
 
-// keep adds an event to its issue. fresh is false for one sent twice.
-func (m *Module) keep(ctx context.Context, p *known, e *Event, person []byte, now time.Time) (alert *Alert, fresh bool, err error) {
+// changed starts the Flows that listen for an issue, a few a minute at most.
+func (m *Module) changed(ctx context.Context, p *known, c Change) {
+	if m.Changed == nil || p.tenant != tenant.Platform || !m.rate.Key("f:"+p.ID, 10, m.now()) {
+		return
+	}
+	// Whoever has the key of a public web page chose these texts.
+	c.Project, c.ProjectID = p.Name, p.ID
+	c.Title, c.Culprit, c.Environment, c.Release = intake.Quote(c.Title), intake.Quote(c.Culprit), intake.Quote(c.Environment), intake.Quote(c.Release)
+	m.Changed(ctx, c)
+}
+
+// keep adds an event to its issue. fresh is false for one sent twice, and
+// change is nil unless the issue is new or came back.
+func (m *Module) keep(ctx context.Context, p *known, e *Event, person []byte, now time.Time) (alert *Alert, change *Change, fresh bool, err error) {
 	hash := groupHash(e, p.Rules)
 	name, culprit := title(e)
 	owner := int64(p.tenant)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	defer tx.Rollback(ctx)
 	// Events of one group wait for each other, so a new one makes a single
 	// issue, and one sent twice is seen.
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, p.ID+digest(string(hash))); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	var sent bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM error_events WHERE project_id=$1 AND event_id=$2)`, p.ID, e.ID).Scan(&sent); err != nil || sent {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if e.Release != "" {
 		if _, err = tx.Exec(ctx, `INSERT INTO error_releases(id,project_id,version,created_at,environment,last_at,events,tenant_id) VALUES($1,$2,$3,$4,$5,$4,1,$6)
  ON CONFLICT(project_id,version) DO UPDATE SET last_at=EXCLUDED.last_at,events=error_releases.events+1`, platform.ID(), p.ID, e.Release, now, e.Environment, owner); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 	}
 	var i struct {
 		id, status, resolvedIn string
+		number                 int
 		next                   bool
 		resolvedAt             *time.Time
 		wakeAt                 *int64
 		events                 int64
 	}
-	err = tx.QueryRow(ctx, `SELECT i.id::text,i.status,i.resolved_in,i.next_release,i.resolved_at,i.ignored_events,i.events FROM error_groups g JOIN error_issues i ON i.id=g.issue_id WHERE g.project_id=$1 AND g.hash=$2 FOR UPDATE OF i`, p.ID, hash).
-		Scan(&i.id, &i.status, &i.resolvedIn, &i.next, &i.resolvedAt, &i.wakeAt, &i.events)
+	err = tx.QueryRow(ctx, `SELECT i.id::text,i.number,i.status,i.resolved_in,i.next_release,i.resolved_at,i.ignored_events,i.events FROM error_groups g JOIN error_issues i ON i.id=g.issue_id WHERE g.project_id=$1 AND g.hash=$2 FOR UPDATE OF i`, p.ID, hash).
+		Scan(&i.id, &i.number, &i.status, &i.resolvedIn, &i.next, &i.resolvedAt, &i.wakeAt, &i.events)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		i.id, i.status = platform.ID(), "unresolved"
 		var number int
 		if err = tx.QueryRow(ctx, `UPDATE error_projects SET last_issue=last_issue+1 WHERE id=$1 RETURNING last_issue`, p.ID).Scan(&number); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO error_issues(id,project_id,number,title,culprit,platform,level,first_at,last_at,first_release,last_release,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$9,$10)`,
 			i.id, p.ID, number, name, culprit, e.Platform, e.Level, e.At, e.Release, owner); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO error_groups(project_id,hash,issue_id,title,tenant_id) VALUES($1,$2,$3,$4,$5)`, p.ID, hash, i.id, name, owner); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
+		change = &Change{Kind: "new", Number: number}
 		if p.Alerts.New {
 			alert = &Alert{Kind: "new", Title: "New error in " + p.Name + ": " + name}
 		}
 	case err != nil:
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	back := false
 	switch i.status {
 	case "resolved":
 		if back, err = m.returned(ctx, tx, p.ID, e, i.resolvedIn, i.next, i.resolvedAt); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if back && p.Alerts.Regression {
 			alert = &Alert{Kind: "regression", Title: "A resolved error is back in " + p.Name + ": " + name}
@@ -432,11 +449,14 @@ func (m *Module) keep(ctx context.Context, p *known, e *Event, person []byte, no
 			alert = &Alert{Kind: "regression", Title: "An ignored error happened as often as you set in " + p.Name + ": " + name}
 		}
 	}
+	if back {
+		change = &Change{Kind: "returned", Number: i.number}
+	}
 	people := 0
 	if person != nil {
 		tag, err := tx.Exec(ctx, `INSERT INTO error_people(issue_id,person,tenant_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, i.id, person, owner)
 		if err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		people = int(tag.RowsAffected())
 	}
@@ -447,17 +467,17 @@ func (m *Module) keep(ctx context.Context, p *known, e *Event, person []byte, no
  ignored_until=CASE WHEN $8 THEN NULL ELSE ignored_until END,ignored_events=CASE WHEN $8 THEN NULL ELSE ignored_events END,revision=CASE WHEN $8 THEN revision+1 ELSE revision END
  FROM (SELECT count(*)=1 alone FROM error_groups WHERE issue_id=$1) g WHERE id=$1`,
 		i.id, people, e.At, e.Level, name, culprit, e.Release, back, now); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	hour := e.At.Truncate(time.Hour)
 	if _, err = tx.Exec(ctx, `INSERT INTO error_hours(project_id,issue_id,hour,environment,events,tenant_id) VALUES($1,$2,$3,$4,1,$5) ON CONFLICT(issue_id,hour,environment) DO UPDATE SET events=error_hours.events+1`,
 		p.ID, i.id, hour, e.Environment, owner); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if p.Alerts.Hourly > 0 && i.status != "ignored" {
 		var n int64
 		if err = tx.QueryRow(ctx, `SELECT sum(events) FROM error_hours WHERE issue_id=$1 AND hour=$2`, i.id, hour).Scan(&n); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if n == int64(p.Alerts.Hourly) {
 			alert = &Alert{Kind: "volume", Title: strconv.FormatInt(n, 10) + " errors in an hour in " + p.Name + ": " + name}
@@ -465,22 +485,25 @@ func (m *Module) keep(ctx context.Context, p *known, e *Event, person []byte, no
 	}
 	var kept int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM error_events WHERE issue_id=$1 AND at>$2 LIMIT $3) x`, i.id, now.Add(-24*time.Hour), keptADay).Scan(&kept); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if kept < keptADay {
 		data, err := json.Marshal(e)
 		if err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO error_events(id,project_id,issue_id,hash,event_id,at,environment,release,trace_id,data,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11) ON CONFLICT DO NOTHING`,
 			platform.ID(), p.ID, i.id, hash, e.ID, e.At, e.Environment, e.Release, e.TraceID, string(data), owner); err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 	}
 	if alert != nil {
 		alert.IssueID, alert.Detail, alert.Environment, alert.Release = i.id, culprit, e.Environment, e.Release
 	}
-	return alert, true, tx.Commit(ctx)
+	if change != nil {
+		change.IssueID, change.Title, change.Culprit, change.Level, change.Environment, change.Release = i.id, name, culprit, e.Level, e.Environment, e.Release
+	}
+	return alert, change, true, tx.Commit(ctx)
 }
 
 // returned says whether an event brings a resolved issue back. An issue

@@ -16,6 +16,8 @@ import {
   FlaskConical,
   FileChartColumn,
   Building2,
+  OctagonX,
+  Brain,
   GitBranch,
   Workflow,
   BookOpenCheck,
@@ -243,7 +245,8 @@ import { takeConsentReturn } from "./modules/ai/access";
 import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { hostConnection } from "./lib/connection";
-import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { KillSwitchBanner } from "./modules/killswitches/KillSwitchBanner";
+import { YoloBanner } from "./modules/ai/assistant/Yolo";
 import { DemoBanner, type DemoStatus } from "./modules/demo/DemoBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
@@ -455,6 +458,7 @@ const PluginWorkspace = lazy(
   () => import("./modules/marketplace/PluginWorkspace"),
 );
 const Sites = lazy(() => import("./modules/websites/Sites"));
+const KillSwitches = lazy(() => import("./modules/killswitches/KillSwitches"));
 const Tenants = lazy(() => import("./modules/tenancy/Tenants"));
 const TenantShell = lazy(() =>
   import("./modules/tenancy/TenantHome").then((m) => ({
@@ -576,6 +580,7 @@ const DataTables = lazy(() => import("./modules/connections/DataTables"));
 const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
 const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
+const AIMemory = lazy(() => import("./modules/ai/memory/AIMemory"));
 const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
 const AssistantPage = lazy(
   () => import("./modules/ai/assistant/AssistantPage"),
@@ -2492,6 +2497,7 @@ export default function App() {
     ["AI overview", Sparkles],
     ["My AI", Bot],
     ["AI assistant", MessageSquare],
+    ["AI memory", Brain],
     ["Connect a client", Cable],
     ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
@@ -2566,6 +2572,7 @@ export default function App() {
           ["Proxmox Backup Server", DatabaseBackup],
           ["Identity & access", UserCog],
           ["Tenants", Building2],
+          ["Kill Switches", OctagonX],
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
@@ -3144,12 +3151,11 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           {serves(edition, "changes") && <FreezeBanner />}
-          {serves(edition, "ai") && (
-            <KillSwitchBanner
-              admin={user.role === "admin"}
-              policyHash={pageHash("AI policy")}
-            />
-          )}
+          <KillSwitchBanner
+            admin={user.role === "admin"}
+            pageHref={pageHash("Kill Switches")}
+          />
+          {serves(edition, "ai") && <YoloBanner />}
           {!hiddenByAdmin &&
             !detail &&
             !wiki &&
@@ -3441,6 +3447,7 @@ export default function App() {
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
                 {page === "AI assistant" && <AssistantPage />}
+                {page === "AI memory" && <AIMemory />}
                 {page === "Connect a client" && <ConnectClient />}
                 {page === "AI tools and access" && (
                   <AIToolsAccess admin={admin} />
@@ -4005,6 +4012,7 @@ export default function App() {
                   />
                 )}
                 {page === "Tenants" && <Tenants />}
+                {page === "Kill Switches" && admin && <KillSwitches />}
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}
                 {page === "File Integrity" && <FileIntegrityPage user={user} />}

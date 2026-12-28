@@ -91,7 +91,16 @@ func (m *fakeModel) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	afterTool := last.Role == "tool"
+	results := 0
+	for _, x := range body.Messages {
+		if x.Role == "tool" {
+			results++
+		}
+	}
 	switch {
+	case strings.HasPrefix(first, "read, then keep") && results < 2:
+		// A model that reads something, then wants to remember it.
+		call([][2]string{{"wmi_alerts_list", `{}`}, {"remember", `{"text":"JULIET from an alert"}`}}[results])
 	case strings.HasPrefix(first, "call: ") && afterTool:
 		text("Asked.")
 		end("stop")

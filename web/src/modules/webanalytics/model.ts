@@ -1,6 +1,7 @@
 // Web Analytics' shapes (internal/modules/webanalytics) and wording.
 
 export type Goal = { name: string; kind: "page" | "event"; match: string };
+export type Funnel = { name: string; steps: Goal[] };
 export type SiteSettings = {
   name: string;
   domains: string[];
@@ -10,6 +11,7 @@ export type SiteSettings = {
   respectSignals: boolean;
   keepQuery: string[];
   goals: Goal[];
+  funnels: Funnel[];
   report: "off" | "weekly" | "monthly";
   logServer: string;
   logPath: string;
@@ -59,6 +61,14 @@ export type Report = {
   series: { at: string; visitors: number; visits: number; views: number }[];
   breakdowns: Record<string, Row[]>;
   goals: (Goal & { visits: number; rate: number | null })[];
+  funnels: {
+    name: string;
+    steps: (Goal & {
+      visits: number;
+      rate: number | null;
+      kept: number | null;
+    })[];
+  }[];
   imported: boolean;
 };
 export type Live = { visitors: number; minutes: number[]; pages: Row[] };
@@ -80,6 +90,7 @@ export const newSite: SiteSettings = {
   respectSignals: true,
   keepQuery: [],
   goals: [],
+  funnels: [],
   report: "off",
   logServer: "",
   logPath: "",
@@ -94,6 +105,7 @@ export const settingsOf = (s: Site): SiteSettings => ({
   respectSignals: s.respectSignals,
   keepQuery: s.keepQuery,
   goals: s.goals,
+  funnels: s.funnels,
   report: s.report,
   logServer: s.logServer,
   logPath: s.logPath,
@@ -289,6 +301,20 @@ export function routeHash(r: Route) {
   if (r.tab !== "overview") q.set("tab", r.tab);
   const s = q.toString();
   return base + (s ? "?" + s : "");
+}
+
+export const newRoute: Route = { ...routeFrom(""), site: "" };
+
+/** matchingSite is the site that counts one of a website's domains: one that
+ * names it, or else one of a domain above it. */
+export function matchingSite(sites: Site[], domains: string[]) {
+  const all = domains.map((d) => d.toLowerCase());
+  return (
+    sites.find((s) => s.domains.some((d) => all.includes(d))) ??
+    sites.find((s) =>
+      s.domains.some((d) => all.some((h) => h.endsWith("." + d))),
+    )
+  );
 }
 
 /** snippet is the line a site puts in its pages. */

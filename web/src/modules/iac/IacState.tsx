@@ -101,7 +101,12 @@ export function StateDialog({
   const versions = state?.versions ?? [];
   const base = location.origin + (state?.path ?? "");
   return (
-    <Modal title={"State of " + env.name} onClose={onClose} wide>
+    <Modal
+      closeOnBackdrop={false}
+      title={"State of " + env.name}
+      onClose={onClose}
+      wide
+    >
       <div className="iac-review">
         <ErrorBox error={error} />
         {notice && <p role="status">{notice}</p>}

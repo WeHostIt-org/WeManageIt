@@ -72,6 +72,8 @@ type ProjectSettings struct {
 	Filters Filters       `json:"filters"`
 	Rules   []Rule        `json:"rules"`
 	Alerts  AlertSettings `json:"alerts"`
+	// Deploys names the Stack that runs the application.
+	Deploys Deploys `json:"deploys"`
 }
 
 // Project is an application whose errors are collected.
@@ -173,6 +175,9 @@ func (s *ProjectSettings) check() string {
 	}
 	f, p := &s.Filters, &s.Privacy
 	f.Messages, f.Releases, f.Environments, p.Names, p.Patterns = tidy(f.Messages, 300), tidy(f.Releases, 200), tidy(f.Environments, 64), tidy(p.Names, 100), tidy(p.Patterns, 300)
+	if msg := s.Deploys.check(); msg != "" {
+		return msg
+	}
 	switch {
 	case len(s.Origins) > 50:
 		return "A project has up to 50 websites"
@@ -349,7 +354,7 @@ func (m *Module) audited(r *http.Request, action, resource string, before, after
 
 func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 	in, ok := m.input(w, r)
-	if !ok {
+	if !ok || !m.stackAllowed(w, r, in.Deploys.Stack, "") {
 		return
 	}
 	ctx := r.Context()
@@ -403,7 +408,7 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in, ok := m.input(w, r)
-	if !ok {
+	if !ok || !m.stackAllowed(w, r, in.Deploys.Stack, before.Deploys.Stack) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE error_projects SET name=$4,platform=$5,enabled=$6,settings=$7::jsonb,updated_by=$8,updated_at=now(),revision=revision+1 WHERE id=$1 AND tenant_id=$2 AND revision=$3`,

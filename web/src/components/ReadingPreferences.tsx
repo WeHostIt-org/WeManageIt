@@ -162,6 +162,19 @@ export default function ReadingPreferences() {
           <HelpTip doc="help" id="underline-links-help" className="muted small">
             Recognize links without relying on colour.
           </HelpTip>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={look.clickOutside}
+              onChange={(e) => choose({ clickOutside: e.target.checked })}
+              aria-describedby="click-outside-help"
+            />
+            Close dialogs with a click outside
+          </label>
+          <HelpTip doc="help" id="click-outside-help" className="muted small">
+            A dialog you changed something in asks first. Questions, and keys
+            that are shown once, stay open.
+          </HelpTip>
           <fieldset className="segmented" aria-describedby="motion-help">
             <legend>Motion</legend>
             {(

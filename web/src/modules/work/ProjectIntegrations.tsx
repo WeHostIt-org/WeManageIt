@@ -664,6 +664,7 @@ export function HooksPanel({ project }: { project: Project }) {
       <ErrorBox error={error} />
       {secret && (
         <Modal
+          closeOnBackdrop={false}
           title={`Secret for ${secret.name}`}
           onClose={() => setSecret(undefined)}
         >

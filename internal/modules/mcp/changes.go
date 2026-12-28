@@ -65,7 +65,7 @@ func (m *Module) changeTools() []spec {
 				if arg(a, "title") == "" || arg(a, "steps") == "" || len(arg(a, "steps")) > 6000 {
 					return ai.RequestInput{}, errors.New("give a title and up to 6,000 characters of steps")
 				}
-				return ai.RequestInput{Title: "Plan: " + arg(a, "title"), Summary: "Steps:\n" + arg(a, "steps") + "\n\nWhy: " + arg(a, "why") + "\n\nRollback: " + arg(a, "rollback")}, nil
+				return ai.RequestInput{Asks: "A plan is for you to read first", Title: "Plan: " + arg(a, "title"), Summary: "Steps:\n" + arg(a, "steps") + "\n\nWhy: " + arg(a, "why") + "\n\nRollback: " + arg(a, "rollback")}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				return map[string]any{"reviewed": true, "title": arg(a, "title")}, nil
@@ -79,7 +79,7 @@ func (m *Module) changeTools() []spec {
 				if rule == nil || strings.TrimSpace(title) == "" {
 					return ai.RequestInput{}, errors.New("give the rule with its title")
 				}
-				return ai.RequestInput{Title: "Draft alert rule: " + title, Summary: "Created paused once approved.\n\nWhy: " + arg(a, "why") + "\n\n" + pretty(rule)}, nil
+				return ai.RequestInput{Asks: ai.AsksNever, Title: "Draft alert rule: " + title, Summary: "Created paused once approved.\n\nWhy: " + arg(a, "why") + "\n\n" + pretty(rule)}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				rule, _ := a["rule"].(map[string]any)
@@ -95,7 +95,7 @@ func (m *Module) changeTools() []spec {
 					return ai.RequestInput{}, errors.New("give a name of up to 60 characters")
 				}
 				body := dashboardBody(a)
-				return ai.RequestInput{Title: "Draft dashboard: " + arg(a, "name"), Summary: "Why: " + arg(a, "why") + "\n\n" + pretty(body)}, nil
+				return ai.RequestInput{Asks: ai.AsksNever, Title: "Draft dashboard: " + arg(a, "name"), Summary: "Why: " + arg(a, "why") + "\n\n" + pretty(body)}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				return m.post(r, "/api/dashboards", dashboardBody(a))
@@ -122,7 +122,7 @@ func (m *Module) changeTools() []spec {
 						return ai.RequestInput{}, errors.New(c.Error)
 					}
 				}
-				return ai.RequestInput{Title: fmt.Sprintf("Save %s %s", it.Kind, it.Name), Summary: "Why: " + arg(a, "why") + "\n\nChanges:\n" + pretty(summary(changes)),
+				return ai.RequestInput{Asks: "Saving Scripts, Flows and other items always asks: they could do anything later", Title: fmt.Sprintf("Save %s %s", it.Kind, it.Name), Summary: "Why: " + arg(a, "why") + "\n\nChanges:\n" + pretty(summary(changes)),
 					WorkspaceID: arg(a, "workspace"), Pin: map[string]any{"workspace": arg(a, "workspace"), "kind": it.Kind, "name": it.Name, "changes": changesDigest(changes)}}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
@@ -173,7 +173,7 @@ func (m *Module) changeTools() []spec {
 					return ai.RequestInput{}, err
 				}
 				minutes, _ := a["minutes"].(float64)
-				return ai.RequestInput{Title: "Request access to connection " + c, Summary: fmt.Sprintf("Ask for %d minutes of access to Remote Access connection %s.\n\nReason: %s", int(minutes), c, arg(a, "why"))}, nil
+				return ai.RequestInput{Asks: "Access always asks", Title: "Request access to connection " + c, Summary: fmt.Sprintf("Ask for %d minutes of access to Remote Access connection %s.\n\nReason: %s", int(minutes), c, arg(a, "why"))}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				c, err := id(a, "connection")
@@ -198,7 +198,7 @@ func (m *Module) changeTools() []spec {
 				if err := m.mustCan(r, "POST", "/api/environments/"+env+"/containers/"+c+"/restart"); err != nil {
 					return ai.RequestInput{}, err
 				}
-				return ai.RequestInput{Title: "Restart container " + arg(a, "container"), Summary: fmt.Sprintf("Restart container %s on server %s.\n\nWhy: %s", arg(a, "container"), arg(a, "server"), arg(a, "why"))}, nil
+				return ai.RequestInput{Asks: production(m, r, arg(a, "server")), Title: "Restart container " + arg(a, "container"), Summary: fmt.Sprintf("Restart container %s on server %s.\n\nWhy: %s", arg(a, "container"), arg(a, "server"), arg(a, "why"))}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				env, _ := id(a, "server")
@@ -216,7 +216,7 @@ func (m *Module) changeTools() []spec {
 				if err := m.mustCan(r, "POST", "/api/backup-policies/"+p+"/run"); err != nil {
 					return ai.RequestInput{}, err
 				}
-				return ai.RequestInput{Title: "Run backup policy " + arg(a, "policy"), Summary: "Back up now with policy " + arg(a, "policy") + ".\n\nWhy: " + arg(a, "why")}, nil
+				return ai.RequestInput{Asks: ai.AsksNever, Title: "Run backup policy " + arg(a, "policy"), Summary: "Back up now with policy " + arg(a, "policy") + ".\n\nWhy: " + arg(a, "why")}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				p, _ := id(a, "policy")
@@ -233,7 +233,7 @@ func (m *Module) changeTools() []spec {
 				if err := m.mustCan(r, "POST", "/api/alerts/"+al+"/resolve"); err != nil {
 					return ai.RequestInput{}, err
 				}
-				return ai.RequestInput{Title: "Resolve alert " + arg(a, "alert"), Summary: "Resolve alert " + arg(a, "alert") + ".\n\nWhy: " + arg(a, "why")}, nil
+				return ai.RequestInput{Asks: ai.AsksNever, Title: "Resolve alert " + arg(a, "alert"), Summary: "Resolve alert " + arg(a, "alert") + ".\n\nWhy: " + arg(a, "why")}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				al, _ := id(a, "alert")
@@ -250,13 +250,37 @@ func (m *Module) changeTools() []spec {
 				if err := m.mustCan(r, "POST", "/api/incidents/"+in+"/acknowledge"); err != nil {
 					return ai.RequestInput{}, err
 				}
-				return ai.RequestInput{Title: "Acknowledge incident " + arg(a, "incident"), Summary: "Acknowledge incident " + arg(a, "incident") + ".\n\nWhy: " + arg(a, "why")}, nil
+				return ai.RequestInput{Asks: ai.AsksNever, Title: "Acknowledge incident " + arg(a, "incident"), Summary: "Acknowledge incident " + arg(a, "incident") + ".\n\nWhy: " + arg(a, "why")}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				in, _ := id(a, "incident")
 				return m.post(r, "/api/incidents/"+in+"/acknowledge", map[string]any{})
 			}},
 	}
+}
+
+// production says how YOLO Mode treats a change on a Server: one tagged
+// prod or production asks unless the policy lets it run, and one that
+// cannot be read counts as production.
+func production(m *Module, r *http.Request, server string) string {
+	var list []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := m.api(r, "GET", "/api/environments", nil, &list); err != nil {
+		return ai.AsksProduction
+	}
+	for _, e := range list {
+		if e.ID == server {
+			for _, t := range e.Tags {
+				if t = strings.ToLower(strings.TrimSpace(t)); t == "prod" || t == "production" || strings.HasSuffix(t, ":prod") || strings.HasSuffix(t, ":production") || strings.HasSuffix(t, "=prod") || strings.HasSuffix(t, "=production") {
+					return ai.AsksProduction
+				}
+			}
+			return ai.AsksNever
+		}
+	}
+	return ai.AsksProduction
 }
 
 func dashboardBody(a map[string]any) map[string]any {
