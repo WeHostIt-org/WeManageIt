@@ -91,7 +91,7 @@ export function LanguageMatrix({
               <th scope="col">Runs</th>
               <th scope="col">Inputs</th>
               <th scope="col">Packages</th>
-              <th scope="col">Shared modules</th>
+              <th scope="col">Shared Modules</th>
               <th scope="col">Workflows</th>
               <th scope="col">Workers</th>
               <th scope="col">Evidence</th>

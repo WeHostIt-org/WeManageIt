@@ -350,7 +350,7 @@ message, log links and evidence; and the run's record of who did what and when, 
 
 A run **Succeeded** only when every step succeeded or was skipped on purpose (by a person, or because its condition did
 not hold). A run that finished with steps skipped because of a failure, or an optional step that failed, is **Finished
-With Skipped Steps**. The page says when what it shows may be out of date, with **Reload**.
+with Skipped Steps**. The page says when what it shows may be out of date, with **Reload**.
 
 **Pause** stops new steps from starting; running steps finish. **Resume** goes on in the run's mode: the plan, or its
 rollback. **Skip** (with a reason) passes a step that has not run, failed or waits for a decision; a manual step with a
@@ -681,7 +681,7 @@ Lists are newest first. A report reads at most 500 runs and 20,000 drill results
 the page, in the PDF, the CSV and the evidence, and counts the newest. A report is reused for 30 seconds per person and
 quarter, so a change can take that long to show.
 
-**Record As Evidence** saves a summary of the report, with a link to it, as the evidence of one Compliance control for
+**Record as Evidence** saves a summary of the report, with a link to it, as the evidence of one Compliance control for
 that quarter (see [Compliance](COMPLIANCE.md#evidence-from-other-modules)). The summary holds counts only, never a
 service or plan name, because **everyone who may read Compliance reads its evidence**, whatever they may see in
 Recovery; the link leads to the report, which shows each reader only their part. Compliance's rules apply: it needs an

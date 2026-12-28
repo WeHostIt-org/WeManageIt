@@ -525,7 +525,7 @@ export function PodWorkspace({
                 label={`${pod} summary`}
                 items={[
                   { label: "Restarts", value: String(data.restarts) },
-                  { label: "QoS class", value: data.qos || "—" },
+                  { label: "QoS Class", value: data.qos || "—" },
                   { label: "Pod IP", value: data.ip || "None yet" },
                   { label: "Created", value: <Ago at={data.created} /> },
                 ]}
@@ -542,8 +542,8 @@ export function PodWorkspace({
                         <th scope="col">Container</th>
                         <th scope="col">State</th>
                         <th scope="col">Restarts</th>
-                        <th scope="col">Last exit</th>
-                        <th scope="col">Requests / limits</th>
+                        <th scope="col">Last Exit</th>
+                        <th scope="col">Requests / Limits</th>
                       </tr>
                     </thead>
                     <tbody>

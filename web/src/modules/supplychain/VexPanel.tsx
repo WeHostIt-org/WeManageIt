@@ -163,11 +163,11 @@ export default function VexPanel({
           <table aria-label="VEX statements">
             <thead>
               <tr>
-                <th>VULNERABILITY</th>
-                <th>IMAGE</th>
-                <th>STATUS</th>
-                <th>COVERS</th>
-                <th>ACTIONS</th>
+                <th>Vulnerability</th>
+                <th>Image</th>
+                <th>Status</th>
+                <th>Covers</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

@@ -403,10 +403,10 @@ for (const theme of ["dark", "light"])
     async () => {
       const p = await open(core(), { theme });
       const blog = p.locator(".stack-item", { hasText: "blog" });
-      await blog.getByText("Drifted from Git").waitFor();
+      await blog.getByText("Drifted From Git").waitFor();
       // The marker is part of the row's name; the link is on the Stack.
-      assert.match(await blog.innerText(), /Drifted from Git/);
-      assert.equal(await blog.locator(".stack-drift svg").count(), 1);
+      assert.match(await blog.innerText(), /Drifted From Git/);
+      assert.equal(await blog.locator(".stack-flag.drift svg").count(), 1);
       assert.equal(await p.getByText("Review Git Differences").count(), 0);
       assert.equal(await p.locator(".stack-editor").count(), 0);
       await shot(p, `issue-1-5-list-${theme}`);

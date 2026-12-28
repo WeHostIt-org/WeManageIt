@@ -362,7 +362,7 @@ func (m *Module) syncKnowledge(ctx context.Context) {
 
 const (
 	knowledgeSyncItems = 200
-	// searchesPerHour bounds Search By Meaning per person.
+	// searchesPerHour bounds Search by Meaning per person.
 	searchesPerHour = 120
 	// searchSlots bounds searches by meaning running at once.
 	searchSlots = 4

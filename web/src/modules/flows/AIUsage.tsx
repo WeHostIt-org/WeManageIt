@@ -482,8 +482,8 @@ function Prices() {
                 <th>Model</th>
                 <th>Input</th>
                 <th>Output</th>
-                <th>Cache read</th>
-                <th>Cache write</th>
+                <th>Cache Read</th>
+                <th>Cache Write</th>
                 <th />
               </tr>
             </thead>

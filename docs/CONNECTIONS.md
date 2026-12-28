@@ -35,9 +35,9 @@ Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registrie
 
 Each of these pages says the same at its top.
 
-## Setup For This Page
+## Setup for This Page
 
-Pages that need something first show a checklist called **Setup For This Page**. On Compose Stacks it is called **Deploy A
+Pages that need something first show a checklist called **Setup for This Page**. On Compose Stacks it is called **Deploy a
 Stack From Git**, and on a website **Publish Setup For** and the site's name. It is about that page alone; the
 [Setup Checklist](ONBOARDING.md) in Help is the one for the whole of WeManageIt.
 
@@ -48,7 +48,7 @@ browser. It folds up when every step that the page needs is done.
 
 | Where | What it covers |
 | --- | --- |
-| Environments, **Setup For This Environment** on a Docker environment's card | Engine, agent, metrics, backup policy |
+| Environments, **Setup for This Environment** on a Docker environment's card | Engine, agent, metrics, backup policy |
 | Backups > Overview | Repository, policy, first backup, restore test, recovery objectives, recovery drill |
 | Compose Stacks | Docker environment, Git repository, a Stack from it |
 | Notifications | Channel, route, who it sends to, a delivered message |

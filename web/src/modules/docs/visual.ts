@@ -3,7 +3,7 @@
 // person changed back into Markdown, which stays the page's only source.
 // Blocks nobody touched keep their exact text. A block the converter below
 // cannot carry over unchanged (it would read differently afterwards) is
-// shown read-only, with Edit In Write.
+// shown read-only, with Edit in Write.
 //
 // The converter keeps the structure Markdown can hold: headings,
 // paragraphs, emphasis, code, links, images, lists and task items, quotes,
@@ -292,7 +292,7 @@ export function splitBlocks(
   return out;
 }
 
-const editLabel = "Edit In Write";
+const editLabel = "Edit in Write";
 
 /** drawVisual fills root with the page's blocks, each in its own wrapper,
  * and works out which of them can be converted back. markup draws one
@@ -318,7 +318,7 @@ export function drawVisual(
     const html = el.innerHTML;
     probe.innerHTML = markup(markdownFromDom(el));
     // A code block alone is not editable here either (its text is kept
-    // whole), so it offers Edit In Write too.
+    // whole), so it offers Edit in Write too.
     const codeOnly =
       el.children.length === 1 && el.firstElementChild?.tagName === "PRE";
     const fixed = codeOnly || probe.innerHTML !== html;

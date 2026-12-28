@@ -37,10 +37,10 @@ test("the headline counts verified of targeted findings, zeros included", () => 
       step("no-fix", "skipped", ["d"]),
     ],
   });
-  assert.equal(verifiedLine(s), "2 Of 3 Findings Verified");
+  assert.equal(verifiedLine(s), "2 of 3 Findings Verified");
   assert.equal(
     verifiedLine(summaryOf({ steps: [step("no-fix", "skipped", ["d"])] })),
-    "0 Of 0 Findings Verified",
+    "0 of 0 Findings Verified",
   );
 });
 

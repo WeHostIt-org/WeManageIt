@@ -251,7 +251,7 @@ Backups taken before changes are not copied.
 has first. After the Local API loses its database, **Register Again** registers a missing machine or bouncer and shows
 its new credentials once; give them to the bouncer or machine. WeManageIt keeps no copy.
 
-To hand the credentials over without anyone seeing them, fill in **Save To Shared Value**: the new key (or the
+To hand the credentials over without anyone seeing them, fill in **Save to Shared Value**: the new key (or the
 machine's credentials file) goes straight into that secret [Shared Value](SHARED-CONFIGURATION.md), sealed, and is not shown.
 An existing Shared Value is replaced only with **Replace It If It Exists**. Then redeploy the stack or deployment that
 binds it (for a bouncer in a container, its API key variable; for an agent, its credentials file) and check its

@@ -132,7 +132,7 @@ test("provider state says why in words", () => {
     ).text,
     "Cloud Use Off",
   );
-  assert.equal(providerState(provider({})).text, "Not Available To You");
+  assert.equal(providerState(provider({})).text, "Not Available to You");
 });
 
 test("key state never needs the key", () => {
@@ -254,7 +254,7 @@ test("assistant evaluations: run state in words", () => {
   );
   assert.equal(
     evalState({ ...run, state: "failed", passed: 1, failed: 2 }).text,
-    "1 Of 3 Passed",
+    "1 of 3 Passed",
   );
   assert.equal(
     evalState({ ...run, state: "stopped", passed: 0, failed: 0 }).tone,

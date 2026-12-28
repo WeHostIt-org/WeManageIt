@@ -324,7 +324,7 @@ export default function Kubernetes({
               detail: overview.platform,
             },
             {
-              label: "Nodes ready",
+              label: "Nodes Ready",
               value: `${ready} / ${overview.nodes.length}`,
               detail:
                 ready < overview.nodes.length

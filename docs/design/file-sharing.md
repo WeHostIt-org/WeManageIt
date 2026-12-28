@@ -33,7 +33,7 @@ Builds on the [Files Manager](files-manager.md) design and [Files](../FILES.md) 
 - **The File Share page** (`/files` on Core, optionally on its own hostname with its own certificate, as status pages)
   is where Share Users and other grantees browse, upload, make links and manage their **file access password** and
   **SSH keys** (§10). Protocols never accept a web password from someone who signs in with SSO or two-factor.
-- **Grants** carry a level (Read, Upload Only, Read And Write, Manage), an optional expiry, IP allowlist and allowed
+- **Grants** carry a level (Read, Upload Only, Read and Write, Manage), an optional expiry, IP allowlist and allowed
   protocols. Each share can have a quota. Sub-folder permissions inside a share are later (§13).
 - **Public links** (§11): a file-list page with downloads, optional upload, expiry, password and download limit, and an
   upload-only drop box. Anonymous protocol access is read-only by default.
@@ -79,7 +79,7 @@ decided because of it**, is in [§18](#18-what-the-code-makes-hard-and-the-decis
 | **Source** | Where the files are: `folder` (a path on an agent host), `mount` (a whole disk or mount point on an agent host), `volume` (a Docker volume on an agent's Docker), `remote` (a path on a File Connection). |
 | **Grant** | Gives one principal a level on one share, with optional expiry, IP allowlist and allowed protocols. |
 | **Principal** | A user (any kind: person, Share User, not service accounts in v1), a WeManageIt group (`iam_groups`), or a directory group (an SSO or LDAP provider plus a group name as the provider reports it). |
-| **Level** | **Read** (list, download), **Upload Only** (list only what they uploaded in this session, upload; no overwrite, no download), **Read And Write** (also overwrite, rename, make folders, delete), **Manage** (also create links and grant existing accounts and groups up to Read And Write; never Manage, and no new Share Users; §19, decision 6). |
+| **Level** | **Read** (list, download), **Upload Only** (list only what they uploaded in this session, upload; no overwrite, no download), **Read and Write** (also overwrite, rename, make folders, delete), **Manage** (also create links and grant existing accounts and groups up to Read and Write; never Manage, and no new Share Users; §19, decision 6). |
 | **Share User** | An account of kind `share`. Signs in only to the File Share page and the protocols. |
 | **File access password / SSH key** | The secrets a person uses on protocols. Local Share Users may use their account password instead (§9.2). |
 | **Link** | A public web link to a share or one folder or file in it, or an upload-only drop box. |
@@ -521,7 +521,7 @@ in one GET, capped at 64 MiB. Each operation pays a long-poll round trip. That c
 The channel's root is the volume's `Mountpoint` as seen by the agent: `/var/lib/docker/volumes/<name>/_data` on a
 systemd agent with `-host-root /`, or `/host/var/lib/docker/volumes/<name>/_data` in the container install. The
 systemd unit's `ProtectSystem=strict` makes it read-only unless `ReadWritePaths` includes it; the container install's
-`/:/host:ro` makes it read-only. The share page shows **Read Only On This Server** with the fix (§18).
+`/:/host:ro` makes it read-only. The share page shows **Read Only on This Server** with the fix (§18).
 
 ### 7.4 Resume
 
@@ -631,7 +631,7 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 **Departures, and why**
 
 - **Volume shares are read-only** on every agent: the agent's protected list covers `/var/lib/docker`, and changing
-  that list is a security decision outside this phase. The mockups' *Read Only On This Server* state is always shown.
+  that list is a security decision outside this phase. The mockups' *Read Only on This Server* state is always shown.
 - **`environment_id` is `ON DELETE SET NULL`**, not `RESTRICT`, with the check allowing no server only for an archived
   share: an active share keeps its server (removing it answers 409 and says to archive its shares), and an archived one
   lets it go, since shares cannot be deleted. Such a share cannot be restored.
@@ -674,7 +674,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   CGNAT is refused); the agent refuses a public or wildcard address whatever Core sends.
 - **Client allowlist** (`allow_cidrs`) is required and enforced by the agent before any protocol byte is read.
 - The **Connectors** panel on the Protocols page shows each connector's state: *Listening On 10.20.0.15:445 ·
-  3 Clients*, *Agent Option Missing*, *Port In Use*, *Agent Too Old*.
+  3 Clients*, *Agent Option Missing*, *Port in Use*, *Agent Too Old*.
 
 ### 8.3 SMB
 
@@ -1106,8 +1106,8 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
   middle through both channels).
 - **The editor in File Sharing → Transfer Jobs** is a form, not the Flow builder: name, source, target, mode, options,
   schedule (every N minutes or hours, daily at, weekly on, cron), alert on failure, and **Run Now**. Saving creates or
-  updates a Flow named `Transfer: <name>` in the chosen workspace with one File Transfer node and a schedule. **Open In
-  Flow Builder** is there for people who want more steps; once edited there, the form shows *Edited In Flow Builder*
+  updates a Flow named `Transfer: <name>` in the chosen workspace with one File Transfer node and a schedule. **Open in
+  Flow Builder** is there for people who want more steps; once edited there, the form shows *Edited in Flow Builder*
   and becomes read-only.
 - **Run as:** the job's owner; the run is refused if the owner lost access to either end. Each run's transfers are in
   `file_transfers` with `protocol = 'job'`.
@@ -1121,7 +1121,7 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 **What was built**
 
 - Migration v7: `file_transfer_jobs` as §5.7, plus `workspace_id`, `flow_version` (the Flow version this form
-  saved; a different one means *Edited In Flow Builder*), `schedule`, `alerters`, `runs` (the last 20 runs'
+  saved; a different one means *Edited in Flow Builder*), `schedule`, `alerters`, `runs` (the last 20 runs'
   counts), `updated_at` and `version`. No `schedule_id`: the Flow's Schedule node owns its Schedule.
 - The File Transfer node `core.fileTransfer` (`flows/filetransfer.go`, group Files) calls
   `flows.FileTransfers`, which `fileshare/transfers.go` implements: walk the source (at most 200,000 files, symlinks
@@ -1138,7 +1138,7 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 - Web: the Transfer Jobs panel on File Connections and the job page after `transfer-job.html`.
 - Tests: `internal/server` `TestTransferJobs` (grants needed, checks, dry run, Run Now through the jobs worker into a
   real agent's folders with filters and Activity, skipping unchanged files, Sync with Mirror Deletions, Move refused
-  without Read And Write, clamped folders, overlap, connection ends refused without the right, version and Flow
+  without Read and Write, clamped folders, overlap, connection ends refused without the right, version and Flow
   Builder 409s, audits); `fileshare` `TestTransferPatterns`, `TestTransferChecks`; flows `TestNodeDocs`.
 
 **Departures, and why**
@@ -1162,8 +1162,8 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 |---|---|
 | **Instance administrator** | Everything, including protocol settings, connectors, anonymous upload, Allow System Folder, plain FTP, the File Share hostname. Step-up for: turning on a protocol, plain FTP, anonymous upload, Allow System Folder, rotating the host key. |
 | **Right `files.share` "File sharing management"** (new, `auth/permissions.go`) | Create and archive shares on servers they may manage, grants and links on any share, Share Users, File Connections (not private-network ones), Transfer Jobs. Not protocol settings or connectors. Match `* /api/file-shares*`, `* /api/share-users*`, `* /api/file-connections*`, `* /api/transfer-jobs*`. |
-| **Manage grant** on a share | That share's links and grants, at most up to Read And Write, to existing accounts and groups; read its Activity. |
-| **Read / Upload Only / Read And Write grant** | Use the share as the level allows; make links only with Manage. |
+| **Manage grant** on a share | That share's links and grants, at most up to Read and Write, to existing accounts and groups; read its Activity. |
+| **Read / Upload Only / Read and Write grant** | Use the share as the level allows; make links only with Manage. |
 | **Share User** | The File Share page and protocols, only for granted shares. Nothing in the main app. |
 
 Workspace roles do not apply: shares are instance-level (§19, decision 1). The audit right (`audit.read`) reads every
@@ -1386,7 +1386,7 @@ proposals"). The draft's questions were answered with its proposals:
    `file_transfers`; listings are not audited (§16.4).
 5. **Ports:** SFTP and SCP on 2222; WebDAV on Core's HTTPS port under `/dav/`; FTPS on 2121 with passive ports
    50000–50099 (§6.1).
-6. **Manage grants** may grant existing accounts and groups up to Read And Write; they cannot grant Manage or create
+6. **Manage grants** may grant existing accounts and groups up to Read and Write; they cannot grant Manage or create
    Share Users (§2, §14).
 7. **Lockout:** protocol failures count under their own factor `files`, in the same table and behind the same
    address limiter as web sign-in (§9.4).

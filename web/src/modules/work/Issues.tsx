@@ -474,7 +474,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
                     ]
                   : []),
                 {
-                  label: "Save As New View",
+                  label: "Save as New View",
                   icon: Plus,
                   onSelect: () => setSaving("new"),
                 },

@@ -278,7 +278,7 @@ function RouteList({
                       <th>Matches</th>
                       <th>Steps</th>
                       <th>Recipients</th>
-                      <th className="num">Sent, 7 d</th>
+                      <th className="num">Sent, 7 D</th>
                       <th>State</th>
                       {trash && admin && (
                         <th>
@@ -1801,7 +1801,7 @@ function StepForm({
           <Check
             checked={step.criticalOverrides !== false}
             onChange={(v) => set({ criticalOverrides: v })}
-            label="Critical Events Skip The Digest"
+            label="Critical Events Skip the Digest"
             hint="A critical event goes on at once, on its own, and is not listed again in the digest."
           />
           <Check
@@ -2078,7 +2078,7 @@ function EscalateFields({
       </Field>
       <Field
         helpDoc="notify"
-        label="Join An Open Incident Within"
+        label="Join an Open Incident Within"
         hint="Another event in the same group joins the open incident instead of opening a new one."
       >
         <select
@@ -2106,13 +2106,13 @@ function EscalateFields({
       <Check
         checked={!!step.resolveWithEvent}
         onChange={(v) => set({ resolveWithEvent: v })}
-        label="Resolve The Incident When The Event Resolves"
+        label="Resolve the Incident When the Event Resolves"
         hint="Only when every event that joined it has resolved. Off, someone resolves it in Incidents."
       />
       <Check
         checked={!!step.waitForAck}
         onChange={(v) => set({ waitForAck: v })}
-        label="Wait For Acknowledgement"
+        label="Wait for Acknowledgement"
         hint="Holds the steps after this one until the incident is acknowledged. Off, they run at once."
       />
     </>

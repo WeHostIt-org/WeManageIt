@@ -153,21 +153,21 @@ export default function TelemetryStorage(_props: { user: User }) {
             label="Usage"
             items={[
               {
-                label: "Active series",
+                label: "Active Series",
                 value: s.usage.activeSeries.toLocaleString(),
                 detail: "seen in the last hour",
               },
               {
-                label: "Metric storage",
+                label: "Metric Storage",
                 value: bytes(s.usage.bytes.metrics ?? -1),
               },
               {
-                label: "Log streams",
+                label: "Log Streams",
                 value: s.usage.logStreams.toLocaleString(),
                 detail: bytes(s.usage.bytes.logs ?? -1),
               },
               {
-                label: "Trace storage",
+                label: "Trace Storage",
                 value: bytes(s.usage.bytes.traces ?? -1),
               },
             ]}
@@ -196,7 +196,7 @@ export default function TelemetryStorage(_props: { user: User }) {
                       Now
                     </th>
                     <th scope="col" className="num">
-                      Comfortable up to
+                      Comfortable Up To
                     </th>
                     <th scope="col">State</th>
                   </tr>

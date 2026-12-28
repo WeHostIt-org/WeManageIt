@@ -673,10 +673,10 @@ function ConfigurationTab({
           <table aria-label="Configuration assessment by Server">
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>STATE</th>
-                <th>SCORE</th>
-                <th>LAST RUN</th>
+                <th>Server</th>
+                <th>State</th>
+                <th>Score</th>
+                <th>Last Run</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -803,12 +803,12 @@ function RiskTab({ version }: { version: number }) {
           <table aria-label="Servers ranked by risk">
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>RISK</th>
-                <th>WHY</th>
-                <th>VULNERABILITIES</th>
-                <th>CONFIGURATION</th>
-                <th>EXPOSURE</th>
+                <th>Server</th>
+                <th>Risk</th>
+                <th>Why</th>
+                <th>Vulnerabilities</th>
+                <th>Configuration</th>
+                <th>Exposure</th>
               </tr>
             </thead>
             <tbody>

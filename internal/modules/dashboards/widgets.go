@@ -178,14 +178,14 @@ func fixed(paths ...string) func(config) []string {
 // specs is the widget catalog. Each widget's data comes from existing API
 // reads, run as the viewer (see data.go).
 var specs = []Spec{
-	{Type: "estate-summary", Category: "Overview and attention", Name: "Estate summary",
+	{Type: "estate-summary", Category: "Overview and attention", Name: "Estate Summary",
 		Description: "Servers, alerts, image updates and, for administrators, executions, schedules, certificates and backups, in one strip",
 		MinW:        3, MinH: 3, W: 12, H: 5, Role: "viewer",
 		check: func(c config) error {
 			return checkAll(c.allow("cells"), ignore(c.oneOf("cells", "environments", "servers", "alerts", "updates", "attention", "executions", "automation", "schedules", "certificates", "backups")))
 		},
 		keys: fixed("/api/summary", "/api/attention")},
-	{Type: "attention", Category: "Overview and attention", Name: "Needs attention",
+	{Type: "attention", Category: "Overview and attention", Name: "Needs Attention",
 		Description: "The operations queue: alerts, approvals, vulnerabilities and, for administrators, failed executions and expiring certificates, critical first",
 		MinW:        4, MinH: 5, W: 6, H: 10, Role: "viewer",
 		check: func(c config) error {
@@ -197,19 +197,19 @@ var specs = []Spec{
 		MinW:        3, MinH: 2, W: 12, H: 2, Role: "viewer",
 		check: func(c config) error { return c.allow() },
 		keys:  fixed("/api/summary", "/api/attention", "/api/uptime/overview"), needs: []string{"uptime"}},
-	{Type: "recent", Category: "Overview and attention", Name: "Continue working",
+	{Type: "recent", Category: "Overview and attention", Name: "Continue Working",
 		Description: "Pages and resources you opened recently in this browser",
 		MinW:        3, MinH: 4, W: 6, H: 8, Role: "viewer",
 		check: func(c config) error { return checkAll(c.allow("limit"), ignore(limit(c, 20, 6))) },
 		keys:  noKeys},
-	{Type: "approvals", Category: "Overview and attention", Name: "My approvals",
+	{Type: "approvals", Category: "Overview and attention", Name: "My Approvals",
 		Description: "Approvals waiting for an answer, with Approve and Reject where you may respond",
 		MinW:        4, MinH: 4, W: 6, H: 6, Role: "viewer",
 		check: func(c config) error {
 			return checkAll(c.allow("limit", "mine"), ignore(limit(c, 50, 8)), c.flag("mine"))
 		},
 		keys: fixed("/api/approvals"), needs: []string{"approvals"}},
-	{Type: "delivery", Category: "Overview and attention", Name: "Delivery metrics",
+	{Type: "delivery", Category: "Overview and attention", Name: "Delivery Metrics",
 		Description: "Deployment frequency, lead time, change failure rate and time to restore over a period, against the one before",
 		MinW:        4, MinH: 3, W: 12, H: 4, Role: "viewer",
 		check: func(c config) error {
@@ -220,7 +220,7 @@ var specs = []Spec{
 			n, _ := c.number("days", 1, 365, 30)
 			return []string{"/api/delivery-metrics?days=" + strconv.Itoa(n)}
 		}, needs: []string{"deliverymetrics"}},
-	{Type: "webanalytics", Category: "Information and personal", Name: "Web analytics",
+	{Type: "webanalytics", Category: "Information and personal", Name: "Web Analytics",
 		Description: "Visitors, visits, page views, bounce rate and visit duration of one of your websites, against the period before",
 		MinW:        4, MinH: 3, W: 12, H: 4, Role: "viewer",
 		check: func(c config) error {
@@ -251,7 +251,7 @@ var specs = []Spec{
 			return checkAll(c.allow("tags", "problems", "limit"), err, c.flag("problems"), ignore(limit(c, 200, 50)))
 		},
 		keys: fixed("/api/environments", "/api/monitoring", "/api/agents"), needs: []string{"environments", "monitoring", "agents"}},
-	{Type: "alerts", Category: "Alerts", Name: "Open alerts",
+	{Type: "alerts", Category: "Alerts", Name: "Open Alerts",
 		Description: "Open alerts with their level, resource and age",
 		MinW:        4, MinH: 5, W: 6, H: 8, Role: "viewer",
 		check: func(c config) error {
@@ -287,7 +287,7 @@ var specs = []Spec{
 			}
 			return []string{path}
 		}, needs: []string{"readiness"}},
-	{Type: "slos", Category: "Status", Name: "Error budgets",
+	{Type: "slos", Category: "Status", Name: "Error Budgets",
 		Description: "Service level objectives with their target, result and the error budget left",
 		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",
 		check: func(c config) error {
@@ -304,7 +304,7 @@ var specs = []Spec{
 			}
 			return []string{path}
 		}, needs: []string{"observability"}},
-	{Type: "monitors", Category: "Status", Name: "Monitor list",
+	{Type: "monitors", Category: "Status", Name: "Monitor List",
 		Description: "Uptime monitors with their state, recent checks, uptime and response time",
 		MinW:        4, MinH: 5, W: 6, H: 10, Role: "viewer",
 		check: func(c config) error {
@@ -349,7 +349,7 @@ var specs = []Spec{
 		Description: "Links in folders",
 		MinW:        2, MinH: 3, W: 4, H: 6, Role: "viewer",
 		check: checkBookmarks, keys: noKeys},
-	{Type: "heading", Category: "Layout", Name: "Section heading",
+	{Type: "heading", Category: "Layout", Name: "Section Heading",
 		Description: "A heading, and an optional note, that divides a dashboard into sections",
 		MinW:        2, MinH: 1, W: 12, H: 1, Role: "viewer",
 		check: func(c config) error {

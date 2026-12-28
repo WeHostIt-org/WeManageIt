@@ -836,7 +836,7 @@ function PluginPanelsSwitch({ project }: { project: Project }) {
               }
             }}
           >
-            <option value="default">Default (Only In Open Projects)</option>
+            <option value="default">Default (Only in Open Projects)</option>
             <option value="on">Always</option>
             <option value="off">Never</option>
           </select>

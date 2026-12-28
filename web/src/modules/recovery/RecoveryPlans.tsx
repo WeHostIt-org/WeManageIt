@@ -214,11 +214,11 @@ function PlanList({ onOpen }: { onOpen: (id: string) => void }) {
             <table aria-label="Recovery plans">
               <thead>
                 <tr>
-                  <th>PLAN</th>
-                  <th>STATUS</th>
-                  <th className="numeric">STAGES</th>
-                  <th className="numeric">STEPS</th>
-                  <th>UPDATED</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th className="numeric">Stages</th>
+                  <th className="numeric">Steps</th>
+                  <th>Updated</th>
                 </tr>
               </thead>
               <tbody>
@@ -1943,8 +1943,8 @@ function Variables({
           <table aria-label="Variables">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>DEFAULT</th>
+                <th>Name</th>
+                <th>Default</th>
                 {draft.environments.map((e, i) => (
                   <th key={i}>
                     {e.name.toUpperCase() || `ENVIRONMENT ${i + 1}`}
@@ -2286,10 +2286,10 @@ function Versions({ plan }: { plan: Plan }) {
             <table aria-label="Published versions">
               <thead>
                 <tr>
-                  <th className="numeric">VERSION</th>
-                  <th>NOTE</th>
-                  <th>PUBLISHED</th>
-                  <th>APPROVED BY</th>
+                  <th className="numeric">Version</th>
+                  <th>Note</th>
+                  <th>Published</th>
+                  <th>Approved By</th>
                 </tr>
               </thead>
               <tbody>
@@ -2326,8 +2326,8 @@ function Versions({ plan }: { plan: Plan }) {
             <button type="button" onClick={() => void compare()}>
               <GitCompare size={16} aria-hidden="true" />{" "}
               {plan.pending
-                ? "Compare With Waiting Version"
-                : "Compare With Draft"}
+                ? "Compare with Waiting Version"
+                : "Compare with Draft"}
             </button>
           </div>
           {changes &&

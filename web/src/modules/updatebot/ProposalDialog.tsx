@@ -93,10 +93,10 @@ export default function ProposalDialog({
           <table aria-label="What changes">
             <thead>
               <tr>
-                <th>IMAGE</th>
-                <th>FROM</th>
-                <th>TO</th>
-                <th>WHERE</th>
+                <th>Image</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Where</th>
               </tr>
             </thead>
             <tbody>
@@ -129,10 +129,10 @@ export default function ProposalDialog({
           <table aria-label="Known vulnerabilities">
             <thead>
               <tr>
-                <th>IMAGE</th>
-                <th>NOW</th>
-                <th>AFTER</th>
-                <th>SOURCE</th>
+                <th>Image</th>
+                <th>Now</th>
+                <th>After</th>
+                <th>Source</th>
               </tr>
             </thead>
             <tbody>

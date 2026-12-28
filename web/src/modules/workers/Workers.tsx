@@ -234,11 +234,11 @@ export default function Workers() {
             <table>
               <thead>
                 <tr>
-                  <th>WORKER</th>
-                  <th>HOST</th>
-                  <th>RUNTIMES</th>
-                  <th>RUNNING</th>
-                  <th>LAST SEEN</th>
+                  <th>Worker</th>
+                  <th>Host</th>
+                  <th>Runtimes</th>
+                  <th>Running</th>
+                  <th>Last Seen</th>
                 </tr>
               </thead>
               <tbody>

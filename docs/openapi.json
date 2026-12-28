@@ -231899,6 +231899,117 @@
           "category": {
             "type": "string"
           },
+          "custom": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "board": {
+                    "type": "string"
+                  },
+                  "desk": {
+                    "type": "boolean"
+                  },
+                  "fields": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "options": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "freeMoves": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "issueTypes": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "icon": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "statuses": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "category": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "view": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -413933,7 +414044,7 @@
     },
     "/api/flows/ai/build": {
       "post": {
-        "description": "Build With AI: a model reached through the workspace's own Credential (default claude-opus-5-5) proposes a graph from a description (mode create), changes the graph sent (change) or fixes one node (fix, with its error and up to 3 input items, at most 8 KB). Server-sent events: text (the model's plan as it writes it), check (each time the proposal is checked), then proposal ({graph, summary, changes, problems, checks, usage}) or error. The proposal is checked as Save checks and the model gets up to 3 tries to fix its problems. Only Credentials the caller may use are proposed. Nothing is saved. Developers of the workspace; counts against its AI limits; audited as ai.build without the prompt.",
+        "description": "Build with AI: a model reached through the workspace's own Credential (default claude-opus-5-5) proposes a graph from a description (mode create), changes the graph sent (change) or fixes one node (fix, with its error and up to 3 input items, at most 8 KB). Server-sent events: text (the model's plan as it writes it), check (each time the proposal is checked), then proposal ({graph, summary, changes, problems, checks, usage}) or error. The proposal is checked as Save checks and the model gets up to 3 tries to fix its problems. Only Credentials the caller may use are proposed. Nothing is saved. Developers of the workspace; counts against its AI limits; audited as ai.build without the prompt.",
         "operationId": "post_api_flows_ai_build",
         "parameters": [
           {
@@ -481652,7 +481763,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.",
+        "description": "hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, menu, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.",
         "operationId": "put_api_me_sections",
         "parameters": [
           {
@@ -540264,7 +540375,7 @@
     },
     "/api/proxmox/{id}/capacity": {
       "get": {
-        "description": "Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).",
+        "description": "Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; rightsizing suggestions for running guests that use far less than they have (review only).",
         "operationId": "get_api_proxmox_id_capacity",
         "parameters": [
           {
@@ -577270,7 +577381,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Read the right-sizing recommendations",
+        "summary": "Read the rightsizing recommendations",
         "tags": [
           "right-sizing"
         ],
@@ -577936,7 +578047,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Read the right-sizing settings",
+        "summary": "Read the rightsizing settings",
         "tags": [
           "right-sizing"
         ],
@@ -578074,7 +578185,7 @@
             "session": []
           }
         ],
-        "summary": "Change the right-sizing settings",
+        "summary": "Change the rightsizing settings",
         "tags": [
           "right-sizing"
         ],
@@ -640433,7 +640544,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: \u003cname\u003e with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).",
+        "description": "Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: \u003cname\u003e with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read and Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).",
         "operationId": "post_api_transfer_jobs",
         "parameters": [
           {
@@ -697881,7 +697992,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.",
+        "description": "Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The template custom takes the whole set-up in custom instead: issue types by name (one Work lacks needs an administrator), statuses in board order, fields, board (kanban or scrum), the tab it opens on, freeMoves (on when left out) and desk; its statuses, fields and workflow are the project's own. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.",
         "operationId": "post_api_work_projects",
         "parameters": [
           {

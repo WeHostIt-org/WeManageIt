@@ -257,7 +257,7 @@ export const alertRuleList: {
   {
     engine: "PostgreSQL",
     on: "connections",
-    label: "Connections Near The Limit",
+    label: "Connections Near the Limit",
     value: "connectionsPercent",
     unit: "%",
     min: 1,
@@ -267,7 +267,7 @@ export const alertRuleList: {
   {
     engine: "PostgreSQL",
     on: "idleTransaction",
-    label: "Idle In Transaction",
+    label: "Idle in Transaction",
     value: "idleTransactionMinutes",
     unit: "minutes",
     min: 1,
@@ -277,7 +277,7 @@ export const alertRuleList: {
   {
     engine: "PostgreSQL",
     on: "blocked",
-    label: "Blocked By A Lock",
+    label: "Blocked by a Lock",
     value: "blockedMinutes",
     unit: "minutes",
     min: 1,
@@ -487,7 +487,7 @@ export function freshness(
   interval: number,
   now = Date.now(),
 ): Freshness {
-  if (!last) return { tone: "unknown", label: "Waiting For The First Sample" };
+  if (!last) return { tone: "unknown", label: "Waiting for the First Sample" };
   if (!last.ok)
     return {
       tone: "bad",
@@ -631,19 +631,19 @@ export function duration(seconds: number | null | undefined) {
 export function sessionState(s: Session): [string, Tone] {
   if (s.flags?.includes("long-query")) return ["Long Running", "warn"];
   if (s.flags?.includes("idle-in-transaction"))
-    return ["Idle In Transaction Too Long", "warn"];
+    return ["Idle in Transaction Too Long", "warn"];
   if (s.blockedBy?.length) return ["Blocked", "bad"];
   switch (s.state) {
     case "active":
       return s.waitEventType === "Lock"
-        ? ["Waiting For A Lock", "warn"]
+        ? ["Waiting for a Lock", "warn"]
         : ["Active", "good"];
     case "idle":
       return ["Idle", "neutral"];
     case "idle in transaction":
-      return ["Idle In Transaction", "neutral"];
+      return ["Idle in Transaction", "neutral"];
     case "idle in transaction (aborted)":
-      return ["Idle In Failed Transaction", "warn"];
+      return ["Idle in Failed Transaction", "warn"];
     case "":
       return ["Not Readable", "unknown"];
     default:

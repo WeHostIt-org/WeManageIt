@@ -344,7 +344,7 @@ export default function AlertRules({ user }: { user: User }) {
                     <th scope="col">Rule</th>
                     <th scope="col">State</th>
                     <th scope="col">Health</th>
-                    <th scope="col">Last evaluation</th>
+                    <th scope="col">Last Evaluation</th>
                     {canWrite && (
                       <th scope="col">
                         <span className="sr-only">Actions</span>

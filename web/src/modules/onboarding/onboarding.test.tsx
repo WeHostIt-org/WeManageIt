@@ -366,7 +366,7 @@ test("an invited person is only told of pages they are offered", () => {
   const cards = roleCards("viewer", (p) => p === "Alerts");
   assert.deepEqual(
     cards.map((c) => c.title),
-    ["Act On Alerts", "Ask For More Access"],
+    ["Act on Alerts", "Ask for More Access"],
   );
 });
 

@@ -353,7 +353,7 @@ export function Sources() {
         />
       )}
       {secret && (
-        <Modal title="Connect The Pipeline" onClose={() => setSecret(null)}>
+        <Modal title="Connect the Pipeline" onClose={() => setSecret(null)}>
           <p>{setup[secret.kind]}</p>
           <Field label="Address">
             <input
@@ -443,7 +443,7 @@ function RemoveSource({
           <button type="submit" className="danger">
             {what === "keep"
               ? "Remove Source"
-              : "Remove Source And Deployments"}
+              : "Remove Source and Deployments"}
           </button>
         </div>
       </form>
@@ -625,7 +625,7 @@ export function SettingsForm({ manage }: { manage: boolean }) {
       {s && d && (
         <form onSubmit={(e) => void save(e)}>
           {part(
-            "What Counts As A Deployment",
+            "What Counts as a Deployment",
             <>
               <div className="form-grid">
                 {list(
@@ -634,7 +634,7 @@ export function SettingsForm({ manage }: { manage: boolean }) {
                   "Names, separated by commas. Only these count until another environment is chosen.",
                 )}
                 <Field
-                  label="Environment Without A Name"
+                  label="Environment Without a Name"
                   hint="Used when a server has no env: tag and a pipeline names no environment."
                 >
                   <input
@@ -662,7 +662,7 @@ export function SettingsForm({ manage }: { manage: boolean }) {
             </>,
           )}
           {part(
-            "What Counts As A Failed Change",
+            "What Counts as a Failed Change",
             <>
               {check("A deployment that failed", d.failedDeploys, (on) =>
                 set({ failedDeploys: on }),
@@ -718,7 +718,7 @@ export function SettingsForm({ manage }: { manage: boolean }) {
                     }
                   >
                     <option value="resolved">Resolved</option>
-                    <option value="mitigated">Mitigated Or Resolved</option>
+                    <option value="mitigated">Mitigated or Resolved</option>
                   </select>
                 </Field>
                 <Field label="Least Severe Incident">
@@ -743,7 +743,7 @@ export function SettingsForm({ manage }: { manage: boolean }) {
             </>,
           )}
           {part(
-            "History And Report",
+            "History and Report",
             <>
               <div className="form-grid">
                 {number(

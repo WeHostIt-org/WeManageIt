@@ -382,9 +382,11 @@ func TestInventoryAndPrivacy(t *testing.T) {
 	if err := f.m.catchUp(f.ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The device is read before its inventory, which may arrive in between: the
+	// device is up to date once it is no longer waited for.
 	f.until("the inventory arrives", func() bool {
 		f.call("GET", "/api/devices/"+one, nil, 200, &d)
-		return d.Inventory != nil
+		return d.Inventory != nil && !d.Wanted
 	})
 	if d.Updates != nil || d.Wanted || d.System != "Debian 13" || d.DiskEncryption != "off" || len(d.Inventory.Sessions) != 1 || d.Capabilities == nil {
 		t.Fatalf("%+v", d)

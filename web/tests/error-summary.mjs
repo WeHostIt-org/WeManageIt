@@ -219,7 +219,7 @@ for (const width of [1280, 390])
     assert.doesNotMatch(text, /26m51|kkkk/);
     assert.equal(
       await row
-        .getByRole("link", { name: "How To Fix This" })
+        .getByRole("link", { name: "How to Fix This" })
         .getAttribute("href"),
       "#wiki/common-errors/repository-locked",
     );

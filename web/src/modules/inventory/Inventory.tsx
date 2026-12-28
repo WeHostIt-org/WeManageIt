@@ -516,13 +516,13 @@ function AssetList({
                   onSort={(s) => filter(() => setSort(s))}
                 />
                 <SortHeader
-                  label="WHERE"
+                  label="Where"
                   field="location"
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
-                <th>OWNER</th>
-                <th>TAGS</th>
+                <th>Owner</th>
+                <th>Tags</th>
               </tr>
             </thead>
             <tbody>
@@ -1033,10 +1033,10 @@ function Projects() {
           <table aria-label="Projects">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>DESCRIPTION</th>
-                <th>OWNER</th>
-                <th>ASSETS</th>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Owner</th>
+                <th>Assets</th>
                 <th />
               </tr>
             </thead>
@@ -1183,9 +1183,9 @@ function Matches() {
           <table aria-label="Identity matches">
             <thead>
               <tr>
-                <th>ASSETS</th>
-                <th>SHARED IDENTIFIERS</th>
-                <th>STATE</th>
+                <th>Assets</th>
+                <th>Shared Identifiers</th>
+                <th>State</th>
                 <th />
               </tr>
             </thead>
@@ -1458,11 +1458,11 @@ function SettingsTab() {
           <table aria-label="Inventory sources">
             <thead>
               <tr>
-                <th>SOURCE</th>
-                <th>LAST RUN</th>
-                <th>ASSETS</th>
-                <th>EDGES</th>
-                <th>PROBLEMS</th>
+                <th>Source</th>
+                <th>Last Run</th>
+                <th>Assets</th>
+                <th>Edges</th>
+                <th>Problems</th>
                 <th />
               </tr>
             </thead>

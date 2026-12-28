@@ -142,7 +142,7 @@ function EstateSummary(ctx: Context) {
         },
         {
           id: "alerts",
-          label: "Open alerts",
+          label: "Open Alerts",
           value: String(d.alerts.open),
           detail: d.alerts.critical
             ? `${d.alerts.critical} critical`
@@ -150,13 +150,13 @@ function EstateSummary(ctx: Context) {
         },
         {
           id: "updates",
-          label: "Image updates",
+          label: "Image Updates",
           value: String(d.imageUpdates.images),
           detail: plural(d.imageUpdates.containers, "container") + " affected",
         },
         {
           id: "attention",
-          label: "Needs attention",
+          label: "Needs Attention",
           value: a.data ? String(a.data.items.length) : "Unknown",
           detail: a.data
             ? `${a.data.items.filter((i) => i.level === "critical").length} critical`
@@ -211,7 +211,7 @@ function EstateSummary(ctx: Context) {
   const shown = cells.length ? all.filter((c) => cells.includes(c.id)) : all;
   return (
     <State r={s}>
-      <MetricStrip label={ctx.widget.title || "Estate summary"} items={shown} />
+      <MetricStrip label={ctx.widget.title || "Estate Summary"} items={shown} />
     </State>
   );
 }
@@ -473,7 +473,7 @@ function Servers(ctx: Context) {
                 <th scope="col">CPU</th>
                 <th scope="col">Memory</th>
                 <th scope="col">Disk</th>
-                <th scope="col">Last seen</th>
+                <th scope="col">Last Seen</th>
               </tr>
             </thead>
             <tbody>

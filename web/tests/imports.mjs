@@ -186,7 +186,7 @@ try {
   });
   await job.getByRole("button", { name: "Close dialog" }).click();
   await expect(stacks).toContainText("Imported");
-  await expect(stacks).toContainText("Already here");
+  await expect(stacks).toContainText("Already Here");
   await expect(page.getByRole("table", { name: "Alerters" })).toContainText(
     "Imported",
   );

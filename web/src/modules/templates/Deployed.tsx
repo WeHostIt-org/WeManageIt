@@ -105,7 +105,7 @@ export default function Deployed({
                   <th scope="col">Application</th>
                   <th scope="col">Where</th>
                   <th scope="col">State</th>
-                  {admin && <th scope="col">Requested by</th>}
+                  {admin && <th scope="col">Requested By</th>}
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>

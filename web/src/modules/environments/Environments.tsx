@@ -664,7 +664,7 @@ export default function Environments({
       {e.kind === "docker" && serves(edition, "containers") && (
         <button
           className="icon-button"
-          title="Setup For This Environment"
+          title="Setup for This Environment"
           aria-label={"Setup of " + e.name}
           onClick={() => setSetup(e)}
         >

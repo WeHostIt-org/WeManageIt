@@ -94,10 +94,10 @@ export function Deliveries() {
           <table aria-label="Alert deliveries">
             <thead>
               <tr>
-                <th>ALERT</th>
-                <th>CHANNEL</th>
-                <th>STATE</th>
-                <th>ATTEMPTS</th>
+                <th>Alert</th>
+                <th>Channel</th>
+                <th>State</th>
+                <th>Attempts</th>
                 <th />
               </tr>
             </thead>

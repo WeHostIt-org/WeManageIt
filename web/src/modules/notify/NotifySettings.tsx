@@ -105,7 +105,7 @@ export function NotificationSettings({ user }: { user: User }) {
           <Panel title="Retention">
             <div className="notify-form">
               <Field
-                label="Keep Events And Their Traces (Days)"
+                label="Keep Events and Their Traces (Days)"
                 hint="7 to 90 days."
               >
                 <input
@@ -139,7 +139,7 @@ export function NotificationSettings({ user }: { user: User }) {
               </Field>
             </div>
           </Panel>
-          <Panel title="Digests And Inbound">
+          <Panel title="Digests and Inbound">
             <div className="notify-form">
               <Field
                 helpDoc="notify"

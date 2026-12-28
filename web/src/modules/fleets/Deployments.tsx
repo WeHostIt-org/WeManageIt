@@ -338,7 +338,7 @@ export default function Deployments({
                     <thead>
                       <tr>
                         <th scope="col">Environment</th>
-                        <th scope="col">Last execution</th>
+                        <th scope="col">Last Execution</th>
                         <th scope="col">Deployed</th>
                       </tr>
                     </thead>

@@ -602,8 +602,8 @@ function Plan({
             detail: plan.address,
           },
           { label: "New", value: counts.new },
-          { label: "Already here", value: counts.exists },
-          { label: "Needs attention", value: counts.attention },
+          { label: "Already Here", value: counts.exists },
+          { label: "Needs Attention", value: counts.attention },
           {
             label: "History",
             value: plan.historyBeats
@@ -638,7 +638,7 @@ function Plan({
                   <table className="st-table st-kuma-hosts">
                     <thead>
                       <tr>
-                        <th scope="col">Kuma Docker host</th>
+                        <th scope="col">Kuma Docker Host</th>
                         <th scope="col" className="num">
                           Monitors
                         </th>
@@ -737,8 +737,8 @@ function Plan({
                   <th scope="col">Item</th>
                   <th scope="col">Status</th>
                   <th scope="col">Action</th>
-                  <th scope="col">What to know</th>
-                  <th scope="col">Last result</th>
+                  <th scope="col">What to Know</th>
+                  <th scope="col">Last Result</th>
                 </tr>
               </thead>
               {kinds.map(([kind, label]) => {

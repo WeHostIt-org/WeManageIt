@@ -142,7 +142,7 @@ export function Settings({
           Do not count browsers that send Do Not Track or Global Privacy Control
         </label>
         <Field
-          label="Query Parameters To Keep (Optional)"
+          label="Query Parameters to Keep (Optional)"
           hint="Such as page, separated by commas. All others are dropped before anything is stored. Parameters that may hold a secret or say who someone is cannot be kept."
         >
           <input value={params} onChange={(e) => setParams(e.target.value)} />
@@ -221,7 +221,7 @@ export function Settings({
             >
               <option value="off">Do Not Send</option>
               <option value="weekly">Every Monday</option>
-              <option value="monthly">On The First Of The Month</option>
+              <option value="monthly">On the First of the Month</option>
             </select>
           </Field>
         )}
@@ -240,7 +240,7 @@ export function Settings({
                 <option value="">The Script</option>
                 {servers.map((s) => (
                   <option key={s.id} value={s.id}>
-                    Access Log On {s.name}
+                    Access Log on {s.name}
                   </option>
                 ))}
               </select>
@@ -323,7 +323,7 @@ export function Install({
 }) {
   return (
     <div className="wa-stack">
-      <Panel title="In The Site's Pages">
+      <Panel title="In the Site's Pages">
         <p>
           Put this line in the head of every page. It sets no cookie and stores
           nothing in the browser.
@@ -345,7 +345,7 @@ export function Install({
         </p>
       </Panel>
       <Panel
-        title="From The Site's Server"
+        title="From the Site's Server"
         action={
           <button
             type="button"

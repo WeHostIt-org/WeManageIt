@@ -134,7 +134,7 @@ func checkMonitorSettings(s *MonitorSettings) error {
 	case s.CPUOvercommit < 0 || s.CPUOvercommit > 64 || s.MemoryOvercommit < 0 || s.MemoryOvercommit > 8 || s.DiskOvercommit < 0 || s.DiskOvercommit > 20:
 		return errors.New("Overcommit limits are 0 (off) to 64 for CPU, 8 for memory and 20 for disk")
 	case s.RightSizePercent < 1 || s.RightSizePercent > 90:
-		return errors.New("Right-sizing looks at use under 1 to 90 percent")
+		return errors.New("Rightsizing looks at use under 1 to 90 percent")
 	case s.CostRule != "allocated" && s.CostRule != "used" && s.CostRule != "equal" && s.CostRule != "fixed":
 		return errors.New("Split costs by allocated resources, used resources, equally or by fixed shares")
 	case s.CostGroupBy != "tag" && s.CostGroupBy != "pool" && s.CostGroupBy != "node":

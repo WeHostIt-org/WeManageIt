@@ -341,10 +341,10 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               <table aria-label="Images">
                 <thead>
                   <tr>
-                    <th>IMAGE</th>
-                    <th>STATE</th>
-                    <th>USED BY</th>
-                    <th>AUTOMATIC UPDATES</th>
+                    <th>Image</th>
+                    <th>State</th>
+                    <th>Used By</th>
+                    <th>Automatic Updates</th>
                   </tr>
                 </thead>
                 <tbody>

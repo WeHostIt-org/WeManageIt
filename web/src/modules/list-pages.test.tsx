@@ -115,7 +115,7 @@ test("Operations Overview keeps its last attention list when a read fails", asyn
     { "/attention": new Error("Down") },
   );
   assert.equal(tile(out, "Environments"), "1");
-  assert.equal(tile(out, "Needs attention"), "1");
+  assert.equal(tile(out, "Needs Attention"), "1");
   assert.match(out, /Disk almost full/);
   assert.match(out, /Showing the last good data, as of /);
   assert.match(out, /Retry/);
@@ -248,7 +248,7 @@ test("Findings shows pending rows, keeps results, and empties only on an answer"
     );
   const page = { items: [{}], total: 1 },
     none = { items: [], total: 0 };
-  assert.match(html({ loading: true }), /Loading findings…[\s\S]*PRIORITY/);
+  assert.match(html({ loading: true }), /Loading findings…[\s\S]*Priority/);
   assert.doesNotMatch(html({ loading: true }), /No Findings|CVE-1/);
   const next = html({ data: page, loading: true, kept: true });
   assert.match(next, /aria-busy="true"/);

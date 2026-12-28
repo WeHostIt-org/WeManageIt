@@ -716,10 +716,10 @@ export default function Promotions({
         <table>
           <thead>
             <tr>
-              <th>PROMOTION</th>
-              <th>ITEMS</th>
-              <th>STATUS</th>
-              <th>REQUESTED</th>
+              <th>Promotion</th>
+              <th>Items</th>
+              <th>Status</th>
+              <th>Requested</th>
               <th></th>
             </tr>
           </thead>

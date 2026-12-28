@@ -4,16 +4,16 @@ Every date and time WeManageIt shows follows one set of choices: the time zone, 
 
 ## Your settings
 
-Open **Settings → Your Account → Date And Time**. Each choice is saved to your account as soon as you make it, so it follows you to every browser you sign in from and to the emails and reports WeManageIt writes for you.
+Open **Settings → Your Account → Date and Time**. Each choice is saved to your account as soon as you make it, so it follows you to every browser you sign in from and to the emails and reports WeManageIt writes for you.
 
 | Setting | Choices |
 |---|---|
 | Time Zone | Leave it empty for **Automatic**, or type to search the time zones (such as `Europe/Berlin`) and pick one. Automatic uses the instance default, then your browser's own zone. |
 | Date Format | **Automatic** (your browser's language decides), **Year-Month-Day** (`2026-12-08`), **Day/Month/Year** (`08/12/2026`), **Month/Day/Year** (`12/08/2026`) or **Day Month Year** (`8 Dec 2026`). Each shows today's date in that format. |
 | Clock | **Automatic**, **12-Hour** or **24-Hour**. |
-| First Day Of The Week | **Automatic** (your browser's language decides), **Monday**, **Sunday** or **Saturday**. |
+| First Day of the Week | **Automatic** (your browser's language decides), **Monday**, **Sunday** or **Saturday**. |
 
-**Preview** shows the current date and time with your choices, the zone they are in and the day weeks start on. **Reset Date And Time** sets everything back to Automatic.
+**Preview** shows the current date and time with your choices, the zone they are in and the day weeks start on. **Reset Date and Time** sets everything back to Automatic.
 
 For each setting, Automatic means "use the instance default", and when the default is also Automatic, your browser decides.
 
@@ -30,7 +30,7 @@ Date and time fields (the calendar pickers in forms) are drawn by your browser, 
 
 ## The instance default (administrators)
 
-Open **Settings → General → Date And Time Defaults**. It has the same four settings and **Save Defaults**. The default applies to:
+Open **Settings → General → Date and Time Defaults**. It has the same four settings and **Save Defaults**. The default applies to:
 
 - people who left a setting on Automatic, in the web app;
 - emails, chat messages and digests that do not go to one known person, such as a Channel's messages and a route's digest;
@@ -56,4 +56,4 @@ Automatic in the default leaves pages to each browser. In what Core writes itsel
 
 ## Desktop app
 
-WeManageIt Desktop has the same four settings under **Date And Time** on its Appearance page, saved to your account with `PUT /api/me/datetime`, so the app and the browser follow one choice. The app reads them when you sign in; Automatic follows the default your administrator set, then the computer's locale and time zone. Every date and time the app draws itself follows them, and its Change Calendar starts the week on your first day. Web pages shown inside the app follow them too. Setting the default for everyone stays in the browser.
+WeManageIt Desktop has the same four settings under **Date and Time** on its Appearance page, saved to your account with `PUT /api/me/datetime`, so the app and the browser follow one choice. The app reads them when you sign in; Automatic follows the default your administrator set, then the computer's locale and time zone. Every date and time the app draws itself follows them, and its Change Calendar starts the week on your first day. Web pages shown inside the app follow them too. Setting the default for everyone stays in the browser.

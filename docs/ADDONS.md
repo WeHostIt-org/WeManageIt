@@ -239,7 +239,7 @@ Reads **fail closed**. A deploy or run that needs a sealed or unreachable OpenBa
 
 ### Backup and restore
 
-**Protect With Backups** in the panel creates a backup policy. The policy's container source runs `bao operator raft snapshot save` inside the OpenBao container, using the snapshot token, and then backs up the container's data, snapshot included. Choose a repository and a schedule: every hour, every 6 hours or daily.
+**Protect with Backups** in the panel creates a backup policy. The policy's container source runs `bao operator raft snapshot save` inside the OpenBao container, using the snapshot token, and then backs up the container's data, snapshot included. Choose a repository and a schedule: every hour, every 6 hours or daily.
 
 Snapshots are encrypted by OpenBao. A restore needs both the snapshot and the unseal keys. Core keeps the keys of each installation, by server and Stack name, even after an uninstall, and the recovery kit is your copy.
 

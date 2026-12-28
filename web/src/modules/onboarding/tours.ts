@@ -1,4 +1,4 @@
-// The tours (docs/ONBOARDING.md, "How To Write A Tour"). A tour is data: an
+// The tours (docs/ONBOARDING.md, "How to Write a Tour"). A tour is data: an
 // id, a version and steps. A step points at a data-tour attribute, never at
 // a class or an id, so restyling a page cannot break a tour; onboarding.test.tsx
 // fails when a target no longer exists in the source.
@@ -107,7 +107,7 @@ export function coreTour(
   return {
     id: "core",
     version: 1,
-    title: "Tour Of The App",
+    title: "Tour of the App",
     about: "The menus, search, alerts and help.",
     minutes: 2,
     steps: [
@@ -136,8 +136,8 @@ export function coreTour(
       {
         id: "notifications",
         target: "notifications",
-        title: "Hear about problems",
-        text: "Alerts and messages for you arrive here. You choose which ones, and where else they go, in [My Notifications](#My%20notifications).",
+        title: "Notifications and open incidents",
+        text: "Needs You lists approvals and open incidents that wait for you. Notifications has your alerts and messages. Choose which ones you get, and where else they go, in [My Notifications](#My%20notifications).",
         placement: "bottom",
       },
       {
@@ -181,7 +181,7 @@ export function coreTour(
 export const pagesTour: Tour = {
   id: "pages",
   version: 1,
-  title: "Tour Of The Main Pages",
+  title: "Tour of the Main Pages",
   about: "what each of the main pages is for.",
   minutes: 2,
   steps: (
@@ -213,7 +213,7 @@ export const pagesTour: Tour = {
       [
         "explore",
         "Explore",
-        "Metrics And Logs",
+        "Metrics and Logs",
         "Search logs, draw metrics and set alert rules. The agents send the data without extra software.",
       ],
       [
@@ -251,7 +251,7 @@ export const pageTours: Tour[] = [
     id: "page:flows",
     version: 1,
     page: "Flows",
-    title: "Tour Of Flows",
+    title: "Tour of Flows",
     about: "the list, the editor and what starts a Flow.",
     minutes: 1,
     steps: [
@@ -280,7 +280,7 @@ export const pageTours: Tour[] = [
     id: "page:firewall",
     version: 1,
     page: "Firewall",
-    title: "Tour Of Firewall",
+    title: "Tour of Firewall",
     about: "the servers' firewalls, blocks and rule sets.",
     minutes: 1,
     steps: [
@@ -312,7 +312,7 @@ export const pageTours: Tour[] = [
     id: "page:explore",
     version: 1,
     page: "Explore",
-    title: "Tour Of Explore",
+    title: "Tour of Explore",
     about: "how to ask for metrics, logs and traces.",
     minutes: 1,
     steps: [
@@ -343,7 +343,7 @@ export const pageTours: Tour[] = [
     id: "page:backups",
     version: 1,
     page: "Backups",
-    title: "Tour Of Backups",
+    title: "Tour of Backups",
     about: "policies, snapshots and restoring.",
     minutes: 1,
     steps: [
@@ -376,7 +376,7 @@ export const pageTours: Tour[] = [
     id: "page:vulnerabilities",
     version: 1,
     page: "Vulnerabilities",
-    title: "Tour Of Vulnerabilities",
+    title: "Tour of Vulnerabilities",
     about: "what to fix first, and how to track it.",
     minutes: 1,
     steps: [
@@ -411,7 +411,7 @@ export function tenantTour(tabs: readonly string[]): Tour {
   return {
     id: "core",
     version: 1,
-    title: "Tour Of The Tenant",
+    title: "Tour of the Tenant",
     about: "the tabs, your account and where to ask for help.",
     minutes: 1,
     steps: [
@@ -427,7 +427,7 @@ export function tenantTour(tabs: readonly string[]): Tour {
             {
               id: "notifications",
               target: "page-tabs",
-              title: "Hear about problems",
+              title: "Notifications about this tenant",
               text: "**Notifications** says where alerts about this tenant go.",
               placement: "bottom" as const,
             },

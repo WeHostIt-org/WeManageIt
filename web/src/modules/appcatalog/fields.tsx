@@ -130,7 +130,7 @@ export function RiskList({
   if (open.length === 0) return null;
   return (
     <fieldset className="fleet-rules">
-      <legend>Risks To Accept</legend>
+      <legend>Risks to Accept</legend>
       <p>
         This app asks for more than containers of its own. Accept each risk only
         if you trust who made the app.

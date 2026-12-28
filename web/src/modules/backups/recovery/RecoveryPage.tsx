@@ -122,7 +122,7 @@ export default function RecoveryPage({
               detail: "last test passed",
             },
             {
-              label: "Recovery points",
+              label: "Recovery Points",
               value: unknown
                 ? "Unknown"
                 : items.reduce((n, i) => n + i.points, 0),
@@ -156,11 +156,11 @@ export default function RecoveryPage({
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
-                    <th scope="col">Newest point</th>
+                    <th scope="col">Newest Point</th>
                     <th scope="col" className="numeric">
                       Points
                     </th>
-                    <th scope="col">Restore test</th>
+                    <th scope="col">Restore Test</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
                     </th>

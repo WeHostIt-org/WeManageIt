@@ -401,10 +401,10 @@ export default function Networks({
         <table aria-label="Networks">
           <thead>
             <tr>
-              <th>NETWORK</th>
-              <th>DRIVER</th>
-              <th>CONTAINERS</th>
-              <th>ACTIONS</th>
+              <th>Network</th>
+              <th>Driver</th>
+              <th>Containers</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -540,8 +540,8 @@ export default function Networks({
           <table aria-label="Attached containers">
             <thead>
               <tr>
-                <th>CONTAINER</th>
-                <th>ADDRESS</th>
+                <th>Container</th>
+                <th>Address</th>
                 {admin && <th />}
               </tr>
             </thead>

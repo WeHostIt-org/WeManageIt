@@ -203,9 +203,9 @@ function HostFiles({ base, root }: { base: string; root: string }) {
           <table aria-label="Host files">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>SIZE</th>
-                <th>MODIFIED</th>
+                <th>Name</th>
+                <th>Size</th>
+                <th>Modified</th>
               </tr>
             </thead>
             <tbody>
@@ -439,10 +439,10 @@ export default function Volumes({
         <table aria-label="Volumes">
           <thead>
             <tr>
-              <th>VOLUME</th>
-              <th>USED BY</th>
-              <th className="numeric">SIZE</th>
-              <th>ACTIONS</th>
+              <th>Volume</th>
+              <th>Used By</th>
+              <th className="numeric">Size</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -581,9 +581,9 @@ export default function Volumes({
           <table aria-label="Containers using this volume">
             <thead>
               <tr>
-                <th>CONTAINER</th>
-                <th>MOUNTED AT</th>
-                <th>STATE</th>
+                <th>Container</th>
+                <th>Mounted At</th>
+                <th>State</th>
               </tr>
             </thead>
             <tbody>

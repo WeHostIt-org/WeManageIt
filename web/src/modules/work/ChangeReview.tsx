@@ -19,7 +19,7 @@ export type ChangeReviewView = { change: boolean; review: ChangeReview | null };
 
 export const reviewOutcomes: [ChangeReview["outcome"], string][] = [
   ["successful", "Successful"],
-  ["issues", "Successful With Issues"],
+  ["issues", "Successful with Issues"],
   ["failed", "Failed"],
   ["backed_out", "Backed Out"],
 ];

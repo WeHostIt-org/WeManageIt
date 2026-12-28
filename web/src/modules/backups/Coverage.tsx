@@ -143,11 +143,11 @@ export default function Coverage() {
                 <table aria-label={"Resources of " + s.name}>
                   <thead>
                     <tr>
-                      <th>RESOURCE</th>
-                      <th>STATUS</th>
-                      <th>POLICIES</th>
-                      <th>LAST COPY</th>
-                      <th>LAST VERIFIED</th>
+                      <th>Resource</th>
+                      <th>Status</th>
+                      <th>Policies</th>
+                      <th>Last Copy</th>
+                      <th>Last Verified</th>
                     </tr>
                   </thead>
                   <tbody>

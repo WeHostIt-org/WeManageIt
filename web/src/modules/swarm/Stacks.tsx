@@ -126,7 +126,7 @@ export function StacksTab({
                   <th scope="col">Stack</th>
                   <th scope="col">Tasks</th>
                   <th scope="col">Services</th>
-                  <th scope="col">Networks, configs, secrets</th>
+                  <th scope="col">Networks, Configs, Secrets</th>
                   <th scope="col">Deployed</th>
                 </tr>
               </thead>
@@ -298,12 +298,12 @@ export function StackPage({
           items={[
             { label: "Services", value: String(d.services) },
             {
-              label: "Tasks running",
+              label: "Tasks Running",
               value: `${d.running} / ${d.desired}`,
             },
             { label: "Networks", value: String(d.networks) },
             {
-              label: "Configs and secrets",
+              label: "Configs and Secrets",
               value: `${d.configs} · ${d.secrets}`,
             },
           ]}

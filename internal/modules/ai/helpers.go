@@ -153,12 +153,12 @@ var helpers = []helperDef{
 		Logs:        incidentLogs,
 		Question: fixed("Summarise this incident: what changed and when, how it lines up with the alerts, recent deploys and changes shared here, " +
 			"the likely cause with the evidence for it from the error logs and the metrics shared here (name the source of each point), and what to check next. Similar past incidents may help.")},
-	{Key: "incident_status_update", Title: "Draft A Status Update", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident",
+	{Key: "incident_status_update", Title: "Draft a Status Update", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident",
 		Description: "A short status page update for this incident, to review before posting.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, false) },
 		Question: fixed("Draft a short status page update about this incident for the people affected, in plain words: what is affected, what is being done " +
 			"and when the next update comes. Keep internal names and details out. Do not post it; I will review it.")},
-	{Key: "incident_review", Title: "Draft A Post-Incident Review", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
+	{Key: "incident_review", Title: "Draft a Post-Incident Review", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
 		Description: "A post-incident review: summary, timeline, impact, cause, lessons and follow-ups.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, true) },
 		Logs:        incidentLogs,
@@ -171,7 +171,7 @@ var helpers = []helperDef{
 		},
 		Question: fixed("Group these open alerts that are likely the same underlying problem, name the noisy ones, and suggest which to merge, " +
 			"silence or tune, with the alert IDs as evidence. Change nothing.")},
-	{Key: "observe_query", Title: "Write A Query", Category: "Observe", Node: "observe/explore", NeedsQuery: true,
+	{Key: "observe_query", Title: "Write a Query", Category: "Observe", Node: "observe/explore", NeedsQuery: true,
 		Description: "Turns a question into PromQL, LogQL or TraceQL, shown for you to run.",
 		Sources:     datasources,
 		Question: func(in helperInput) string {
@@ -181,7 +181,7 @@ var helpers = []helperDef{
 	{Key: "observe_log_pattern", Title: "Explain This Log Pattern", Category: "Observe", Node: "observe/logs-browser", NeedsText: true, TextTitle: "Log pattern",
 		Description: "What produces a log pattern and whether it signals a problem.", Sources: none,
 		Question: fixed("Explain this log pattern: what produces it, whether it signals a problem, and what to check next.")},
-	{Key: "observe_dashboard", Title: "Suggest A Dashboard", Category: "Observe", Node: "observe/explore", NeedsQuery: true,
+	{Key: "observe_dashboard", Title: "Suggest a Dashboard", Category: "Observe", Node: "observe/explore", NeedsQuery: true,
 		Description: "Panels and queries for a service's dashboard.", Sources: datasources,
 		Question: func(in helperInput) string {
 			return "Suggest a dashboard for this service: " + in.Query + "\nList the panels, the query of each for a data source shared here, " +
@@ -196,7 +196,7 @@ var helpers = []helperDef{
 			return []helperSource{{id: "changes", title: "Recent changes", method: "GET", path: "/api/changes/events?limit=30"}}
 		},
 		Question: fixed("Explain this diff or drift: what it changes, what it affects, and the risk of it, using the recent changes for context.")},
-	{Key: "plan_risk", Title: "Review The Risk", Category: "Changes and security", Node: "automation/approvals", ItemKind: "approval",
+	{Key: "plan_risk", Title: "Review the Risk", Category: "Changes and security", Node: "automation/approvals", ItemKind: "approval",
 		Description: "A risk review of a plan waiting for approval.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "approval", title: "Approval " + in.Item.ID, method: "GET", path: "/api/approvals/" + esc(in.Item.ID), required: true},
@@ -204,7 +204,7 @@ var helpers = []helperDef{
 		},
 		Question: fixed("Review the risk of this plan before it is approved: what it changes, what could go wrong, how to roll it back, and anything " +
 			"missing. Do not approve or reject it; that stays with the approvers.")},
-	{Key: "vuln_prioritise", Title: "Prioritise By Exposure", Category: "Changes and security", Node: "security-access/vulnerabilities",
+	{Key: "vuln_prioritise", Title: "Prioritise by Exposure", Category: "Changes and security", Node: "security-access/vulnerabilities",
 		Description: "Open findings ordered by how exposed they are.",
 		Sources: func(helperInput) []helperSource {
 			return []helperSource{{id: "findings", title: "Open findings", method: "GET", path: "/api/vulnerabilities/findings?state=open", required: true},
@@ -226,14 +226,14 @@ var helpers = []helperDef{
 				{id: "points", title: "Recovery points", method: "GET", path: "/api/backup-recovery-points"}}
 		},
 		Question: fixed("Which services have no recent restore test or weak recovery evidence? List them by risk, with a suggested restore test for each.")},
-	{Key: "cost_spike", Title: "Explain The Cost Change", Category: "Backups and cost", Node: "overview/cost",
+	{Key: "cost_spike", Title: "Explain the Cost Change", Category: "Backups and cost", Node: "overview/cost",
 		Description: "Why spend rose or fell, from the trend and the breakdown.",
 		Sources: func(helperInput) []helperSource {
 			return []helperSource{{id: "trend", title: "Cost trend", method: "GET", path: "/api/costs/trend?months=6", required: true},
 				{id: "summary", title: "This month", method: "GET", path: "/api/costs/summary"}}
 		},
 		Question: fixed("Explain the latest change in spend: which Servers, Stacks or providers moved it, by how much, and what may have caused it.")},
-	{Key: "action_script", Title: "Help With This Script", Category: "Automation", Node: "automation/actions", ItemKind: "action", NeedsQuery: true,
+	{Key: "action_script", Title: "Help with This Script", Category: "Automation", Node: "automation/actions", ItemKind: "action", NeedsQuery: true,
 		Description: "Explains or improves an Action's script; it is never run.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "action", title: "Action " + in.Item.ID, method: "GET", path: "/api/actions/" + esc(in.Item.ID), required: true}}
@@ -241,7 +241,7 @@ var helpers = []helperDef{
 		Question: func(in helperInput) string {
 			return "Help with this Action's script: " + in.Query + "\nExplain what matters and show any change as a code block. Do not run it."
 		}},
-	{Key: "runbook_draft", Title: "Draft A Runbook", Category: "Automation", Node: "automation/runbooks", ItemKind: "incident", ItemOptional: true, NeedsQuery: true, UsesKnowledge: true,
+	{Key: "runbook_draft", Title: "Draft a Runbook", Category: "Automation", Node: "automation/runbooks", ItemKind: "incident", ItemOptional: true, NeedsQuery: true, UsesKnowledge: true,
 		Description: "A Runbook draft for a problem, from an incident when one is named.",
 		Sources: func(in helperInput) []helperSource {
 			if in.Item == nil {
@@ -259,7 +259,7 @@ var helpers = []helperDef{
 			return []helperSource{{id: "run", title: "Run " + in.Item.ID, method: "GET", path: "/api/jobs/" + esc(in.Item.ID), required: true}}
 		},
 		Question: fixed("Diagnose this run: why it failed, the evidence in its output, and what to change before running it again.")},
-	{Key: "search_answer", Title: "Answer In Search", Category: "Search", Node: "overview/search", NeedsQuery: true, UsesKnowledge: true,
+	{Key: "search_answer", Title: "Answer in Search", Category: "Search", Node: "overview/search", NeedsQuery: true, UsesKnowledge: true,
 		Description: "A natural-language answer from what search finds for you.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "search", title: "Search results", method: "GET", path: "/api/search?q=" + url.QueryEscape(clip(in.Query, 200)), required: true}}
@@ -270,7 +270,7 @@ var helpers = []helperDef{
 	{Key: "explain_page", Title: "Explain This Page", Category: "Search", Any: true, NeedsText: true, TextTitle: "What the page shows",
 		Description: "What the page you are on shows and what stands out.", Sources: none,
 		Question: fixed("Explain this page: what it shows, what stands out, and anything that needs attention.")},
-	{Key: "ask_docs", Title: "Ask The Docs", Category: "Search", Node: "docs/docs-search", NeedsQuery: true, UsesKnowledge: true,
+	{Key: "ask_docs", Title: "Ask the Docs", Category: "Search", Node: "docs/docs-search", NeedsQuery: true, UsesKnowledge: true,
 		Description: "Answers from Docs pages you may read, with the pages named.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "docs", title: "Docs search", method: "GET", path: "/api/docs/search?q=" + url.QueryEscape(clip(in.Query, 200))}}
@@ -278,19 +278,19 @@ var helpers = []helperDef{
 		Question: func(in helperInput) string {
 			return "Answer from the Docs pages shared here only, and name the pages you used; say so if they do not answer it: " + in.Query
 		}},
-	{Key: "docs_suggest", Title: "Suggest A Docs Page", Category: "Search", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
+	{Key: "docs_suggest", Title: "Suggest a Docs Page", Category: "Search", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
 		Description: "The Docs pages that help with this incident, or the page worth writing from it.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, false) },
 		Question: fixed("Which Docs pages shared here help with this incident? Name them and say why. If none covers it, suggest a new page: " +
 			"its title, the space it belongs in and an outline. Do not create it; I will.")},
-	{Key: "docs_from_flow", Title: "Draft Docs For This Flow", Category: "Search", Node: "automation/flows", ItemKind: "flow",
+	{Key: "docs_from_flow", Title: "Draft Docs for This Flow", Category: "Search", Node: "automation/flows", ItemKind: "flow",
 		Description: "A Docs page draft that explains a Flow: what starts it, its steps, inputs and what to do when it fails.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "flow", title: "Flow " + in.Item.ID, method: "GET", path: "/api/flows/" + esc(in.Item.ID), required: true}}
 		},
 		Question: fixed("Draft a Docs page in Markdown that explains this Flow to the people who run it: what starts it, each step, its inputs " +
 			"and outputs, and what to do when it fails. Leave out secrets and keys. Do not create the page; I will review it first.")},
-	{Key: "docs_from_runbook", Title: "Draft Docs For This Runbook", Category: "Search", Node: "automation/runbooks", ItemKind: "runbook",
+	{Key: "docs_from_runbook", Title: "Draft Docs for This Runbook", Category: "Search", Node: "automation/runbooks", ItemKind: "runbook",
 		Description: "A Docs page draft from a Runbook: when to use it, the steps and how to check each.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "runbook", title: "Runbook " + in.Item.ID, method: "GET", path: "/api/runbooks/" + esc(in.Item.ID), required: true}}

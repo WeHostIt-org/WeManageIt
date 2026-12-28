@@ -412,7 +412,7 @@ export default function WorkBoards({ project }: { project: Project }) {
                   )
                   .map(([k, l]) => (
                     <option key={k} value={k}>
-                      {k === "none" ? "No Groups" : `Group By ${l}`}
+                      {k === "none" ? "No Groups" : `Group by ${l}`}
                     </option>
                   ))}
               </select>
@@ -1365,7 +1365,7 @@ function BoardSettings({
   const chosen = config.projectIds ?? [];
   return (
     <Modal title="Board Settings" onClose={onClose} wide>
-      <div className="work-form">
+      <div className="work-form work-board-settings">
         <Field label="Name" required>
           <input
             value={name}
@@ -1373,13 +1373,13 @@ function BoardSettings({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <h3>Columns</h3>
-        <p className="help-text">
+        <h3 className="work-wide">Columns</h3>
+        <p className="help-text work-wide">
           Each column holds one or more statuses. Limits warn when a column
           holds more or fewer cards; they never stop a move. 0 means no limit.
         </p>
         {config.columns.map((c, i) => (
-          <fieldset key={i} className="work-step">
+          <fieldset key={i} className="work-fieldset work-board-column">
             <legend>Column {i + 1}</legend>
             <Field label="Column Name">
               <input
@@ -1464,6 +1464,7 @@ function BoardSettings({
         >
           Add Column
         </button>
+        <h3 className="work-wide">Cards and Swimlanes</h3>
         <Field label="Swimlanes">
           <select
             value={config.swimlane}
@@ -1478,8 +1479,46 @@ function BoardSettings({
             ))}
           </select>
         </Field>
+        <Field label="Estimation">
+          <select
+            value={config.estimation}
+            onChange={(e) =>
+              set({ estimation: e.target.value as BoardConfig["estimation"] })
+            }
+          >
+            {Object.entries(estimationLabels).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {board.kind === "kanban" && (
+          <Field
+            label="Days Done Cards Stay"
+            hint="Cards resolved longer ago leave the board."
+          >
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={config.doneDays}
+              onChange={(e) => set({ doneDays: Number(e.target.value) })}
+            />
+          </Field>
+        )}
+        {board.kind === "scrum" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!config.parallelSprints}
+              onChange={(e) => set({ parallelSprints: e.target.checked })}
+            />
+            Run more than one sprint at once
+          </label>
+        )}
         {config.swimlane === "query" && (
-          <fieldset className="work-fieldset">
+          <fieldset className="work-fieldset work-wide">
             <legend>Query Swimlanes</legend>
             <p className="help-text">
               Each card goes in the first swimlane whose WQL query it matches;
@@ -1540,7 +1579,26 @@ function BoardSettings({
             )}
           </fieldset>
         )}
-        <fieldset className="work-fieldset">
+        <fieldset className="work-fieldset work-board-checks work-wide">
+          <legend>Card Fields</legend>
+          {Object.entries(cardFieldLabels).map(([k, l]) => (
+            <label key={k} className="check">
+              <input
+                type="checkbox"
+                checked={config.cardFields.includes(k)}
+                onChange={(e) =>
+                  set({
+                    cardFields: e.target.checked
+                      ? [...config.cardFields, k]
+                      : config.cardFields.filter((x) => x !== k),
+                  })
+                }
+              />
+              {l}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="work-fieldset work-wide">
           <legend>Card Colours</legend>
           <p className="help-text">
             Each card takes the colour of the first WQL query it matches, and
@@ -1615,16 +1673,37 @@ function BoardSettings({
             </button>
           )}
         </fieldset>
-        {board.kind === "scrum" && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!!config.parallelSprints}
-              onChange={(e) => set({ parallelSprints: e.target.checked })}
-            />
-            Run more than one sprint at once
-          </label>
-        )}
+        <h3 className="work-wide">Issues on the Board</h3>
+        <Field
+          label="Board Filter"
+          hint="A WQL query the cards must also match, such as labels = frontend. Empty shows every card."
+        >
+          <input
+            value={config.filter ?? ""}
+            maxLength={2000}
+            spellCheck={false}
+            onChange={(e) => set({ filter: e.target.value })}
+          />
+        </Field>
+        <Field label="Issue Types" hint="None chosen shows every type.">
+          <select
+            multiple
+            value={config.typeIds}
+            onChange={(e) =>
+              set({
+                typeIds: Array.from(e.target.selectedOptions, (o) => o.value),
+              })
+            }
+          >
+            {types
+              .filter((t) => !t.archived)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        </Field>
         {board.kind === "kanban" && (
           <Field
             label="Backlog Statuses"
@@ -1656,17 +1735,6 @@ function BoardSettings({
             </select>
           </Field>
         )}
-        <Field
-          label="Board Filter"
-          hint="A WQL query the cards must also match, such as labels = frontend. Empty shows every card."
-        >
-          <input
-            value={config.filter ?? ""}
-            maxLength={2000}
-            spellCheck={false}
-            onChange={(e) => set({ filter: e.target.value })}
-          />
-        </Field>
         {board.kind === "kanban" && others.length > 0 && (
           <Field
             label="Other Projects"
@@ -1695,75 +1763,9 @@ function BoardSettings({
             </select>
           </Field>
         )}
-        <Field label="Estimation">
-          <select
-            value={config.estimation}
-            onChange={(e) =>
-              set({ estimation: e.target.value as BoardConfig["estimation"] })
-            }
-          >
-            {Object.entries(estimationLabels).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {board.kind === "kanban" && (
-          <Field
-            label="Days Done Cards Stay"
-            hint="Cards resolved longer ago leave the board."
-          >
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={config.doneDays}
-              onChange={(e) => set({ doneDays: Number(e.target.value) })}
-            />
-          </Field>
-        )}
-        <fieldset className="work-step">
-          <legend>Card Fields</legend>
-          {Object.entries(cardFieldLabels).map(([k, l]) => (
-            <label key={k} className="check">
-              <input
-                type="checkbox"
-                checked={config.cardFields.includes(k)}
-                onChange={(e) =>
-                  set({
-                    cardFields: e.target.checked
-                      ? [...config.cardFields, k]
-                      : config.cardFields.filter((x) => x !== k),
-                  })
-                }
-              />
-              {l}
-            </label>
-          ))}
-        </fieldset>
-        <Field label="Issue Types" hint="None chosen shows every type.">
-          <select
-            multiple
-            value={config.typeIds}
-            onChange={(e) =>
-              set({
-                typeIds: Array.from(e.target.selectedOptions, (o) => o.value),
-              })
-            }
-          >
-            {types
-              .filter((t) => !t.archived)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-          </select>
-        </Field>
-        <h3>Quick Filters</h3>
+        <h3 className="work-wide">Quick Filters</h3>
         {config.quickFilters.map((f, i) => (
-          <fieldset key={i} className="work-step">
+          <fieldset key={i} className="work-fieldset work-board-column">
             <legend>Quick Filter {i + 1}</legend>
             <Field label="Filter Name">
               <input
@@ -1825,15 +1827,15 @@ function BoardSettings({
           />
           Archive This Board
         </label>
-        <ErrorBox error={error} />
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <Button className="primary" onClick={save}>
-            Save Board
-          </Button>
-        </div>
+      </div>
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button className="primary" onClick={save}>
+          Save Board
+        </Button>
       </div>
     </Modal>
   );

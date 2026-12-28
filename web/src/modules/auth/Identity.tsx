@@ -1017,8 +1017,8 @@ export function SessionList({
         <thead>
           <tr>
             <th scope="col">Browser</th>
-            <th scope="col">Signed in</th>
-            <th scope="col">Last active</th>
+            <th scope="col">Signed In</th>
+            <th scope="col">Last Active</th>
             <th scope="col">Address</th>
             {onRevoke && (
               <th scope="col">

@@ -35,7 +35,7 @@ When both switches are on, administrators can:
 
 ## Package updates
 
-With host management on, **Package Updates** on Hosts (**Check For Updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
+With host management on, **Package Updates** on Hosts (**Check for Updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
 
 | Systems | Command (through `chroot` into the host root when it is not `/`) | Security updates |
 |---|---|---|

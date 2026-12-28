@@ -239,7 +239,7 @@ export function LifecyclePanel({
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Node pool</th>
+                    <th scope="col">Node Pool</th>
                     <th scope="col">State</th>
                     <th scope="col">Version</th>
                     <th scope="col">Nodes</th>

@@ -51,7 +51,7 @@ test("the preview shows what stops, moves and stays", () => {
     "20.0 GiB",
     "About 2 minutes",
     "<dd>shop-web-1</dd>",
-    "Moves With the Directory",
+    "Moves with the Directory",
     "/opt/other/shop/data",
     "Stays Where It Is",
     "/srv/media",

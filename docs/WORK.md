@@ -56,7 +56,7 @@ Each section of Work Settings says what it applies to: every Work project, every
 
 ## Getting Started
 
-1. On **Projects**, choose **Create Project** and pick a [template](#project-templates): by kind of work, or by a word such as *campaign*. It shows the statuses, issue types, fields and request forms it sets up.
+1. On **Projects**, choose **Create Project** and pick a [template](#project-templates): by kind of work, or by a word such as *campaign*. It shows the statuses, issue types, fields and request forms it sets up. Or choose **Custom Project** and [set it up yourself](#custom-projects).
 2. Give the project a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes. The project opens on the tab its template is for.
 3. Under **Project Settings**, **People and Access**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
 4. Choose **Create** in the header.
@@ -115,6 +115,17 @@ The templates under **IT and Service**, except Incidents, turn the [service desk
 - **What is added.** Issue types, statuses and workflows a template needs are added to Work when its first project is made, and shared after that. One of the same name you already have is used as it is. A template's custom fields show only in the projects made from it.
 - **Approvals.** In Procurement, Document Approval, Policy Management, Budgeting and Expense Tracking, an operator or administrator approves before the work goes on (see [Workflows](#workflows)).
 - **Your own templates.** **Save as Template**, under **Project Settings**, **Details**, keeps a project's issue types, workflows, boards, screens, choice of fields, components, request forms and notices. Issues, people, rights, the assets offered on forms and plugin forms are left out. Everyone who may create projects finds it first in **Create Project**, with the names it holds, such as its components. Its author and administrators remove it there; projects made from it stay as they are. There can be 50. A later change to the project does not change the template.
+
+### Custom Projects
+
+**Custom Project**, above the templates in **Create Project**, starts from three statuses and the Task type, all yours to change. You set the project up on its own board:
+
+- **Columns.** Each column is a status, up to 20. Name it, move it with the arrows, remove it, or add another. **Counts as** says whether its issues are to do, in progress or done, for reports and progress. New issues start in the first column.
+- **Issue Types.** Choose any that Work has or a template brings. Administrators also add **New Type**; it becomes one of Work's shared issue types.
+- **Fields.** Up to 50 [custom fields](#custom-fields), each with a name and a type, and its choices with commas between. The example card shows them.
+- **Options.** The tab the project opens on; [Move Freely](#moving-freely), on to begin with; **Sprints**, for a Scrum board with a backlog; and **Support Portal**, for the [service desk](#service-desk).
+
+The statuses, fields and workflow are [the project's own](#a-projects-own-setup), so its administrators change them under **Project Settings** and no other project is affected. The workflow has no rules: with **Move Freely** off, issues still go from any status to any other until someone adds rules to it. To use the set-up again, save the project as a template.
 
 ### Keyboard Shortcuts
 
@@ -310,7 +321,7 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 
 **Using a workflow.** On an issue, **Change Status** lists the transitions you may use from its status now. A transition asks for what it needs first: a resolution when it ends in a done status, custom fields a validator requires, and an optional comment. A field you may not see is never named: the transition says only that a field is not available to you. A transition with an approval does not happen at once: linked and child issues are checked when you ask, then the issue shows **Waiting for Approval** until someone approves it under [Approvals](APPROVALS.md), and the person who asked may **Withdraw** it. One change waits per issue. When it is approved, the change is made as the person who asked, as they are now, and only if the issue, its workflow version and the transition are as they were when they asked; otherwise it closes with a note and nothing moves. An approval that expires or is withdrawn closes the change too.
 
-<a id="moving-freely"></a>**Moving freely.** To place issues as you see fit, turn on **Move Freely** in **Project Settings**, **Workflows** (project administrators). In that project an issue then moves from any status to any other the project uses: those of its workflows, its own, and any that a column or backlog of its boards holds. Nothing has to be filled in or approved first, and the workflows' actions do not run. An issue may also change to any of the project's types, at another level too, once it has no child issues; its parent is then cleared, and one in a sprint leaves the sprint before it becomes an epic or a sub-task. Everyone still needs the right to do it, such as **Change Status** or **Edit Issues**, and a field its type requires stays required. A change already waiting for an approval closes when it is answered. Other projects on the same workflows are not affected. Turning it off brings the rules back: an issue whose status its workflow lacks goes to the workflow's first status.
+<a id="moving-freely"></a>**Moving freely.** To place issues as you see fit, turn on **Move Freely** in **Project Settings**, **Workflows** (project administrators); a [custom project](#custom-projects) starts with it on. In that project an issue then moves from any status to any other the project uses: those of its workflows, its own, and any that a column or backlog of its boards holds. Nothing has to be filled in or approved first, and the workflows' actions do not run. An issue may also change to any of the project's types, at another level too, once it has no child issues; its parent is then cleared, and one in a sprint leaves the sprint before it becomes an epic or a sub-task. Everyone still needs the right to do it, such as **Change Status** or **Edit Issues**, and a field its type requires stays required. A change already waiting for an approval closes when it is answered. Other projects on the same workflows are not affected. Turning it off brings the rules back: an issue whose status its workflow lacks goes to the workflow's first status.
 
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
@@ -330,7 +341,7 @@ A project uses the shared statuses, custom fields and workflows that administrat
 
 - **Project Settings**, **Statuses**: statuses for this project alone. A name may repeat a shared one's, or another project's.
 - **Project Settings**, **Fields**: custom fields for this project alone, with the same types and options as shared ones. Its screens can show them; other projects' cannot.
-- **Project Settings**, **Workflows**: under the project's choice of workflows, **This Project's Own Workflows**. **Create Workflow** starts from To Do, In Progress and Done, or from a copy of a shared workflow. It uses the shared statuses and the project's own. Edit the draft, publish it, then choose it above, for the whole project or for one issue type.
+- **Project Settings**, **Workflows**: under the project's choice of workflows, **This Project's Own Workflows**. **Create Workflow** starts from To Do, in Progress and Done, or from a copy of a shared workflow. It uses the shared statuses and the project's own. Edit the draft, publish it, then choose it above, for the whole project or for one issue type.
 
 Other projects never see or use these, and people who may not browse the project do not see them either. Administrators can change them too. Only administrators add **Call a Webhook** and **Run a Flow** actions to a workflow, a project's own included, since those reach outside the project; a copy a project administrator makes leaves them out. Each project can own up to 100 of each kind, archived ones included.
 
@@ -486,7 +497,7 @@ The **List** tab shows one project's issues, those not done unless you choose ot
 - **Query** opens a WQL box in place of the search and filters, starting from what they show. The query always stays within the project.
 - **Rank** is one of the columns. While the list is sorted by it and not grouped, drag an issue by its handle to rank it, or focus the handle and press the up or down arrow key. The backlog and the boards use the same order.
 - Choose a summary to change it in place; the key opens the issue. **Create Issue** under the list adds one there.
-- **Save As New View** in the **View Actions** menu keeps the filters or query, the groups, the order and the columns under a name. Choose it again under **View**. A view is a [saved filter](#saved-filters), so it is shared, subscribed to and removed in the same way, and is also listed under **Filters**. Its owner can change it with **Save View**.
+- **Save as New View** in the **View Actions** menu keeps the filters or query, the groups, the order and the columns under a name. Choose it again under **View**. A view is a [saved filter](#saved-filters), so it is shared, subscribed to and removed in the same way, and is also listed under **Filters**. Its owner can change it with **Save View**.
 
 The address holds everything the list shows, so a link or the Back button brings the same list.
 
@@ -722,7 +733,7 @@ The person who raised a request, and its participants, hear of new public replie
 
 ### Working Requests
 
-A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests, its **Participants** (people with **Edit Issues** add and remove them) and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
+A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests, its **Participants** (people with **Edit Issues** add and remove them) and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show on Portal** is ticked on it.
 
 Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
 
@@ -768,7 +779,7 @@ Work keeps problem records and change requests beside incidents. Every organisat
 
 - **Problems.** A problem is the underlying cause of one or more incidents. Link it to them with **Causes** (the problem causes the incident), and to the change that removes it with **Fixes**. The Problem workflow goes Open, Investigating, Known Error (the cause is known and a workaround is recorded), Resolved and Closed.
 - **Change requests.** A change request is an issue of the **Change** type, or one that follows the built-in **Change** workflow or a copy of it. The Change workflow goes Draft, Awaiting Approval, Scheduled, Implementing, Verifying and Closed: **Approve** goes through [Approvals](APPROVALS.md), and **Start Implementing** is refused during a change freeze in the [Change Calendar](CHANGE-CALENDAR.md). **Cancel** closes a change that has not started (Draft, Awaiting Approval or Scheduled); a change that is Implementing or Verifying is closed by **Close** or **Back Out**, both only once its review is recorded. An open change request with a start date (or, without one, a due date) shows on the Change Calendar as a planned change on that day, for administrators.
-- **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful With Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. By default this may be the person who implemented the change. To have someone else review it, tick **Review by Someone Else** under **Reviews** in the workflow's editor: the issue's assignee is then refused. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** and **Back Out** have it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
+- **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful with Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. By default this may be the person who implemented the change. To have someone else review it, tick **Review by Someone Else** under **Reviews** in the workflow's editor: the issue's assignee is then refused. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** and **Back Out** have it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
 - **New projects.** Projects made from the **Incidents**, **Service Desk** and **IT Service Management** templates offer the Problem and Change types, with the Problem and Change workflows for them.
 
 ### Major Incidents
@@ -807,7 +818,7 @@ Administrators add teams on **Teams**: their members and each member's hours a w
 
 Who sees the dates of an absence is set on **Work Settings**, **General**, **Who Sees Absence Dates**:
 
-- **Team And Administrators** (the default): the person, administrators, and people who share a team with them;
+- **Team and Administrators** (the default): the person, administrators, and people who share a team with them;
 - **Everyone**: everyone in Work.
 
 **Capacity** shows a team's hours over the next two weeks, less absences, against the remaining estimates of the open issues assigned to its members. Work you may not browse is left out of the numbers. A member whose absences you may not see is shown as **A Team Member**, with the numbers but without a name.
@@ -857,7 +868,7 @@ Administrators bring issues from other trackers into a project on **Work Setting
 
 An import goes in three steps:
 
-1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), a GitLab address, project path and a token with read_api, or a Jira address, project key and token (with the email it belongs to on Jira Cloud). Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. A source on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
+1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), a GitLab address, project path and a token with read_api, or a Jira address, project key and token (with the email it belongs to on Jira Cloud). Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. A source on a private network needs **Allow a Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
 2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
 3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
 
@@ -918,7 +929,7 @@ Plugins written for plugin API 13 may add a panel to issues ([Plugins](PLUGINS.m
 
 Two switches decide where panels show:
 
-- **Plugins With Issue Panels** (**Work Settings**, **General**) lists the plugins allowed a panel. None are allowed until an administrator adds them.
+- **Plugins with Issue Panels** (**Work Settings**, **General**) lists the plugins allowed a panel. None are allowed until an administrator adds them.
 - **Plugin Panels** (**Project Settings**, **Integrations**, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
 
 Each person runs one plugin's panels at most 60 times a minute.
@@ -932,7 +943,7 @@ Plugins written for plugin API 16 may also add ([Plugins](PLUGINS.md#work-extens
 - **Dashboard gadgets**: a **Plugin Gadget** names the plugin's gadget and a project key. Only people who may see the dashboard and browse that project see it.
 - **Request forms**: a request type's **Plugin Form** adds the plugin's questions on the portal. The plugin checks the answers, which are added to the request's description. Each customer may send up to 10 such forms a minute, within the desk's own limit.
 
-Each kind has its own list in **Work Settings**, **General** (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
+Each kind has its own list in **Work Settings**, **General** (**Plugins with Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
 
 ## Releases
 
@@ -951,7 +962,7 @@ Each kind has its own list in **Work Settings**, **General** (**Plugins With Fie
 - **File Types Issues May Hold**, as extensions.
 - **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
 - **Keep Import Sources (Days)**, 1 to 365; 14 by default.
-- **Plugins With Issue Panels**, as plugin IDs.
+- **Plugins with Issue Panels**, as plugin IDs.
 - **Let Cloud Models Read Internal Comments**, off by default ([AI Helpers](#ai-helpers)).
 
 ### Shared Schemes

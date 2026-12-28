@@ -337,7 +337,7 @@ function DropBox({ info, token }: { info: LinkInfo; token: string }) {
           }}
         />
       </div>
-      <Field label="Your Name Or Company (Optional)">
+      <Field label="Your Name or Company (Optional)">
         <input
           value={name}
           maxLength={80}
@@ -538,9 +538,9 @@ function Files({
               <table aria-label="Files">
                 <thead>
                   <tr>
-                    <th>NAME</th>
-                    <th className="fs-numeric">SIZE</th>
-                    {folder && <th>MODIFIED</th>}
+                    <th>Name</th>
+                    <th className="fs-numeric">Size</th>
+                    {folder && <th>Modified</th>}
                     <th aria-label="Actions" />
                   </tr>
                 </thead>

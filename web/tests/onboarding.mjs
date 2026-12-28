@@ -305,7 +305,7 @@ try {
       .getByRole("link", { name: "Setup Checklist: 3 of 8 done" })
       .waitFor();
     await list.getByRole("button", { name: "Dismiss Checklist" }).click();
-    await page.getByRole("button", { name: "Show The Checklist" }).waitFor();
+    await page.getByRole("button", { name: "Show the Checklist" }).waitFor();
     assert.equal(await page.locator(".ob-ring").count(), 0);
     await page.context().close();
   });
@@ -313,7 +313,7 @@ try {
   await check("the main tour works by keyboard alone", async () => {
     const person = core({ first: false });
     const page = await open(person, { at: "#Welcome" });
-    const start = page.getByRole("button", { name: /Take The 2-Minute Tour/ });
+    const start = page.getByRole("button", { name: /Take the 2-Minute Tour/ });
     await start.focus();
     await page.keyboard.press("Enter");
     await card(page).getByText("Step 1 of 8").waitFor();
@@ -418,15 +418,15 @@ try {
     const person = core({ first: false });
     const page = await open(person, { at: "#Flows" });
     const banner = page.getByRole("region", { name: "Page tour" });
-    await banner.getByText("New To Flows?").waitFor();
+    await banner.getByText("New to Flows?").waitFor();
     const help = page.getByRole("button", { name: "Help", exact: true });
     await help.focus();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu", { name: "Help" });
     for (const name of [
       "Welcome Page",
-      "Take The Tour",
-      /Tour Of This Page/,
+      "Take the Tour",
+      /Tour of This Page/,
       /Setup Checklist/,
       /What's New/,
       "Documentation",
@@ -438,7 +438,7 @@ try {
     await page.keyboard.press("ArrowDown");
     assert.ok(
       await menu
-        .getByRole("menuitem", { name: "Take The Tour" })
+        .getByRole("menuitem", { name: "Take the Tour" })
         .evaluate((b) => b === document.activeElement),
     );
     await page.keyboard.press("Escape");
@@ -463,7 +463,7 @@ try {
       "Your Servers",
       "Stacks",
       "Monitors",
-      "Metrics And Logs",
+      "Metrics and Logs",
       "Backups",
       "Automation",
       "Alerts",
@@ -476,7 +476,7 @@ try {
     // The banner of the demo starts it.
     const start = page
       .locator(".demo-banner")
-      .getByRole("button", { name: "Take The Tour" });
+      .getByRole("button", { name: "Take the Tour" });
     await start.click();
     for (const [i, title] of titles.entries()) {
       await card(page)
@@ -511,12 +511,12 @@ try {
     // What Core answers next is what the switch then shows.
     sample.state = "ready";
     await toggle.click();
-    await page.getByRole("button", { name: "Open The Sample" }).waitFor();
+    await page.getByRole("button", { name: "Open the Sample" }).waitFor();
     assert.equal(await toggle.getAttribute("aria-checked"), "true");
     sample.state = "off";
     await toggle.click();
     await page
-      .getByRole("button", { name: "Open The Sample" })
+      .getByRole("button", { name: "Open the Sample" })
       .waitFor({ state: "detached" });
     assert.deepEqual(changes, ["POST /sample-data", "DELETE /sample-data"]);
     sample.unavailable = "Not on this server";
@@ -582,7 +582,7 @@ try {
       );
     const start = page
       .getByRole("region", { name: "Page tour" })
-      .getByRole("button", { name: "Take The Tour" });
+      .getByRole("button", { name: "Take the Tour" });
     await start.click();
     await card(page).getByText("Step 1 of 2").waitFor();
     await from.waitFor();
@@ -685,7 +685,7 @@ try {
       const over = await sideways(page);
       assert.ok(over <= 0, `${name} scrolls ${over} px sideways`);
       await page
-        .getByRole("button", { name: /Take The 2-Minute Tour/ })
+        .getByRole("button", { name: /Take the 2-Minute Tour/ })
         .click();
       // Every step fits the window: 320 px is also 1280 px at 400% zoom.
       for (;;) {

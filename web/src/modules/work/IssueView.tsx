@@ -2041,7 +2041,7 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
                       }
                     }}
                   />
-                  Show On Portal
+                  Show on Portal
                 </label>
               )}
               {issue.requestTypeId && !writable && a.portal && (

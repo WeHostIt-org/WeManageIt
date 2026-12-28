@@ -249,7 +249,7 @@ Sends go on the same delivery queue as alerts, with the same retries, and appear
 A **Digest** step collects the events that reach it for a **Window** (5, 15 or 30 minutes, 1, 4, 12 or 24 hours) and, when the window closes, runs the steps after it **once**, with one event listing them all: a Send after it sends one message, such as "New Orders · 4 events in the last hour", listing the events newest first (at most 20, then "and 12 more"), at the highest level among them, with a link to the Events page showing just those events. The window opens with the first event and closes on time however many arrive. With only one event collected, the steps after it see that event as it is.
 
 - **Group By** keeps a digest per group: by default the event type and subject, or a template such as `{{.fields.project}}`.
-- **Critical Events Skip The Digest** (on by default): a critical event goes on at once, on its own, and is not listed again.
+- **Critical Events Skip the Digest** (on by default): a critical event goes on at once, on its own, and is not listed again.
 - **Leave Out Resolved Events**: an event resolved before the digest goes out is left out, and resolutions are not collected. If every event resolved, nothing is sent.
 - **Per Subscriber**: Channels still get the route's digest, but each event goes on at once to the people the Send steps reach, into each person's own digest: after their own Digest [preference](#preferences) when they set one, otherwise after the step's window.
 
@@ -257,15 +257,15 @@ A digest listing several events uses the standard text, or the Send step's own *
 
 ### Escalate
 
-An **Escalate** step hands the event to [Incidents](INCIDENTS.md): it opens an incident with the chosen **Escalation Policy**, or joins the incident it opened for the same group within **Join An Open Incident Within** (60 minutes by default; Never opens one each time). Incidents then pages on-call by the policy until someone acknowledges, as for any incident.
+An **Escalate** step hands the event to [Incidents](INCIDENTS.md): it opens an incident with the chosen **Escalation Policy**, or joins the incident it opened for the same group within **Join an Open Incident Within** (60 minutes by default; Never opens one each time). Incidents then pages on-call by the policy until someone acknowledges, as for any incident.
 
 - **Severity**: by default from the event's level (critical SEV2, warning SEV3, info SEV4, as the built-in Incidents rule does), or SEV1 to SEV4.
 - **Incident Title**: a template over the event; the event's title by default.
 - **Group By**: as for a Digest; by default the event type and subject.
-- **Resolve The Incident When The Event Resolves**: once every event that opened or joined it has resolved (an event with the same deduplication key that resolves it).
-- **Wait For Acknowledgement**: holds the steps after it until the incident is acknowledged, then runs them, for example a Send telling the team who has it. If it resolves first, the run ends there.
+- **Resolve the Incident When the Event Resolves**: once every event that opened or joined it has resolved (an event with the same deduplication key that resolves it).
+- **Wait for Acknowledgement**: holds the steps after it until the incident is acknowledged, then runs them, for example a Send telling the team who has it. If it resolves first, the run ends there.
 
-Acknowledging the incident (or taking it to Investigating or Mitigated) marks every run that opened or joined it **acknowledged**, with by whom. The incident's page names the route that opened it and links each event. Resolutions do not open incidents, and neither do Incidents' own alerts (an incident opened, or one nobody could be paged for), so a route matching every event cannot open an incident about an incident. If the step's policy no longer exists, the incident opens with none, nobody is paged, and the trace says so. The Events list shows an event **In Digest** until its digest goes out, **Waiting For Acknowledgement** while an incident a route opened for it is open and unacknowledged, and **Acknowledged** after.
+Acknowledging the incident (or taking it to Investigating or Mitigated) marks every run that opened or joined it **acknowledged**, with by whom. The incident's page names the route that opened it and links each event. Resolutions do not open incidents, and neither do Incidents' own alerts (an incident opened, or one nobody could be paged for), so a route matching every event cannot open an incident about an incident. If the step's policy no longer exists, the incident opens with none, nobody is paged, and the trace says so. The Events list shows an event **In Digest** until its digest goes out, **Waiting for Acknowledgement** while an incident a route opened for it is open and unacknowledged, and **Acknowledged** after.
 
 ### Run Flow
 

@@ -1,4 +1,4 @@
-// A tenant's Welcome tab (docs/ONBOARDING.md, "In A Tenant"): the tenant's
+// A tenant's Welcome tab (docs/ONBOARDING.md, "In a Tenant"): the tenant's
 // own message and links, what the member's role can do in the parts of the
 // tenant they see, the tenant's tour, and for its Owners and Admins the
 // settings. Nothing of the platform's onboarding shows here.
@@ -95,16 +95,16 @@ export default function TenantWelcome({
         )}
         <div className="ob-actions">
           <button type="button" className="primary" onClick={() => startTour()}>
-            Take The Tour
+            Take the Tour
           </button>
           <button type="button" onClick={() => onOpen("overview")}>
-            Go To Overview
+            Go to Overview
           </button>
         </div>
       </section>
       <AdministratorNote />
       <section aria-labelledby="tenant-start">
-        <h2 id="tenant-start">Where To Start</h2>
+        <h2 id="tenant-start">Where to Start</h2>
         <ul className="ob-cards">
           {tenantCards(current.role, tabs).map((c) => (
             <li key={c.tab}>

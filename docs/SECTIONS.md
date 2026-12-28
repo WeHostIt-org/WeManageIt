@@ -14,6 +14,8 @@ Your choice is saved to your account, so it follows you to every browser, and is
 
 Under the pages of the workspace you are in, **All Workspaces** lists every other workspace you can open. Choose one to see its pages, and a page to go there; the groups you open stay open in this browser. **Filter Pages** looks through every workspace at once, your current one included, by a page's name, its workspace or a word for what it does (`sbom` finds Software). In the box, **Enter** opens the first page found, the down arrow moves to the list and **Esc** clears the box.
 
+Choose the **All Workspaces** heading to fold the list away, and again to bring it back. This browser remembers it.
+
 Hidden sections are left out. In the collapsed rail the map makes way for the icons: use the workspace button, or **Ctrl+K** and `#`.
 
 ## Hide sections
@@ -41,7 +43,7 @@ A link to a hidden page (from a message, a bookmark or a colleague) still opens 
 
 ### Locked sections
 
-An administrator may have set some sections to **Always Shown** or **Always Hidden** for you. Their switches are locked and say why, for example **Always shown for your group Ops** or **Hidden by your administrator for everyone**. A link to a page an administrator hid shows **Hidden By Your Administrator** in its place.
+An administrator may have set some sections to **Always Shown** or **Always Hidden** for you. Their switches are locked and say why, for example **Always shown for your group Ops** or **Hidden by your administrator for everyone**. A link to a page an administrator hid shows **Hidden by Your Administrator** in its place.
 
 ## For administrators: master control
 
@@ -156,7 +158,7 @@ Pages you starred for [Quick Access](QUICK-ACCESS.md) follow one rule. Your own 
 Hiding a section is a preference, not a security boundary:
 
 - Permissions and roles still decide what someone may see and do. Someone who may open a hidden page can still open it from a link, and the page's own API answers exactly as before; only the summaries above and search leave it out.
-- **Always Hidden** shows **Hidden By Your Administrator** instead of the page in the web app, but it is not a permission either: to stop someone using a part of WeManageIt, change their role or permissions ([Permissions](PERMISSIONS.md)).
+- **Always Hidden** shows **Hidden by Your Administrator** instead of the page in the web app, but it is not a permission either: to stop someone using a part of WeManageIt, change their role or permissions ([Permissions](PERMISSIONS.md)).
 - Hiding never removes data and never stops anything running.
 
 ## API
@@ -173,4 +175,4 @@ A section is named by its workspace's id (`observe`) or as workspace/page in low
 
 ## WeManageIt Desktop
 
-The desktop app has the collapse button and a **Sections** page in its account menu, saved to your account as here, so both follow one choice. It hides the same sections from its sidebar, area switcher and search, honours the locks your administrator set (and says why a section is locked), and shows **Show Hidden Sections** in the sidebar while something is hidden. A page your administrator hid shows **Hidden By Your Administrator**. Hiding and locking sections for everyone stays in the browser. Notifications are filtered by Core, so its notifications follow your sections too. See [WeManageIt Desktop](DESKTOP.md#sidebar-and-sections).
+The desktop app has the collapse button and a **Sections** page in its account menu, saved to your account as here, so both follow one choice. It hides the same sections from its sidebar, area switcher and search, honours the locks your administrator set (and says why a section is locked), and shows **Show Hidden Sections** in the sidebar while something is hidden. A page your administrator hid shows **Hidden by Your Administrator**. Hiding and locking sections for everyone stays in the browser. Notifications are filtered by Core, so its notifications follow your sections too. See [WeManageIt Desktop](DESKTOP.md#sidebar-and-sections).

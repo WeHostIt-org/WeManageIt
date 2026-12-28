@@ -1046,7 +1046,7 @@ function RetroForm({
         {(
           [
             ["wentWell", "What Went Well"],
-            ["toImprove", "What To Improve"],
+            ["toImprove", "What to Improve"],
             ["actions", "Actions"],
           ] as const
         ).map(([k, l]) => (

@@ -375,13 +375,13 @@ export default function Proxmox({
                       : undefined,
                   },
                   {
-                    label: "Nodes online",
+                    label: "Nodes Online",
                     value: status
                       ? `${online} / ${status.nodes.length}`
                       : "Unknown",
                   },
                   {
-                    label: "Guests running",
+                    label: "Guests Running",
                     value: String(running.length),
                     detail: `${linked} linked to Servers`,
                   },
@@ -427,9 +427,9 @@ export default function Proxmox({
                     <table>
                       <thead>
                         <tr>
-                          <th>RESOURCE</th>
-                          <th>STATE</th>
-                          <th>NODE</th>
+                          <th>Resource</th>
+                          <th>State</th>
+                          <th>Node</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -524,11 +524,11 @@ export default function Proxmox({
                 <table aria-label="Proxmox Guests">
                   <thead>
                     <tr>
-                      <th>GUEST</th>
-                      <th>STATUS</th>
-                      <th>NODE</th>
-                      <th>USE</th>
-                      <th>SERVER</th>
+                      <th>Guest</th>
+                      <th>Status</th>
+                      <th>Node</th>
+                      <th>Use</th>
+                      <th>Server</th>
                       <th aria-label="Actions" />
                     </tr>
                   </thead>
@@ -633,9 +633,9 @@ export default function Proxmox({
               <table aria-label="Proxmox storage">
                 <thead>
                   <tr>
-                    <th>STORAGE</th>
-                    <th>USED</th>
-                    <th>GUESTS</th>
+                    <th>Storage</th>
+                    <th>Used</th>
+                    <th>Guests</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -764,14 +764,14 @@ function NodesTable({
         <table aria-label="Proxmox nodes">
           <thead>
             <tr>
-              <th>NODE</th>
-              <th>STATUS</th>
+              <th>Node</th>
+              <th>Status</th>
               <th>CPU</th>
-              <th>MEMORY</th>
-              <th>ROOT DISK</th>
-              <th>LOAD</th>
-              <th>UPTIME</th>
-              <th>VERSION</th>
+              <th>Memory</th>
+              <th>Root Disk</th>
+              <th>Load</th>
+              <th>Uptime</th>
+              <th>Version</th>
             </tr>
           </thead>
           <tbody>

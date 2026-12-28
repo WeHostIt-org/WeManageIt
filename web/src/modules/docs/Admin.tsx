@@ -180,7 +180,7 @@ export function DocsTrash() {
                                     })
                                   }
                                 >
-                                  Restore With Its Parents
+                                  Restore with Its Parents
                                 </Button>
                                 <button
                                   type="button"
@@ -646,7 +646,7 @@ export function DocsSettingsPage() {
               </select>
             </Field>
             <Field
-              label="Show On This Page From (Headings)"
+              label="Show on This Page From (Headings)"
               hint="0 to 20. A page with this many headings lists them at the top; 0 never does."
             >
               <input

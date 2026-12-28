@@ -28,13 +28,13 @@ WeObserveIt does not read servers' containers, so there you add each database by
 | Name | How the page names it |
 | Engine | PostgreSQL, Valkey or Redis |
 | Host and Port | The address Core connects to. The port defaults to 5432 or 6379 |
-| Connect Through The Server's Agent | Connects to the port on that server's loopback through its agent instead. The agent needs `-tunnel` ([Agent setup](AGENT-SETUP.md)) |
+| Connect Through the Server's Agent | Connects to the port on that server's loopback through its agent instead. The agent needs `-tunnel` ([Agent setup](AGENT-SETUP.md)) |
 | Allow Private Addresses | Core refuses private and loopback addresses unless this is on, like every outbound connection it makes. Databases found in containers have it on |
 | TLS Mode | `require` by default. `verify-full` also checks the certificate's name |
 | User and Password | The monitoring login. The password is write-only: it is sealed like other credentials, never shown again and never written to the audit trail or the log. Leave it empty when editing to keep it |
 | Background Interval | Seconds, 5 to 300. Empty uses the default from **Settings** |
 
-**Settings** (administrators) sets the default background interval and the two PostgreSQL thresholds, **Long Running Query** and **Idle In Transaction** (seconds, 60 by default). Changes are audited as `databases.settings`.
+**Settings** (administrators) sets the default background interval and the two PostgreSQL thresholds, **Long Running Query** and **Idle in Transaction** (seconds, 60 by default). Changes are audited as `databases.settings`.
 
 A found database keeps its server and container: **Add Login** only saves the login.
 
@@ -90,19 +90,19 @@ A monitored PostgreSQL has five tabs under the summary, **History** among them (
 | **Connections** | Sessions in use against `max_connections` with **Near Limit** and **Full**, and how many are active, idle, idle in a transaction, or **Not Readable** (the login lacks `pg_monitor`) |
 | **Throughput** | Transactions and rows returned, fetched, inserted, updated and deleted per second, from `pg_stat_database`, with a chart of the recent samples (transactions and rows written). The chart's **Show Data** lists the values |
 | **Container Traffic** | The database container's network bytes in and out per second, from the container metrics agents send to Observe (`container_network_receive_bytes_total` and `container_network_transmit_bytes_total`, averaged over two minutes and read at most every 15 seconds). PostgreSQL has no network counters of its own, so this is the container's traffic, not PostgreSQL's. It says **Not available** for databases added by address, and until the server's agent sends metrics (Observe → Agents, every 15 seconds by default) |
-| **Cache And Conflicts** | Cache hit ratio, temp files and temp bytes, deadlocks and recovery conflicts, and the size of every database the login may connect to (read every 30 seconds) |
-| **Checkpoints And WAL** | Timed and requested checkpoints per minute (**More Than Timed** when requested ones outnumber them, a sign `max_wal_size` is small), buffers written by checkpoints and the background writer, WAL generated per second and full page images. PostgreSQL 17 and later read `pg_stat_checkpointer`; older servers `pg_stat_bgwriter` |
-| **Vacuum And Wraparound** | Autovacuum workers running against `autovacuum_max_workers`, and the oldest transaction ID age against the wraparound limit (2^31): **Watch** from 50%, **Near Wraparound** from 75% |
+| **Cache and Conflicts** | Cache hit ratio, temp files and temp bytes, deadlocks and recovery conflicts, and the size of every database the login may connect to (read every 30 seconds) |
+| **Checkpoints and WAL** | Timed and requested checkpoints per minute (**More Than Timed** when requested ones outnumber them, a sign `max_wal_size` is small), buffers written by checkpoints and the background writer, WAL generated per second and full page images. PostgreSQL 17 and later read `pg_stat_checkpointer`; older servers `pg_stat_bgwriter` |
+| **Vacuum and Wraparound** | Autovacuum workers running against `autovacuum_max_workers`, and the oldest transaction ID age against the wraparound limit (2^31): **Watch** from 50%, **Near Wraparound** from 75% |
 | **Replication** | On a primary, each connected standby with its state, sync state, how far its replay is behind in bytes and its replay lag. On a standby, its receiver's status, the time since the last replayed transaction and how far replay is behind what was received |
-| **I/O By Backend** | `pg_stat_io` (PostgreSQL 16 and later): reads, hits, writes, extends and evictions per second for each backend type and context |
+| **I/O by Backend** | `pg_stat_io` (PostgreSQL 16 and later): reads, hits, writes, extends and evictions per second for each backend type and context |
 
 ### Activity
 
 Every session in `pg_stat_activity` (up to 150, those in a transaction longest first; the count says when there are more), without WeManageIt's own reading and PostgreSQL's internal processes: PID, state, application, user, database, client address, what it waits for, how long its query and its transaction have run, and the query text.
 
-- **Long Running** marks a query active for at least the **Long Running Query** threshold, **Idle In Transaction Too Long** an open transaction idle for at least the **Idle In Transaction** threshold. Both are 60 seconds by default; administrators change them in **Settings**. Other states read **Active**, **Waiting For A Lock**, **Blocked**, **Idle**, **Idle In Transaction** and **Idle In Failed Transaction**, each in words with an icon.
+- **Long Running** marks a query active for at least the **Long Running Query** threshold, **Idle in Transaction Too Long** an open transaction idle for at least the **Idle in Transaction** threshold. Both are 60 seconds by default; administrators change them in **Settings**. Other states read **Active**, **Waiting for a Lock**, **Blocked**, **Idle**, **Idle in Transaction** and **Idle in Failed Transaction**, each in words with an icon.
 - **Blocking** appears when a session waits for a lock another holds: a tree from each holder down to the sessions waiting for it, with the lock and how long they have waited. It is built from `pg_blocking_pids` and `pg_locks`, read only for sessions waiting on a lock.
-- **Show** narrows the list to active sessions, open idle transactions, waiting sessions or those over a threshold. **Group By Application** groups sessions by `application_name`, WeManageIt's own (names starting with `wemanageit`, such as Core's pool, the job dispatcher and the Flows listener) first.
+- **Show** narrows the list to active sessions, open idle transactions, waiting sessions or those over a threshold. **Group by Application** groups sessions by `application_name`, WeManageIt's own (names starting with `wemanageit`, such as Core's pool, the job dispatcher and the Flows listener) first.
 - Without `pg_monitor` the tab says that other users' sessions are not readable, and **Missing Permissions** has the grant.
 
 Nothing on this tab changes the database: WeManageIt does not cancel queries or end sessions.
@@ -136,8 +136,8 @@ A monitored Valkey or Redis has six tabs under the summary, **History** among th
 | Panel | What it shows |
 |---|---|
 | **Memory** | Used memory against `maxmemory` (**Filling** from 70%, **Nearly Full** from 85%, earlier than the summary), the eviction policy, writes refused because memory is full (**Refusing Writes**), evicted keys (**Unexpected** on a `noeviction` server), fragmentation with resident memory, the peak, and a chart of the recent samples. With `noeviction`, a full server refuses writes rather than evicting, so a warning shows while it fills |
-| **Operations And Traffic** | Operations per second and network bytes in and out, as the server reports them (`instantaneous_ops_per_sec`, `instantaneous_input_kbps` and `instantaneous_output_kbps`), with the rate over the interval and the running totals, charted. Clients against `maxclients`, blocked clients (**Waiting**) and rejected connections (**Refusing Clients**) |
-| **Keys And Hits** | Keys and keys with an expiry across every database, the hit ratio over the interval, hits, misses and expired keys |
+| **Operations and Traffic** | Operations per second and network bytes in and out, as the server reports them (`instantaneous_ops_per_sec`, `instantaneous_input_kbps` and `instantaneous_output_kbps`), with the rate over the interval and the running totals, charted. Clients against `maxclients`, blocked clients (**Waiting**) and rejected connections (**Refusing Clients**) |
+| **Keys and Hits** | Keys and keys with an expiry across every database, the hit ratio over the interval, hits, misses and expired keys |
 | **Persistence** | Whether the server keeps an append-only file, the last snapshot, changes since then, whether a save runs now, and **Last Save Failed** when a snapshot or append-only write failed |
 | **Replication** | On a primary, each replica with its state, how far its offset is behind and its last contact. On a replica, the link to its primary (**Up** or **Down**), the last contact and how long the link has been down |
 | **Pub/Sub** | Channels and patterns, and the channels with the most subscribers (up to 50). WeManageIt uses pub/sub on its own Valkey for change signals between Cores |
@@ -149,7 +149,7 @@ Every command from `INFO commandstats`: calls, calls per second (the change sinc
 
 ### Clients
 
-`CLIENT LIST` (up to 200; the count says when there are more): ID, client name, address, last command, age, idle time, database, input and output buffers and subscriptions. **Group By Client Name** (on by default) puts WeManageIt's own connections (names starting with `wmi`, such as `wmi:public:core:a`) first. With more than 1,000 connections the list is not read, to keep each sample cheap, and the tab says so.
+`CLIENT LIST` (up to 200; the count says when there are more): ID, client name, address, last command, age, idle time, database, input and output buffers and subscriptions. **Group by Client Name** (on by default) puts WeManageIt's own connections (names starting with `wmi`, such as `wmi:public:core:a`) first. With more than 1,000 connections the list is not read, to keep each sample cheap, and the tab says so.
 
 ### Slow Log
 
@@ -167,7 +167,7 @@ When the login may not run one of these commands, that part says so, the rest is
 
 ## History
 
-Where Observe runs (the full WeManageIt and WeObserveIt), the numbers of every monitored database are recorded in Observe's metrics store once per background interval, by the Core that samples it in the background. Watching a database live does not record more often. Each database's **History** tab charts them over a time range you choose (the last 24 hours at first), and **Open In Explore** opens a chart's query in [Explore](OBSERVABILITY.md).
+Where Observe runs (the full WeManageIt and WeObserveIt), the numbers of every monitored database are recorded in Observe's metrics store once per background interval, by the Core that samples it in the background. Watching a database live does not record more often. Each database's **History** tab charts them over a time range you choose (the last 24 hours at first), and **Open in Explore** opens a chart's query in [Explore](OBSERVABILITY.md).
 
 | Metric | What it is |
 |---|---|
@@ -189,9 +189,9 @@ A PostgreSQL database writes about 40 series and a Valkey or Redis about 45, eac
 
 | Rule | Default threshold | Level |
 |---|---|---|
-| **Connections Near The Limit** (PostgreSQL) | 80% of `max_connections` | warning; critical from 95% |
-| **Idle In Transaction** (PostgreSQL) | a session idle in an open transaction for 5 minutes | warning |
-| **Blocked By A Lock** (PostgreSQL) | a session waiting for a lock for 2 minutes | warning |
+| **Connections Near the Limit** (PostgreSQL) | 80% of `max_connections` | warning; critical from 95% |
+| **Idle in Transaction** (PostgreSQL) | a session idle in an open transaction for 5 minutes | warning |
+| **Blocked by a Lock** (PostgreSQL) | a session waiting for a lock for 2 minutes | warning |
 | **Standby Behind** (PostgreSQL) | a standby's replay 100 MB behind | warning |
 | **Transaction ID Age** (PostgreSQL) | 50% of the wraparound limit | warning; critical from 75% |
 | **Memory Filling Up** (Valkey and Redis) | 80% of `maxmemory` | warning; critical 10 points higher. With `noeviction` the message says a full server refuses writes |
@@ -207,7 +207,7 @@ Changing the rules is audited as `databases.settings`.
 - Anyone else sees the databases they hold a read permission on, of the kind **Databases** (Identity & Access → Permissions, with Applies To one database, all, or a pattern). Core's own databases stay with administrators.
 - Query text and client addresses (of sessions and standbys) are sensitive: they can hold names, addresses and secrets. Administrators see them as they are. Anyone else sees query text with every value masked (strings, numbers and comments become `?`) and cut to 200 characters, marked **Values masked**, and client addresses as **Hidden**, unless they hold the right **Database sensitive data** (Identity & Access → Roles). Core masks before sending: the raw text never reaches their browser, the API or the live stream.
 - On Valkey and Redis, slow log arguments hold key names and values, and channel names can hold people's names or IDs. Anyone without the right sees each argument as `?` (**Arguments masked**), no channel names (only the counts), and client and replica addresses as **Hidden**.
-- People who may see the raw text can tick **Mask Query Text And Addresses** on the Activity tab, or **Mask Arguments And Addresses** on the Clients tab (`mask=1` in the API), for example while sharing their screen.
+- People who may see the raw text can tick **Mask Query Text and Addresses** on the Activity tab, or **Mask Arguments and Addresses** on the Clients tab (`mask=1` in the API), for example while sharing their screen.
 - Every time raw query text, arguments or addresses are sent (a live view opened, a sample read), the audit trail records `databases.query_text` with the database, never the text itself. They are shown live only: never stored, logged or written to Observe.
 
 Every change is in the audit trail as `databases.add`, `databases.update`, `databases.remove` and `databases.settings`, with whether a login is saved and never the password.

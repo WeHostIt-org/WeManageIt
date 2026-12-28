@@ -196,17 +196,17 @@ export default function Vantage({ role }: { role: Role }) {
         label="Vantage points"
         items={[
           {
-            label: "Uptime agents",
+            label: "Uptime Agents",
             value: v.agents.filter((a) => a.enabled).length,
             detail: `${fresh} fresh`,
           },
           {
-            label: "Canaries up",
+            label: "Canaries Up",
             value: counted.length ? `${canariesUp} of ${counted.length}` : "—",
             detail: "checked every 30 seconds",
           },
           {
-            label: "Core's checks",
+            label: "Core's Checks",
             value: v.core.checks,
             detail: `in the last minute; ${v.core.failing} failed while agents saw up`,
           },
@@ -233,11 +233,11 @@ export default function Vantage({ role }: { role: Role }) {
                 <tr>
                   <th scope="col">Server</th>
                   <th scope="col">State</th>
-                  <th scope="col">Last results</th>
+                  <th scope="col">Last Results</th>
                   <th scope="col">Checks</th>
                   <th scope="col">Plan</th>
                   <th scope="col" className="num">
-                    Late results
+                    Late Results
                   </th>
                   <th scope="col">Access</th>
                 </tr>

@@ -321,7 +321,7 @@ export function SLOTable({
             </th>
             <th scope="col">Error Budget</th>
             <th scope="col" className="num">
-              Burn Rate, 1 h
+              Burn Rate, 1 H
             </th>
             <th scope="col">Budget Over the Window</th>
             {actions && (

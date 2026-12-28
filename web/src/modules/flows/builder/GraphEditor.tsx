@@ -126,7 +126,7 @@ export default function GraphEditor({
   flowId?: string;
   flowName?: string;
   onSave: () => void;
-  // onBuilt hears the summary of each Build With AI proposal accepted,
+  // onBuilt hears the summary of each Build with AI proposal accepted,
   // for the version note.
   onBuilt?: (summary: string) => void;
   // onRunNode runs one node (mode node) or the Flow up to it (mode to).
@@ -404,7 +404,7 @@ export default function GraphEditor({
     add(
       !readOnly && {
         id: "build",
-        label: "Build With AI",
+        label: "Build with AI",
         icon: <Sparkles size={15} />,
         run: () => {
           setBuilding(true);
@@ -562,7 +562,7 @@ export default function GraphEditor({
                 setSelection(noSelection);
               }}
             >
-              <Sparkles size={15} /> Build With AI
+              <Sparkles size={15} /> Build with AI
             </button>
           </>
         )}

@@ -30,7 +30,7 @@ test("Compose Stacks opens on the list, without an editor", () => {
 
 test("Compose Stacks tells Git drift and image updates apart", () => {
   const out = page();
-  assert.match(out, /Drifted from Git means/);
+  assert.match(out, /Drifted From Git means/);
   assert.match(out, /Image Update Available means/);
 });
 

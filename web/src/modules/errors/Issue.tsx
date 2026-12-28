@@ -142,14 +142,14 @@ export function IssuePage({
                     ]}
                     more={[
                       {
-                        label: "Resolve In Next Release",
+                        label: "Resolve in Next Release",
                         onSelect: () =>
                           change({ status: "resolved", nextRelease: true }),
                       },
                       ...(x.lastRelease
                         ? [
                             {
-                              label: `Resolve In ${x.lastRelease}`,
+                              label: `Resolve in ${x.lastRelease}`,
                               onSelect: () =>
                                 change({
                                   status: "resolved",
@@ -471,7 +471,7 @@ function EventView({ base, id, go }: { base: string; id: string; go: Go }) {
                     )
                   }
                 >
-                  Copy As Text
+                  Copy as Text
                 </button>
                 <span role="status">{copied}</span>
               </div>
@@ -727,7 +727,7 @@ function Ignore({
           <select value={until} onChange={(e) => setUntil(e.target.value)}>
             <option value="ever">Someone Reopens It</option>
             <option value="24">Tomorrow</option>
-            <option value="168">In A Week</option>
+            <option value="168">In a Week</option>
             <option value="720">In 30 Days</option>
             <option value="events">It Happens More Often</option>
           </select>

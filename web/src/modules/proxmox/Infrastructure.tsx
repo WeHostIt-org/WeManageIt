@@ -204,9 +204,9 @@ export function StoragePanel({
           <table aria-label="Node storage">
             <thead>
               <tr>
-                <th>STORAGE</th>
-                <th>FREE</th>
-                <th>CONTENT</th>
+                <th>Storage</th>
+                <th>Free</th>
+                <th>Content</th>
               </tr>
             </thead>
             <tbody>
@@ -278,9 +278,9 @@ export function StoragePanel({
             <table aria-label={`Content of ${open}`}>
               <thead>
                 <tr>
-                  <th>FILE</th>
-                  <th>KIND</th>
-                  <th>SIZE</th>
+                  <th>File</th>
+                  <th>Kind</th>
+                  <th>Size</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -342,9 +342,9 @@ export function StoragePanel({
           <table aria-label="Storage definitions">
             <thead>
               <tr>
-                <th>STORAGE</th>
-                <th>WHERE</th>
-                <th>NODES</th>
+                <th>Storage</th>
+                <th>Where</th>
+                <th>Nodes</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -783,10 +783,10 @@ export function NetworkPanel({
           <table aria-label={`Network of ${node}`}>
             <thead>
               <tr>
-                <th>INTERFACE</th>
-                <th>ADDRESS</th>
-                <th>PORTS</th>
-                <th>STATE</th>
+                <th>Interface</th>
+                <th>Address</th>
+                <th>Ports</th>
+                <th>State</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -890,9 +890,9 @@ export function NetworkPanel({
           <table aria-label="SDN">
             <thead>
               <tr>
-                <th>VNET</th>
-                <th>ZONE</th>
-                <th>SUBNETS</th>
+                <th>VNet</th>
+                <th>Zone</th>
+                <th>Subnets</th>
               </tr>
             </thead>
             <tbody>
@@ -1414,8 +1414,8 @@ export function FirewallPanel({
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>RULE</th>
-                    <th>STATE</th>
+                    <th>Rule</th>
+                    <th>State</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -1708,7 +1708,7 @@ function EnableDialog({
                 checked={addMissing}
                 onChange={(e) => setAddMissing(e.target.checked)}
               />
-              Add Missing Rules With the Change
+              Add Missing Rules with the Change
             </label>
           </>
         )}

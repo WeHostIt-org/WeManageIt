@@ -103,7 +103,7 @@ export default function Releases({ site }: { site: Site }) {
               <tr>
                 <th scope="col">Change</th>
                 <th scope="col">Commit</th>
-                <th scope="col">Published by</th>
+                <th scope="col">Published By</th>
                 <th scope="col">When</th>
                 <th scope="col">State</th>
               </tr>

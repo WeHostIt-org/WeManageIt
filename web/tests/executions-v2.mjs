@@ -139,7 +139,7 @@ try {
     .fill("browser-executions-password-2026");
   await createWorkspace(page);
   const handler = await call("/api/flows", {
-    name: "Notify On Failure",
+    name: "Notify on Failure",
     kind: "graph",
     graph: {
       nodes: [

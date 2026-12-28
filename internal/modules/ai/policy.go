@@ -55,7 +55,7 @@ type Policy struct {
 	ActEnabled bool `json:"actEnabled"`
 	// RetentionDays is how long conversations are kept (the assistant, AI3).
 	RetentionDays int `json:"retentionDays"`
-	// ErrorHelp is the Help With AI button on errors and failed work (AI4):
+	// ErrorHelp is the Help with AI button on errors and failed work (AI4):
 	// off until an administrator turns it on.
 	ErrorHelp bool `json:"errorHelp"`
 	// ContainerLogs lets AI read container and Observe logs at all (AI4):

@@ -380,7 +380,7 @@ function ConnectDetail({ c, me }: { c: Connect; me: Me }) {
       </dl>
       {c.fingerprint && (
         <>
-          <h3>Check The Server On First Connect</h3>
+          <h3>Check the Server on First Connect</h3>
           <CopyRow text={c.fingerprint} />
         </>
       )}

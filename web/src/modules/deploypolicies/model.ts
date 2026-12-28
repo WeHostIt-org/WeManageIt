@@ -155,7 +155,7 @@ export const modeTone = (m: string): Tone =>
 
 export const outcomeWords: Record<string, [string, Tone]> = {
   pass: ["Passes", "good"],
-  warn: ["Deploys With a Warning", "warn"],
+  warn: ["Deploys with a Warning", "warn"],
   approve: ["Needs Approval", "warn"],
   block: ["Blocked", "bad"],
 };

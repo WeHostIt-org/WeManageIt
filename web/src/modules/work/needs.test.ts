@@ -15,8 +15,8 @@ test("Home lists what waits for the person, what others wait for first", () => {
       { id: "2", canRespond: false } as Asked,
     ],
     [
-      notice(1, "Mentioned In OPS-4", "#work/OPS-4"),
-      notice(2, "Mentioned In OPS-5", "#work/OPS-5", "2026-12-01"),
+      notice(1, "Mentioned in OPS-4", "#work/OPS-4"),
+      notice(2, "Mentioned in OPS-5", "#work/OPS-5", "2026-12-01"),
       notice(3, "Assigned: OPS-6", "#work/OPS-6"),
       notice(4, "Mentioned In a page", "#docs/1"),
     ],

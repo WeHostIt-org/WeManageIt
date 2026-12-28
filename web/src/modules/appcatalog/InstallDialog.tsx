@@ -283,7 +283,7 @@ function WiringFields({
             >
               <option value="none">No Domain</option>
               {wiring && wiring.routers.length > 0 && (
-                <option value="router">Through A Proxy</option>
+                <option value="router">Through a Proxy</option>
               )}
               <option value="labels">Through Traefik Labels</option>
             </select>

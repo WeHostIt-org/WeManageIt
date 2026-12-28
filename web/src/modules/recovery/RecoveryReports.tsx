@@ -100,7 +100,7 @@ export default function RecoveryReportsPage() {
         </a>
         {compliance && (
           <button type="button" onClick={() => setEvidence(true)}>
-            <ClipboardCheck size={16} aria-hidden="true" /> Record As Evidence
+            <ClipboardCheck size={16} aria-hidden="true" /> Record as Evidence
           </button>
         )}
       </div>
@@ -392,7 +392,7 @@ function EvidenceDialog({
     }
   };
   return (
-    <Modal title="Record As Compliance Evidence" onClose={onClose}>
+    <Modal title="Record as Compliance Evidence" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

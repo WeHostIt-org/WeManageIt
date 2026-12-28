@@ -424,7 +424,15 @@ func (s stackSource) Saved(ctx context.Context) ([]compliance.SavedStack, error)
 	}
 	out := []compliance.SavedStack{}
 	for _, st := range list {
-		out = append(out, compliance.SavedStack{ID: st.ID, Name: st.Name, Environment: st.EnvironmentID, Definition: st.Definition})
+		d, err := s.stacks.Desired(ctx, st.ID)
+		if err != nil {
+			return nil, err
+		}
+		saved := compliance.SavedStack{ID: st.ID, Name: st.Name, Environment: st.EnvironmentID, Rendered: d.Rendered, Env: d.Env, OpenEnv: !d.Complete}
+		if len(d.Files) > 0 {
+			saved.Definition, saved.Overrides = d.Files[0], d.Files[1:]
+		}
+		out = append(out, saved)
 	}
 	return out, nil
 }

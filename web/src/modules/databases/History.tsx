@@ -37,19 +37,19 @@ export function historyCharts(engine: Engine, id: string): Chart[] {
         exprs: [
           ["Active", m("active")],
           ["Idle", m("idle")],
-          ["Idle In Transaction", m("idle_in_transaction")],
+          ["Idle in Transaction", m("idle_in_transaction")],
           ["max_connections", m("max_connections")],
         ],
       },
       {
         id: "tps",
-        title: "Transactions Per Second",
+        title: "Transactions per Second",
         unit: "short",
         exprs: [["Transactions", m("transactions_per_second")]],
       },
       {
         id: "rows",
-        title: "Rows Per Second",
+        title: "Rows per Second",
         unit: "short",
         exprs: [
           ["Inserted", m("tup_inserted_per_second")],
@@ -65,7 +65,7 @@ export function historyCharts(engine: Engine, id: string): Chart[] {
       },
       {
         id: "waits",
-        title: "Idle Transactions And Lock Waits",
+        title: "Idle Transactions and Lock Waits",
         unit: "s",
         exprs: [
           [
@@ -102,13 +102,13 @@ export function historyCharts(engine: Engine, id: string): Chart[] {
     },
     {
       id: "ops",
-      title: "Operations Per Second",
+      title: "Operations per Second",
       unit: "short",
       exprs: [["Commands", m("total_commands_processed_per_second")]],
     },
     {
       id: "network",
-      title: "Network In And Out",
+      title: "Network In and Out",
       unit: "Bps",
       exprs: [
         ["In", m("total_net_input_bytes_per_second")],
@@ -123,7 +123,7 @@ export function historyCharts(engine: Engine, id: string): Chart[] {
     },
     {
       id: "evictions",
-      title: "Evictions And Rejected Writes",
+      title: "Evictions and Rejected Writes",
       unit: "short",
       exprs: [
         ["Evicted keys", m("evicted_keys_per_second")],
@@ -250,7 +250,7 @@ export function DatabaseHistory({
                   })}
                 >
                   <ExternalLink size={16} aria-hidden="true" />
-                  Open In Explore
+                  Open in Explore
                   <span className="sr-only">: {c.title}</span>
                 </a>
               }

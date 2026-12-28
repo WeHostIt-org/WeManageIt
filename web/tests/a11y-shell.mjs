@@ -213,9 +213,9 @@ assert.ok(
   "tables have column headers and a name",
 );
 
-// Focus order: Skip To Content first, then the shell, then the page.
+// Focus order: Skip to Content first, then the shell, then the page.
 await page.keyboard.press("Tab");
-assert.ok((await focus()).skip, "the first stop is Skip To Content");
+assert.ok((await focus()).skip, "the first stop is Skip to Content");
 const places = [];
 for (let i = 0; i < 200; i++) {
   await page.keyboard.press("Tab");

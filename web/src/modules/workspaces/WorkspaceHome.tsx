@@ -394,9 +394,9 @@ export default function WorkspaceHome({
           <table aria-label="All items">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>TAGS</th>
-                <th>LAST RUN</th>
+                <th>Name</th>
+                <th>Tags</th>
+                <th>Last Run</th>
               </tr>
             </thead>
             <tbody>

@@ -82,7 +82,7 @@ export default function AIProviders({ admin }: { admin: boolean }) {
   async function removeKey(p: Provider, id: string, label: string) {
     if (
       !(await confirmAction({
-        title: `Remove The ${label} Key For ${p.title}?`,
+        title: `Remove the ${label} Key for ${p.title}?`,
         body: "Calls that used it stop at once, unless another key applies.",
         confirmLabel: "Remove Key",
         danger: true,
@@ -330,7 +330,7 @@ function SharedKey({
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
   return (
     <KeyDialog
-      title={`Add A Shared ${provider.title} Key`}
+      title={`Add a Shared ${provider.title} Key`}
       provider={provider.title}
       onClose={onClose}
       onSave={async (key) => {
@@ -524,7 +524,7 @@ function PolicyDialog({
             checked={allowTenants}
             onChange={(e) => setAllowTenants(e.target.checked)}
           />
-          Allow In Tenants
+          Allow in Tenants
         </label>
         <p className="help-text small">
           With tenancy, tenants' Flows may use this provider as this policy

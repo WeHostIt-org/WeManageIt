@@ -6,7 +6,10 @@
    their own styles, which opening the Wiki must not change. Syntax colours
    stay inside the palette: cyan for names, magenta for strings. */
 .wiki {
-  --wiki-measure: 44rem;
+  /* Text grows with the page up to this; tables, code and diagrams take the
+     whole column. */
+  --wiki-measure: 68rem;
+  --wiki-outline: clamp(13rem, 17cqi, 17rem);
   --syn-string: var(--pink);
   --syn-number: var(--status-warn);
   --syn-name: var(--cyan);
@@ -307,12 +310,24 @@
 }
 .wiki-page {
   display: grid;
-  grid-template-columns: minmax(0, var(--wiki-measure)) 13rem;
+  grid-template-columns: minmax(0, 1fr) var(--wiki-outline);
   gap: 2.5rem;
   align-items: start;
 }
 .wiki-article {
   min-width: 0;
+}
+/* Close Wiki stands over the outline and starts where it does. */
+.wiki-reader .wiki-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--wiki-outline);
+  gap: 2.5rem;
+}
+.wiki-reader .wiki-close {
+  grid-column: 2;
+  justify-self: start;
+}
+.wiki-article .wiki-prose > :is(p, ul, ol, blockquote) {
   max-width: var(--wiki-measure);
 }
 .wiki-article > header {
@@ -867,7 +882,11 @@
 
 @container wiki (max-width: 68rem) {
   .wiki-page {
-    grid-template-columns: minmax(0, var(--wiki-measure));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wiki-reader .wiki-bar {
+    display: flex;
+    gap: var(--space-16);
   }
   .wiki-page > .wiki-toc {
     display: none;

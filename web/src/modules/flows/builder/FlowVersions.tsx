@@ -56,11 +56,11 @@ export function FlowVersions({
         <table aria-label="Flow versions">
           <thead>
             <tr>
-              <th>VERSION</th>
-              <th>KIND</th>
-              <th>SAVED</th>
-              <th>BY</th>
-              <th>NOTE</th>
+              <th>Version</th>
+              <th>Kind</th>
+              <th>Saved</th>
+              <th>By</th>
+              <th>Note</th>
               <th aria-label="Actions" />
             </tr>
           </thead>

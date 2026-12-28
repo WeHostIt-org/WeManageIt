@@ -78,7 +78,7 @@ The **Web analytics** dashboard widget shows a site's five numbers.
 
 ## Share a report
 
-**Sharing And Import → New Share Link** makes a link that shows this site's report to anyone who has it, without signing in, for 1 to 365 days. The link is shown once. It gives access to nothing else, and stops working when you remove it.
+**Sharing and Import → New Share Link** makes a link that shows this site's report to anyone who has it, without signing in, for 1 to 365 days. The link is shown once. It gives access to nothing else, and stops working when you remove it.
 
 ## Import earlier numbers
 
@@ -91,7 +91,7 @@ A site can send its numbers every Monday or on the first of the month, as a **We
 ## Limits
 
 - An event is at most 8 KiB. One address may send 120 a minute (IPv6 addresses of one /64 network count as one) and one site 6,000; more are refused. Each Core counts 64 at once, 16 of them for one site or one address.
-- Each tenant, and the platform, may keep 2,000,000 imported rows, or as many as a tenant's quota *Imported Web Analytics Rows* says. **Sharing And Import** shows how many are used. An import that would pass it changes nothing.
+- Each tenant, and the platform, may keep 2,000,000 imported rows, or as many as a tenant's quota *Imported Web Analytics Rows* says. **Sharing and Import** shows how many are used. An import that would pass it changes nothing.
 - The platform's administrators change how many events are counted at once and the imported rows under **Platform Limits**, on the page's title.
 - A tenant's plan can limit its events in a month ([Plans and quotas](TENANTS.md#plans-quotas-and-usage)). Events past the limit are not counted, and the page says how many.
 - Someone who knows a site's key can send made-up visits, as with any script in a page. The domain check stops other sites' pages, not a program. Treat the numbers as measurements, not as proof.

@@ -683,7 +683,7 @@ export function HelpTip({
                   onClick={() => helpTips.close(id)}
                 >
                   <BookOpen size={16} aria-hidden="true" />
-                  Open The Guide
+                  Open the Guide
                 </a>
               )}
             </div>

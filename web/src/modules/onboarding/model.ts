@@ -186,11 +186,11 @@ export const openWhatsNew = () =>
 /** What the person wants to do first. It orders the checklist and the quick
  * start cards, and picks the main tour's example page. It hides nothing. */
 export const goals = [
-  ["monitor", "Monitor Servers And Services"],
-  ["containers", "Run And Manage Containers"],
-  ["backup", "Back Up And Recover"],
-  ["automate", "Automate With Flows"],
-  ["secure", "Secure And Audit"],
+  ["monitor", "Monitor Servers and Services"],
+  ["containers", "Run and Manage Containers"],
+  ["backup", "Back Up and Recover"],
+  ["automate", "Automate with Flows"],
+  ["secure", "Secure and Audit"],
   ["explore", "Look Around First"],
 ] as const;
 

@@ -190,11 +190,11 @@ function ChangesTab({
             <table aria-label="File changes">
               <thead>
                 <tr>
-                  <th>FOUND</th>
-                  <th>PATH</th>
-                  <th>CHANGE</th>
-                  <th>CATEGORY</th>
-                  <th>SERVER</th>
+                  <th>Found</th>
+                  <th>Path</th>
+                  <th>Change</th>
+                  <th>Category</th>
+                  <th>Server</th>
                 </tr>
               </thead>
               <tbody>
@@ -627,11 +627,11 @@ function ServersTab({
           <table aria-label="File integrity by Server">
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>STATE</th>
-                <th>LAST SCAN</th>
-                <th>FILES</th>
-                <th>CHANGES 24H</th>
+                <th>Server</th>
+                <th>State</th>
+                <th>Last Scan</th>
+                <th>Files</th>
+                <th>Changes 24h</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>

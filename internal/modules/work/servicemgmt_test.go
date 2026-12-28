@@ -83,7 +83,7 @@ func TestServiceManagement(t *testing.T) {
 		t.Fatalf("closed %+v", got.StatusName)
 	}
 	var history int
-	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_history h JOIN work_issues i ON i.id=h.issue_id WHERE i.key=$1 AND h.field='review' AND h.to_value='Successful With Issues'`, change.Key).Scan(&history)
+	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_history h JOIN work_issues i ON i.id=h.issue_id WHERE i.key=$1 AND h.field='review' AND h.to_value='Successful with Issues'`, change.Key).Scan(&history)
 	if history != 1 {
 		t.Fatal("the review is not in the history")
 	}

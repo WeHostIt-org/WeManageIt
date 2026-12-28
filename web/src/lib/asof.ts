@@ -1,6 +1,6 @@
 // asOf formats the time a page's data was read, for "As Of <time>",
 // through the shared date and time formatter so it follows the person's
-// Date And Time preferences.
+// Date and Time preferences.
 import { formatDate, formatDateTime, formatTime } from "./datetime";
 
 /** asOf is the time of at (ms) as the person reads times: the time alone

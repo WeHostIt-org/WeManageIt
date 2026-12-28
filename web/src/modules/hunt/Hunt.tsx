@@ -45,6 +45,7 @@ import {
   type HuntRun,
 } from "./model";
 import "./hunt.css";
+import { titleCase } from "../../lib/workspaces";
 
 function SaveDialog({
   hunt,
@@ -118,7 +119,7 @@ function SaveDialog({
             disabled={!canShare && !editing?.shared}
             onChange={(e) => setShared(e.target.checked)}
           />{" "}
-          Share With Everyone Who Hunts
+          Share with Everyone Who Hunts
           <small className="help-text">
             {canShare || editing?.shared
               ? "It runs over each reader's own Servers."
@@ -297,8 +298,8 @@ function Results({
                 <table aria-label={`Most common values of ${f.field}`}>
                   <thead>
                     <tr>
-                      <th>VALUE</th>
-                      <th>MATCHES</th>
+                      <th>Value</th>
+                      <th>Matches</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -351,10 +352,10 @@ function Results({
             <table aria-label="Matching records">
               <thead>
                 <tr>
-                  <th>TIME</th>
-                  <th>SERVER</th>
+                  <th>Time</th>
+                  <th>Server</th>
                   {cols.map((c) => (
-                    <th key={c}>{c.toUpperCase()}</th>
+                    <th key={c}>{titleCase(c)}</th>
                   ))}
                 </tr>
               </thead>
@@ -625,7 +626,7 @@ export default function HuntPage({ user }: { user: User }) {
                     setHunt({ ...hunt, compare: e.target.checked })
                   }
                 />{" "}
-                Compare With the Period Before
+                Compare with the Period Before
               </label>
               {problems.length > 0 && (
                 <ul className="notice warning plain-list" role="status">

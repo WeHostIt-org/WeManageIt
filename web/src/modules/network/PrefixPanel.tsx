@@ -122,13 +122,13 @@ export default function PrefixPanel({
             <table aria-label="Prefixes">
               <thead>
                 <tr>
-                  <th>PREFIX</th>
-                  <th>ROLE</th>
-                  <th>STATUS</th>
-                  <th>USED</th>
-                  <th>NEXT FREE</th>
-                  <th>SITE AND VLAN</th>
-                  <th>ACTIONS</th>
+                  <th>Prefix</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Used</th>
+                  <th>Next Free</th>
+                  <th>Site and VLAN</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>

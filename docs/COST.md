@@ -35,7 +35,7 @@ currency, coverage and estimate lines.
 
 Each line names the resource it is for. WeManageIt ties it to a Server, first match wins:
 
-1. an **Assign To Server** you made on the Unattached tab;
+1. an **Assign to Server** you made on the Unattached tab;
 2. the [inventory](INVENTORY.md) asset the plugin reports, followed to the Server it was merged with;
 3. one relationship away: a volume, IP address or snapshot that is stored on, runs on or routes to a Server.
 

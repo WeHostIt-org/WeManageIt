@@ -29,7 +29,7 @@ test("Page Not Found shows the address as text, with its next steps", () => {
   const out = renderToStaticMarkup(
     <NotFound
       path={'#<img src=x onerror="alert(1)">'}
-      homeLabel="Go To Dashboard"
+      homeLabel="Go to Dashboard"
       onHome={() => {}}
     />,
   );
@@ -42,13 +42,13 @@ test("Page Not Found shows the address as text, with its next steps", () => {
   assert.match(out, /It may have moved, or the link may be mistyped\./);
   assert.match(
     out,
-    /<button type="button" class="primary">Go To Dashboard<\/button><button type="button">Search<\/button>/,
+    /<button type="button" class="primary">Go to Dashboard<\/button><button type="button">Search<\/button>/,
   );
 });
 
 test("the address reads inside the sentence, its full stop straight after", () => {
   const out = renderToStaticMarkup(
-    <NotFound path="#Audit" homeLabel="Go To Overview" onHome={() => {}} />,
+    <NotFound path="#Audit" homeLabel="Go to Overview" onHome={() => {}} />,
   );
   assert.match(
     out,
@@ -65,7 +65,7 @@ test("a very long address is shortened; the title keeps all of it", () => {
   assert.ok(shown.endsWith("bbbb"));
   assert.ok(shown.includes("…"));
   const out = renderToStaticMarkup(
-    <NotFound path={long} homeLabel="Go To Overview" onHome={() => {}} />,
+    <NotFound path={long} homeLabel="Go to Overview" onHome={() => {}} />,
   );
   assert.ok(out.includes(`title="${long}"`));
   assert.ok(out.includes(`>${shown}</code>`));

@@ -23,7 +23,7 @@ export function StateAge({
   if (snap.waiting && snap.data === undefined)
     return (
       <p className="small muted" role="status">
-        Waiting For The Server…
+        Waiting for the Server…
       </p>
     );
   if (snap.data === undefined) return null;

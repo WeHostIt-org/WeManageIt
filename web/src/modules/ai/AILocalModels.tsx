@@ -136,9 +136,9 @@ export default function AILocalModels({ admin }: { admin: boolean }) {
   async function useAsProvider(s: ModelServer) {
     const name = providerFor(s.kind);
     const ok = await confirmAction({
-      title: `Use “${s.name}” For ${s.kind === "ollama" ? "Ollama" : "OpenAI-Compatible"}?`,
+      title: `Use “${s.name}” for ${s.kind === "ollama" ? "Ollama" : "OpenAI-Compatible"}?`,
       body: "The provider's address changes to this server and its models become the allowed ones. Keys saved for the old address stop working.",
-      confirmLabel: "Use As Provider",
+      confirmLabel: "Use as Provider",
     });
     if (!ok) return;
     await act(async () => {
@@ -314,7 +314,7 @@ export default function AILocalModels({ admin }: { admin: boolean }) {
                             disabled={!s.up || s.models.length === 0}
                             onClick={() => useAsProvider(s)}
                           >
-                            Use As Provider
+                            Use as Provider
                           </button>
                           <button
                             type="button"
@@ -399,7 +399,7 @@ function ServerModels({
   }
   const loaded = new Map(server.loaded.map((l) => [l.name, l]));
   return (
-    <Panel title={`Models On ${server.name}`}>
+    <Panel title={`Models on ${server.name}`}>
       <ErrorBox error={error} />
       {server.models.length === 0 ? (
         <p className="muted">The server has no models yet.</p>
@@ -503,7 +503,7 @@ function ServerModels({
           }}
         >
           <Field
-            label="Pull A Model"
+            label="Pull a Model"
             hint="As Ollama names it, such as llama3.1:8b."
           >
             <input
@@ -821,7 +821,7 @@ function DeployForm({
           </select>
         </Field>
         <Field
-          label="Models To Pull"
+          label="Models to Pull"
           hint="Up to 5, separated by commas, such as llama3.1:8b."
         >
           <input

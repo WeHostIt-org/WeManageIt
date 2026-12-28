@@ -83,7 +83,7 @@ body.dg-kiosk .app-header {
   margin-top: 0;
   line-height: 1;
 }
-.app-header .head-area {
+.app-header :is(.head-area, .workspace-trigger) {
   flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
@@ -98,13 +98,16 @@ body.dg-kiosk .app-header {
   font-size: 1rem;
   font-weight: 600;
 }
+.app-header .workspace-label {
+  display: none;
+}
 .head-area svg {
   flex: none;
 }
-.head-area > svg:first-child {
+.app-header :is(.head-area, .workspace-trigger) > svg:first-child {
   color: var(--cyan);
 }
-.head-area > svg:last-child {
+.app-header :is(.head-area, .workspace-trigger) > svg:last-child {
   color: var(--secondary);
 }
 .head-area > span,
@@ -134,6 +137,11 @@ body.dg-kiosk .app-header {
   min-width: 0;
   color: var(--secondary);
   font-size: 0.9375rem;
+}
+/* A long name of what is open is cut short; the list it is in stays
+   readable, since it is the way back. */
+.head-crumbs li:not(:last-child) {
+  flex: none;
 }
 .head-crumbs li > svg {
   flex: none;
@@ -257,7 +265,7 @@ body.dg-kiosk .app-header {
     background: var(--panel-raised);
     color: var(--foreground);
   }
-  .app-header .head-area:hover,
+  .app-header :is(.head-area, .workspace-trigger):hover,
   .app-header .head-find > button:hover {
     border-color: var(--cyan);
     color: var(--foreground);
@@ -453,6 +461,10 @@ body.dg-kiosk .app-header {
   .app-header .account-menu > summary {
     position: relative;
   }
+  .app-header .workspace-switcher {
+    position: static;
+  }
+  .app-header .workspace-options,
   .head-panel,
   .app-header .account-popover,
   .app-header .qa-panel {
@@ -465,7 +477,7 @@ body.dg-kiosk .app-header {
   }
 }
 @container head (max-width: 26rem) {
-  .app-header .head-area {
+  .app-header :is(.head-area, .workspace-trigger) {
     gap: var(--space-4);
     padding: 0 var(--space-8);
   }
@@ -476,8 +488,18 @@ body.dg-kiosk .app-header {
 /* The smallest phones, and larger text on others: the icon says it; the name
    is in the button's label and tip. With the largest text the row wraps. */
 @container head (max-width: 22rem) {
-  .head-area > span {
+  /* Incidents, notifications and the account all fit beside the search. */
+  .head-row {
+    gap: 0;
+  }
+  .head-brand .brand {
+    padding: 0;
+  }
+  .app-header :is(.head-area, .workspace-trigger) > :is(span, svg ~ svg) {
     display: none;
+  }
+  .app-header :is(.head-area, .workspace-trigger) {
+    justify-content: center;
   }
 }
 @container head (max-width: 17rem) {

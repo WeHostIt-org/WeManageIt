@@ -302,7 +302,7 @@ export function PublicSiteDialog({
             onChange={(e) => set("gate", e.target.value as PublicSite["gate"])}
           >
             <option value="none">Anyone</option>
-            <option value="password">Anyone With the Password</option>
+            <option value="password">Anyone with the Password</option>
             <option value="signin">People Signed In to WeManageIt</option>
           </select>
         </Field>

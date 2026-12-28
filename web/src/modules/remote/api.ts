@@ -291,7 +291,7 @@ type HandoffStore = Pick<Storage, "getItem" | "setItem" | "removeItem"> & {
 const handoffPrefix = "wmi.remote.handoff.";
 const handoffLife = 60_000;
 
-/** handOff lets the tab Open In New Tab opens launch a connection without
+/** handOff lets the tab Open in New Tab opens launch a connection without
  * asking: a single-use token, kept in this origin's storage for a minute.
  * A link from anywhere else has no token, so its page asks first. */
 export function handOff(

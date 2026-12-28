@@ -18,7 +18,7 @@ import (
 )
 
 // TestAIBuildAndEvaluations covers Automation v2 MR 18 through the server
-// against a mock Anthropic endpoint: Build With AI streams a checked
+// against a mock Anthropic endpoint: Build with AI streams a checked
 // proposal and saves nothing, and an Evaluation runs its cases as test
 // runs that skip what changes things, scores them with plain checks and
 // an AI Judge, and keeps the run per Flow version.
@@ -46,7 +46,7 @@ func TestAIBuildAndEvaluations(t *testing.T) {
 		sent = append(sent, body)
 		mu.Unlock()
 		if body["stream"] == true {
-			// Build With AI: a plan, then the graph.
+			// Build with AI: a plan, then the graph.
 			graph := `{"summary":"Greets the caller.","nodes":[{"id":"start","name":"Start","type":"trigger.manual"},{"id":"greet","name":"Greet","type":"core.set","parameters":{"mode":"json","json":"{{ { reply: 'Hi ' + $json.name } }}"}}],"edges":[{"source":"start","target":"greet"}]}`
 			w.Header().Set("Content-Type", "text/event-stream")
 			for _, e := range []string{
@@ -89,7 +89,7 @@ func TestAIBuildAndEvaluations(t *testing.T) {
 	// workspaces' AI Credentials working as before.
 	call(root, "POST", "/api/ai/policy/flows", map[string]any{"mode": "credentials"}, 200)
 
-	// --- Build With AI ---
+	// --- Build with AI ---
 	buildBody, _ := json.Marshal(map[string]any{"workspaceId": ws, "credential": cred, "mode": "create", "prompt": "Greet whoever calls"})
 	req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/flows/ai/build", bytes.NewReader(buildBody))
 	req.Header.Set("Content-Type", "application/json")

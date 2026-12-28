@@ -20,10 +20,10 @@ import {
 import { HelpTip } from "../../../components/HelpTip";
 export { previewOf, type Proposal } from "./proposal";
 
-// Build With AI (docs/FLOWS-AI.md): a model the workspace's own
+// Build with AI (docs/FLOWS-AI.md): a model the workspace's own
 // Credential reaches proposes a graph from a description, or changes the
 // one in the Builder, and the proposal shows on the canvas to accept or
-// discard. Fix With AI proposes new settings for one failed node.
+// discard. Fix with AI proposes new settings for one failed node.
 
 type Turn = { role: "user" | "assistant"; text: string };
 export type BuildRequest = {
@@ -86,7 +86,7 @@ export async function streamBuild(
   });
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error ?? `Build With AI failed (HTTP ${res.status})`);
+    throw new Error(data.error ?? `Build with AI failed (HTTP ${res.status})`);
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -117,7 +117,7 @@ export async function streamBuild(
       }
     }
   }
-  throw new Error("Build With AI stopped before it proposed a graph");
+  throw new Error("Build with AI stopped before it proposed a graph");
 }
 
 function Changes({ changes }: { changes: BuildChange[] }) {
@@ -205,7 +205,7 @@ function ModelChoice({
   );
 }
 
-// BuildPanel is the Builder's Build With AI side panel.
+// BuildPanel is the Builder's Build with AI side panel.
 export function BuildPanel({
   graph,
   specs,
@@ -295,11 +295,11 @@ export function BuildPanel({
   }
 
   return (
-    <aside className="bn-panel ab-panel" aria-label="Build With AI">
+    <aside className="bn-panel ab-panel" aria-label="Build with AI">
       <header className="bn-panel-head">
         <Sparkles size={18} aria-hidden />
         <span>
-          <strong>Build With AI</strong>
+          <strong>Build with AI</strong>
           <HelpTip as="small" doc="flows.builder">
             Describe a Flow; review the proposal before it changes anything.
           </HelpTip>
@@ -307,7 +307,7 @@ export function BuildPanel({
         <button
           type="button"
           className="icon-button"
-          aria-label="Close Build With AI"
+          aria-label="Close Build with AI"
           onClick={onClose}
         >
           <X size={18} />
@@ -530,21 +530,21 @@ export function FixWithAI({
     return (
       <div className="ab-fix-start">
         <button type="button" onClick={() => setOpen(true)}>
-          <Sparkles size={15} /> Fix With AI
+          <Sparkles size={15} /> Fix with AI
         </button>
       </div>
     );
   const fields = fix?.p.changes.find((c) => c.node === node.id)?.fields ?? [];
   return (
-    <section className="ab-fix" aria-label="Fix With AI">
+    <section className="ab-fix" aria-label="Fix with AI">
       <header>
         <strong>
-          <Sparkles size={15} aria-hidden /> Fix With AI
+          <Sparkles size={15} aria-hidden /> Fix with AI
         </strong>
         <button
           type="button"
           className="icon-button"
-          aria-label="Close Fix With AI"
+          aria-label="Close Fix with AI"
           onClick={() => (abort.current?.abort(), setOpen(false))}
         >
           <X size={16} />

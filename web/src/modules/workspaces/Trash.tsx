@@ -73,11 +73,11 @@ export default function Trash({
           <table aria-label="Deleted items">
             <thead>
               <tr>
-                <th>TYPE</th>
-                <th>NAME</th>
-                <th>FOLDER</th>
-                <th>DELETED</th>
-                <th>REMOVED FOR GOOD</th>
+                <th>Type</th>
+                <th>Name</th>
+                <th>Folder</th>
+                <th>Deleted</th>
+                <th>Removed for Good</th>
                 {canEdit(workspace) && <th aria-label="Actions" />}
               </tr>
             </thead>

@@ -125,7 +125,7 @@ const plural = (n: number, one: string, many: string) =>
 
 // verifiedLine is the run's headline count.
 export function verifiedLine(s: RunSummary) {
-  return `${s.verified} Of ${s.targeted} Findings Verified`;
+  return `${s.verified} of ${s.targeted} Findings Verified`;
 }
 
 // waitingCounts is what the run left waiting, apart from the verified

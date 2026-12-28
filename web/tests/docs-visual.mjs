@@ -178,7 +178,7 @@ try {
   assert.ok(hard[0].fixed && hard[1].fixed, "lists with blocks are read-only");
   assert.equal(
     await page.locator('[data-block="0"] button').textContent(),
-    "Edit In Write",
+    "Edit in Write",
   );
   assert.equal(
     await page.locator('[data-block="0"]').getAttribute("contenteditable"),

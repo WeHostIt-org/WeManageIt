@@ -278,7 +278,7 @@ export default function ServiceMap() {
       label:
         (groupBy === "kind" ? kindLabel(kinds, g.label) : g.label) +
         ` (${g.count})`,
-      kind: "Group · select to expand",
+      kind: "Group",
       health: g.health.down
         ? "down"
         : g.health.degraded

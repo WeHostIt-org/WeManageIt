@@ -225,9 +225,9 @@ function AlertDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <table aria-label="DNS, TLS and HTTP records around the alert">
                 <thead>
                   <tr>
-                    <th>WHEN</th>
-                    <th>KIND</th>
-                    <th>DETAIL</th>
+                    <th>When</th>
+                    <th>Kind</th>
+                    <th>Detail</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1034,9 +1034,9 @@ function ServersPanel({
             <table aria-label="Servers watched by intrusion detection">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>SENSORS</th>
-                  <th>RULES</th>
+                  <th>Server</th>
+                  <th>Sensors</th>
+                  <th>Rules</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -1377,11 +1377,11 @@ export function IDSTab() {
                 <table aria-label="Intrusion detection alerts">
                   <thead>
                     <tr>
-                      <th>WHEN</th>
-                      <th>SEVERITY</th>
-                      <th>SIGNATURE</th>
-                      <th>FROM</th>
-                      <th>TO</th>
+                      <th>When</th>
+                      <th>Severity</th>
+                      <th>Signature</th>
+                      <th>From</th>
+                      <th>To</th>
                       <th>
                         <span className="sr-only">Actions</span>
                       </th>
@@ -1439,10 +1439,10 @@ export function IDSTab() {
                   <table aria-label="Signatures that fired most">
                     <thead>
                       <tr>
-                        <th>SIGNATURE</th>
-                        <th>SEVERITY</th>
-                        <th>ALERTS</th>
-                        <th>SOURCES</th>
+                        <th>Signature</th>
+                        <th>Severity</th>
+                        <th>Alerts</th>
+                        <th>Sources</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1482,9 +1482,9 @@ export function IDSTab() {
                   <table aria-label="DNS anomalies">
                     <thead>
                       <tr>
-                        <th>WHEN</th>
-                        <th>KIND</th>
-                        <th>NAME OR CLIENT</th>
+                        <th>When</th>
+                        <th>Kind</th>
+                        <th>Name or Client</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1532,10 +1532,10 @@ export function IDSTab() {
                 <table aria-label="TLS fingerprints">
                   <thead>
                     <tr>
-                      <th>FINGERPRINT</th>
-                      <th>SERVER</th>
-                      <th>SEEN</th>
-                      <th>FIRST SEEN</th>
+                      <th>Fingerprint</th>
+                      <th>Server</th>
+                      <th>Seen</th>
+                      <th>First Seen</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1583,9 +1583,9 @@ export function IDSTab() {
                 <table aria-label="Intrusion detection rule sets">
                   <thead>
                     <tr>
-                      <th>RULE SET</th>
-                      <th>SERVERS</th>
-                      <th>CHANGED</th>
+                      <th>Rule Set</th>
+                      <th>Servers</th>
+                      <th>Changed</th>
                       <th>
                         <span className="sr-only">Actions</span>
                       </th>
@@ -1658,11 +1658,11 @@ export function IDSTab() {
                 <table aria-label="Intrusion detection rule changes">
                   <thead>
                     <tr>
-                      <th>WHEN</th>
-                      <th>SERVER</th>
-                      <th>CHANGE</th>
-                      <th>STATE</th>
-                      <th>BY</th>
+                      <th>When</th>
+                      <th>Server</th>
+                      <th>Change</th>
+                      <th>State</th>
+                      <th>By</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1799,7 +1799,7 @@ export function IDSSettings({
             }
           />
         </Field>
-        <Field label="Alert On Severity">
+        <Field label="Alert on Severity">
           <select
             value={s.idsAlertSeverity}
             onChange={(e) => set({ idsAlertSeverity: Number(e.target.value) })}

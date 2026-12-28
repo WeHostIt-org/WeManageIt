@@ -331,7 +331,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Workspace Or Page</th>
+                  <th scope="col">Workspace or Page</th>
                   {caps.map((c) => (
                     <th key={c.id} scope="col">
                       {c.title}
@@ -492,7 +492,7 @@ function EffectiveView({ tree, admin }: { tree: Tree; admin: boolean }) {
   return (
     <Panel title="What AI May Do Here">
       <div className="toolbar">
-        <Field label="Workspace Or Page">
+        <Field label="Workspace or Page">
           <select value={node} onChange={(ev) => setNode(ev.target.value)}>
             {tree.categories.map((c) => (
               <optgroup key={c.key} label={c.title}>

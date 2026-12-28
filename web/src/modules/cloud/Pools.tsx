@@ -118,11 +118,11 @@ export function PoolsTab({
         <table>
           <thead>
             <tr>
-              <th>POOL</th>
-              <th>STATE</th>
-              <th>SERVERS</th>
-              <th>LAST DECISION</th>
-              <th>MONTHLY</th>
+              <th>Pool</th>
+              <th>State</th>
+              <th>Servers</th>
+              <th>Last Decision</th>
+              <th>Monthly</th>
               {admin && <th aria-label="Actions" />}
             </tr>
           </thead>
@@ -337,9 +337,9 @@ export function PoolDetail({
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>DECISION</th>
-                <th>WHY</th>
+                <th>When</th>
+                <th>Decision</th>
+                <th>Why</th>
               </tr>
             </thead>
             <tbody>
@@ -536,13 +536,13 @@ export function PoolDialog({
           >
             <option value="cloud">Cloud</option>
             <option value="iac" disabled={iacEnvironments.length === 0}>
-              Infrastructure As Code
+              Infrastructure as Code
             </option>
           </select>
         </Field>
         {v.backend === "iac" && (
           <fieldset>
-            <legend>Infrastructure As Code</legend>
+            <legend>Infrastructure as Code</legend>
             <p className="help-text">
               The pool&apos;s servers are the ones this environment&apos;s
               built-in state holds on the connection. Its plans act as you and

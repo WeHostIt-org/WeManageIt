@@ -46,7 +46,7 @@ Every page has a banner that says this is a read-only demo and when its data sta
 
 Buttons that change something are still shown, because the demo shows what WeManageIt can do. Using one answers *This is a read-only demo with sample data, so nothing can be changed here*.
 
-The [welcome page](ONBOARDING.md), What's New and the tours do not open by themselves, because a demo cannot remember who has seen them. They are in the Help menu, and the banner's **Take The Tour** shows [the main pages](ONBOARDING.md#the-main-pages).
+The [welcome page](ONBOARDING.md), What's New and the tours do not open by themselves, because a demo cannot remember who has seen them. They are in the Help menu, and the banner's **Take the Tour** shows [the main pages](ONBOARDING.md#the-main-pages).
 
 ## What keeps it safe
 

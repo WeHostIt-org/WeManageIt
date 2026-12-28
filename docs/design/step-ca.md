@@ -71,7 +71,7 @@ volumes: { step: {} }
 3. Records the root and intermediate (X.509), and the SSH user and host CA public keys, in `stepca_state`.
 4. Leaves both **Use For** switches **off**. Initialising changes nothing for Servers.
 
-**Backups.** A "Protect With Backups" button, as for OpenBao, creates a Backup policy: source the `step` volume, consistency `pause` (Badger is crash-consistent), daily. The page says a restore needs **the volume and the password**. The password is in Core; a **recovery kit** with the password and root fingerprint can be downloaded once at init (question 8).
+**Backups.** A "Protect with Backups" button, as for OpenBao, creates a Backup policy: source the `step` volume, consistency `pause` (Badger is crash-consistent), daily. The page says a restore needs **the volume and the password**. The password is in Core; a **recovery kit** with the password and root fingerprint can be downloaded once at init (question 8).
 
 ## 4. Agent certificates: trust bootstrap and migration (no Server loses its connection)
 

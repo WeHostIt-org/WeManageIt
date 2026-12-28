@@ -199,7 +199,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         <h1 id="fs-signin-title">Sign In</h1>
         <p className="muted">Files shared with you.</p>
         <ErrorBox error={error} />
-        <Field label="Username Or Email">
+        <Field label="Username or Email">
           <input
             value={username}
             autoFocus
@@ -555,9 +555,9 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
                       }
                     />
                   </th>
-                  <th>NAME</th>
-                  <th className="fs-numeric">SIZE</th>
-                  <th>MODIFIED</th>
+                  <th>Name</th>
+                  <th className="fs-numeric">Size</th>
+                  <th>Modified</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -619,7 +619,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
                               )}
                               download
                             >
-                              {folder ? "Download As Zip" : "Download"}
+                              {folder ? "Download as Zip" : "Download"}
                             </a>
                           )}
                           {caps.modify && (
@@ -844,7 +844,7 @@ function ChangeDialog({
           </p>
         ) : (
           <Field
-            label={dialog.kind === "move" ? "Move To Folder" : "Name"}
+            label={dialog.kind === "move" ? "Move to Folder" : "Name"}
             keepHint
             hint={
               dialog.kind === "move"

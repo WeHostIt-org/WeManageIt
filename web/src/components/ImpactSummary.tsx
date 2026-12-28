@@ -4,6 +4,10 @@ import { api } from "../lib/api";
 import type { Impact, ImpactItem } from "../modules/inventory/types";
 import { assetHash, criticalityLabels } from "../modules/inventory/types";
 import { formatTime } from "../lib/datetime";
+import { byStack } from "./impactnames";
+
+// How many names a group lists before "and N more".
+const shown = 6;
 
 // ImpactSummary shows the blast radius of a disruptive operation inside
 // its confirmation (service map design §7.4). It loads with the dialog
@@ -68,6 +72,9 @@ export default function ImpactSummary({
     ["Will Alert", impact.willAlert],
     ["Provisioned By", impact.provisionedBy],
   ];
+  const stacks = [...impact.targets, ...groups.flatMap(([, l]) => l)]
+    .filter((i) => i.kind === "stack")
+    .map((i) => i.name);
   const empty = groups.every(([, l]) => !l.length) && !impact.hidden;
   return (
     <section className="impact" aria-label="Impact">
@@ -94,22 +101,31 @@ export default function ImpactSummary({
               <dt>
                 {label} ({list.length})
               </dt>
-              <dd>
-                {list.slice(0, 6).map((i, n) => (
-                  <span key={i.id}>
-                    {n > 0 && ", "}
-                    <a href={assetHash(i.id)} title={i.why}>
-                      {i.name}
-                    </a>
-                    {i.criticality ? (
-                      <span className="muted"> (C{i.criticality})</span>
-                    ) : null}
-                  </span>
-                ))}
-                {list.length > 6 && (
-                  <span className="muted"> and {list.length - 6} more</span>
-                )}
-              </dd>
+              {byStack(list, stacks).map((g) => (
+                <dd key={g.stack}>
+                  {g.stack && <strong>{g.stack}: </strong>}
+                  {g.items.slice(0, shown).map(({ item, name }, n) => (
+                    <span key={item.id}>
+                      {n > 0 && ", "}
+                      <a
+                        href={assetHash(item.id)}
+                        title={g.stack ? `${item.name}: ${item.why}` : item.why}
+                      >
+                        {name}
+                      </a>
+                      {item.criticality ? (
+                        <span className="muted"> (C{item.criticality})</span>
+                      ) : null}
+                    </span>
+                  ))}
+                  {g.items.length > shown && (
+                    <span className="muted">
+                      {" "}
+                      and {g.items.length - shown} more
+                    </span>
+                  )}
+                </dd>
+              ))}
             </div>
           ))}
       </dl>

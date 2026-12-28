@@ -289,11 +289,11 @@ function History({ list }: { list: MasterKey["history"] }) {
         <table aria-label="Earlier replacements">
           <thead>
             <tr>
-              <th>STARTED</th>
-              <th>KEYS</th>
-              <th>BY</th>
-              <th>REASON</th>
-              <th>STATE</th>
+              <th>Started</th>
+              <th>Keys</th>
+              <th>By</th>
+              <th>Reason</th>
+              <th>State</th>
             </tr>
           </thead>
           <tbody>

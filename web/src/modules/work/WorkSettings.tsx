@@ -243,7 +243,7 @@ function General({
                 })
               }
             >
-              <option value="team">Team And Administrators</option>
+              <option value="team">Team and Administrators</option>
               <option value="everyone">Everyone</option>
             </select>
           </Field>
@@ -286,7 +286,7 @@ function General({
         </div>
         <div className="work-form">
           <Field
-            label="Plugins With Issue Panels"
+            label="Plugins with Issue Panels"
             hint="Plugin IDs separated by spaces. Only these plugins show a panel on issues, and only in projects whose plugin panel switch is on. A panel reads issue keys, summaries, types, statuses and labels."
           >
             <input

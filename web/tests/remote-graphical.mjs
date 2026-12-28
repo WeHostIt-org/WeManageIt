@@ -3,7 +3,7 @@
 // serving what Core's own filter gave for a desktop (fixtures/guac-desktop.txt):
 // an RDP connection opens as a desktop drawn on a canvas, input reaches the
 // socket as Guacamole instructions, text from the desktop's clipboard and a
-// file from the desktop wait in the Clipboard And Files panel (the file
+// file from the desktop wait in the Clipboard and Files panel (the file
 // never downloads by itself), the Graphical Gateway dialog, the policy
 // editor's graphical rights, and a 390px screen.
 //
@@ -277,16 +277,16 @@ async function fits(page) {
   );
   await shot(page, "remote-desktop-1440.png");
   // The clipboard and the file wait in the panel; nothing downloads.
-  await page.getByRole("button", { name: "Clipboard And Files" }).click();
+  await page.getByRole("button", { name: "Clipboard and Files" }).click();
   assert.equal(
-    await page.getByRole("textbox", { name: "From The Desktop" }).inputValue(),
+    await page.getByRole("textbox", { name: "From the Desktop" }).inputValue(),
     "hello from the desktop",
   );
   const save = page.getByRole("link", { name: "Save" });
   await save.waitFor();
   assert.equal(await save.getAttribute("download"), "report.txt");
   assert.deepEqual(downloads, [], "no automatic download");
-  await page.getByRole("textbox", { name: "To The Desktop" }).fill("paste me");
+  await page.getByRole("textbox", { name: "To the Desktop" }).fill("paste me");
   await page.getByRole("button", { name: "Send Text" }).click();
   await page.waitForTimeout(200);
   assert.ok(
@@ -328,11 +328,11 @@ async function fits(page) {
   await open(page, errors, "#Access%20policies", "Access Policies");
   await page.getByRole("button", { name: "New Policy" }).click();
   await page.getByRole("dialog").waitFor();
-  await page.getByLabel("Play The Desktop's Sound").check();
+  await page.getByLabel("Play the Desktop's Sound").check();
   await page.getByLabel("Allow File Transfer").check();
-  await page.getByLabel("Map A Drive (RDP)").waitFor();
-  await page.getByLabel("Allow VNC Without A Credential").waitFor();
-  await page.getByLabel("Play The Desktop's Sound").scrollIntoViewIfNeeded();
+  await page.getByLabel("Map a Drive (RDP)").waitFor();
+  await page.getByLabel("Allow VNC Without a Credential").waitFor();
+  await page.getByLabel("Play the Desktop's Sound").scrollIntoViewIfNeeded();
   await shot(page, "policy-graphical-rights-1440.png");
   await page.getByRole("button", { name: "Cancel" }).click();
 
@@ -351,7 +351,7 @@ async function fits(page) {
       document.querySelector('canvas[data-layer="desktop"]')?.width === 1024,
   );
   assert.ok(await fits(page), "the desktop scales to fit 390px");
-  await page.getByRole("button", { name: "Clipboard And Files" }).click();
+  await page.getByRole("button", { name: "Clipboard and Files" }).click();
   await shot(page, "remote-desktop-390.png");
   assert.deepEqual(errors, []);
   await context.close();

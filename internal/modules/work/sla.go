@@ -719,7 +719,7 @@ func (m *Module) SweepSLA(ctx context.Context) {
 			next := dueAt(cal, &running, d.elapsed, d.target, d.warn, true, false)
 			tag, err := m.DB.Exec(c, `UPDATE work_sla_timers SET warned_at=$3,due_at=$4 WHERE tenant_id=$1 AND id=$2 AND warned_at IS NULL`, d.t, d.id, now, next)
 			if err == nil && tag.RowsAffected() == 1 {
-				m.slaNotice(c, d.pid, d.issue, "SLA At Risk", d.name)
+				m.slaNotice(c, d.pid, d.issue, "SLA at Risk", d.name)
 			}
 		default:
 			// Not due yet after all (a timer from before due_at existed):

@@ -623,7 +623,7 @@ function CreateWizard({
                       <td>
                         {s.atCreate ? (
                           <>
-                            <Badge tone="good">Runs At Create</Badge>
+                            <Badge tone="good">Runs at Create</Badge>
                             <div className="help-text">
                               WeManageIt runs it when the guest fetches its
                               script.

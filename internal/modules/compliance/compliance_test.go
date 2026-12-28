@@ -216,6 +216,56 @@ func TestStackDrift(t *testing.T) {
 	}
 }
 
+// TestStackDriftMeansTheSame checks that a Stack deployed as its files say
+// is not drift, however they say it.
+func TestStackDriftMeansTheSame(t *testing.T) {
+	container := func(service, image, restart string, ports, env []any) map[string]any {
+		return map[string]any{"name": "shop-" + service + "-1", "image": image, "restart": restart, "privileged": false, "envNames": append([]any{"PATH"}, env...), "publishedPorts": ports,
+			"labels": map[string]any{"com.docker.compose.project": "shop", "com.docker.compose.service": service}}
+	}
+	keys := func(s SavedStack, list ...map[string]any) string {
+		t.Helper()
+		s.Name = "shop"
+		items, err := StackDrift(s, list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, it := range items {
+			out = append(out, it.Kind+" "+it.Key)
+		}
+		return strings.Join(out, ";")
+	}
+	web := container("web", "ghcr.io/shop/web:4", "unless-stopped", []any{"8080/tcp"}, []any{"MODE"})
+	variables := "services:\n  web:\n    image: ghcr.io/shop/web:${TAG:-4}\n    restart: ${RESTART:-unless-stopped}\n    ports: [\"${PORT:-8080}:80\"]\n    environment: {MODE: prod, OPTIONAL: }\n"
+	run := container("web", "ghcr.io/shop/web:4", "no", []any{}, nil)
+	run["labels"].(map[string]any)["com.docker.compose.oneoff"] = "True"
+	record := "services:\n  web:\n    image: ghcr.io/shop/web:4\n    restart: unless-stopped\n    ports:\n      - mode: ingress\n        target: 80\n        published: \"8080\"\n        protocol: tcp\n    environment:\n      MODE: " + Masked + "\n"
+	for name, c := range map[string]struct {
+		s    SavedStack
+		list []map[string]any
+		want string
+	}{
+		"defaults":            {SavedStack{Definition: variables}, []map[string]any{web}, ""},
+		"values":              {SavedStack{Definition: variables, Env: map[string]string{"TAG": "5"}}, []map[string]any{web}, "changed service web: image"},
+		"a hidden value":      {SavedStack{Definition: variables, Env: map[string]string{"TAG": Masked, "PORT": Masked}}, []map[string]any{web}, ""},
+		"values not known":    {SavedStack{Definition: strings.ReplaceAll(variables, ":-4", ":-5"), OpenEnv: true}, []map[string]any{web}, ""},
+		"a one-off run":       {SavedStack{Definition: variables}, []map[string]any{run, web}, ""},
+		"rendered":            {SavedStack{Definition: strings.ReplaceAll(variables, "8080", "9090"), Rendered: record}, []map[string]any{web}, ""},
+		"rendered, changed":   {SavedStack{Definition: variables, Rendered: strings.ReplaceAll(record, "8080", "9090")}, []map[string]any{web}, "changed service web: ports"},
+		"an override":         {SavedStack{Definition: "services: {web: {image: 'ghcr.io/shop/web:3', restart: unless-stopped, environment: {MODE: dev}}}", Overrides: []string{"services: {web: {image: 'ghcr.io/shop/web:4', ports: ['8080:80']}}"}}, []map[string]any{web}, ""},
+		"a profile that runs": {SavedStack{Definition: variables + "  debug: {image: busybox, profiles: [debug]}\n", Rendered: record}, []map[string]any{web, container("debug", "busybox", "no", []any{}, nil)}, ""},
+		"an include":          {SavedStack{Definition: "include: [db.yaml]\n" + variables}, []map[string]any{web, container("db", "postgres", "no", []any{}, nil)}, ""},
+		"retries":             {SavedStack{Definition: "services: {web: {image: 'ghcr.io/shop/web:4', restart: 'on-failure:3', environment: [MODE=1, UNSET], ports: [{target: 80, published: 8080}]}}"}, []map[string]any{container("web", "ghcr.io/shop/web:4", "on-failure", []any{"8080/tcp", "8080/tcp"}, []any{"MODE"})}, ""},
+		"any port":            {SavedStack{Definition: "services: {web: {image: 'ghcr.io/shop/web:4', restart: unless-stopped, ports: ['80', '7000-7001:7000-7001/udp', '127.0.0.1:8000-8010:80']}}"}, []map[string]any{container("web", "ghcr.io/shop/web:4", "unless-stopped", []any{"7001/udp", "8000-8010/tcp", "7000/udp"}, nil)}, ""},
+		"a restart condition": {SavedStack{Definition: "services: {web: {image: 'ghcr.io/shop/web:4', deploy: {restart_policy: {condition: any}}}}"}, []map[string]any{container("web", "ghcr.io/shop/web:4", "always", []any{}, nil)}, ""},
+	} {
+		if got := keys(c.s, c.list...); got != c.want {
+			t.Errorf("%s: drift %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestBaseline(t *testing.T) {
 	f := facts()
 	b := Baseline{Snapshot: Snapshot(f), Allow: map[string][]string{"ports": {"tcp/22*"}}}

@@ -233,7 +233,7 @@ func (m *Module) putReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func reviewName(outcome string) string {
-	return map[string]string{"successful": "Successful", "issues": "Successful With Issues", "failed": "Failed", "backed_out": "Backed Out"}[outcome]
+	return map[string]string{"successful": "Successful", "issues": "Successful with Issues", "failed": "Failed", "backed_out": "Backed Out"}[outcome]
 }
 
 // PlannedChange is an open change request with a planned date.

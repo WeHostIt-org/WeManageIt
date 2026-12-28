@@ -1122,7 +1122,7 @@ func (g *gitlabSource) get(ctx context.Context, path string, v any) (bool, error
 	req.Header.Set("Accept", "application/json")
 	resp, err := g.client.Do(req)
 	if err != nil {
-		return false, badSource("GitLab could not be reached at %s (a private address needs Allow A Private Address)", g.base)
+		return false, badSource("GitLab could not be reached at %s (a private address needs Allow a Private Address)", g.base)
 	}
 	defer resp.Body.Close()
 	if err := gitlabStatus(resp.StatusCode); err != nil {

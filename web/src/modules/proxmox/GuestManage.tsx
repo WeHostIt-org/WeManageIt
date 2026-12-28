@@ -145,9 +145,9 @@ export function GuestConfigTab({
             <table aria-label="Configuration">
               <thead>
                 <tr>
-                  <th>SETTING</th>
-                  <th>VALUE</th>
-                  <th>WAITING FOR A RESTART</th>
+                  <th>Setting</th>
+                  <th>Value</th>
+                  <th>Waiting for a Restart</th>
                 </tr>
               </thead>
               <tbody>
@@ -231,9 +231,9 @@ export function GuestConfigTab({
           <table aria-label="Disks">
             <thead>
               <tr>
-                <th>DISK</th>
-                <th>VOLUME</th>
-                <th>SIZE</th>
+                <th>Disk</th>
+                <th>Volume</th>
+                <th>Size</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -645,9 +645,9 @@ export function DeleteDialog({
             <table aria-label="Connected records">
               <thead>
                 <tr>
-                  <th>REMOVE</th>
-                  <th>RECORD</th>
-                  <th>WHERE</th>
+                  <th>Remove</th>
+                  <th>Record</th>
+                  <th>Where</th>
                 </tr>
               </thead>
               <tbody>
@@ -813,7 +813,7 @@ export function StartOrderDialog({
             onChange={(e) => setUp(e.target.value)}
           />
         </Field>
-        <Field label="Wait For Shutdown (Seconds)">
+        <Field label="Wait for Shutdown (Seconds)">
           <input
             inputMode="numeric"
             value={down}

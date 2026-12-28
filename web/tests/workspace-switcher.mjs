@@ -489,7 +489,7 @@ for (const theme of ["dark", "light"])
       for (const k of ["icon", "title"])
         assert.equal(new Set(rows.map((r) => r[k])).size, 1, k);
       assert.equal(new Set(timed.map((r) => r.end)).size, 1);
-      await d.getByText("Infrastructure As Code", { exact: true }).waitFor();
+      await d.getByText("Infrastructure as Code", { exact: true }).waitFor();
       assert.deepEqual(
         await d.locator(".area-hints > span").allTextContents(),
         ["↑↓ Move", "Enter Open", "Esc Close"],
@@ -652,6 +652,34 @@ await check("A viewer sees only their own, and no guesses", async () => {
   );
 });
 
+await check("Every workspace an operator is offered opens", async () => {
+  const p = await open(core({ role: "operator" }));
+  let d = await openSwitcher(p);
+  const total = await d.locator(".area-tile").count();
+  assert.ok(total > 5, total + " tiles");
+  for (let i = 0; i < total; i++) {
+    if (i) d = await openSwitcher(p);
+    const tile = d.locator(".area-tile").nth(i);
+    const name = (await tile.locator("strong").innerText())
+      .replace("You Are Here", "")
+      .trim();
+    await tile.click();
+    await d.waitFor({ state: "hidden" });
+    // Not sent back to the home page.
+    await p.waitForTimeout(150);
+    assert.equal(
+      await p.locator(".head-area").getAttribute("aria-label"),
+      "Workspace area: " + name,
+    );
+    // The App Catalog is for administrators; offered here, it led home.
+    assert.equal(
+      await p.locator(".sidebar").getByText("App Catalog").count(),
+      0,
+      name,
+    );
+  }
+});
+
 // ---- The header
 
 await check("The header's menus reach everything", async () => {
@@ -670,10 +698,10 @@ await check("The header's menus reach everything", async () => {
   const help = p.getByRole("group", { name: /^Help/ });
   await help.getByText("Update available: 1.1.0").waitFor();
   for (const item of [
-    "Docs And Wiki",
-    "Help For This Page",
+    "Docs and Wiki",
+    "Help for This Page",
     "Show Explanations",
-    "Take The Tour",
+    "Take the Tour",
     "Keyboard Shortcuts",
   ])
     await help.getByText(item).waitFor();
@@ -688,7 +716,7 @@ await check("The header's menus reach everything", async () => {
   const me = p.getByRole("group", { name: "Account: Ada Park" });
   for (const item of [
     "Account Settings",
-    "Sign-In And Security",
+    "Sign-In and Security",
     "Accessibility",
     "Use Light Theme",
     "Use Classic Header",
@@ -831,8 +859,8 @@ for (const switcher of ["new", "classic"])
       }
       const acknowledge =
         switcher === "new"
-          ? p.getByText("Acknowledge For 7 Days")
-          : button(p, "Acknowledge For 7 Days");
+          ? p.getByText("Acknowledge for 7 Days")
+          : button(p, "Acknowledge for 7 Days");
       await acknowledge.click();
       // One that was not saved says so, and the notice stays.
       await p.getByText("Could Not Be Saved, Try Again").waitFor();
@@ -884,8 +912,8 @@ await check(
     // A part that cannot be read says so.
     await button(posture, "Retry").first().waitFor();
     await shot(p, "security-overview");
-    await p.getByRole("link", { name: "Open Sign-In And Security" }).click();
-    await p.getByRole("heading", { name: "Sign-In And Security" }).waitFor();
+    await p.getByRole("link", { name: "Open Sign-In and Security" }).click();
+    await p.getByRole("heading", { name: "Sign-In and Security" }).waitFor();
     await p
       .getByRole("heading", { name: "Passkeys as a Second Factor" })
       .waitFor();
@@ -894,10 +922,10 @@ await check(
   },
 );
 
-await check("Help For This Page opens the page's documentation", async () => {
+await check("Help for This Page opens the page's documentation", async () => {
   const p = await open(core());
   await button(p, "Help, with an update to see").click();
-  await p.getByText("Help For This Page").click();
+  await p.getByText("Help for This Page").click();
   await p.waitForFunction(() => location.hash.startsWith("#wiki"));
   const crumbs = p.getByRole("navigation", { name: "You Are Here" });
   assert.match(await crumbs.innerText(), /Wiki/);
@@ -957,12 +985,12 @@ for (const width of [1440, 390])
     const p = await open(core(), { width });
     if (width > 500) await button(p, "Help, with an update to see").click();
     else await button(p, "Account: Ada Park").click();
-    await p.getByText("Take The Tour").locator("visible=true").click();
+    await p.getByText("Take the Tour").locator("visible=true").click();
     const card = p.locator(".tour-card");
     const titles = [];
     for (;;) {
       titles.push(await card.getByRole("heading").innerText());
-      if (titles.at(-1) === "Hear about problems")
+      if (titles.at(-1) === "Notifications and open incidents")
         await shot(p, "tour-bell-" + width);
       const next = button(card, "Next");
       if (!(await next.count())) break;
@@ -977,7 +1005,10 @@ for (const width of [1440, 390])
     }
     console.log("     ", titles.join(" | "));
     // The bell is in both headers, so its step is too.
-    assert.ok(titles.includes("Hear about problems"), titles.join(", "));
+    assert.ok(
+      titles.includes("Notifications and open incidents"),
+      titles.join(", "),
+    );
     assert.equal(titles[0], "Everything has a workspace");
     assert.equal(titles.at(-1), "Going deeper");
     // On a phone, Quick Access and Help are in the account menu.
@@ -1021,15 +1052,15 @@ await check("Help has getting started when Core keeps it", async () => {
   await button(p, "Help, with an update to see").click();
   for (const item of [
     "Welcome Page",
-    "Take The Tour",
-    "Version And Updates",
-    "Docs And Wiki",
+    "Take the Tour",
+    "Version and Updates",
+    "Docs and Wiki",
   ])
     await entry(item).waitFor();
   assert.equal(await entry("What's New").count(), 1);
   await shot(p, "help-started");
   // The app's own tour, at the new header's workspace button.
-  await help.getByText("Take The Tour").click();
+  await help.getByText("Take the Tour").click();
   await p
     .getByRole("heading", { name: "Everything has a workspace" })
     .waitFor();
@@ -1066,7 +1097,7 @@ await check("The classic header comes back, and is kept", async () => {
   await shot(p, "classic");
   // And back, in Settings.
   await p.goto("http://wmi.test/#settings/account?card=switcher");
-  await p.getByLabel("Header And Switcher").selectOption("new");
+  await p.getByLabel("Header and Switcher").selectOption("new");
   await p.locator(".app-header").waitFor();
   await shot(p, "setting");
   assert.equal(c.puts.at(-1).switcher, "new");
@@ -1129,7 +1160,7 @@ for (const [width, height, text] of [
     await button(p, "Account: Ada Park").click();
     await fits(p, ".head-panel");
     if (width < 700)
-      for (const item of ["Quick Access", "Docs And Wiki", "What's New"])
+      for (const item of ["Quick Access", "Docs and Wiki", "What's New"])
         await p.locator(".head-narrow").getByText(item).waitFor();
     await shot(p, `account-${width}-${text}`);
     if (width < 700) {

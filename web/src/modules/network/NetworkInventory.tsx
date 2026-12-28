@@ -233,9 +233,9 @@ function Found({ q, kinds }: { q: string; kinds: Kind[] }) {
           <table aria-label="Search results">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>KIND</th>
-                <th>BELONGS TO</th>
+                <th>Name</th>
+                <th>Kind</th>
+                <th>Belongs To</th>
               </tr>
             </thead>
             <tbody>

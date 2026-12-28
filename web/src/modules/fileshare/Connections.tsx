@@ -177,12 +177,12 @@ function ConnectionList() {
             <table aria-label="File Connections">
               <thead>
                 <tr>
-                  <th>CONNECTION</th>
-                  <th>PROTOCOL</th>
-                  <th>ADDRESS</th>
-                  <th>CREDENTIAL</th>
-                  <th>USED BY</th>
-                  <th>LAST CHECK</th>
+                  <th>Connection</th>
+                  <th>Protocol</th>
+                  <th>Address</th>
+                  <th>Credential</th>
+                  <th>Used By</th>
+                  <th>Last Check</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -366,12 +366,12 @@ function TransferJobs() {
           <table aria-label="Transfer Jobs">
             <thead>
               <tr>
-                <th>JOB</th>
-                <th>MODE</th>
+                <th>Job</th>
+                <th>Mode</th>
                 <th>FROM → TO</th>
-                <th>SCHEDULE</th>
-                <th>LAST RUN</th>
-                <th>NEXT RUN</th>
+                <th>Schedule</th>
+                <th>Last Run</th>
+                <th>Next Run</th>
               </tr>
             </thead>
             <tbody>
@@ -391,7 +391,7 @@ function TransferJobs() {
                         <span className="fs-sub">Flow Missing</span>
                       ) : (
                         j.editedInFlowBuilder && (
-                          <span className="fs-sub">Edited In Flow Builder</span>
+                          <span className="fs-sub">Edited in Flow Builder</span>
                         )
                       )}
                     </td>
@@ -671,7 +671,7 @@ function ConnectionDialog({
             <select value="core" onChange={() => undefined}>
               <option value="core">From Core Directly</option>
               <option value="server" disabled>
-                Through A Server (Later)
+                Through a Server (Later)
               </option>
             </select>
           </Field>
@@ -684,7 +684,7 @@ function ConnectionDialog({
               onChange={(e) => setPin(e.target.checked)}
             />
             <span>
-              Pin The Server Certificate
+              Pin the Server Certificate
               <HelpTip as="small" doc="fileshare">
                 Refuse the connection if the certificate changes
               </HelpTip>
@@ -778,9 +778,9 @@ function BrowseDialog({
           <table aria-label={`Files on ${connection.name}`}>
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>SIZE</th>
-                <th>MODIFIED</th>
+                <th>Name</th>
+                <th>Size</th>
+                <th>Modified</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>

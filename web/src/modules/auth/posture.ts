@@ -41,7 +41,7 @@ const part = <T>(p: Omit<Part, "read"> & { read: (a: T) => Reading }): Part =>
 export const parts: Part[] = [
   part<{ findings: string[] | null }>({
     page: "Identity & access",
-    title: "Sign-In And People",
+    title: "Sign-In and People",
     path: "/authentication/security-summary",
     query: "tab=policy",
     admin: true,

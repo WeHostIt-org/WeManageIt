@@ -141,7 +141,7 @@ func writable(s Share) (bool, string) {
 	case !s.AllowChanges:
 		return false, "Allow File Changes is off on " + s.Server + ": grants work as Read until an administrator turns it on"
 	case s.Source == "volume":
-		return false, "Read Only On This Server: the agent never changes Docker's data folder (/var/lib/docker)"
+		return false, "Read Only on This Server: the agent never changes Docker's data folder (/var/lib/docker)"
 	}
 	return true, ""
 }

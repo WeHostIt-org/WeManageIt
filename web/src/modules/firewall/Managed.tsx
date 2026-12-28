@@ -59,11 +59,11 @@ function ChangeRows({ list, label }: { list: Change[]; label: string }) {
       <table aria-label={label}>
         <thead>
           <tr>
-            <th>WHEN</th>
-            <th>SERVER</th>
-            <th>CHANGE</th>
-            <th>STATE</th>
-            <th>BY</th>
+            <th>When</th>
+            <th>Server</th>
+            <th>Change</th>
+            <th>State</th>
+            <th>By</th>
           </tr>
         </thead>
         <tbody>
@@ -264,8 +264,8 @@ export function ChangeDialog({
             <table aria-label="Management paths checked against the result">
               <thead>
                 <tr>
-                  <th>PATH</th>
-                  <th>RESULT</th>
+                  <th>Path</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -791,13 +791,13 @@ function RuleSetDialog({
             <thead>
               <tr>
                 <th>ID</th>
-                <th>DIRECTION</th>
-                <th>ACTION</th>
-                <th>PROTOCOL</th>
-                <th>PORTS</th>
-                <th>REMOTE</th>
-                <th>INTERFACE</th>
-                <th>COMMENT</th>
+                <th>Direction</th>
+                <th>Action</th>
+                <th>Protocol</th>
+                <th>Ports</th>
+                <th>Remote</th>
+                <th>Interface</th>
+                <th>Comment</th>
                 <th>
                   <span className="sr-only">Remove</span>
                 </th>
@@ -1065,10 +1065,10 @@ export function RuleSetsTab({
             <table aria-label="Rule sets">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>RULES</th>
-                  <th>SERVERS</th>
-                  <th>UPDATED</th>
+                  <th>Name</th>
+                  <th>Rules</th>
+                  <th>Servers</th>
+                  <th>Updated</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>

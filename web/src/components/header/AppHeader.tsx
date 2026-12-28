@@ -19,7 +19,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  ChevronsUpDown,
   CalendarClock,
   CircleHelp,
   Compass,
@@ -31,6 +30,7 @@ import {
   History,
   Keyboard,
   ListChecks,
+  Maximize2,
   LogOut,
   Menu,
   Moon,
@@ -83,7 +83,7 @@ import { useAppearance } from "../AccessibilityPanel";
 import ErrorBoundary from "../ErrorBoundary";
 import NotificationInbox from "../NotificationInbox";
 import { Brand } from "../ui";
-import { areaIcons } from "../WorkspaceSwitcher";
+import WorkspaceSwitcher, { areaIcons } from "../WorkspaceSwitcher";
 import type { Facts } from "../switcher/signals";
 import { HeaderMenu } from "./HeaderMenu";
 import { initials } from "./initials";
@@ -104,6 +104,9 @@ export type AppHeaderProps = {
   // The workspaces this person can open.
   available: WorkspaceArea[];
   onArea: (a: WorkspaceArea) => void;
+  // areaMenu puts the classic workspace menu in place of the switcher's
+  // button.
+  areaMenu: boolean;
   // The page, or the way to a detail page.
   crumbs: Crumb[];
   // The page whose documentation Help offers.
@@ -212,21 +215,29 @@ export default function AppHeader(props: AppHeaderProps) {
         <div className="head-brand">
           <Brand home compact />
         </div>
-        <button
-          type="button"
-          className="head-area"
-          data-tour="workspaces"
-          aria-label={name}
-          title={name}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onPointerEnter={() => void loadDialog().catch(() => {})}
-          onClick={() => show()}
-        >
-          <Icon size={18} aria-hidden="true" />
-          <span>{areaTitle(area)}</span>
-          <ChevronsUpDown size={16} aria-hidden="true" />
-        </button>
+        {props.areaMenu ? (
+          <WorkspaceSwitcher
+            area={area}
+            available={props.available}
+            onChange={props.onArea}
+          />
+        ) : (
+          <button
+            type="button"
+            className="head-area"
+            data-tour="workspaces"
+            aria-label={name}
+            title={name}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onPointerEnter={() => void loadDialog().catch(() => {})}
+            onClick={() => show()}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{areaTitle(area)}</span>
+            <Maximize2 size={16} aria-hidden="true" />
+          </button>
+        )}
         {props.crumbs.length > 0 && (
           <nav className="head-crumbs" aria-label="You Are Here">
             <ol>
@@ -249,14 +260,14 @@ export default function AppHeader(props: AppHeaderProps) {
           <button
             type="button"
             data-tour="search"
-            aria-label="Search Or Jump To"
-            title="Search Or Jump To"
+            aria-label="Search or Jump To"
+            title="Search or Jump To"
             aria-haspopup="dialog"
             aria-keyshortcuts="Control+K Meta+K /"
             onClick={() => show()}
           >
             <Search size={18} aria-hidden="true" />
-            <span>Search Or Jump To</span>
+            <span>Search or Jump To</span>
             <kbd aria-hidden="true">{mac ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
           {props.create}
@@ -433,7 +444,7 @@ function HelpItems({
       )}
       <a className="menu-link" href={wikiHash()} onClick={close}>
         <BookOpen size={18} aria-hidden="true" />
-        <span>Docs And Wiki</span>
+        <span>Docs and Wiki</span>
       </a>
       <Item
         icon={Star}
@@ -449,7 +460,7 @@ function HelpItems({
       />
       <Item
         icon={FileQuestion}
-        label="Help For This Page"
+        label="Help for This Page"
         onClick={() => {
           close();
           void pageHelp(helpPage);
@@ -464,7 +475,7 @@ function HelpItems({
       />
       <Item
         icon={Compass}
-        label="Take The Tour"
+        label="Take the Tour"
         onClick={() => {
           close();
           startTour();
@@ -473,7 +484,7 @@ function HelpItems({
       {started && pageTour && (
         <Item
           icon={Footprints}
-          label="Tour Of This Page"
+          label="Tour of This Page"
           sub={`${pageTour.place ?? pageTitle(pageTour.page!)} · ${minutesText(pageTour)}`}
           onClick={() => {
             close();
@@ -603,7 +614,7 @@ function AdminHelp(props: MenuProps) {
           <div className="head-news">
             <Item
               icon={notice ? ArrowUpCircle : Sparkles}
-              label={started ? "Version And Updates" : "What's New"}
+              label={started ? "Version and Updates" : "What's New"}
               sub={notice?.label ?? "Your version and its release notes"}
               onClick={() => {
                 close();
@@ -680,7 +691,7 @@ function AccountMenu(props: MenuProps) {
                 {user.role === "admin" && (
                   <Item
                     icon={Sparkles}
-                    label={started ? "Version And Updates" : "What's New"}
+                    label={started ? "Version and Updates" : "What's New"}
                     onClick={then(() =>
                       props.onSettings("platform", "versions"),
                     )}
@@ -696,7 +707,7 @@ function AccountMenu(props: MenuProps) {
               />
               <Item
                 icon={ShieldCheck}
-                label="Sign-In And Security"
+                label="Sign-In and Security"
                 onClick={then(() => props.onSettings("account", "sign-in"))}
               />
               <Item

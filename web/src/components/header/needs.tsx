@@ -197,7 +197,15 @@ export function NeedsList({
             >
               <PanelRow
                 icon={<Siren size={18} aria-hidden="true" />}
-                title="All Open Incidents"
+                title={
+                  <span className="need-total">
+                    All Open Incidents
+                    <span className="tab-badge">
+                      {(incidents?.length ?? 0).toLocaleString()}
+                      {needs.moreIncidents && "+"}
+                    </span>
+                  </span>
+                }
               />
             </button>
           </li>

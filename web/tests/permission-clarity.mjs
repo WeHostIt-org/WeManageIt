@@ -131,7 +131,7 @@ const answers = {
       { id: "available", title: "Available" },
       { id: "read.state", title: "Read State" },
       { id: "logs", title: "Read Logs" },
-      { id: "act", title: "Act With Approval" },
+      { id: "act", title: "Act with Approval" },
     ],
     presets: [
       { id: "off", title: "Off", capabilities: [] },
@@ -142,7 +142,7 @@ const answers = {
       },
       {
         id: "operator",
-        title: "Operator With Approvals",
+        title: "Operator with Approvals",
         capabilities: ["available", "read.state", "logs", "act"],
       },
     ],

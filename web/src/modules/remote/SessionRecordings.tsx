@@ -480,7 +480,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               checked={s.allTerminals}
               onChange={(e) => setS({ ...s, allTerminals: e.target.checked })}
             />
-            Apply To Every Terminal
+            Apply to Every Terminal
           </label>
           <label className="check">
             <input
@@ -500,7 +500,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           {num("retentionDays", "Keep For (Days)", 1, 3650)}
           {num("maxSizeMb", "Largest Recording (MB)", 1, 1024)}
           {num("maxHours", "Longest Recording (Hours)", 1, 72)}
-          {num("storageGb", "Storage For All Recordings (GB)", 1, 4096)}
+          {num("storageGb", "Storage for All Recordings (GB)", 1, 4096)}
           <ErrorBox error={error} />
           <div className="form-actions">
             <button type="button" onClick={onClose}>

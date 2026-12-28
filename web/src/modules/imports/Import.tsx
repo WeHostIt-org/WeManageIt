@@ -362,10 +362,10 @@ export default function Import({
               <table aria-label="Imports">
                 <thead>
                   <tr>
-                    <th>SOURCE</th>
-                    <th>READ</th>
-                    <th>APPLIED</th>
-                    <th>ACTIONS</th>
+                    <th>Source</th>
+                    <th>Read</th>
+                    <th>Applied</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -464,8 +464,8 @@ export default function Import({
             <table aria-label="Servers">
               <thead>
                 <tr>
-                  <th>SOURCE SERVER</th>
-                  <th>WEMANAGEIT ENVIRONMENT</th>
+                  <th>Source Server</th>
+                  <th>WeManageIt Environment</th>
                 </tr>
               </thead>
               <tbody>
@@ -539,9 +539,9 @@ export default function Import({
                             }
                           />
                         </th>
-                        <th>NAME</th>
-                        <th>STATUS</th>
-                        <th>DETAILS</th>
+                        <th>Name</th>
+                        <th>Status</th>
+                        <th>Details</th>
                       </tr>
                     </thead>
                     <tbody>

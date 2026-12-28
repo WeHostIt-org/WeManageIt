@@ -309,9 +309,9 @@ export default function RecoverySettings({
                 <table aria-label="Sites of backup locations">
                   <thead>
                     <tr>
-                      <th>LOCATION</th>
-                      <th>KIND</th>
-                      <th>SITE</th>
+                      <th>Location</th>
+                      <th>Kind</th>
+                      <th>Site</th>
                     </tr>
                   </thead>
                   <tbody>

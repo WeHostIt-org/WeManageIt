@@ -433,7 +433,7 @@ function SwarmWorkspace({
             label="Swarm summary"
             items={[
               {
-                label: "Nodes ready",
+                label: "Nodes Ready",
                 value: `${health.nodes.ready} / ${health.nodes.total}`,
                 detail:
                   health.nodes.total === 0
@@ -468,7 +468,7 @@ function SwarmWorkspace({
                   : "All at desired",
               },
               {
-                label: "Tasks running",
+                label: "Tasks Running",
                 value: health.nodes.total
                   ? `${health.tasks.running} / ${health.tasks.desired}`
                   : "Unknown",

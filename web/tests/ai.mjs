@@ -151,7 +151,7 @@ try {
   await expect(page.locator(".ai-banner")).toBeVisible();
   await go(page, "AI policy");
   await kill.getByRole("button", { name: "Turn Kill Switch Off" }).click();
-  await expect(page.getByText("Turn The AI Kill Switch Off?")).toBeVisible();
+  await expect(page.getByText("Turn the AI Kill Switch Off?")).toBeVisible();
   await page.getByRole("button", { name: "Turn Off", exact: true }).click();
   await expect(kill).toContainText("Off: AI Runs");
   await expect(page.locator(".ai-banner")).toHaveCount(0);

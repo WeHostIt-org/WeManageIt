@@ -12,7 +12,7 @@ Everyone who can see the environment can list its images. Inspection and layers 
 
 ## Checking for newer images
 
-**Check For Updates** (operators and administrators) asks each image's registry which digest it now serves for every local tag, up to 100 tags per check:
+**Check for Updates** (operators and administrators) asks each image's registry which digest it now serves for every local tag, up to 100 tags per check:
 
 | Badge | Meaning |
 |---|---|

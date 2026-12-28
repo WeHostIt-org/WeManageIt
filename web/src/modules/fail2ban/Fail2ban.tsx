@@ -73,11 +73,11 @@ function Requests({ list }: { list: Fail2banRequest[] }) {
       <table aria-label="Ban and Unban requests">
         <thead>
           <tr>
-            <th>REQUEST</th>
-            <th>WHERE</th>
-            <th>BY</th>
-            <th>WHEN</th>
-            <th>STATE</th>
+            <th>Request</th>
+            <th>Where</th>
+            <th>By</th>
+            <th>When</th>
+            <th>State</th>
           </tr>
         </thead>
         <tbody>
@@ -473,13 +473,13 @@ export function ServerFail2ban({
                   <table aria-label="Jails">
                     <thead>
                       <tr>
-                        <th>JAIL</th>
-                        <th>BANNED</th>
-                        <th>TOTAL BANNED</th>
-                        <th>FAILED</th>
-                        <th>BAN TIME</th>
-                        <th>FIND TIME</th>
-                        <th>MAX RETRY</th>
+                        <th>Jail</th>
+                        <th>Banned</th>
+                        <th>Total Banned</th>
+                        <th>Failed</th>
+                        <th>Ban Time</th>
+                        <th>Find Time</th>
+                        <th>Max Retry</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -580,10 +580,10 @@ export function ServerFail2ban({
                   <table aria-label="Banned addresses">
                     <thead>
                       <tr>
-                        <th>ADDRESS</th>
-                        <th>JAIL</th>
-                        <th>BANNED</th>
-                        <th>ENDS</th>
+                        <th>Address</th>
+                        <th>Jail</th>
+                        <th>Banned</th>
+                        <th>Ends</th>
                         {act && <th aria-label="Actions" />}
                       </tr>
                     </thead>
@@ -641,11 +641,11 @@ export function ServerFail2ban({
                   <table aria-label="Fail2ban history">
                     <thead>
                       <tr>
-                        <th>WHEN</th>
-                        <th>EVENT</th>
-                        <th>ADDRESS</th>
-                        <th>JAIL</th>
-                        <th>BY</th>
+                        <th>When</th>
+                        <th>Event</th>
+                        <th>Address</th>
+                        <th>Jail</th>
+                        <th>By</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1009,7 +1009,7 @@ export default function Fail2banPage({
                 },
                 { label: "Currently Banned", value: fleet.banned },
                 { label: "Bans in 24 Hours", value: fleet.bans24h },
-                { label: "Servers With a Ban Spike", value: fleet.spiking },
+                { label: "Servers with a Ban Spike", value: fleet.spiking },
               ]}
             />
             <div className="workspace-columns">
@@ -1018,12 +1018,12 @@ export default function Fail2banPage({
                   <table aria-label="Servers">
                     <thead>
                       <tr>
-                        <th>SERVER</th>
-                        <th>FAIL2BAN</th>
-                        <th>JAILS</th>
-                        <th>BANNED</th>
-                        <th>BANS IN 24 H</th>
-                        <th>LAST READ</th>
+                        <th>Server</th>
+                        <th>Fail2ban</th>
+                        <th>Jails</th>
+                        <th>Banned</th>
+                        <th>Bans in 24 h</th>
+                        <th>Last Read</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1111,10 +1111,10 @@ export default function Fail2banPage({
             <table aria-label="Banned addresses across the fleet">
               <thead>
                 <tr>
-                  <th>ADDRESS</th>
-                  <th>SERVERS</th>
-                  <th>WHERE</th>
-                  <th>LAST BANNED</th>
+                  <th>Address</th>
+                  <th>Servers</th>
+                  <th>Where</th>
+                  <th>Last Banned</th>
                   {act && <th aria-label="Actions" />}
                 </tr>
               </thead>

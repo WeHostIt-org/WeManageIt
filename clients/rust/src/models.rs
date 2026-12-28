@@ -116772,6 +116772,8 @@ pub struct WorkProject {
 pub struct WorkProjectInput {
     #[serde(rename = "category", skip_serializing_if = "::std::option::Option::is_none")]
     pub category: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<WorkProjectInputCustom>,
     #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     #[serde(rename = "icon", skip_serializing_if = "::std::option::Option::is_none")]
@@ -116788,6 +116790,54 @@ pub struct WorkProjectInput {
     pub template: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkProjectInputCustom {
+    #[serde(rename = "board", skip_serializing_if = "::std::option::Option::is_none")]
+    pub board: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "desk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub desk: ::std::option::Option<bool>,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<WorkProjectInputCustomFieldsItem>>,
+    #[serde(rename = "freeMoves", skip_serializing_if = "::std::option::Option::is_none")]
+    pub free_moves: ::std::option::Option<bool>,
+    #[serde(rename = "issueTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub issue_types: ::std::option::Option<::std::vec::Vec<WorkProjectInputCustomIssueTypesItem>>,
+    #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub statuses: ::std::option::Option<::std::vec::Vec<WorkProjectInputCustomStatusesItem>>,
+    #[serde(rename = "view", skip_serializing_if = "::std::option::Option::is_none")]
+    pub view: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkProjectInputCustomFieldsItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#type: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkProjectInputCustomIssueTypesItem {
+    #[serde(rename = "icon", skip_serializing_if = "::std::option::Option::is_none")]
+    pub icon: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkProjectInputCustomStatusesItem {
+    #[serde(rename = "category", skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
 }
 
 /// `WorkProjectNotifications` in the OpenAPI contract.

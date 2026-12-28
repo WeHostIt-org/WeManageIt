@@ -551,10 +551,10 @@ function PolicyDialog({
           {p.clipboard && num("clipboardKb", "Clipboard Limit (KB)", 1024)}
           {check("fileTransfer", "Allow File Transfer")}
           {p.fileTransfer && num("transferMb", "Largest File (MB)", 10240)}
-          {p.fileTransfer && check("drive", "Map A Drive (RDP)")}
-          {check("audio", "Play The Desktop's Sound")}
-          {check("fixedSize", "Keep The Desktop Size Fixed")}
-          {check("vncWithoutCredential", "Allow VNC Without A Credential")}
+          {p.fileTransfer && check("drive", "Map a Drive (RDP)")}
+          {check("audio", "Play the Desktop's Sound")}
+          {check("fixedSize", "Keep the Desktop Size Fixed")}
+          {check("vncWithoutCredential", "Allow VNC Without a Credential")}
           <p className="help-text">
             The clipboard, files, a mapped drive and sound apply to RDP and VNC
             desktops, which have each only when every policy that covers them
@@ -576,7 +576,7 @@ function PolicyDialog({
                   spellCheck={false}
                 />
               </Field>
-              {check("scanFiles", "Scan Files For Malware")}
+              {check("scanFiles", "Scan Files for Malware")}
               <p className="help-text">
                 Scanned files go through the malware scanner of Docs settings
                 before download. A file it cannot scan, or larger than it takes,
@@ -586,7 +586,7 @@ function PolicyDialog({
           )}
         </fieldset>
         <fieldset>
-          <legend>Shared Sessions And Commands</legend>
+          <legend>Shared Sessions and Commands</legend>
           {check("sharedTyping", "Allow Shared Typing")}
           <p className="help-text">
             The person who opens a terminal session may let others with Watch

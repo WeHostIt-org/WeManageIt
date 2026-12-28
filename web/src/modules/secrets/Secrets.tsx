@@ -141,12 +141,12 @@ export function SecretsTable({
       <table aria-label="Secrets">
         <thead>
           <tr>
-            <th>NAME</th>
-            <th>KEPT IN</th>
-            <th>OWNER</th>
-            <th>USED BY</th>
-            <th>LAST CHANGED</th>
-            <th>FINDINGS</th>
+            <th>Name</th>
+            <th>Kept In</th>
+            <th>Owner</th>
+            <th>Used By</th>
+            <th>Last Changed</th>
+            <th>Findings</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>
@@ -233,10 +233,10 @@ export function UsageTable({ usages }: { usages: Usage[] }) {
       <table aria-label="What uses this secret">
         <thead>
           <tr>
-            <th>NAME</th>
-            <th>KIND</th>
-            <th>SERVER</th>
-            <th>A NEW VALUE</th>
+            <th>Name</th>
+            <th>Kind</th>
+            <th>Server</th>
+            <th>A New Value</th>
           </tr>
         </thead>
         <tbody>
@@ -271,11 +271,11 @@ export function RequestsTable({
       <table aria-label="Reveals and deletes">
         <thead>
           <tr>
-            <th>WHEN</th>
-            <th>WHO</th>
-            <th>WHAT</th>
-            <th>REASON</th>
-            <th>STATE</th>
+            <th>When</th>
+            <th>Who</th>
+            <th>What</th>
+            <th>Reason</th>
+            <th>State</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>
@@ -641,11 +641,11 @@ export function MapTable({
       <table aria-label="Usage map">
         <thead>
           <tr>
-            <th>SECRET</th>
-            <th>USED BY</th>
-            <th>KIND</th>
-            <th>SERVER</th>
-            <th>A NEW VALUE</th>
+            <th>Secret</th>
+            <th>Used By</th>
+            <th>Kind</th>
+            <th>Server</th>
+            <th>A New Value</th>
           </tr>
         </thead>
         <tbody>
@@ -923,7 +923,7 @@ function SettingsTab() {
             onChange={(e) => setS({ ...s, grantedReveals: e.target.checked })}
           />
           <span className="secret-option">
-            People With the Reveal Right May Ask for a Value
+            People with the Reveal Right May Ask for a Value
             <small className="help-text">
               An administrator approves each time. Where a second administrator
               is required, the one who gave the right does not count. While this

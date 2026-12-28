@@ -249,7 +249,7 @@ export const keyModeHelp: Record<KeyMode, string> = {
 
 export const cloudModeLabels: Record<ProviderPolicy["cloudMode"], string> = {
   none: "Off (Local Only)",
-  all: "Everyone With Use AI",
+  all: "Everyone with Use AI",
   groups: "Chosen Groups",
 };
 
@@ -267,7 +267,7 @@ export function providerState(p: Provider): {
     return { tone: "neutral", text: "Disabled" };
   if (p.locality === "cloud" && p.policy && p.policy.cloudMode === "none")
     return { tone: "neutral", text: "Cloud Use Off" };
-  return { tone: "warn", text: "Not Available To You" };
+  return { tone: "warn", text: "Not Available to You" };
 }
 
 /** keyState describes a stored key without its value. */

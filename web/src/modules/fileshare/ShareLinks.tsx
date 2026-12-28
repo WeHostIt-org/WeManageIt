@@ -108,13 +108,13 @@ export function LinksTab({
             <table aria-label="Links">
               <thead>
                 <tr>
-                  <th>LINK</th>
-                  <th>KIND</th>
-                  <th>FOLDER OR FILE</th>
-                  <th>PROTECTION</th>
-                  <th>DOWNLOADS</th>
-                  <th>EXPIRES</th>
-                  <th>CREATED BY</th>
+                  <th>Link</th>
+                  <th>Kind</th>
+                  <th>Folder or File</th>
+                  <th>Protection</th>
+                  <th>Downloads</th>
+                  <th>Expires</th>
+                  <th>Created By</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -352,7 +352,7 @@ function NewLinkDialog({
         <div className="form-grid">
           <Field
             helpDoc="fileshare"
-            label={kind === "dropbox" ? "Folder" : "Folder Or File"}
+            label={kind === "dropbox" ? "Folder" : "Folder or File"}
             hint="A path in the share; / is the whole share."
           >
             <input
@@ -546,16 +546,16 @@ export function ProtocolsTab({
   const admin = user.role === "admin";
   return (
     <div className="fs-two-col">
-      <Panel title="Protocols For This Share" flush>
+      <Panel title="Protocols for This Share" flush>
         <ErrorBox error={error} />
         <TableWrap>
           <table aria-label="Protocols">
             <thead>
               <tr>
-                <th>PROTOCOL</th>
-                <th>INSTANCE SETTING</th>
-                <th>THIS SHARE</th>
-                <th>ADDRESS</th>
+                <th>Protocol</th>
+                <th>Instance Setting</th>
+                <th>This Share</th>
+                <th>Address</th>
               </tr>
             </thead>
             <tbody>

@@ -346,7 +346,8 @@ export function titleCase(s: string) {
 /** A page's name as navigation, breadcrumbs, headers and search show it.
  * Page names stay in sentence case because links, saved last pages and the
  * server's attention items use them as ids. */
-export const pageTitle = (p: Page) => titleCase(p);
+export const pageTitle = (p: Page) =>
+  p === "Right-sizing" ? "Rightsizing" : titleCase(p);
 // Sidebar names that differ from the page's title: the Infrastructure
 // overview is the workspace's "Overview", and Actions are Scripts.
 const navNames: Partial<Record<Page, string>> = {
@@ -397,7 +398,7 @@ const navNames: Partial<Record<Page, string>> = {
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
 /** A workspace area's name as the sidebar and the area menu show it. */
 export const areaTitle = (a: WorkspaceArea) =>
-  a === "Infrastructure as code" ? "Infrastructure As Code" : titleCase(a);
+  a === "Infrastructure as code" ? "Infrastructure as Code" : titleCase(a);
 
 // Pages only administrators open; others are sent to Overview, and search
 // leaves them out of everyone else's results.
@@ -426,8 +427,7 @@ export const adminPages: Page[] = [
   "Apps",
   "Dependencies",
   "Terminals",
-  "Schedules",
-  "HTTP routes",
+  // Schedules and HTTP routes open to workspace members too.
   "Git webhooks",
   "Triggers",
   "Workers",

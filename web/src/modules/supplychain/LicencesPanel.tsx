@@ -139,11 +139,11 @@ export default function LicencesPanel({
           <table aria-label="Licences">
             <thead>
               <tr>
-                <th>COMPONENT</th>
-                <th>LICENCE</th>
-                <th>VERDICT</th>
-                <th>USED BY</th>
-                <th>ACTIONS</th>
+                <th>Component</th>
+                <th>Licence</th>
+                <th>Verdict</th>
+                <th>Used By</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -218,10 +218,10 @@ export default function LicencesPanel({
             <table aria-label="Exceptions">
               <thead>
                 <tr>
-                  <th>COMPONENT</th>
-                  <th>REASON</th>
-                  <th>UNTIL</th>
-                  <th>ACTIONS</th>
+                  <th>Component</th>
+                  <th>Reason</th>
+                  <th>Until</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>

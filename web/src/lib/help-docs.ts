@@ -1,4 +1,4 @@
-// Where each help text's "Open The Guide" link leads (components/HelpTip).
+// Where each help text's "Open the Guide" link leads (components/HelpTip).
 //
 // A help text names a topic (HelpTip's doc) and, when it explains one part
 // of a page, a heading in that topic's guide (HelpTip's section). A help

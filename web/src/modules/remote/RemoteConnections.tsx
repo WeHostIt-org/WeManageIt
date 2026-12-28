@@ -159,7 +159,7 @@ export default function RemoteConnections({
       }
       setHighlight(found.id);
       if (!link.open) return;
-      // Started directly only from this app's own Open In New Tab; a link
+      // Started directly only from this app's own Open in New Tab; a link
       // from anywhere else shows the target and asks first.
       const direct = takeHandoff(link.handoff, found.id);
       history.replaceState(
@@ -600,7 +600,7 @@ export default function RemoteConnections({
                                     ]
                                   : []),
                                 {
-                                  label: "Open In New Tab",
+                                  label: "Open in New Tab",
                                   disabled: !!openBlock(c),
                                   reason: openBlock(c),
                                   onSelect: () =>
@@ -613,7 +613,7 @@ export default function RemoteConnections({
                                 ...(admin
                                   ? [
                                       {
-                                        label: "Open In Terminals",
+                                        label: "Open in Terminals",
                                         disabled:
                                           !!openBlock(c) ||
                                           graphical(c) ||
@@ -1239,7 +1239,7 @@ function ConnectionDialog({
               >
                 <option value="verify">Verify</option>
                 <option value="pin">Pin Fingerprints</option>
-                <option value="tofu">Trust On First Use, Then Pin</option>
+                <option value="tofu">Trust on First Use, Then Pin</option>
                 <option value="ignore">Ignore (Not Checked)</option>
               </select>
             </Field>

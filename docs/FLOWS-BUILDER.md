@@ -48,7 +48,7 @@ On the canvas:
 - **Select** a node to open its details on the right. Enter or a double-click opens them expanded. Shift-drag selects an area.
 - **Tidy Up** lays the Flow out from left to right. **Group** (Ctrl+G) frames nodes together, and **Note** adds a sticky note. **Fit** and the zoom buttons in the corner frame the Flow.
 - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) keep the last 100 changes while the Flow is open.
-- **Build With AI** in the toolbar drafts nodes from a description; see [AI in Flows](FLOWS-AI.md).
+- **Build with AI** in the toolbar drafts nodes from a description; see [AI in Flows](FLOWS-AI.md).
 
 The Builder refuses a connection that would make a loop, connect a node to itself, or lead into a trigger, and says why.
 

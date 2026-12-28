@@ -88,7 +88,7 @@
     {
       "id": "degraded-arrays",
       "type": "obs.stat",
-      "title": "Arrays With Problems",
+      "title": "Arrays with Problems",
       "config": {
         "datasource": {
           "uid": "wmi-metrics",
@@ -462,7 +462,7 @@
     {
       "id": "network-errors",
       "type": "obs.timeseries",
-      "title": "Network Errors And Drops",
+      "title": "Network Errors and Drops",
       "config": {
         "datasource": {
           "uid": "wmi-metrics",

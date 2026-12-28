@@ -96,11 +96,11 @@ export function TasksPanel({
         <table aria-label="Proxmox tasks">
           <thead>
             <tr>
-              <th>TASK</th>
-              <th>GUEST</th>
-              <th>STATUS</th>
-              <th>BY</th>
-              <th>STARTED</th>
+              <th>Task</th>
+              <th>Guest</th>
+              <th>Status</th>
+              <th>By</th>
+              <th>Started</th>
             </tr>
           </thead>
           <tbody>
@@ -247,12 +247,12 @@ export function SnapshotsPanel({
           <table aria-label="Snapshots in the cluster">
             <thead>
               <tr>
-                <th>SNAPSHOT</th>
-                <th>GUEST</th>
-                <th>KIND</th>
-                <th>AGE</th>
-                <th>CHAIN</th>
-                <th>RETENTION</th>
+                <th>Snapshot</th>
+                <th>Guest</th>
+                <th>Kind</th>
+                <th>Age</th>
+                <th>Chain</th>
+                <th>Retention</th>
               </tr>
             </thead>
             <tbody>
@@ -449,8 +449,8 @@ export function StartOrderPanel({
           <table aria-label="Nodes">
             <thead>
               <tr>
-                <th>NODE</th>
-                <th>GUESTS</th>
+                <th>Node</th>
+                <th>Guests</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -575,13 +575,13 @@ function RebootDialog({
                     </p>
                   </>
                 )}
-                <h3>Shut Down, In This Order</h3>
+                <h3>Shut Down, in This Order</h3>
                 <p>
                   {plan.shutdown.length
                     ? plan.shutdown.map((g) => `${g.vmid} ${g.name}`).join(", ")
                     : "No running Guests."}
                 </p>
-                <h3>Then Start, In This Order</h3>
+                <h3>Then Start, in This Order</h3>
                 <p>
                   {plan.start.length
                     ? plan.start.map((g) => `${g.vmid} ${g.name}`).join(", ")
@@ -708,9 +708,9 @@ export function OrphansPanel({
           <table aria-label="Orphans">
             <thead>
               <tr>
-                <th>REMOVE</th>
-                <th>RECORD</th>
-                <th>WHERE</th>
+                <th>Remove</th>
+                <th>Record</th>
+                <th>Where</th>
               </tr>
             </thead>
             <tbody>

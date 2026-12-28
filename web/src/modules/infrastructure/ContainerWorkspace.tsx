@@ -689,8 +689,8 @@ export default function ContainerWorkspace({
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Container port</th>
-                      <th scope="col">Published on</th>
+                      <th scope="col">Container Port</th>
+                      <th scope="col">Published On</th>
                       <th scope="col">Protocol</th>
                     </tr>
                   </thead>
@@ -743,7 +743,7 @@ export default function ContainerWorkspace({
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Mounted at</th>
+                    <th scope="col">Mounted At</th>
                     <th scope="col">Type</th>
                     <th scope="col">Source</th>
                     <th scope="col">Access</th>

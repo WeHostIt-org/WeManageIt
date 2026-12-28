@@ -230,7 +230,7 @@ function Agents() {
                 <th scope="col">Logs</th>
                 <th scope="col">Sources</th>
                 <th scope="col" className="num">
-                  Metrics every
+                  Metrics Every
                 </th>
                 <th scope="col">Redaction</th>
                 <th scope="col">
@@ -651,7 +651,7 @@ function Tokens({ environments }: { environments: Environment[] }) {
                 <th scope="col">Signals</th>
                 <th scope="col">Server</th>
                 <th scope="col">State</th>
-                <th scope="col">Last used</th>
+                <th scope="col">Last Used</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -914,9 +914,9 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
             <thead>
               <tr>
                 <th scope="col">Job</th>
-                <th scope="col">Scraped by</th>
+                <th scope="col">Scraped By</th>
                 <th scope="col">Targets</th>
-                <th scope="col">Last scrape</th>
+                <th scope="col">Last Scrape</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1431,26 +1431,26 @@ function IngestStats() {
             label="Writes since start"
             items={[
               {
-                label: "Samples written",
+                label: "Samples Written",
                 value: n("samplesWritten"),
                 detail: `${n("samplesDropped")} dropped`,
               },
               {
-                label: "Series created",
+                label: "Series Created",
                 value: n("seriesCreated"),
                 detail: `${n("seriesRefused")} refused by limits`,
               },
-              { label: "Log lines", value: n("linesWritten") },
+              { label: "Log Lines", value: n("linesWritten") },
               { label: "Spans", value: n("spansWritten") },
               {
-                label: "Flush errors",
+                label: "Flush Errors",
                 value: n("flushErrors"),
                 detail:
                   c.lastFlushMs !== undefined
                     ? `last flush ${c.lastFlushMs} ms`
                     : undefined,
               },
-              { label: "Live tails", value: n("liveTails") },
+              { label: "Live Tails", value: n("liveTails") },
             ]}
           />
           {(c.flushErrors ?? 0) > 0 && (

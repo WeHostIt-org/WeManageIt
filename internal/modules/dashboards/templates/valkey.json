@@ -22,7 +22,7 @@
     {
       "id": "memory-used",
       "type": "obs.stat",
-      "title": "Memory In Use",
+      "title": "Memory in Use",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "description": "Used memory against maxmemory, the highest of the servers shown. A full noeviction server refuses writes.",
@@ -41,7 +41,7 @@
     {
       "id": "ops",
       "type": "obs.stat",
-      "title": "Operations Per Second",
+      "title": "Operations per Second",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "targets": [{ "refId": "A", "expr": "sum(wmi_valkey_instantaneous_ops_per_sec{database_name=~\"$database\"})", "instant": true }],
@@ -108,7 +108,7 @@
     {
       "id": "network",
       "type": "obs.timeseries",
-      "title": "Network In And Out",
+      "title": "Network In and Out",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "targets": [
@@ -122,7 +122,7 @@
     {
       "id": "evictions",
       "type": "obs.timeseries",
-      "title": "Evictions And Rejected Writes",
+      "title": "Evictions and Rejected Writes",
       "config": {
         "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
         "targets": [

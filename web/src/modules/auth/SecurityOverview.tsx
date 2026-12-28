@@ -54,7 +54,7 @@ export default function SecurityOverview({
           sessions are in Settings, under Your Account.
         </p>
         <a className="button" href={settingsHash("account", "sign-in")}>
-          Open Sign-In And Security
+          Open Sign-In and Security
         </a>
       </Panel>
     </>

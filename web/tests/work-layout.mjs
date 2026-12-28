@@ -101,7 +101,8 @@ try {
   // A later run on the same workspace tells its project from the earlier.
   const called = "Platform Operations" + (again ? " " + ops : "");
   const statuses = await request("/work/statuses");
-  const st = (n) => statuses.find((s) => s.name === n).id;
+  // A project may own a status of the same name.
+  const st = (n) => statuses.find((s) => s.name === n && !s.ownerProjectId).id;
   const types = await request("/work/issue-types");
   const typeId = (n) => types.find((t) => t.name === n).id;
   const project = await request("/work/projects", "POST", {

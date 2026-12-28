@@ -203,11 +203,11 @@ function FindingsTab({
             <table aria-label="Secrets seen in logs">
               <thead>
                 <tr>
-                  <th>KIND</th>
-                  <th>WHERE</th>
-                  <th>LINE</th>
-                  <th>SEEN</th>
-                  <th>STATUS</th>
+                  <th>Kind</th>
+                  <th>Where</th>
+                  <th>Line</th>
+                  <th>Seen</th>
+                  <th>Status</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>

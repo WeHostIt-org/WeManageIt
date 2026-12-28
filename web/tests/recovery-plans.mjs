@@ -582,7 +582,7 @@ try {
     .getByRole("button", { name: "Publish" })
     .click();
   await expect(page.getByText("Version 1 published.")).toBeVisible();
-  await page.getByRole("button", { name: "Compare With Draft" }).click();
+  await page.getByRole("button", { name: "Compare with Draft" }).click();
   await expect(page.getByText("Step Start the shop added")).toBeVisible();
 
   // --- 390 px, dark: nothing scrolls sideways ---

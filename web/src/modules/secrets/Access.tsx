@@ -56,12 +56,12 @@ export function AccessTable({
       <table aria-label="Access to secrets">
         <thead>
           <tr>
-            {secret && <th>SECRET</th>}
-            {who && <th>WHO</th>}
-            <th>MAY</th>
-            <th>APPLIES TO</th>
-            <th>UNTIL</th>
-            <th>STATE</th>
+            {secret && <th>Secret</th>}
+            {who && <th>Who</th>}
+            <th>May</th>
+            <th>Applies To</th>
+            <th>Until</th>
+            <th>State</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>
@@ -403,10 +403,10 @@ export function HandoverTable({
       <table aria-label="Approved uses of secrets">
         <thead>
           <tr>
-            <th>SECRET</th>
-            <th>GOES TO</th>
-            <th>APPROVED</th>
-            <th>LAST USED</th>
+            <th>Secret</th>
+            <th>Goes To</th>
+            <th>Approved</th>
+            <th>Last Used</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>
@@ -777,10 +777,10 @@ export function MyAccessTab({
               <table aria-label="Your reveals">
                 <thead>
                   <tr>
-                    <th>WHEN</th>
-                    <th>SECRET</th>
-                    <th>REASON</th>
-                    <th>STATE</th>
+                    <th>When</th>
+                    <th>Secret</th>
+                    <th>Reason</th>
+                    <th>State</th>
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>

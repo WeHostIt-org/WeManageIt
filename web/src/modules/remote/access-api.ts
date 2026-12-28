@@ -215,7 +215,7 @@ export function controlsText(p: AccessPolicy) {
   if (p.blockedExtensions?.length) out.push("Blocked Files");
   if (p.scanFiles) out.push("Scan Files");
   if (p.changeWindows?.length) out.push("Change Windows");
-  if (p.changeFreezes) out.push("Closed In Freezes");
+  if (p.changeFreezes) out.push("Closed in Freezes");
   return out;
 }
 

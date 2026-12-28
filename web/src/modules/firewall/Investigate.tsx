@@ -51,6 +51,7 @@ import {
   type ReportsView,
   type Schedule,
 } from "./fw8";
+import { titleCase } from "../../lib/workspaces";
 
 /** download fetches a file from the API and saves it. */
 async function download(path: string, name: string) {
@@ -86,7 +87,7 @@ function Counts({
         <thead>
           <tr>
             <th>{name}</th>
-            <th>EVENTS</th>
+            <th>Events</th>
           </tr>
         </thead>
         <tbody>
@@ -119,13 +120,13 @@ function EventTable({
           <table aria-label={label}>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>WHAT</th>
-                <th>SOURCE</th>
-                <th>FROM</th>
-                {http ? <th>REQUEST</th> : <th>PORT</th>}
-                <th>RULE</th>
-                <th>SERVER</th>
+                <th>When</th>
+                <th>What</th>
+                <th>Source</th>
+                <th>From</th>
+                {http ? <th>Request</th> : <th>Port</th>}
+                <th>Rule</th>
+                <th>Server</th>
               </tr>
             </thead>
             <tbody>
@@ -174,12 +175,12 @@ function AttackersTable({
           <table aria-label="Top attackers">
             <thead>
               <tr>
-                <th>ADDRESS</th>
-                <th>EVENTS</th>
-                <th>SERVERS</th>
-                <th>SOURCES</th>
-                <th>COUNTRY</th>
-                <th>LAST SEEN</th>
+                <th>Address</th>
+                <th>Events</th>
+                <th>Servers</th>
+                <th>Sources</th>
+                <th>Country</th>
+                <th>Last Seen</th>
               </tr>
             </thead>
             <tbody>
@@ -422,7 +423,7 @@ function AddressPage({
           <Counts
             list={data.bySource}
             label="Events by source"
-            name="SOURCE"
+            name="Source"
             format={sourceLabel}
           />
         </Panel>
@@ -430,15 +431,15 @@ function AddressPage({
           <Counts
             list={data.byAction}
             label="Events by action"
-            name="ACTION"
+            name="Action"
             format={eventAction}
           />
         </Panel>
         <Panel title="Rules, Jails and Scenarios">
-          <Counts list={data.rules} label="Events by rule" name="RULE" />
+          <Counts list={data.rules} label="Events by rule" name="Rule" />
         </Panel>
         <Panel title="Ports">
-          <Counts list={data.ports} label="Events by port" name="PORT" />
+          <Counts list={data.ports} label="Events by port" name="Port" />
         </Panel>
       </div>
       <Panel title="Servers Touched">
@@ -449,9 +450,9 @@ function AddressPage({
             <table aria-label="Servers that saw the address">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>EVENTS</th>
-                  <th>LAST SEEN</th>
+                  <th>Server</th>
+                  <th>Events</th>
+                  <th>Last Seen</th>
                 </tr>
               </thead>
               <tbody>
@@ -479,9 +480,9 @@ function AddressPage({
             <table aria-label="Blocks and bans of the address">
               <thead>
                 <tr>
-                  <th>WHAT</th>
-                  <th>WHERE</th>
-                  <th>STATE</th>
+                  <th>What</th>
+                  <th>Where</th>
+                  <th>State</th>
                 </tr>
               </thead>
               <tbody>
@@ -555,10 +556,10 @@ function AddressPage({
                 <table aria-label="Intrusion detection alerts of the address">
                   <thead>
                     <tr>
-                      <th>WHEN</th>
-                      <th>SIGNATURE</th>
-                      <th>SEVERITY</th>
-                      <th>SERVER</th>
+                      <th>When</th>
+                      <th>Signature</th>
+                      <th>Severity</th>
+                      <th>Server</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -585,11 +586,11 @@ function AddressPage({
             <table aria-label="Traffic with the address">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>PORTS</th>
-                  <th>IN</th>
-                  <th>OUT</th>
-                  <th>CONNECTIONS</th>
+                  <th>Server</th>
+                  <th>Ports</th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>Connections</th>
                 </tr>
               </thead>
               <tbody>
@@ -728,7 +729,7 @@ function HostPage({ data }: { data: HostInvestigation }) {
           <Counts
             list={data.bySource}
             label="Events by source"
-            name="SOURCE"
+            name="Source"
             format={sourceLabel}
           />
         </Panel>
@@ -736,7 +737,7 @@ function HostPage({ data }: { data: HostInvestigation }) {
           <Counts
             list={data.signatures}
             label="Top intrusion detection signatures"
-            name="SIGNATURE"
+            name="Signature"
           />
         </Panel>
       </div>
@@ -798,7 +799,7 @@ function PersonPage({ data }: { data: PersonInvestigation }) {
         <Counts
           list={data.byAction}
           label="Actions by kind"
-          name="ACTION"
+          name="Action"
           format={auditActionLabel}
         />
       </Panel>
@@ -809,10 +810,10 @@ function PersonPage({ data }: { data: PersonInvestigation }) {
               <table aria-label="Firewall actions">
                 <thead>
                   <tr>
-                    <th>WHEN</th>
-                    <th>ACTION</th>
-                    <th>ON</th>
-                    <th>OUTCOME</th>
+                    <th>When</th>
+                    <th>Action</th>
+                    <th>On</th>
+                    <th>Outcome</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1136,7 +1137,7 @@ function HuntDialog({
               checked={shared}
               onChange={(e) => setShared(e.target.checked)}
             />{" "}
-            Share With Everyone Who Sees the Firewall
+            Share with Everyone Who Sees the Firewall
           </label>
         )}
         <p className="help-text">
@@ -1382,19 +1383,19 @@ export function LogsTab({
               <Counts
                 list={result.facets.sources}
                 label="Matching events by source"
-                name="SOURCE"
+                name="Source"
                 format={sourceLabel}
               />
               <Counts
                 list={result.facets.actions}
                 label="Matching events by action"
-                name="ACTION"
+                name="Action"
                 format={eventAction}
               />
               <Counts
                 list={result.facets.servers}
                 label="Matching events by Server"
-                name="SERVER"
+                name="Server"
               />
             </div>
           )}
@@ -1433,9 +1434,9 @@ export function LogsTab({
             <table aria-label="Saved hunts">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>FILTERS</th>
-                  <th>OWNER</th>
+                  <th>Name</th>
+                  <th>Filters</th>
+                  <th>Owner</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -1534,7 +1535,7 @@ function ReportView({ report }: { report: Report }) {
                     <thead>
                       <tr>
                         {t.columns.map((c) => (
-                          <th key={c}>{c.toUpperCase()}</th>
+                          <th key={c}>{titleCase(c)}</th>
                         ))}
                       </tr>
                     </thead>
@@ -1871,12 +1872,12 @@ export function ReportsTab({ admin }: { admin: boolean }) {
             <table aria-label="Report schedules">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>REPORT</th>
-                  <th>HOW OFTEN</th>
-                  <th>NEXT</th>
-                  <th>STATE</th>
-                  {admin && <th>OWNER</th>}
+                  <th>Name</th>
+                  <th>Report</th>
+                  <th>How Often</th>
+                  <th>Next</th>
+                  <th>State</th>
+                  {admin && <th>Owner</th>}
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -1942,9 +1943,9 @@ export function ReportsTab({ admin }: { admin: boolean }) {
                 <table aria-label="Kept reports">
                   <thead>
                     <tr>
-                      <th>REPORT</th>
-                      <th>BUILT</th>
-                      <th>SIZE</th>
+                      <th>Report</th>
+                      <th>Built</th>
+                      <th>Size</th>
                       <th>
                         <span className="sr-only">Actions</span>
                       </th>
@@ -2105,10 +2106,10 @@ export function AlertsTab() {
                 <table aria-label="Open firewall alerts">
                   <thead>
                     <tr>
-                      <th>LEVEL</th>
-                      <th>ALERT</th>
-                      <th>SERVER</th>
-                      <th>SINCE</th>
+                      <th>Level</th>
+                      <th>Alert</th>
+                      <th>Server</th>
+                      <th>Since</th>
                     </tr>
                   </thead>
                   <tbody>

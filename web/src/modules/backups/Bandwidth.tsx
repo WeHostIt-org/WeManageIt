@@ -126,9 +126,9 @@ export function Bandwidth() {
           <table aria-label="Limits set">
             <thead>
               <tr>
-                <th>FOR</th>
-                <th>UPLOAD</th>
-                <th>DOWNLOAD</th>
+                <th>For</th>
+                <th>Upload</th>
+                <th>Download</th>
                 <th />
               </tr>
             </thead>

@@ -74,6 +74,7 @@ import { NotSetUp, NothingFound } from "../../components/SetupChecklist";
 import { costSteps } from "../../lib/setupsteps";
 import CostBasis, { sourceCounts } from "./CostBasis";
 import { SettingScope } from "../../components/SettingsSection";
+import { titleCase } from "../../lib/workspaces";
 
 const noAccess =
   "You need the View Costs right to see costs. An administrator can grant it under Access.";
@@ -387,10 +388,10 @@ function RowsPanel({
           <table aria-label={title}>
             <thead>
               <tr>
-                <th>{noun.toUpperCase()}</th>
-                <th>SPEND</th>
-                <th>FORECAST</th>
-                <th>CHANGE</th>
+                <th>{titleCase(noun)}</th>
+                <th>Spend</th>
+                <th>Forecast</th>
+                <th>Change</th>
               </tr>
             </thead>
             <tbody>
@@ -461,10 +462,10 @@ function Sources({
         <table aria-label="Cost sources">
           <thead>
             <tr>
-              <th>SOURCE</th>
-              <th>STATE</th>
-              <th>LINES</th>
-              <th>LAST READ</th>
+              <th>Source</th>
+              <th>State</th>
+              <th>Lines</th>
+              <th>Last Read</th>
               <th />
             </tr>
           </thead>
@@ -567,7 +568,7 @@ function BreakdownTab({
       <ErrorBox error={error} />
       {unattached && (
         <HelpTip doc="costs" className="muted">
-          Costs WeManageIt could not tie to a Server. Assign To Server ties a
+          Costs WeManageIt could not tie to a Server. Assign to Server ties a
           resource's costs to a Server from now on.
         </HelpTip>
       )}
@@ -590,12 +591,12 @@ function BreakdownTab({
               <table aria-label={breakdownTitle(by, noun)}>
                 <thead>
                   <tr>
-                    <th>{noun.toUpperCase()}</th>
-                    {unattached && <th>SOURCE</th>}
-                    <th>SPEND</th>
-                    <th>FORECAST</th>
-                    <th>LAST MONTH</th>
-                    <th>CHANGE</th>
+                    <th>{titleCase(noun)}</th>
+                    {unattached && <th>Source</th>}
+                    <th>Spend</th>
+                    <th>Forecast</th>
+                    <th>Last Month</th>
+                    <th>Change</th>
                     {unattached && manage && <th />}
                   </tr>
                 </thead>
@@ -614,7 +615,7 @@ function BreakdownTab({
                         <td>
                           {unattachedRef(r.key) && (
                             <button type="button" onClick={() => setAssign(r)}>
-                              Assign To Server
+                              Assign to Server
                             </button>
                           )}
                         </td>
@@ -677,7 +678,7 @@ function AssignDialog({
     }
   }
   return (
-    <Modal title="Assign To Server" onClose={onClose}>
+    <Modal title="Assign to Server" onClose={onClose}>
       <p>
         Costs of <code>{ref}</code> are counted on the Server you choose, in
         every month, until WeManageIt can match the resource itself.
@@ -781,10 +782,10 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
               <table aria-label="Budgets">
                 <thead>
                   <tr>
-                    <th>BUDGET</th>
-                    <th>COVERS</th>
-                    <th>THIS MONTH</th>
-                    <th>LAST MONTHS</th>
+                    <th>Budget</th>
+                    <th>Covers</th>
+                    <th>This Month</th>
+                    <th>Last Months</th>
                     {data.canManage && <th />}
                   </tr>
                 </thead>
@@ -1132,11 +1133,11 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
               <table aria-label="Manual costs">
                 <thead>
                   <tr>
-                    <th>NAME</th>
-                    <th>CATEGORY</th>
-                    <th>ON</th>
-                    <th>AMOUNT</th>
-                    <th>RUNS</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>On</th>
+                    <th>Amount</th>
+                    <th>Runs</th>
                     <th />
                   </tr>
                 </thead>
@@ -1651,10 +1652,10 @@ function ItemsTable({ items, label }: { items: CostItem[]; label: string }) {
       <table aria-label={label}>
         <thead>
           <tr>
-            <th>COST</th>
-            <th>SOURCE</th>
-            <th>SPEND</th>
-            <th>FORECAST</th>
+            <th>Cost</th>
+            <th>Source</th>
+            <th>Spend</th>
+            <th>Forecast</th>
           </tr>
         </thead>
         <tbody>
@@ -1693,10 +1694,10 @@ function PartsTable({
       <table aria-label={`Cost by ${noun}`}>
         <thead>
           <tr>
-            <th>{noun.toUpperCase()}</th>
-            <th>SHARE</th>
-            <th>SPEND</th>
-            <th>FORECAST</th>
+            <th>{titleCase(noun)}</th>
+            <th>Share</th>
+            <th>Spend</th>
+            <th>Forecast</th>
           </tr>
         </thead>
         <tbody>

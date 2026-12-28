@@ -27,7 +27,7 @@ type General struct {
 	// (10–1000); 0 is the default, 100.
 	QuickAccessLimit int `json:"quickAccessLimit,omitempty"`
 	// Switcher is the workspace switcher of people who did not choose
-	// their own: new or classic; empty is new.
+	// their own: new, menu or classic; empty is new.
 	Switcher string `json:"switcher,omitempty"`
 	// HealthTimeoutSeconds is how long a Server or cluster may take to
 	// answer the app's background health check (2 to 30; 0 is the default,
@@ -154,8 +154,8 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The Quick Access limit must be from 10 to 1000 entries")
 		return
 	}
-	if in.Switcher != "" && in.Switcher != "new" && in.Switcher != "classic" {
-		platform.Error(w, 400, "The workspace switcher must be new or classic")
+	if in.Switcher != "" && in.Switcher != "new" && in.Switcher != "menu" && in.Switcher != "classic" {
+		platform.Error(w, 400, "The workspace switcher must be new, menu or classic")
 		return
 	}
 	if problem := in.healthProblem(); problem != "" {

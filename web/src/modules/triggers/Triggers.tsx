@@ -425,11 +425,11 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
         <table>
           <thead>
             <tr>
-              <th>TRIGGER</th>
-              <th>SOURCE</th>
-              <th>RUNS</th>
-              <th>STATUS</th>
-              <th>EVENTS</th>
+              <th>Trigger</th>
+              <th>Source</th>
+              <th>Runs</th>
+              <th>Status</th>
+              <th>Events</th>
               <th></th>
             </tr>
           </thead>

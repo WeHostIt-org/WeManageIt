@@ -220,7 +220,7 @@ function CollectorPanel({
                 Refused
               </th>
               <th scope="col" className="num">
-                Failed to send
+                Failed to Send
               </th>
             </tr>
           </thead>

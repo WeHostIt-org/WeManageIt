@@ -1,0 +1,261 @@
+/* Create Custom Project (CustomProject.tsx). */
+button.work-custom-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-14);
+  width: 100%;
+  padding: var(--space-14) var(--space-16);
+  border-color: var(--cyan);
+  border-radius: var(--radius-panel);
+  background: var(--selected);
+  text-align: left;
+  white-space: normal;
+}
+.work-custom-choice > span:nth-child(2) {
+  display: grid;
+  gap: var(--space-2);
+}
+.work-custom-choice > span:nth-child(2) > span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.work-custom-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  background: var(--action);
+  color: var(--action-ink);
+}
+
+.modal.wide:has(> .work-custom) {
+  width: 1250px;
+}
+.work-custom {
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  gap: var(--space-16) var(--space-20);
+}
+.work-custom > :is(.form-actions, .error, [role="alert"]) {
+  grid-column: 1 / -1;
+}
+.work-custom > .form-actions > .work-note {
+  flex: 1;
+  margin: 0;
+}
+/* The board stays in sight while the settings beside it scroll. */
+.work-custom-side,
+.work-custom-board {
+  height: min(60vh, 38rem);
+}
+.work-custom-side {
+  display: grid;
+  gap: var(--space-24);
+  align-content: start;
+  overflow-y: auto;
+  padding: 2px var(--space-12) 2px 2px;
+}
+.work-custom-side h3 {
+  margin: 0 0 var(--space-8);
+  font-size: 0.9375rem;
+}
+.work-custom-side .work-note {
+  margin: var(--space-6) 0 var(--space-12);
+}
+.work-custom-names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--space-12);
+}
+.work-custom-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.work-custom-types button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 36px;
+  padding: 0 var(--space-10) 0 var(--space-6);
+  background: none;
+  font-weight: 400;
+}
+.work-custom-types button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+  font-weight: 600;
+}
+.work-custom-types button > svg {
+  color: var(--cyan);
+}
+.work-custom-new {
+  display: grid;
+  gap: var(--space-10);
+  margin-top: var(--space-10);
+  padding: var(--space-12);
+  border-radius: var(--radius-panel);
+  background: var(--panel-raised);
+}
+.work-custom-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.work-custom-icons button {
+  min-height: 36px;
+  padding: var(--space-6);
+  border-color: transparent;
+  background: none;
+}
+.work-custom-icons button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.work-custom-field {
+  display: grid;
+  gap: var(--space-6);
+  margin-bottom: var(--space-10);
+  padding-bottom: var(--space-10);
+  border-bottom: 1px solid var(--divider);
+}
+.work-custom-field > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-6);
+}
+.work-custom-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-10);
+  align-items: start;
+  padding: var(--space-10) 0;
+  cursor: pointer;
+}
+.work-custom-option + .work-custom-option {
+  border-top: 1px solid var(--divider);
+}
+.work-custom-option > span {
+  display: grid;
+  gap: var(--space-2);
+}
+.work-custom-option strong {
+  font-weight: 600;
+}
+.work-custom-option > span > span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.work-custom-board {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-10);
+  padding: var(--space-14);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
+}
+.work-custom-board > .work-note {
+  margin: 0;
+}
+.work-custom-columns {
+  display: flex;
+  gap: var(--space-10);
+  overflow: auto;
+  padding: 2px;
+}
+.work-custom-column {
+  display: flex;
+  flex: 0 0 13.75rem;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel-raised);
+}
+.work-custom-column > select {
+  font-size: 0.875rem;
+}
+.work-custom-column > input {
+  font-weight: 600;
+}
+.work-custom-column > :is(input, select) {
+  width: 100%;
+}
+.work-custom-tools {
+  display: flex;
+  margin-top: auto;
+}
+.work-custom-tools > :last-child {
+  margin-left: auto;
+}
+.work-custom :is(.work-custom-tools, .work-custom-field) .icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+.work-custom-card {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.875rem;
+}
+.work-custom-card dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.work-custom-card dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+.work-custom-card dt {
+  color: var(--muted);
+}
+.work-custom-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.work-custom-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--muted);
+}
+button.work-custom-add {
+  display: grid;
+  flex: 0 0 7rem;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-6);
+  border-style: dashed;
+  border-radius: var(--radius-panel);
+  background: none;
+  color: var(--cyan);
+}
+@media (max-width: 860px) {
+  .work-custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .work-custom-side {
+    height: auto;
+    overflow: visible;
+    padding: 0;
+  }
+  .work-custom-board {
+    height: 24rem;
+  }
+}

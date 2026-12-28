@@ -284,23 +284,23 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
         label="Infrastructure summary"
         items={[
           {
-            label: "Servers online",
+            label: "Servers Online",
             value: c ? c.online : "—",
             detail: c ? "of " + c.servers + " Servers" : undefined,
           },
           {
-            label: "Servers offline",
+            label: "Servers Offline",
             value: c ? c.offline : "—",
             detail: c?.offline ? "Agents not reporting" : undefined,
           },
           {
-            label: "Alerts firing",
+            label: "Alerts Firing",
             value: c ? c.firing : "—",
             detail: c ? c.critical + " critical" : undefined,
           },
           { label: "Warnings", value: c ? c.warnings : "—" },
           {
-            label: "Image updates",
+            label: "Image Updates",
             value: c ? c.imageUpdates : "—",
             detail: c?.failedDeployments
               ? c.failedDeployments + " failed deployments"

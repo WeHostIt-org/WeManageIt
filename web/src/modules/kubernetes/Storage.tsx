@@ -639,8 +639,8 @@ export function StorageTab({
                 <thead>
                   <tr>
                     <th scope="col">Class</th>
-                    <th scope="col">Access modes</th>
-                    <th scope="col">Can grow</th>
+                    <th scope="col">Access Modes</th>
+                    <th scope="col">Can Grow</th>
                     <th scope="col">Claimed</th>
                     {admin && <th scope="col">Offered</th>}
                     {admin && (

@@ -484,7 +484,7 @@ func (m *Module) portalChange(w http.ResponseWriter, r *http.Request) {
 }
 
 // PortalUploadInput starts or resumes an upload into a share. Replace
-// replaces an existing file (Read And Write); without it an existing name
+// replaces an existing file (Read and Write); without it an existing name
 // is refused with 409 and the page offers to keep both or skip.
 type PortalUploadInput struct {
 	Path    string `json:"path"`

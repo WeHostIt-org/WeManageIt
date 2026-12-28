@@ -387,7 +387,7 @@ function Results({
   const H = home ? "h2" : "h1";
   return (
     <section className="wiki-results" aria-labelledby="wiki-results-title">
-      <H id="wiki-results-title">Results For “{q.trim()}”</H>
+      <H id="wiki-results-title">Results for “{q.trim()}”</H>
       <p className="wiki-meta" role="status">
         {!terms.length
           ? "Type at least two letters."
@@ -602,7 +602,7 @@ function Library({ missing, context }: { missing: string; context?: Page }) {
         </div>
       )}
       <section aria-labelledby="wiki-browse">
-        <h2 id="wiki-browse">Browse By Section</h2>
+        <h2 id="wiki-browse">Browse by Section</h2>
         <ul className="wiki-cards">
           {sections.map((s) => (
             <li key={s.slug}>

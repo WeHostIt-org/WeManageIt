@@ -229,11 +229,11 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
         <table>
           <thead>
             <tr>
-              <th>ITEM</th>
-              <th>VERSION</th>
-              <th>MESSAGE</th>
-              <th>BY</th>
-              <th>DEPLOYED</th>
+              <th>Item</th>
+              <th>Version</th>
+              <th>Message</th>
+              <th>By</th>
+              <th>Deployed</th>
               <th></th>
             </tr>
           </thead>

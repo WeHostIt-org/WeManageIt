@@ -287,11 +287,11 @@ try {
   await pager.getByRole("button", { name: "Next page" }).click();
   await expect(pager).toContainText("51–60 of 60");
   await expect(page.locator("tbody tr")).toHaveCount(10);
-  await page.getByRole("button", { name: "CONTAINER", exact: true }).click();
+  await page.getByRole("button", { name: "Container", exact: true }).click();
   await expect(pager).toContainText("1–50 of 60");
   await expect(page.locator("tbody tr").first()).toContainText("web");
   await expect(
-    page.getByRole("columnheader", { name: "CONTAINER", exact: true }),
+    page.getByRole("columnheader", { name: "Container", exact: true }),
   ).toHaveAttribute("aria-sort", "descending");
   await page.getByLabel(fieldLabel("Container state")).selectOption("exited");
   await expect(page.getByLabel(fieldLabel("Container state"))).toContainText(
@@ -437,7 +437,7 @@ try {
   // The system dark scheme applies without a saved choice.
   await expect(viewer.locator("html")).toHaveAttribute("data-theme", "dark");
   const viewerMain = viewer.getByRole("main");
-  await expect(viewerMain).toContainText("Needs attention");
+  await expect(viewerMain).toContainText("Needs Attention");
   await expect(viewerMain).not.toContainText("Executions");
   await openPage(viewer, "Inventory");
   await expect(

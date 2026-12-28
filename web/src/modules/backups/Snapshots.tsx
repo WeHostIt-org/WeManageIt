@@ -266,16 +266,16 @@ export default function Snapshots({
           <table aria-label="Repository snapshots">
             <thead>
               <tr>
-                <th>TIME</th>
-                <th>SNAPSHOT</th>
-                <th>REPOSITORY</th>
-                <th>POLICY</th>
-                <th>HOST</th>
-                <th>PATHS</th>
-                <th>SIZE</th>
-                <th>ORIGIN</th>
-                <th>TESTED</th>
-                <th>ACTIONS</th>
+                <th>Time</th>
+                <th>Snapshot</th>
+                <th>Repository</th>
+                <th>Policy</th>
+                <th>Host</th>
+                <th>Paths</th>
+                <th>Size</th>
+                <th>Origin</th>
+                <th>Tested</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -826,12 +826,12 @@ function BrowseDialog({
           <table aria-label="Snapshot contents">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>SIZE</th>
-                <th>MODIFIED</th>
-                <th>MODE</th>
-                <th>OWNER</th>
-                <th>ACTIONS</th>
+                <th>Name</th>
+                <th>Size</th>
+                <th>Modified</th>
+                <th>Mode</th>
+                <th>Owner</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1075,8 +1075,8 @@ function ReviewedRestore({
             <table aria-label="Planned paths">
               <thead>
                 <tr>
-                  <th>PATH</th>
-                  <th>RESULT</th>
+                  <th>Path</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -1100,9 +1100,9 @@ function ReviewedRestore({
             <table aria-label="Planned changes">
               <thead>
                 <tr>
-                  <th>ACTION</th>
-                  <th>PATH</th>
-                  <th>SIZE</th>
+                  <th>Action</th>
+                  <th>Path</th>
+                  <th>Size</th>
                 </tr>
               </thead>
               <tbody>

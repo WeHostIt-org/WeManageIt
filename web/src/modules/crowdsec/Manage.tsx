@@ -280,10 +280,10 @@ function HubView({
           <table aria-label="Hub catalog">
             <thead>
               <tr>
-                <th>ITEM</th>
-                <th>KIND</th>
-                <th>STATE</th>
-                <th>VERSION</th>
+                <th>Item</th>
+                <th>Kind</th>
+                <th>State</th>
+                <th>Version</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -478,10 +478,10 @@ function ConfigPanel({
             <table aria-label="What bouncers can enforce">
               <thead>
                 <tr>
-                  <th>BOUNCER</th>
-                  <th>TYPE</th>
-                  <th>CAPTCHA</th>
-                  <th>LAST PULL</th>
+                  <th>Bouncer</th>
+                  <th>Type</th>
+                  <th>Captcha</th>
+                  <th>Last Pull</th>
                 </tr>
               </thead>
               <tbody>
@@ -845,10 +845,10 @@ function BackupsView({
           <table aria-label="CrowdSec backups">
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>WHY</th>
-                <th>HOLDS</th>
-                <th>SIZE</th>
+                <th>When</th>
+                <th>Why</th>
+                <th>Holds</th>
+                <th>Size</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1027,10 +1027,10 @@ function RegistrationsView({
           <table aria-label="Bouncer and machine registrations">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>KIND</th>
-                <th>STATE</th>
-                <th>LAST SEEN</th>
+                <th>Name</th>
+                <th>Kind</th>
+                <th>State</th>
+                <th>Last Seen</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1086,7 +1086,7 @@ function RegistrationsView({
         >
           <div className="form-grid">
             <Field
-              label="Save To Shared Value"
+              label="Save to Shared Value"
               hint="Optional. Leave empty to see the credentials once instead."
             >
               <input
@@ -1127,7 +1127,7 @@ function RegistrationsView({
         </Modal>
       )}
       {stored && (
-        <Modal title="Saved To Shared Value" onClose={() => setStored("")}>
+        <Modal title="Saved to Shared Value" onClose={() => setStored("")}>
           <p>{stored}</p>
           <div className="form-actions">
             <button
@@ -1290,9 +1290,9 @@ function PlanDialog({
             <table aria-label="Hub items in the plan">
               <thead>
                 <tr>
-                  <th>ACTION</th>
-                  <th>ITEM</th>
-                  <th>NOTE</th>
+                  <th>Action</th>
+                  <th>Item</th>
+                  <th>Note</th>
                 </tr>
               </thead>
               <tbody>

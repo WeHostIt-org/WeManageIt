@@ -289,7 +289,7 @@ export function TasksTab({ swarm }: { swarm: string }) {
               detail: `of ${data.desired.running ?? 0} desired running`,
             },
             {
-              label: "Failed or rejected",
+              label: "Failed or Rejected",
               value: String(
                 (data.states.failed ?? 0) + (data.states.rejected ?? 0),
               ),
@@ -299,7 +299,7 @@ export function TasksTab({ swarm }: { swarm: string }) {
               value: String(data.states.complete ?? 0),
             },
             {
-              label: "Shut down",
+              label: "Shut Down",
               value: String(data.states.shutdown ?? 0),
               detail: "Kept as history",
             },
@@ -437,7 +437,7 @@ export function ServicePage({
           label="Service summary"
           items={[
             {
-              label: "Tasks running",
+              label: "Tasks Running",
               value: `${s.running} / ${s.desired}`,
               detail: s.completed ? `${s.completed} completed` : undefined,
             },

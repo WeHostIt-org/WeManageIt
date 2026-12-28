@@ -500,7 +500,7 @@ for (const width of [1440, 768, 390])
     assert.equal(await button(p, "Save Definition").count(), 0);
     await row(p, "shop").getByText("edge").waitFor();
     await row(p, "shop").getByText("Image Update Available").waitFor();
-    await row(p, "blog").getByText("Drifted from Git").waitFor();
+    await row(p, "blog").getByText("Drifted From Git").waitFor();
     await row(p, "blog").getByText("Partly Running · Unhealthy").waitFor();
     await row(p, "blog").getByText("Git: sites").waitFor();
     await row(p, "blog")

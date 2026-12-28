@@ -1,3 +1,14 @@
+/* The state's icon is the first item of the row, centred with its text. */
+:root .demo-banner.notice {
+  padding-left: 15px;
+}
+:root .demo-banner.notice::before {
+  position: static;
+  flex: none;
+}
+.demo-banner > span {
+  flex: 1 1 14rem;
+}
 .demo-banner {
   display: flex;
   align-items: center;

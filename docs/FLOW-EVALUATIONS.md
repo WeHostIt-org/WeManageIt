@@ -1,6 +1,6 @@
 # Flow Evaluations
 
-An evaluation is a dataset of test cases for a graph Flow: each case an input and the output expected. A run sends every case through the Flow, or through one of its AI Agent or LLM Call nodes, scores the outputs with checks, and keeps the scores with the Flow version it ran, so you can see whether a change helped. Evaluations are on a Builder Flow's **Evaluations** tab, after Executions; **New Evaluation** starts one, with its target, checks, pass mark, judge and **Allowed To Run** nodes.
+An evaluation is a dataset of test cases for a graph Flow: each case an input and the output expected. A run sends every case through the Flow, or through one of its AI Agent or LLM Call nodes, scores the outputs with checks, and keeps the scores with the Flow version it ran, so you can see whether a change helped. Evaluations are on a Builder Flow's **Evaluations** tab, after Executions; **New Evaluation** starts one, with its target, checks, pass mark, judge and **Allowed to Run** nodes.
 
 **Artificial Intelligence → Evaluations** lists every evaluation of the workspace's Flows you may read, with its cases and how its last run went; **Open Flow** opens the Flow's builder.
 
@@ -11,7 +11,7 @@ An evaluation is a dataset of test cases for a graph Flow: each case an input an
 
 ## Cases
 
-**Add Case** adds one by hand (a name, the input as a JSON object, the expected output as any JSON, and notes), **Import** many from JSON or CSV, or **Add From An Execution**, which takes a finished execution's input as the case's input and its output as the expected output.
+**Add Case** adds one by hand (a name, the input as a JSON object, the expected output as any JSON, and notes), **Import** many from JSON or CSV, or **Add From an Execution**, which takes a finished execution's input as the case's input and its output as the expected output.
 
 - JSON: a list of `{name, input, expected}`.
 - CSV: a header row; the `name` column names the case, `expected` (or `expected.field` columns) give the expected output, and every other column is a field of the input. Cells that are JSON (numbers, `true`, objects) are read as JSON.
@@ -40,9 +40,9 @@ The AI Judge uses a model Credential of the workspace and a model you choose, `c
 
 **Run On** runs every case against the Flow's current version, or an earlier one you choose. Cases run as test runs, four at a time and each for at most ten minutes, labelled "Evaluation: <evaluation> · <case>" in Executions. One run of an evaluation runs at a time. Progress shows as the cases finish, and **Cancel** stops the run; the cases done so far keep their results.
 
-Evaluations make no changes unless you say so: nodes that change things are **skipped** and pass the items they get on unchanged, as disabled nodes do. Skipped are Run Action, Run Procedure, Start Runbook, Run Command on Server, Incident, Send Alert, Stack (except its Status operation), Run Flow, HTTP Requests other than GET, HEAD and OPTIONS, Send Email, Write File, Database operations other than Select (a query may write), Object Storage operations other than List, Get and Presign, SSH, SFTP, Git, Redis, MongoDB, Oracle Database, Kafka, RabbitMQ and MQTT (they reach hosts outside WeManageIt, so they are skipped even for reading, and **Allowed To Run** cannot run them), and plugin nodes whose operation is not read-only; Approvals and Waits pass their items on without waiting. Search Inventory, Query Observe and Check Change Calendar run, as do all other nodes. An AI Agent's tools on those nodes, and MCP tools that are not read-only, are not run either; the agent is told the tool worked. **Allowed To Run** lists the nodes an evaluation runs anyway.
+Evaluations make no changes unless you say so: nodes that change things are **skipped** and pass the items they get on unchanged, as disabled nodes do. Skipped are Run Action, Run Procedure, Start Runbook, Run Command on Server, Incident, Send Alert, Stack (except its Status operation), Run Flow, HTTP Requests other than GET, HEAD and OPTIONS, Send Email, Write File, Database operations other than Select (a query may write), Object Storage operations other than List, Get and Presign, SSH, SFTP, Git, Redis, MongoDB, Oracle Database, Kafka, RabbitMQ and MQTT (they reach hosts outside WeManageIt, so they are skipped even for reading, and **Allowed to Run** cannot run them), and plugin nodes whose operation is not read-only; Approvals and Waits pass their items on without waiting. Search Inventory, Query Observe and Check Change Calendar run, as do all other nodes. An AI Agent's tools on those nodes, and MCP tools that are not read-only, are not run either; the agent is told the tool worked. **Allowed to Run** lists the nodes an evaluation runs anyway.
 
-Each run keeps the version, its state, score, the cases passed, who started it, when, and what its AI calls cost (the Flow's own AI nodes and the judge). **Score By Version** charts each version's latest score; the results show each case's score, checks, output and execution, and **Compare With** puts another run's scores beside them.
+Each run keeps the version, its state, score, the cases passed, who started it, when, and what its AI calls cost (the Flow's own AI nodes and the judge). **Score by Version** charts each version's latest score; the results show each case's score, checks, output and execution, and **Compare With** puts another run's scores beside them.
 
 Runs are coordinated by the Core that started them. A run whose Core stops is marked failed after five minutes.
 

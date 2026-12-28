@@ -99,13 +99,13 @@ func (m *Module) listGrants(w http.ResponseWriter, r *http.Request) {
 
 // checkGrant validates a grant's level, expiry, addresses and protocols
 // for a share, as the caller may give it: a Manage holder grants at most
-// Read And Write; levels above Read need the share writable.
+// Read and Write; levels above Read need the share writable.
 func (m *Module) checkGrant(r *http.Request, s Share, in *GrantInput) error {
 	if _, ok := levelRank[in.Level]; !ok || in.Level == "" {
 		return badRequest("level must be read, upload, write or manage")
 	}
 	if !m.manager(r) && levelRank[in.Level] > levelRank["write"] {
-		return badRequest("A Manage grant can give at most Read And Write")
+		return badRequest("A Manage grant can give at most Read and Write")
 	}
 	if in.Level != "read" && !s.Writable {
 		return badRequest("Only Read can be granted on this share now: " + s.WritesUnavailable)

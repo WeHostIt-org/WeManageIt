@@ -210,11 +210,11 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         eyebrow={
           isPlaybook
             ? isApply
-              ? "PLAYBOOK RUN"
-              : "PLAYBOOK CHECK"
+              ? "Playbook Run"
+              : "Playbook Check"
             : isApply
-              ? "IAC APPLY"
-              : "IAC RUN"
+              ? "IaC Apply"
+              : "IaC Run"
         }
         title={run ? run.project + " · " + run.environment : "Run"}
         description={run ? triggerLabel(run) : ""}

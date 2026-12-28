@@ -82,7 +82,7 @@ export default function ShareUsers() {
       );
       if (out?.password)
         setShown({
-          title: `New Password For ${u.displayName || u.username}`,
+          title: `New Password for ${u.displayName || u.username}`,
           text: out.password,
         });
       if (path === "invite")
@@ -178,13 +178,13 @@ export default function ShareUsers() {
             <table aria-label="Share Users">
               <thead>
                 <tr>
-                  <th>SHARE USER</th>
-                  <th>SIGNS IN WITH</th>
-                  <th>PROTOCOL SECRETS</th>
-                  <th>SHARES</th>
-                  <th>LAST USED</th>
-                  <th>EXPIRES</th>
-                  <th>STATE</th>
+                  <th>Share User</th>
+                  <th>Signs in With</th>
+                  <th>Protocol Secrets</th>
+                  <th>Shares</th>
+                  <th>Last Used</th>
+                  <th>Expires</th>
+                  <th>State</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -288,7 +288,7 @@ export default function ShareUsers() {
             setEditing(null);
             if (out?.password)
               setShown({
-                title: "Password For The New Share User",
+                title: "Password for the New Share User",
                 text: out.password,
               });
             else if (out?.link)
@@ -770,7 +770,7 @@ function ShareUserDialog({
                 >
                   <option value="upload">Upload Only</option>
                   <option value="read">Read</option>
-                  <option value="write">Read And Write</option>
+                  <option value="write">Read and Write</option>
                 </select>
               </Field>
               <Field label="Allowed Addresses">

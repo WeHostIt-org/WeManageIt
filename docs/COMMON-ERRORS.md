@@ -1,6 +1,6 @@
 # Common errors
 
-WeManageIt shows a common error as one plain sentence with what to do next. **How To Fix This** opens the matching part of
+WeManageIt shows a common error as one plain sentence with what to do next. **How to Fix This** opens the matching part of
 this page. **Full Error** shows the original text, unchanged, and **Copy** copies it for a search or a bug report. An error
 that is not on this page shows its own first line, with the rest under **Full Error**.
 

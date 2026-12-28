@@ -763,7 +763,7 @@ export default function Executions({
                     <th scope="col">Run</th>
                     <th scope="col">Status</th>
                     <th scope="col" className="ex-who">
-                      Started by
+                      Started By
                     </th>
                     <th scope="col" className="ex-when">
                       Queued

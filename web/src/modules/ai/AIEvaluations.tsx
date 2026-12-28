@@ -39,7 +39,7 @@ export function runState(r: Evaluation["lastRun"]): {
   if (r.state !== "done") return { tone: "bad", text: "Failed" };
   if (r.total > 0 && r.passed === r.total)
     return { tone: "good", text: `All ${r.total} Passed` };
-  return { tone: "warn", text: `${r.passed} Of ${r.total} Passed` };
+  return { tone: "warn", text: `${r.passed} of ${r.total} Passed` };
 }
 
 export default function AIEvaluations({

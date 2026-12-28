@@ -138,7 +138,7 @@ export function UsersTable({
                   <th scope="col">User</th>
                   <th scope="col">Role</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Last active</th>
+                  <th scope="col">Last Active</th>
                   <th scope="col">Owner</th>
                 </tr>
               </thead>
@@ -939,7 +939,7 @@ function ReviewDetail({
             <thead>
               <tr>
                 <th scope="col">Account</th>
-                <th scope="col">At the start</th>
+                <th scope="col">At the Start</th>
                 <th scope="col">Reviewer</th>
                 <th scope="col">Decision</th>
               </tr>

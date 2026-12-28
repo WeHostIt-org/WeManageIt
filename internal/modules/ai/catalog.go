@@ -70,7 +70,7 @@ var pages = []Node{
 	{"infrastructure/cloud", "Cloud"},
 	{"infrastructure/databases", "Databases"},
 	{"infrastructure/monitoring", "Monitoring"},
-	{"infrastructure/right-sizing", "Right-sizing"},
+	{"infrastructure/right-sizing", "Rightsizing"},
 	{"infrastructure/containers", "Containers"},
 	{"infrastructure/images", "Images"},
 	{"infrastructure/networks", "Networks"},

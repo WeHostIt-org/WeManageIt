@@ -78,7 +78,7 @@ try {
   // Authentication: exercise the actual browser WebAuthn implementation.
   const security = async () => {
     await page.goto(base + "/#settings/account?card=sign-in");
-    await page.getByRole("heading", { name: "Sign-In And Security" }).waitFor();
+    await page.getByRole("heading", { name: "Sign-In and Security" }).waitFor();
   };
   // Sign-in settings and providers live in Identity & access.
   const providersTab = async () => {
@@ -699,6 +699,11 @@ try {
     }),
   );
   await go(page, "Containers");
+  // Notices of failed executions stay until closed, over the page's button.
+  const notices = page
+    .getByRole("list", { name: "Finished Executions" })
+    .getByRole("button", { name: /^Dismiss: / });
+  while (await notices.count()) await notices.first().click();
   await page
     .getByRole("button", { name: "Create Container", exact: true })
     .first()

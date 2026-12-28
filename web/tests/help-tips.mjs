@@ -393,7 +393,7 @@ await check(
       await dialog.innerText(),
       /New entries go to each destination/,
     );
-    const link = dialog.getByRole("link", { name: "Open The Guide" });
+    const link = dialog.getByRole("link", { name: "Open the Guide" });
     assert.equal(
       await link.getAttribute("href"),
       "#wiki/audit/forwarding-to-syslog-and-siem",
@@ -435,7 +435,7 @@ await check(
     await page.keyboard.press("Tab");
     assert.equal(
       await page.evaluate(() => document.activeElement?.textContent),
-      "Open The Guide",
+      "Open the Guide",
     );
     await page.keyboard.press("Tab");
     assert.equal(await page.getByRole("dialog").count(), 0);
