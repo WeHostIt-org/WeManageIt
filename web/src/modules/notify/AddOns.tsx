@@ -186,7 +186,7 @@ export function AddOns({ admin }: { admin: boolean }) {
                               openInMarketplace({ marketplacePlugin: p.id })
                             }
                           >
-                            Open In Marketplace
+                            Open in Marketplace
                           </button>
                         )}
                       </td>
@@ -238,7 +238,7 @@ export function AddOns({ admin }: { admin: boolean }) {
                             }
                           >
                             {a.state === "not-installed"
-                              ? "Install In Marketplace"
+                              ? "Install in Marketplace"
                               : "Open"}
                           </button>
                         )}

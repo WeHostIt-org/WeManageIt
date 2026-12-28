@@ -300,7 +300,7 @@ test("shareState and usage", () => {
   );
   assert.equal(
     shareState({ ...s, quotaBytes: null, source: "volume" }).text,
-    "Read Only On This Server",
+    "Read Only on This Server",
   );
 });
 
@@ -377,10 +377,10 @@ test("listenerText and listenProblem", () => {
     updatedAt: "",
     version: 1,
   };
-  assert.equal(listenerText(p).text, "Listening On :2222 · 1 Session");
+  assert.equal(listenerText(p).text, "Listening on :2222 · 1 Session");
   assert.equal(
     listenerText({ ...p, state: { ...p.state, sessions: 14 } }).text,
-    "Listening On :2222 · 14 Sessions",
+    "Listening on :2222 · 14 Sessions",
   );
   assert.equal(listenerText({ ...p, enabled: false }).text, "Off");
   assert.equal(
@@ -456,14 +456,14 @@ test("ipv4Problem and ftpsText", () => {
     updatedAt: "",
     version: 1,
   };
-  assert.equal(ftpsText(p).text, "Listening On :2121 · 2 Sessions");
+  assert.equal(ftpsText(p).text, "Listening on :2121 · 2 Sessions");
   assert.equal(ftpsText({ ...p, enabled: false }).text, "Off");
   assert.equal(
     ftpsText({
       ...p,
       state: { ...p.state, listening: false, role: "standby" },
     }).text,
-    "Served By The Active Core",
+    "Served by the Active Core",
   );
 });
 

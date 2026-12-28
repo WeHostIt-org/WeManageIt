@@ -284,7 +284,7 @@ export default function DocsSearchPage() {
               checked={meaning}
               onChange={(e) => setMeaning(e.target.checked)}
             />
-            Search By Meaning
+            Search by Meaning
           </label>
         )}
         <button type="submit" className="primary">

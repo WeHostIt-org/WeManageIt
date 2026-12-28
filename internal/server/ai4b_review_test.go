@@ -201,7 +201,7 @@ func TestAI4PartTwoReviewFixes(t *testing.T) {
 		t.Fatalf("edited text was still used: %s", s)
 	}
 
-	// 7. Search By Meaning has an hourly limit per person.
+	// 7. Search by Meaning has an hourly limit per person.
 	if _, err := f.app.AI.DB.Exec(f.ctx, `INSERT INTO ai_knowledge_searches(user_id) SELECT $1 FROM generate_series(1,120)`, f.ids["inc-operator"]); err != nil {
 		t.Fatal(err)
 	}

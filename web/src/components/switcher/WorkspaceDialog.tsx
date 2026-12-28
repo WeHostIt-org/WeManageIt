@@ -209,7 +209,11 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
           e.preventDefault();
           onClose();
         }}
-        onClose={onClose}
+        // The event comes after the window has closed; by then a key may have
+        // opened it again.
+        onClose={(e) => {
+          if (!e.currentTarget.open) onClose();
+        }}
         onMouseDown={(e) => {
           // The blurred page around the window closes it.
           if (e.target === dialog.current) onClose();

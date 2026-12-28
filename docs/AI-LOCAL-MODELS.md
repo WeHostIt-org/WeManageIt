@@ -48,9 +48,9 @@ Model servers have their own connection rules: the same private-network checks a
 
 vLLM, LM Studio and llama.cpp load the models they were started with, so their models are only listed.
 
-### Use As Provider
+### Use as Provider
 
-**Use As Provider** points a provider at the server: the Ollama provider for an Ollama server, the OpenAI-compatible provider for the others. The provider's address becomes the server's `/v1` address and its allowed models become the server's models. The change goes through the provider policy like any other: it is recorded as `ai.policy.update`, and keys saved for the old address stop working. The **Provider** column shows which provider uses each server.
+**Use as Provider** points a provider at the server: the Ollama provider for an Ollama server, the OpenAI-compatible provider for the others. The provider's address becomes the server's `/v1` address and its allowed models become the server's models. The change goes through the provider policy like any other: it is recorded as `ai.policy.update`, and keys saved for the old address stop working. The **Provider** column shows which provider uses each server.
 
 ## Deploy Ollama
 
@@ -65,7 +65,7 @@ vLLM, LM Studio and llama.cpp load the models they were started with, so their m
 | GPU Memory (MB) | For the GPU memory alert |
 | Memory Limit, CPU Limit | The container's limits, 16g and 4 CPUs by default |
 | Keep Models Loaded For | 5 minutes, 1 hour or always |
-| Models To Pull | Up to 5 models, pulled one after another once Ollama answers |
+| Models to Pull | Up to 5 models, pulled one after another once Ollama answers |
 
 Before anything is installed, WeManageIt checks the name is free, the 20-server limit and the address. Deploying needs an administrator and a fresh sign-in check (step-up). It is recorded as `ai.models.deploy` and the add-on install as `addon.install`. The model server keeps the Server and the add-on installation it came from; removing the model server here leaves the add-on installed. If the model server cannot be added after the add-on is installed (another deployment took the name or the last place meanwhile), removal of the add-on is queued (it runs in the background, and Add-ons shows when it is gone), the deployment is recorded as a failed `ai.models.deploy` with the removal's job, and the message says so; if removing it fails too, the message names the installation to remove in Add-ons.
 

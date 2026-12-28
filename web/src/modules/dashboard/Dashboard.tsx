@@ -1659,7 +1659,7 @@ function DashboardView({
           </div>
         ) : shown && shown.widgets.length === 0 && !session ? (
           <Empty
-            title="This dashboard is empty"
+            title="This Dashboard Is Empty"
             action={
               board?.canEdit && (
                 <button

@@ -115,10 +115,10 @@ export default function PoliciesPanel({ admin }: { admin: boolean }) {
           <table aria-label="Policies">
             <thead>
               <tr>
-                <th>POLICY</th>
-                <th>KIND</th>
-                <th>DEVICES</th>
-                <th>ACTIONS</th>
+                <th>Policy</th>
+                <th>Kind</th>
+                <th>Devices</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -243,10 +243,10 @@ function ResultsDialog({
                 <table aria-label={"Results of " + p.name}>
                   <thead>
                     <tr>
-                      <th>DEVICE</th>
-                      <th>RESULT</th>
-                      <th>FINDINGS</th>
-                      <th>SINCE</th>
+                      <th>Device</th>
+                      <th>Result</th>
+                      <th>Findings</th>
+                      <th>Since</th>
                     </tr>
                   </thead>
                   <tbody>

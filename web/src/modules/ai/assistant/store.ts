@@ -477,7 +477,7 @@ export async function stop() {
 export function stateLabel(state: string) {
   switch (state) {
     case "waiting":
-      return "Waiting For Approval";
+      return "Waiting for Approval";
     case "running":
       return "Running";
     case "done":

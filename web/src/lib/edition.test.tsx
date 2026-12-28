@@ -234,7 +234,7 @@ test("a standalone app's logo has its name, its size and its family", () => {
     assert.ok(out.includes(`alt="${e.product}" width="${width}" height="64"`));
     assert.match(
       out,
-      /<small class="brand-family">Part Of WeManageIt<\/small>/,
+      /<small class="brand-family">Part of WeManageIt<\/small>/,
     );
     assert.equal(out.includes('class="brand brand-wide"'), width === 336);
     // The size set is the file's own.
@@ -264,9 +264,9 @@ test("a page opened by its own link takes the name Core wrote in its head", () =
 test("the About card names the app and the way to the full product", () => {
   setEdition(secureIt);
   const out = html(<EditionAbout />);
-  assert.match(out, /WeSecureIt Is Part Of WeManageIt/);
+  assert.match(out, /WeSecureIt Is Part of WeManageIt/);
   assert.match(out, /vulnerability and software features/);
-  assert.match(out, /Read The Upgrade Guide/);
+  assert.match(out, /Read the Upgrade Guide/);
   setEdition(fullEdition);
 });
 
@@ -275,14 +275,14 @@ test("a page the app leaves out shows Not Included, with a way home", () => {
     <NotIncludedPage
       edition={monitorIt}
       title="Containers"
-      homeLabel="Go To Monitors"
+      homeLabel="Go to Monitors"
       onHome={() => {}}
     />,
   );
-  assert.match(out, /Not Included In WeMonitorIt/);
+  assert.match(out, /Not Included in WeMonitorIt/);
   assert.match(out, /Containers is part of the full WeManageIt/);
-  assert.match(out, /Read The Upgrade Guide/);
-  assert.match(out, /Go To Monitors/);
+  assert.match(out, /Read the Upgrade Guide/);
+  assert.match(out, /Go to Monitors/);
 });
 
 test("Settings adds About and drops what a standalone app does not run", () => {

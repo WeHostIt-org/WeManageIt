@@ -124,11 +124,11 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
           <table>
             <thead>
               <tr>
-                <th>ACCOUNT</th>
-                <th>ROLE</th>
-                <th>OWNER</th>
-                <th>STATE</th>
-                <th>LAST USED</th>
+                <th>Account</th>
+                <th>Role</th>
+                <th>Owner</th>
+                <th>State</th>
+                <th>Last Used</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -403,10 +403,10 @@ function ServiceKeys({
         <table>
           <thead>
             <tr>
-              <th>KEY</th>
-              <th>EXPIRES</th>
-              <th>LAST USED</th>
-              <th>FROM</th>
+              <th>Key</th>
+              <th>Expires</th>
+              <th>Last Used</th>
+              <th>From</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -526,9 +526,9 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
         <table>
           <thead>
             <tr>
-              <th>ISSUER</th>
-              <th>RULES</th>
-              <th>STATE</th>
+              <th>Issuer</th>
+              <th>Rules</th>
+              <th>State</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>

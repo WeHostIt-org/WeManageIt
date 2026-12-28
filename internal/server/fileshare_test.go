@@ -195,7 +195,7 @@ func TestFileShares(t *testing.T) {
 		t.Logf("symbolic links unavailable: %v", err)
 	}
 
-	// Read And Write: resumable upload, then changes.
+	// Read and Write: resumable upload, then changes.
 	f.call("PUT", base+"/grants/"+grant.ID, map[string]any{"level": "write"}, 200)
 	content := bytes.Repeat([]byte("0123456789"), 1000)
 	var up struct {

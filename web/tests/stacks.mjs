@@ -408,6 +408,8 @@ try {
     },
   });
   await page.goto(`${base}/#stack/${gitStack.id}/info`);
+  // The rejected edit above is still open: leaving it asks first.
+  await page.getByRole("button", { name: "Discard Changes" }).click();
   await expect(
     page.getByRole("tab", { name: "Info", exact: true }),
   ).toHaveAttribute("aria-selected", "true");

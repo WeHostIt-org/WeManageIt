@@ -350,11 +350,11 @@ export default function DependencySettings({
               <table aria-label="Private registries">
                 <thead>
                   <tr>
-                    <th>ECOSYSTEM</th>
-                    <th>REGISTRY URL</th>
-                    <th>CREDENTIAL</th>
-                    <th>SCOPE</th>
-                    <th>REPLACES PUBLIC</th>
+                    <th>Ecosystem</th>
+                    <th>Registry URL</th>
+                    <th>Credential</th>
+                    <th>Scope</th>
+                    <th>Replaces Public</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -504,10 +504,10 @@ export default function DependencySettings({
               <table aria-label="Caches">
                 <thead>
                   <tr>
-                    <th>SERVER</th>
-                    <th>INSTALLER</th>
-                    <th>PACKAGES</th>
-                    <th>LAST USED</th>
+                    <th>Server</th>
+                    <th>Installer</th>
+                    <th>Packages</th>
+                    <th>Last Used</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>

@@ -20,7 +20,7 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Build With AI (docs/FLOWS-AI.md) drafts a graph from a description,
+// Build with AI (docs/FLOWS-AI.md) drafts a graph from a description,
 // changes one, or fixes one node, with a model the workspace's own
 // Credential reaches. The model reads a compact index of node types, asks
 // for a type's full parameters with node_type, and answers through
@@ -95,7 +95,7 @@ type buildRef struct {
 const buildSystem = `You design automations ("Flows") for WeManageIt, an infrastructure management platform. A Flow is a graph of nodes joined by edges; items (JSON objects) flow along the edges.
 
 Graph format:
-- nodes: [{id, name, type, parameters, credentials, settings}]. id is lower snake case and stable; name is short, unique and in Title Case ("Post To Slack"); type is a node type from the index below. parameters follow the type's parameters (call node_type to read them before using a type you have not read yet). credentials map a type's credential slot to a Credential ID from the workspace's list, or are left out when none fits.
+- nodes: [{id, name, type, parameters, credentials, settings}]. id is lower snake case and stable; name is short, unique and in Title Case ("Post to Slack"); type is a node type from the index below. parameters follow the type's parameters (call node_type to read them before using a type you have not read yet). credentials map a type's credential slot to a Credential ID from the workspace's list, or are left out when none fits.
 - edges: [{source, sourceHandle, target, targetHandle}]. Handles are the type's output and input names; leave them empty for the first one. An AI Agent's tools hang from its "tools" output, each on the tool node's "tool" input.
 - settings are optional: {onError: "stop"|"continue"|"errorOutput", retry: {attempts, seconds}, notes, tool: {name, description, requireApproval}}.
 - Expressions go in string parameters as {{ ... }}: {{ $json.field }} is the current item's field, {{ $("Node Name").item.json.field }} another node's, {{ $now }} the time.
@@ -240,7 +240,7 @@ func (m *Module) build(w http.ResponseWriter, r *http.Request) {
 		name = "Unsaved Flow"
 	}
 	u := platform.CurrentUser(r)
-	use := credentials.Use{Workspace: in.WorkspaceID, UserID: u.ID, Flow: name, Node: "Build With AI", Credential: in.Credential}
+	use := credentials.Use{Workspace: in.WorkspaceID, UserID: u.ID, Flow: name, Node: "Build with AI", Credential: in.Credential}
 	model := strings.TrimSpace(in.Model)
 	if model == "" {
 		model = defaultBuildModel

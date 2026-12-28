@@ -489,9 +489,9 @@ export function GuestPage({
                       <table aria-label="Disks">
                         <thead>
                           <tr>
-                            <th>DISK</th>
-                            <th>STORAGE</th>
-                            <th>SIZE</th>
+                            <th>Disk</th>
+                            <th>Storage</th>
+                            <th>Size</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -572,10 +572,10 @@ export function GuestPage({
                   <table aria-label="Snapshots">
                     <thead>
                       <tr>
-                        <th>SNAPSHOT</th>
-                        <th>TAKEN</th>
-                        <th>MEMORY</th>
-                        <th>DESCRIPTION</th>
+                        <th>Snapshot</th>
+                        <th>Taken</th>
+                        <th>Memory</th>
+                        <th>Description</th>
                         <th aria-label="Actions" />
                       </tr>
                     </thead>
@@ -713,11 +713,11 @@ export function OperationsTable({
         <table aria-label="Operations">
           <thead>
             <tr>
-              <th>OPERATION</th>
-              {!vmid && <th>GUEST</th>}
-              <th>STATUS</th>
-              <th>BY</th>
-              <th>WHEN</th>
+              <th>Operation</th>
+              {!vmid && <th>Guest</th>}
+              <th>Status</th>
+              <th>By</th>
+              <th>When</th>
             </tr>
           </thead>
           <tbody>

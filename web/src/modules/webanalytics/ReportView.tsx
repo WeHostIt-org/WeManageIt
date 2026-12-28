@@ -128,7 +128,7 @@ export function ReportView({
     return (
       <>
         {empty ?? (
-          <Empty title="No Visits In This Period">
+          <Empty title="No Visits in This Period">
             Choose a longer period or remove a filter.
           </Empty>
         )}
@@ -145,7 +145,7 @@ export function ReportView({
         another day counts as a new visitor, because nothing links the days.
         {r.imported && " Imported numbers are included."}
       </p>
-      <Panel title={`Visitors And Page Views By ${unit}`}>
+      <Panel title={`Visitors and Page Views by ${unit}`}>
         <LineChart
           label={`Visitors and page views by ${r.unit}`}
           unit=""

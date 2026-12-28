@@ -62,6 +62,10 @@ ul.need-list .need-text {
   flex: 1;
   min-width: 0;
 }
+ul.need-list .need-total {
+  display: flex;
+  align-items: center;
+}
 ul.need-list time {
   flex: none;
   align-self: flex-start;

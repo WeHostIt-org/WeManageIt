@@ -209,7 +209,7 @@ export function ContainerStatistics({
                     <th scope="col" className="numeric">
                       Sent
                     </th>
-                    <th scope="col">Errors and drops</th>
+                    <th scope="col">Errors and Drops</th>
                   </tr>
                 </thead>
                 <tbody>

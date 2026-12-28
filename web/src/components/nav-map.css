@@ -1,5 +1,24 @@
 /* The sidebar's map of every workspace (NavMap.tsx). The sidebar is dark in
    every theme, so its colours are the sidebar's own. */
+.sidebar .nav-map .nav-map-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 38px;
+  margin-top: var(--space-12);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: #aab4bf;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+}
+.nav-map-heading[aria-expanded="true"] > .nav-map-chevron {
+  transform: rotate(90deg);
+}
 .nav-map-filter {
   box-sizing: border-box;
   width: calc(100% - 24px);
@@ -20,6 +39,7 @@
   color: #aab4bf;
 }
 .nav-map-filter:focus-visible,
+.nav-map-heading:focus-visible,
 .nav-map summary:focus-visible {
   outline: 2px solid #00cbea;
   outline-offset: 1px;
@@ -42,6 +62,7 @@
   display: none;
 }
 @media (hover: hover) {
+  .sidebar .nav-map .nav-map-heading:hover,
   .nav-map summary:hover {
     color: #f3f5f7;
     background: #242c33;

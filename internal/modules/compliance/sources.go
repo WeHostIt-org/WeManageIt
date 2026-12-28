@@ -10,7 +10,19 @@ import (
 
 // SavedStack is a stack's saved definition.
 type SavedStack struct {
-	ID, Name, Environment, Definition string
+	ID, Name, Environment string
+	// Definition is the main Compose file and Overrides those over it. Both
+	// are empty when the Stack runs from files on its Server only.
+	Definition string
+	Overrides  []string
+	// Rendered is the configuration the last deploy rendered on the
+	// Server, when kept: every variable is filled in and every file merged,
+	// with values that are not shown as Masked.
+	Rendered string
+	// Env holds the variables the files use. One whose value is not known
+	// here is Masked, as is every one Env leaves out when OpenEnv is set.
+	Env     map[string]string
+	OpenEnv bool
 	// Repository is set when Git owns the stack (automation.StackOwner).
 	Repository, Path string
 	// DeployedImages maps services to the image digests the last deploy

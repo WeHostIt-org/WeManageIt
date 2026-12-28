@@ -486,11 +486,11 @@ function ScanDialog({
             <table aria-label="Addresses to scan">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>ADDRESS</th>
-                  <th>PROVEN BY</th>
-                  <th>PORTS</th>
-                  <th>TLS NAMES</th>
+                  <th>Server</th>
+                  <th>Address</th>
+                  <th>Proven By</th>
+                  <th>Ports</th>
+                  <th>TLS Names</th>
                 </tr>
               </thead>
               <tbody>
@@ -597,10 +597,10 @@ function ScanResults({ id, onClose }: { id: string; onClose: () => void }) {
               <table aria-label="Scan results">
                 <thead>
                   <tr>
-                    <th>ADDRESS</th>
-                    <th>PORT</th>
-                    <th>STATE</th>
-                    <th>BANNER</th>
+                    <th>Address</th>
+                    <th>Port</th>
+                    <th>State</th>
+                    <th>Banner</th>
                     <th>TLS</th>
                   </tr>
                 </thead>
@@ -803,12 +803,12 @@ export function ExposureTab({ user }: { user: User }) {
                 <table aria-label="Exposure findings">
                   <thead>
                     <tr>
-                      <th>SEVERITY</th>
-                      <th>FINDING</th>
-                      <th>SERVER</th>
-                      <th>STATUS</th>
-                      <th>OWNER</th>
-                      <th>SEEN</th>
+                      <th>Severity</th>
+                      <th>Finding</th>
+                      <th>Server</th>
+                      <th>Status</th>
+                      <th>Owner</th>
+                      <th>Seen</th>
                       <th>
                         <span className="sr-only">Actions</span>
                       </th>
@@ -987,13 +987,13 @@ export function ExposureTab({ user }: { user: User }) {
                       <table aria-label={`Ports on ${s.name}`}>
                         <thead>
                           <tr>
-                            <th>PORT</th>
-                            <th>BOUND TO</th>
-                            <th>PROCESS</th>
-                            <th>OBSERVED</th>
-                            <th>DECLARED</th>
-                            <th>STATUS</th>
-                            <th>FROM OUTSIDE</th>
+                            <th>Port</th>
+                            <th>Bound To</th>
+                            <th>Process</th>
+                            <th>Observed</th>
+                            <th>Declared</th>
+                            <th>Status</th>
+                            <th>From Outside</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1046,10 +1046,10 @@ export function ExposureTab({ user }: { user: User }) {
                 <table aria-label="Verified addresses">
                   <thead>
                     <tr>
-                      <th>SERVER</th>
-                      <th>ADDRESS</th>
-                      <th>PROVEN BY</th>
-                      <th>SEEN</th>
+                      <th>Server</th>
+                      <th>Address</th>
+                      <th>Proven By</th>
+                      <th>Seen</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1094,11 +1094,11 @@ export function ExposureTab({ user }: { user: User }) {
                 <table aria-label="DNS records">
                   <thead>
                     <tr>
-                      <th>NAME</th>
-                      <th>TYPE</th>
-                      <th>POINTS AT</th>
-                      <th>CLOUDFLARE</th>
-                      <th>SERVER</th>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Points At</th>
+                      <th>Cloudflare</th>
+                      <th>Server</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1155,12 +1155,12 @@ export function ExposureTab({ user }: { user: User }) {
             <table aria-label="External scans">
               <thead>
                 <tr>
-                  <th>STARTED</th>
-                  <th>STATE</th>
-                  <th>ADDRESSES</th>
-                  <th>PORTS</th>
-                  <th>OPEN</th>
-                  <th>BY</th>
+                  <th>Started</th>
+                  <th>State</th>
+                  <th>Addresses</th>
+                  <th>Ports</th>
+                  <th>Open</th>
+                  <th>By</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>

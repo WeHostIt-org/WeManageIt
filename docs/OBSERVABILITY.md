@@ -239,7 +239,7 @@ Core labels every profile with the token's Server and workspace (`wmi_environmen
 
 **The Profiles page** picks a service, a profile type (CPU first) and label filters, shows the total over time (drag to narrow the range) and the flame graph with a **Top Table**. **Diff** compares a baseline range with a comparison range: functions that grew are red, those that shrank green. For a Stack the ranges default to before and after its last deploy. Flame graphs merge at most 7 days.
 
-**Links.** Servers and Stacks show their top functions by CPU on their Observe tab, with **Open in Profiles**; Stacks add **Compare With Last Deploy**. Trace spans have **Profiles for This Span** (from SDKs that tag spans), and the Related strip links an object's profiles. Profiles are also a data source, **WeManageIt profiles**, for Explore and the **Flame graph** dashboard panel; an existing Pyroscope can be added as a **Pyroscope** data source. Grafana dashboards' flame graph panels import as Flame graph panels.
+**Links.** Servers and Stacks show their top functions by CPU on their Observe tab, with **Open in Profiles**; Stacks add **Compare with Last Deploy**. Trace spans have **Profiles for This Span** (from SDKs that tag spans), and the Related strip links an object's profiles. Profiles are also a data source, **WeManageIt profiles**, for Explore and the **Flame graph** dashboard panel; an existing Pyroscope can be added as a **Pyroscope** data source. Grafana dashboards' flame graph panels import as Flame graph panels.
 
 **Limits.** Profile Targets are scraped without credentials. Core's profiles come from whichever replica answers, so with several replicas they are a mix. SDKs push to Core directly, not through the gateway.
 

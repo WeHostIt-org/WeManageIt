@@ -356,7 +356,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                   <tr>
                     <th>Name</th>
                     <th className="numeric">Size</th>
-                    <th>Written by</th>
+                    <th>Written By</th>
                     <th className="numeric">Reads</th>
                     <th>Changed</th>
                     <th aria-label="Actions" />

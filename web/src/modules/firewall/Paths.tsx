@@ -671,7 +671,7 @@ function IntentDialog({
               This Service ({row.proto} {row.port})
             </option>
             <option value="server">Every Service on {row.server}</option>
-            {admin && <option value="tag">Servers With a Tag</option>}
+            {admin && <option value="tag">Servers with a Tag</option>}
           </select>
         </Field>
         {scope === "tag" && (

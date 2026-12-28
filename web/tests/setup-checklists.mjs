@@ -375,7 +375,7 @@ await check("an environment's checklist keeps the Server", async () => {
     "Back Up This Server: missing",
   ]);
   await dialog
-    .getByRole("heading", { name: "Setup For This Environment" })
+    .getByRole("heading", { name: "Setup for This Environment" })
     .waitFor();
   await shot(page, "setup-environment");
   await dialog
@@ -435,7 +435,7 @@ await check("a website's checklist opens its settings", async () => {
   const page = await open("site");
   const list = page.locator(".setup-checklist");
   await list
-    .getByRole("heading", { name: "Publish Setup For Example" })
+    .getByRole("heading", { name: "Publish Setup for Example" })
     .waitFor();
   await list
     .getByRole("button", { name: "Take Me There: Choose the Server" })
@@ -447,7 +447,7 @@ await check("a website's checklist opens its settings", async () => {
 await check("a checklist stays closed once closed", async () => {
   const page = await open("ai");
   const list = page.locator(".setup-checklist");
-  await list.getByRole("heading", { name: "Setup For This Page" }).waitFor();
+  await list.getByRole("heading", { name: "Setup for This Page" }).waitFor();
   await list.getByText("Set Up a Provider").waitFor();
   await shot(page, "setup-ai");
   await list.locator("summary").click();

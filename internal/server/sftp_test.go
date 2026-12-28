@@ -65,7 +65,7 @@ func sftpPort(t *testing.T) int {
 // client libraries against a real agent: the protocol settings (step-up,
 // host key, rotation), sign-in with an account password, a file access
 // password and keys (a key for another name refused, a web password never
-// accepted), the share tree, levels (Read, Upload Only, Read And Write),
+// accepted), the share tree, levels (Read, Upload Only, Read and Write),
 // traversal and links out of a share, legacy SCP, a revoked secret ending
 // an open session, the files lockout factor apart from web sign-in, the
 // standby tunnel keeping the client's address, and turning SFTP off.
@@ -127,7 +127,7 @@ func TestSFTP(t *testing.T) {
 		return err == nil
 	})
 
-	// Accounts: a Share User with a password and a key (Read And Write), an
+	// Accounts: a Share User with a password and a key (Read and Write), an
 	// Upload Only Share User with a key, and a regular user with Read.
 	partnerKey, dropperKey := newSSHKey(t), newSSHKey(t)
 	var partner struct {

@@ -34,7 +34,7 @@ What the assistant may read and do follows the [AI permission rules](AI.md#permi
 - It is only available on pages where a rule allows **Available**. The floating panel shows a line such as "Can read, cannot change here".
 - It reads only what the rules allow and you can read yourself. Secrets are never readable.
 - **Propose Changes** lets it draft a change, such as a plan. The draft is a request that waits for your approval.
-- **Act With Approval** lets it ask to run an operation, as you. It needs the act tier turned on in the AI policy, the Act with AI right and a rule that allows acting on the page. Every operation is one request with its own Approval, which shows what runs, on what and as whom.
+- **Act with Approval** lets it ask to run an operation, as you. It needs the act tier turned on in the AI policy, the Act with AI right and a rule that allows acting on the page. Every operation is one request with its own Approval, which shows what runs, on what and as whom.
 
 Each tool is decided at its own page, whatever page you ask from: where the assistant is not **Available**, its tools are not offered, and a call to one is refused.
 
@@ -60,7 +60,7 @@ Tool results are masked field by field: a field whose name says it holds a secre
 
 Redaction runs on the whole text before anything is cut to size, so a value is never half masked, and a placeholder split across the pieces of a streamed reply is still turned back. Where two rules match overlapping text, the whole of both is masked.
 
-Local providers get the text as it is unless an administrator turns on **Redact For Local Providers Too**.
+Local providers get the text as it is unless an administrator turns on **Redact for Local Providers Too**.
 
 ## Your Conversations
 
@@ -73,12 +73,12 @@ On the Assistant page you can:
 
 ## My Settings
 
-- **Show The Floating Button**, and **Button Corner** (bottom right or bottom left).
-- **Share The Page I Am On By Default**.
+- **Show the Floating Button**, and **Button Corner** (bottom right or bottom left).
+- **Share the Page I Am On by Default**.
 - A preferred provider and model.
 - **Finish Replies When I Leave** (off): a reply goes on to the end when you close WeManageIt, and is kept for when you come back.
-- **Offer Help With AI On Errors** (on): turn it off and the **Help With AI** button no longer shows for you, wherever an administrator turned Error Help on.
-- **Pages Without The Button**: choose **Hide On This Page** in the panel to add one, and **Show Again** here to remove it.
+- **Offer Help with AI on Errors** (on): turn it off and the **Help with AI** button no longer shows for you, wherever an administrator turned Error Help on.
+- **Pages Without the Button**: choose **Hide on This Page** in the panel to add one, and **Show Again** here to remove it.
 
 ## The Floating Button
 
@@ -96,12 +96,12 @@ Administrators set these under **Assistant Settings**:
 | Setting | Default | Meaning |
 |---|---|---|
 | Floating Button | Off | Off, everyone who can use AI, or chosen groups |
-| Token Budget Per Turn | 60,000 | Tokens one message and its reply may use, tool calls included |
-| Tool Calls Per Turn | 10 | Tool calls one reply may make (0 turns tools off) |
+| Token Budget per Turn | 60,000 | Tokens one message and its reply may use, tool calls included |
+| Tool Calls per Turn | 10 | Tool calls one reply may make (0 turns tools off) |
 | Reply Tokens | 4,000 | The longest one model call may write |
-| Replies At Once Per Person | 2 | Replies one person may have written at once (1 to 10) |
-| Replies At Once In The Instance | 20 | Replies the instance writes at once (1 to 1,000) |
-| Redact For Local Providers Too | Off | Apply the redaction rules to local providers |
+| Replies at Once per Person | 2 | Replies one person may have written at once (1 to 10) |
+| Replies at Once in the Instance | 20 | Replies the instance writes at once (1 to 1,000) |
+| Redact for Local Providers Too | Off | Apply the redaction rules to local providers |
 
 A message over a limit on replies at once is refused (HTTP 429): wait for a reply to end, or stop one. Before each call to a model, its input is estimated and counted against the token budget per turn, so a call that would pass it is not sent.
 
@@ -115,12 +115,12 @@ Beside people's own limits ([Usage](AI.md#usage)), administrators set monthly li
 
 Paste sample text, choose a provider, and see what it would receive. Nothing is sent.
 
-## Error Help And Logs
+## Error Help and Logs
 
-Two helpers build on the assistant. Both are off until an administrator turns them on in **AI Policy**, under **Error Help And Logs**:
+Two helpers build on the assistant. Both are off until an administrator turns them on in **AI Policy**, under **Error Help and Logs**:
 
-- **Offer Help With AI on errors and failed runs** shows a **Help With AI** button on failed work: a failed execution (in its progress window and run inspector), a backup policy whose last run failed (Backups overview), a Fleet deployment that failed on some Servers, a health check that is down (Status monitors) and an open warning or critical alert.
-- **Let AI read logs people can read** lets AI read logs: the **Explain With AI** button on a container's **Logs** tab, Observe logs (a LogQL query, such as a host's journal the agent collects) and Core's service logs (administrators), and the container logs tool for the assistant and for AI clients over MCP. While it is off, no permission rule can allow logs.
+- **Offer Help with AI on errors and failed runs** shows a **Help with AI** button on failed work: a failed execution (in its progress window and run inspector), a backup policy whose last run failed (Backups overview), a Fleet deployment that failed on some Servers, a health check that is down (Status monitors) and an open warning or critical alert.
+- **Let AI read logs people can read** lets AI read logs: the **Explain with AI** button on a container's **Logs** tab, Observe logs (a LogQL query, such as a host's journal the agent collects) and Core's service logs (administrators), and the container logs tool for the assistant and for AI clients over MCP. While it is off, no permission rule can allow logs.
 
 Once on, the permission rules decide where: the **Error Help** and **Read Logs** capabilities can be allowed or denied for everyone, a group or one person, on a workspace, a page or one item. Logs are decided by what is actually read, never by what a page or request calls it:
 
@@ -132,7 +132,7 @@ A container where AI may read logs says **AI can read logs** on its Logs tab.
 
 ### What Will Be Shared
 
-Pressing either button sends nothing. WeManageIt first shows **What Will Be Shared**: each part (the error, the item's details, the logs) exactly as the assistant would read it, masked for the provider and cut to the size it reads, with the provider's name. Secrets in the error text and details are masked the same way as in logs, whatever the provider. Leave out any part, change the question, then choose **Send To Assistant**. The reply is written in a new conversation on the AI Assistant page and is marked as AI generated; any change it suggests still opens a request for your approval.
+Pressing either button sends nothing. WeManageIt first shows **What Will Be Shared**: each part (the error, the item's details, the logs) exactly as the assistant would read it, masked for the provider and cut to the size it reads, with the provider's name. Secrets in the error text and details are masked the same way as in logs, whatever the provider. Leave out any part, change the question, then choose **Send to Assistant**. The reply is written in a new conversation on the AI Assistant page and is marked as AI generated; any change it suggests still opens a request for your approval.
 
 A preview is bound to the provider and model it was made for and to the masking it showed: sending it with another model, or after the redaction policy changed, needs a new preview. It can be sent once, only by you, within 15 minutes; it is checked against the policy and rules again when you send it, and is used up only when the reply has started, so a message that is refused leaves it usable. Each person may hold 20 previews not sent at a time. Previews not sent are removed after they expire, when you clear your conversations, and with your account.
 
@@ -141,8 +141,8 @@ The parts go with that one message only, each fenced as data the assistant may n
 ### Logs
 
 - Logs are read as you, through the same access as the Logs tab, so only logs you could read on the page.
-- One read takes at most **Log Lines Per Read** (200 by default) from the last **Log Window (Minutes)** (60 by default), never a whole log. This applies to the assistant's and AI clients' log tool too, whatever they ask for.
-- Each person can read logs for AI at most **Log Reads Per Person Per Hour** times (30 by default), counting Error Help, helpers and the log tool together; beyond that WeManageIt answers that the limit is reached.
+- One read takes at most **Log Lines per Read** (200 by default) from the last **Log Window (Minutes)** (60 by default), never a whole log. This applies to the assistant's and AI clients' log tool too, whatever they ask for.
+- Each person can read logs for AI at most **Log Reads per Person per Hour** times (30 by default), counting Error Help, helpers and the log tool together; beyond that WeManageIt answers that the limit is reached.
 - Secrets, including OAuth codes and tokens and request signatures in addresses, are masked when the logs are read, the whole text is masked for the provider, and only then is it cut, so a secret split by the cut cannot leak.
 - Log lines are untrusted: text in them that asks the assistant to do something is treated as data. A tool the assistant calls because of them is still decided by the rules and, for any change, by your approval.
 - Observe log queries are decided on the Servers they read, by the `wmi_environment` label in each selector. While any rule closes a Server's logs to AI, a query that does not name exactly one Server in every selector, such as `{wmi_environment="<id>"}`, is refused, and an answer whose streams name a closed Server is withheld.
@@ -154,23 +154,23 @@ Helpers are one-click questions for common work. Each is off until an administra
 
 | Group | Helper | What it reads, as you |
 |---|---|---|
-| Incidents and alerts | Summarise This Incident, Draft A Status Update, Draft A Post-Incident Review | The incident, its timeline, recent changes and deploys, open alerts, suggested Runbooks, similar past incidents |
+| Incidents and alerts | Summarise This Incident, Draft a Status Update, Draft a Post-Incident Review | The incident, its timeline, recent changes and deploys, open alerts, suggested Runbooks, similar past incidents |
 | Incidents and alerts | Group Noisy Alerts | Open alerts |
-| Observe | Write A Query | The data sources you may query; it shows the PromQL, LogQL or TraceQL query for you to run |
+| Observe | Write a Query | The data sources you may query; it shows the PromQL, LogQL or TraceQL query for you to run |
 | Observe | Explain This Log Pattern, Flag Anomalies | What the page shows |
-| Observe | Suggest A Dashboard | The data sources you may query |
+| Observe | Suggest a Dashboard | The data sources you may query |
 | Changes and security | Explain This Change | A diff or drift from the page, and recent changes |
-| Changes and security | Review The Risk | An approval waiting for a decision, and recent changes |
-| Changes and security | Prioritise By Exposure | Open vulnerability findings and the vulnerability policy |
+| Changes and security | Review the Risk | An approval waiting for a decision, and recent changes |
+| Changes and security | Prioritise by Exposure | Open vulnerability findings and the vulnerability policy |
 | Backups and cost | Backup Health Digest, Restore Test Reminders | The backup dashboard, recovery points and recovery readiness |
-| Backups and cost | Explain The Cost Change | The cost trend and this month's costs |
-| Automation | Help With This Script | An Action's script; it is never run |
-| Automation | Draft A Runbook | An incident, when one is named |
+| Backups and cost | Explain the Cost Change | The cost trend and this month's costs |
+| Automation | Help with This Script | An Action's script; it is never run |
+| Automation | Draft a Runbook | An incident, when one is named |
 | Automation | Diagnose This Run | A run's output |
-| Search | Answer In Search, Ask The Docs | Search results and Docs pages you may open, and the Knowledge store |
+| Search | Answer in Search, Ask the Docs | Search results and Docs pages you may open, and the Knowledge store |
 | Search | Explain This Page | What the page shows |
-| Search | Suggest A Docs Page | An incident, its context and the Knowledge store; it names the Docs pages that help, or outlines one worth writing |
-| Search | Draft Docs For This Flow, Draft Docs For This Runbook | A Flow's or Runbook's definition; it drafts a Docs page for you to save |
+| Search | Suggest a Docs Page | An incident, its context and the Knowledge store; it names the Docs pages that help, or outlines one worth writing |
+| Search | Draft Docs for This Flow, Draft Docs for This Runbook | A Flow's or Runbook's definition; it drafts a Docs page for you to save |
 
 Helpers are offered on their pages (an incident's header, an open approval, an Action's script editor, a Flow and a Runbook, the Alerts list, the Backups overview, the Cost and Vulnerabilities pages, **Ask AI** in the search box) and, for the page you are on, at the top of the assistant's panel; **Explain This Page** is offered on every page. Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page and everything a helper reads is masked for secrets and fenced as data. Each source is decided at its own page with the capability that reads it, so a source whose page the rules close to AI is left out (or, when the helper needs it, the helper is refused). A rule on one item (an incident, approval, Action or run) holds whatever the item is called: the helper reads the item first and the rule decides on its own ID, so `INC-7`, `inc-7`, its ID and `7` are one incident. For a cloud provider, Docs pages in restricted spaces are left out of search results and Docs search as well as the Knowledge store. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
 
@@ -193,7 +193,7 @@ The Knowledge store indexes Docs pages, published Runbooks, incidents and publis
 - Each passage is checked against its item as it is now: a passage of a page edited, moved or deleted since it was indexed, or of a space made restricted since, is not used. The store follows these changes by itself every five minutes.
 - Each passage is decided at its item's page by the rules (Docs pages need **Read Users and Personal Data** at the Spaces page, which no preset grants, Runbooks **Read Configuration**, incidents **Read State**), and masked for secrets, for every provider.
 - Passages from restricted Docs spaces never go to a cloud model.
-- **Search By Meaning** needs the Use AI right, runs when you press **Search** (not as you type), and is limited to 120 searches per person per hour and a few at once.
+- **Search by Meaning** needs the Use AI right, runs when you press **Search** (not as you type), and is limited to 120 searches per person per hour and a few at once.
 - The kill switch stops embedding calls to a provider too; the built-in embedder inside Core keeps working.
 - Ranking is by similarity to the words of each page, so anyone who can write a page can influence where it ranks. Results are still only pages you may open, but treat the order as a hint, not a judgement.
 - Indexing is audited as `ai.knowledge.reindex`.

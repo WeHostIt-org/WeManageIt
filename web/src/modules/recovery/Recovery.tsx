@@ -168,9 +168,9 @@ function OverviewBody({ o }: { o: Overview }) {
               >
                 <thead>
                   <tr>
-                    <th>FINDING</th>
-                    <th>SERVICES</th>
-                    <th className="numeric">POINTS</th>
+                    <th>Finding</th>
+                    <th>Services</th>
+                    <th className="numeric">Points</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -247,10 +247,10 @@ function OverviewBody({ o }: { o: Overview }) {
             <table aria-label="Least ready services">
               <thead>
                 <tr>
-                  <th>SERVICE</th>
-                  <th>BACKUP</th>
-                  <th>MAIN FINDING</th>
-                  <th className="numeric">SCORE</th>
+                  <th>Service</th>
+                  <th>Backup</th>
+                  <th>Main Finding</th>
+                  <th className="numeric">Score</th>
                 </tr>
               </thead>
               <tbody>

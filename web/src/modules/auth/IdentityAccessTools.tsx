@@ -517,7 +517,7 @@ export function AccessInspector({
                 <tr>
                   <th scope="col">Person</th>
                   <th scope="col">Why</th>
-                  <th scope="col">API keys</th>
+                  <th scope="col">API Keys</th>
                 </tr>
               </thead>
               <tbody>

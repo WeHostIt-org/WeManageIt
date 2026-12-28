@@ -1,5 +1,5 @@
-// RunHelp is Help With AI on a failed execution (docs/AI-ASSISTANT.md,
-// Error Help And Logs): the end of its output and a few facts, shared only
+// RunHelp is Help with AI on a failed execution (docs/AI-ASSISTANT.md,
+// Error Help and Logs): the end of its output and a few facts, shared only
 // after the person has seen them and sends them.
 import { AIHelpButton } from "../ai/assistant/AIHelp";
 import { seconds, spell, type Job } from "./model";

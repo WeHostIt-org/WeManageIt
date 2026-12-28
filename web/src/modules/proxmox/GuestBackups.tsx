@@ -188,9 +188,9 @@ export function GuestBackups({
           <table aria-label="Proxmox backups">
             <thead>
               <tr>
-                <th>BACKUP</th>
-                <th>SIZE</th>
-                <th>VERIFIED</th>
+                <th>Backup</th>
+                <th>Size</th>
+                <th>Verified</th>
                 <th />
               </tr>
             </thead>

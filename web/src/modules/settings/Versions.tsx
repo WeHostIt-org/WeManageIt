@@ -765,7 +765,7 @@ export function useUpdateNotice(onOpen: () => void): {
 }
 
 export const composeTitle = "Add Valkey to Your Compose File";
-export const acknowledgeLabel = "Acknowledge For 7 Days";
+export const acknowledgeLabel = "Acknowledge for 7 Days";
 export const acknowledgeFailed = "Could Not Be Saved, Try Again";
 
 // UpdateNotice is those notices in the classic header, one at a time: the

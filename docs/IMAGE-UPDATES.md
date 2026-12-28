@@ -47,7 +47,7 @@ Scheduled checks run as executions:
 - **Where they appear:** under **Executions**.
 - **Replicas:** with several Core replicas, each run starts once.
 
-**Check Now** (administrators) runs the same check immediately. Operators can still use the per-environment **Check For Updates** on the **Images** page.
+**Check Now** (administrators) runs the same check immediately. Operators can still use the per-environment **Check for Updates** on the **Images** page.
 
 When a check finds an update for the first time, it records it in **Recent Activity**. If a **notification webhook** is set, it also posts JSON to that address:
 

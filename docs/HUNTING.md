@@ -30,7 +30,7 @@ the last 7 days) and optionally one **Server**, and write a **Condition**, such 
 A hunt shows:
 
 - **Matches** and how many records were read.
-- **Over Time**: matches in 24 slices of the period. **Compare With the Period Before** adds the same slices of the
+- **Over Time**: matches in 24 slices of the period. **Compare with the Period Before** adds the same slices of the
   period before and says how the count moved, such as "41 matches against 12 the period before, up 242%".
 - **Top** values of up to three fields (the default fields when none are chosen): click a value to narrow the hunt to
   it.
@@ -43,7 +43,7 @@ containers: **Only This**, **Leave Out**, or **Hunt in** another source with the
 ## Saved queries
 
 **Save Query** keeps the source, condition, period, Server and counted fields. Queries are your own unless shared:
-**Share With Everyone Who Hunts** needs the **Detection rules** right or an administrator, and a shared query runs
+**Share with Everyone Who Hunts** needs the **Detection rules** right or an administrator, and a shared query runs
 over each reader's own Servers. Only its owner or an administrator changes or deletes one. Each person keeps up to
 200.
 

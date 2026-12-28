@@ -782,10 +782,10 @@ function Editor({
           <table aria-label="Builds">
             <thead>
               <tr>
-                <th>STARTED</th>
-                <th>STATE</th>
-                <th>VERSION</th>
-                <th>BY</th>
+                <th>Started</th>
+                <th>State</th>
+                <th>Version</th>
+                <th>By</th>
                 <th aria-label="Execution" />
               </tr>
             </thead>

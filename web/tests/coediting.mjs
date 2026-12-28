@@ -251,7 +251,7 @@ try {
   await ava.getByRole("tab", { name: "Versions" }).click();
   await ava.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(
-    ava.getByRole("region", { name: "Compare Version 1 With Version 2" }),
+    ava.getByRole("region", { name: "Compare Version 1 with Version 2" }),
   ).toBeVisible();
   await expect(ava.locator(".bn-compare-side h4").first()).toHaveText(
     "4 Changes",

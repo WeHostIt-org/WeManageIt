@@ -145,7 +145,7 @@ export function Projects({
       </TableWrap>
       {editing && (
         <ProjectForm
-          title={`Settings Of ${editing.name}`}
+          title={`Settings of ${editing.name}`}
           settings={editing}
           tenant={list.tenant}
           onClose={() => setEditing(null)}
@@ -309,7 +309,7 @@ export function ProjectForm({
         <fieldset>
           <legend>Limits</legend>
           {number(
-            "Events A Minute",
+            "Events a Minute",
             "What is beyond is refused, and the application waits a minute.",
             f.perMinute,
             1,
@@ -317,7 +317,7 @@ export function ProjectForm({
             (perMinute) => set({ perMinute }),
           )}
           {number(
-            "Keep This Share Of Events (Percent)",
+            "Keep This Share of Events (Percent)",
             "100 keeps all. A smaller share suits an application with very many events.",
             f.sample,
             1,
@@ -361,12 +361,12 @@ export function ProjectForm({
           </Check>
           {lines(
             "names",
-            "More Names To Remove",
+            "More Names to Remove",
             "One a line. The value of any field whose name contains one is removed.",
           )}
           {lines(
             "patterns",
-            "More Texts To Remove",
+            "More Texts to Remove",
             "Regular expressions, one a line.",
           )}
         </fieldset>
@@ -486,7 +486,7 @@ export function ProjectForm({
               Far more events than usual
             </Check>
             {number(
-              "Events Of One Issue In An Hour",
+              "Events of One Issue in an Hour",
               "Alerts when an issue reaches this many. 0 never does.",
               f.alerts.hourly,
               0,
@@ -539,7 +539,7 @@ export function Setup({ project }: { project: Project }) {
   return (
     <div className="er-stack">
       <ErrorBox error={error} />
-      <Panel title={`Send Errors Of ${project.name}`}>
+      <Panel title={`Send Errors of ${project.name}`}>
         <p>
           Applications use the open source Sentry client libraries, which send
           only to the address you give them. Add the library, then start it with
@@ -724,7 +724,7 @@ export function Releases({
           </Empty>
         }
       >
-        <Panel title={`Releases Of ${project.name}`} action={add} flush>
+        <Panel title={`Releases of ${project.name}`} action={add} flush>
           <TableWrap label="Releases">
             <table>
               <thead>

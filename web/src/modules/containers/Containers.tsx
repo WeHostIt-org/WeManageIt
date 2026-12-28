@@ -316,7 +316,7 @@ export default function Containers({
                     </th>
                   )}
                   <SortHeader
-                    label="CONTAINER"
+                    label="Container"
                     field="name"
                     sort={sort}
                     onSort={sortBy}
@@ -329,8 +329,8 @@ export default function Containers({
                     sort={sort}
                     onSort={sortBy}
                   />
-                  <th>PORTS</th>
-                  <th>ACTIONS</th>
+                  <th>Ports</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>

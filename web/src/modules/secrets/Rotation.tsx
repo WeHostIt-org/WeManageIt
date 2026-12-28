@@ -69,10 +69,10 @@ export function RunsTable({
       <table aria-label="Rotations">
         <thead>
           <tr>
-            <th>WHEN</th>
-            {named && <th>SECRET</th>}
-            <th>STARTED BY</th>
-            <th>STATE</th>
+            <th>When</th>
+            {named && <th>Secret</th>}
+            <th>Started By</th>
+            <th>State</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>

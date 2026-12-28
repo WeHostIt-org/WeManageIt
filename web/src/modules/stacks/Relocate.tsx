@@ -112,7 +112,7 @@ export function RelocatePlan({ plan }: { plan: RelocatePreview }) {
           </dd>
         </div>
       </dl>
-      <Mounts title="Moves With the Directory" list={plan.moves} />
+      <Mounts title="Moves with the Directory" list={plan.moves} />
       <Mounts title="Stays Where It Is" list={plan.stays} />
     </>
   );
@@ -138,7 +138,7 @@ function RelocateOptions({
           disabled={disabled}
           onChange={(e) => onChange({ ...value, checksums: e.target.checked })}
         />
-        Verify With Checksums
+        Verify with Checksums
       </label>
       <HelpTip doc="stacks" className="muted small">
         Compares every file&apos;s content after the copy, not only its size.

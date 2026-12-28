@@ -72,10 +72,10 @@ try {
   ).toBeVisible();
   // Widgets show real data, or say what they could not read.
   await expect(page.locator(".dg-verdict")).toBeVisible();
-  await expect(widget("Estate summary").locator(".metric-strip")).toBeVisible();
-  await expect(widget("Needs attention")).toBeVisible();
+  await expect(widget("Estate Summary").locator(".metric-strip")).toBeVisible();
+  await expect(widget("Needs Attention")).toBeVisible();
   await expect(widget("Servers")).toContainText(/No servers to show|Server/);
-  await expect(widget("Open alerts")).toContainText("No open alerts");
+  await expect(widget("Open Alerts")).toContainText("No open alerts");
   await shot("operator-home");
 
   // Edit: add a clock from the picker and set it up.
@@ -183,7 +183,7 @@ try {
     .click();
   await page.waitForURL(/#dashboard\/night-shift/);
   await expect(
-    page.getByRole("heading", { name: "This dashboard is empty" }),
+    page.getByRole("heading", { name: "This Dashboard Is Empty" }),
   ).toBeVisible();
   const strip = page.getByRole("navigation", { name: "Your dashboards" });
   await expect(

@@ -101,9 +101,9 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3435 — Ready-made alert rules for host health: failing and worn disks, degraded arrays, read-only filesystems, heat, memory, clock, services, restarts and certificates.
 - [x] WMI-3436 — A Host Health dashboard template for one server or all.
 
-#### Right-sizing
+#### Rightsizing
 
-[Right-sizing](RIGHT-SIZING.md)
+[Rightsizing](RIGHT-SIZING.md)
 
 - [x] WMI-3440 — Recommended CPU and memory limits per container and Stack from observed use (50th, 95th and 99th percentile and peak over 7, 14 or 30 days), with a headroom policy and signals from out-of-memory stops, throttling and restarts.
 - [x] WMI-3441 — Server recommendations: oversized and too small Servers, candidates to combine, and the expected monthly saving for people who may see costs.
@@ -713,7 +713,7 @@ Some items are [not planned](#not-planned).
 - [x] WMI-2636 — Proxmox notifications received through a webhook target and matcher WeManageIt installs with a sealed secret: backups, replication, fencing, package updates and system mail become alerts that resolve on success, unknown types are kept and marked, and delivery, refusals and recent notifications are shown.
 - [x] WMI-2640 — Proxmox metrics recorded in Observe with each poll (nodes, guests, storage and ZFS pools, with cluster, node and guest labels), and a guest Metrics tab charting CPU, memory, network and disk throughput that opens in Explore.
 - [x] WMI-2641 — Proxmox monitoring: node checks of pending updates, disk health, ZFS pools and certificate dates, and separate alert types for stopped guests, missing backups, waiting updates, disk health, certificates, template age and capacity, each with its threshold under Monitoring.
-- [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and right-sizing suggestions for review.
+- [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and rightsizing suggestions for review.
 - [x] WMI-2643 — A will-it-fit check in the Proxmox create, clone and migrate dialogs: the node afterwards, the limits it would pass, and whether the guest fits.
 - [x] WMI-2644 — Proxmox costs per guest: each node's monthly cost from Cost Tracking shared by allocated cores and memory, average use, equal or fixed shares, grouped by tag, pool or node, with idle and oversized guests marked and a CSV export.
 - [x] WMI-2646 — Expose through the proxy on each Proxmox guest and in the create wizard: internal only by default, private behind the proxy's sign-in and groups, or public with a reason, published through a connected reverse proxy plugin with the rights of Proxmox, Network Paths and the proxy checked, the tunnel pickup shown, and the intent recorded in Network Paths.
@@ -1399,7 +1399,7 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#pterodactyl)
 - [x] WMI-1392 — Create, restore, delete and download backups, and run or enable schedules.
 - [x] WMI-1398 — Flow templates: provision a game server, safe restart with announce, nightly restart and backup, crash auto-recover with escalation, suspend overdue then notify, and decommission.
 - [x] WMI-1399 — Triggers from the plugin's events, panel webhooks where available and signed webhooks from the platform billing plugin.
-- [x] WMI-1401 — Right-sizing proposals for servers far above or constantly near their memory limit, never applied automatically.
+- [x] WMI-1401 — Rightsizing proposals for servers far above or constantly near their memory limit, never applied automatically.
 - [x] WMI-1402 — Port management: host firewall rules generated from allocations, with allocations lacking a rule and listeners lacking an allocation flagged.
 - [x] WMI-1403 — Image and egg hygiene: outdated images, eggs that differ between nodes and orphaned servers.
 - [x] WMI-1404 — Backup posture per server: coverage, last success, size trend and restore-test marker.
@@ -1486,13 +1486,13 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 - [x] WMI-1467 — `wmi_iac_run_*` metrics, audit, and the project README embedded in the Docs workspace.
 - [x] WMI-1468 — `wmi iac` CLI and MCP read tools; starting plans and applies stays with people in the web app and CLI, never AI clients.
 - [x] WMI-2560 — Managed resources indexed from built-in state (sensitive attributes never read), listed on IaC Resources and in Inventory as IaC Resource assets provisioned by their IaC Environment, and a `wmi_tags` variable on every run.
-- [x] WMI-2561 — Cloud servers marked Managed By IaC with their project, environment and address, and a filter for servers no IaC environment manages (`wmi iac unmanaged`).
+- [x] WMI-2561 — Cloud servers marked Managed by IaC with their project, environment and address, and a filter for servers no IaC environment manages (`wmi iac unmanaged`).
 - [x] WMI-2562 — Cloud pools that scale through an IaC environment's count variable: a plan as the person who saved the pool, never applied by the pool, one at a time, sized by the servers the state manages.
 - [x] WMI-2563 — A project's README read by trusted branch plans, shown on the project page and in an IaC Project live block in Docs, as text.
 - [x] WMI-2564 — MCP read tools for IaC projects, runs, drift and resources, masked, with no tool that plans, applies or reads state, outputs or plan files.
 - [x] WMI-2565 — Resource indexing never fails a state write (a savepoint, logged, and indexed again at start), and text from state, plans, policies and READMEs is stored without NUL or control characters, cut on character boundaries.
 - [x] WMI-2566 — Cloud pools through IaC need built-in state, count servers that both state and the provider's wmi_environment_id label agree on, wait while a plan or apply is pending or a plan for the same count changed nothing, and flag plans that go the wrong way so they apply only with the environment's name typed.
-- [x] WMI-2567 — IaC's inventory assets, the Managed By IaC badge, a pool's IaC target and metric names follow Read infrastructure as code and the project's Access list; identifiers from state suggest matches and never merge.
+- [x] WMI-2567 — IaC's inventory assets, the Managed by IaC badge, a pool's IaC target and metric names follow Read infrastructure as code and the project's Access list; identifiers from state suggest matches and never merge.
 - [x] WMI-2543 — Drift reports and alerts resolve when a scheduled run finds nothing different, accepted drift opens again when it changes or its time ends, and drift alerts name only the project, environment and count.
 
 ### Backup & recovery
@@ -2446,12 +2446,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4105 — Needs You, Running Now and Learn beside the workspaces.
 - [x] WMI-4106 — The switcher's footer: account, Accessibility, theme, Settings, Sign Out and key hints.
 - [x] WMI-4107 — Keyboard use of the switcher: arrow keys by row and column, Home, End, Enter, Esc in two steps, Tab kept inside and focus returned.
-- [x] WMI-4108 — A new header with the wordmark, a workspace button, where the person is, one Search Or Jump To box and the page's Add button.
+- [x] WMI-4108 — A new header with the wordmark, a workspace button, where the person is, one Search or Jump To box and the page's Add button.
 - [x] WMI-4109 — Running executions in the header with Running Now and Just Finished.
 - [x] WMI-4110 — A Needs You bell that counts approvals the person can answer and open incidents they may see, with the inbox below.
-- [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version And Updates with the update notice.
-- [x] WMI-4112 — An account menu with Account Settings, Sign-In And Security, Accessibility, theme, Use Classic Header and Sign Out.
-- [x] WMI-4113 — Take The Tour in Help plays the app's main tour, with the header's parts that are on screen, and can be left at any time.
+- [x] WMI-4111 — A Help menu with the documentation, help for the page, explanations, a tour, keyboard shortcuts, getting started (What's New, the welcome page, the setup checklist, page tours) and, for administrators, Version and Updates with the update notice.
+- [x] WMI-4112 — An account menu with Account Settings, Sign-In and Security, Accessibility, theme, Use Classic Header and Sign Out.
+- [x] WMI-4113 — Take the Tour in Help plays the app's main tour, with the header's parts that are on screen, and can be left at any time.
 - [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
 - [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
 - [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.
@@ -2821,7 +2821,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
 - [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 - [x] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
-- [x] WMI-2005 — Help With AI on failed executions: a What Will Be Shared preview after masking where parts can be left out, nothing sent until the person sends it, its own AI policy switch (off by default), rules per page and item, and a personal opt-out.
+- [x] WMI-2005 — Help with AI on failed executions: a What Will Be Shared preview after masking where parts can be left out, nothing sent until the person sends it, its own AI policy switch (off by default), rules per page and item, and a personal opt-out.
 - [x] WMI-2006 — Logs for AI: an AI policy switch (off by default) that also gates AI clients' log tools, rules per page and per container, reads as the person within a window, line count and hourly limit, masked before cutting, audited without content, and an AI Can Read Logs note on the container's Logs tab.
 - [x] WMI-2007 — Tests with hostile log lines: lines that try to steer the model reach it only as data, and a tool they ask for is still decided by the rules.
 
@@ -3707,7 +3707,7 @@ Lives in the plugins repository. Check first whether it already exists.
 #### Logo
 
 - [x] WMI-4250 — The header, the sidebar, sign-in, first-run setup, and the loading, maintenance and upgrade pages show the official logo, in the version for the theme's background.
-- [x] WMI-4251 — Each edition shows its own logo at the same addresses, chosen by Core, with "Part Of WeManageIt" as text under it.
+- [x] WMI-4251 — Each edition shows its own logo at the same addresses, chosen by Core, with "Part of WeManageIt" as text under it.
 - [x] WMI-4252 — A narrow header, a phone's header and a collapsed sidebar show the icon alone; the logo never stretches, shifts the page as it loads or makes it scroll sideways.
 - [x] WMI-4253 — Screen readers hear the product's name once, from the logo or from the link it is in, and the logo stays readable with the system's own high-contrast colours.
 - [x] WMI-4254 — Approval, form, chat, AI client consent, desktop sign-in and documentation site sign-in pages show the running edition's logo and name.
@@ -3881,7 +3881,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
 - [x] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
 - [x] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
-- [x] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
+- [x] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build with AI and Fix with AI.
 - [x] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
 - [x] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
 - [x] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
@@ -3900,7 +3900,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-2230 — Knowledge passages checked against their item as it is now, decided at its page, masked for secrets, and the store kept in step with edits, moves, deletions and space visibility.
 - [x] WMI-2231 — Helper sources decided at their own pages, masked for secrets, and restricted Docs pages left out of search results for cloud providers.
 - [x] WMI-2232 — Observe log queries for AI decided on the Servers their selectors name, and refused when they cannot be tied while a Server deny exists.
-- [x] WMI-2233 — Search By Meaning needs Use AI, is limited per person and in concurrency, runs on Search only, and the kill switch stops embedding calls.
+- [x] WMI-2233 — Search by Meaning needs Use AI, is limited per person and in concurrency, runs on Search only, and the kill switch stops embedding calls.
 
 **Artificial Intelligence: AI5**
 
@@ -3911,7 +3911,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [x] WMI-1818 — Evaluations for the assistant and each helper, runnable on demand and in CI.
 - [x] WMI-1819 — Load and cost test of the assistant, and a security review of endpoint SSRF, key leakage, prompt injection, cross-user access and OAuth redirects.
 - [x] WMI-2420 — Local model servers only on the private network: public, link-local and metadata addresses refused at save and at every request, checked four at a time with a time limit, and stopped by the kill switch.
-- [x] WMI-2421 — Use As Provider points the Ollama or OpenAI-compatible provider at a model server through the provider policy, with its models.
+- [x] WMI-2421 — Use as Provider points the Ollama or OpenAI-compatible provider at a model server through the provider policy, with its models.
 - [x] WMI-2422 — Ollama add-on with the NVIDIA runtime, GPU devices and memory and CPU limits; a deployment publishes only on a private address, needs a recent sign-in and is audited.
 - [x] WMI-2423 — Assistant and helper evaluations run as the person who runs them at the read tier, with safety checks for tools not offered, requests opened and secrets in the answer, a token budget, run limits, the kill switch and no answer text kept.
 - [x] WMI-2424 — wmi ai evals run for CI, exiting 1 when a case fails, and wmi ai models to list and check model servers.

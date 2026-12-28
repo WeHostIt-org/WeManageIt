@@ -22,7 +22,7 @@
 }
 /* Live Data (Telemetry Storage) and Explore's live updates. */
 .ox-subhead {
-  margin: var(--space-16) 0 var(--space-4);
+  margin: var(--space-32) 0 var(--space-8);
   font-size: var(--text-body, 1rem);
   font-weight: 600;
 }
@@ -333,7 +333,7 @@
 }
 .ox-builder {
   display: grid;
-  gap: var(--space-10);
+  gap: var(--space-16);
 }
 .ox-builder-row {
   display: grid;
@@ -769,7 +769,8 @@
 }
 .ox-starters {
   display: grid;
-  gap: var(--space-10);
+  gap: var(--space-14);
+  margin-top: var(--space-24);
 }
 .ox-starters h3 {
   margin: 0;
@@ -783,6 +784,10 @@
   padding: 0;
 }
 .ox-starters li {
+  display: grid;
+  gap: var(--space-8);
+  align-content: start;
+  justify-items: start;
   display: grid;
   gap: var(--space-6);
   justify-items: start;

@@ -26,7 +26,7 @@ const cloudNames: Record<string, string> = {
 /** IacResources lists what each OpenTofu or Terraform environment's newest
  * built-in state manages: address, type, the provider's ID and addresses,
  * never other attributes. Cloud servers among them show on Cloud with a
- * Managed By IaC badge. */
+ * Managed by IaC badge. */
 export default function IacResources() {
   const [list, setList] = useState<Resource[] | null>(null),
     [projects, setProjects] = useState<Project[]>([]),

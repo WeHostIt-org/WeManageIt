@@ -46,7 +46,7 @@ test("a failed or old sample never reads as live", () => {
   const now = 1_800_000_000_000;
   assert.equal(
     freshness(undefined, 5, now).label,
-    "Waiting For The First Sample",
+    "Waiting for the First Sample",
   );
   assert.equal(freshness(sample({}), 5, now + 4000).label, "Live");
   assert.equal(freshness(sample({}), 5, now + 16000).label, "Stale");
@@ -139,7 +139,7 @@ test("thresholds and locks are told in words before plain states", () => {
     sessionState(
       session({ state: "idle in transaction", flags: ["idle-in-transaction"] }),
     ),
-    ["Idle In Transaction Too Long", "warn"],
+    ["Idle in Transaction Too Long", "warn"],
   );
   assert.deepEqual(sessionState(session({ blockedBy: [7] })), [
     "Blocked",

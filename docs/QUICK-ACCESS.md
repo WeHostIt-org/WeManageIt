@@ -98,7 +98,7 @@ Each workspace's sidebar starts with a **Favourites** block: your favourites in 
 - Pinned views show with a pin icon, and their accessible name says **Pinned View**.
 - The favourite you are on is marked as the current page, as in the page list. When a pinned view of the page is open, the pinned view is marked instead.
 
-To reorder or rename favourites, use the Quick Access menu; the block follows the same order.
+To rename a favourite, point at it and choose the pencil (**Rename**), type your own name and press **Enter**. **Escape** leaves it as it was, and an empty name goes back to the page's title. To reorder favourites, use the Quick Access menu; the block follows the same order.
 
 ## Favourites in search
 

@@ -18,7 +18,7 @@ export function HiddenByAdministrator({
       <section className="panel not-included" aria-label="Hidden section">
         <h3>
           <EyeOff size={20} aria-hidden="true" />
-          Hidden By Your Administrator
+          Hidden by Your Administrator
         </h3>
         <p className="muted">
           {title} is hidden for you.{" "}

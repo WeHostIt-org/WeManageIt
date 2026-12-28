@@ -175,10 +175,10 @@ export default function ServiceLogs() {
         <table className="log-table">
           <thead>
             <tr>
-              <th>TIME</th>
-              <th>SOURCE</th>
-              <th>LEVEL</th>
-              <th>MESSAGE</th>
+              <th>Time</th>
+              <th>Source</th>
+              <th>Level</th>
+              <th>Message</th>
             </tr>
           </thead>
           <tbody>

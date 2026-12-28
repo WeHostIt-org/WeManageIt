@@ -91,7 +91,7 @@ export default function RightSizing({
       <SectionTitle
         helpDoc="rightsizing"
         eyebrow="INFRASTRUCTURE"
-        title="Right-Sizing"
+        title="Rightsizing"
         description="Recommended limits for containers and Stacks, and sizes for Servers, from what they really used. Nothing changes by itself."
         action={
           data?.manage && (
@@ -160,7 +160,7 @@ export default function RightSizing({
                 ]}
               />
               <Tabs
-                label="Right-Sizing"
+                label="Rightsizing"
                 active={tab}
                 onChange={setTab}
                 tabs={[
@@ -884,7 +884,7 @@ function SettingsDialog({
   const approval = (change: Partial<SizingSettings["approval"]>) =>
     s && setDraft({ ...s, approval: { ...s.approval, ...change } });
   return (
-    <Modal title="Right-Sizing Settings" onClose={onClose} wide>
+    <Modal title="Rightsizing Settings" onClose={onClose} wide>
       <ListState read={read} loading="Loading settings…" empty={null}>
         {s && (
           <form

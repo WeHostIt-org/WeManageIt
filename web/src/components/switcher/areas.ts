@@ -138,15 +138,22 @@ export function matchAreas(
   ];
 }
 
-export type SwitcherChoice = "new" | "classic";
+/** new: the new header and switcher. menu: the new header with the classic
+ * workspace menu. classic: the header and menu from before. */
+export const switcherChoices = ["new", "menu", "classic"] as const;
+export type SwitcherChoice = (typeof switcherChoices)[number];
+export const switcherNames: Record<SwitcherChoice, string> = {
+  new: "New",
+  menu: "New Header, Classic Menu",
+  classic: "Classic",
+};
 /** switcherOf is the switcher a person uses: their own choice, else the
  * instance's, else the new one. */
 export function switcherOf(
   view: Pick<SectionView, "switcher" | "switcherDefault">,
 ): SwitcherChoice {
-  if (view.switcher === "new" || view.switcher === "classic")
-    return view.switcher;
-  return view.switcherDefault === "classic" ? "classic" : "new";
+  const known = (v?: string) => switcherChoices.find((c) => c === v);
+  return known(view.switcher) ?? known(view.switcherDefault) ?? "new";
 }
 
 export type Box = { left: number; top: number; width: number; height: number };

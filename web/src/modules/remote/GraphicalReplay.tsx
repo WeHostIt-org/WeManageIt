@@ -118,7 +118,7 @@ export default function GraphicalReplay({ cast }: { cast: Cast }) {
           {playing ? <Pause size={16} /> : <Play size={16} />}
           {playing ? "Pause" : "Play"}
         </button>
-        <button onClick={() => jump(0)} aria-label="Back To Start">
+        <button onClick={() => jump(0)} aria-label="Back to Start">
           <SkipBack size={16} />
           Start
         </button>

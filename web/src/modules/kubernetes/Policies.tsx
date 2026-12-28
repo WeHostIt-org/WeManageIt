@@ -201,9 +201,9 @@ function PodSecurity({
               <tr>
                 <th scope="col">Namespace</th>
                 <th scope="col">Enforced</th>
-                <th scope="col">Warns / records</th>
-                <th scope="col">Running pods</th>
-                <th scope="col">Would refuse</th>
+                <th scope="col">Warns / Records</th>
+                <th scope="col">Running Pods</th>
+                <th scope="col">Would Refuse</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -588,7 +588,7 @@ function Policies({
                 <th scope="col">Policy</th>
                 <th scope="col">Rule</th>
                 <th scope="col">Engine</th>
-                <th scope="col">On breach</th>
+                <th scope="col">On Breach</th>
                 <th scope="col">State</th>
                 <th scope="col">Violations</th>
                 <th scope="col">

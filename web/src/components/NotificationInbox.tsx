@@ -222,7 +222,7 @@ export default function NotificationInbox({
       <div
         className="account-popover inbox-popover"
         role="dialog"
-        aria-label={needs ? "Needs You And Notifications" : "Notifications"}
+        aria-label={needs ? "Needs You and Notifications" : "Notifications"}
       >
         {needs && (
           <section className="inbox-needs">

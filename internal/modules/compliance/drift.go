@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -118,6 +117,15 @@ func (m *Module) recordDrift(ctx context.Context, detector string, asset AssetIn
 	return m.resolveMissing(ctx, asset.Key, []string{check}, append(keys, ""), scanID)
 }
 
+// closeDrift resolves a detector's drift and findings of an asset it does
+// not check.
+func (m *Module) closeDrift(ctx context.Context, detector, asset string) error {
+	if _, err := m.DB.Exec(ctx, `UPDATE compliance_drift SET resolved_at=now() WHERE detector=$1 AND asset=$2 AND resolved_at IS NULL`, detector, asset); err != nil {
+		return err
+	}
+	return m.resolveMissing(ctx, asset, []string{"drift." + detector}, []string{}, "")
+}
+
 // DriftRequest starts a drift check of one asset or one detector.
 type DriftRequest struct {
 	Asset    string `json:"asset,omitempty"`
@@ -192,6 +200,15 @@ func (m *Module) stackDrift(ctx context.Context, asset, env, jobID string, out i
 			}
 			byEnv[s.Environment] = containers
 		}
+		if s.Definition == "" && s.Rendered == "" {
+			// Nothing to compare with: what an earlier check took for drift
+			// is closed, and no pass is recorded.
+			if err := m.closeDrift(ctx, "stack", StackKey(s.ID)); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Stack %s runs from files on its Server, which this check does not read.\n", s.Name)
+			continue
+		}
 		items, err := StackDrift(s, containers)
 		if err != nil {
 			fmt.Fprintf(out, "%s: %v\n", s.Name, err)
@@ -225,141 +242,6 @@ func normalizeImage(ref string) string {
 		s += "@" + r.Digest
 	}
 	return s
-}
-
-func asStrings(v any) []string {
-	out := []string{}
-	switch t := v.(type) {
-	case []any:
-		for _, x := range t {
-			out = append(out, fmt.Sprint(x))
-		}
-	case []string:
-		out = append(out, t...)
-	}
-	return out
-}
-
-// StackDrift compares a saved stack's services with the containers that
-// run them (Compose project and service labels): missing and extra
-// services, and per service the image, privileged mode, restart policy,
-// declared environment variable names and published ports.
-func StackDrift(s SavedStack, containers []map[string]any) ([]DriftItem, error) {
-	input, err := ComposeInput(s.Name, s.Definition)
-	if err != nil {
-		return nil, err
-	}
-	services, _ := input["services"].(map[string]any)
-	running := map[string][]map[string]any{}
-	for _, c := range containers {
-		labels, _ := c["labels"].(map[string]any)
-		if fmt.Sprint(labels["com.docker.compose.project"]) != s.Name {
-			continue
-		}
-		svc := fmt.Sprint(labels["com.docker.compose.service"])
-		running[svc] = append(running[svc], c)
-	}
-	items := []DriftItem{}
-	names := make([]string, 0, len(services))
-	for n := range services {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		svc, _ := services[name].(map[string]any)
-		if _, profiled := svc["profiles"]; profiled {
-			continue
-		}
-		if deploy, ok := svc["deploy"].(map[string]any); ok && fmt.Sprint(deploy["replicas"]) == "0" {
-			continue
-		}
-		list := running[name]
-		if len(list) == 0 {
-			items = append(items, DriftItem{Key: "service " + name, Kind: "missing", Desired: "running", Actual: "no container"})
-			continue
-		}
-		c := list[0]
-		if declared, ok := svc["image"].(string); ok && declared != "" {
-			actual := fmt.Sprint(c["image"])
-			if normalizeImage(declared) != normalizeImage(actual) && !strings.HasPrefix(normalizeImage(actual), normalizeImage(declared)+"@") {
-				items = append(items, DriftItem{Key: "service " + name + ": image", Kind: "changed", Desired: declared, Actual: actual,
-					Diff: "- image: " + declared + "\n+ image: " + actual})
-			}
-		}
-		wantPriv := fmt.Sprint(svc["privileged"]) == "true"
-		if got, _ := c["privileged"].(bool); got != wantPriv {
-			items = append(items, DriftItem{Key: "service " + name + ": privileged", Kind: "changed", Desired: fmt.Sprint(wantPriv), Actual: fmt.Sprint(got)})
-		}
-		wantRestart := "no"
-		if r, ok := svc["restart"].(string); ok && r != "" {
-			wantRestart = r
-		}
-		if got := fmt.Sprint(c["restart"]); got != "" && got != "<nil>" && got != wantRestart && !(wantRestart == "no" && got == "") {
-			items = append(items, DriftItem{Key: "service " + name + ": restart", Kind: "changed", Desired: wantRestart, Actual: got,
-				Diff: "- restart: " + wantRestart + "\n+ restart: " + got})
-		}
-		envNames := asStrings(c["envNames"])
-		declaredEnv := []string{}
-		switch e := svc["environment"].(type) {
-		case map[string]any:
-			for k := range e {
-				declaredEnv = append(declaredEnv, k)
-			}
-		case []any:
-			for _, x := range e {
-				k, _, _ := strings.Cut(fmt.Sprint(x), "=")
-				declaredEnv = append(declaredEnv, k)
-			}
-		}
-		sort.Strings(declaredEnv)
-		missingEnv := []string{}
-		for _, k := range declaredEnv {
-			if len(envNames) > 0 && !slices.Contains(envNames, k) {
-				missingEnv = append(missingEnv, k)
-			}
-		}
-		if len(missingEnv) > 0 {
-			items = append(items, DriftItem{Key: "service " + name + ": environment", Kind: "changed", Desired: strings.Join(declaredEnv, ","), Actual: "missing " + strings.Join(missingEnv, ",")})
-		}
-		declaredPorts := []string{}
-		for _, p := range asStrings(svc["ports"]) {
-			declaredPorts = append(declaredPorts, publishedPort(p))
-		}
-		sort.Strings(declaredPorts)
-		actualPorts := asStrings(c["publishedPorts"])
-		sort.Strings(actualPorts)
-		if len(declaredPorts) > 0 || len(actualPorts) > 0 {
-			if strings.Join(declaredPorts, ",") != strings.Join(actualPorts, ",") && c["publishedPorts"] != nil {
-				items = append(items, DriftItem{Key: "service " + name + ": ports", Kind: "changed", Desired: strings.Join(declaredPorts, ","), Actual: strings.Join(actualPorts, ",")})
-			}
-		}
-	}
-	extra := []string{}
-	for svc := range running {
-		if _, ok := services[svc]; !ok {
-			extra = append(extra, svc)
-		}
-	}
-	sort.Strings(extra)
-	for _, svc := range extra {
-		items = append(items, DriftItem{Key: "service " + svc, Kind: "extra", Desired: "not declared", Actual: fmt.Sprintf("%d container(s)", len(running[svc]))})
-	}
-	return items, nil
-}
-
-// publishedPort normalizes a Compose short port ("8080:80", "127.0.0.1:8080:80/udp")
-// to "<host port>/<proto>".
-func publishedPort(p string) string {
-	proto := "tcp"
-	if before, after, ok := strings.Cut(p, "/"); ok {
-		p, proto = before, after
-	}
-	parts := strings.Split(p, ":")
-	host := parts[0]
-	if len(parts) >= 2 {
-		host = parts[len(parts)-2]
-	}
-	return host + "/" + proto
 }
 
 func (m *Module) gitopsDrift(ctx context.Context, only, jobID string, out io.Writer) error {

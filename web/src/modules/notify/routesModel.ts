@@ -163,7 +163,7 @@ export function eventState(
         tone: "neutral",
       };
     case "waiting-ack":
-      return { text: "Waiting For Acknowledgement", tone: "warn" };
+      return { text: "Waiting for Acknowledgement", tone: "warn" };
     case "acknowledged":
       return { text: "Acknowledged", tone: "good" };
   }
@@ -272,7 +272,7 @@ export const joinChoices: [number, string][] = [
 /** severityChoices are the Escalate step's severities; 0 follows the
  * event's level. */
 export const severityChoices: [number, string][] = [
-  [0, "From The Event's Level"],
+  [0, "From the Event's Level"],
   [1, "SEV1 · Critical"],
   [2, "SEV2 · Major"],
   [3, "SEV3 · Minor"],

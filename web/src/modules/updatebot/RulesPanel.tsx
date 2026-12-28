@@ -148,9 +148,9 @@ export default function RulesPanel({
             <table aria-label="Rules">
               <thead>
                 <tr>
-                  <th>IMAGE</th>
-                  <th>DOES</th>
-                  <th>ACTIONS</th>
+                  <th>Image</th>
+                  <th>Does</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -253,10 +253,10 @@ export default function RulesPanel({
             <table aria-label="Ignored images">
               <thead>
                 <tr>
-                  <th>IMAGE</th>
-                  <th>REASON</th>
-                  <th>UNTIL</th>
-                  <th>ACTIONS</th>
+                  <th>Image</th>
+                  <th>Reason</th>
+                  <th>Until</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>

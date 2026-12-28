@@ -193,7 +193,7 @@ function Numbers({
   const s = o.summary;
   if (!s.failure.count && !s.incidents)
     return (
-      <Empty title="No Deployments In This Period">
+      <Empty title="No Deployments in This Period">
         Deployments of stacks and GitOps syncs count on their own. Other
         pipelines report theirs through a webhook source.
       </Empty>
@@ -217,7 +217,7 @@ function Numbers({
       </p>
       <div className="dm-charts">
         <Panel
-          title={`Deployments By ${per}`}
+          title={`Deployments by ${per}`}
           action={
             <button type="button" onClick={() => show("deployments")}>
               Show Deployments
@@ -240,7 +240,7 @@ function Numbers({
           />
         </Panel>
         <Panel
-          title={`Median Lead Time By ${per}, In ${unit[0].toUpperCase()}${unit.slice(1)}`}
+          title={`Median Lead Time by ${per}, in ${unit[0].toUpperCase()}${unit.slice(1)}`}
         >
           <BarChart
             label={`Median lead time by ${o.unit}`}
@@ -266,7 +266,7 @@ function Numbers({
           onShow={() => show("deployments", "lead")}
         />
         <Spread
-          title="Time To Restore Spread"
+          title="Time to Restore Spread"
           d={o.restore}
           noun="Incidents"
           button="Show Incidents"
@@ -282,7 +282,7 @@ function Numbers({
                 <th scope="col">Deployments</th>
                 <th scope="col">Lead Time</th>
                 <th scope="col">Failed Changes</th>
-                <th scope="col">Time To Restore</th>
+                <th scope="col">Time to Restore</th>
               </tr>
             </thead>
             <tbody>
@@ -360,7 +360,7 @@ function Spread({
 const metrics: [string, string][] = [
   ["", "All"],
   ["frequency", "Succeeded"],
-  ["lead", "With A Lead Time"],
+  ["lead", "With a Lead Time"],
   ["failed", "Failed Changes"],
 ];
 
@@ -510,7 +510,7 @@ function Incidents({ route }: { route: Route }) {
       read={read}
       loading="Loading incidents…"
       empty={
-        <Empty title="No Incidents In This Period">
+        <Empty title="No Incidents in This Period">
           Incidents count when they are restored in the period, for the service
           they name.
         </Empty>
@@ -524,8 +524,8 @@ function Incidents({ route }: { route: Route }) {
                 <th scope="col">Incident</th>
                 <th scope="col">Service</th>
                 <th scope="col">Began</th>
-                <th scope="col">Time To Restore</th>
-                <th scope="col">After A Deployment</th>
+                <th scope="col">Time to Restore</th>
+                <th scope="col">After a Deployment</th>
               </tr>
             </thead>
             <tbody>

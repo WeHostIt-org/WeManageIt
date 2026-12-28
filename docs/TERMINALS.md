@@ -84,7 +84,7 @@ See the [OpenAPI contract](openapi.json):
 
 **Remote Access:** `POST /api/terminals` with a `connectionId` opens a [Remote Access](REMOTE-ACCESS.md) connection on its own server. Everything above still applies, Connect access is checked on top, the launch is audited as `remote.connection.launch`, and the session lists its `connectionId`.
 
-**Recording:** [Remote Access](REMOTE-ACCESS.md#recording) records sessions when its settings or a connection ask for it, and with **Apply To Every Terminal** also terminals opened here. A recorded session prints `[This session is recorded]` when it opens and lists `recorded: true`; when recording is required and cannot start, `POST /api/terminals` answers 503 and no session opens.
+**Recording:** [Remote Access](REMOTE-ACCESS.md#recording) records sessions when its settings or a connection ask for it, and with **Apply to Every Terminal** also terminals opened here. A recorded session prints `[This session is recorded]` when it opens and lists `recorded: true`; when recording is required and cannot start, `POST /api/terminals` answers 503 and no session opens.
 **Attaching (WebSocket):** request the `wmi.terminal.v1` subprotocol.
 
 - **From the server:** the scrollback and then live output, as binary frames. A `{"type":"exit","code":n}` text frame reports that the session ended.

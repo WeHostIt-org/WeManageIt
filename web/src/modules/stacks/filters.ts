@@ -26,6 +26,8 @@ export type Row = {
   tags: string[];
   autoUpdate: boolean;
   updates: boolean;
+  /** Whether the person starred it. */
+  starred?: boolean;
   /** Open config drift items other than being behind origin (Git Stacks). */
   drift?: number;
 };
@@ -74,6 +76,8 @@ export type Filters = {
   auto: string;
   updates: boolean;
   webhook: boolean;
+  /** Stacks the person starred. */
+  starred: boolean;
   tags: string[];
   /** "succeeded", "failed", "never" or "" for any. */
   deploy: string;
@@ -95,6 +99,7 @@ export const none: Filters = {
   auto: "",
   updates: false,
   webhook: false,
+  starred: false,
   tags: [],
   deploy: "",
   within: 0,
@@ -110,8 +115,9 @@ export function active(f: Filters) {
     f.sources.length +
     f.tags.length +
     [f.repository, f.branch, f.auto, f.deploy].filter(Boolean).length +
-    [f.behind, f.drifted, f.updates, f.webhook, f.within > 0].filter(Boolean)
-      .length
+    [f.behind, f.drifted, f.updates, f.webhook, f.starred, f.within > 0].filter(
+      Boolean,
+    ).length
   );
 }
 
@@ -152,6 +158,7 @@ export function parse(query: string): Filters {
     auto: auto === "on" || auto === "off" ? auto : "",
     updates: p.get("updates") === "1",
     webhook: p.get("webhook") === "1",
+    starred: p.get("starred") === "1",
     tags: many("tag"),
     deploy: (DEPLOYS as readonly string[]).includes(deploy) ? deploy : "",
     within: (WITHIN as readonly number[]).includes(within) ? within : 0,
@@ -174,6 +181,7 @@ export function format(f: Filters) {
   if (f.auto) p.set("auto", f.auto);
   if (f.updates) p.set("updates", "1");
   if (f.webhook) p.set("webhook", "1");
+  if (f.starred) p.set("starred", "1");
   for (const t of f.tags) p.append("tag", t);
   if (f.deploy) p.set("deploy", f.deploy);
   if (f.within) p.set("within", String(f.within));
@@ -240,6 +248,7 @@ export function matches(row: Row, f: Filters, now = Date.now()) {
   if (f.drifted && !row.drift) return false;
   if (f.auto && row.autoUpdate !== (f.auto === "on")) return false;
   if (f.updates && !row.updates) return false;
+  if (f.starred && !row.starred) return false;
   if (f.webhook && !s.configuration?.webhook?.enabled) return false;
   if (f.tags.length && !f.tags.every((t) => row.tags.includes(t))) return false;
   const deploy = row.status?.lastDeploy;
@@ -354,7 +363,7 @@ export function chips(
   if (f.drifted)
     out.push({
       key: "drifted",
-      label: "Drifted from Git",
+      label: "Drifted From Git",
       without: { ...f, drifted: false },
     });
   if (f.auto)
@@ -374,6 +383,12 @@ export function chips(
       key: "webhook",
       label: "Webhook On",
       without: { ...f, webhook: false },
+    });
+  if (f.starred)
+    out.push({
+      key: "starred",
+      label: "Starred",
+      without: { ...f, starred: false },
     });
   for (const t of f.tags)
     out.push({ key: "tag:" + t, label: "Tag: " + t, without: drop("tags", t) });

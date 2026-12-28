@@ -490,10 +490,10 @@ export function CloudflareChangesPanel({
             <table aria-label="Cloudflare rules WeManageIt made">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>ZONE</th>
-                  <th>STATE</th>
-                  <th>UNTIL</th>
+                  <th>Rule</th>
+                  <th>Zone</th>
+                  <th>State</th>
+                  <th>Until</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -579,10 +579,10 @@ export function CloudflareChangesPanel({
             <table aria-label="Recent Cloudflare changes">
               <thead>
                 <tr>
-                  <th>WHEN</th>
-                  <th>CHANGE</th>
-                  <th>STATE</th>
-                  <th>BY</th>
+                  <th>When</th>
+                  <th>Change</th>
+                  <th>State</th>
+                  <th>By</th>
                 </tr>
               </thead>
               <tbody>

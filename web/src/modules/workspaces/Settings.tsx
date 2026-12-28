@@ -175,9 +175,9 @@ export default function Settings({
               <table aria-label="Workspace members">
                 <thead>
                   <tr>
-                    <th>USER</th>
-                    <th>ROLE</th>
-                    <th>ADDED</th>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Added</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>

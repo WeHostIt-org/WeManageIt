@@ -10,7 +10,7 @@ This guide moves a GitLab project's issues into a [Work](WORK.md) project. You n
 4. **Add the people.** A GitLab person is suggested when their public email matches a person's email here; you confirm each suggestion. Usernames alone are never matched.
 5. **Make a token** in GitLab with the read_api scope, for a person or bot who can see the project. A project or group access token with the Reporter role is enough.
 
-WeManageIt must be able to reach GitLab's address. It does not follow redirects, so use the address GitLab answers on. Loopback, link-local, cloud metadata and WeManageIt's own addresses are always refused. A GitLab on a private network (such as 10.x or 192.168.x) needs **Allow A Private Address**, which is recorded in the audit log. When GitLab refuses a request, the import says what kind of failure it was (sign-in, not found, busy or a server error), not GitLab's reply.
+WeManageIt must be able to reach GitLab's address. It does not follow redirects, so use the address GitLab answers on. Loopback, link-local, cloud metadata and WeManageIt's own addresses are always refused. A GitLab on a private network (such as 10.x or 192.168.x) needs **Allow a Private Address**, which is recorded in the audit log. When GitLab refuses a request, the import says what kind of failure it was (sign-in, not found, busy or a server error), not GitLab's reply.
 
 ## Import
 

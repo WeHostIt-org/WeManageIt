@@ -142,7 +142,7 @@ export function ObjectsTab({
               <thead>
                 <tr>
                   <th scope="col">Name</th>
-                  <th scope="col">Used by</th>
+                  <th scope="col">Used By</th>
                   <th scope="col">Labels</th>
                   <th scope="col">Created</th>
                   {access.admin && (

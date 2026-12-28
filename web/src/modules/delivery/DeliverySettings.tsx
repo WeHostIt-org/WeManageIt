@@ -498,9 +498,9 @@ export default function DeliverySettings({
                 <table>
                   <thead>
                     <tr>
-                      <th>ITEM</th>
-                      <th>HERE</th>
-                      <th>IN {fork.parentName.toUpperCase()}</th>
+                      <th>Item</th>
+                      <th>Here</th>
+                      <th>In {fork.parentName}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -586,9 +586,9 @@ export default function DeliverySettings({
           <table>
             <thead>
               <tr>
-                <th>TESTED ITEM</th>
-                <th>TEST ACTION</th>
-                <th>LATEST RESULT</th>
+                <th>Tested Item</th>
+                <th>Test Action</th>
+                <th>Latest Result</th>
                 <th></th>
               </tr>
             </thead>

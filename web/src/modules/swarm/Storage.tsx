@@ -443,8 +443,8 @@ export function VolumesTab({
                   <th scope="col">Availability</th>
                   <th scope="col">Access</th>
                   <th scope="col">Size</th>
-                  <th scope="col">Published on</th>
-                  <th scope="col">Used by</th>
+                  <th scope="col">Published On</th>
+                  <th scope="col">Used By</th>
                   {access.admin && (
                     <th scope="col">
                       <span className="sr-only">Actions</span>
@@ -540,7 +540,7 @@ export function VolumesTab({
               <thead>
                 <tr>
                   <th scope="col">Volume</th>
-                  <th scope="col">Mounted by</th>
+                  <th scope="col">Mounted By</th>
                 </tr>
               </thead>
               <tbody>

@@ -296,7 +296,7 @@ The **Capacity** tab compares what the running guests are given against what the
 
 - **Nodes**: vCPUs per physical core, memory allocated and used, and when memory runs out at the current trend.
 - **Storage**: space used and the thin-provisioned space allocated, and when it fills at the current trend.
-- **Right-Sizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing. Containers and Servers have [their own recommendations](RIGHT-SIZING.md).
+- **Rightsizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing. Containers and Servers have [their own recommendations](RIGHT-SIZING.md).
 
 WeManageIt keeps an hourly sample of each node, storage and running guest for 35 days (each kind at most once an hour), and forecasts from a straight line through them. The limits are set under Monitoring: **vCPUs Per Core** (4), **Memory Overcommit** (1.2 times the node's memory), **Thin Disk Overcommit** (1.5 times the storage) and **Alert When Full Within** (30 days).
 
@@ -310,7 +310,7 @@ The **Costs** tab splits each node's monthly cost over its guests. No price is b
 - **Average Use**: the same, from what the guest used over the month;
 - **Equal Shares**, or **Fixed Shares** you give per guest ID.
 
-A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. **Month** starts at the month shown; choose an earlier one to see it (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
+A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when rightsizing suggests a smaller size. **Month** starts at the month shown; choose an earlier one to see it (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
 
 ## Administration
 

@@ -70,13 +70,13 @@ export default function AssetsPanel() {
             <table aria-label="Lifecycle">
               <thead>
                 <tr>
-                  <th>DEVICE</th>
-                  <th>OWNER</th>
-                  <th>STATUS</th>
-                  <th>PURCHASED</th>
-                  <th>WARRANTY</th>
-                  <th>COST CENTRE</th>
-                  <th>INVENTORY</th>
+                  <th>Device</th>
+                  <th>Owner</th>
+                  <th>Status</th>
+                  <th>Purchased</th>
+                  <th>Warranty</th>
+                  <th>Cost Centre</th>
+                  <th>Inventory</th>
                 </tr>
               </thead>
               <tbody>

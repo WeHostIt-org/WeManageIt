@@ -907,7 +907,7 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 	}
 	var notices []Notice
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
-		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
+		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned to You: " + key, Body: c.summary, Link: "#work/" + key})
 	}
 	if !c.portal {
 		notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
@@ -1442,7 +1442,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	var notices []Notice
 	if newAssignee != "" && newAssignee != v.UserID {
-		notices = append(notices, Notice{UserID: newAssignee, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
+		notices = append(notices, Notice{UserID: newAssignee, Kind: "assigned", ActorID: v.UserID, Title: "Assigned to You: " + x.key, Body: summary, Link: "#work/" + x.key})
 	}
 	if newMentions != "" {
 		old := map[string]bool{}

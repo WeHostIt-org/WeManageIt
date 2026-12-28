@@ -81,7 +81,7 @@ func TestHiddenSections(t *testing.T) {
 	}
 	var general map[string]any
 	json.Unmarshal(f.call(f.admin, "GET", "/api/settings", nil, 200), &general)
-	general["switcher"] = "menu"
+	general["switcher"] = "sideways"
 	f.call(f.admin, "PUT", "/api/settings", general, 400)
 	general["switcher"] = "classic"
 	f.call(f.viewer, "PUT", "/api/settings", general, 403)

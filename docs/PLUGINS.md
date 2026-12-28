@@ -1329,7 +1329,7 @@ A plugin for API 13 may add a panel to [Work](WORK.md) issues:
 
 `source` is a read handler. Core runs it for the person looking at the issue, after checking they may browse it, with these arguments: `issueKey`, `projectKey`, `type`, `status`, `labels` and `summary`. It never receives the issue's description, comments, fields or attachments. It answers blocks as a container panel does, and its actions are handler calls, which need an administrator. Panels are drawn below the issue's links and files, once per connection.
 
-A panel shows only after an administrator adds the plugin to **Plugins With Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
+A panel shows only after an administrator adds the plugin to **Plugins with Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
 
 ## More rights, console ports and guarded settings (API 15)
 
@@ -1355,7 +1355,7 @@ A panel shows only after an administrator adds the plugin to **Plugins With Issu
 
 ## Work extensions (API 16)
 
-API 16 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for nobody, since customers are not staff: no `ctx.wmi`, and a read's time limit), and gets only what is listed here. Work extensions run only on an instance connection: the plugin's own, or its first configured named connection that no workspace owns; with none, they are refused. These handlers run only where Work shows them: the generic handler call route refuses them.
+API 16 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins with Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for nobody, since customers are not staff: no `ctx.wmi`, and a read's time limit), and gets only what is listed here. Work extensions run only on an instance connection: the plugin's own, or its first configured named connection that no workspace owns; with none, they are refused. These handlers run only where Work shows them: the generic handler call route refuses them.
 
 ```json
 {

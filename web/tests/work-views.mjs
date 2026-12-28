@@ -152,7 +152,7 @@ try {
   await expect(keys).toHaveCount(2);
   const name = "Low " + key;
   await page.getByRole("button", { name: "View Actions" }).click();
-  await page.getByRole("menuitem", { name: "Save As New View" }).click();
+  await page.getByRole("menuitem", { name: "Save as New View" }).click();
   const form = page.getByRole("dialog", { name: "Save New View" });
   await form.getByLabel("Name").fill(name);
   await form.getByRole("button", { name: "Save View" }).click();

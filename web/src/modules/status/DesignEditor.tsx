@@ -383,7 +383,7 @@ export default function DesignEditor({
     if (
       hasContent &&
       !(await confirmAction({
-        title: `Replace the Draft’s Template and CSS With “${s.name}”?`,
+        title: `Replace the Draft’s Template and CSS with “${s.name}”?`,
         body: "What you have now is lost unless it was published, when History can bring it back.",
         confirmLabel: "Replace Draft",
         danger: true,

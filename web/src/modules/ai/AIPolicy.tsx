@@ -84,7 +84,7 @@ export default function AIPolicy() {
     if (
       !on &&
       !(await confirmAction({
-        title: "Turn The AI Kill Switch Off?",
+        title: "Turn the AI Kill Switch Off?",
         body: "AI calls and AI access over MCP resume at once, as the policy and permission rules allow.",
         confirmLabel: "Turn Off",
       }))
@@ -221,7 +221,7 @@ export default function AIPolicy() {
                   </button>
                 ) : (
                   <button type="button" onClick={() => void flows("policy")}>
-                    Make Flows Follow The Policy
+                    Make Flows Follow the Policy
                   </button>
                 )}
               </div>
@@ -277,7 +277,7 @@ export default function AIPolicy() {
                   />
                 </Field>
               </Panel>
-              <Panel title="Acting And Retention">
+              <Panel title="Acting and Retention">
                 <label className="check">
                   <input
                     type="checkbox"
@@ -343,7 +343,7 @@ export default function AIPolicy() {
                   </fieldset>
                 ))}
               </Panel>
-              <Panel title="Ops Digests And Knowledge Store">
+              <Panel title="Ops Digests and Knowledge Store">
                 <HelpTip doc="ai.assistant" section="Ops Digests">
                   Digests let people schedule a daily or weekly summary, sent
                   through the Alerters they choose. Each run reads as its owner,
@@ -383,9 +383,9 @@ export default function AIPolicy() {
                       <option value="local">
                         Built In (Nothing Leaves Core)
                       </option>
-                      <option value="ai_ollama">Ollama On Your Network</option>
+                      <option value="ai_ollama">Ollama on Your Network</option>
                       <option value="ai_openai_compatible">
-                        OpenAI-Compatible On Your Network
+                        OpenAI-Compatible on Your Network
                       </option>
                     </select>
                   </Field>
@@ -408,8 +408,8 @@ export default function AIPolicy() {
                   model.
                 </p>
               </Panel>
-              <Panel title="Error Help And Logs">
-                <HelpTip doc="ai.assistant" section="Error Help And Logs">
+              <Panel title="Error Help and Logs">
+                <HelpTip doc="ai.assistant" section="Error Help and Logs">
                   Both are off until you turn them on here. Permission rules
                   then decide where, down to one container, and people can turn
                   Error Help off for themselves. Nothing is sent until a person
@@ -424,7 +424,7 @@ export default function AIPolicy() {
                       setHelp({ ...help, errorHelp: e.target.checked })
                     }
                   />
-                  Offer Help With AI on errors and failed runs
+                  Offer Help with AI on errors and failed runs
                 </label>
                 <label className="check">
                   <input
@@ -443,7 +443,7 @@ export default function AIPolicy() {
                   This also covers AI clients over MCP.
                 </p>
                 <div className="ai-help-limits">
-                  <Field label="Log Lines Per Read">
+                  <Field label="Log Lines per Read">
                     <input
                       type="number"
                       min={10}
@@ -467,7 +467,7 @@ export default function AIPolicy() {
                       }
                     />
                   </Field>
-                  <Field label="Log Reads Per Person Per Hour">
+                  <Field label="Log Reads per Person per Hour">
                     <input
                       type="number"
                       min={1}

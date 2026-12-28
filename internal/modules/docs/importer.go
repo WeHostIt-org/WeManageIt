@@ -738,7 +738,7 @@ func (m *Module) importRedirects(w http.ResponseWriter, r *http.Request) {
 		out = append(out, []string{old, "/" + dst, "#docs/" + wd.space.Key + "/" + dst, kept})
 	}
 	rows.Close()
-	writeCSV(w, "redirect-map.csv", []string{"Old Address", "Path In Space", "Docs Address", "Old Path Kept As Alias"}, out)
+	writeCSV(w, "redirect-map.csv", []string{"Old Address", "Path in Space", "Docs Address", "Old Path Kept As Alias"}, out)
 }
 
 // --- Background steps ---------------------------------------------------

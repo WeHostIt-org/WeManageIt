@@ -263,7 +263,7 @@ export const deliveryItems = (s: Summary) => [
     detail: detail(s.frequency, frequency),
   },
   {
-    label: "Lead Time For Changes",
+    label: "Lead Time for Changes",
     value: span(s.lead.value),
     detail: detail(s.lead, span),
   },
@@ -273,7 +273,7 @@ export const deliveryItems = (s: Summary) => [
     detail: detail(s.failure, share),
   },
   {
-    label: "Time To Restore",
+    label: "Time to Restore",
     value: span(s.restore.value),
     detail: detail(s.restore, span),
   },

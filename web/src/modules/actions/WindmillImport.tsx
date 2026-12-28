@@ -298,10 +298,10 @@ export default function WindmillImport({
                         }
                       />
                     </th>
-                    <th>Windmill path</th>
-                    <th>Name here</th>
+                    <th>Windmill Path</th>
+                    <th>Name Here</th>
                     <th>Runtime</th>
-                    <th>Needs attention</th>
+                    <th>Needs Attention</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -128,22 +128,22 @@ export const grantKinds: {
 }[] = [
   {
     key: "fieldTypes",
-    label: "Plugins With Field Types",
+    label: "Plugins with Field Types",
     hint: "Custom fields of type Plugin check their values with these plugins. A check reads the value, the field name and the project key.",
   },
   {
     key: "cardBadges",
-    label: "Plugins With Card Badges",
+    label: "Plugins with Card Badges",
     hint: "Board cards show these plugins' badges. A badge reads issue keys, summaries, types, statuses and labels.",
   },
   {
     key: "gadgets",
-    label: "Plugins With Dashboard Gadgets",
+    label: "Plugins with Dashboard Gadgets",
     hint: "Dashboards may show these plugins' gadgets. A gadget reads the project key.",
   },
   {
     key: "requestForms",
-    label: "Plugins With Request Forms",
+    label: "Plugins with Request Forms",
     hint: "Service desk request types may add these plugins' forms on the support portal. A check reads the answers and the request type.",
   },
 ];

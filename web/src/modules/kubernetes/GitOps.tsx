@@ -445,9 +445,9 @@ export function GitOpsTab({
               <thead>
                 <tr>
                   <th scope="col">Deployment</th>
-                  <th scope="col">Last sync</th>
+                  <th scope="col">Last Sync</th>
                   <th scope="col">Source</th>
-                  <th scope="col">Keeps in step</th>
+                  <th scope="col">Keeps in Step</th>
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -523,7 +523,7 @@ export function GitOpsTab({
                   <th scope="col">Release</th>
                   <th scope="col">Source</th>
                   <th scope="col">Deployed</th>
-                  <th scope="col">Keeps in step</th>
+                  <th scope="col">Keeps in Step</th>
                 </tr>
               </thead>
               <tbody>

@@ -112,7 +112,7 @@ The **Flow Builder** is the canvas view of a Builder Flow. It is not the same th
 - **Outline:** the nodes in run order, with branches indented under the output they hang from, and **Add Node** and **Delete**. It suits phones and reviews; on a phone a Flow opens here.
 - **JSON:** the graph document. **Apply** checks its shape before replacing the Flow (saving checks it fully), **Discard Edits** goes back, and **Copy** copies it.
 
-Beside the view switch, the toolbar has **Undo** and **Redo** and **Build With AI** ([AI in Flows](FLOWS-AI.md)), which are hidden below write access, the node count, and who else is editing ([Editing Together](#editing-together)). Below the views, **Export JSON** downloads the saved graph, **Save as Template** adds it to the workspace's template library, and **Test**, **Save** and **Run** are next to **Delete**.
+Beside the view switch, the toolbar has **Undo** and **Redo** and **Build with AI** ([AI in Flows](FLOWS-AI.md)), which are hidden below write access, the node count, and who else is editing ([Editing Together](#editing-together)). Below the views, **Export JSON** downloads the saved graph, **Save as Template** adds it to the workspace's template library, and **Test**, **Save** and **Run** are next to **Delete**.
 
 On the canvas:
 
@@ -145,7 +145,7 @@ The run button in the header has two modes (the arrow beside it chooses):
 - **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one, and runs this node again with any node before it that changed since that run ([Changed Nodes](#changed-nodes)). With no run yet, or on a Flow never saved, it runs to here.
 - **Run to Here** runs from the trigger through the nodes this one depends on, and this node, reusing nothing, asking for the Flow's inputs first if it has any.
 
-Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) of the editor's version, and show on the canvas; they need write access. Credential pickers appear only for node types that declare credential slots. A node that failed also offers **Fix With AI** ([AI in Flows](FLOWS-AI.md)).
+Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) of the editor's version, and show on the canvas; they need write access. Credential pickers appear only for node types that declare credential slots. A node that failed also offers **Fix with AI** ([AI in Flows](FLOWS-AI.md)).
 
 Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
 
@@ -168,7 +168,7 @@ The toolbar counts them ("3 nodes changed since run #12"). **Run Changed** runs 
 
 Ctrl+K (⌘K on a Mac) while the Builder has focus opens **Builder Commands**; elsewhere Ctrl+K stays Global Search. Type to find:
 
-- an action: Save, **Save With Note…** (a note kept with the version), Test Flow, Run Changed, Tidy Up, Undo, Redo, Build With AI, Test Chat, **Duplicate Flow** (saves a copy of the editor's version as "… (Copy)" and opens it), Import…, Export JSON, Rename Node, Pin Output and Keyboard Shortcuts;
+- an action: Save, **Save with Note…** (a note kept with the version), Test Flow, Run Changed, Tidy Up, Undo, Redo, Build with AI, Test Chat, **Duplicate Flow** (saves a copy of the editor's version as "… (Copy)" and opens it), Import…, Export JSON, Rename Node, Pin Output and Keyboard Shortcuts;
 - a node of the Flow, to go to it and open its details;
 - a node type, to add it after the selected node.
 

@@ -211,6 +211,7 @@ test("the address round-trips and drops unknown values", () => {
     auto: "off",
     updates: true,
     webhook: true,
+    starred: true,
     tags: ["prod"],
     deploy: "failed",
     within: 7,
@@ -327,7 +328,7 @@ test("Stacks whose running config differs from Git", () => {
   assert.ok(!matches(row("clean"), f({ drifted: true }), now));
   assert.deepEqual(
     chips(f({ drifted: true })).map((c) => c.label),
-    ["Drifted from Git"],
+    ["Drifted From Git"],
   );
   assert.equal(format(f({ drifted: true })), "drifted=1");
   assert.equal(parse("drifted=1").drifted, true);

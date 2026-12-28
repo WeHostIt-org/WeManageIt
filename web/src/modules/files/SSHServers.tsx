@@ -99,11 +99,11 @@ export default function SSHServers({
           <table aria-label="SSH Servers">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>ADDRESS</th>
-                <th>CREDENTIAL</th>
-                <th>START FOLDER</th>
-                <th>LINKED SERVER</th>
+                <th>Name</th>
+                <th>Address</th>
+                <th>Credential</th>
+                <th>Start Folder</th>
+                <th>Linked Server</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>

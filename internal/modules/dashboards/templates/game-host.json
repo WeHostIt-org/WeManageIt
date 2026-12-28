@@ -92,7 +92,7 @@
     {
       "id": "most-memory",
       "type": "obs.stat",
-      "title": "Most Memory In Use",
+      "title": "Most Memory in Use",
       "config": {
         "datasource": {
           "uid": "wmi-metrics",

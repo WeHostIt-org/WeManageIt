@@ -803,14 +803,14 @@ export default function Repositories({
           <table aria-label="Repositories">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>REPOSITORY</th>
-                <th>POLICIES</th>
-                <th>SNAPSHOTS</th>
-                <th>CREDENTIALS</th>
-                <th>STORED</th>
-                <th>STATUS</th>
-                <th>ACTIONS</th>
+                <th>Name</th>
+                <th>Repository</th>
+                <th>Policies</th>
+                <th>Snapshots</th>
+                <th>Credentials</th>
+                <th>Stored</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

@@ -425,10 +425,10 @@ function EnforceDialog({
               <table aria-label="Addresses the rule would act on now">
                 <thead>
                   <tr>
-                    <th>ADDRESS</th>
-                    <th>REFUSALS</th>
-                    <th>SOURCES</th>
-                    <th>RESULT</th>
+                    <th>Address</th>
+                    <th>Refusals</th>
+                    <th>Sources</th>
+                    <th>Result</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -678,9 +678,9 @@ export function ResponseTab({ admin }: { admin: boolean }) {
             <table aria-label="Active response rules">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>MODE</th>
-                  <th>LAST 24 HOURS</th>
+                  <th>Rule</th>
+                  <th>Mode</th>
+                  <th>Last 24 Hours</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -756,11 +756,11 @@ export function ResponseTab({ admin }: { admin: boolean }) {
             <table aria-label="Active responses">
               <thead>
                 <tr>
-                  <th>WHEN</th>
-                  <th>ADDRESS</th>
-                  <th>RULE</th>
-                  <th>STATE</th>
-                  <th>UNTIL</th>
+                  <th>When</th>
+                  <th>Address</th>
+                  <th>Rule</th>
+                  <th>State</th>
+                  <th>Until</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>

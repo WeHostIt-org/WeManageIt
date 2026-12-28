@@ -327,11 +327,11 @@ function CoreDatabase() {
               <table aria-label="Snapshots">
                 <thead>
                   <tr>
-                    <th>SNAPSHOT</th>
-                    <th>SIZE</th>
-                    <th>CONTENTS</th>
-                    <th>TAKEN BY</th>
-                    <th>ACTIONS</th>
+                    <th>Snapshot</th>
+                    <th>Size</th>
+                    <th>Contents</th>
+                    <th>Taken By</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>

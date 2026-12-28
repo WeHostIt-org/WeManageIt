@@ -12,11 +12,11 @@ Pages show their controls, data and warnings, and leave the explanations out. Ch
 
 ### Help for one item
 
-While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation, always to the right of its words, in line with them (with the first line of a label or a title that wraps) and the same small gap away, at every text size: at the end of a checkbox's label, in the name of a group of options (never among its buttons), beside the name of an item in a menu or a list (never under it), and in the card's heading for a note that stands on its own. When a heading or label has more than one explanation, its one question mark shows them all. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open The Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
+While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation, always to the right of its words, in line with them (with the first line of a label or a title that wraps) and the same small gap away, at every text size: at the end of a checkbox's label, in the name of a group of options (never among its buttons), beside the name of an item in a menu or a list (never under it), and in the card's heading for a note that stands on its own. When a heading or label has more than one explanation, its one question mark shows them all. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open the Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
 
 - One box is open at a time: opening another closes the first.
 - **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.
-- With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open The Guide**, and **Tab** again closes the box and carries on through the page.
+- With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open the Guide**, and **Tab** again closes the box and carries on through the page.
 - A screen reader names each question mark after its item, such as "Help: Forwarding To Syslog And SIEM". A field's explanation is still read as the field's description, whether Help is on or off.
 - In a dialog, a menu, a pop-up panel, a drawer or the workspace switcher, the box opens over it, and reading it leaves that open. Choosing the question mark beside a menu item opens the help, not the item. **Escape** closes only the box: press it again to close the dialog or menu.
 - On a narrow screen the box stays inside the screen, and it opens beside, above or below the question mark so it covers the item as little as it can. It does not cover the header at the top of the page when there is room below.
@@ -34,7 +34,7 @@ The guide for each area is in [the Wiki](#the-wiki).
 
 ## The Wiki
 
-**Help ? Docs And Wiki** in the header (the book icon in the classic header) opens the Wiki: this documentation, as it was when your release was built.
+**Help ? Docs and Wiki** in the header (the book icon in the classic header) opens the Wiki: this documentation, as it was when your release was built.
 
 - **Home** has one search box, a card for each section with a line about it and its number of pages, and up to two shortcuts: **Help for the page you came from**, and **Pick up where you left off**, the last page read in this browser.
 - **A section** lists its pages, each with its first sentence. The list on the left shows every section, with the pages of the open one; choosing another section opens that one instead.
@@ -47,7 +47,7 @@ Links to a page, a part of a page or a section can be copied from the address ba
 
 ## Accessibility
 
-Your time zone, date format, clock and first day of the week are in **Settings → Your Account → Date And Time** ([Date and time](DATE-TIME.md)).
+Your time zone, date format, clock and first day of the week are in **Settings → Your Account → Date and Time** ([Date and time](DATE-TIME.md)).
 
 The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
@@ -65,7 +65,7 @@ Choose **Accessibility** in the header to open the panel. It scrolls inside the 
 | Text    | Underline Links         | On by default, so links do not rely on colour.                                                                                         |
 | Spacing | Spacing                 | Compact, Comfortable or Roomy. Compact fits more on screen.                                                                            |
 | Motion  | Motion                  | Minimal, Balanced or Full.                                                                                                             |
-| Help    | Show Help Text On Pages | The same switch as the Help button.                                                                                                    |
+| Help    | Show Help Text on Pages | The same switch as the Help button.                                                                                                    |
 
 ### Compact tables and charts
 
@@ -112,10 +112,10 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 
 ### Keyboard, touch and screen readers
 
-- The first Tab on any page reaches **Skip To Content**. A dialog keeps the focus inside while it is open, closes with Escape, and returns the focus to what opened it.
+- The first Tab on any page reaches **Skip to Content**. A dialog keeps the focus inside while it is open, closes with Escape, and returns the focus to what opened it.
 - Everything you can reorder by dragging also moves with buttons or a menu (**Move Up**, **Move Down** or **Move To**), so neither a drag nor a mouse is needed.
 - When a page has more tabs than fit, a **More** button at the end of the row opens the tabs that are out of view, under their group's name. Press Enter or the down arrow to open it, the arrow keys to move, Enter to open a tab and Escape to close it.
-- **Setup For This Page** names its state in words beside the icon, and each **Take Me There** says which step it opens.
+- **Setup for This Page** names its state in words beside the icon, and each **Take Me There** says which step it opens.
 - Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
@@ -127,15 +127,15 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 
 ### File Share
 
-The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser. Their question marks open the explanation without **Open The Guide**, since the Wiki is part of the main app.
+The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser. Their question marks open the explanation without **Open the Guide**, since the Wiki is part of the main app.
 
 ## WeManageIt Desktop
 
-The desktop app has the same **Help** switch and an **Accessibility** button in its top bar. Accessibility opens the desktop's **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance), with these settings from the panel: Colour Mode, Contrast (Standard or High), Colour Vision, Text Size (Standard, Large or Largest), Bolder Text, Easier-To-Read Font, Spacing, Motion and Show Help Text On Pages, and **Reset**. They are saved on that computer.
+The desktop app has the same **Help** switch and an **Accessibility** button in its top bar. Accessibility opens the desktop's **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance), with these settings from the panel: Colour Mode, Contrast (Standard or High), Colour Vision, Text Size (Standard, Large or Largest), Bolder Text, Easier-To-Read Font, Spacing, Motion and Show Help Text on Pages, and **Reset**. They are saved on that computer.
 
 Web pages shown inside the desktop app follow the desktop's colour mode, contrast, Help, Motion, Spacing, Colour Vision, Text Size, Bolder Text and Easier-To-Read Font, and change at once when you change them in the desktop.
 
-While Help is off, the desktop's own pages show the question mark beside an item whose explanation is hidden, as described in [Help for one item](#help-for-one-item): the pop-up, **Open The Guide**, one open at a time, `Esc` and the "Help: " name work the same way.
+While Help is off, the desktop's own pages show the question mark beside an item whose explanation is hidden, as described in [Help for one item](#help-for-one-item): the pop-up, **Open the Guide**, one open at a time, `Esc` and the "Help: " name work the same way.
 
 In the desktop app's own forms, errors show under the field they are about, as described in [Form errors](#form-errors), and the keyboard moves to the first field to fix.
 

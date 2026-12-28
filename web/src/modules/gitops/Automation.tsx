@@ -188,10 +188,10 @@ export default function Automation() {
         <table aria-label="GitOps automation">
           <thead>
             <tr>
-              <th>SOURCE</th>
-              <th>AUTOMATION</th>
-              <th>STATUS</th>
-              <th>ACTIONS</th>
+              <th>Source</th>
+              <th>Automation</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>

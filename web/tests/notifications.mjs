@@ -185,10 +185,10 @@ try {
   ).toBeVisible();
   const settingsSave = page.getByRole("button", { name: "Save", exact: true });
   await expect(settingsSave).toBeDisabled();
-  await page.getByLabel("Keep Events And Their Traces (Days)").fill("120");
+  await page.getByLabel("Keep Events and Their Traces (Days)").fill("120");
   await settingsSave.click();
   await expect(page.getByText("Keep events for 7 to 90 days.")).toBeVisible();
-  await page.getByLabel("Keep Events And Their Traces (Days)").fill("45");
+  await page.getByLabel("Keep Events and Their Traces (Days)").fill("45");
   await page
     .getByLabel("Public Sender Name")
     .fill("Example Shop Notifications");

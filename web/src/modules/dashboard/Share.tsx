@@ -457,7 +457,7 @@ function ReportsTab({
             <tr>
               <th scope="col">Report</th>
               <th scope="col">When</th>
-              <th scope="col">Last sent</th>
+              <th scope="col">Last Sent</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>

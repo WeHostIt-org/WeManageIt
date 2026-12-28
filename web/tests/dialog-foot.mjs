@@ -270,7 +270,7 @@ for (const theme of ["dark", "light"])
       const p = await open("kind=pull", { width, height, theme });
       const d = p.getByRole("dialog", { name: "Pull Images For shop" });
       await d.getByText("Interrupted (2)").waitFor();
-      await d.getByRole("button", { name: "Pull And Redeploy" }).waitFor();
+      await d.getByRole("button", { name: "Pull and Redeploy" }).waitFor();
       if (shots)
         await p.screenshot({
           path: path.join(shots, `pull-images-${width}-${theme}.png`),

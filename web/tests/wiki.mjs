@@ -294,7 +294,7 @@ await check(
     assert.equal(await box.inputValue(), "");
     await page.keyboard.type("restic repository");
     await page
-      .getByRole("heading", { level: 1, name: /Results For/ })
+      .getByRole("heading", { level: 1, name: /Results for/ })
       .waitFor();
     assert.ok(
       await box.evaluate((e) => e === document.activeElement),
@@ -320,7 +320,7 @@ await check(
     const box = page.getByRole("searchbox");
     await box.fill("fail2ban");
     await page
-      .getByRole("heading", { level: 2, name: /Results For/ })
+      .getByRole("heading", { level: 2, name: /Results for/ })
       .waitFor();
     assert.equal(await page.locator(".wiki-cards").count(), 0);
     await page.locator(".wiki-results li a").first().click();

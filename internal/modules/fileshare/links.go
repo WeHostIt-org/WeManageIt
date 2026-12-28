@@ -242,10 +242,10 @@ func (m *Module) makeLink(ctx context.Context, r *http.Request, s Share, creator
 	if !linkNeeds(l, a) {
 		need := "Read"
 		if l.Kind == "dropbox" || l.AllowUpload {
-			need = "Upload Only or Read And Write"
+			need = "Upload Only or Read and Write"
 		}
 		if l.AllowUpload {
-			need = "Read And Write"
+			need = "Read and Write"
 		}
 		return LinkCreated{}, &hostinfo.Error{Status: 403, Message: "This link needs " + need + " on the share, which you do not hold"}
 	}

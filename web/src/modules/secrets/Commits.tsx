@@ -90,10 +90,10 @@ export function CommitTable({
       <table aria-label="Secrets in commits">
         <thead>
           <tr>
-            <th>LOOKS LIKE</th>
-            <th>PLACE</th>
-            <th>COMMIT</th>
-            <th>STATUS</th>
+            <th>Looks Like</th>
+            <th>Place</th>
+            <th>Commit</th>
+            <th>Status</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>
@@ -341,10 +341,10 @@ export function Commits() {
                   <table aria-label="Scanned repositories">
                     <thead>
                       <tr>
-                        <th>REPOSITORY</th>
-                        <th>STATE</th>
-                        <th>OPEN</th>
-                        <th>LAST CHECKED</th>
+                        <th>Repository</th>
+                        <th>State</th>
+                        <th>Open</th>
+                        <th>Last Checked</th>
                         <th>
                           <span className="sr-only">Actions</span>
                         </th>

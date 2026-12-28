@@ -241,7 +241,7 @@ const runStates: Record<RunState, [string, Tone]> = {
   paused: ["Paused", "warn"],
   attention: ["Needs Someone", "bad"],
   succeeded: ["Succeeded", "good"],
-  finished_skipped: ["Finished With Skipped Steps", "warn"],
+  finished_skipped: ["Finished with Skipped Steps", "warn"],
   cancelled: ["Cancelled", "neutral"],
   rolled_back: ["Rolled Back", "neutral"],
   failed: ["Failed", "bad"],

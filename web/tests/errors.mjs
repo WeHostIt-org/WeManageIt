@@ -425,7 +425,7 @@ try {
     { field: "type", match: "Network*", group: "network" },
   ]);
   assert.equal(made.privacy.keepEmails, false);
-  await page.getByText("Send Errors Of Blog").waitFor();
+  await page.getByText("Send Errors of Blog").waitFor();
 
   for (const at of [
     "",

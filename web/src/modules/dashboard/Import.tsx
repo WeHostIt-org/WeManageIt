@@ -442,7 +442,7 @@ export default function Import() {
                   <thead>
                     <tr>
                       <th scope="col">Panel</th>
-                      <th scope="col">Grafana type</th>
+                      <th scope="col">Grafana Type</th>
                       <th scope="col">Becomes</th>
                       <th scope="col">Outcome</th>
                       <th scope="col">Notes</th>

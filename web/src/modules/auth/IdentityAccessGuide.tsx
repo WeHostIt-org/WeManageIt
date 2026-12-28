@@ -260,7 +260,7 @@ export function AccessGuide({
               <caption className="sr-only">Access rules</caption>
               <thead>
                 <tr>
-                  <th scope="col">SSO group or role</th>
+                  <th scope="col">SSO Group or Role</th>
                   <th scope="col">{currentEdition().product} access</th>
                   <th scope="col">State</th>
                   <th scope="col">

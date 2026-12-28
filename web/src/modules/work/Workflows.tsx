@@ -203,7 +203,7 @@ export function Workflows({
                   setCreate({ ...create, copyFrom: e.target.value })
                 }
               >
-                <option value="">To Do, In Progress and Done</option>
+                <option value="">To Do, in Progress and Done</option>
                 {usable(all ?? [], owner)
                   .filter(
                     (w) => w.published > 0 && (owner || !w.ownerProjectId),

@@ -470,24 +470,24 @@ export default function Resources({
             <thead>
               <tr>
                 <SortHeader
-                  label="NAME"
+                  label="Name"
                   field="name"
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
                 <SortHeader
-                  label="KIND"
+                  label="Kind"
                   field="kind"
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
                 <SortHeader
-                  label="WHERE"
+                  label="Where"
                   field="context"
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
-                <th>DETAILS</th>
+                <th>Details</th>
               </tr>
             </thead>
             <tbody>

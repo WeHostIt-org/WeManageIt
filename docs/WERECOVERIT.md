@@ -140,9 +140,9 @@ A card's actions are, in order: **Approve** (new Servers) or **Back Up Now** (on
 
 - **Backup Summary**: last backup, last success, next backup and the number of recovery points; when the last backup failed, why, with **View Failure** and **Open Repository**.
 - **Recovery Points**: the 20 newest, with their policy, repository and size; **Restore** restores one into a directory on a Server, as on the Snapshots tab.
-- **Policies Covering This Server**: each policy with what it backs up, its schedule, what it keeps and where, and how its last run went. **Add To A Policy** opens **Backups → Policies**.
+- **Policies Covering This Server**: each policy with what it backs up, its schedule, what it keeps and where, and how its last run went. **Add to a Policy** opens **Backups → Policies**.
 - **Agent Options**: whether the agent runs with Backups (`-backups`), Machine Images (`-machine-backups`) and Backup Commands (`-backup-commands`). They are switched on from the Server; **Change Agent Options** writes the command.
-- **Connection And Trust**, with the same trust problem notice as the card.
+- **Connection and Trust**, with the same trust problem notice as the card.
 
 The onboarding key dialogs leave out uptime vantage points and Docker and Kubernetes instructions, and show the command that starts the agent with `-backups`; add `-machine-backups` for machine images. Without these flags a Server enrols but cannot be backed up. Every other edition, the full WeManageIt included, keeps its usual Servers page.
 

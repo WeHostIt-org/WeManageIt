@@ -15,6 +15,7 @@ import {
   type Page,
   type Values,
 } from "./model";
+import { titleCase } from "../../lib/workspaces";
 
 const pageSize = 100;
 
@@ -149,12 +150,12 @@ export default function ObjectPanel({
           <table aria-label={label}>
             <thead>
               <tr>
-                <th>{kind.singular.toUpperCase()}</th>
+                <th>{titleCase(kind.singular)}</th>
                 {columns.map((c) => (
-                  <th key={c.key}>{c.label.toUpperCase()}</th>
+                  <th key={c.key}>{titleCase(c.label)}</th>
                 ))}
-                <th>SOURCE</th>
-                <th>ACTIONS</th>
+                <th>Source</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

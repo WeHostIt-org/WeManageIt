@@ -203,7 +203,7 @@ export function WorkloadTable({
             <th scope="col">State</th>
             <th scope="col">Images</th>
             <th scope="col">Application</th>
-            <th scope="col">Managed by</th>
+            <th scope="col">Managed By</th>
             {actions && (
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -268,7 +268,7 @@ export function ServiceTable({
             <th scope="col">Type</th>
             <th scope="col">Ports</th>
             <th scope="col">Endpoints</th>
-            <th scope="col">Reachable at</th>
+            <th scope="col">Reachable At</th>
             {actions && (
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -422,7 +422,7 @@ export function ConfigTable({
             {secret && <th scope="col">Type</th>}
             <th scope="col">Keys</th>
             <th scope="col">Size</th>
-            <th scope="col">Managed by</th>
+            <th scope="col">Managed By</th>
             {actions && (
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -487,8 +487,8 @@ export function ClaimTable({
             <th scope="col">Claim</th>
             <th scope="col">Status</th>
             <th scope="col">Size</th>
-            <th scope="col">Class and access</th>
-            <th scope="col">Mounted by</th>
+            <th scope="col">Class and Access</th>
+            <th scope="col">Mounted By</th>
             {actions && (
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -551,7 +551,7 @@ export function VolumeTable({ rows }: { rows: Storage["volumes"] }) {
             <th scope="col">Volume</th>
             <th scope="col">Status</th>
             <th scope="col">Capacity</th>
-            <th scope="col">Bound to</th>
+            <th scope="col">Bound To</th>
             <th scope="col">Reclaim</th>
           </tr>
         </thead>

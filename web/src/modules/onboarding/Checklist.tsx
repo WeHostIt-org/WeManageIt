@@ -92,7 +92,7 @@ export function ChecklistCard({
                     s.state === "open"
                       ? [
                           {
-                            label: "Mark As Done",
+                            label: "Mark as Done",
                             onSelect: () =>
                               void run(
                                 () => onMark(s, "done"),
@@ -110,7 +110,7 @@ export function ChecklistCard({
                         ]
                       : [
                           {
-                            label: "Put Back On The List",
+                            label: "Put Back on the List",
                             onSelect: () =>
                               void run(
                                 () => onMark(s, "auto"),

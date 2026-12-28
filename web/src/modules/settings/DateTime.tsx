@@ -160,7 +160,7 @@ function DateTimeFields({
         ))}
       </fieldset>
       <fieldset className="segmented">
-        <legend>First Day Of The Week</legend>
+        <legend>First Day of the Week</legend>
         {weekNames.map(([w, label]) => (
           <label key={w}>
             <input
@@ -224,7 +224,7 @@ export function DateTimePreferences() {
     >
       <h3 id="datetime-title">
         <CalendarClock size={20} aria-hidden="true" />
-        Date And Time
+        Date and Time
       </h3>
       <HelpTip doc="settings.date-time" className="muted">
         Saved to your account. Automatic uses the instance default, then this
@@ -243,7 +243,7 @@ export function DateTimePreferences() {
           onClick={() => void choose({ ...autoPrefs })}
           disabled={JSON.stringify(saved.own) === JSON.stringify(autoPrefs)}
         >
-          Reset Date And Time
+          Reset Date and Time
         </button>
         <span className="muted" role="status">
           {status}
@@ -298,7 +298,7 @@ export function DateTimeDefaults() {
     <section className="panel datetime-settings" aria-label="Date and time">
       <h3>
         <CalendarClock size={20} aria-hidden="true" />
-        Date And Time Defaults
+        Date and Time Defaults
       </h3>
       <HelpTip doc="settings.date-time" className="muted">
         For people who keep Automatic, and for emails, digests and reports.

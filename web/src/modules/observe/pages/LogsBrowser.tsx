@@ -134,7 +134,7 @@ export default function LogsBrowser(_props: { user: User }) {
                 kind="logs"
                 node="observe/logs-browser"
                 title={pick}
-                label="Explain With AI"
+                label="Explain with AI"
                 logs={{
                   kind: "observe",
                   server: "",

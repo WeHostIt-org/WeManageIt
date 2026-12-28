@@ -50,12 +50,12 @@ export default function GroupsPanel({ admin }: { admin: boolean }) {
           <table aria-label="Groups">
             <thead>
               <tr>
-                <th>GROUP</th>
-                <th>DEVICES</th>
-                <th>WITH UPDATES</th>
-                <th>WITH VIOLATIONS</th>
-                <th>UPDATED</th>
-                {admin && <th>ACTIONS</th>}
+                <th>Group</th>
+                <th>Devices</th>
+                <th>With Updates</th>
+                <th>With Violations</th>
+                <th>Updated</th>
+                {admin && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>

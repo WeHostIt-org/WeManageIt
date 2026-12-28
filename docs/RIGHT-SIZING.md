@@ -1,8 +1,8 @@
-# Right-sizing
+# Rightsizing
 
-Right-sizing recommends CPU and memory limits for containers and Stacks, and sizes for Servers, from what they really used. Every recommendation shows the readings it rests on. **Nothing changes by itself:** a person asks for a recommendation to be applied, and by default someone approves it first.
+Rightsizing recommends CPU and memory limits for containers and Stacks, and sizes for Servers, from what they really used. Every recommendation shows the readings it rests on. **Nothing changes by itself:** a person asks for a recommendation to be applied, and by default someone approves it first.
 
-It is under **Infrastructure → Right-Sizing**. Everyone sees the Servers they may read. The full app and the Observe edition have it; the Observe edition recommends only, because it does not manage containers.
+It is under **Infrastructure → Rightsizing**. Everyone sees the Servers they may read. The full app and the Observe edition have it; the Observe edition recommends only, because it does not manage containers.
 
 Proxmox guests have [their own suggestions](PROXMOX.md), from the readings Proxmox gives.
 
@@ -68,7 +68,7 @@ A container in a **Stack** gets its limits from the Compose file, and the next d
 
 ## Settings
 
-**Infrastructure → Right-Sizing → Settings** (administrators):
+**Infrastructure → Rightsizing → Settings** (administrators):
 
 | Setting | Default |
 |---|---|
@@ -90,7 +90,7 @@ Turning approvals off, or letting people approve their own requests, asks for a 
 
 ## Tenants
 
-Right-sizing is closed inside tenants: it compares whole Servers, which tenants share.
+Rightsizing is closed inside tenants: it compares whole Servers, which tenants share.
 
 ## API
 

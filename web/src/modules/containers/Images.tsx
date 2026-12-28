@@ -197,7 +197,7 @@ export default function Images({
               {operator && (
                 <button disabled={checking} onClick={() => void check()}>
                   <Sparkles size={16} />
-                  {checking ? "Checking…" : "Check For Updates"}
+                  {checking ? "Checking…" : "Check for Updates"}
                 </button>
               )}
               {admin && (
@@ -301,10 +301,10 @@ export default function Images({
             <table aria-label="Images">
               <thead>
                 <tr>
-                  <th>IMAGE</th>
-                  <th className="numeric">SIZE</th>
-                  <th>USED BY</th>
-                  <th>ACTIONS</th>
+                  <th>Image</th>
+                  <th className="numeric">Size</th>
+                  <th>Used By</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -415,9 +415,9 @@ export default function Images({
               <table aria-label="Image layers">
                 <thead>
                   <tr>
-                    <th>CREATED BY</th>
-                    <th>SIZE</th>
-                    <th>CREATED</th>
+                    <th>Created By</th>
+                    <th>Size</th>
+                    <th>Created</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -6,7 +6,7 @@ The tour shows the main pages one after the other, with a sentence about each. I
 
 ## Take it
 
-With the setting on, open the **Appearance** menu in the top bar and choose **Take The Tour** under **Help**. In the read-only demo and in [sample data](../SAMPLE-DATA.md), the button is in the banner too.
+With the setting on, open the **Appearance** menu in the top bar and choose **Take the Tour** under **Help**. In the read-only demo and in [sample data](../SAMPLE-DATA.md), the button is in the banner too.
 
 The tour never starts by itself and changes nothing. It skips pages you do not have.
 

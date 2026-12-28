@@ -182,7 +182,7 @@ export default function Traces(_props: { user: User }) {
                 <tr>
                   <th scope="col">Service</th>
                   <th scope="col" className="num">
-                    Requests Per Second
+                    Requests per Second
                   </th>
                   <th scope="col">Errors</th>
                   <th scope="col" className="num">

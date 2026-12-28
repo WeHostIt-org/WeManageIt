@@ -88,7 +88,7 @@ export function Overrides({
           <table>
             <thead>
               <tr>
-                <th scope="col">Tab Or Item</th>
+                <th scope="col">Tab or Item</th>
                 <th scope="col">Capability</th>
                 <th scope="col">Effect</th>
                 <th scope="col">
@@ -101,7 +101,7 @@ export function Overrides({
                 const changed = r.saved !== r.effect;
                 return (
                   <tr key={r.key}>
-                    <th scope="row" data-label="Tab Or Item">
+                    <th scope="row" data-label="Tab or Item">
                       {r.label}
                     </th>
                     <td data-label="Capability">{capTitle(r.capability)}</td>
@@ -321,7 +321,7 @@ function AddOverride({
         )}
       <div className="form-actions">
         <button type="submit" disabled={!ready}>
-          Add To Changes
+          Add to Changes
         </button>
       </div>
     </form>

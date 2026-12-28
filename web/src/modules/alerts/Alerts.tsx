@@ -368,11 +368,11 @@ export function Channels({
           <table aria-label="Channels">
             <thead>
               <tr>
-                <th>CHANNEL</th>
-                <th>STATE</th>
-                <th>DIRECT RULES</th>
-                <th>LAST DELIVERY</th>
-                <th>ACTIONS</th>
+                <th>Channel</th>
+                <th>State</th>
+                <th>Direct Rules</th>
+                <th>Last Delivery</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>

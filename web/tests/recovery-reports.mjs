@@ -282,7 +282,7 @@ try {
   await page.getByLabel(fieldLabel("Quarter")).selectOption(quarter);
 
   // --- Record as Compliance evidence ---
-  await page.getByRole("button", { name: "Record As Evidence" }).click();
+  await page.getByRole("button", { name: "Record as Evidence" }).click();
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", { name: "Record Evidence" });
   await expect(save).toBeDisabled();

@@ -77,7 +77,7 @@ func build(t *testing.T, model *streamedClaude, in BuildInput, refs []buildRef) 
 	t.Helper()
 	m := &Module{Credentials: &fakeCreds{typ: "ai_anthropic", base: model.srv.URL}}
 	ctx := context.Background()
-	am, err := m.useModel(ctx, credentials.Use{Workspace: "ws", Credential: "cred-1", Node: "Build With AI"}, defaultBuildModel)
+	am, err := m.useModel(ctx, credentials.Use{Workspace: "ws", Credential: "cred-1", Node: "Build with AI"}, defaultBuildModel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestBuildRefusalAndNoProposal(t *testing.T) {
 }
 
 func TestCleanIDAndNodeIndex(t *testing.T) {
-	for in, want := range map[string]string{"Post To Slack": "post_to_slack", "1st": "n_1st", "": "n_", "a--b": "a_b"} {
+	for in, want := range map[string]string{"Post to Slack": "post_to_slack", "1st": "n_1st", "": "n_", "a--b": "a_b"} {
 		if got := cleanID(in); got != want {
 			t.Errorf("cleanID(%q) = %q, want %q", in, got, want)
 		}

@@ -33,7 +33,7 @@ A space's pages form a tree, shown beside the page. **New Page** adds a page at 
 
 **Trash.** **Move to Trash** takes a page and every page under it to **Docs → Trash**. **Restore** brings them all back under their old parent, with a new slug if the old one was taken in the meantime. To restore a page you need **Edit** on every page that went to the trash with it, which is also what the trash lists for you.
 
-When the page above it is in the trash too, the page does not come back on its own, since it would leave that page's rights behind. The trash offers two choices instead: **Restore With Its Parents** brings back the pages above it as well, and **Choose a Place** restores it somewhere else. Choosing a place shows the rights the page inherits now and the rights it would inherit there, and follows the rules of a move.
+When the page above it is in the trash too, the page does not come back on its own, since it would leave that page's rights behind. The trash offers two choices instead: **Restore with Its Parents** brings back the pages above it as well, and **Choose a Place** restores it somewhere else. Choosing a place shows the rights the page inherits now and the rights it would inherit there, and follows the rules of a move.
 
 **Download Markdown** saves the page as a Markdown file.
 
@@ -58,7 +58,7 @@ When the page above it is in the trash too, the page does not come back on its o
 - **Write**: the Markdown text;
 - **Split**: the text beside a live preview;
 - **Preview**: the page as readers see it;
-- **Visual**: edit the page as it looks. Only the blocks you change are turned back into Markdown; every other block keeps its exact text. A block this view cannot turn back into the same Markdown (for example a list item holding a code block, or a code block or diagram) is shown framed and read-only, with **Edit In Write**, which opens Write with that block selected. Pasted and dropped content is taken in as plain text.
+- **Visual**: edit the page as it looks. Only the blocks you change are turned back into Markdown; every other block keeps its exact text. A block this view cannot turn back into the same Markdown (for example a list item holding a code block, or a code block or diagram) is shown framed and read-only, with **Edit in Write**, which opens Write with that block selected. Pasted and dropped content is taken in as plain text.
 
 The toolbar and shortcuts add headings, **bold** (Ctrl+B), *italic* (Ctrl+I), strikethrough, inline code (Ctrl+E), links (Ctrl+K), bulleted, numbered and task lists, quotes, callouts, tables, code blocks, Mermaid diagrams and dividers. **Ctrl+S** saves. On a Mac, use Cmd for Ctrl.
 
@@ -145,7 +145,7 @@ Rights changes are recorded in **Activity** with the rules before and after.
 
 Pressing **Enter** or **Search** keeps the search in **Recent Searches**, your last 10, which only you see. **Clear Recent Searches** forgets them.
 
-When an administrator has turned on the [Knowledge store](AI-ASSISTANT.md#knowledge-store), **Search By Meaning** finds pages by what they are about rather than their exact words. It searches the same pages you may read: each match is opened again as you, and one you cannot open, or that changed since it was indexed, is left out. It needs the Use AI right, runs when you press **Search** (not as you type) and is limited to 120 searches an hour. Embeddings are made inside Core or on a provider on your own network, never by a cloud provider. Pages are ranked by how close their words are to your search, so anyone who can write a page can influence where it ranks. AI helpers that answer from Docs (**Ask The Docs**, **Answer In Search**) leave out pages in restricted spaces when they use a cloud provider, in search results as well as in the Knowledge store.
+When an administrator has turned on the [Knowledge store](AI-ASSISTANT.md#knowledge-store), **Search by Meaning** finds pages by what they are about rather than their exact words. It searches the same pages you may read: each match is opened again as you, and one you cannot open, or that changed since it was indexed, is left out. It needs the Use AI right, runs when you press **Search** (not as you type) and is limited to 120 searches an hour. Embeddings are made inside Core or on a provider on your own network, never by a cloud provider. Pages are ranked by how close their words are to your search, so anyone who can write a page can influence where it ranks. AI helpers that answer from Docs (**Ask the Docs**, **Answer in Search**) leave out pages in restricted spaces when they use a cloud provider, in search results as well as in the Knowledge store.
 
 The search box beside a page searches its space. Either way, search lists only pages you may read, up to 50 of them.
 
@@ -325,7 +325,7 @@ Comments, watching, Page Health and the digest are in the full WeManageIt editio
 
 ## AI Clients
 
-An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search by Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
 
 ## Tenants
 

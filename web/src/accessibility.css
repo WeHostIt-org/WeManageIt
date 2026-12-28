@@ -688,6 +688,10 @@ a.brand {
 :root[data-help="off"] .empty p:has(> .help-text:only-child) {
   display: none;
 }
+/* Without its text, the title would touch the button. */
+:root[data-help="off"] .empty p:has(> .help-text:only-child) + .empty-actions {
+  margin-top: var(--space-20);
+}
 :root[data-help="off"] .resource-meta:has(> .help-text:only-child) {
   display: none;
 }

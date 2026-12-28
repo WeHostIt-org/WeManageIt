@@ -13,7 +13,7 @@ test("the banner says it is a demo, when it starts afresh and where to go", () =
   );
   assert.match(html, /read-only demo/);
   assert.match(html, /starts afresh at/);
-  assert.match(html, /Take The Tour/);
+  assert.match(html, /Take the Tour/);
   assert.match(html, /href="https:\/\/example\.com\/get"/);
 });
 
@@ -22,7 +22,7 @@ test("sample data has a way out and no demo link", () => {
     <DemoBanner demo={{ sandbox: true, link: "https://example.com" }} />,
   );
   assert.match(html, /This is sample data/);
-  assert.match(html, /Take The Tour/);
+  assert.match(html, /Take the Tour/);
   assert.match(html, /href="\/sample-data\/leave"/);
   assert.doesNotMatch(html, /example\.com/);
 });

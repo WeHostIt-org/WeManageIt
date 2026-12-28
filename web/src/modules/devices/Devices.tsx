@@ -163,12 +163,12 @@ function DeviceList() {
             <table aria-label="All devices">
               <thead>
                 <tr>
-                  <th>DEVICE</th>
-                  <th>STATE</th>
-                  <th>USED BY</th>
-                  <th>SYSTEM</th>
-                  <th>UPDATES</th>
-                  <th>POLICIES</th>
+                  <th>Device</th>
+                  <th>State</th>
+                  <th>Used By</th>
+                  <th>System</th>
+                  <th>Updates</th>
+                  <th>Policies</th>
                 </tr>
               </thead>
               <tbody>

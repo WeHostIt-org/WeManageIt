@@ -39,7 +39,7 @@ import "./errors.css";
 const limitFields: LimitField[] = [
   {
     key: "concurrent",
-    label: "Requests At Once",
+    label: "Requests at Once",
     hint: "How many requests from applications each WeManageIt server works on at a time. More are asked to come back in a few seconds.",
     min: 2,
     max: 256,

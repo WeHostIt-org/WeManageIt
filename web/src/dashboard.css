@@ -20,7 +20,7 @@
   gap: var(--space-4) var(--space-20);
   align-items: center;
   border-bottom: 1px solid var(--divider);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-16);
 }
 .dg-strip a {
   flex: none;

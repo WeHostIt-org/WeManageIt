@@ -189,7 +189,7 @@ export default function DockerSockets({ role }: { role: Role }) {
               <thead>
                 <tr>
                   <th scope="col">Host</th>
-                  <th scope="col">Last test</th>
+                  <th scope="col">Last Test</th>
                   <th scope="col" className="num">
                     Monitors
                   </th>

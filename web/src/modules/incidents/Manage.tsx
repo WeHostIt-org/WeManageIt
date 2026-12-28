@@ -241,8 +241,8 @@ export function MyOnCall({ userId }: { userId: string }) {
                 <tr>
                   <th scope="col">Method</th>
                   <th scope="col">Verified</th>
-                  <th scope="col">High urgency</th>
-                  <th scope="col">Low urgency</th>
+                  <th scope="col">High Urgency</th>
+                  <th scope="col">Low Urgency</th>
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>

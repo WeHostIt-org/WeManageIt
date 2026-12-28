@@ -77,8 +77,8 @@ export default function Groups({
                   <th scope="col">Group</th>
                   <th scope="col">Segments</th>
                   <th scope="col">Members</th>
-                  <th scope="col">Chosen by</th>
-                  <th scope="col">Your access</th>
+                  <th scope="col">Chosen By</th>
+                  <th scope="col">Your Access</th>
                 </tr>
               </thead>
               <tbody>
@@ -256,8 +256,8 @@ function MemberTable({
           <tr>
             <th scope="col">Environment</th>
             <th scope="col">Type</th>
-            <th scope="col">Member because</th>
-            {onVariables && <th scope="col">Device variables</th>}
+            <th scope="col">Member Because</th>
+            {onVariables && <th scope="col">Device Variables</th>}
           </tr>
         </thead>
         <tbody>

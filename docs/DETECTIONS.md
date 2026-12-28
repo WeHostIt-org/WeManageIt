@@ -87,7 +87,7 @@ change. They run only once you enable them, and your changes to them are kept.
 | SSH Sign-in After Failures | Logs | A sign-in after five failures from the same address in 15 minutes |
 | Administrator Sign-in From a New Country or Network | Audit trail | New value of country and network per administrator (needs GeoIP) |
 | Sudo or Su Failures | Logs | Three failures in 10 minutes |
-| Container Started With Privileged Flags | Logs | A logged docker, podman or nerdctl command line with privileged or host flags |
+| Container Started with Privileged Flags | Logs | A logged docker, podman or nerdctl command line with privileged or host flags |
 | Docker Socket Access | Logs | A log line naming `docker.sock`, such as an audit rule watching it |
 | New Listening Port Receiving Traffic | Traffic | New value of port and protocol for incoming traffic |
 | Outbound Traffic to a New Country | Traffic | New value of country for outgoing traffic (needs GeoIP) |
@@ -103,7 +103,7 @@ change. They run only once you enable them, and your changes to them are kept.
 | System Binary Changed Outside a Package Update | File integrity | A program in a `bin` or `sbin` directory added or changed outside a package update |
 | Sudoers Changed | File integrity | The sudo configuration changed outside a package update |
 | New Kernel Module Loaded | File integrity | A kernel module loaded that was not at the previous scan |
-| Container With Host Access | File integrity | A container started, or changed, with privileged mode, host namespaces, dangerous capabilities or a sensitive mount |
+| Container with Host Access | File integrity | A container started, or changed, with privileged mode, host namespaces, dangerous capabilities or a sensitive mount |
 
 The two container rules read log lines, so they see only what a Server logs: WeManageIt does not watch process
 creation. Test them against your logs before enabling them.

@@ -327,7 +327,7 @@ func (m *Module) checkNewHostname(ctx context.Context, host string, confirmSameS
 type sameSiteError struct{ core string }
 
 func (e *sameSiteError) Error() string {
-	return "The name is on the same site as Core (" + e.core + "): pages there could send requests that count as same-site to Core. Tick Same Site As Core to use it anyway"
+	return "The name is on the same site as Core (" + e.core + "): pages there could send requests that count as same-site to Core. Tick Same Site as Core to use it anyway"
 }
 
 // verifyHostname is POST /api/file-page/domain/verify.

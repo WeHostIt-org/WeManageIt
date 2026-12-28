@@ -4,9 +4,10 @@
 // place. It is not drawn when the workspace has none. In the collapsed rail
 // each entry is an icon whose name is its tooltip and its accessible name;
 // on a phone it sits at the top of the navigation drawer. An entry that no
-// longer opens says "Unavailable" in words and offers Remove.
-import { useRef, useState, type ComponentType } from "react";
-import { Pin, Star, X } from "lucide-react";
+// longer opens says "Unavailable" in words and offers Remove. The pencil on a
+// row gives it a name of the person's own.
+import { useRef, useState, type ComponentType, type FormEvent } from "react";
+import { Pencil, Pin, Star, X } from "lucide-react";
 import { message } from "../lib/api";
 import {
   areaFavourites,
@@ -17,6 +18,7 @@ import {
   openHref,
   pageOfKey,
   removeEntry,
+  renameEntry,
   useQuickAccess,
   type QuickAccessEntry,
 } from "../lib/quickaccess";
@@ -41,7 +43,9 @@ export default function FavouritesBlock({
   const list = useQuickAccess();
   const view = useSectionView();
   const block = useRef<HTMLDivElement>(null);
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState(""),
+    [renaming, setRenaming] = useState(""),
+    [draft, setDraft] = useState("");
   const entries = areaFavourites(list, view, offeredPages(), area);
   if (entries.length === 0) return null;
   async function remove(e: QuickAccessEntry, index: number) {
@@ -58,6 +62,25 @@ export default function FavouritesBlock({
           '.sidebar nav[aria-label="Main navigation"] button',
         )
       )?.focus();
+    } catch (err) {
+      setSaid(message(err));
+    }
+  }
+  function renamed(id: string) {
+    setRenaming("");
+    requestAnimationFrame(() =>
+      block.current
+        ?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`)
+        ?.focus(),
+    );
+  }
+  async function rename(ev: FormEvent, e: QuickAccessEntry) {
+    ev.preventDefault();
+    const label = draft.trim();
+    renamed(e.id);
+    try {
+      await renameEntry(e.id, label);
+      setSaid(label ? `Renamed to ${label}` : "Name reset");
     } catch (err) {
       setSaid(message(err));
     }
@@ -81,6 +104,36 @@ export default function FavouritesBlock({
           const name = `${title}, ${kind}` + (href ? "" : ", Unavailable");
           const sub =
             !isView(e) && e.label && page ? navTitle(page) : undefined;
+          if (renaming === e.id && !collapsed)
+            return (
+              <form
+                key={e.id}
+                className="qa-side-form"
+                onSubmit={(ev) => void rename(ev, e)}
+                onKeyDown={(ev) => {
+                  if (ev.key !== "Escape") return;
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  renamed(e.id);
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label={`Name for ${title}`}
+                  value={draft}
+                  maxLength={80}
+                  // A pinned view has no page title to go back to.
+                  required={isView(e)}
+                  placeholder={page && !isView(e) ? navTitle(page) : title}
+                  onFocus={(ev) => ev.currentTarget.select()}
+                  onChange={(ev) => setDraft(ev.target.value)}
+                />
+                <button type="submit">Save</button>
+                <button type="button" onClick={() => renamed(e.id)}>
+                  Cancel
+                </button>
+              </form>
+            );
           return (
             <div
               key={e.id}
@@ -110,6 +163,21 @@ export default function FavouritesBlock({
                   {!href && <small className="qa-side-sub">Unavailable</small>}
                 </span>
               </button>
+              {!collapsed && (
+                <button
+                  type="button"
+                  className="icon-button qa-side-rename"
+                  data-rename={e.id}
+                  aria-label={`Rename ${title}`}
+                  title="Rename"
+                  onClick={() => {
+                    setDraft(e.label ?? "");
+                    setRenaming(e.id);
+                  }}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                </button>
+              )}
               {!href && !collapsed && (
                 <button
                   type="button"

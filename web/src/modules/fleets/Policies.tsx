@@ -140,7 +140,7 @@ export default function Policies({
                   <th scope="col">Policy</th>
                   <th scope="col">Groups</th>
                   <th scope="col">Mode</th>
-                  <th scope="col">Last check</th>
+                  <th scope="col">Last Check</th>
                 </tr>
               </thead>
               <tbody>
@@ -243,7 +243,7 @@ export default function Policies({
                     <thead>
                       <tr>
                         <th scope="col">Environment</th>
-                        <th scope="col">Fleet deployment</th>
+                        <th scope="col">Fleet Deployment</th>
                         <th scope="col">Drift</th>
                       </tr>
                     </thead>

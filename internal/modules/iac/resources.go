@@ -19,7 +19,7 @@ import (
 // provider's ID and addresses), never any other attribute. The index links
 // them to the inventory (an iac-resource asset per resource, provisioned by
 // its environment, merged with the cloud server it is by the provider's
-// ID), gives Cloud servers their Managed By IaC badge and lets Cloud tell
+// ID), gives Cloud servers their Managed by IaC badge and lets Cloud tell
 // which of its servers no IaC environment manages.
 //
 // Only built-in state is read: an environment whose state is kept in the

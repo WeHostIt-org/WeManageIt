@@ -471,10 +471,10 @@ export default function Hosts({
                           <table>
                             <thead>
                               <tr>
-                                <th>ADDRESS</th>
-                                <th>CLASS</th>
-                                <th>DEVICE</th>
-                                <th>DRIVER</th>
+                                <th>Address</th>
+                                <th>Class</th>
+                                <th>Device</th>
+                                <th>Driver</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -510,10 +510,10 @@ export default function Hosts({
                           <table>
                             <thead>
                               <tr>
-                                <th>DISK</th>
-                                <th>SIZE</th>
-                                <th>TYPE</th>
-                                <th>PARTITIONS</th>
+                                <th>Disk</th>
+                                <th>Size</th>
+                                <th>Type</th>
+                                <th>Partitions</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -679,7 +679,7 @@ function PackageUpdates({ environment }: { environment: string }) {
       <div className="panel-heading">
         <h2>Package Updates</h2>
         <button disabled={busy} onClick={() => void run()}>
-          {busy ? "Checking…" : "Check For Updates"}
+          {busy ? "Checking…" : "Check for Updates"}
         </button>
       </div>
       <ErrorBox error={error} />
@@ -729,9 +729,9 @@ function PackageUpdates({ environment }: { environment: string }) {
               <table aria-label="Pending updates">
                 <thead>
                   <tr>
-                    <th>PACKAGE</th>
-                    <th>VERSION</th>
-                    <th>FROM</th>
+                    <th>Package</th>
+                    <th>Version</th>
+                    <th>From</th>
                   </tr>
                 </thead>
                 <tbody>

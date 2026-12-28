@@ -30,7 +30,7 @@ export default function Tenants({ apps }: { apps: Card[] }) {
   return (
     <section className="rpanel" aria-labelledby="catalog-tenants-title">
       <header>
-        <h2 id="catalog-tenants-title">Apps For Tenants</h2>
+        <h2 id="catalog-tenants-title">Apps for Tenants</h2>
       </header>
       <div className="rpanel-body">
         <HelpTip doc="appcatalog">

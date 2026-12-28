@@ -75,7 +75,7 @@ export function PostgresOverview({
             { label: "Active", value: count(g.active) },
             { label: "Idle", value: count(g.idle) },
             {
-              label: "Idle In Transaction",
+              label: "Idle in Transaction",
               value: count(g.idle_in_transaction),
             },
             {
@@ -145,7 +145,7 @@ export function PostgresOverview({
           </p>
         )}
       </Panel>
-      <Panel title="Cache And Conflicts">
+      <Panel title="Cache and Conflicts">
         <MetricStrip
           label="Cache, temp files, deadlocks and conflicts"
           items={[
@@ -170,7 +170,7 @@ export function PostgresOverview({
           ]}
         />
       </Panel>
-      <Panel title="Checkpoints And WAL">
+      <Panel title="Checkpoints and WAL">
         <MetricStrip
           label="Checkpoints, background writer and WAL"
           items={[
@@ -209,7 +209,7 @@ export function PostgresOverview({
           ]}
         />
       </Panel>
-      <Panel title="Vacuum And Wraparound">
+      <Panel title="Vacuum and Wraparound">
         <MetricStrip
           label="Autovacuum and transaction ID age"
           items={[
@@ -289,7 +289,7 @@ export function PostgresOverview({
           </TableWrap>
         )}
       </Panel>
-      <Panel title="I/O By Backend">
+      <Panel title="I/O by Backend">
         {!d ? (
           <p className="muted">Waiting for a live reading.</p>
         ) : io.length === 0 ? (
@@ -397,9 +397,9 @@ export function PostgresActivity({
             >
               <option value="all">All Sessions</option>
               <option value="active">Active</option>
-              <option value="idle-tx">Idle In Transaction</option>
+              <option value="idle-tx">Idle in Transaction</option>
               <option value="waiting">Waiting</option>
-              <option value="flagged">Over A Threshold</option>
+              <option value="flagged">Over a Threshold</option>
             </select>
           </label>
           <label className="check">
@@ -408,7 +408,7 @@ export function PostgresActivity({
               checked={grouped}
               onChange={(e) => setGrouped(e.target.checked)}
             />
-            Group By Application
+            Group by Application
           </label>
           {sensitive && (
             <label className="check">
@@ -417,13 +417,13 @@ export function PostgresActivity({
                 checked={masked}
                 onChange={(e) => onMask(e.target.checked)}
               />
-              Mask Query Text And Addresses
+              Mask Query Text and Addresses
             </label>
           )}
         </div>
         <p className="help-text">
           Long Running marks active queries from {duration(longQuerySeconds)};
-          Idle In Transaction Too Long marks open transactions idle from{" "}
+          Idle in Transaction Too Long marks open transactions idle from{" "}
           {duration(idleTransactionSeconds)}. Administrators change both in
           Settings.
           {!sensitive &&
@@ -447,7 +447,7 @@ export function PostgresActivity({
                   <th scope="col">Waiting For</th>
                   <th scope="col">Query Time</th>
                   <th scope="col">Transaction Time</th>
-                  <th scope="col">User And Database</th>
+                  <th scope="col">User and Database</th>
                   <th scope="col">Client</th>
                 </tr>
               </thead>
@@ -625,9 +625,9 @@ export function PostgresStatements({ sample: s }: { sample: Sample }) {
                 <th scope="col">Database</th>
                 <th scope="col">User</th>
                 <th scope="col">Calls</th>
-                <th scope="col">Calls Per Second</th>
+                <th scope="col">Calls per Second</th>
                 <th scope="col">Total Time</th>
-                <th scope="col">Time Per Second</th>
+                <th scope="col">Time per Second</th>
                 <th scope="col">Mean Time</th>
                 <th scope="col">Rows</th>
               </tr>

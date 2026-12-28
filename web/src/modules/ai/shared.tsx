@@ -90,7 +90,7 @@ export function FlowsNotice({
           disabled={busy}
           onClick={() => void choose("policy")}
         >
-          Follow The AI Policy
+          Follow the AI Policy
         </button>
       </div>
     </div>

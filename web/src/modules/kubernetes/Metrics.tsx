@@ -299,22 +299,22 @@ export function MetricsTab({
               label="Cluster resources"
               items={[
                 {
-                  label: "CPU used",
+                  label: "CPU Used",
                   value: pct(totals.use, totals.cpu),
                   detail: `${totals.use == null ? "Unknown" : cores(totals.use)} of ${cores(totals.cpu)} cores`,
                 },
                 {
-                  label: "CPU requested",
+                  label: "CPU Requested",
                   value: pct(totals.req, totals.cpu),
                   detail: `${cores(totals.req)} cores by running pods`,
                 },
                 {
-                  label: "Memory used",
+                  label: "Memory Used",
                   value: pct(totals.useMem, totals.memory),
                   detail: `${totals.useMem == null ? "Unknown" : bytes(totals.useMem)} of ${bytes(totals.memory)}`,
                 },
                 {
-                  label: "Memory requested",
+                  label: "Memory Requested",
                   value: pct(totals.reqMem, totals.memory),
                   detail: bytes(totals.reqMem),
                 },

@@ -1,7 +1,8 @@
 /* Status: uptime monitors. Graphite tokens only. State is words beside an
    icon; the beat bar draws each check by shape (filled, crossed, half,
    dashed, dot) so colour is never the only carrier. */
-.st-page {
+.st-page,
+.st-beats {
   --st-up: var(--status-good);
   --st-down: var(--status-bad);
   --st-pending: var(--status-warn);

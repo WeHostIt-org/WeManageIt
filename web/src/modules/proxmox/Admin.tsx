@@ -141,10 +141,10 @@ function BackupJobs({ cluster, inventory }: Props) {
           <table aria-label="Backup jobs">
             <thead>
               <tr>
-                <th>JOB</th>
-                <th>GUESTS</th>
-                <th>STORAGE</th>
-                <th>NEXT RUN</th>
+                <th>Job</th>
+                <th>Guests</th>
+                <th>Storage</th>
+                <th>Next Run</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -626,8 +626,8 @@ function NodesAdmin({ cluster, inventory }: Props) {
           <table aria-label={`Updates for ${node}`}>
             <thead>
               <tr>
-                <th>PACKAGE</th>
-                <th>VERSION</th>
+                <th>Package</th>
+                <th>Version</th>
               </tr>
             </thead>
             <tbody>
@@ -659,8 +659,8 @@ function NodesAdmin({ cluster, inventory }: Props) {
           <table aria-label={`Services on ${node}`}>
             <thead>
               <tr>
-                <th>SERVICE</th>
-                <th>STATE</th>
+                <th>Service</th>
+                <th>State</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -724,9 +724,9 @@ function NodesAdmin({ cluster, inventory }: Props) {
           <table aria-label={`Disks of ${node}`}>
             <thead>
               <tr>
-                <th>DISK</th>
-                <th>SIZE</th>
-                <th>HEALTH</th>
+                <th>Disk</th>
+                <th>Size</th>
+                <th>Health</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -797,7 +797,7 @@ function NodesAdmin({ cluster, inventory }: Props) {
                 )
               }
             >
-              Order With ACME
+              Order with ACME
             </button>
           </div>
         }
@@ -807,8 +807,8 @@ function NodesAdmin({ cluster, inventory }: Props) {
           <table aria-label={`Certificates of ${node}`}>
             <thead>
               <tr>
-                <th>CERTIFICATE</th>
-                <th>EXPIRES</th>
+                <th>Certificate</th>
+                <th>Expires</th>
               </tr>
             </thead>
             <tbody>
@@ -1474,7 +1474,7 @@ function OptionsForm({
           removes the option. Proxy credentials are never shown here.
         </p>
         {insecure && (
-          <Field label="Type the Cluster Name To Allow Insecure Migration">
+          <Field label="Type the Cluster Name to Allow Insecure Migration">
             <input
               value={confirmName}
               onChange={(e) => setConfirmName(e.target.value)}
@@ -1577,9 +1577,9 @@ function AccessSection({ cluster }: Props) {
           <table aria-label="API tokens">
             <thead>
               <tr>
-                <th>TOKEN</th>
-                <th>EXPIRES</th>
-                <th>FLAGS</th>
+                <th>Token</th>
+                <th>Expires</th>
+                <th>Flags</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -1626,8 +1626,8 @@ function AccessSection({ cluster }: Props) {
           <table aria-label="Users">
             <thead>
               <tr>
-                <th>USER</th>
-                <th>TWO-FACTOR</th>
+                <th>User</th>
+                <th>Two-Factor</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -1705,9 +1705,9 @@ function AccessSection({ cluster }: Props) {
           <table aria-label="Permissions">
             <thead>
               <tr>
-                <th>PATH</th>
-                <th>WHO</th>
-                <th>ROLE</th>
+                <th>Path</th>
+                <th>Who</th>
+                <th>Role</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -1873,7 +1873,7 @@ function TokenDialog({
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
         </Field>
-        <Field label="Expires In Days">
+        <Field label="Expires in Days">
           <input
             type="number"
             min={0}
@@ -2112,10 +2112,10 @@ function HostBackupsSection({ cluster, inventory }: Props) {
           <table aria-label="Host configuration captures">
             <thead>
               <tr>
-                <th>NODE</th>
-                <th>TAKEN</th>
-                <th>FILES</th>
-                <th>DRILL</th>
+                <th>Node</th>
+                <th>Taken</th>
+                <th>Files</th>
+                <th>Drill</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -2395,9 +2395,9 @@ function NotificationsSection({ cluster, clusterName }: Props) {
           <table aria-label="Recent Proxmox notifications">
             <thead>
               <tr>
-                <th>NOTIFICATION</th>
-                <th>SEVERITY</th>
-                <th>RECEIVED</th>
+                <th>Notification</th>
+                <th>Severity</th>
+                <th>Received</th>
               </tr>
             </thead>
             <tbody>
@@ -2637,7 +2637,7 @@ function AdminSettingsSection({ cluster, inventory }: Props) {
             "expectedHours",
           ])}
         >
-          <Field label="Remind To Rotate (Days)">
+          <Field label="Remind to Rotate (Days)">
             <input
               type="number"
               min={0}
@@ -2701,12 +2701,12 @@ function AdminSettingsSection({ cluster, inventory }: Props) {
             <table aria-label="Settings History">
               <thead>
                 <tr>
-                  <th>VERSION</th>
-                  <th>CHANGED</th>
-                  <th>BY</th>
-                  <th>CAPTURE</th>
-                  <th>DRILL</th>
-                  <th>GIT COPY</th>
+                  <th>Version</th>
+                  <th>Changed</th>
+                  <th>By</th>
+                  <th>Capture</th>
+                  <th>Drill</th>
+                  <th>Git Copy</th>
                 </tr>
               </thead>
               <tbody>

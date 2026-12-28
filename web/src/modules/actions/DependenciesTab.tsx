@@ -184,9 +184,9 @@ export default function DependenciesTab({
               <table aria-label="Packages">
                 <thead>
                   <tr>
-                    <th>PACKAGE</th>
-                    <th>VERSION</th>
-                    <th>FROM</th>
+                    <th>Package</th>
+                    <th>Version</th>
+                    <th>From</th>
                   </tr>
                 </thead>
                 <tbody>

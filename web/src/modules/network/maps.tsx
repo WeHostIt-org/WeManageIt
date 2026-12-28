@@ -198,9 +198,9 @@ export function TopologyPanel() {
                 <table aria-label="Links">
                   <thead>
                     <tr>
-                      <th>FROM</th>
-                      <th>TO</th>
-                      <th>KNOWN FROM</th>
+                      <th>From</th>
+                      <th>To</th>
+                      <th>Known From</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -266,7 +266,7 @@ export function VLANMap() {
               <thead className="net-hidden">
                 <tr>
                   <th>Number</th>
-                  <th>VLAN and prefixes</th>
+                  <th>VLAN and Prefixes</th>
                 </tr>
               </thead>
               <tbody>

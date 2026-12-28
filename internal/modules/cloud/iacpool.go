@@ -15,7 +15,7 @@ import (
 //
 // Cloud asks Infrastructure as Code (through the hooks below, set by
 // server.go, so Cloud imports no IaC code) which of its servers an IaC
-// environment manages: those show a Managed By IaC badge, and the Servers
+// environment manages: those show a Managed by IaC badge, and the Servers
 // tab filters managed and unmanaged ones.
 //
 // A pool with the IaC backend does not create or destroy servers itself.

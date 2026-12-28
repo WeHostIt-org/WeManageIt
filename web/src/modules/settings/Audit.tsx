@@ -300,10 +300,10 @@ export default function Audit() {
         <table>
           <thead>
             <tr>
-              <th>ACTION</th>
-              <th>PERSON</th>
-              <th>RESOURCE</th>
-              <th>RESULT</th>
+              <th>Action</th>
+              <th>Person</th>
+              <th>Resource</th>
+              <th>Result</th>
               <th>
                 <span className="sr-only">Details</span>
               </th>
@@ -644,10 +644,10 @@ export function AuditForwarding() {
           <table>
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>WHERE</th>
-                <th>STATE</th>
-                <th>BEHIND</th>
+                <th>Name</th>
+                <th>Where</th>
+                <th>State</th>
+                <th>Behind</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>

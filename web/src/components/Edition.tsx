@@ -22,7 +22,7 @@ const openGuide = () => {
 /** NotIncluded stands where a standalone app leaves out a page or a
  * control of the full WeManageIt: it says what is missing and why, so
  * nothing leads to an error or an empty page. children explains what is
- * missing; action replaces Read The Upgrade Guide with the place's own
+ * missing; action replaces Read the Upgrade Guide with the place's own
  * next step. */
 export function NotIncluded({
   edition,
@@ -42,14 +42,14 @@ export function NotIncluded({
     >
       <h3>
         <PackageX size={20} aria-hidden="true" />
-        Not Included In {edition.product}
+        Not Included in {edition.product}
       </h3>
       <p className="muted">{children}</p>
       <div className="button-row">
         {action ?? (
           <button type="button" onClick={openGuide}>
             <BookOpen size={16} aria-hidden="true" />
-            Read The Upgrade Guide
+            Read the Upgrade Guide
           </button>
         )}
         {secondary}
@@ -102,7 +102,7 @@ export function EditionAbout() {
     <section className="panel" aria-label={"About " + edition.product}>
       <h3>
         <Info size={20} aria-hidden="true" />
-        {edition.product} Is Part Of {edition.family}
+        {edition.product} Is Part of {edition.family}
       </h3>
       <HelpTip className="muted">
         This app runs {editionRuns(edition)} of {edition.family} on their own.
@@ -112,7 +112,7 @@ export function EditionAbout() {
       <div className="button-row">
         <button type="button" onClick={openGuide}>
           <BookOpen size={16} aria-hidden="true" />
-          Read The Upgrade Guide
+          Read the Upgrade Guide
         </button>
       </div>
     </section>

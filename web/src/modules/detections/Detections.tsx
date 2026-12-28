@@ -73,6 +73,7 @@ import ScoreBasis from "../../components/ScoreBasis";
 import { detectionBasis } from "./basis";
 import "./coverage.css";
 import { SettingScope } from "../../components/SettingsSection";
+import { titleCase } from "../../lib/workspaces";
 
 type TabId =
   | "overview"
@@ -144,13 +145,13 @@ function HitsTable({
       <table aria-label={label}>
         <thead>
           <tr>
-            <th>DETECTED</th>
-            <th>RULE</th>
-            <th>SEVERITY</th>
-            <th>SERVER</th>
-            <th>GROUP</th>
-            <th>COUNT</th>
-            <th>STATE</th>
+            <th>Detected</th>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Server</th>
+            <th>Group</th>
+            <th>Count</th>
+            <th>State</th>
           </tr>
         </thead>
         <tbody>
@@ -270,8 +271,8 @@ function OverviewTab({
           <table aria-label="Hits by severity, last 24 hours">
             <thead>
               <tr>
-                <th>SEVERITY</th>
-                <th>HITS</th>
+                <th>Severity</th>
+                <th>Hits</th>
               </tr>
             </thead>
             <tbody>
@@ -288,14 +289,14 @@ function OverviewTab({
         </Panel>
       </div>
       <div className="workspace-columns">
-        <Panel title="Rules With Most Hits" meta="Last 24 hours">
+        <Panel title="Rules with Most Hits" meta="Last 24 hours">
           {data.topRules.length ? (
             <table aria-label="Rules with most hits, last 24 hours">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>SEVERITY</th>
-                  <th>HITS</th>
+                  <th>Rule</th>
+                  <th>Severity</th>
+                  <th>Hits</th>
                 </tr>
               </thead>
               <tbody>
@@ -485,9 +486,9 @@ function SampleTable({ samples }: { samples: Record<string, string>[] }) {
       <table aria-label="Sample records">
         <thead>
           <tr>
-            <th>AT</th>
+            <th>At</th>
             {cols.map((c) => (
-              <th key={c}>{c.toUpperCase()}</th>
+              <th key={c}>{titleCase(c)}</th>
             ))}
           </tr>
         </thead>
@@ -827,11 +828,11 @@ function TestPanel({ input, ruleId }: { input: RuleInput; ruleId?: string }) {
               <table aria-label="Hits the rule would have recorded">
                 <thead>
                   <tr>
-                    <th>FROM</th>
-                    <th>TO</th>
-                    <th>SERVER</th>
-                    <th>GROUP</th>
-                    <th>COUNT</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Server</th>
+                    <th>Group</th>
+                    <th>Count</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1278,10 +1279,10 @@ function RuleEditor({
               <table aria-label="Suppressions of this rule">
                 <thead>
                   <tr>
-                    <th>CONDITION</th>
-                    <th>REASON</th>
-                    <th>KEPT OUT</th>
-                    <th>ENDS</th>
+                    <th>Condition</th>
+                    <th>Reason</th>
+                    <th>Kept Out</th>
+                    <th>Ends</th>
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -1500,12 +1501,12 @@ function RulesTab({
             <table aria-label="Detection rules">
               <thead>
                 <tr>
-                  <th>RULE</th>
-                  <th>STATE</th>
-                  <th>SEVERITY</th>
-                  <th>READS</th>
-                  <th>HITS 24H</th>
-                  <th>LAST RUN</th>
+                  <th>Rule</th>
+                  <th>State</th>
+                  <th>Severity</th>
+                  <th>Reads</th>
+                  <th>Hits 24h</th>
+                  <th>Last Run</th>
                   {canManage && (
                     <th>
                       <span className="sr-only">Actions</span>

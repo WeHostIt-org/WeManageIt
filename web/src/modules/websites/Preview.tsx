@@ -404,7 +404,7 @@ export default function PreviewPage({
               <thead>
                 <tr>
                   <th scope="col">Preview</th>
-                  <th scope="col">Started by</th>
+                  <th scope="col">Started By</th>
                   <th scope="col">When</th>
                   <th scope="col">State</th>
                 </tr>

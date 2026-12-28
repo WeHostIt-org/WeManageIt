@@ -71,7 +71,7 @@ test("RA5 policy controls and checks", () => {
     "Shared Typing",
     "1 Command Rule",
     "Scan Files",
-    "Closed In Freezes",
+    "Closed in Freezes",
   ])
     assert.ok(text.includes(want), want);
   assert.deepEqual(policyProblems(p), []);

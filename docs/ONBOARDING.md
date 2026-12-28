@@ -18,7 +18,7 @@ It opens by itself once, for accounts made after this feature arrived. An upgrad
 An administrator's page helps set the install up:
 
 - **Is This Install Healthy?** checks the database, cache, web address, time zone, email and Core's own backup. Each says Ready, Needs Setup or Problem, with a **Set Up** link. The checks read this server's own state and call nothing outside it.
-- **What Do You Want To Do First?** puts the matching checklist items and cards first, and picks the page the main tour shows. It hides nothing.
+- **What Do You Want to Do First?** puts the matching checklist items and cards first, and picks the page the main tour shows. It hides nothing.
 - **Quick Start** links to the real forms, such as **Add Your First Server**.
 - **Make It Yours** sets your theme, spacing and time zone.
 
@@ -32,19 +32,19 @@ Items are read from what the server has, so they tick themselves whoever did the
 
 | Item                             | Done when                                                                           | Who has it                   |
 | -------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------- |
-| Add A Server                     | A server or environment is connected                                                | Administrators               |
-| Add A Monitor                    | There is a monitor                                                                  | Operators and administrators |
-| Set Up A Notification Channel    | There is a channel                                                                  | Administrators               |
+| Add an Environment               | A server or environment is connected                                                | Administrators               |
+| Add a Monitor                    | There is a monitor                                                                  | Operators and administrators |
+| Set Up a Notification Channel    | There is a channel                                                                  | Administrators               |
 | Choose How You Get Notifications | You saved your notification settings                                                | Viewers and operators        |
 | Turn On Two-Factor Sign-In       | You have an authenticator app or a passkey                                          | Everyone                     |
 | Turn On Backups                  | A backup policy is on                                                               | Administrators               |
 | Invite Teammates                 | Someone else has an account or an invitation                                        | Administrators               |
 | Connect Git                      | There is a Git account or repository                                                | Administrators               |
-| Choose The Sections You Use      | You hid a section, or you opened the item. For administrators, also a rule for everyone | Everyone                     |
+| Choose the Sections You Use      | You hid a section, or you opened the item. For administrators, also a rule for everyone | Everyone                     |
 
 Items of modules this edition does not have are left out, and so are items whose section is hidden from you. The server leaves those out itself: it does not tell you whether such an item is done.
 
-From an item's menu, choose **Mark As Done** or **Skip This**. Your marks are yours alone. **Dismiss Checklist** puts the list away; **Help → Setup Checklist** brings it back.
+From an item's menu, choose **Mark as Done** or **Skip This**. Your marks are yours alone. **Dismiss Checklist** puts the list away; **Help → Setup Checklist** brings it back.
 
 Until the list is finished or dismissed it also shows on the Dashboard, and as a ring at the foot of the sidebar.
 
@@ -56,13 +56,13 @@ The main tour takes about two minutes. It shows the workspaces, search, Quick Ac
 
 ### The Main Pages
 
-The tour of the main pages opens one page after the other, with a sentence about each: Overview, Servers, Compose Stacks, Monitors, Explore, Backups, Actions and Alerts. It takes about two minutes and changes nothing. The banner of the [demo](DEMO.md) and of the [sample data](SAMPLE-DATA.md) starts it with **Take The Tour**; elsewhere it is in search, in Settings and at `/tour/pages`. To see each page with something on it, open the sample data first.
+The tour of the main pages opens one page after the other, with a sentence about each: Overview, Servers, Compose Stacks, Monitors, Explore, Backups, Actions and Alerts. It takes about two minutes and changes nothing. The banner of the [demo](DEMO.md) and of the [sample data](SAMPLE-DATA.md) starts it with **Take the Tour**; elsewhere it is in search, in Settings and at `/tour/pages`. To see each page with something on it, open the sample data first.
 
 ### Start A Tour
 
 Start a tour from:
 
-- **Help → Take The Tour** or **Help → Tour Of This Page**
+- **Help → Take the Tour** or **Help → Tour of This Page**
 - search (`Ctrl K`), by typing "tour"
 - **Settings → Your Account → Onboarding**
 - a link: `/tour/core`, `/tour/pages` for the main pages, or `/tour/flows` for a page's tour
@@ -82,7 +82,7 @@ What's New opens once after an upgrade that brought something you can use. It le
 Administrators set these under **Settings → General → Onboarding**:
 
 - what opens by itself: the welcome page, What's New, page tours
-- **Main Tour At Each Sign-In Until Finished**, which starts the tour each time. It can still be closed.
+- **Main Tour at Each Sign-In Until Finished**, which starts the tour each time. It can still be closed.
 - a **Welcome Message** and up to ten **Links**. The message is plain text, and links must start with `https://` or `http://`.
 - which parts of the welcome page and which checklist items apply here
 - **Start Again** for one person or for everyone
@@ -106,7 +106,7 @@ Without an option, `reset` starts your own onboarding again. The other two need 
 
 The welcome page offers administrators a switch, **Explore with sample data**. It makes the same read-only [sample data](SAMPLE-DATA.md) as **Settings → Updates & Platform → Sample Data**, and turning it off removes it. The switch does not show on a server that cannot run the sample data.
 
-## In A Tenant
+## In a Tenant
 
 A [tenant](TENANTS.md) has its own welcome message, links and tour, apart from the platform's. Its Owners and Admins set them on the tenant's **Welcome** tab. A tenant's getting started list is on its Overview. The platform's checklist, health checks and What's New are never shown to a tenant.
 
@@ -114,7 +114,7 @@ A [tenant](TENANTS.md) has its own welcome message, links and tour, apart from t
 
 Your progress is stored on this server, for your account and tenant only: when you saw the welcome page, your goals, the items you marked and the tours you took. It is deleted with the account, and what belongs to a tenant is deleted when you are removed from that tenant. It is never sent anywhere, and there are no usage statistics.
 
-## How To Write A Tour
+## How to Write a Tour
 
 Tours are data in `web/src/modules/onboarding/tours.ts`. To add one for a page:
 
@@ -126,7 +126,7 @@ Tours are data in `web/src/modules/onboarding/tours.ts`. To add one for a page:
   id: "page:flows",
   version: 1,
   page: "Flows",
-  title: "Tour Of Flows",
+  title: "Tour of Flows",
   about: "the list, runs and triggers.",
   minutes: 1,
   steps: [

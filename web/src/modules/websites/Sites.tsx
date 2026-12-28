@@ -625,8 +625,8 @@ export default function Sites({
               <tr>
                 <th scope="col">Site</th>
                 <th scope="col">Source</th>
-                <th scope="col">Runs on</th>
-                <th scope="col">Your role</th>
+                <th scope="col">Runs On</th>
+                <th scope="col">Your Role</th>
               </tr>
             </thead>
             <tbody>
@@ -681,7 +681,7 @@ export default function Sites({
           {admin && (
             <SetupChecklist
               id={"site." + site.id}
-              title={`Publish Setup For ${site.name}`}
+              title={`Publish Setup for ${site.name}`}
               steps={siteSteps(site, () => setEditing(site))}
             />
           )}

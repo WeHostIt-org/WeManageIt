@@ -68,7 +68,7 @@ Certificate Files looks only in the folders listed, at most 20. Only administrat
 
 - Disk Failing, Disk Worn Out
 - Array Degraded, Filesystem Read-Only
-- Thermal Throttling, Out Of Memory
+- Thermal Throttling, Out of Memory
 - Clock Not Synchronized, Service Failed
 - Restart Needed (after a day), Certificate File Expiring (14 days)
 - CPU Busy, Memory Almost Full, Disk Space Almost Full (90%)

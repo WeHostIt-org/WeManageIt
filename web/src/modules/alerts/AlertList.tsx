@@ -200,10 +200,10 @@ export function AlertList({ user }: { user: User }) {
               <table className="grouped-table" aria-label="Alerts">
                 <thead>
                   <tr>
-                    <th>ALERT</th>
-                    <th>LEVEL</th>
-                    <th>WHEN</th>
-                    <th>NOTIFIED</th>
+                    <th>Alert</th>
+                    <th>Level</th>
+                    <th>When</th>
+                    <th>Notified</th>
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -619,13 +619,13 @@ function AlertActions({
   onResolve,
 }: { alert: Alert } & RowActions) {
   return (
-    <>
+    <div className="alert-actions">
       {operator && !a.resolvedAt && (
         <button disabled={busy} onClick={() => onResolve(a)}>
           Resolve
         </button>
       )}
       <OpenCase alert={a} />
-    </>
+    </div>
   );
 }

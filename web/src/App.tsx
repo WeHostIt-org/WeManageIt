@@ -1616,8 +1616,10 @@ export default function App() {
   function detailTab(tab: string) {
     if (!detail) return;
     const d = { ...detail, tab } as Detail;
-    history.replaceState(null, "", detailHash(d));
-    setDetail(d);
+    guarded(() => {
+      history.replaceState(null, "", detailHash(d));
+      setDetail(d);
+    });
   }
   // openPlugin opens an installed plugin's page: in inArea, else in the
   // current area when its sidebar lists the plugin, else in the plugin's
@@ -2256,7 +2258,7 @@ export default function App() {
     ["Hardware", Cpu],
     ["Readiness", BadgeCheck],
     ["Fleets", Satellite],
-    ["App catalog", LayoutGrid],
+    ...(admin ? [["App catalog", LayoutGrid] as [Page, typeof Server]] : []),
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Docker Swarm", Hexagon],
@@ -2529,6 +2531,8 @@ export default function App() {
   setPickerWorkspace(workspaceId);
   // A standalone app lists only the pages of the modules it serves, so the
   // sidebar, the area menu and the command palette lead nowhere missing.
+  // A page only administrators open is not offered to anyone else: choosing
+  // it, or a workspace that starts with it, would lead back to the home page.
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
     // Recovery: administrators and holders of a Recovery right.
@@ -2565,7 +2569,7 @@ export default function App() {
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
-  ]);
+  ]).filter(([p]) => admin || !adminPages.includes(p));
   // Sections the person hid, or their administrator did, leave the
   // sidebar, the area menu and search (lib/sections.ts). A hidden page
   // still opens from a link; one an administrator hid says so instead.
@@ -2618,7 +2622,7 @@ export default function App() {
     <NotIncludedPage
       edition={edition}
       title={title}
-      homeLabel={`Go To ${pageTitle(start)}`}
+      homeLabel={`Go to ${pageTitle(start)}`}
       onHome={() => go(start)}
     />
   );
@@ -2641,9 +2645,10 @@ export default function App() {
         c.slug === category && (!card || c.cards.some((x) => x.id === card)),
     );
   placing.current = { plugins, area, available };
-  // The classic header and workspace menu, or the new ones: the person's
-  // choice, else the instance's (docs/WORKSPACE-SWITCHER.md).
-  const classicHeader = switcherOf(sectionView) === "classic";
+  // The classic header and workspace menu, the new ones, or the new header
+  // with the classic menu: the person's choice, else the instance's (docs/WORKSPACE-SWITCHER.md).
+  const switcher = switcherOf(sectionView),
+    classicHeader = switcher === "classic";
   const search = {
     pages: [...allNav.map(([p]) => p), "Settings"],
     admin,
@@ -2806,7 +2811,7 @@ export default function App() {
           document.getElementById("main-content")?.focus();
         }}
       >
-        Skip To Content
+        Skip to Content
       </a>
       <StepUp />
       {!classicHeader && (
@@ -2816,6 +2821,7 @@ export default function App() {
           area={navArea}
           available={available}
           onArea={changeArea}
+          areaMenu={switcher === "menu"}
           crumbs={crumbs}
           helpPage={parent || page}
           shown={offers}
@@ -3223,7 +3229,7 @@ export default function App() {
                 >
                   <NotFound
                     path={missing}
-                    homeLabel={`Go To ${pageTitle(start)}`}
+                    homeLabel={`Go to ${pageTitle(start)}`}
                     onHome={() => go(start)}
                   />
                 </Suspense>
@@ -3242,7 +3248,7 @@ export default function App() {
                   ) : hiddenByAdmin ? (
                     <HiddenByAdministrator
                       title={pageTitle(page)}
-                      homeLabel={`Go To ${pageTitle(start)}`}
+                      homeLabel={`Go to ${pageTitle(start)}`}
                       onHome={() => go(start)}
                     />
                   ) : undefined

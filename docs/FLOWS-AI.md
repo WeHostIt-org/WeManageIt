@@ -51,9 +51,9 @@ Claude models' list prices are built in. Instance administrators can price any m
 | The workspace's Admins | Also **Set Limits** for the workspace's own limit. |
 | Instance administrators | Also set the instance's limit for the workspace (the **Limit** choice in **Set Limits**), and see **Prices**, where **Price a Model** and each price's edit button set custom prices. |
 
-## Build With AI
+## Build with AI
 
-**Build With AI** in the Builder's bar opens a side panel where you describe a Flow in words and get a proposed graph to review. It uses one of the workspace's model Credentials (any provider above) and counts against the same usage limits as AI nodes. The Credential and model you pick are remembered per workspace in your browser; the default model is `claude-opus-5-5`, with high effort on Claude models. For other providers, name the model.
+**Build with AI** in the Builder's bar opens a side panel where you describe a Flow in words and get a proposed graph to review. It uses one of the workspace's model Credentials (any provider above) and counts against the same usage limits as AI nodes. The Credential and model you pick are remembered per workspace in your browser; the default model is `claude-opus-5-5`, with high effort on Claude models. For other providers, name the model.
 
 - **Create** proposes a whole new graph; accepting it replaces the Builder's graph. **Change** proposes changes to the graph in the Builder. Describe what you want in up to 8,000 characters and choose **Build**.
 - The model's plan streams into the panel while it works. It reads a short index of every node type, installed plugins' nodes included, and reads a type's full parameters before using it.
@@ -62,13 +62,13 @@ Claude models' list prices are built in. Instance administrators can price any m
 - **Accept** applies the proposal as one change you can undo; a new Flow is tidied. **Discard** drops it. **Refine** asks for changes to the proposal, with the conversation so far. Nothing is saved until you save the Flow, and that version's note reads "Built with AI:" and the proposal's summary.
 - The model sees the Credentials you may use, by name and type, never their values, and a proposal keeps a Credential only when you may use it and it fits the node's slot. Existing nodes keep their positions, and pinned data, groups and notes are kept.
 
-### Fix With AI
+### Fix with AI
 
-When a node failed in the run the Builder shows, its details offer **Fix With AI** (not for nodes that only have Save problems). You can add a note on what you want; it sends the node, its type's description, the error and, unless you untick it, up to three of the node's input items (at most 8 KB), and shows the parameters, credentials or settings the model would change, old against new. **Apply** changes the node as one step you can undo. Only that node changes, whatever the model returns.
+When a node failed in the run the Builder shows, its details offer **Fix with AI** (not for nodes that only have Save problems). You can add a note on what you want; it sends the node, its type's description, the error and, unless you untick it, up to three of the node's input items (at most 8 KB), and shows the parameters, credentials or settings the model would change, old against new. **Apply** changes the node as one step you can undo. Only that node changes, whatever the model returns.
 
 ### Who Can Use It
 
-Workspace Developers and Admins, on Flows they may edit; the Build With AI button is hidden from people who can only run or view the Flow. Each build is audited as `ai.build` with the mode, provider, model, tokens, cost and outcome, never the prompt or the graph.
+Workspace Developers and Admins, on Flows they may edit; the Build with AI button is hidden from people who can only run or view the Flow. Each build is audited as `ai.build` with the mode, provider, model, tokens, cost and outcome, never the prompt or the graph.
 
 ## Conversations
 
@@ -93,7 +93,7 @@ An AI Agent with memory keeps each session's exchanges in `flow_ai_messages`, en
 | `PUT` | `/api/flows/ai/prices` | Prices a model, or resets it. |
 | `GET` | `/api/flows/{id}/ai-sessions` | The conversations a Flow's agents remember. |
 | `POST` | `/api/flows/{id}/ai-sessions/clear` | Archives a conversation, or all of an agent's. |
-| `POST` | `/api/flows/ai/build` | Build With AI: streams the plan and a checked proposal (server-sent events `text`, `check`, `proposal` and `error`). |
+| `POST` | `/api/flows/ai/build` | Build with AI: streams the plan and a checked proposal (server-sent events `text`, `check`, `proposal` and `error`). |
 | `GET` | `/api/flows/{id}/nodes/{node}/chat` | A Chat node's chat. |
 | `POST` | `/api/flows/{id}/nodes/{node}/chat-token` | Makes or rotates a public chat's token, shown once; needs edit access to the Flow. |
 

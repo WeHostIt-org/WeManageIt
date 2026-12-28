@@ -27,6 +27,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
+import StackControls from "../stacks/StackControls";
 import GitInfo from "../stacks/GitInfo";
 import { DriftNotice } from "../stacks/GitDrift";
 import { RunbooksPanel } from "../runbooks/Panels";
@@ -127,7 +128,9 @@ export default function StackWorkspace({
     // When the services were read from the Server.
     [readAt, setReadAt] = useState(0),
     [source, setSource] = useState<StackSource | null>(null),
-    [sourceError, setSourceError] = useState("");
+    [sourceError, setSourceError] = useState(""),
+    // Counted up to read the services again once an action has run.
+    [changed, setChanged] = useState(0);
   const environment = environments.find((e) => e.id === stack.environmentId);
   useEffect(() => {
     let live = true,
@@ -172,7 +175,7 @@ export default function StackWorkspace({
       live = false;
       stopTimer();
     };
-  }, [stack.id, stack.version]);
+  }, [stack.id, stack.version, changed]);
 
   const declared = stack.services ?? [];
   const instances = services?.flatMap((s) => s.containers) ?? [];
@@ -237,6 +240,16 @@ export default function StackWorkspace({
           </>
         }
       />
+      {/* Configuration has the same buttons in the editor's own bar. */}
+      {admin && tab !== "configuration" && (
+        <StackControls
+          stack={stack}
+          server={environment?.name ?? ""}
+          services={serviceError ? [] : (services ?? [])}
+          blocked={blocked}
+          onChanged={() => setChanged((n) => n + 1)}
+        />
+      )}
       <MetricStrip
         label={`${stack.name} summary`}
         items={[
@@ -332,7 +345,7 @@ export default function StackWorkspace({
                   <table>
                     <thead>
                       <tr>
-                        <th scope="col">Service / container</th>
+                        <th scope="col">Service / Container</th>
                         <th scope="col">Image</th>
                         <th scope="col">State</th>
                       </tr>

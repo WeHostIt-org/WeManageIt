@@ -155,7 +155,7 @@ export function FlowCompare({
   const title =
     to === "draft"
       ? "Review Changes"
-      : `Compare Version ${from} With Version ${to}`;
+      : `Compare Version ${from} with Version ${to}`;
   const saved = list?.find((v) => v.version === (to === "draft" ? from : to));
 
   return (

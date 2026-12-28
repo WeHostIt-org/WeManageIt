@@ -99,7 +99,7 @@ export default function AccessReviews({
       <div className="remote-filters" role="group" aria-label="Show">
         {(
           [
-            ["due", "Due For Review"],
+            ["due", "Due for Review"],
             ["unused", "Unused"],
             ["all", "All Standing Access"],
           ] as [Filter, string][]
@@ -123,7 +123,7 @@ export default function AccessReviews({
       {data === null ? (
         !error && <p className="muted">Loading access…</p>
       ) : shown.length === 0 ? (
-        <Empty title="Nothing To Review">
+        <Empty title="Nothing to Review">
           {filter === "all"
             ? "Nobody has standing Connect or Watch access."
             : "Every standing grant in this view is up to date."}

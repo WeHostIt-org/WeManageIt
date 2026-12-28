@@ -235,7 +235,7 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := m.settings(r.Context())
 	if err != nil {
-		platform.Error(w, 500, "Could not read the right-sizing settings")
+		platform.Error(w, 500, "Could not read the rightsizing settings")
 		return
 	}
 	platform.JSON(w, 200, s)
@@ -255,7 +255,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	old, err := m.settings(r.Context())
 	if err != nil {
-		platform.Error(w, 500, "Could not read the right-sizing settings")
+		platform.Error(w, 500, "Could not read the rightsizing settings")
 		return
 	}
 	// Turning approvals off, or letting people approve their own requests,
@@ -273,7 +273,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		tag, err = m.DB.Exec(r.Context(), `UPDATE rightsizing_settings SET value=$1,version=version+1 WHERE version=$2`, raw, version)
 	}
 	if err != nil {
-		platform.Error(w, 500, "Could not save the right-sizing settings")
+		platform.Error(w, 500, "Could not save the rightsizing settings")
 		return
 	}
 	if tag.RowsAffected() == 0 {
@@ -532,7 +532,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, q.ID, q.ServerID, q.Ser
 	}
 	platform.Audit(m.DB, r, "rightsizing.request", q.Server+"/"+q.Container, "success")
 	if set.Approval.Required {
-		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: q.ID, Key: "request", SourceID: q.ID, SourceName: "Right-Sizing",
+		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: q.ID, Key: "request", SourceID: q.ID, SourceName: "Rightsizing",
 			Title:        fmt.Sprintf("New limits for %s on %s", q.Container, q.Server),
 			Description:  q.describe(),
 			DisallowSelf: set.Approval.NoSelfApproval, Groups: set.Approval.Groups, Roles: []string{"admin"},

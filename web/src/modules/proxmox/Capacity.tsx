@@ -77,13 +77,13 @@ export function CapacityPanel({ cluster }: { cluster: string }) {
           <table aria-label="Node capacity">
             <thead>
               <tr>
-                <th>NODE</th>
-                <th>VCPUS</th>
-                <th>MEMORY ALLOCATED</th>
-                <th>MEMORY USED</th>
-                <th>GUESTS</th>
-                <th>MEMORY FULL IN</th>
-                <th>STATE</th>
+                <th>Node</th>
+                <th>vCPUs</th>
+                <th>Memory Allocated</th>
+                <th>Memory Used</th>
+                <th>Guests</th>
+                <th>Memory Full In</th>
+                <th>State</th>
               </tr>
             </thead>
             <tbody>
@@ -120,12 +120,12 @@ export function CapacityPanel({ cluster }: { cluster: string }) {
           <table aria-label="Storage capacity">
             <thead>
               <tr>
-                <th>STORAGE</th>
-                <th>NODE</th>
-                <th>USED</th>
-                <th>ALLOCATED</th>
-                <th>FULL IN</th>
-                <th>STATE</th>
+                <th>Storage</th>
+                <th>Node</th>
+                <th>Used</th>
+                <th>Allocated</th>
+                <th>Full In</th>
+                <th>State</th>
               </tr>
             </thead>
             <tbody>
@@ -155,24 +155,24 @@ export function CapacityPanel({ cluster }: { cluster: string }) {
           </table>
         </div>
       </Panel>
-      <Panel title="Right-Sizing" flush>
+      <Panel title="Rightsizing" flush>
         {data.rightSizing.length === 0 ? (
           <Empty title="No Suggestions">
             {s.rightSizing
               ? "No guest uses far less than it has over the kept samples."
-              : "Right-sizing is off under Monitoring."}
+              : "Rightsizing is off under Monitoring."}
           </Empty>
         ) : (
           <div className="table-scroll" tabIndex={0}>
-            <table aria-label="Right-sizing suggestions">
+            <table aria-label="Rightsizing suggestions">
               <thead>
                 <tr>
-                  <th>GUEST</th>
-                  <th>NODE</th>
-                  <th>CPUS</th>
-                  <th>MEMORY</th>
-                  <th>AVERAGE USE</th>
-                  <th>SUGGESTED</th>
+                  <th>Guest</th>
+                  <th>Node</th>
+                  <th>CPUs</th>
+                  <th>Memory</th>
+                  <th>Average Use</th>
+                  <th>Suggested</th>
                 </tr>
               </thead>
               <tbody>
@@ -246,10 +246,10 @@ export function CostsPanel({ cluster }: { cluster: string }) {
               <table aria-label="Node costs">
                 <thead>
                   <tr>
-                    <th>NODE</th>
-                    <th>COST</th>
-                    <th>ALLOCATED</th>
-                    <th>UNALLOCATED</th>
+                    <th>Node</th>
+                    <th>Cost</th>
+                    <th>Allocated</th>
+                    <th>Unallocated</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -273,9 +273,9 @@ export function CostsPanel({ cluster }: { cluster: string }) {
               <table aria-label="Costs by group">
                 <thead>
                   <tr>
-                    <th>GROUP</th>
-                    <th>GUESTS</th>
-                    <th>COST</th>
+                    <th>Group</th>
+                    <th>Guests</th>
+                    <th>Cost</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -295,11 +295,11 @@ export function CostsPanel({ cluster }: { cluster: string }) {
               <table aria-label="Guest costs">
                 <thead>
                   <tr>
-                    <th>GUEST</th>
-                    <th>NODE</th>
-                    <th>SHARE</th>
-                    <th>COST</th>
-                    <th>NOTES</th>
+                    <th>Guest</th>
+                    <th>Node</th>
+                    <th>Share</th>
+                    <th>Cost</th>
+                    <th>Notes</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -405,12 +405,12 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
             <table aria-label="Node checks">
               <thead>
                 <tr>
-                  <th>NODE</th>
-                  <th>UPDATES</th>
-                  <th>DISKS</th>
+                  <th>Node</th>
+                  <th>Updates</th>
+                  <th>Disks</th>
                   <th>ZFS</th>
-                  <th>CERTIFICATES</th>
-                  <th>CHECKED</th>
+                  <th>Certificates</th>
+                  <th>Checked</th>
                 </tr>
               </thead>
               <tbody>
@@ -543,7 +543,7 @@ export function MonitoringPanel({ cluster }: { cluster: string }) {
               checked={s.rightSizing}
               onChange={(e) => set({ rightSizing: e.target.checked })}
             />
-            Suggest right-sizing
+            Suggest rightsizing
           </label>
           {num("rightSizePercent", "Right-Size Below (Percent Used)")}
         </SettingsSection>
@@ -775,7 +775,7 @@ export function GuestMetrics({
                   })}
                 >
                   <ExternalLink size={16} aria-hidden="true" />
-                  Open In Explore
+                  Open in Explore
                   <span className="sr-only">: {c.title}</span>
                 </a>
               }

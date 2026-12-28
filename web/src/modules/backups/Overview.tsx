@@ -315,7 +315,7 @@ export default function Overview({
         label="Backup totals"
         items={[
           {
-            label: "Fresh copies",
+            label: "Fresh Copies",
             value: points
               ? `${fresh} of ${copies.length}`
               : errors.points
@@ -324,7 +324,7 @@ export default function Overview({
             detail: "Newest snapshot under 2 days old, per destination",
           },
           {
-            label: "Integrity checked",
+            label: "Integrity Checked",
             value: points
               ? `${verified} of ${copies.length}`
               : errors.points
@@ -333,7 +333,7 @@ export default function Overview({
             detail: "Repository checks; not proof an application restores",
           },
           {
-            label: "Restore tested",
+            label: "Restore Tested",
             value:
               points && testedPolicies !== null
                 ? `${testedPolicies} of ${points.length}`
@@ -455,8 +455,8 @@ export default function Overview({
                   <th scope="col">Policy</th>
                   <th scope="col">Runs</th>
                   <th scope="col">Copies</th>
-                  <th scope="col">Next run</th>
-                  <th scope="col">Restore test</th>
+                  <th scope="col">Next Run</th>
+                  <th scope="col">Restore Test</th>
                 </tr>
               </thead>
               <tbody>

@@ -257,7 +257,7 @@ try {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: /^Name/ }).fill("Docs pipeline");
   await dialog.getByRole("button", { name: "Create Source" }).click();
-  await page.getByRole("dialog", { name: "Connect The Pipeline" }).waitFor();
+  await page.getByRole("dialog", { name: "Connect the Pipeline" }).waitFor();
   await app.shoot(page, "delivery-metrics-source");
   await page.getByRole("button", { name: "Done" }).click();
   assert.equal(await page.getByText("simulated-secret").count(), 0);

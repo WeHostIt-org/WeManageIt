@@ -11,14 +11,14 @@ From left to right:
 - **Collapse Sidebar** (on a phone, the menu button). See [Sidebar and sections](SECTIONS.md#collapse-the-sidebar).
 - The **workspace button**: the icon and name of the workspace you are in. It opens the switcher.
 - Where you are: the page, and what is open on it.
-- **Search Or Jump To**: opens the switcher with the cursor in its search. **Ctrl+K** (or **/** when you are not typing) does the same.
+- **Search or Jump To**: opens the switcher with the cursor in its search. **Ctrl+K** (or **/** when you are not typing) does the same.
 - **Add Environment**, on the pages that offer it and for those who may.
 - **Quick Access**: your starred pages ([Quick Access](QUICK-ACCESS.md)).
 - **Running Now**: your running executions with a count, and those that just finished ([Executions](JOBS.md)).
 - The bell: see [Needs You](#needs-you).
-- For administrators, while the Compose file lacks the cache service: a file icon, **Add Valkey to Your Compose File**. It says what to do, and **Acknowledge For 7 Days** puts it away for you, in every browser ([Valkey and in-app upgrades](UPGRADES.md#valkey-and-in-app-upgrades)).
-- **Help**: What's New, the Welcome Page, the Setup Checklist and the tours ([Welcome Page, Tours and Setup Checklist](ONBOARDING.md)), then Docs And Wiki, Quick Access, Help For This Page, Show Explanations and Keyboard Shortcuts. Administrators also have **Version And Updates**, which opens the version and its release notes and says when an update is available.
-- Your **account**: Account Settings, Sign-In And Security, Accessibility, the light or dark theme, Use Classic Header and Sign Out.
+- For administrators, while the Compose file lacks the cache service: a file icon, **Add Valkey to Your Compose File**. It says what to do, and **Acknowledge for 7 Days** puts it away for you, in every browser ([Valkey and in-app upgrades](UPGRADES.md#valkey-and-in-app-upgrades)).
+- **Help**: What's New, the Welcome Page, the Setup Checklist and the tours ([Welcome Page, Tours and Setup Checklist](ONBOARDING.md)), then Docs and Wiki, Quick Access, Help for This Page, Show Explanations and Keyboard Shortcuts. Administrators also have **Version and Updates**, which opens the version and its release notes and says when an update is available.
+- Your **account**: Account Settings, Sign-In and Security, Accessibility, the light or dark theme, Use Classic Header and Sign Out.
 
 In a narrow window, or with large text, the names go first, then the less used buttons move into your account menu. Nothing is lost at 320 pixels.
 
@@ -26,7 +26,7 @@ In a narrow window, or with large text, the names go first, then the less used b
 
 Workspaces are in groups by what you come to do: **Start Here**, **Run**, **Protect**, **Watch**, **Publish**, **Team** and **Connect**. Each has a line about what it is for. The one you are in is marked **You Are Here**. Choose one to go to it.
 
-It lists only workspaces you may open and have not hidden in [Sections](SECTIONS.md).
+It lists only workspaces you may open and have not hidden in [Sections](SECTIONS.md). A workspace whose pages are all for administrators is not listed for anyone else. To use one you do not see, ask an administrator for access.
 
 ### The status lines
 
@@ -36,7 +36,7 @@ Under some workspaces a line says how things are now, for example **1 of 3 serve
 |---|---|
 | Infrastructure | Servers that do not answer |
 | Automation | Approvals waiting for you, or your running executions |
-| Infrastructure As Code | Runs that failed in 24 hours or are running, or the number of projects |
+| Infrastructure as Code | Runs that failed in 24 hours or are running, or the number of projects |
 | Remote Access | Open sessions |
 | Backup & Recovery | The last run of each backup policy (administrators) |
 | Observe | SLOs low on, or out of, error budget |
@@ -65,7 +65,7 @@ Type to search workspaces, pages, servers and other resources, commands and the 
 Beside the workspaces, and under the bell:
 
 - approvals you can answer;
-- open incidents you may see;
+- open incidents you may see, with their number beside **Incidents**;
 - unread notifications that need attention.
 
 The number on the bell counts the approvals and incidents. A dot means only unread notifications. Your whole [inbox](NOTIFICATIONS.md) is under the bell as well.
@@ -91,11 +91,15 @@ Tab stays inside the switcher while it is open, and closing it returns you to wh
 
 ## Use the classic header
 
-Choose **Use Classic Header** in your account menu, or **Settings → Your Account → Workspace Switcher**, then **Classic** under **Header And Switcher**. It brings back both the header and the workspace menu from before. Choose **New** in the same setting to return. The choice is saved to your account, so it follows you to every browser.
+Choose **Use Classic Header** in your account menu, or **Settings → Your Account → Workspace Switcher**, then **Classic** under **Header and Switcher**. It brings back both the header and the workspace menu from before. Choose **New** in the same setting to return.
+
+To keep the new header but switch workspaces from the old drop-down menu, choose **New Header, Classic Menu**. The workspace button then opens that menu; **Ctrl+K** and **Search or Jump To** still open the search.
+
+The choice is saved to your account, so it follows you to every browser.
 
 ### For administrators: the instance default
 
-**Settings → General → Workspace** has **Header And Switcher**. It decides for everyone who has not chosen for themselves. It is **New** unless you change it.
+**Settings → General → Workspace** has **Header and Switcher**. It decides for everyone who has not chosen for themselves. It has the same three choices, and is **New** unless you change it.
 
 ## Security
 

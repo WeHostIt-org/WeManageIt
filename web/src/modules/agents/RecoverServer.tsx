@@ -296,7 +296,7 @@ export function RecoverServerView({
                   type="button"
                   onClick={() => actions.onBackups("policies")}
                 >
-                  Add To A Policy
+                  Add to a Policy
                 </button>
               }
             >
@@ -368,7 +368,7 @@ export function RecoverServerView({
                 })}
               </ul>
             </Panel>
-            <Panel title="Connection And Trust">
+            <Panel title="Connection and Trust">
               <Facts
                 items={[
                   [

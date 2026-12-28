@@ -36,7 +36,7 @@ export async function mayHoldText(
   }
   if (!Array.isArray(found) || found.length === 0) return true;
   return ask({
-    title: "Save a Text With a Secret?",
+    title: "Save a Text with a Secret?",
     body: warning(found),
     confirmLabel: "Save Anyway",
     danger: true,

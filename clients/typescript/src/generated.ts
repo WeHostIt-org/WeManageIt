@@ -2503,7 +2503,7 @@ export type WorkPortalFileInput = { portal?: boolean; };
 export type WorkPreferences = { columns?: string[] | null; pinnedFields?: string[] | null; shortcuts?: boolean; view?: string; workday?: { days?: number; hours?: number; }; };
 export type WorkPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; roles: ({ id: string; name: string; })[] | null; };
 export type WorkProject = { archivedAt: string | null; can: string[] | null; category: string; createdAt: string; description: string; desk: boolean; freeMoves: boolean; icon: string; id: string; issueTypeIds: string[] | null; key: string; leadId: string; leadName: string; name: string; open: number; starred: boolean; template: string; templateName: string; total: number; updatedAt: string; version: number; view: string; viewedAt: string | null; };
-export type WorkProjectInput = { category?: string; description?: string; icon?: string; issueTypeIds?: string[] | null; key?: string; leadId?: string; name: string; template?: string; version?: number; };
+export type WorkProjectInput = { category?: string; custom?: { board?: string; desk?: boolean; fields?: ({ name?: string; options?: string[] | null; type?: string; })[] | null; freeMoves?: boolean | null; issueTypes?: ({ icon?: string; name?: string; })[] | null; statuses?: ({ category?: string; name?: string; })[] | null; view?: string; } | null; description?: string; icon?: string; issueTypeIds?: string[] | null; key?: string; leadId?: string; name: string; template?: string; version?: number; };
 export type WorkProjectNotifications = { canEdit: boolean; defaults: Record<string, string[] | null> | null; muted: boolean; rules: Record<string, string[] | null> | null; };
 export type WorkProjectOverview = { activity: ({ actorName: string; at: string; field: string; key: string; summary: string; to: string; })[] | null; created: number; days: number; done: number; due: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; dueSoon: number; open: number; overdue: number; people: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; priorities: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; statuses: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; total: number; types: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; unassigned: number; updated: number; };
 export type WorkProjectRole = { description: string; id: string; members: ({ id: string; kind: string; name: string; })[] | null; name: string; projects: number; };
@@ -2755,7 +2755,7 @@ export interface Operations {
   readYourSections(query?: Query): Promise<SectionView>;
   /**
    * Save your sections.
-   * hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+   * hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice), panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs), switcher (new, menu, classic or default, the instance's choice) and pinnedAreas (the workspaces kept at the top of the switcher, by id); both keep their value when left out. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
    * `PUT /api/me/sections` · requires any role.
    */
   saveYourSections(body: SectionPrefs): Promise<SectionView>;
@@ -6856,7 +6856,7 @@ export interface Operations {
   checkProxmoxClusterSNodesNow(id: string): Promise<ProxmoxNodeFacts[]>;
   /**
    * Read a Proxmox cluster's capacity.
-   * Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
+   * Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; rightsizing suggestions for running guests that use far less than they have (review only).
    * `GET /api/proxmox/{id}/capacity` · requires administrator.
    */
   readProxmoxClusterSCapacity(id: string, query?: Query): Promise<ProxmoxCapacity>;
@@ -9343,11 +9343,11 @@ export interface Operations {
    */
   resumeStoppedCloudPool(id: string): Promise<CloudPool>;
   /**
-   * Read the right-sizing recommendations.
+   * Read the rightsizing recommendations.
    * docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
    * `GET /api/right-sizing` · requires any role.
    */
-  readRightSizingRecommendations(query?: Query): Promise<RightSizing>;
+  readRightsizingRecommendations(query?: Query): Promise<RightSizing>;
   /**
    * Work the recommendations out now.
    * Runs in the background; GET /api/right-sizing says working until it is done. Audited.
@@ -9355,11 +9355,11 @@ export interface Operations {
    */
   workRecommendationsOutNow(): Promise<Job>;
   /**
-   * Read the right-sizing settings.
+   * Read the rightsizing settings.
    * The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
    * `GET /api/right-sizing/settings` · requires administrator.
    */
-  readRightSizingSettings(query?: Query): Promise<RightSizingSettings>;
+  readRightsizingSettings(query?: Query): Promise<RightSizingSettings>;
   /**
    * List applied recommendations.
    * The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
@@ -9877,7 +9877,7 @@ export interface Operations {
   listTransferJobs(query?: Query): Promise<TransferJob[]>;
   /**
    * Add a Transfer Job.
-   * Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+   * Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read and Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
    * `POST /api/transfer-jobs` · requires any role.
    */
   addTransferJob(body: TransferJobInput): Promise<TransferJob>;
@@ -14707,7 +14707,7 @@ export interface Operations {
   listWorkProjects(query?: Query): Promise<WorkProject[]>;
   /**
    * Create a Work project.
-   * Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+   * Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template is the id of one GET /api/work/project-templates lists: a built-in one makes the issue types, workflow, custom fields and request types it needs when they are missing, a saved one repeats its project's set-up. issueTypeIds, when given, replaces its issue types. The template custom takes the whole set-up in custom instead: issue types by name (one Work lacks needs an administrator), statuses in board order, fields, board (kanban or scrum), the tab it opens on, freeMoves (on when left out) and desk; its statuses, fields and workflow are the project's own. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
    * `POST /api/work/projects` · requires any role.
    */
   createWorkProject(body: WorkProjectInput): Promise<WorkProject>;
@@ -23991,8 +23991,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRequestSCustomer: ["GET","/api/work/issues/{issue}/customer",["issue"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
   readReview: ["GET","/api/incidents/{id}/review",["id"],false],
-  readRightSizingRecommendations: ["GET","/api/right-sizing",[],false],
-  readRightSizingSettings: ["GET","/api/right-sizing/settings",[],false],
+  readRightsizingRecommendations: ["GET","/api/right-sizing",[],false],
+  readRightsizingSettings: ["GET","/api/right-sizing/settings",[],false],
   readRotation: ["GET","/api/secret-rotations/{run}",["run"],false],
   readRule: ["GET","/api/observe/rules/{uid}",["uid"],false],
   readRuleSInstances: ["GET","/api/observe/rules/{uid}/state",["uid"],false],

@@ -80,7 +80,7 @@ configs:
 
 **Recommendation: Core-held keys as the default, Manual as an option chosen at init.** WeManageIt deploys depend on Bao, and a server reboot should not break them. Core-held keys give no weaker protection than the Shared Values Bao is meant to replace, and anyone who wants separation can choose Manual. Either way, at init Core shows a **recovery kit** (all 5 shares) **once**, with Copy and Download and a required "I have stored these" check. The kit is the only way to recover if Core's master key is lost. Unseal events are audited as `addon.openbao.unseal`, and a seal Core did not cause raises an alert.
 
-**Backups.** On the add-on page, a "Protect With Backups" button creates a Backup policy (normal Backups UI, editable afterwards):
+**Backups.** On the add-on page, a "Protect with Backups" button creates a Backup policy (normal Backups UI, editable afterwards):
 - **Source:** container `openbao`, consistency `exec`, with pre-exec `sh -c 'BAO_TOKEN=$WMI_SNAPSHOT_TOKEN BAO_CACERT=/openbao/tls/tls.crt bao operator raft snapshot save /openbao/snapshots/wmi.snap'`. The `snapshots` volume is backed up, **not** the live raft directory.
 - **Schedule:** daily by default, to the repository the admin picks.
 - **Restore:** documented in `docs/ADDONS.md`. Reinstall the add-on, run `bao operator raft snapshot restore -force`, then unseal with the **original** shares (Core still has them if it is the same Core). A restore needs both the snapshot and the shares; the page says so. Snapshots are already encrypted by Bao's barrier, so they are useless without the shares.
@@ -161,7 +161,7 @@ External servers are the existing `secret_backends` rows:
 │ Unseal Mode  Core-held keys      [Change Mode]            │
 │ Storage      Raft, 1 node · 4.2 MB                        │
 │ Backups      Daily to restic-garage · last 03:00 ✓        │
-│              [Protect With Backups] (when none)           │
+│              [Protect with Backups] (when none)           │
 │ Secret backend  openbao (default) · 3 workspaces          │
 │                 [Edit Access] [Open OpenBao UI ↗]         │
 ├───────────────────────────────────────────────────────────┤

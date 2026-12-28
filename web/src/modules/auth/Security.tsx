@@ -253,7 +253,7 @@ export default function Security({
   return (
     <>
       {/* Inside Settings or a tenant's pages, whose heading is the h1. */}
-      <h2>Sign-In And Security</h2>
+      <h2>Sign-In and Security</h2>
       {!limited && (
         <HelpTip doc="auth" className="muted">
           Protect your account, connect login methods, and manage access for

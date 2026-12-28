@@ -36,7 +36,7 @@ A Manage AI holder who is not an administrator cannot widen what AI may do for a
 
 ### Tenants
 
-The Artificial Intelligence workspace is part of the main instance; it is not opened inside tenants yet. Tenants' work, such as their Flows' AI nodes, follows the main instance's policy: its kill switch stops them, and they may only use a provider whose policy has **Allow In Tenants** on (off by default). Cloud use for chosen groups does not reach tenants. Usage is still counted per tenant.
+The Artificial Intelligence workspace is part of the main instance; it is not opened inside tenants yet. Tenants' work, such as their Flows' AI nodes, follows the main instance's policy: its kill switch stops them, and they may only use a provider whose policy has **Allow in Tenants** on (off by default). Cloud use for chosen groups does not reach tenants. Usage is still counted per tenant.
 
 ## Providers
 
@@ -73,9 +73,9 @@ An administrator opens Edit Policy on a provider to set:
 - **Address**: for Ollama and OpenAI-compatible servers.
 - **Allowed Models**: one per line. Empty allows any model; otherwise a call naming another model is refused.
 - **Default Model**: used when a caller names none.
-- **Allow In Tenants**: tenants' work may use the provider, see [Tenants](#tenants).
+- **Allow in Tenants**: tenants' work may use the provider, see [Tenants](#tenants).
 
-Changes that loosen the policy ask an administrator to sign in again if they have not recently, and an API token can never make them: enabling cloud use or adding groups, enabling a disabled provider, turning off or removing a redaction setting, clearing the allowed models or adding one, turning on Allow In Tenants, keeping Flows' own Credentials, and turning the kill switch off.
+Changes that loosen the policy ask an administrator to sign in again if they have not recently, and an API token can never make them: enabling cloud use or adding groups, enabling a disabled provider, turning off or removing a redaction setting, clearing the allowed models or adding one, turning on Allow in Tenants, keeping Flows' own Credentials, and turning the kill switch off.
 
 Changing a provider's address stops every key stored for it. Keys are never sent to a new address; their owners enter them again, and the Providers and My AI pages say so.
 
@@ -121,15 +121,15 @@ Redaction is what is masked before text leaves for a cloud provider: secrets and
 
 The assistant applies these rules with placeholders it can turn back into the real values in its reply (never inside links to other sites), masks tool results field by field, and redacts before anything is cut to size. Administrators test the rules on sample text under Assistant, Assistant Settings, **Test Redaction**; see [AI Assistant](AI-ASSISTANT.md#redaction).
 
-## Acting And Retention
+## Acting and Retention
 
 AI only reads, explains and proposes until an administrator turns on the act tier. This also decides whether AI clients may use act tools ([MCP](MCP.md#tiers)). Even then, acting needs the Act with AI right and a permission rule that allows acting on the page, and every operation goes through an [Approval](APPROVALS.md).
 
 Keep Conversations sets how many days the assistant's conversations are kept after their last message (90 by default). They are sealed for the person who had them; administrators cannot read them.
 
-## Error Help And Logs
+## Error Help and Logs
 
-Error Help and logs for AI are off until an administrator turns them on here; the permission rules then decide where, and log reads are bounded by **Log Lines Per Read**, **Log Window (Minutes)** and **Log Reads Per Person Per Hour**. Turning either on asks for a recent sign-in. While logs for AI are off, no rule can allow the `logs` capability, for the assistant or for AI clients over MCP. See [AI Assistant](AI-ASSISTANT.md#error-help-and-logs).
+Error Help and logs for AI are off until an administrator turns them on here; the permission rules then decide where, and log reads are bounded by **Log Lines per Read**, **Log Window (Minutes)** and **Log Reads per Person per Hour**. Turning either on asks for a recent sign-in. While logs for AI are off, no rule can allow the `logs` capability, for the assistant or for AI clients over MCP. See [AI Assistant](AI-ASSISTANT.md#error-help-and-logs).
 
 **AI Helpers**, **Ops Digests** and the **Knowledge Store** have their own switches here, each off by default; see [AI Helpers](AI-ASSISTANT.md#ai-helpers), [Ops Digests](AI-ASSISTANT.md#ops-digests) and [Knowledge Store](AI-ASSISTANT.md#knowledge-store). Turning any of them on, changing the embedder, or raising a log limit or how long conversations are kept asks for a recent sign-in. A change sent to `PUT /api/ai/policy` keeps every field it leaves out.
 
@@ -151,7 +151,7 @@ Each rule allows or denies one capability on a workspace or a page:
 | Explain | Explain what is shown |
 | Error Help | Explain an error and suggest a fix |
 | Propose Changes | Draft a change for a person to apply |
-| Act With Approval | Run an operation, through an Approval |
+| Act with Approval | Run an operation, through an Approval |
 
 Secrets are never readable by AI, whatever the rules say. Nor does AI ever propose or act on **Recovery runs** or **Recovery drills**, including DNS and route cutovers, their reverts and failback plans: people start, approve and decide them.
 
@@ -170,7 +170,7 @@ When you test what AI may do for yourself, you see each decision and why, but no
 
 ### Overrides
 
-An override is a rule finer than a page: for one tab of a page, or for one item such as a server, a container or a Flow. Under **Overrides**, pick the page, then a tab or an item found by search, the capability and the effect, and choose **Add To Changes**. Overrides are listed with their state in words, can be removed, and are saved with the other changes after review.
+An override is a rule finer than a page: for one tab of a page, or for one item such as a server, a container or a Flow. Under **Overrides**, pick the page, then a tab or an item found by search, the capability and the effect, and choose **Add to Changes**. Overrides are listed with their state in words, can be removed, and are saved with the other changes after review.
 
 An item's override wins over its page's rule for that item; a deny for anyone the rule reaches still wins over every allow. Item kinds are the search result types in lower case with hyphens.
 
@@ -178,7 +178,7 @@ Pages with tabs that rules may name: Infrastructure, Cloud (each of its tabs) an
 
 ### Presets
 
-Presets fill a workspace's capabilities in one step: Off, Explain Only, Read-Only Helper, Troubleshooter and Operator With Approvals. Preview shows exactly what would change.
+Presets fill a workspace's capabilities in one step: Off, Explain Only, Read-Only Helper, Troubleshooter and Operator with Approvals. Preview shows exactly what would change.
 
 For administrators, **AI Tools and Access** shows the presets side by side under **Role Presets**: what each one allows, and at most how many tools it leaves an AI client. Choose **Everyone** or a group, then **Preview** lists the rules that would change on every workspace, and **Apply Preset** saves them. A person's own access, the client's tier and the kill switch still limit the tools they get.
 

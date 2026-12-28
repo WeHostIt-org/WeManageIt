@@ -629,7 +629,7 @@ export function ThresholdsEditor({
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">From value</th>
+            <th scope="col">From Value</th>
             <th scope="col">Colour</th>
             <th scope="col">
               <span className="sr-only">Remove</span>

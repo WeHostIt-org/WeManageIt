@@ -1,6 +1,6 @@
 import type { Graph, GraphNode } from "./graph";
 
-// A Build With AI proposal, and what it changes (AIBuild.tsx).
+// A Build with AI proposal, and what it changes (AIBuild.tsx).
 
 export type BuildChange = {
   kind: "added" | "changed" | "removed";

@@ -122,11 +122,11 @@ export default function Hardware() {
           <table aria-label="Hardware">
             <thead>
               <tr>
-                <th>NAME</th>
-                <th>MODEL</th>
-                <th>SERIAL</th>
-                <th>SITE / RACK</th>
-                <th>LIFECYCLE</th>
+                <th>Name</th>
+                <th>Model</th>
+                <th>Serial</th>
+                <th>Site / Rack</th>
+                <th>Lifecycle</th>
               </tr>
             </thead>
             <tbody>
