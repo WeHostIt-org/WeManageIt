@@ -1,0 +1,79 @@
+/* A text box with its own list of suggestions (Combobox.tsx). */
+.combobox {
+  position: relative;
+  min-width: 0;
+}
+.combobox > input {
+  width: 100%;
+  padding-right: 2.5rem;
+}
+.combobox-arrow {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  color: var(--secondary);
+  cursor: pointer;
+}
+/* Placed by its left and top, not the browser's centring for popovers. */
+.combobox-list {
+  position: fixed;
+  z-index: 80;
+  inset: auto;
+  box-sizing: border-box;
+  height: auto;
+  margin: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--foreground);
+  background: var(--panel-raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+  box-shadow: 0 12px 32px #0006;
+}
+.combobox-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.combobox-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 2.5rem;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.combobox-list li > svg {
+  flex: none;
+  color: var(--cyan);
+}
+.combobox-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.combobox-text small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.combobox-text b {
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .combobox-list li:hover {
+    background: var(--panel);
+  }
+}
+.combobox-list li[data-active] {
+  background: var(--selected);
+}
+.combobox-list p {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--secondary);
+}

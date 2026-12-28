@@ -301,7 +301,7 @@ export function Details({
       always: parents.length > 0,
       may: edits && (parents.length > 0 || !!issue.parent),
       value: issue.parent?.key ?? "",
-      edit: (v, set) => (
+      edit: (v, set, done) => (
         <Named label="Parent">
           {(id) => (
             <ParentPicker
@@ -310,6 +310,8 @@ export function Details({
               types={parents}
               value={v}
               onChange={set}
+              onPick={done}
+              startOpen
             />
           )}
         </Named>
@@ -732,4 +734,4 @@ function Named({
 }
 
 const isChoice = (label: string) =>
-  ["Assignee", "Priority", "Sprint", "Size"].includes(label);
+  ["Assignee", "Parent", "Priority", "Sprint", "Size"].includes(label);

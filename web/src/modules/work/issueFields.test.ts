@@ -37,6 +37,14 @@ test("a parent search cannot leave its quotes", () => {
     parentQuery("OPS", [type("Epic", 1)], ' pay" OR key = "X'),
     'project = "OPS" AND type IN ("Epic") AND summary ~ "pay  OR key =  X" ORDER BY updated DESC',
   );
+  assert.equal(
+    parentQuery("OPS", [type("Epic", 1)], "ops-12"),
+    'project = "OPS" AND type IN ("Epic") AND (key = "OPS-12" OR summary ~ "ops-12") ORDER BY updated DESC',
+  );
+  assert.equal(
+    parentQuery("OPS", [type("Epic", 1)], " 12 "),
+    'project = "OPS" AND type IN ("Epic") AND (key = "OPS-12" OR summary ~ "12") ORDER BY updated DESC',
+  );
   assert.ok(isKey("ops-12"));
   assert.ok(!isKey("ops 12"));
 });

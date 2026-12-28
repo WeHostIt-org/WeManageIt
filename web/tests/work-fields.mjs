@@ -173,6 +173,15 @@ try {
   await page.keyboard.press("c");
   const form = page.getByRole("dialog");
   const field = (name) => form.getByLabel(name, { exact: true });
+  const option = (name) => page.getByRole("option", { name });
+  // choose picks a component or version from the list under its box.
+  const choose = async (name, label) => {
+    await field(name).fill(label);
+    await option(label).click();
+    await expect(
+      form.getByRole("button", { name: "Remove " + label, exact: true }),
+    ).toBeVisible();
+  };
   await form.getByLabel(/^Type/).selectOption("Task");
   await expect(field("Components")).toBeVisible();
   await form.getByLabel(/^Summary/).fill("Charge a saved card");
@@ -186,25 +195,36 @@ try {
     0,
   );
   await labels.fill("chec");
-  await expect(form.locator('datalist option[value="checkout"]')).toHaveCount(
-    1,
-  );
-  await labels.fill("checkout");
+  await expect(option(/^checkout/)).toBeVisible();
+  await labels.press("ArrowDown");
   await labels.press("Enter");
-  await field("Components").selectOption({ label: "API" });
-  await field("Components").selectOption({ label: "Web" });
+  await expect(
+    form.getByRole("button", { name: "Remove checkout" }),
+  ).toBeVisible();
+  await choose("Components", "API");
+  await choose("Components", "Web");
   await form.getByRole("button", { name: "Remove Web" }).click();
-  await field("Fix Versions").selectOption({ label: "1.1" });
-  await field("Affected Versions").selectOption({ label: "1.0" });
+  await choose("Fix Versions", "1.1");
+  await choose("Affected Versions", "1.0");
   await field("Start Date").fill("2026-03-02");
   await field("Due Date").fill("2026-03-06");
   await field("Story Points").fill("5");
   await field("Sprint").selectOption({ label: "Sprint One" });
   await field("Parent").fill("Pay");
-  await expect(
-    form.locator(`datalist option[value="${epic.key}"]`),
-  ).toHaveCount(1);
-  await field("Parent").fill(epic.key);
+  await expect(option(/Payments/)).toBeVisible();
+  await shot("fields-parent-list");
+  // The number in its key finds it too, and Escape closes only the list.
+  await field("Parent").fill(epic.key.split("-")[1]);
+  await expect(option(/Payments/)).toBeVisible();
+  await field("Parent").press("Escape");
+  await expect(option(/Payments/)).toHaveCount(0);
+  await expect(form).toBeVisible();
+  await field("Parent").fill("No such issue");
+  await expect(page.getByText("No Matching Issues")).toBeVisible();
+  await field("Parent").fill("Pay");
+  await expect(option(/Payments/)).toBeVisible();
+  await field("Parent").press("Enter");
+  await expect(field("Parent")).toHaveValue(epic.key);
   await expect(
     form.getByText("Payments", { exact: true }).last(),
   ).toBeVisible();
@@ -243,6 +263,20 @@ try {
   await expect(page.getByText("notes.txt").first()).toBeVisible();
   await shot("fields-issue");
 
+  // In Details a parent is saved as it is chosen, and so is No Parent.
+  const parent = page.getByRole("combobox", { name: "Parent" });
+  await page.getByRole("button", { name: "Edit Parent" }).click();
+  await expect(option(/Payments/)).toBeVisible();
+  await shot("fields-details-parent");
+  await option("No Parent").click();
+  await expect(fact("Parent")).toContainText("None");
+  await page.getByRole("button", { name: "Edit Parent" }).click();
+  await expect(option(/Payments/)).toBeVisible();
+  // A whole key is chosen by Enter without waiting for the list.
+  await parent.fill(epic.key.toLowerCase());
+  await parent.press("Enter");
+  await expect(fact("Parent")).toContainText(epic.key + " Payments");
+
   // Edit changes the type, components, versions and sprint in one go.
   const edit = async () => {
     await page
@@ -254,7 +288,7 @@ try {
   await edit();
   await expect(field("Reporter")).toBeVisible();
   await field("Type").selectOption({ label: "Bug" });
-  await field("Components").selectOption({ label: "Web" });
+  await choose("Components", "Web");
   await form.getByRole("button", { name: "Remove 1.0" }).click();
   await field("Sprint").selectOption("");
   await field("Parent").fill("");
@@ -305,7 +339,7 @@ try {
   await form.getByLabel(/^Type/).selectOption("Bug");
   await expect(field("Components")).toHaveCount(0);
   await form.getByLabel(/^Project/).selectOption(key);
-  await field("Components").selectOption({ label: "API" });
+  await choose("Components", "API");
   await form.getByLabel(/^Project/).selectOption(bugs);
   await expect(field("Components")).toHaveCount(0);
   await form.getByLabel(/^Summary/).fill("Total is wrong");
