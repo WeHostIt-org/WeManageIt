@@ -223460,6 +223460,9 @@
                     "items": {
                       "additionalProperties": false,
                       "properties": {
+                        "colour": {
+                          "type": "string"
+                        },
                         "max": {
                           "type": "integer"
                         },
@@ -223676,6 +223679,9 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "colour": {
+                              "type": "string"
+                            },
                             "max": {
                               "type": "integer"
                             },
@@ -223894,6 +223900,9 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "colour": {
+                              "type": "string"
+                            },
                             "max": {
                               "type": "integer"
                             },
@@ -224067,6 +224076,12 @@
                     "assigneeName": {
                       "type": "string"
                     },
+                    "children": {
+                      "type": "integer"
+                    },
+                    "childrenDone": {
+                      "type": "integer"
+                    },
                     "colour": {
                       "type": "integer"
                     },
@@ -224197,6 +224212,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "colour": {
+                      "type": "string"
+                    },
                     "count": {
                       "type": "integer"
                     },
@@ -224227,6 +224245,40 @@
                     },
                     "under": {
                       "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epics": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "done": {
+                      "type": "integer"
+                    },
+                    "estimate": {
+                      "type": "number"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "open": {
+                      "type": "integer"
+                    },
+                    "summary": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
