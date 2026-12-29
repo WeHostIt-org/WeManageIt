@@ -105,6 +105,8 @@ echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
 docker login registry.example.com
 ```
 
+When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`.
+
 Only this machine can open WeManageIt then. Add `WMI_BIND=` and this host's address (or `0.0.0.0` for all of them) to let other machines and agents in.
 
 Linux / macOS:
@@ -129,7 +131,7 @@ To manage other Docker hosts, run an agent on each with `compose.agent.yaml` and
 
 ### Upgrade
 
-`compose.yaml` runs `server:latest` from the registry in `WMI_REGISTRY`, and `compose.agent.yaml` the matching `agent:latest`. On `:latest`, and with `compose.docker.yaml`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, set `WMI_TAG=1.4.0` in `.env`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
+`compose.yaml` runs `server:latest` from the registry in `WMI_REGISTRY` (with `WMI_IMAGE_PREFIX` before the name, when set), and `compose.agent.yaml` the matching `agent:latest`. On `:latest`, and with `compose.docker.yaml`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, set `WMI_TAG=1.4.0` in `.env`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
 
 ### Install It As An App
 
