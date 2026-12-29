@@ -510,7 +510,11 @@ export default function Servers({
         </Modal>
       )}
       {secret && (
-        <Modal title="Save Your Onboarding Key" onClose={() => setSecret("")}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Save Your Onboarding Key"
+          onClose={() => setSecret("")}
+        >
           <p>
             This key is shown once. Store it securely and place it in{" "}
             <code>/etc/wemanageit/enrollment.key</code> on each{" "}

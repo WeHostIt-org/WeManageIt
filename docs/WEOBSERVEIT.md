@@ -5,21 +5,26 @@ WeObserveIt is the Observe edition of WeManageIt: metrics, logs and traces, dash
 ## What You Need
 
 - A Linux host with Docker Engine and the Compose plugin.
-- Access to the registry that publishes WeManageIt's images. The Compose file reads it from `WMI_REGISTRY`; its default, `registry.example.com/wemanageit`, is a placeholder that does not resolve, so set it to the registry you were given. When the registry is private, `docker login <registry host>` first, with a token that can read images.
+- Access to `registry.wehostit.org`, the public registry of WeManageIt's images. It needs no login. The Compose file reads the registry from `WMI_REGISTRY`; its default is a placeholder that does not resolve, so set it as below.
 - Port 9387 open to the people who use WeObserveIt and to everything that sends it telemetry: agents, OpenTelemetry SDKs and collectors, and Prometheus remote write.
 - Disk for the database: see [Storage](#storage).
 
 ## Install
 
-1. Copy `compose.observe.yaml` from the release (or this repository) to a directory on the host.
+1. In a directory of its own on the host, download `compose.observe.yaml` from the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
+
+   ```sh
+   curl -fLO https://raw.githubusercontent.com/WeHostIt-org/WeManageIt/main/compose.observe.yaml
+   ```
+
 2. Next to it, create a `.env` file with the registry, and the version if you do not want `latest`:
 
    ```
-   WMI_REGISTRY=registry.example.com/wemanageit
+   WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit
    WMI_TAG=latest
    ```
 
-   Replace the registry with your own. When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`. Pin a version (such as `1.30.0`) to upgrade by hand; `latest` can be upgraded in the app.
+   If you keep a copy of the images in a registry of your own, name that one. When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`. Pin a version (such as `1.30.0`) to upgrade by hand; `latest` can be upgraded in the app.
 3. Create the database password, readable only by root:
 
    ```

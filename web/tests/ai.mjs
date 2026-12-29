@@ -142,21 +142,21 @@ try {
     has: page.getByRole("heading", { name: /^Kill Switch/ }),
   });
   // One press stops AI; the reason follows.
-  await kill.getByRole("button", { name: "Turn Kill Switch On" }).click();
+  await kill.getByRole("button", { name: "Stop AI Now" }).click();
   await expect(kill).toContainText("On: All AI Stopped");
-  const banner = page.locator(".ai-banner");
-  await expect(banner).toContainText("AI kill switch is on.");
+  const banner = page.locator(".kill-banner");
+  await expect(banner).toContainText("AI is stopped by");
   await kill.getByLabel("Reason").fill("Browser test");
   await kill.getByRole("button", { name: "Save Reason" }).click();
-  await expect(banner).toContainText("Browser test");
+  await expect(kill).toContainText("Reason: Browser test");
   await go(page, "AI providers");
-  await expect(page.locator(".ai-banner")).toBeVisible();
+  await expect(page.locator(".kill-banner")).toBeVisible();
   await go(page, "AI policy");
-  await kill.getByRole("button", { name: "Turn Kill Switch Off" }).click();
+  await kill.getByRole("button", { name: "Turn AI Back On" }).click();
   await expect(page.getByText("Turn the AI Kill Switch Off?")).toBeVisible();
   await page.getByRole("button", { name: "Turn Off", exact: true }).click();
   await expect(kill).toContainText("Off: AI Runs");
-  await expect(page.locator(".ai-banner")).toHaveCount(0);
+  await expect(page.locator(".kill-banner")).toHaveCount(0);
 
   // A permission change goes through review before it is saved.
   await go(page, "AI permissions");

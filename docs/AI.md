@@ -27,7 +27,7 @@ The workspace has these pages:
 |---|---|
 | Use AI | Use local providers, cloud providers the policy enables for you, your own keys, and the AI calls of Flows you run |
 | Manage AI | Read the policy and everyone's usage, save group keys, test shared keys, and set group permission rules (only narrowing for groups you belong to) |
-| Act with AI | Let AI run operations for you, always through an Approval, where the policy and the rules allow acting |
+| Act with AI | Let AI run operations for you, always through an Approval (except in [YOLO Mode](YOLO-MODE.md)), where the policy and the rules allow acting |
 | Connect AI clients | Connect AI clients to WeManageIt as you: make AI keys and approve OAuth clients ([MCP](MCP.md)) |
 
 Administrators hold all four. The policy itself, the rules for everyone, the key for everyone and the kill switch stay with administrators. Nobody, administrators included, can read or use someone else's own key.
@@ -98,7 +98,7 @@ To replace a key, add a new one; the old one is archived. Removing a key stops i
 
 ## Kill Switch
 
-The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on takes one press and never waits for a reason. The page then asks for one, which can be given or changed while the switch is on; both are in the audit log. While it is on, a banner at the top of every page says so, with the reason and who turned it on, to everyone who holds Use AI and to administrators. Turning it off asks an administrator to sign in again if they have not recently.
+The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on takes one press and never waits for a reason. The page then asks for one, which can be given or changed while the switch is on; both are in the audit log. While it is on, a banner at the top of every page says so, with who turned it on. The same switch is on [Kill Switches](KILL-SWITCHES.md), which also stops automations and agent jobs with it (**Kill All**) and keeps a log of every use. Turning it off asks an administrator to sign in again if they have not recently.
 
 ## Flows
 
@@ -123,7 +123,7 @@ The assistant applies these rules with placeholders it can turn back into the re
 
 ## Acting and Retention
 
-AI only reads, explains and proposes until an administrator turns on the act tier. This also decides whether AI clients may use act tools ([MCP](MCP.md#tiers)). Even then, acting needs the Act with AI right and a permission rule that allows acting on the page, and every operation goes through an [Approval](APPROVALS.md).
+AI only reads, explains and proposes until an administrator turns on the act tier. This also decides whether AI clients may use act tools ([MCP](MCP.md#tiers)). Even then, acting needs the Act with AI right and a permission rule that allows acting on the page, and every operation goes through an [Approval](APPROVALS.md). The one exception is [YOLO Mode](YOLO-MODE.md), also off until an administrator allows it: for a set time, in one conversation, the assistant acts for its person without asking each time.
 
 Keep Conversations sets how many days the assistant's conversations are kept after their last message (90 by default). They are sealed for the person who had them; administrators cannot read them.
 

@@ -242,6 +242,8 @@ type AssistantState struct {
 	Digests bool `json:"digests"`
 	// Knowledge says the Knowledge store is on, for search by meaning.
 	Knowledge bool `json:"knowledge"`
+	// Temporary says temporary conversations are allowed (memory.go).
+	Temporary bool `json:"temporary"`
 	Admin     bool `json:"admin"`
 	// Limits and Groups are for administrators.
 	Limits []GroupLimit `json:"limits,omitempty"`
@@ -348,6 +350,7 @@ func (m *Module) assistantState(w http.ResponseWriter, r *http.Request) {
 	hasUse := m.HasRight != nil && m.HasRight(ctx, u.ID, RightUse)
 	out := AssistantState{KillSwitch: p.KillSwitch, Settings: s, Prefs: prefs, ActEnabled: p.ActEnabled, RetentionDays: p.RetentionDays, Digests: p.Digests, Knowledge: p.Knowledge,
 		Admin: u.Role == "admin", Providers: []AssistantProvider{}}
+	out.Temporary = m.temporaryAllowed(ctx)
 	out.CanAct = p.ActEnabled && m.HasRight != nil && m.HasRight(ctx, u.ID, RightAct)
 	switch {
 	case p.KillSwitch:
@@ -593,12 +596,14 @@ func (m *Module) assistantHere(w http.ResponseWriter, r *http.Request) {
 
 // ConversationSummary is a conversation in a list.
 type ConversationSummary struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Provider  string    `json:"provider"`
-	Model     string    `json:"model"`
-	Messages  int       `json:"messages"`
-	Running   bool      `json:"running"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Messages int    `json:"messages"`
+	Running  bool   `json:"running"`
+	// Temporary keeps nothing: no memory, not in the list, deleted when left.
+	Temporary bool      `json:"temporary,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -634,6 +639,9 @@ type ChatMessage struct {
 	// State is done, stopped or failed for a reply.
 	State string `json:"state,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Memories are what the reply read of the person's and the shared
+	// memories, and what it saved, by ID: their text stays in one place.
+	Memories []MemoryUse `json:"memories,omitempty"`
 	// Masked counts values redaction replaced in this turn.
 	Masked    int       `json:"masked,omitempty"`
 	Tokens    int64     `json:"tokens,omitempty"`
@@ -646,6 +654,8 @@ type Conversation struct {
 	ConversationSummary
 	Messages []ChatMessage `json:"messages"`
 	Requests []RequestView `json:"requests"`
+	// Memories are those the replies name, as they are now.
+	Memories []Memory `json:"memories"`
 }
 
 func sealID(tenant int64, userID, convID string) string {
@@ -671,7 +681,7 @@ func (m *Module) open(ctx context.Context, userID, convID, sealed string) (strin
 func (m *Module) conversations(ctx context.Context, userID string) ([]ConversationSummary, error) {
 	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.title,c.provider,c.model,c.messages,c.created_at,c.updated_at,
  EXISTS(SELECT 1 FROM ai_turns t WHERE t.conversation_id=c.id AND t.state='running')
- FROM ai_conversations c WHERE c.tenant_id=$1 AND c.user_id=$2 ORDER BY c.updated_at DESC LIMIT 500`, tid(ctx), userID)
+ FROM ai_conversations c WHERE c.tenant_id=$1 AND c.user_id=$2 AND NOT c.temporary ORDER BY c.updated_at DESC LIMIT 500`, tid(ctx), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -697,10 +707,10 @@ func (m *Module) conversations(ctx context.Context, userID string) ([]Conversati
 func (m *Module) conversation(ctx context.Context, userID, id string, limit int) (Conversation, error) {
 	var c Conversation
 	var title string
-	err := m.DB.QueryRow(ctx, `SELECT c.id::text,c.title,c.provider,c.model,c.messages,c.created_at,c.updated_at,
+	err := m.DB.QueryRow(ctx, `SELECT c.id::text,c.title,c.provider,c.model,c.messages,c.created_at,c.updated_at,c.temporary,
  EXISTS(SELECT 1 FROM ai_turns t WHERE t.conversation_id=c.id AND t.state='running')
  FROM ai_conversations c WHERE c.tenant_id=$1 AND c.user_id=$2 AND c.id::text=$3`, tid(ctx), userID, id).
-		Scan(&c.ID, &title, &c.Provider, &c.Model, &c.ConversationSummary.Messages, &c.CreatedAt, &c.UpdatedAt, &c.Running)
+		Scan(&c.ID, &title, &c.Provider, &c.Model, &c.ConversationSummary.Messages, &c.CreatedAt, &c.UpdatedAt, &c.Temporary, &c.Running)
 	if err != nil {
 		return c, err
 	}
@@ -713,6 +723,7 @@ func (m *Module) conversation(ctx context.Context, userID, id string, limit int)
 		return c, err
 	}
 	c.Requests = m.conversationRequests(ctx, userID, c.ID)
+	c.Memories = m.conversationMemories(ctx, userID, c.Messages)
 	return c, nil
 }
 
@@ -798,6 +809,11 @@ func (m *Module) listConversations(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, list)
 }
 
+// ConversationInput starts a conversation.
+type ConversationInput struct {
+	Temporary bool `json:"temporary,omitempty"`
+}
+
 func (m *Module) createConversation(w http.ResponseWriter, r *http.Request) {
 	if closedInTenants(w, r) {
 		return
@@ -806,7 +822,22 @@ func (m *Module) createConversation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var in ConversationInput
+	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
+		return
+	}
 	ctx := r.Context()
+	if in.Temporary && !m.temporaryAllowed(ctx) {
+		platform.Error(w, 403, "Temporary conversations are off here")
+		return
+	}
+	// A temporary conversation left behind ends with the next one.
+	if rows, err := m.DB.Query(ctx, `SELECT id::text FROM ai_conversations c WHERE tenant_id=$1 AND user_id=$2 AND temporary AND NOT EXISTS(SELECT 1 FROM ai_turns t WHERE t.conversation_id=c.id AND t.state='running')`, tid(ctx), u.ID); err == nil {
+		old, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, id := range old {
+			_, _ = m.clear(ctx, u.ID, id)
+		}
+	}
 	var n int
 	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_conversations WHERE tenant_id=$1 AND user_id=$2`, tid(ctx), u.ID).Scan(&n); err != nil {
 		platform.Error(w, 500, "Could not start a conversation")
@@ -817,7 +848,7 @@ func (m *Module) createConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := newID()
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_conversations(id,tenant_id,user_id) VALUES($1::uuid,$2,$3)`, id, tid(ctx), u.ID); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_conversations(id,tenant_id,user_id,temporary) VALUES($1::uuid,$2,$3,$4)`, id, tid(ctx), u.ID, in.Temporary); err != nil {
 		platform.Error(w, 500, "Could not start a conversation")
 		return
 	}
@@ -1003,10 +1034,11 @@ func (m *Module) stopTurn(w http.ResponseWriter, r *http.Request) {
 var turnStale = 90 * time.Second
 
 // SweepAssistant deletes conversations idle longer than the policy keeps
-// them, then ends stale turns.
+// them and memories past their time, then ends stale turns.
 func (m *Module) SweepAssistant(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_conversations c WHERE c.updated_at < now() - make_interval(days =>
  COALESCE((SELECT p.retention_days FROM ai_policy p WHERE p.tenant_id=c.tenant_id),90))`)
+	m.sweepMemory(ctx)
 	m.sweepTurns(ctx)
 }
 

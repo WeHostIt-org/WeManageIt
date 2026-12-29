@@ -395,6 +395,7 @@ function SecretDialog({
   }
   return (
     <Modal
+      closeOnBackdrop={false}
       title={
         webhook
           ? rotate

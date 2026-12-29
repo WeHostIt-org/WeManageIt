@@ -1,18 +1,5 @@
 /* Artificial Intelligence workspace (docs/AI.md). */
 
-/* The kill switch banner on every page, laid out as the change freeze one. */
-.ai-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  flex-wrap: wrap;
-  white-space: normal;
-}
-.ai-banner a {
-  margin-left: auto;
-  font-weight: 600;
-}
-
 /* A second line under a cell's value: a key's age, a test's message, why a
    provider is not available. */
 .ai-sub,

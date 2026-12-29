@@ -321,7 +321,7 @@ export function EnvironmentForm({
   const title = existing ? "Edit Environment" : "Connect an Environment";
   if (type === "agent")
     return (
-      <Modal title={title} onClose={onClose} medium>
+      <Modal closeOnBackdrop={false} title={title} onClose={onClose} medium>
         {!generated && <StepList steps={steps} current={step} />}
         <div className="modal-scroll">
           {choice}

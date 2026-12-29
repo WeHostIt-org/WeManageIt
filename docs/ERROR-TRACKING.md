@@ -12,6 +12,7 @@ telemetry, and reports nothing about your applications or itself to anyone.
 - [Set up an application](#set-up-an-application)
 - [Work with issues](#work-with-issues)
 - [Releases and source maps](#releases-and-source-maps)
+- [Flows](#flows)
 - [What is kept, and what is not](#what-is-kept-and-what-is-not)
 - [Limits](#limits)
 - [Alerts](#alerts)
@@ -110,6 +111,18 @@ curl https://wmi.example.com/api/errors/projects/$PROJECT/releases \
   -d '{"version":"shop@1.4.0","commit":"4f2a91c","environment":"production","deployed":true}'
 ```
 
+If a [Stack](STACKS.md) runs the application, choose it under **Deployments** in
+the project's settings and each deploy records the release by itself. The
+version is the Git commit the Stack was deployed at, or the image tag of one of
+its services, with text before it when your application sends more, such as
+`shop@`. It must be the release your application names in its events. An image
+without a tag, or with `latest`, names no version, so nothing is recorded, and
+deploying the version that already runs counts as the same deployment.
+
+An issue of such an application also shows **What Changed**: the deploys and
+configuration changes of the Stack, and near it on the service map, in the time
+before the issue began or came back ([Change Timeline](CHANGE-TIMELINE.md#what-changed)).
+
 A website's script is usually built into one short file. With the build's
 **source maps** an issue shows your own files and lines instead. Upload the map
 of every built file, for the release that contains it:
@@ -120,6 +133,17 @@ curl "https://wmi.example.com/api/errors/projects/$PROJECT/sourcemaps?release=sh
   --data-binary @dist/assets/app.js.map
 ```
 
+Or upload every map in the build's folder with one command:
+
+```sh
+wmi errors sourcemaps upload dist --project Shop --release shop@1.4.0
+```
+
+Each `.map` file is named after its place in the folder, so `dist/assets/app.js.map`
+belongs to `/assets/app.js`. Add `--prefix /shop` when the website serves the
+folder below another path, and `--dry-run` to see the names first. Files that
+fail are listed and the command ends with an error, so a pipeline notices.
+
 `file` is the built file's path on the website. A map with a debug ID, which
 some build tools add, needs no release. Upload maps before the release goes out:
 they are used for the grouping of events that come after them. Events that came
@@ -128,6 +152,14 @@ earlier show your code too, but stay in the issue they are in.
 Do not publish the maps on the website. Core keeps them compressed, never hands
 one out as a whole, and shows only the lines around a call to those who may read
 errors. Do not upload a map whose source holds secrets.
+
+## Flows
+
+A Flow can start when an application has a new error or one that was resolved or
+ignored is back: add a **WeManageIt Event** trigger with `error.new` or
+`error.returned`. To follow one application, set **Only when** to
+`{"project": "Shop"}`. This works whatever the project's alerts are set to. See
+[WeManageIt Nodes](FLOWS-WMI-NODES.md#wemanageit-event-trigger).
 
 ## What Is Kept, And What Is Not
 
@@ -208,7 +240,7 @@ what an error says.
 
 In a [tenant](TENANCY.md), members see their tenant's own projects only: every
 member reads, Operators work with issues, Owners and Admins manage. A tenant's
-errors raise no alerts in the platform's Alerters.
+errors raise no alerts in the platform's Alerters and start no Flows.
 
 Every change is in the audit log, without keys and without the
 events themselves.

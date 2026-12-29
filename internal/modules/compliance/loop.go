@@ -150,7 +150,10 @@ func (m *Module) tick(ctx context.Context) {
 			if a.LastRun != nil && now.Sub(*a.LastRun) < every {
 				continue
 			}
-			if _, err := m.Jobs.Enqueue(ctx, u, "compliance.scan", "compliance-scan:"+a.ID, "Scheduled compliance scan", ScanRequest{Assignment: a.ID}); err != nil && !errors.Is(err, jobs.ErrBusy) {
+			if _, err := m.Jobs.Enqueue(ctx, u, "compliance.scan", "compliance-scan:"+a.ID, "Scheduled compliance scan", ScanRequest{Assignment: a.ID}); errors.As(err, new(*jobs.StoppedError)) {
+				// A kill switch is on: the scan stays due.
+				continue
+			} else if err != nil && !errors.Is(err, jobs.ErrBusy) {
 				slog.ErrorContext(ctx, "Compliance: scheduling failed", "assignment_id", a.ID, "error", err)
 				continue
 			}

@@ -350,7 +350,12 @@ function ServiceKeys({
     }
   }
   return (
-    <Modal title={`Keys of ${account.name}`} onClose={onClose} wide>
+    <Modal
+      closeOnBackdrop={false}
+      title={`Keys of ${account.name}`}
+      onClose={onClose}
+      wide
+    >
       <ErrorBox error={error} />
       {shown && (
         <div className="success" role="status">

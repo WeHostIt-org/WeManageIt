@@ -333,6 +333,11 @@ Journeys (see docs/JOURNEYS.md):
   journeys test FILE [--json] Run a journey from a file once, without saving
                               it; exits 1 when it fails
 
+Errors (see docs/ERROR-TRACKING.md):
+  errors projects [--json]    The applications whose errors you may see
+  errors sourcemaps upload FOLDER --project NAME [--release VERSION] [--prefix PATH] [--dry-run]
+                              Upload every source map in a build's folder
+
 Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
   slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
                               SLOs with their target, result and error budget left
@@ -515,6 +520,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "errors":
+		err = c.errorTracking(ctx, args[1:])
 	case "slo", "slos":
 		err = c.slo(ctx, args[1:])
 	case "readiness":

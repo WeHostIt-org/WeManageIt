@@ -716,6 +716,46 @@ type KillSwitchInput struct {
 	Reason string `json:"reason"`
 }
 
+// SetKillTx turns the kill switch on or off in tx. Pressed again while it
+// is on, it keeps who stopped AI first and when, and a reason already
+// given.
+func (m *Module) SetKillTx(ctx context.Context, tx pgx.Tx, u platform.User, on bool, reason string) error {
+	if err := ensurePolicy(ctx, tx); err != nil {
+		return err
+	}
+	if !on {
+		_, err := tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=false,kill_reason='',kill_by='',kill_at=NULL,version=version+1,updated_by=$2,updated_at=now() WHERE tenant_id=$1`,
+			tid(ctx), u.Username)
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=true,kill_reason=CASE WHEN kill_switch AND $2='' THEN kill_reason ELSE $2 END,
+ kill_by=CASE WHEN kill_switch THEN kill_by ELSE $3 END,kill_at=CASE WHEN kill_switch THEN kill_at ELSE now() END,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
+		tid(ctx), clip(strings.TrimSpace(reason), 300), u.Username)
+	if err == nil {
+		err = endAllYolo(ctx, tx, "The kill switch ended it.")
+	}
+	return err
+}
+
+// ExplainKillTx says why the kill switch is on, in tx.
+func (m *Module) ExplainKillTx(ctx context.Context, tx pgx.Tx, u platform.User, reason string) error {
+	_, err := tx.Exec(ctx, `UPDATE ai_policy SET kill_reason=$2,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1 AND kill_switch`, tid(ctx), clip(strings.TrimSpace(reason), 300), u.Username)
+	return err
+}
+
+// Killed says whether the kill switch is on, and Replying counts the
+// assistant's replies being written now.
+func (m *Module) Killed(ctx context.Context) (bool, error) {
+	p, err := m.policy(ctx, nil)
+	return p.KillSwitch, err
+}
+
+func (m *Module) Replying(ctx context.Context) (int, error) {
+	var n int
+	err := m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_turns WHERE state='running' AND heartbeat_at >= now() - make_interval(secs => $1)`, turnStale.Seconds()).Scan(&n)
+	return n, err
+}
+
 func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 	if !m.admin(w, r) {
 		return
@@ -740,23 +780,15 @@ func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := ensurePolicy(ctx, tx); err != nil {
-		platform.Error(w, 500, "Could not save the AI policy")
-		return
-	}
-	if in.On {
-		// Pressed again while it is on, it keeps who stopped AI first and
-		// when, and a reason already given.
-		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=true,kill_reason=CASE WHEN kill_switch AND $2='' THEN kill_reason ELSE $2 END,
- kill_by=CASE WHEN kill_switch THEN kill_by ELSE $3 END,kill_at=CASE WHEN kill_switch THEN kill_at ELSE now() END,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
-			tid(ctx), clip(strings.TrimSpace(in.Reason), 300), u.Username)
-	} else {
-		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=false,kill_reason='',kill_by='',kill_at=NULL,version=version+1,updated_by=$2,updated_at=now() WHERE tenant_id=$1`,
-			tid(ctx), u.Username)
-	}
-	if err != nil {
+	if err := m.SetKillTx(ctx, tx, u, in.On, in.Reason); err != nil {
 		platform.Error(w, 500, "Could not change the kill switch")
 		return
+	}
+	if in.On != before.KillSwitch && m.KillRecorded != nil {
+		if err := m.KillRecorded(ctx, tx, u, "ai", in.On, in.Reason); err != nil {
+			platform.Error(w, 500, "Could not change the kill switch")
+			return
+		}
 	}
 	action := "ai.killswitch.off"
 	if in.On {
@@ -807,7 +839,10 @@ func (m *Module) killReason(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_reason=$2,version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`, tid(ctx), reason, u.Username)
+		err = m.ExplainKillTx(ctx, tx, u, reason)
+	}
+	if err == nil && m.KillExplained != nil {
+		err = m.KillExplained(ctx, tx, u, "ai", reason)
 	}
 	if err == nil {
 		err = platform.AuditTx(ctx, tx, r, "ai.killswitch.reason", "ai/policy", "success", map[string]any{"reason": before}, map[string]any{"reason": reason})

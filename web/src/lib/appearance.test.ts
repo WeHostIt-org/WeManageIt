@@ -157,6 +157,7 @@ test("stored choices are kept and unknown values fall back", () => {
     bolderText: false,
     easyFont: false,
     help: false,
+    clickOutside: true,
   });
   const b = parseAppearance(
     JSON.stringify({
@@ -173,6 +174,10 @@ test("stored choices are kept and unknown values fall back", () => {
   assert.equal(b.reduceMotion, false);
   assert.equal(b.density, "comfortable");
   assert.equal(b.underlineLinks, true);
+  assert.equal(
+    parseAppearance(JSON.stringify({ clickOutside: false })).clickOutside,
+    false,
+  );
 });
 
 test("the panel's settings are stored, and motion follows the device", () => {
@@ -261,6 +266,7 @@ test("the attributes on <html> carry the whole preference", () => {
       bolderText: "false",
       easyFont: "false",
       help: "off",
+      clickOutside: "true",
       theme: "dark",
       contrast: "standard",
       embedded: "false",

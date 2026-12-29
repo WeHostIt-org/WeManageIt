@@ -159,6 +159,50 @@ func (b *bench) count(sql string, args ...any) (n int) {
 	return
 }
 
+// TestFunnels counts the visits that go through several steps in order.
+func TestFunnels(t *testing.T) {
+	b := newBench(t)
+	s := b.site(tenant.Platform, func(in *SiteInput) {
+		in.Funnels = []Funnel{{"Order", []Goal{{"Shop", "page", "/shop*"}, {"Cart", "page", "/shop/cart"}, {"Paid", "event", "paid"}}}}
+	})
+	visit := func(ip string, steps ...string) {
+		t.Helper()
+		for _, x := range steps {
+			h := view(s, x)
+			if x == "paid" {
+				h = Hit{Site: s.Key, Kind: KindEvent, URL: "https://www.example.com/", Name: x}
+			}
+			if got := b.hit(h, ip, chrome); got != 204 {
+				t.Fatal(got)
+			}
+			b.now = b.now.Add(time.Minute)
+		}
+	}
+	visit("198.51.100.1", "/", "/shop", "/about", "/shop/cart", "paid") // all three, with a detour
+	visit("198.51.100.2", "/shop/cart", "paid")                         // the cart alone is only the first step
+	visit("198.51.100.3", "paid", "/shop/cart", "/shop")                // the wrong way round
+	visit("198.51.100.4", "/shop/cart", "/shop/cart")                   // the cart twice
+	visit("198.51.100.5", "/")
+	r := b.report(s.Site, "days=2")
+	if len(r.Funnels) != 1 || len(r.Funnels[0].Steps) != 3 {
+		t.Fatalf("%+v", r.Funnels)
+	}
+	var got []int64
+	for _, x := range r.Funnels[0].Steps {
+		got = append(got, x.Visits)
+	}
+	if x := r.Funnels[0].Steps; !slices.Equal(got, []int64{4, 2, 1}) || *x[0].Rate != 1 || x[0].Kept != nil || *x[2].Rate != 0.25 || *x[2].Kept != 0.5 {
+		t.Fatalf("%v %+v", got, x)
+	}
+	// Filters narrow it, and a time without visits has no shares.
+	if x := b.report(s.Site, "days=2&page=/about").Funnels[0].Steps; x[0].Visits != 1 || x[2].Visits != 1 {
+		t.Fatalf("%+v", x)
+	}
+	if x := b.report(s.Site, "from=2020-01-01&to=2020-01-02").Funnels[0].Steps; x[0].Visits != 0 || x[0].Rate != nil || x[1].Kept != nil {
+		t.Fatalf("%+v", x)
+	}
+}
+
 func TestCollectAndReport(t *testing.T) {
 	b := newBench(t)
 	s := b.site(tenant.Platform, func(in *SiteInput) {
@@ -362,6 +406,8 @@ func TestSettings(t *testing.T) {
 		"zone":         func(in *SiteInput) { in.Timezone = "Mars/Base" },
 		"months":       func(in *SiteInput) { in.KeepMonths = 61 },
 		"a credential": func(in *SiteInput) { in.KeepQuery = []string{"reset_token"} },
+		"funnel":       func(in *SiteInput) { in.Funnels = []Funnel{{"a", []Goal{{"a", "page", "/"}}}} },
+		"funnel step":  func(in *SiteInput) { in.Funnels = []Funnel{{"a", []Goal{{"a", "page", "/"}, {"b", "other", "/"}}}} },
 		"goal":         func(in *SiteInput) { in.Goals = []Goal{{"a", "other", "b"}} },
 		"log path":     func(in *SiteInput) { in.LogServer, in.LogPath = logServer, "/etc/shadow" },
 		"server":       func(in *SiteInput) { in.LogServer = "00000000-0000-0000-0000-0000000000ff" },

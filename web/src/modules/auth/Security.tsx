@@ -720,7 +720,11 @@ export default function Security({
         </Modal>
       )}
       {codes.length > 0 && (
-        <Modal title="Save Your Recovery Codes" onClose={() => setCodes([])}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Save Your Recovery Codes"
+          onClose={() => setCodes([])}
+        >
           <p>
             These codes are shown once. Each works for one sign-in. Generating a
             new set replaces every previous code.
@@ -739,7 +743,11 @@ export default function Security({
         </Modal>
       )}
       {token && (
-        <Modal title="Save Your API Key" onClose={() => setToken("")}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Save Your API Key"
+          onClose={() => setToken("")}
+        >
           <p>
             This key is shown once. Store it securely.{" "}
             <HelpTip as="span" doc="auth">

@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
@@ -106,7 +107,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15}
 
 // schemaV2 adds Allow in Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -116,7 +117,7 @@ INSERT INTO module_migrations VALUES('ai',2);`
 // Tables are the module's tables, all tenant-owned.
 var Tables = []string{"ai_policy", "ai_providers", "ai_keys", "ai_rules", "ai_user_usage", "ai_user_limits", "ai_user_settings",
 	"ai_access_settings", "ai_access_keys", "ai_oauth_clients", "ai_oauth_requests", "ai_oauth_grants", "ai_oauth_codes", "ai_oauth_tokens", "ai_requests",
-	"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits"}
+	"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_yolo", "ai_instructions", "ai_memory_people", "ai_memories"}
 
 // Module is the Artificial Intelligence workspace.
 type Module struct {
@@ -135,6 +136,20 @@ type Module struct {
 	Resolve func(ctx context.Context, host string) ([]string, error)
 	// Now is replaced in tests.
 	Now func() time.Time
+
+	// KillRecorded and KillExplained note a use of the kill switch, and its
+	// reason, in the Kill Switches log (killswitches.Module), in the
+	// change's transaction.
+	KillRecorded  func(ctx context.Context, tx pgx.Tx, u platform.User, id string, stop bool, reason string) error
+	KillExplained func(ctx context.Context, tx pgx.Tx, u platform.User, id, reason string) error
+
+	// LocalPassword says an account signs in with a password kept here, and
+	// CheckPassword checks it, answering the request when it is wrong or
+	// locked. BrowserSession is the browser session a request comes from,
+	// or "". They guard YOLO Mode (yolo.go).
+	LocalPassword  func(ctx context.Context, userID string) bool
+	CheckPassword  func(w http.ResponseWriter, r *http.Request, userID, password string) bool
+	BrowserSession func(r *http.Request) string
 
 	rules ruleCache
 	// Alert raises (raise) or resolves the instance health warning for the
@@ -295,6 +310,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/me/ai/oauth/requests/{id}", m.consentGet)
 	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/approve", m.consentApprove)
 	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/deny", m.consentDeny)
+	// YOLO Mode (yolo.go).
+	mux.HandleFunc("GET /api/ai/yolo", m.getYolo)
+	mux.HandleFunc("POST /api/ai/yolo", m.beginYolo)
+	mux.HandleFunc("POST /api/ai/yolo/{id}/confirm", m.confirmYolo)
+	mux.HandleFunc("POST /api/ai/yolo/{id}/end", m.endYolo)
+	mux.HandleFunc("GET /api/ai/yolo/active", m.yoloActive)
+	mux.HandleFunc("GET /api/ai/yolo/policy", m.getYoloPolicy)
+	mux.HandleFunc("PUT /api/ai/yolo/policy", m.putYoloPolicy)
+	m.registerMemory(mux)
 	m.registerAssistant(mux)
 }
 

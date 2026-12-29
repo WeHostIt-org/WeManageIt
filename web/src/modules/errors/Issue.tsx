@@ -17,6 +17,7 @@ import {
   Panel,
   ResourceHeader,
 } from "../../components/workspace";
+import WhatChanged from "../changes/WhatChanged";
 import type { Go } from "./Errors";
 import {
   asText,
@@ -348,6 +349,12 @@ function Body({
           <Shares key={t.name} title={t.name} rows={t.values} />
         ))}
       </div>
+      {x.stack && (
+        <WhatChanged
+          objects={["stack:" + x.stack]}
+          at={x.regressedAt ?? x.firstAt}
+        />
+      )}
       <Events base={base} total={x.events} go={go} />
     </div>
   );

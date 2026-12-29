@@ -427,7 +427,7 @@ function AppDialog({
     `${base}/namespaces/${app.namespace}/applications/${app.name}`,
   );
   return (
-    <Modal title={app.name} onClose={onClose} wide>
+    <Modal closeOnBackdrop={false} title={app.name} onClose={onClose} wide>
       <Loading error={d.error} ready={!!d.data} what={app.name}>
         {d.data && (
           <>

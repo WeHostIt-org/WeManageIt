@@ -32,7 +32,9 @@ func TestSettings(t *testing.T) {
 
 // What a person installs, builds or runs names no real registry, forge or
 // collector: addresses are settings, and examples use example.com. The
-// changelog and past reviews are history and not covered.
+// changelog and past reviews are history and not covered. Only the README and
+// the guides say where WeManageIt itself is public: its repository on GitHub
+// and the registry of its images.
 func TestNoRealHosts(t *testing.T) {
 	root := filepath.Join("..", "..")
 	list, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
@@ -55,6 +57,8 @@ func TestNoRealHosts(t *testing.T) {
 		"desktop/packaging/macos/Info.plist":               service + ".desktop",
 		"desktop/packaging/windows/wemanageit-desktop.wxs": "Software\\We" + "HostIt\\WeManageIt Desktop",
 	}
+	public := regexp.MustCompile(`(github\.com|raw\.githubusercontent\.com)/We` + `HostIt-org/WeManageIt\b|registry\.we` + `hostit\.org(/we` + `hostit_staff/wemanageit\b|` + "`)")
+	guide := regexp.MustCompile(`^README\.md$|^docs/[A-Z0-9-]+\.md$`)
 	n := 0
 	for _, f := range strings.Split(string(list), "\x00") {
 		if f == "" || skip.MatchString(f) {
@@ -66,6 +70,9 @@ func TestNoRealHosts(t *testing.T) {
 		}
 		n++
 		for i, line := range bytes.Split(b, []byte("\n")) {
+			if guide.MatchString(f) {
+				line = public.ReplaceAll(line, nil)
+			}
 			if m := host.Find(line); m != nil {
 				t.Errorf("%s:%d names %s: use a setting, or example.com", f, i+1, m)
 			}

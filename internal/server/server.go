@@ -76,6 +76,7 @@ import (
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/ipam"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/killswitches"
 	"wemanageit/internal/modules/kubernetes"
 	liveupdates "wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/mcp"
@@ -1993,6 +1994,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	aiModule.HasRight, aiModule.StepUp = a.HasRight, a.Recent
+	// YOLO Mode is confirmed in a browser, with the password when there is one.
+	aiModule.LocalPassword, aiModule.CheckPassword = a.LocalPassword, a.CheckPassword
+	aiModule.BrowserSession = auth.SessionOf
 	// A deleted account's own sealed AI keys go with it.
 	a.OnDelete = append(a.OnDelete, aiModule.DeleteUserKeys)
 	// The pending Flows notice warns administrators through instance health.
@@ -2571,6 +2575,11 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				return workModule.CanBrowse(ctx, userID, id)
 			case "work_project":
 				return workModule.CanBrowseProject(ctx, userID, id)
+			case "error_project":
+				// As Errors' own pages: Read errors, Errors, or reading everything.
+				if a.HasRight(ctx, userID, "errors.read") || a.HasRight(ctx, userID, "errors.manage") {
+					return true
+				}
 			}
 			return read(ctx, userID, kind, id)
 		}
@@ -3770,6 +3779,36 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	obsModule.SLO = sloSources{db: db, uptime: uptimeModule}.hooks()
 	uptimeModule.SLOs = publicSLOs(obsModule)
 	obsModule.Register(route("observability", private), route("observability", public))
+	// Kill Switches (docs/KILL-SWITCHES.md): every kill switch on one page,
+	// and Kill All.
+	killModule, err := killswitches.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	killModule.StepUp = a.Recent
+	aiModule.KillRecorded, aiModule.KillExplained = killModule.Record, killModule.Explained
+	cloudModule.KillRecorded, secAnalytics.KillRecorded = killModule.Record, killModule.Record
+	if has("ai") {
+		killModule.Switches = append(killModule.Switches, killswitches.Switch{ID: "ai", Title: "AI", Description: "The assistant, AI clients, and AI steps in Flows", InAll: true, Page: "AI policy",
+			Stopped: aiModule.Killed, Running: aiModule.Replying, Set: aiModule.SetKillTx, Explain: aiModule.ExplainKillTx})
+	}
+	killModule.Switches = append(killModule.Switches, killswitches.JobSwitches(queue)...)
+	if has("cloud") {
+		killModule.Switches = append(killModule.Switches, killswitches.Switch{ID: "cloud", Title: "Cloud Changes", Description: "Creating, resizing and destroying cloud servers", Page: "Cloud",
+			Stopped: cloudModule.Paused, Running: cloudModule.Changing, Set: cloudModule.SetPausedTx, Explain: cloudModule.ExplainPauseTx})
+	}
+	if has("secanalytics") {
+		killModule.Switches = append(killModule.Switches,
+			killswitches.Switch{ID: "fim", Title: "File Integrity Scans", Description: "Scans of files on every Server", Page: "File Integrity", Stopped: secAnalytics.FIMStopped, Running: secAnalytics.FIMScanning,
+				Set: func(ctx context.Context, tx pgx.Tx, _ platform.User, stop bool, _ string) error {
+					return secAnalytics.SetFIMStoppedTx(ctx, tx, stop)
+				}},
+			killswitches.Switch{ID: "assessments", Title: "Assessments", Description: "Security assessments of every Server", Page: "Assessments", Stopped: secAnalytics.AssessStopped, Running: secAnalytics.Assessing,
+				Set: func(ctx context.Context, tx pgx.Tx, _ platform.User, stop bool, _ string) error {
+					return secAnalytics.SetAssessStoppedTx(ctx, tx, stop)
+				}})
+	}
+	killModule.Register(private)
 	lead("observability", obsModule.Start)
 	if has("ai") {
 		// An AI client without a valid token learns where to sign in
@@ -3949,6 +3988,32 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 		}
 		return alertModule.Notify(ctx, alerts.Event{Key: "errors:" + x.Kind + ":" + x.IssueID + x.Project, Type: alerts.ApplicationError, Level: x.Level, Title: x.Title, Message: x.Detail, Details: details})
+	}
+	errorTracking.Changed = func(ctx context.Context, c errortracking.Change) {
+		flowModule.Fire(ctx, flows.Event{Type: "error." + c.Kind, Kind: "error_project", ID: c.ProjectID, Data: map[string]any{
+			"id": c.IssueID, "number": c.Number, "project": c.Project, "projectId": c.ProjectID, "title": c.Title, "culprit": c.Culprit,
+			"level": c.Level, "environment": c.Environment, "release": c.Release, "path": "/errors/issues/" + c.IssueID}})
+	}
+	// A Stack that runs an application records its releases when deployed.
+	errorTracking.CanReadStack = func(ctx context.Context, userID, id string) bool { return a.CanRead(ctx, userID, "stack", id) }
+	errorTracking.StackRun = func(ctx context.Context, id string) (run errortracking.StackRun, err error) {
+		var environment, name string
+		if err = db.QueryRow(ctx, `SELECT environment_id::text,name,git_commit FROM stacks WHERE id::text=$1`, id).Scan(&environment, &name, &run.Commit); err != nil {
+			return run, err
+		}
+		run.Images = func(ctx context.Context) (map[string]string, error) {
+			return stackModule.RunningImages(ctx, environment, name)
+		}
+		return run, nil
+	}
+	stackEnded := queue.Ended
+	queue.Ended = func(id, kind, state string) {
+		if stackEnded != nil {
+			stackEnded(id, kind, state)
+		}
+		if kind == "compose.deploy" && state == "succeeded" {
+			go errorTracking.StackDeployed(context.Background(), deployedStack(db, id))
+		}
 	}
 	errorTracking.Register(route("errortracking", private))
 	errorTracking.RegisterPublic(route("errortracking", public))

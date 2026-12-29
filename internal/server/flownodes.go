@@ -113,6 +113,18 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 	}
 }
 
+// deployedStack is the saved Stack a deploy's job ran, or empty.
+func deployedStack(db *pgxpool.Pool, job string) (id string) {
+	ctx := context.Background()
+	var resource string
+	_ = db.QueryRow(ctx, `SELECT resource FROM jobs WHERE id::text=$1`, job).Scan(&resource)
+	rest, ok := strings.CutPrefix(resource, "compose:")
+	if i := strings.LastIndex(rest, ":"); ok && i >= 0 {
+		_ = db.QueryRow(ctx, `SELECT s.id::text FROM stacks s JOIN environments e ON e.id=s.environment_id WHERE rtrim(e.endpoint,'/')=$1 AND s.name=$2 LIMIT 1`, rest[:i], rest[i+1:]).Scan(&id)
+	}
+	return id
+}
+
 func chainIncident(prev, next func(context.Context, incidents.Change)) func(context.Context, incidents.Change) {
 	if prev == nil {
 		return next

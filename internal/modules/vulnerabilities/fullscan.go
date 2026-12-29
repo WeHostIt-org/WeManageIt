@@ -180,6 +180,8 @@ func (m *Module) scheduledScans(ctx context.Context, s Settings, actor platform.
 			outcome = err.Error()
 		} else if _, err = m.Jobs.Enqueue(ctx, actor, p.Kind, p.Resource, p.Label, p.Payload); errors.Is(err, jobs.ErrBusy) {
 			outcome = "a scan was already running"
+		} else if errors.As(err, new(*jobs.StoppedError)) {
+			outcome = "agent jobs were stopped by a kill switch"
 		} else if err != nil {
 			return err
 		}

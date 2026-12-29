@@ -23,6 +23,8 @@ Administrators connect a site under **Websites › Sites › Connect a Website**
 | Check address | Fetched after each release starts (see below). Empty uses the first domain over HTTPS. |
 | Preview server, Dockerfile, Port | Where and how [previews](#previews) are built and served. |
 
+When [Web Analytics](WEB-ANALYTICS.md) counts one of the site's domains, the site's page also shows its **Visits** over the last 30 days, to those who may read Web Analytics.
+
 ## Releases
 
 Publishing commits the draft to the branch. The release then:

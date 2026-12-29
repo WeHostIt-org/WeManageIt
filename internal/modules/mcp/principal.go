@@ -162,7 +162,7 @@ func runSpec(x runnable) spec {
 	t.Description = "Ask to run: " + t.Description + ". A person approves before it runs, as them."
 	return spec{Tool: t, Domain: "automation", Tier: "act", Node: node, Cap: "act", workspace: x.workspace, authored: x.name + ": " + x.tool.Description,
 		ask: func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error) {
-			return ai.RequestInput{Title: fmt.Sprintf("Run %s %s", x.kind, x.name), Summary: fmt.Sprintf("Run the %s %s (version %d).", x.kind, x.name, x.version),
+			return ai.RequestInput{Asks: ai.AsksScripts, Title: fmt.Sprintf("Run %s %s", x.kind, x.name), Summary: fmt.Sprintf("Run the %s %s (version %d).", x.kind, x.name, x.version),
 				WorkspaceID: x.workspace, Pin: map[string]any{"kind": x.kind, "id": x.id, "workspace": x.workspace, "version": x.version}}, nil
 		},
 		exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
@@ -401,6 +401,10 @@ func (m *Module) clientCall(r *http.Request, p platform.AIPrincipal, name string
 	}
 	in.Kind, in.Tool, in.Node, in.Arguments = s.Tier, name, s.Node, a
 	v, err := m.AI.OpenRequest(r.Context(), p, personalUser(r), in)
+	if err == nil && v.Unasked {
+		m.AI.AuditCall(r, p, name, map[bool]string{true: "success", false: "failure"}[v.State == "done"], "ran in YOLO Mode")
+		return map[string]any{"request": v, "note": "YOLO Mode ran this without asking. The request's state says whether it worked."}, nil
+	}
 	m.AI.AuditCall(r, p, name, outcome(err), "approval requested")
 	if err != nil {
 		return nil, err

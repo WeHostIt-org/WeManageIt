@@ -238,6 +238,26 @@ var specs = []Spec{
 			n, _ := c.number("days", 1, 365, 30)
 			return []string{"/api/web-analytics/sites/" + site + "/report?days=" + strconv.Itoa(n)}
 		}, needs: []string{"webanalytics"}},
+	{Type: "errors", Category: "Alerts", Name: "Latest Errors",
+		Description: "Unresolved errors of your applications, the latest first, with how often each happened",
+		MinW:        4, MinH: 5, W: 6, H: 8, Role: "viewer",
+		check: func(c config) error {
+			project, err := c.text("project", 36)
+			if project != "" && !uuidish.MatchString(project) {
+				err = errors.Join(err, errors.New("project must be a project's ID"))
+			}
+			return checkAll(c.allow("project", "sort", "limit"), err, ignore(c.choice("sort", "last", "first", "events")), ignore(limit(c, 50, 10)))
+		},
+		keys: func(c config) []string {
+			n, _ := limit(c, 50, 10)
+			q := url.Values{"limit": {strconv.Itoa(n)}}
+			for _, k := range []string{"project", "sort"} {
+				if v, _ := c.text(k, 36); v != "" {
+					q.Set(k, v)
+				}
+			}
+			return []string{"/api/errors/issues?" + q.Encode()}
+		}, needs: []string{"errortracking"}},
 	{Type: "servers", Category: "Servers and hosts", Name: "Servers",
 		Description: "Every server you can see with its state, last check-in and CPU, memory and disk use",
 		MinW:        4, MinH: 5, W: 12, H: 8, Role: "viewer",

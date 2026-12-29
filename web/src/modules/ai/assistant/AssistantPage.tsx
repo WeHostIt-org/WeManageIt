@@ -134,7 +134,7 @@ export default function AssistantPage() {
                     ))}
                   </ul>
                 )}
-                {live.conversation && (
+                {live.conversation && !live.conversation.temporary && (
                   <div className="toolbar">
                     <a
                       className="button"
@@ -169,7 +169,13 @@ export default function AssistantPage() {
                   </button>
                 )}
               </Panel>
-              <Panel title={live.conversation?.title || "New Conversation"}>
+              <Panel
+                title={
+                  live.conversation?.temporary
+                    ? "Temporary Conversation"
+                    : live.conversation?.title || "New Conversation"
+                }
+              >
                 <Chat state={state} />
               </Panel>
             </div>
