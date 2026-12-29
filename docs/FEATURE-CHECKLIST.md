@@ -2272,6 +2272,23 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1183 — Preview regions map to content fields through `data-wmi-field="file#pointer"`, with the nearest containing field as a fallback; Find in Content opens a clicked region's field. Compare pages renders each listed route in two builds and compares visible text, images and links, ignoring content hashes and `data-wmi-ignore` regions, so extraction and other refactors can show they changed nothing visible. [Websites](WEBSITES.md#comparing-pages)
 - [x] WMI-1189 — Browser tests for the Websites UI flows. `web/tests/websites.mjs` covers connecting a site with the server's validation, preview settings, members, autosaved content edits, review, approval and publishing, deploying a release again, the editor's limits, and every page at phone width. `web/tests/websites-preview.mjs` covers previews, side by side, outlines, Find in Content and Compare pages. The API, permissions, publishing, releases and extraction stay covered by `TestWebsites` and unit tests. [Websites](WEBSITES.md#tests)
 
+### Advertising
+
+#### Advertising
+
+[Advertising](ADVERTISING.md)
+
+- [x] WMI-4400 — Advertising is a workspace of its own, hidden until an administrator shows it to everyone, a group or a person
+- [x] WMI-4401 — Sign in to Meta, Google Ads and TikTok with the installation's own app at each, bound to the browser and person that started it, with secrets and tokens encrypted and never shown
+- [x] WMI-4402 — Choose which of a sign-in's ad accounts are read; an account left out is never read, and one that is dropped keeps its past numbers
+- [x] WMI-4403 — A level per ad account for people and groups, from Viewer to Admin; accounts someone was not given do not exist for them
+- [x] WMI-4404 — Campaigns, budgets, spend, impressions, clicks and results read every hour, with each network's request limits respected and longer waits after failures
+- [x] WMI-4405 — An overview of spend per day and network beside the period before, one chart per currency, never adding currencies together
+- [x] WMI-4406 — Campaigns of every network in one list with state, budget, spend, results and cost per result, searched and filtered
+- [x] WMI-4407 — Needs You names sign-ins that ended or soon will, and accounts that cannot run ads, are no longer shared or could not be read
+- [x] WMI-4408 — Disconnect withdraws access at the network and says when the network did not confirm it; Remove deletes the accounts and their numbers
+- [x] WMI-4409 — MCP tools that read the overview and the campaigns, with names from the networks marked as data
+
 ### Web views
 
 #### Web views

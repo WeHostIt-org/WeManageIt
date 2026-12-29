@@ -4915,6 +4915,157 @@ impl Client {
         self.call("POST", "/api/delivery-metrics/report", &[], None).await
     }
 
+    /// Read Advertising.
+    ///
+    /// The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
+    ///
+    /// `GET /api/advertising` · requires any role.
+    pub async fn read_advertising(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising", query, None).await
+    }
+
+    /// List ad campaigns.
+    ///
+    /// Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.
+    ///
+    /// `GET /api/advertising/campaigns` · requires any role.
+    pub async fn list_ad_campaigns(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/campaigns", query, None).await
+    }
+
+    /// List ad network apps.
+    ///
+    /// Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.
+    ///
+    /// `GET /api/advertising/networks` · requires any role.
+    pub async fn list_ad_network_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/networks", query, None).await
+    }
+
+    /// Save an ad network app.
+    ///
+    /// Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.
+    ///
+    /// `PUT /api/advertising/networks/{network}` · requires any role.
+    ///
+    /// Body schema: `AdvertisingNetworkInput` in the OpenAPI contract.
+    pub async fn save_ad_network_app<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/networks/{network}", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an ad network app.
+    ///
+    /// Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.
+    ///
+    /// `DELETE /api/advertising/networks/{network}` · requires any role.
+    pub async fn remove_ad_network_app(&self, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/advertising/networks/{network}", &[("network", network)]), &[], None).await
+    }
+
+    /// Start signing in to an ad network.
+    ///
+    /// Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.
+    ///
+    /// `POST /api/advertising/networks/{network}/sign-in` · requires any role.
+    pub async fn start_signing_in_to_ad_network(&self, network: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/networks/{network}/sign-in", &[("network", network)]), &[], None).await
+    }
+
+    /// List ad network connections.
+    ///
+    /// Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.
+    ///
+    /// `GET /api/advertising/connections` · requires any role.
+    pub async fn list_ad_network_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/connections", query, None).await
+    }
+
+    /// Choose the ad accounts to use.
+    ///
+    /// Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.
+    ///
+    /// `PUT /api/advertising/connections/{id}/accounts` · requires any role.
+    ///
+    /// Body schema: `AdvertisingAccountChoice` in the OpenAPI contract.
+    pub async fn choose_ad_accounts_to_use<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/connections/{id}/accounts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the ad accounts of a connection again.
+    ///
+    /// Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.
+    ///
+    /// `POST /api/advertising/connections/{id}/refresh` · requires any role.
+    pub async fn list_ad_accounts_of_connection_again(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/connections/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Disconnect an ad network.
+    ///
+    /// Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.
+    ///
+    /// `POST /api/advertising/connections/{id}/disconnect` · requires any role.
+    pub async fn disconnect_ad_network(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/connections/{id}/disconnect", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove an ad network connection.
+    ///
+    /// Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.
+    ///
+    /// `DELETE /api/advertising/connections/{id}` · requires any role.
+    pub async fn remove_ad_network_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/advertising/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List ad accounts.
+    ///
+    /// The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.
+    ///
+    /// `GET /api/advertising/accounts` · requires any role.
+    pub async fn list_ad_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/accounts", query, None).await
+    }
+
+    /// Read an ad account now.
+    ///
+    /// Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.
+    ///
+    /// `POST /api/advertising/accounts/{id}/sync` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn read_ad_account_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/accounts/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// Read who may use an ad account.
+    ///
+    /// Needs admin access to the account.
+    ///
+    /// `GET /api/advertising/accounts/{id}/access` · requires any role.
+    pub async fn read_who_may_use_ad_account(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/advertising/accounts/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// Set who may use an ad account.
+    ///
+    /// Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.
+    ///
+    /// `PUT /api/advertising/accounts/{id}/access` · requires any role.
+    ///
+    /// Body schema: `AdvertisingAccessInput` in the OpenAPI contract.
+    pub async fn set_who_may_use_ad_account<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/accounts/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Find people to give an ad account to.
+    ///
+    /// Needs admin access to the account. Active people and groups whose names contain q, up to 100.
+    ///
+    /// `GET /api/advertising/accounts/{id}/people` · requires any role.
+    pub async fn find_people_to_give_ad_account_to(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/advertising/accounts/{id}/people", &[("id", id)]), query, None).await
+    }
+
     /// List Web Analytics sites.
     ///
     /// Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.

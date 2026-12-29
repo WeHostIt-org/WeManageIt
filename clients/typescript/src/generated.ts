@@ -132,6 +132,18 @@ export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: 
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type AdoptDirectoriesInput = { apply?: boolean; ids?: string[]; };
 export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
+export type AdvertisingAccess = { account: string; grants: ({ id: string; kind: string; level: string; name: string; })[] | null; };
+export type AdvertisingAccessInput = { grants: ({ id?: string; kind?: string; level?: string; name?: string; })[] | null; };
+export type AdvertisingAccount = { connectionId: string; currency: string; externalId: string; grants: number; id: string; level: string; listed: boolean; message: string; name: string; network: string; nextAt: string | null; readAt: string | null; status: string; statusNote: string; triedAt: string | null; used: boolean; zone: string; };
+export type AdvertisingAccountChoice = { use: string[] | null; };
+export type AdvertisingCampaigns = { campaigns: ({ account: string; accountId: string; budget: number | null; budgetKind: string; clicks: number; costPerResult: number | null; currency: string; id: string; impressions: number; name: string; network: string; networkState: string; objective: string; results: number; spend: number; state: string; })[] | null; since: string; total: number; until: string; };
+export type AdvertisingConnections = { connections: ({ accounts: ({ connectionId: string; currency: string; externalId: string; grants: number; id: string; level: string; listed: boolean; message: string; name: string; network: string; nextAt: string | null; readAt: string | null; status: string; statusNote: string; triedAt: string | null; used: boolean; zone: string; })[] | null; connectedAt: string; connectedBy: string; expiresAt: string | null; id: string; listedAt: string | null; message: string; network: string; person: string; state: string; })[] | null; };
+export type AdvertisingDisconnected = { revoked: boolean; };
+export type AdvertisingNetworkInput = { clientId: string; clientSecret?: string; developerToken?: string; revision: number; };
+export type AdvertisingNetworks = { networks: ({ clientId: string; configured: boolean; hasDeveloperToken: boolean; label: string; needsDeveloperToken: boolean; network: string; revision: number; updatedAt: string | null; updatedBy: string; })[] | null; redirectUrl: string; };
+export type AdvertisingOverview = { accounts: ({ connectionId: string; currency: string; externalId: string; grants: number; id: string; level: string; listed: boolean; message: string; name: string; network: string; nextAt: string | null; readAt: string | null; status: string; statusNote: string; triedAt: string | null; used: boolean; zone: string; })[] | null; days: number; manage: boolean; needs: ({ accountId: string; connectionId: string; kind: string; level: string; message: string; network: string; title: string; })[] | null; setup: { app: boolean; chosen: boolean; connected: boolean; publicUrl: boolean; read: boolean; }; since: string; spend: ({ currency: string; days: ({ day: string; google: number; meta: number; tiktok: number; })[] | null; totals: ({ before: number; clicks: number; impressions: number; network: string; results: number; spend: number; })[] | null; })[] | null; until: string; };
+export type AdvertisingPerson = { id: string; kind: string; name: string; };
+export type AdvertisingSignIn = { url: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; method: string; mode: "standard" | "async"; name: string; online: boolean; options: string[]; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
 export type AgentDockerRestriction = { restricted: number; servers: ({ asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; })[] | null; unknown: number; unrestricted: number; };
@@ -1502,7 +1514,7 @@ export type PlatformTenantSections = { catalog: ({ billing: boolean; fixed: bool
 export type PlatformTenantSectionsInput = { withheld: string[]; };
 export type Plugin = { area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; lastReadAt: string | null; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; folders: ({ extensions: string[] | null; file: boolean; id: string; label: string; path: string; prefix: string; server: string; write: string; })[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; portsField: string; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; flowTemplates: ({ file: string; id: string; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; mesh: { source: string; } | null; network: { apply: string; label: string; leases: string; records: string; } | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; publish: { apply: string; label: string; options: string; remove: string; right: string; status: string; } | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; perConnection: boolean; type: string; })[] | null; secretRotators: ({ check: string; create: string; description: string; hosts: string[] | null; id: string; label: string; revoke: string; settings: ({ egress: boolean; hint: string; label: string; name: string; required: boolean; })[] | null; })[] | null; siteRoute: { apply: string; label: string; remove: string; } | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; tools: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; })[] | null; workCardBadges: { label: string; source: string; } | null; workFieldTypes: ({ id: string; label: string; validate: string; })[] | null; workGadgets: ({ id: string; label: string; source: string; })[] | null; workIssuePanel: { label: string; source: string; } | null; workRequestForms: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; validate: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; form: { body: Record<string, string> | null; bodyType: string; cookies: string[] | null; method: string; success: { cookie: string; status: number[] | null; } | null; url: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; change: { area: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; callerEmail: boolean; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; hide: string[] | null; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ connections: string; id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; connections: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; tour: { steps: ({ target: string; text: string; title: string; })[] | null; version: number; } | null; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; reads: ({ error: string; failedAt: string | null; handler: string; okAt: string | null; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testExplained: { code: string; fix: string; section: string; summary: string; } | null; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
 export type PluginApprovalRequest = { approvalId: string; approver: string; approvers: string; connection: string; createdAt: string; digest: string; error: string; handler: string; id: string; jobId: string; label: string; requester: string; resolvedAt: string | null; result: unknown; scope: string; state: string; workspace: string; };
-export type PluginAreaInput = { area: "dashboard" | "overview" | "infrastructure" | "automation" | "backup-recovery" | "security-access" | "integrations" | "websites" | "web-views" | "file-sharing" | "status" | "incidents" | "notifications" | "observe" | "remote-access" | "docs" | "ai" | "iac" | "work"; };
+export type PluginAreaInput = { area: "dashboard" | "overview" | "infrastructure" | "automation" | "backup-recovery" | "security-access" | "integrations" | "websites" | "web-views" | "file-sharing" | "status" | "incidents" | "notifications" | "observe" | "remote-access" | "docs" | "ai" | "iac" | "work" | "advertising"; };
 export type PluginBundle = string;
 export type PluginCallInput = { args?: Record<string, unknown> | null; confirmed?: string; connection?: string; scope?: string; };
 export type PluginCatalog = { channel: string; error: string; expires: string | null; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; serial: number; tier: string; tokenSaved: boolean; tokenType: string; url: string; };
@@ -5644,6 +5656,102 @@ export interface Operations {
    * `POST /api/delivery-metrics/report` · requires administrator.
    */
   sendDeliveryReport(): Promise<OK>;
+  /**
+   * Read Advertising.
+   * The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
+   * `GET /api/advertising` · requires any role.
+   */
+  readAdvertising(query?: Query): Promise<AdvertisingOverview>;
+  /**
+   * List ad campaigns.
+   * Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.
+   * `GET /api/advertising/campaigns` · requires any role.
+   */
+  listAdCampaigns(query?: Query): Promise<AdvertisingCampaigns>;
+  /**
+   * List ad network apps.
+   * Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.
+   * `GET /api/advertising/networks` · requires any role.
+   */
+  listAdNetworkApps(query?: Query): Promise<AdvertisingNetworks>;
+  /**
+   * Save an ad network app.
+   * Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.
+   * `PUT /api/advertising/networks/{network}` · requires any role.
+   */
+  saveAdNetworkApp(network: string, body: AdvertisingNetworkInput): Promise<AdvertisingNetworks>;
+  /**
+   * Remove an ad network app.
+   * Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.
+   * `DELETE /api/advertising/networks/{network}` · requires any role.
+   */
+  removeAdNetworkApp(network: string): Promise<OK>;
+  /**
+   * Start signing in to an ad network.
+   * Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.
+   * `POST /api/advertising/networks/{network}/sign-in` · requires any role.
+   */
+  startSigningInToAdNetwork(network: string): Promise<AdvertisingSignIn>;
+  /**
+   * List ad network connections.
+   * Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.
+   * `GET /api/advertising/connections` · requires any role.
+   */
+  listAdNetworkConnections(query?: Query): Promise<AdvertisingConnections>;
+  /**
+   * Choose the ad accounts to use.
+   * Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.
+   * `PUT /api/advertising/connections/{id}/accounts` · requires any role.
+   */
+  chooseAdAccountsToUse(id: string, body: AdvertisingAccountChoice): Promise<OK>;
+  /**
+   * List the ad accounts of a connection again.
+   * Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.
+   * `POST /api/advertising/connections/{id}/refresh` · requires any role.
+   */
+  listAdAccountsOfConnectionAgain(id: string): Promise<OK>;
+  /**
+   * Disconnect an ad network.
+   * Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.
+   * `POST /api/advertising/connections/{id}/disconnect` · requires any role.
+   */
+  disconnectAdNetwork(id: string): Promise<AdvertisingDisconnected>;
+  /**
+   * Remove an ad network connection.
+   * Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.
+   * `DELETE /api/advertising/connections/{id}` · requires any role.
+   */
+  removeAdNetworkConnection(id: string): Promise<AdvertisingDisconnected>;
+  /**
+   * List ad accounts.
+   * The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.
+   * `GET /api/advertising/accounts` · requires any role.
+   */
+  listAdAccounts(query?: Query): Promise<AdvertisingAccount[]>;
+  /**
+   * Read an ad account now.
+   * Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.
+   * `POST /api/advertising/accounts/{id}/sync` · requires any role.
+   */
+  readAdAccountNow(id: string): Promise<Job>;
+  /**
+   * Read who may use an ad account.
+   * Needs admin access to the account.
+   * `GET /api/advertising/accounts/{id}/access` · requires any role.
+   */
+  readWhoMayUseAdAccount(id: string, query?: Query): Promise<AdvertisingAccess>;
+  /**
+   * Set who may use an ad account.
+   * Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.
+   * `PUT /api/advertising/accounts/{id}/access` · requires any role.
+   */
+  setWhoMayUseAdAccount(id: string, body: AdvertisingAccessInput): Promise<AdvertisingAccess>;
+  /**
+   * Find people to give an ad account to.
+   * Needs admin access to the account. Active people and groups whose names contain q, up to 100.
+   * `GET /api/advertising/accounts/{id}/people` · requires any role.
+   */
+  findPeopleToGiveAdAccountTo(id: string, query?: Query): Promise<AdvertisingPerson[]>;
   /**
    * List Web Analytics sites.
    * Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.
@@ -22461,6 +22569,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
   checkWhetherGuestFitsOnNode: ["GET","/api/proxmox/{id}/fit",["id"],false],
   checkWhetherProxySTunnelPickedUpExposure: ["POST","/api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check",["id","vmid","exposure"],false],
+  chooseAdAccountsToUse: ["PUT","/api/advertising/connections/{id}/accounts",["id"],true],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
   chooseHowFlowsAICallsAreDecided: ["POST","/api/ai/policy/flows",[],true],
   chooseHowPublicSiteSHostNameIsRouted: ["PUT","/api/docs/spaces/{space}/site/route",["space"],true],
@@ -22803,6 +22912,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   discardWorkflowSDraft: ["POST","/api/work/workflows/{id}/discard",["id"],false],
   discardYourDraftOfPage: ["DELETE","/api/docs/pages/{id}/draft",["id"],false],
+  disconnectAdNetwork: ["POST","/api/advertising/connections/{id}/disconnect",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
   disconnectOAuth2Credential: ["POST","/api/credentials/{id}/oauth/disconnect",["id"],false],
   disconnectOrReconnectTeleportConnection: ["POST","/api/teleport/connections/{id}/{action}",["id","action"],false],
@@ -22904,6 +23014,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   findDirectoryAccount: ["GET","/api/share-users/directory",[],false],
   findIssuesForCtrlK: ["GET","/api/work/quick",[],false],
   findPageByItsPath: ["GET","/api/docs/spaces/{space}/resolve",["space"],false],
+  findPeopleToGiveAdAccountTo: ["GET","/api/advertising/accounts/{id}/people",["id"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   findWhatUsesComponent: ["GET","/api/supply-chain/components",[],false],
   findWhereImportedIssueWent: ["GET","/api/work/imports/resolve",[],false],
@@ -23035,6 +23146,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
   listActiveCrowdSecDecisions: ["GET","/api/crowdsec/decisions",[],false],
+  listAdAccounts: ["GET","/api/advertising/accounts",[],false],
+  listAdAccountsOfConnectionAgain: ["POST","/api/advertising/connections/{id}/refresh",["id"],false],
+  listAdCampaigns: ["GET","/api/advertising/campaigns",[],false],
+  listAdNetworkApps: ["GET","/api/advertising/networks",[],false],
+  listAdNetworkConnections: ["GET","/api/advertising/connections",[],false],
   listAddressesFail2banBansAcrossFleet: ["GET","/api/fail2ban/addresses",[],false],
   listAdmissionDecisions: ["GET","/api/compliance/admissions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
@@ -23835,7 +23951,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActiveResponse: ["GET","/api/firewall/response",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readAdAccountNow: ["POST","/api/advertising/accounts/{id}/sync",["id"],false],
   readAddressSTitleAndIcon: ["POST","/api/start/look",[],true],
+  readAdvertising: ["GET","/api/advertising",[],false],
   readAgentTrust: ["GET","/api/agents/trust",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
   readAndSearchServiceSLogs: ["GET","/api/swarms/{id}/services/{service}/logs",["id","service"],false],
@@ -24359,6 +24477,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhetherYouHaveCalendarAddress: ["GET","/api/work/ical-token",[],false],
   readWhichGuestsBackupServerProtects: ["GET","/api/proxmox/{id}/pbs-protection",["id"],false],
   readWhichKillSwitchesAreOn: ["GET","/api/kill-switches/status",[],false],
+  readWhoMayUseAdAccount: ["GET","/api/advertising/accounts/{id}/access",["id"],false],
   readWindmillScriptsForImporting: ["POST","/api/actions/import/windmill",[],true],
   readWorkCalendar: ["GET","/api/work/calendar",[],false],
   readWorkProject: ["GET","/api/work/projects/{project}",["project"],false],
@@ -24426,6 +24545,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeAbsence: ["DELETE","/api/work/absences/{id}",["id"],false],
   removeAccessPolicy: ["DELETE","/api/remote/policies/{id}",["id"],false],
+  removeAdNetworkApp: ["DELETE","/api/advertising/networks/{network}",["network"],false],
+  removeAdNetworkConnection: ["DELETE","/api/advertising/connections/{id}",["id"],false],
   removeAddedEndpoint: ["DELETE","/api/compliance/endpoints/{id}",["id"],false],
   removeAliasFromPage: ["DELETE","/api/docs/pages/{id}/aliases",["id"],false],
   removeAppAddedHere: ["DELETE","/api/app-catalog/apps/{source}/{app}",["source","app"],false],
@@ -24746,6 +24867,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runScriptPolicySAction: ["POST","/api/devices/policies/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAccessRequestSettings: ["PUT","/api/remote/access-settings",[],true],
+  saveAdNetworkApp: ["PUT","/api/advertising/networks/{network}",["network"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveApprovalSettings: ["PUT","/api/approvals/settings",[],true],
   saveAssessmentSettings: ["PUT","/api/assessments/settings",[],true],
@@ -24931,6 +25053,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setWhatTenantsMayInstall: ["PUT","/api/app-catalog/tenants",[],true],
   setWhereScriptsRun: ["PUT","/api/actions/placement",[],true],
   setWhoHoldsProjectRole: ["PUT","/api/work/projects/{project}/roles/{role}",["project","role"],true],
+  setWhoMayUseAdAccount: ["PUT","/api/advertising/accounts/{id}/access",["id"],true],
   setWhoMayUseDesk: ["PUT","/api/work/projects/{project}/desk-access",["project"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSAILimit: ["PUT","/api/flows/ai/limits",[],true],
@@ -24966,6 +25089,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startRecoveryDrill: ["POST","/api/recovery/plans/{id}/drills",["id"],true],
   startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
+  startSigningInToAdNetwork: ["POST","/api/advertising/networks/{network}/sign-in",["network"],false],
   startSprint: ["POST","/api/work/sprints/{id}/start",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startStopOrRestartProxmoxNodeService: ["POST","/api/proxmox/{id}/nodes/{node}/services/{service}/{action}",["id","node","service","action"],true],
