@@ -34,6 +34,13 @@ refuse /api/addons/openbao/installations/{installation}/status
 refuse /api/addons/step-ca/status
 refuse /api/addons/valkey/core
 refuse /api/addons/{id}
+allow  /api/advertising
+allow  /api/advertising/accounts
+allow  /api/advertising/accounts/{id}/access
+allow  /api/advertising/accounts/{id}/people
+allow  /api/advertising/campaigns
+allow  /api/advertising/connections
+allow  /api/advertising/networks
 refuse /api/agent-keys
 allow  /api/agents
 allow  /api/agents/docker-restriction

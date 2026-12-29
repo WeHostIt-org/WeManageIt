@@ -6861,6 +6861,220 @@
     "Status": 200
   },
   {
+    "Name": "readAdvertising",
+    "Method": "GET",
+    "Path": "/api/advertising",
+    "Title": "Read Advertising",
+    "Note": "The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdCampaigns",
+    "Method": "GET",
+    "Path": "/api/advertising/campaigns",
+    "Title": "List ad campaigns",
+    "Note": "Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingCampaigns",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdNetworkApps",
+    "Method": "GET",
+    "Path": "/api/advertising/networks",
+    "Title": "List ad network apps",
+    "Note": "Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingNetworks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAdNetworkApp",
+    "Method": "PUT",
+    "Path": "/api/advertising/networks/{network}",
+    "Title": "Save an ad network app",
+    "Note": "Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.",
+    "Access": "user",
+    "Input": "AdvertisingNetworkInput",
+    "Output": "AdvertisingNetworks",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdNetworkApp",
+    "Method": "DELETE",
+    "Path": "/api/advertising/networks/{network}",
+    "Title": "Remove an ad network app",
+    "Note": "Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startSigningInToAdNetwork",
+    "Method": "POST",
+    "Path": "/api/advertising/networks/{network}/sign-in",
+    "Title": "Start signing in to an ad network",
+    "Note": "Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSignIn",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdNetworkConnections",
+    "Method": "GET",
+    "Path": "/api/advertising/connections",
+    "Title": "List ad network connections",
+    "Note": "Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingConnections",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseAdAccountsToUse",
+    "Method": "PUT",
+    "Path": "/api/advertising/connections/{id}/accounts",
+    "Title": "Choose the ad accounts to use",
+    "Note": "Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.",
+    "Access": "user",
+    "Input": "AdvertisingAccountChoice",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdAccountsOfConnectionAgain",
+    "Method": "POST",
+    "Path": "/api/advertising/connections/{id}/refresh",
+    "Title": "List the ad accounts of a connection again",
+    "Note": "Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectAdNetwork",
+    "Method": "POST",
+    "Path": "/api/advertising/connections/{id}/disconnect",
+    "Title": "Disconnect an ad network",
+    "Note": "Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDisconnected",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdNetworkConnection",
+    "Method": "DELETE",
+    "Path": "/api/advertising/connections/{id}",
+    "Title": "Remove an ad network connection",
+    "Note": "Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDisconnected",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdAccounts",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts",
+    "Title": "List ad accounts",
+    "Note": "The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAccount[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAdAccountNow",
+    "Method": "POST",
+    "Path": "/api/advertising/accounts/{id}/sync",
+    "Title": "Read an ad account now",
+    "Note": "Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readWhoMayUseAdAccount",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/access",
+    "Title": "Read who may use an ad account",
+    "Note": "Needs admin access to the account.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseAdAccount",
+    "Method": "PUT",
+    "Path": "/api/advertising/accounts/{id}/access",
+    "Title": "Set who may use an ad account",
+    "Note": "Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.",
+    "Access": "user",
+    "Input": "AdvertisingAccessInput",
+    "Output": "AdvertisingAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "findPeopleToGiveAdAccountTo",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/people",
+    "Title": "Find people to give an ad account to",
+    "Note": "Needs admin access to the account. Active people and groups whose names contain q, up to 100.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPerson[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listWebAnalyticsSites",
     "Method": "GET",
     "Path": "/api/web-analytics/sites",

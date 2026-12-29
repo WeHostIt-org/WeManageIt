@@ -933,6 +933,17 @@
       ]
     },
     {
+      "title": "Advertising",
+      "description": "See what campaigns at Meta, Google Ads and TikTok spend and bring in.",
+      "entries": [
+        {
+          "file": "ADVERTISING.md",
+          "label": "Advertising",
+          "pages": ["Advertising overview", "Advertising connections"]
+        }
+      ]
+    },
+    {
       "title": "Web views",
       "description": "Keep other tools' web pages on boards beside WeManageIt.",
       "entries": [

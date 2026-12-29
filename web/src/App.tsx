@@ -730,6 +730,12 @@ const DeliveryMetrics = lazy(
 );
 const Errors = lazy(() => import("./modules/errors/Errors"));
 const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
+const AdvertisingOverview = lazy(
+  () => import("./modules/advertising/Overview"),
+);
+const AdvertisingConnections = lazy(
+  () => import("./modules/advertising/Connections"),
+);
 const NetworkQuality = lazy(
   () => import("./modules/netquality/NetworkQuality"),
 );
@@ -2389,6 +2395,9 @@ export default function App() {
     ["Work teams", Users],
     ["Work automation", Workflow],
     ["Work settings", Settings2],
+    // Advertising: everyone sees the ad accounts shared with them.
+    ["Advertising overview", LayoutDashboard],
+    ["Advertising connections", Cable],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -3888,6 +3897,20 @@ export default function App() {
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}
+                {page === "Advertising overview" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Advertising…" />}
+                  >
+                    <AdvertisingOverview user={user} />
+                  </Suspense>
+                )}
+                {page === "Advertising connections" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading connections…" />}
+                  >
+                    <AdvertisingConnections />
+                  </Suspense>
+                )}
                 {page === "Boards" && (
                   <WebViewsBoundary label="Boards">
                     <Boards
