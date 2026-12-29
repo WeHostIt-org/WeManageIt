@@ -58,7 +58,7 @@ import {
   type ProjectParts,
 } from "./FieldPickers";
 import { joinable, parentTypes, typeChoices } from "./issueFields";
-import { useKept, usePreferences } from "./store";
+import { savePreferences, useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import { CustomInput, customText, IssueRows, usePeople } from "./ui";
@@ -241,7 +241,8 @@ export default function IssueView({
   /** onClose closes the pane, where it can be closed. */
   onClose?: () => void;
 }) {
-  usePreferences(); // the working day durations are written in
+  const prefs = usePreferences(); // and the working day durations are written in
+  const popup = prefs.issueOpens === "popup";
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -466,7 +467,8 @@ export default function IssueView({
         pane={pane}
         editable={editable}
         onSave={(summary) => save({ summary })}
-        onClose={onClose}
+        // A popup has its own button to close it.
+        onClose={popup ? undefined : onClose}
         actions={
           <div className="work-issue-actions">
             <button
@@ -512,6 +514,23 @@ export default function IssueView({
               ]}
               more={[
                 ...(pane && editable ? [edit] : []),
+                // Only a project's page has both ways to open an issue.
+                ...(onClose
+                  ? [
+                      {
+                        label: popup
+                          ? "Open Issues in the Side Panel"
+                          : "Open Issues in a Popup",
+                        onSelect: () =>
+                          act(() =>
+                            savePreferences({
+                              ...prefs,
+                              issueOpens: popup ? "panel" : "popup",
+                            }),
+                          ),
+                      },
+                    ]
+                  : []),
                 {
                   label: "Show Watchers",
                   onSelect: () => setShownPeople("watchers"),

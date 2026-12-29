@@ -70,6 +70,48 @@ try {
       .locator(".work-board-card")
       .filter({ has: page.getByRole("link", { name: `${key}-${n}` }) });
   const panel = beside(1);
+  // Every box and button above a page is as tall as the next.
+  const barHeights = () =>
+    page
+      .locator(
+        ".work-bar :is(input[type=search], select), .work-bar .work-toggle, .work-bar-end > button:not(.icon-button)",
+      )
+      .evaluateAll((a) => [...new Set(a.map((e) => e.offsetHeight))]);
+
+  // Cards have no box to tick until Select, and keep their size under the
+  // pointer and while they are selected.
+  await page.goto(board);
+  const cardSize = () =>
+    card(1).evaluate((e) => [e.offsetWidth, e.offsetHeight]);
+  await expect(card(1)).toBeVisible();
+  await expect(page.getByLabel("Search Board")).toBeVisible();
+  assert.deepEqual(await barHeights(), [40]);
+  const size = await cardSize();
+  await card(1).hover();
+  assert.deepEqual(await cardSize(), size);
+  const boxes = page.locator(".work-board-card").getByRole("checkbox");
+  await expect(boxes).toHaveCount(0);
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await select.click();
+  await expect(boxes).toHaveCount(3);
+  assert.deepEqual(await cardSize(), size);
+  const several = page.getByRole("group", { name: "Selected Cards" });
+  await expect(several.getByLabel("Move Selected To")).toBeDisabled();
+  await card(1).getByText("Images jump").click();
+  await card(2).focus();
+  await page.keyboard.press("Space");
+  await expect(several.getByText("2 selected")).toBeVisible();
+  assert.ok(!page.url().includes("issue="), "a click selects, not opens");
+  await several
+    .getByLabel("Move Selected To")
+    .selectOption("Selected for Development");
+  await expect(
+    page.locator(".work-column").nth(1).locator(".work-board-card"),
+  ).toHaveCount(2);
+  await several.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(boxes).toHaveCount(0);
+  await expect(several).toHaveCount(0);
+  await expect(select).toHaveAttribute("aria-pressed", "false");
 
   // A click on a card opens it beside the board and moves the focus there;
   // Escape closes it and gives the focus back.
@@ -147,10 +189,103 @@ try {
   await unlink.click();
   await expect(unlink).toHaveCount(0);
 
+  // Seven steps stand in the panel without a bar to scroll them.
+  const row = steps.locator("li").first();
+  await expect(row).toBeVisible();
+  assert.ok(
+    await steps.evaluate((ol) => {
+      for (const name of [
+        "Selected for Development",
+        "In Review",
+        "Testing",
+        "Waiting for Release",
+      ]) {
+        const li = ol.children[1].cloneNode(true);
+        li.querySelector("span:last-child")?.replaceChildren(name);
+        ol.append(li);
+      }
+      const fits =
+        ol.scrollWidth <= ol.clientWidth &&
+        getComputedStyle(ol).overflowX === "visible";
+      return fits;
+    }),
+    "the steps fit",
+  );
+  await steps.scrollIntoViewIfNeeded();
+  if (shots)
+    await page.screenshot({ path: path.join(shots, "panel-steps.png") });
+  await page.reload();
+
+  // The bar between the page and the panel resizes it, for good.
+  const bar = page.getByRole("separator", { name: "Issue Panel Size" });
+  const width = () => panel.evaluate((e) => e.offsetWidth);
+  await expect(
+    panel.getByRole("heading", { name: /^Images jump/ }),
+  ).toBeVisible();
+  const usual = await width();
+  const at = await bar.boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 150, at.y + at.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBeGreaterThan(usual + 100);
+  const wide = await width();
+  await bar.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBeLessThan(wide);
+  await page.waitForTimeout(1500);
+  const kept = await width();
+  await page.reload();
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(async () => Math.abs((await width()) - kept))
+    .toBeLessThan(8);
+
+  // Or issues open in a popup, until the panel is asked for again.
+  await panel
+    .getByRole("button", { name: /^More actions/ })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Open Issues in a Popup" }).click();
+  const popup = page.getByRole("dialog", { name: `Issue ${key}-1` });
+  await expect(
+    popup.getByRole("heading", { name: /^Images jump/ }),
+  ).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  if (shots) await page.screenshot({ path: path.join(shots, "popup.png") });
+  await popup.getByRole("button", { name: "Edit Summary" }).click();
+  await popup.getByLabel("Summary", { exact: true }).fill("Images hold still");
+  await page.keyboard.press("Enter");
+  await expect(
+    popup.getByRole("heading", { name: /^Images hold still/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  assert.ok(!page.url().includes("issue="));
+  await page.reload();
+  await card(1).getByText("Images hold still").click();
+  await expect(popup).toBeVisible();
+  await popup
+    .getByRole("button", { name: /^More actions/ })
+    .first()
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Open Issues in the Side Panel" })
+    .click();
+  await expect(panel).toBeVisible();
+  await expect(popup).toHaveCount(0);
+
+  // The list's boxes are as tall as each other too.
+  await page.goto(`${base}/#work-project/${key}/list`);
+  await expect(page.getByLabel("Assignee")).toBeVisible();
+  assert.deepEqual(await barHeights(), [40]);
+  await page.goto(`${base}/#work-project/${key}/board?issue=${key}-1`);
+  await expect(panel).toBeVisible();
+
   // Its own page is one link away.
   await panel.getByRole("link", { name: /own page/ }).click();
   await expect(
-    page.getByRole("heading", { name: /^Images jump/, level: 1 }),
+    page.getByRole("heading", { name: /^Images hold still/, level: 1 }),
   ).toBeVisible();
 
   // On a phone the card opens the page: there is no room beside the board.

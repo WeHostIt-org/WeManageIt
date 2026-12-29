@@ -467,6 +467,8 @@ export function Modal({
   describedBy,
   initialFocus,
   closeOnBackdrop = role !== "alertdialog",
+  unsaved,
+  className = "",
   onKeyDown,
 }: {
   title: string;
@@ -486,6 +488,10 @@ export function Modal({
   // question when something in it was changed. Turn it off where closing
   // loses what cannot be seen again, such as a key that is shown once.
   closeOnBackdrop?: boolean;
+  // unsaved tells whether closing would lose something, for a dialog whose
+  // controls save by themselves. Without it, any change counts.
+  unsaved?: (dialog: HTMLDialogElement) => boolean;
+  className?: string;
   onKeyDown?: (e: KeyboardEvent<HTMLDialogElement>) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -512,7 +518,10 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={wide ? "modal wide" : medium ? "modal medium" : "modal"}
+      className={
+        (wide ? "modal wide" : medium ? "modal medium" : "modal") +
+        (className ? " " + className : "")
+      }
       role={role}
       aria-labelledby={heading}
       aria-describedby={describedBy}
@@ -531,7 +540,8 @@ export function Modal({
         if (!closeOnBackdrop || !pressed.current || !onBackdrop(e)) return;
         pressed.current = false;
         if (document.documentElement.dataset.clickOutside === "false") return;
-        if (changed.current) setAsking(true);
+        if (unsaved ? unsaved(e.currentTarget) : changed.current)
+          setAsking(true);
         else onClose();
       }}
     >

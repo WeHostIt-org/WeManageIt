@@ -418,6 +418,16 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/users/{id}/email", {"id": id}), None, body)
 
+    def change_person_s_username(self, id: str, body: Any) -> Any:
+        """Change a person's username.
+
+        Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.
+
+        ``PUT /api/users/{id}/username`` · requires administrator.
+        Body schema: ``UsernameInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/users/{id}/username", {"id": id}), None, body)
+
     def read_mail_server(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the mail server.
 
@@ -21929,7 +21939,7 @@ class Operations:
     def read_how_you_like_work(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read how you like Work.
 
-        The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.
+        The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.
 
         ``GET /api/work/preferences`` · requires any role.
         """
@@ -21938,7 +21948,7 @@ class Operations:
     def change_how_you_like_work(self, body: Any) -> Any:
         """Change how you like Work.
 
-        The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.
+        The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.
 
         ``PUT /api/work/preferences`` · requires any role.
         Body schema: ``WorkPreferences`` in the OpenAPI contract.

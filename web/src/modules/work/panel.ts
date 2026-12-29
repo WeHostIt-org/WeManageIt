@@ -29,3 +29,11 @@ export const besideNow = (): Record<string, string> => {
 /** linkedIssue is the key an issue's own link opens, or empty. */
 export const linkedIssue = (href: string | null) =>
   /^#work\/([A-Z][A-Z0-9]{1,9}-\d+)$/.exec(href ?? "")?.[1] ?? "";
+
+/** usualPanel is the panel's share of a page nobody resized, in percent: a
+ * third, but at least 25.5rem and at most 35rem. */
+export function usualPanel(width: number, rem = 16) {
+  if (width <= 0) return 34;
+  const px = Math.min(Math.max(width * 0.34, 25.5 * rem), 35 * rem);
+  return Math.min(Math.round((px / width) * 1000) / 10, 99);
+}

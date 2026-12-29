@@ -274,12 +274,30 @@ main > :has(> .work-frame),
   align-self: flex-start;
   flex: none;
   box-sizing: border-box;
-  width: clamp(25.5rem, 34cqi, 35rem);
+  width: max(22.5rem, var(--work-panel));
   max-height: calc(100dvh - 2 * var(--work-gap));
   padding: var(--space-16) var(--space-20) var(--space-24);
   overflow-y: auto;
   border-radius: var(--work-radius);
   background: var(--panel);
+}
+/* The bar that resizes the panel stands in the gap beside it. */
+.work-frame > .pane-splitter {
+  position: sticky;
+  top: var(--work-gap);
+  align-self: flex-start;
+  flex: none;
+  width: var(--work-gap);
+  height: calc(100dvh - 2 * var(--work-gap));
+  margin-inline: calc(-1 * var(--work-gap));
+}
+/* A grip that is always there: people see that the panel can be dragged. */
+.work-frame > .pane-splitter::after {
+  width: 4px;
+  background: var(--control-edge);
+}
+.work-frame > .pane-splitter:is(:hover, :focus-visible)::after {
+  background: var(--cyan);
 }
 /* The columns give way to the issue before they scroll. */
 .work-frame[data-panel] .work-columns {
@@ -287,7 +305,7 @@ main > :has(> .work-frame),
 }
 /* With no room beside the page, the issue takes its place. */
 @container work-frame (max-width: 60rem) {
-  .work-frame[data-panel] > .work-sheet {
+  .work-frame[data-panel] > :is(.work-sheet, .pane-splitter) {
     display: none;
   }
   .work-panel {

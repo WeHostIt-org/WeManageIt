@@ -1,5 +1,12 @@
 import { assert, test } from "../observe/lib/testing";
-import { blockedColumns, laneFields, laneOf, passes, perPerson } from "./board";
+import {
+  blockedColumns,
+  epicLanes,
+  laneFields,
+  laneOf,
+  passes,
+  perPerson,
+} from "./board";
 import { cardEstimate, type Card } from "./model";
 
 const card: Card = {
@@ -26,6 +33,8 @@ const card: Card = {
   rank: "a",
   revision: 1,
   updatedAt: new Date().toISOString(),
+  children: 0,
+  childrenDone: 0,
 };
 
 test("quick filters match cards", () => {
@@ -103,4 +112,30 @@ test("columns no transition leads to are blocked", () => {
   assert(at("a", "c") === "2,3");
   assert(at("b") === "0,2,3");
   assert(at("a", "a", "b", "d", "e") === "");
+});
+
+test("epic lanes keep the epics' order, with No Epic last", () => {
+  const epic = (key: string, summary: string) => ({
+    id: key,
+    key,
+    summary,
+    open: 1,
+    done: 0,
+    estimate: 0,
+  });
+  const lanes = new Map([
+    ["No Epic", [card]],
+    ["OPS-9 Backups", [card]],
+  ]);
+  const names = (empty: boolean) =>
+    epicLanes(lanes, [epic("OPS-2", "Empty"), epic("OPS-9", "Backups")], empty)
+      .map((l) => `${l.name}:${l.cards.length}:${l.epic?.key ?? ""}`)
+      .join();
+  assert(names(false) === "OPS-9 Backups:1:OPS-9,No Epic:1:");
+  assert(
+    names(true) === "OPS-2 Empty:0:OPS-2,OPS-9 Backups:1:OPS-9,No Epic:1:",
+  );
+  // An epic the board does not list still has its cards.
+  assert(epicLanes(lanes, [], true).length === 2);
+  assert(epicLanes(new Map(), [], true)[0].name === "No Epic");
 });

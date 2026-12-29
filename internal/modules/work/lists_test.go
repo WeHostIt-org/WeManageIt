@@ -38,6 +38,13 @@ func TestLists(t *testing.T) {
 	if d := prefs(reader); !slices.Equal(d.PinnedFields, pins) {
 		t.Fatalf("pinned %+v", d)
 	}
+	// How an issue opens stays as it is when a client leaves it out.
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", IssueOpens: "window"}, 400)
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", IssueOpens: "popup"}, 200)
+	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split"}, 200)
+	if p, err := h.m.preferences(h.ctx, reader.id); err != nil || p.IssueOpens != "popup" {
+		t.Fatalf("how an issue opens: %+v %v", p, err)
+	}
 	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", PinnedFields: []string{strings.Repeat("x", 101)}}, 400)
 	h.call(reader, "PUT", "/api/work/preferences", WorkPreferences{View: "split", PinnedFields: []string{}}, 200)
 	if d := prefs(reader); len(d.PinnedFields) != 0 || len(prefs(admin).PinnedFields) != 0 {

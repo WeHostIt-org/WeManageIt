@@ -41,7 +41,10 @@ type BoardConfig struct {
 	CardFields   []string      `json:"cardFields"`
 	Estimation   string        `json:"estimation"`
 	DoneDays     int           `json:"doneDays"`
-	TypeIDs      []string      `json:"typeIds"`
+	// TypeIDs are the issue types whose issues are cards; none is every
+	// standard type (level 0). Epics group cards and sub-tasks stay in their
+	// parent's card, unless a board names their types.
+	TypeIDs []string `json:"typeIds"`
 	// Filter is a WQL query the board's cards must also match.
 	Filter string `json:"filter"`
 	// Lanes are the swimlanes when swimlane is query: each card goes in
@@ -72,6 +75,9 @@ type BoardColumn struct {
 	StatusIDs []string `json:"statusIds"`
 	Min       int      `json:"min"`
 	Max       int      `json:"max"`
+	// Colour is the column's: red, amber, green, blue, violet or grey, or
+	// empty for none.
+	Colour string `json:"colour"`
 }
 
 // QuickFilter narrows the board with one click: field is assignee (value
@@ -119,6 +125,9 @@ type Card struct {
 	Revision         int       `json:"revision"`
 	UpdatedAt        time.Time `json:"updatedAt"`
 	Flagged          bool      `json:"flagged"`
+	// Children counts the card's child issues, and ChildrenDone those done.
+	Children     int `json:"children"`
+	ChildrenDone int `json:"childrenDone"`
 	// Lane is the query swimlane the card is in (len(lanes) for
 	// Everything Else); 0 on other swimlanes.
 	Lane int `json:"lane" db:"-"`
@@ -134,10 +143,13 @@ type BoardView struct {
 	Board  Board   `json:"board"`
 	Sprint *Sprint `json:"sprint"`
 	// Sprints are the active sprints, when the board runs several.
-	Sprints   []Sprint     `json:"sprints"`
-	Columns   []ColumnView `json:"columns"`
-	Cards     []Card       `json:"cards"`
-	Truncated bool         `json:"truncated"`
+	Sprints []Sprint     `json:"sprints"`
+	Columns []ColumnView `json:"columns"`
+	Cards   []Card       `json:"cards"`
+	// Epics group the cards: the open epics of the board's projects, and
+	// done ones that still have a card, in rank order.
+	Epics     []Epic `json:"epics"`
+	Truncated bool   `json:"truncated"`
 	// Me is the caller's ID, for quick filters on my issues.
 	Me string `json:"me"`
 	// Broken names a board filter or lane query that no longer works; the
@@ -175,8 +187,16 @@ var (
 	cardFields    = []string{"type", "priority", "assignee", "labels", "dueDate", "estimate", "epic", "components"}
 	estimations   = []string{"points", "time", "size", "count"}
 	filterFields  = []string{"assignee", "label", "priority", "type", "component", "epic", "updated"}
-	defaultFields = []string{"type", "priority", "assignee", "estimate", "epic"}
+	defaultFields = []string{"type", "priority", "assignee", "labels", "estimate", "epic"}
 )
+
+// schemaV60 shows labels on the cards of the boards that still have the card
+// fields every board began with; a board whose fields were chosen keeps them.
+// Versions 47 to 59 are left to changes made at the same time.
+const schemaV60 = `
+UPDATE work_boards SET config=jsonb_set(config,'{cardFields}',config->'cardFields'||'["labels"]'::jsonb),version=version+1
+ WHERE config->'cardFields' @> '["type","priority","assignee","estimate","epic"]' AND config->'cardFields' <@ '["type","priority","assignee","estimate","epic"]';
+INSERT INTO module_migrations VALUES('work',60) ON CONFLICT DO NOTHING;`
 
 const boardColumns = `b.id::text,b.project_id::text,p.key,b.name,b.kind,b.config,b.archived,b.version,b.updated_at`
 
@@ -443,6 +463,9 @@ func (m *Module) checkConfig(ctx context.Context, c BoardConfig, kind string) (B
 		if col.StatusIDs == nil {
 			col.StatusIDs = []string{}
 		}
+		if col.Colour != "" && !slices.Contains(cardColours, col.Colour) {
+			return c, refuse(400, "A column colour is red, amber, green, blue, violet or grey, or empty for none")
+		}
 		if col.Min < 0 || col.Max < 0 || col.Min > 1000 || col.Max > 1000 || (col.Max > 0 && col.Min > col.Max) {
 			return c, refuse(400, "Column limits are 0 to 1000, the least no more than the most")
 		}
@@ -685,17 +708,19 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
-	out := BoardView{Board: b, Sprints: []Sprint{}, Cards: []Card{}, Me: platform.CurrentUser(r).ID}
+	out := BoardView{Board: b, Sprints: []Sprint{}, Cards: []Card{}, Epics: []Epic{}, Broken: []string{}, Me: platform.CurrentUser(r).ID}
 	t := tenantOf(ctx)
 	var statusIDs []string
 	for _, c := range b.Config.Columns {
 		statusIDs = append(statusIDs, c.StatusIDs...)
 	}
 	args := []any{t, projects, statusIDs}
-	cond := `i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1 AND ` + v.sees("i")
+	cond := `i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.status_id=ANY($3::uuid[]) AND ` + v.sees("i")
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		cond += ` AND i.type_id=ANY($4::uuid[])`
+	} else {
+		cond += ` AND t.level=0`
 	}
 	if b.Kind == "scrum" {
 		sprints, err := m.sprints(ctx, v, b, "active")
@@ -721,8 +746,12 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	args = append(args, maxCards+1)
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,i.type_id::text,t.name,t.icon,i.status_id::text,s.category,i.priority,i.assignee_id,i.assignee_name,i.labels,
  COALESCE((SELECT array_agg(x::text) FROM unnest(i.component_ids) x),'{}'),to_char(i.due_date,'YYYY-MM-DD'),i.story_points::float8,i.size,i.original_estimate,
- COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at,i.flagged_at IS NOT NULL`+rowJoins+`
- LEFT JOIN work_issues e ON e.id=i.parent_id AND e.tenant_id=i.tenant_id AND e.deleted_at IS NULL AND `+v.sees("e")+`
+ COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at,i.flagged_at IS NOT NULL,k.n,k.done`+rowJoins+`
+ LEFT JOIN work_issues e ON e.tenant_id=i.tenant_id AND e.deleted_at IS NULL AND `+v.sees("e")+`
+  AND e.id=CASE WHEN t.level<0 THEN (SELECT u.parent_id FROM work_issues u WHERE u.id=i.parent_id AND u.tenant_id=i.tenant_id) ELSE i.parent_id END
+  AND EXISTS(SELECT 1 FROM work_issue_types et WHERE et.id=e.type_id AND et.tenant_id=e.tenant_id AND et.level=1)
+ CROSS JOIN LATERAL (SELECT count(*) n,count(*) FILTER (WHERE cs.category='done') done FROM work_issues c JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
+  WHERE c.parent_id=i.id AND c.tenant_id=i.tenant_id AND c.deleted_at IS NULL AND c.archived_at IS NULL AND `+v.sees("c")+`) k
  WHERE `+cond+` ORDER BY i.rank COLLATE "C",i.number LIMIT $`+itoa(len(args)), args...)
 	if err != nil {
 		fail(w, err, "Board")
@@ -738,8 +767,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		failWQL(w, err)
 		return
 	}
-	out.Broken = []string{}
-	if bcan["boards"] {
+	if bcan["boards"] && broken != nil {
 		out.Broken = broken
 	}
 	if len(cards) > maxCards {
@@ -752,6 +780,16 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	}
 	if cards != nil {
 		out.Cards = cards
+	}
+	var with []string
+	for _, c := range out.Cards {
+		if c.EpicID != "" && !slices.Contains(with, c.EpicID) {
+			with = append(with, c.EpicID)
+		}
+	}
+	if out.Epics, err = m.epics(ctx, v, projects, b.Config.Estimation, with); err != nil {
+		fail(w, err, "Board")
+		return
 	}
 	out.Columns = columnViews(b.Config.Columns, out.Cards)
 	platform.JSON(w, 200, out)

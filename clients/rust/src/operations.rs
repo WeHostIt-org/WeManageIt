@@ -440,6 +440,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/users/{id}/email", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Change a person's username.
+    ///
+    /// Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.
+    ///
+    /// `PUT /api/users/{id}/username` · requires administrator.
+    ///
+    /// Body schema: `UsernameInput` in the OpenAPI contract.
+    pub async fn change_person_s_username<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/users/{id}/username", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the mail server.
     ///
     /// The SMTP server account email is sent through; the password is never returned (hasPassword).
@@ -22905,7 +22916,7 @@ impl Client {
 
     /// Read how you like Work.
     ///
-    /// The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.
+    /// The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.
     ///
     /// `GET /api/work/preferences` · requires any role.
     pub async fn read_how_you_like_work(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -22914,7 +22925,7 @@ impl Client {
 
     /// Change how you like Work.
     ///
-    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.
+    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.
     ///
     /// `PUT /api/work/preferences` · requires any role.
     ///

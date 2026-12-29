@@ -50,11 +50,12 @@ func TestReadiness(t *testing.T) {
 	service := idOf(f.call(f.admin, "POST", "/api/inventory/assets", map[string]any{"kind": "service", "name": "Checkout"}, 201))
 	stack := platform.ID()
 	exec(`INSERT INTO stacks(id,environment_id,name,definition) VALUES($1,$2,'shop','')`, stack, f.env)
+	// The inventory's own collector may add the same asset at any moment, so
+	// one that is there already is taken over.
 	asset := func(key, kind, scope, facts string) string {
 		t.Helper()
-		id := platform.ID()
-		exec(`INSERT INTO inventory_assets(id,key,kind,source,name,fingerprint,perm_kind,perm_id,scope,facts) VALUES($1,$2,$3,'test',$2,'\x00','server',$4,$4,$5)`, id, key, kind, scope, facts)
-		return id
+		return one(`INSERT INTO inventory_assets(id,key,kind,source,name,fingerprint,perm_kind,perm_id,scope,facts) VALUES($1,$2,$3,'test',$2,'\x00','server',$4,$4,$5)
+ ON CONFLICT(key) DO UPDATE SET kind=EXCLUDED.kind,source='test',name=EXCLUDED.name,fingerprint=EXCLUDED.fingerprint,perm_kind='server',perm_id=EXCLUDED.perm_id,scope=EXCLUDED.scope,facts=EXCLUDED.facts RETURNING id::text`, platform.ID(), key, kind, scope, facts)
 	}
 	edge := func(from, typ, to string) {
 		t.Helper()
