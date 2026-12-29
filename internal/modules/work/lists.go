@@ -38,6 +38,11 @@ const schemaV36 = `
 ALTER TABLE work_preferences ADD COLUMN IF NOT EXISTS pinned_fields text[] NOT NULL DEFAULT '{}' CHECK(cardinality(pinned_fields)<=30);
 INSERT INTO module_migrations VALUES('work',36) ON CONFLICT DO NOTHING;`
 
+// schemaV61 keeps whether an issue opens beside a project's page or over it.
+const schemaV61 = `
+ALTER TABLE work_preferences ADD COLUMN IF NOT EXISTS issue_opens text NOT NULL DEFAULT 'panel' CHECK(issue_opens IN('panel','popup'));
+INSERT INTO module_migrations VALUES('work',61) ON CONFLICT DO NOTHING;`
+
 // ListColumns are the columns a list may show beside the key and the
 // summary; a custom field is cf: and its ID.
 var ListColumns = []string{"type", "status", "resolution", "priority", "assignee", "reporter", "labels", "components", "fixVersions", "sprint", "parent",
@@ -56,6 +61,9 @@ type WorkPreferences struct {
 	Columns []string `json:"columns"`
 	// View is list, or split: the chosen issue beside the list.
 	View string `json:"view"`
+	// IssueOpens is panel, or popup: how an issue chosen on a project's page
+	// opens, beside the page or over it. Left out, it stays as it is.
+	IssueOpens string `json:"issueOpens"`
 	// Shortcuts says whether single-key shortcuts work.
 	Shortcuts bool `json:"shortcuts"`
 	// PinnedFields are the details shown first on an issue, in order: a
@@ -67,8 +75,8 @@ type WorkPreferences struct {
 }
 
 func (m *Module) preferences(ctx context.Context, userID string) (WorkPreferences, error) {
-	p := WorkPreferences{Columns: slices.Clone(defaultListColumns), View: "list", Shortcuts: true, PinnedFields: []string{}}
-	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts,pinned_fields FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts, &p.PinnedFields)
+	p := WorkPreferences{Columns: slices.Clone(defaultListColumns), View: "list", IssueOpens: "panel", Shortcuts: true, PinnedFields: []string{}}
+	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts,pinned_fields,issue_opens FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts, &p.PinnedFields, &p.IssueOpens)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -109,6 +117,10 @@ func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "view is list or split")
 		return
 	}
+	if in.IssueOpens != "" && in.IssueOpens != "panel" && in.IssueOpens != "popup" {
+		platform.Error(w, 400, "issueOpens is panel or popup")
+		return
+	}
 	if in.PinnedFields != nil {
 		in.PinnedFields = unique(in.PinnedFields)
 	}
@@ -116,9 +128,9 @@ func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Pin at most "+itoa(maxListColumns)+" fields, each a name or an ID of up to 100 characters")
 		return
 	}
-	if err := m.DB.QueryRow(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts,pinned_fields) VALUES($1,$2,$3,$4,$5,COALESCE($6::text[],'{}'))
+	if err := m.DB.QueryRow(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts,pinned_fields,issue_opens) VALUES($1,$2,$3,$4,$5,COALESCE($6::text[],'{}'),COALESCE(NULLIF($7,''),'panel'))
  ON CONFLICT(tenant_id,user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,
-  pinned_fields=COALESCE($6::text[],work_preferences.pinned_fields),updated_at=now() RETURNING pinned_fields`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts, in.PinnedFields).Scan(&in.PinnedFields); err != nil {
+  pinned_fields=COALESCE($6::text[],work_preferences.pinned_fields),issue_opens=COALESCE(NULLIF($7,''),work_preferences.issue_opens),updated_at=now() RETURNING pinned_fields,issue_opens`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts, in.PinnedFields, in.IssueOpens).Scan(&in.PinnedFields, &in.IssueOpens); err != nil {
 		fail(w, err, "Preferences")
 		return
 	}

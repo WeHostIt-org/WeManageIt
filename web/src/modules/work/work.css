@@ -582,13 +582,17 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-x: auto;
+  /* As narrow as its longest word, a step stays in the row; steps that do
+     not fit go on below it. Nothing scrolls sideways. */
+  flex-wrap: wrap;
+  row-gap: var(--space-8);
 }
 .work-track li {
   position: relative;
-  flex: 1 1 4.5rem;
-  min-width: 4.5rem;
-  padding-top: 1.375rem;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: min-content;
+  padding: 1.375rem var(--space-6) 0 0;
   color: var(--secondary);
   font-size: 0.875rem;
 }
@@ -626,7 +630,8 @@
   font-weight: 650;
 }
 .work-track li:last-child {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  padding-right: 0;
 }
 .work-blocked {
   display: flex;
@@ -1051,6 +1056,14 @@
   min-height: 40px;
   border-radius: 10px;
 }
+/* One height for the whole row, whatever each control's own padding. */
+.work-bar :is(select, .work-toggle),
+.work-bar input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.work-bar-end > button:not(.icon-button) {
+  height: 40px;
+  min-height: 40px;
+  padding-block: 0;
+}
 .work-bar select {
   width: auto;
   max-width: 14rem;
@@ -1351,21 +1364,23 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-/* A card's box to tick shows when it is of use: under the pointer, with
-   the focus in the card, once ticked, and always without a pointer. */
-.work-board-card-top .check {
+/* While cards are selected, a box to tick stands in the menu's place, as
+   large as the menu, so a card keeps its size. */
+.work-card-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
   margin: 0;
-  min-height: 24px;
+  cursor: pointer;
 }
-@media (hover: hover) {
-  .work-board-card:not(:hover, :focus-within) .check:not(:has(input:checked)) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+.work-card-tick input {
+  margin: 0;
+}
+.work-board-card.is-selected {
+  border-color: var(--cyan);
+  background: var(--selected);
 }
 .work-board-card-foot {
   display: flex;

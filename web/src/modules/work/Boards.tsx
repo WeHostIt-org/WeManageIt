@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronRight,
+  ListChecks,
   Maximize2,
   Minimize2,
   Plus,
@@ -123,7 +124,13 @@ export default function WorkBoards({ project }: { project: Project }) {
   const [epic, setEpic] = useState("");
   // How this person groups the cards; "" is as the board does.
   const [group, setGroup] = useState<"" | Swimlane>("");
+  // The cards ticked, and whether cards can be ticked at all.
   const [selected, setSelected] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
+  function turnSelecting(on: boolean) {
+    setSelected([]);
+    setSelecting(on);
+  }
   const [full, setFull] = useFullBoard();
   const [said, setSaid] = useState("");
   useEffect(() => {
@@ -449,6 +456,17 @@ export default function WorkBoards({ project }: { project: Project }) {
               </button>
             )}
             <div className="work-bar-end">
+              {(selecting || (view?.cards.length ?? 0) > 0) && (
+                <button
+                  type="button"
+                  className="work-toggle"
+                  aria-pressed={selecting}
+                  onClick={() => turnSelecting(!selecting)}
+                >
+                  <ListChecks size={18} aria-hidden="true" />
+                  Select
+                </button>
+              )}
               {(view?.sprints ?? []).length > 1 ? (
                 <select
                   aria-label="Sprint"
@@ -526,12 +544,13 @@ export default function WorkBoards({ project }: { project: Project }) {
               )}
             </div>
           </div>
-          {view && selected.length > 0 && (
+          {view && selecting && (
             <div className="work-bulk" role="group" aria-label="Selected Cards">
               <span>{selected.length} selected</span>
               <select
                 aria-label="Move Selected To"
                 value=""
+                disabled={selected.length === 0}
                 onChange={(e) =>
                   e.target.value !== "" &&
                   void moveSelected(Number(e.target.value))
@@ -545,12 +564,23 @@ export default function WorkBoards({ project }: { project: Project }) {
                 ))}
               </select>
               {view.sprint && board?.canPlan && (
-                <button type="button" onClick={() => void removeSelected()}>
+                <button
+                  type="button"
+                  disabled={selected.length === 0}
+                  onClick={() => void removeSelected()}
+                >
                   Remove From Sprint
                 </button>
               )}
-              <button type="button" onClick={() => setSelected([])}>
+              <button
+                type="button"
+                disabled={selected.length === 0}
+                onClick={() => setSelected([])}
+              >
                 Clear Selection
+              </button>
+              <button type="button" onClick={() => turnSelecting(false)}>
+                Done
               </button>
             </div>
           )}
@@ -584,7 +614,7 @@ export default function WorkBoards({ project }: { project: Project }) {
               filtered={filtered}
               types={types}
               project={project}
-              selected={selected}
+              selected={selecting ? selected : null}
               onSelect={setSelected}
               onMove={move}
               onCreated={load}
@@ -772,7 +802,8 @@ function BoardGrid({
   filtered: boolean;
   types: IssueType[];
   project: Project;
-  selected: string[];
+  /** selected are the cards ticked, or null while none can be. */
+  selected: string[] | null;
   onSelect: (keys: string[]) => void;
   onMove: (c: Card, column: number, before?: string, after?: string) => void;
   onCreated: () => Promise<unknown>;
@@ -848,11 +879,25 @@ function BoardGrid({
     onMove(c, column, before, after);
   }
 
+  const toggle = (c: Card) =>
+    selected &&
+    onSelect(
+      selected.includes(c.key)
+        ? selected.filter((k) => k !== c.key)
+        : [...selected, c.key],
+    );
   const openCard = (card: Element) =>
     card.querySelector<HTMLElement>("a.work-key")?.click();
 
   function keyDown(e: React.KeyboardEvent, c: Card, lane: Card[]) {
     const inColumn = (col: number) => lane.filter((x) => columnOf(x) === col);
+    if (selected) {
+      if ([" ", "Enter"].includes(e.key) && e.target === e.currentTarget) {
+        e.preventDefault();
+        toggle(c);
+      }
+      return;
+    }
     if (!picked) {
       if (e.key === "Enter" && e.target === e.currentTarget) {
         e.preventDefault();
@@ -1026,6 +1071,7 @@ function BoardGrid({
                               : "") +
                             (picked?.card.id === c.id ? " picked" : "") +
                             (beside === c.key ? " is-open" : "") +
+                            (selected?.includes(c.key) ? " is-selected" : "") +
                             (picked &&
                             picked.card.id !== c.id &&
                             picked.column === i &&
@@ -1055,11 +1101,13 @@ function BoardGrid({
                             setDragging(null);
                             setOver("");
                           }}
-                          // The key is the link; a click anywhere opens it.
+                          // The key is the link; a click anywhere opens it,
+                          // or ticks it while cards are being selected.
                           onClick={(e) =>
                             !(e.target as Element).closest(
                               "a,button,input,label,summary,[role=menu]",
-                            ) && openCard(e.currentTarget)
+                            ) &&
+                            (selected ? toggle(c) : openCard(e.currentTarget))
                           }
                           onKeyDown={(e) => keyDown(e, c, laneCards)}
                           onBlur={() =>
@@ -1073,14 +1121,8 @@ function BoardGrid({
                             inEpic={!!epic}
                             columns={view.columns}
                             column={i}
-                            selected={selected.includes(c.key)}
-                            onSelect={(on) =>
-                              onSelect(
-                                on
-                                  ? [...selected, c.key]
-                                  : selected.filter((k) => k !== c.key),
-                              )
-                            }
+                            selected={selected && selected.includes(c.key)}
+                            onSelect={() => toggle(c)}
                             onMove={(to) => onMove(c, to)}
                           />
                         </li>
@@ -1177,8 +1219,9 @@ function CardBody({
   inEpic: boolean;
   columns: BoardColumn[];
   column: number;
-  selected: boolean;
-  onSelect: (on: boolean) => void;
+  /** selected says whether the card is ticked; null has no box to tick. */
+  selected: boolean | null;
+  onSelect: () => void;
   onMove: (column: number) => void;
 }) {
   const show = (f: string) => config.cardFields.includes(f);
@@ -1192,15 +1235,13 @@ function CardBody({
     <>
       <div className="work-board-card-top">
         <p className="work-board-card-summary">{c.summary}</p>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={(e) => onSelect(e.target.checked)}
-          />
-          <span className="sr-only">Select {c.key}</span>
-        </label>
-        {columns.length > 1 && (
+        {selected !== null && (
+          <label className="work-card-tick">
+            <input type="checkbox" checked={selected} onChange={onSelect} />
+            <span className="sr-only">Select {c.key}</span>
+          </label>
+        )}
+        {selected === null && columns.length > 1 && (
           <RowMenu
             label={c.key}
             name={`Move To: ${c.key}`}
