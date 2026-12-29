@@ -54,6 +54,7 @@ const ChatPage = lazy(() =>
 const SharedAnalytics = lazy(() => import("./modules/webanalytics/SharedPage"));
 const AppHost = lazy(() => import("./modules/apps/AppHost"));
 const OAuthConsent = lazy(() => import("./modules/ai/OAuthConsent"));
+const ConnectApp = lazy(() => import("./modules/auth/ConnectApp"));
 const SiteSignIn = lazy(() => import("./modules/docs/SiteSignIn"));
 applyAppearance();
 // /welcome and /tour/<id> are links people can pass on.
@@ -92,6 +93,8 @@ createRoot(document.getElementById("root")!).render(
           <AppHost />
         ) : location.pathname === "/oauth/consent" ? (
           <OAuthConsent />
+        ) : location.pathname === "/oauth/apps/authorize" ? (
+          <ConnectApp />
         ) : location.pathname === "/site-sign-in" ? (
           <SiteSignIn />
         ) : (

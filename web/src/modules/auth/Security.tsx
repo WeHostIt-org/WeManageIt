@@ -4,6 +4,7 @@ import { api, confirmIdentity, message, type User } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { passkey } from "./passkeys";
 import { SessionList, browser, type Session } from "./Identity";
+import { MyConnectedApps } from "./ConnectedApps";
 import { MyReviews } from "./IdentityLifecycle";
 import { MyElevation } from "./IdentitySecurity";
 import { AccountEmail } from "./AccountEmail";
@@ -646,6 +647,7 @@ export default function Security({
                 </form>
               </section>
             )}
+            {!limited && <MyConnectedApps />}
           </div>
           {!limited && <MyReviews />}
           <section

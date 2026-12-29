@@ -32,6 +32,7 @@ export const helpTopics = {
   apps: { file: "APPS.md" },
   startpage: { file: "START-PAGE.md" },
   auth: { file: "AUTHENTICATION.md" },
+  "auth.connected-apps": { file: "CONNECTED-APPS.md" },
   backups: { file: "BACKUPS.md" },
   "backups.recovery": { file: "DISASTER-RECOVERY.md" },
   builders: { file: "BUILDERS.md" },
