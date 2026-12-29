@@ -1,7 +1,8 @@
 // Date and time settings: the person's own (Your Account) and the instance
 // default (General, administrators). Both use lib/datetime.ts, the one
 // formatter every page uses.
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { SuggestInput } from "../../components/Combobox";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarClock } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
@@ -83,7 +84,6 @@ function DateTimeFields({
   onChange: (v: DateTimePrefs) => void;
   name: string;
 }) {
-  const id = useId();
   const now = useNow();
   const zones = useMemo(() => timeZones(), []);
   const [zoneText, setZoneText] = useState(
@@ -108,8 +108,15 @@ function DateTimeFields({
         label="Time Zone"
         error={zoneBad ? "Choose a time zone from the list" : undefined}
       >
-        <input
-          list={id + "-zones"}
+        <SuggestInput
+          suggestions={zones.map((z) => ({
+            value: z,
+            // The label is the name with its offset, such as "(UTC+01:00)".
+            detail: zoneLabel(z, now)
+              .replace(z, "")
+              .replace(/[()]/g, "")
+              .trim(),
+          }))}
           value={zoneText}
           placeholder={"Automatic: " + autoZone}
           autoComplete="off"
@@ -123,13 +130,6 @@ function DateTimeFields({
           }}
         />
       </Field>
-      <datalist id={id + "-zones"}>
-        {zones.map((z) => (
-          <option key={z} value={z}>
-            {zoneLabel(z, now)}
-          </option>
-        ))}
-      </datalist>
       <fieldset className="datetime-formats">
         <legend>Date Format</legend>
         {(Object.keys(formatNames) as DateFormat[]).map((f) => (

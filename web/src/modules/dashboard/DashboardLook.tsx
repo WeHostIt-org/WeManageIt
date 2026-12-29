@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useState } from "react";
 import { Field } from "../../components/ui";
 import type { Dashboard, QuickRange } from "./model";
@@ -125,17 +126,12 @@ function PaletteEditor({
             label="Colour"
             hint={`A name (${paletteNames.join(", ")}) or #rrggbb`}
           >
-            <input
+            <SuggestInput
               value={add}
-              list="dg-palette-names"
+              suggestions={paletteNames}
               onChange={(e) => setAdd(e.target.value.trim())}
             />
           </Field>
-          <datalist id="dg-palette-names">
-            {paletteNames.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
           <button
             type="button"
             disabled={!add || !!paletteProblem(add, NaN)}

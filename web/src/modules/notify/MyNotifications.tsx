@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { Button } from "../../components/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Send, X } from "lucide-react";
@@ -637,13 +638,12 @@ export function QuietHoursField({
             label="Time Zone"
             hint="Messages are held until the quiet hours end, then sent. Critical notifications still arrive."
           >
-            <input
-              list="notify-my-zones"
+            <SuggestInput
+              suggestions={timeZones()}
               value={value.timezone}
               onChange={(e) => onChange({ ...value, timezone: e.target.value })}
             />
           </Field>
-          <ZoneList />
         </>
       )}
     </div>
@@ -651,20 +651,15 @@ export function QuietHoursField({
 }
 
 let zones: string[] | null = null;
-function ZoneList() {
+/** timeZones are the names of the time zones this browser knows. */
+function timeZones() {
   if (!zones) {
     const intl = Intl as unknown as {
       supportedValuesOf?: (k: string) => string[];
     };
     zones = intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
   }
-  return (
-    <datalist id="notify-my-zones">
-      {zones.map((z) => (
-        <option key={z} value={z} />
-      ))}
-    </datalist>
-  );
+  return zones;
 }
 
 function MuteMenu({
@@ -756,9 +751,9 @@ export function AddRow({
           keepHint
           hint="An event type such as gitlab.pipeline.failed, or a glob such as gitlab.*."
         >
-          <input
+          <SuggestInput
             className="notify-mono"
-            list="notify-my-types"
+            suggestions={types}
             autoFocus
             value={value}
             onChange={(e) => {
@@ -767,11 +762,6 @@ export function AddRow({
             }}
           />
         </Field>
-        <datalist id="notify-my-types">
-          {types.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
         <ErrorBox error={error} />
         <HelpTip doc="notify" className="muted notify-small">
           The new row starts as a copy of Default, so nothing changes until a

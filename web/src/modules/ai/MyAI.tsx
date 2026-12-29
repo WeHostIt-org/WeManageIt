@@ -1,6 +1,7 @@
 // My AI (docs/AI.md): a person's own provider keys (saved, rotated, tested
 // and removed, never shown), their default models, and what they used this
 // month against their limits.
+import { SuggestInput } from "../../components/Combobox";
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -238,8 +239,12 @@ export default function MyAI() {
                   .filter((p) => p.chat)
                   .map((p) => (
                     <Field key={p.name} label={p.title}>
-                      <input
-                        list={`ai-models-${p.name}`}
+                      <SuggestInput
+                        suggestions={
+                          p.policy?.models.length
+                            ? p.policy.models
+                            : p.suggestedModels
+                        }
                         value={models[p.name] ?? ""}
                         placeholder="Model name"
                         disabled={!me.canUse}
@@ -247,14 +252,6 @@ export default function MyAI() {
                           setModels({ ...models, [p.name]: e.target.value })
                         }
                       />
-                      <datalist id={`ai-models-${p.name}`}>
-                        {(p.policy?.models.length
-                          ? p.policy.models
-                          : p.suggestedModels
-                        ).map((m) => (
-                          <option key={m} value={m} />
-                        ))}
-                      </datalist>
                     </Field>
                   ))}
                 {me.canUse && (

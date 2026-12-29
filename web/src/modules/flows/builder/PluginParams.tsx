@@ -2,6 +2,7 @@
 // §11): the Resource and Operation selects, choices the service loads as
 // you type, the plugin's connections as credentials, and a webhook
 // trigger's URL.
+import { SuggestInput } from "../../../components/Combobox";
 import { useEffect, useMemo, useState } from "react";
 import { Copy, KeyRound, RefreshCw } from "lucide-react";
 import { api, message } from "../../../lib/api";
@@ -154,14 +155,16 @@ export function LoadedOptions({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depends, search, tick, at.type, spec.name]);
-  const listId = id + "-choices";
   const chosen = options?.find((o) => o.value === value);
   return (
     <>
       <div className="nd-loaded-row">
-        <input
+        <SuggestInput
           id={id}
-          list={listId}
+          suggestions={(options ?? []).map((o) => ({
+            value: o.value,
+            detail: o.label === o.value ? undefined : o.label,
+          }))}
           value={spec.search && search ? search : value}
           placeholder={
             spec.placeholder ||
@@ -183,13 +186,6 @@ export function LoadedOptions({
           <RefreshCw size={14} aria-hidden="true" />
         </button>
       </div>
-      <datalist id={listId}>
-        {(options ?? []).map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </datalist>
       {chosen && chosen.label !== chosen.value && (
         <small className="muted">{chosen.label}</small>
       )}

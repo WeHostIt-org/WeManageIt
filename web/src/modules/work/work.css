@@ -1521,7 +1521,7 @@ button.work-order {
   }
   .work-backlog-list > li > :is(.work-backlog-epic, .badge, .work-points),
   .work-backlog-list > li > :is(.work-priority, .work-person),
-  .work-backlog-list > li > :is(.work-cell-edit, select) {
+  .work-backlog-list > li > :is(.work-cell-edit, select, .combobox) {
     order: 2;
   }
   .work-backlog-list > li > .work-key {
@@ -2172,11 +2172,15 @@ button.work-order {
   flex: none;
   margin-left: 0;
 }
-.work-lines li > select,
-.work-backlog-list > li > select {
+.work-lines li > :is(select, .combobox),
+.work-backlog-list > li > :is(select, .combobox) {
   flex: 0 1 11rem;
   width: 11rem;
   min-width: 0;
+}
+/* A dropdown in a table cell is wide enough to read a name in. */
+.work-table td > .combobox {
+  min-width: 12rem;
 }
 .work-card-children {
   margin-top: var(--space-6);

@@ -813,7 +813,7 @@ a.docs-tag-link:hover {
   display: flex;
   gap: var(--space-6);
 }
-.docs-tag-input input {
+.docs-tag-input > .combobox {
   flex: 1;
   min-width: 0;
 }

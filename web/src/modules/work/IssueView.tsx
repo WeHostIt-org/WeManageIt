@@ -28,11 +28,8 @@ import {
   issueHash,
   openIssue,
   parseDuration,
-  offered,
-  priorities,
   priorityLabels,
   resolutionLabels,
-  sizeLabels,
   workApi,
   type Attachment,
   type Change,
@@ -65,6 +62,12 @@ import { useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import { CustomInput, customText, IssueRows, usePeople } from "./ui";
+import {
+  PersonChoice,
+  PriorityChoice,
+  SizeChoice,
+  TypeChoice,
+} from "./IssueChoices";
 import { Details } from "./Details";
 import { EpicMark, PersonMark, TypeMark } from "./marks";
 import { EditCell } from "./IssueGrid";
@@ -1069,64 +1072,41 @@ function EditIssue({
         </Field>
         {choices.length > 1 && (
           <Field label="Type">
-            <select
+            <TypeChoice
               value={form.typeId}
-              onChange={(e) => setForm({ ...form, typeId: e.target.value })}
-            >
-              {choices.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              types={choices}
+              onChange={(typeId) => setForm({ ...form, typeId })}
+            />
           </Field>
         )}
         <Field label="Priority">
-          <select
+          <PriorityChoice
             value={form.priority}
-            onChange={(e) => setForm({ ...form, priority: e.target.value })}
-          >
-            {offered(priorities, issue.priority).map((x) => (
-              <option key={x} value={x}>
-                {priorityLabels[x]}
-              </option>
-            ))}
-          </select>
+            now={issue.priority}
+            onChange={(priority) =>
+              setForm({ ...form, priority: priority as typeof form.priority })
+            }
+          />
         </Field>
         {can(issue, "assign") && (
           <Field label="Assignee">
-            <select
+            <PersonChoice
               value={form.assigneeId}
-              onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
-            >
-              <option value="">Unassigned</option>
-              {!people.some((p) => p.id === issue.assigneeId) &&
-                issue.assigneeId && (
-                  <option value={issue.assigneeId}>{issue.assigneeName}</option>
-                )}
-              {people.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
+              people={people}
+              current={{ id: issue.assigneeId, name: issue.assigneeName }}
+              nobody="Unassigned"
+              onChange={(assigneeId) => setForm({ ...form, assigneeId })}
+            />
           </Field>
         )}
         {can(issue, "change_reporter") && !issue.reporterCustomer && (
           <Field label="Reporter">
-            <select
+            <PersonChoice
               value={form.reporterId}
-              onChange={(e) => setForm({ ...form, reporterId: e.target.value })}
-            >
-              {!people.some((p) => p.id === issue.reporterId) && (
-                <option value={issue.reporterId}>{issue.reporterName}</option>
-              )}
-              {people.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
+              people={people}
+              current={{ id: issue.reporterId, name: issue.reporterName }}
+              onChange={(reporterId) => setForm({ ...form, reporterId })}
+            />
           </Field>
         )}
         <Field label="Labels" hint="Separate labels with spaces.">
@@ -1200,17 +1180,10 @@ function EditIssue({
           />
         </Field>
         <Field label="Size">
-          <select
+          <SizeChoice
             value={form.size}
-            onChange={(e) => setForm({ ...form, size: e.target.value })}
-          >
-            <option value="">None</option>
-            {Object.entries(sizeLabels).map(([id, l]) => (
-              <option key={id} value={id}>
-                {l}
-              </option>
-            ))}
-          </select>
+            onChange={(size) => setForm({ ...form, size })}
+          />
         </Field>
         <Field label="Estimate" hint="Such as 2h 30m or 1d.">
           <input

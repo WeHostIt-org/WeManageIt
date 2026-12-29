@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useId, useState } from "react";
 import { Clock, Search as SearchIcon, Tag, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -254,10 +255,10 @@ export default function DocsSearchPage() {
         </Field>
         <Field label="Tags">
           <div className="docs-tag-input">
-            <input
+            <SuggestInput
               value={typedTag}
               maxLength={40}
-              list="docs-search-tags"
+              suggestions={spaceTags.map((t) => t.tag)}
               placeholder="Pages with every tag added"
               onChange={(e) => setTypedTag(e.target.value)}
               onKeyDown={(e) => {
@@ -270,11 +271,6 @@ export default function DocsSearchPage() {
             <button type="button" onClick={() => addTag(typedTag)}>
               Add Tag
             </button>
-            <datalist id="docs-search-tags">
-              {spaceTags.map((t) => (
-                <option key={t.tag} value={t.tag} />
-              ))}
-            </datalist>
           </div>
         </Field>
         {meaningOn && (

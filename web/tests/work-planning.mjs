@@ -169,7 +169,8 @@ try {
   await expect(
     form.getByRole("button", { name: "Create Issue" }),
   ).toBeDisabled();
-  await form.getByLabel(/^Type/).selectOption("Story");
+  await form.getByLabel(/^Type/).fill("Story");
+  await form.getByLabel(/^Type/).press("Enter");
   for (const summary of ["First of two", "Second of two"]) {
     await form.getByLabel("Summary").fill(summary);
     await form.getByRole("button", { name: "Create Issue" }).click();

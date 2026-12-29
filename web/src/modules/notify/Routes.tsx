@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1714,13 +1715,12 @@ function StepForm({
       fields = (
         <>
           <Field label="Time Zone" hint="A zone name such as Europe/Amsterdam.">
-            <input
+            <SuggestInput
               value={step.timezone ?? ""}
-              list="notify-zones"
+              suggestions={zones()}
               onChange={(e) => set({ timezone: e.target.value })}
             />
           </Field>
-          <Zones />
           <fieldset className="notify-choice notify-inline">
             <legend>Days</legend>
             {inWeekOrder(weekdays).map(([d, i]) => (
@@ -2209,20 +2209,15 @@ function RunFlowFields({
 }
 
 let zoneList: string[] | null = null;
-function Zones() {
+/** zones are the names of the time zones this browser knows. */
+function zones() {
   if (!zoneList) {
     const intl = Intl as unknown as {
       supportedValuesOf?: (k: string) => string[];
     };
     zoneList = intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
   }
-  return (
-    <datalist id="notify-zones">
-      {zoneList.map((z) => (
-        <option key={z} value={z} />
-      ))}
-    </datalist>
-  );
+  return zoneList;
 }
 
 // ---- simulate --------------------------------------------------------------

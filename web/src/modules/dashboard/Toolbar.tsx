@@ -1,6 +1,7 @@
 // The dashboard toolbar: time picker, refresh picker, variables, ad hoc
 // filters and annotation toggles. Every control has a label and words;
 // nothing depends on colour.
+import { SuggestInput } from "../../components/Combobox";
 import {
   useEffect,
   useId,
@@ -558,7 +559,6 @@ function AdHoc({
       .catch(() => setValues([]));
   }, [adding?.key, uid]);
   const filters = v.filters ?? [];
-  const listId = useId();
   return (
     <div
       className="dg-adhoc"
@@ -593,8 +593,8 @@ function AdHoc({
         >
           <label>
             <span className="sr-only">Label</span>
-            <input
-              list={listId + "k"}
+            <SuggestInput
+              suggestions={keys.slice(0, 500)}
               placeholder="Label"
               value={adding.key}
               onChange={(e) => setAdding({ ...adding, key: e.target.value })}
@@ -602,11 +602,6 @@ function AdHoc({
               required
             />
           </label>
-          <datalist id={listId + "k"}>
-            {keys.slice(0, 500).map((k) => (
-              <option key={k} value={k} />
-            ))}
-          </datalist>
           <label>
             <span className="sr-only">Operator</span>
             <select
@@ -622,18 +617,13 @@ function AdHoc({
           </label>
           <label>
             <span className="sr-only">Value</span>
-            <input
-              list={listId + "v"}
+            <SuggestInput
+              suggestions={values.slice(0, 500)}
               placeholder="Value"
               value={adding.value}
               onChange={(e) => setAdding({ ...adding, value: e.target.value })}
             />
           </label>
-          <datalist id={listId + "v"}>
-            {values.slice(0, 500).map((k) => (
-              <option key={k} value={k} />
-            ))}
-          </datalist>
           <button type="submit">Add Filter</button>
           <button type="button" onClick={() => setAdding(null)}>
             Cancel
