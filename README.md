@@ -98,12 +98,20 @@ Every app includes sign-in, users and security, the audit trail, settings, execu
 
 ## Quick Start
 
-Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
+Requires Git, Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Get WeManageIt from its [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
 
 ```sh
-echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
-docker login registry.example.com
+git clone https://github.com/WeHostIt-org/WeManageIt.git
+cd WeManageIt
 ```
+
+Name the registry the images are in, in a `.env` file beside `compose.yaml`. This one is public and needs no login:
+
+```sh
+echo 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit' >> .env
+```
+
+In Windows PowerShell, use `Add-Content .env 'WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit'` instead.
 
 When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`.
 

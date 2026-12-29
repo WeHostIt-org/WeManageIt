@@ -1,18 +1,22 @@
 // Fields the issue forms share: components, versions, labels, the parent
 // and the sprint, each chosen from what the project has.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../lib/api";
+import { Choice, Combobox } from "../../components/Combobox";
 import { Field } from "../../components/ui";
+import { matching } from "../../lib/combobox";
 import {
   boardApi,
   searchApi,
   type Component,
+  type IssueRow,
   type IssueType,
   type Sprint,
   type Version,
 } from "./model";
 import { isKey, parentQuery, splitLabels } from "./issueFields";
+import { TypeMark } from "./marks";
 
 export type ProjectParts = {
   components: Component[];
@@ -106,24 +110,31 @@ export function PickMany({
   onChange: (ids: string[]) => void;
   "aria-describedby"?: string;
 }) {
+  const [text, setText] = useState("");
   const left = options.filter((o) => !o.archived && !value.includes(o.id));
   return (
     <div className="work-pick-many">
-      <select
+      <Combobox
         id={id}
         aria-describedby={describedBy}
-        value=""
-        onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-      >
-        <option value="">
-          {left.length === 0 ? "Nothing Left to Add" : "Add"}
-        </option>
-        {left.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
+        text={text}
+        onText={setText}
+        options={matching(
+          left.map((o) => ({ value: o.id, label: o.name })),
+          text,
+        )}
+        onPick={(picked) => {
+          setText("");
+          onChange([...value, picked]);
+        }}
+        onBlur={() => setText("")}
+        pickFirst
+        keepOpen
+        placeholder={
+          left.length === 0 ? "Nothing Left to Add" : "Search to add"
+        }
+        empty={left.length === 0 ? "Nothing Left to Add" : undefined}
+      />
       <Chosen
         items={value.map((v) => ({
           id: v,
@@ -149,7 +160,6 @@ export function LabelPicker({
 }) {
   const [text, setText] = useState("");
   const [known, setKnown] = useState<string[]>([]);
-  const listId = useId();
   useEffect(() => {
     const timer = setTimeout(() => {
       const q = "labels = " + text.replace(/[^\w.:/+-]/g, "");
@@ -167,27 +177,32 @@ export function LabelPicker({
     setText("");
     if (next.length !== value.length) onChange(next);
   }
+  const offered = matching(
+    known
+      .filter((l) => !value.includes(l))
+      .map((l) => ({
+        value: l,
+        label: l,
+        detail: undefined as string | undefined,
+      })),
+    text,
+  );
+  if (text && !known.includes(text) && !value.includes(text))
+    offered.push({ value: text, label: text, detail: "New label" });
   return (
     <div className="work-pick-many">
-      <input
+      <Combobox
         id={id}
         aria-describedby={describedBy}
-        list={listId}
-        value={text}
+        text={text}
+        // A space or comma ends a label.
+        onText={(next) => (/[\s,]/.test(next) ? add(next) : setText(next))}
+        options={offered}
+        onPick={add}
+        keepOpen
         maxLength={600}
-        spellCheck={false}
-        autoComplete="off"
         placeholder="Add a label"
-        onChange={(e) => {
-          const next = e.target.value;
-          // A space or comma ends a label, and so does choosing one.
-          if (
-            /[\s,]/.test(next) ||
-            (known.includes(next) && next.length > text.length + 1)
-          )
-            add(next);
-          else setText(next);
-        }}
+        empty=""
         onKeyDown={(e) => {
           if (e.key === "Enter" && text) {
             e.preventDefault();
@@ -197,13 +212,6 @@ export function LabelPicker({
         }}
         onBlur={() => add(text)}
       />
-      <datalist id={listId}>
-        {known
-          .filter((l) => !value.includes(l))
-          .map((l) => (
-            <option key={l} value={l} />
-          ))}
-      </datalist>
       <Chosen
         items={value.map((l) => ({ id: l, name: l }))}
         onRemove={(gone) => onChange(value.filter((l) => l !== gone))}
@@ -219,6 +227,8 @@ export function ParentPicker({
   types,
   value,
   onChange,
+  onPick = onChange,
+  startOpen,
   "aria-describedby": describedBy,
 }: {
   id?: string;
@@ -228,21 +238,33 @@ export function ParentPicker({
   /** The parent's key, or what is typed so far. */
   value: string;
   onChange: (key: string) => void;
+  /** onPick gets the key chosen from the list, or "" for no parent. */
+  onPick?: (key: string) => void;
+  startOpen?: boolean;
   "aria-describedby"?: string;
 }) {
-  const [found, setFound] = useState<{ key: string; summary: string }[]>([]);
-  const listId = useId();
-  const typed = isKey(value) ? "" : value;
+  // What was found, and the search it answers.
+  const [found, setFound] = useState<{ for: string; items: IssueRow[] }>({
+    for: "",
+    items: [],
+  });
+  // The parent as it was given or chosen: until someone types, the list
+  // offers every parent and not only that one.
+  const [settled, setSettled] = useState(value);
+  const typed = value === settled ? "" : value.trim();
   const names = types.map((t) => t.name).join("\n");
+  const query = project && names ? parentQuery(project, types, typed) : "";
   useEffect(() => {
-    if (!project || !names) return setFound([]);
+    if (!query) return;
     let current = true;
+    const put = (items: IssueRow[]) =>
+      current && setFound({ for: query, items });
     const timer = setTimeout(
       () => {
         searchApi
-          .search(parentQuery(project, types, typed), 0, 50)
-          .then((p) => current && setFound(p.items))
-          .catch(() => current && setFound([]));
+          .search(query, 0, 50)
+          .then((p) => put(p.items))
+          .catch(() => put([]));
       },
       typed ? 250 : 0,
     );
@@ -250,34 +272,42 @@ export function ParentPicker({
       current = false;
       clearTimeout(timer);
     };
-  }, [project, names, typed]);
-  const chosen = found.find((x) => x.key === value.trim().toUpperCase());
+  }, [query]);
+  const items = query ? found.items : [];
+  const key = value.trim().toUpperCase();
+  const chosen = items.find((x) => x.key === key);
   return (
     <div className="work-pick-many">
-      <input
+      <Combobox
         id={id}
         aria-describedby={describedBy}
-        list={listId}
-        value={value}
+        text={value}
+        onText={(text) => {
+          setSettled("");
+          onChange(isKey(text) ? text.trim().toUpperCase() : text);
+        }}
+        options={[
+          ...(settled && !typed ? [{ value: "", label: "No Parent" }] : []),
+          ...items.map((x) => ({
+            value: x.key,
+            label: x.summary,
+            detail: `${x.key} · ${x.statusName}`,
+            mark: <TypeMark icon={x.typeIcon} name={x.typeName} />,
+          })),
+        ]}
+        onPick={(picked) => {
+          setSettled(picked);
+          onPick(picked);
+        }}
+        selected={settled || undefined}
+        search={typed}
+        busy={!!query && found.for !== query}
+        empty={typed ? "No Matching Issues" : "No Issues to Choose"}
+        pickFirst
+        startOpen={startOpen}
         maxLength={255}
-        spellCheck={false}
-        autoComplete="off"
         placeholder="Search by key or summary"
-        onChange={(e) =>
-          onChange(
-            isKey(e.target.value)
-              ? e.target.value.trim().toUpperCase()
-              : e.target.value,
-          )
-        }
       />
-      <datalist id={listId}>
-        {found.map((x) => (
-          <option key={x.key} value={x.key}>
-            {x.summary}
-          </option>
-        ))}
-      </datalist>
       {chosen && <small className="work-muted">{chosen.summary}</small>}
     </div>
   );
@@ -291,6 +321,7 @@ export function SprintPicker({
   current,
   onChange,
   disabled,
+  startOpen,
   "aria-describedby": describedBy,
 }: {
   id?: string;
@@ -301,27 +332,29 @@ export function SprintPicker({
   current?: { id: string; name: string };
   onChange: (id: string) => void;
   disabled?: boolean;
+  startOpen?: boolean;
   "aria-describedby"?: string;
 }) {
   return (
-    <select
+    <Choice
       id={id}
       aria-describedby={describedBy}
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">Backlog</option>
-      {current?.id && !sprints.some((s) => s.id === current.id) && (
-        <option value={current.id}>{current.name}</option>
-      )}
-      {sprints.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-          {s.state === "active" ? " (Active)" : ""}
-        </option>
-      ))}
-    </select>
+      startOpen={startOpen}
+      onChange={onChange}
+      options={[
+        { value: "", label: "Backlog" },
+        ...(current?.id && !sprints.some((s) => s.id === current.id)
+          ? [{ value: current.id, label: current.name }]
+          : []),
+        ...sprints.map((s) => ({
+          value: s.id,
+          label: s.name,
+          detail: s.state === "active" ? "Active" : undefined,
+        })),
+      ]}
+    />
   );
 }
 

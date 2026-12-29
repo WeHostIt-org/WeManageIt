@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { matching } from "../../lib/combobox";
 import { shownZone } from "../../lib/datetime";
 import { Button } from "../../components/Button";
+import { Combobox } from "../../components/Combobox";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { offered, priorities, priorityLabels } from "./choices";
 import {
@@ -621,18 +623,22 @@ function ActionRow({
             label="To"
             hint="A transition’s name, which is usually its status’s. The rule stops when the workflow does not offer it."
           >
-            <input
-              list="rule-statuses"
-              value={a.to}
+            <Combobox
+              text={a.to}
+              onText={(to) => onChange({ ...a, to })}
+              options={matching(
+                (lists?.statuses ?? []).map((s) => ({
+                  value: s.name,
+                  label: s.name,
+                })),
+                lists?.statuses.some((s) => s.name === a.to) ? "" : a.to,
+              )}
+              onPick={(to) => onChange({ ...a, to })}
+              selected={a.to}
               maxLength={80}
-              onChange={(e) => onChange({ ...a, to: e.target.value })}
+              empty=""
             />
           </Field>
-          <datalist id="rule-statuses">
-            {lists?.statuses.map((s) => (
-              <option key={s.id} value={s.name} />
-            ))}
-          </datalist>
           {text(
             "With a Comment",
             a.comment,

@@ -328,7 +328,8 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	var sealedMap string
 	var messages int
-	err = m.DB.QueryRow(ctx, `SELECT placeholders,messages FROM ai_conversations WHERE tenant_id=$1 AND user_id=$2 AND id::text=$3`, tid(ctx), u.ID, convID).Scan(&sealedMap, &messages)
+	var temporary bool
+	err = m.DB.QueryRow(ctx, `SELECT placeholders,messages,temporary FROM ai_conversations WHERE tenant_id=$1 AND user_id=$2 AND id::text=$3`, tid(ctx), u.ID, convID).Scan(&sealedMap, &messages, &temporary)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 404, "Conversation not found")
 		return
@@ -466,7 +467,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	// The turn ends when the person stops it, the kill switch goes on, they
 	// sign out or lose access, or the browser goes away (unless they chose
 	// to let replies finish; then it is stored for next time).
-	tctx, cancel := context.WithCancelCause(withTurn(context.WithoutCancel(ctx), turnID))
+	tctx, cancel := context.WithCancelCause(context.WithValue(withTurn(context.WithoutCancel(ctx), turnID), yoloTurn{}, m.session(r)))
 	defer cancel(nil)
 	gone := func() {
 		if !prefs.FinishInBackground {
@@ -485,7 +486,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	go m.watchTurn(tctx, cancel, turnID, u.ID, session)
 
 	t := &turn{m: m, ctx: tctx, u: u, convID: convID, turnID: turnID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
-		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared.text}
+		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared.text, temporary: temporary}
 	t.price, t.priced = m.priceOf(ctx, model)
 	out.send("turn", map[string]any{"turnId": turnID, "conversationId": convID, "provider": provider, "providerTitle": prov.Title, "model": model,
 		"locality": t.locality, "redacted": t.redact})
@@ -661,8 +662,14 @@ type turn struct {
 	toolNames       []string
 	steps           int
 	budgetNote      string
-	key             string
-	available       map[string]bool
+	// yolo says the conversation's YOLO Mode was on when the reply began.
+	yolo bool
+	// What the reply reads and keeps of Instructions and Memory (memory.go).
+	temporary, remember, askMemory, suggest bool
+	memoryText                              string
+	memories                                []MemoryUse
+	key                                     string
+	available                               map[string]bool
 	// extra is what the person shared for help, masked already.
 	extra string
 	// tier, when set, is the tier the turn runs at whatever the person's
@@ -685,6 +692,17 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 		tier = t.tier
 	}
 	t.principal = platform.AIPrincipal{Kind: "assistant", ID: t.convID, UserID: t.u.ID, Client: assistantClient, Tier: tier, Local: t.local}
+	if id, _ := m.yoloID(t.ctx, t.u.ID, t.convID); id != "" {
+		// A cloud model whose price nobody knows cannot be held to the
+		// spending cap, so with it everything asks.
+		if t.yolo = t.local || t.priced; !t.yolo {
+			t.out.send("notice", map[string]any{"text": "This model has no known price, so YOLO Mode cannot hold it to its spending cap: everything asks first."})
+		}
+	}
+	if !t.yolo {
+		t.ctx = context.WithValue(t.ctx, yoloTurn{}, "")
+	}
+	t.loadMemory()
 	var tools []llm.Tool
 	t.offered = map[string]AssistantTool{}
 	if m.AssistantTools != nil && t.settings.TurnTools > 0 {
@@ -703,7 +721,9 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 					name = fmt.Sprintf("tool_%d", i+1)
 				}
 				desc := t.red.Mask(x.Description)
-				if x.Tier != "read" {
+				if x.Tier != "read" && t.yolo {
+					desc += " YOLO Mode is on: it runs at once, or opens a request that the person must approve when it is one that always asks. The result says which."
+				} else if x.Tier != "read" {
 					desc += " This only opens a request that the person must approve; nothing runs until they do."
 				}
 				schema, _ := maskSchema(t.red, x.Schema, x.Authored != "").(map[string]any)
@@ -715,6 +735,9 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 				tools = append(tools, llm.Tool{Name: name, Description: desc, Schema: schema})
 			}
 		}
+	}
+	if t.remember && t.settings.TurnTools > 0 {
+		tools = append(tools, rememberSpec)
 	}
 	msgs := make([]llm.Message, 0, len(history)+1)
 	for _, h := range history {
@@ -729,6 +752,7 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	finish := func(state string, err error) ChatMessage {
 		msg.Text = strings.TrimSpace(t.text.String())
 		msg.Tools, msg.Requests, msg.State, msg.Masked, msg.Tokens = t.tools, t.requests, state, t.red.Masked(), t.usage.Total()
+		msg.Memories = t.memories
 		if err != nil {
 			msg.Error = err.Error()
 			t.out.send("error", map[string]any{"error": msg.Error})
@@ -842,6 +866,19 @@ func alternate(in []llm.Message) []llm.Message {
 	return out
 }
 
+// yoloPrompt follows the rules while YOLO Mode is on.
+const yoloPrompt = `
+
+YOLO Mode is on in this conversation: the person let you act without asking each time, for a short while. This changes the second rule only: tools that change things may run at once, and each result says whether it ran, failed or waits for approval. Do only what the person asked for, one step at a time, look before you change anything, stop when something looks wrong, and end with a plain list of what ran, what failed and what waits.`
+
+// system is the turn's instructions.
+func (t *turn) system() string {
+	if t.yolo {
+		return systemPrompt + yoloPrompt + t.memoryText
+	}
+	return systemPrompt + t.memoryText
+}
+
 // call makes one model call: the policy and limits are asked again, the
 // reply streams to the browser with placeholders restored, and its use is
 // counted against the person.
@@ -883,7 +920,7 @@ func (t *turn) call(msgs []llm.Message, tools []llm.Tool) (llm.Response, error) 
 	}
 	callCtx, cancel := context.WithTimeout(t.ctx, 5*time.Minute)
 	defer cancel()
-	resp, err := t.llm.Chat(callCtx, llm.Request{System: systemPrompt, Messages: msgs, Tools: tools, MaxTokens: t.settings.ReplyTokens, Stream: true,
+	resp, err := t.llm.Chat(callCtx, llm.Request{System: t.system(), Messages: msgs, Tools: tools, MaxTokens: t.settings.ReplyTokens, Stream: true,
 		OnText: func(s string) {
 			if t.redact {
 				show(restorer.Write(s))
@@ -904,6 +941,7 @@ func (t *turn) call(msgs []llm.Message, tools []llm.Tool) (llm.Response, error) 
 		m.Record(context.WithoutCancel(t.ctx), t.u.ID, t.provider, t.model, orName(t.feature, "assistant"), resp.Usage, micros, t.priced)
 	}
 	t.usage.Add(resp.Usage)
+	m.spendYolo(context.WithoutCancel(t.ctx), t.u.ID, t.convID, micros)
 	t.micros += micros
 	if err != nil {
 		// Errors never carry a key: providers do not echo it, and it is
@@ -922,7 +960,8 @@ func (t *turn) callTool(c llm.Part) llm.Part {
 		return llm.Part{Type: llm.PartToolResult, ToolUseID: c.ID, Text: text, IsError: true}
 	}
 	tool, ok := t.offered[c.Name]
-	if !ok {
+	keeps := c.Name == rememberTool && t.remember
+	if !ok && !keeps {
 		return fail("refused", "Refused: that tool is not one you may use here")
 	}
 	if len(t.tools) >= t.settings.TurnTools {
@@ -936,6 +975,15 @@ func (t *turn) callTool(c llm.Part) llm.Part {
 		if v, ok := t.red.RestoreValue(args).(map[string]any); ok {
 			args = v
 		}
+	}
+	if keeps {
+		say, err := t.keep(args)
+		if err != nil {
+			return fail("refused", err.Error())
+		}
+		t.tools = append(t.tools, ToolUse{Name: rememberTool, Title: "Remember", Outcome: "done"})
+		t.out.send("tool", map[string]any{"name": rememberTool, "title": "Remember", "state": "done"})
+		return llm.Part{Type: llm.PartToolResult, ToolUseID: c.ID, Text: say}
 	}
 	if err := m.AllowCall(t.ctx, &t.principal, t.u.ID); err != nil {
 		return fail("refused", "Refused: "+err.Error())
@@ -960,6 +1008,9 @@ func (t *turn) callTool(c llm.Part) llm.Part {
 	if res, ok := out.(map[string]any); ok {
 		if v, ok := res["request"].(RequestView); ok {
 			use.Outcome, use.Note = "requested", v.Title
+			if v.Unasked {
+				use.Outcome = v.State
+			}
 			t.requests = append(t.requests, v.ID)
 			_, _ = m.DB.Exec(context.WithoutCancel(t.ctx), `UPDATE ai_turns SET requests=array_append(requests,$2) WHERE id=$1::uuid`, t.turnID, v.ID)
 			t.out.send("request", map[string]any{"request": v})

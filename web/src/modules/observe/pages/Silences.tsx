@@ -1,6 +1,7 @@
 // Silences (#observe/silences): stop alerts whose labels match from
 // notifying for a while. Create with a matcher editor that previews how
 // many current instances it matches; list; edit; expire.
+import { SuggestInput } from "../../../components/Combobox";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { allows, api, message, type User } from "../../../lib/api";
@@ -366,16 +367,11 @@ export function SilenceForm({
       >
         <fieldset className="ox-pairs">
           <legend>Matchers: every one must match</legend>
-          <datalist id="silence-labels">
-            {labelNames.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
           {matchers.map((m, i) => (
             <div className="ox-pair" key={i}>
-              <input
+              <SuggestInput
                 aria-label={`Label of matcher ${i + 1}`}
-                list="silence-labels"
+                suggestions={labelNames}
                 value={m.name}
                 placeholder="label"
                 onChange={(e) =>

@@ -2,6 +2,7 @@
 // and its controls, a metric strip of what runs, waits and failed, one
 // search line of filter tokens with quick filters, the runs grouped by
 // day, and the run itself beside the list (over it on narrow screens).
+import { SuggestInput } from "../../components/Combobox";
 import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
@@ -1371,7 +1372,6 @@ function AllFilters({
   summary: Summary | null;
   onApply: (f: Filters) => void;
 }) {
-  const id = useId();
   const [f, setF] = useState<Filters>(filters);
   const set = (k: keyof Filters, v: string) => setF({ ...f, [k]: v });
   return (
@@ -1406,44 +1406,29 @@ function AllFilters({
       </fieldset>
       <label>
         Kind
-        <input
-          list={id + "-kinds"}
+        <SuggestInput
+          suggestions={summary?.kinds ?? []}
           value={f.kind}
           placeholder="action.run, flow.run…"
           onChange={(e) => set("kind", e.target.value)}
         />
       </label>
-      <datalist id={id + "-kinds"}>
-        {(summary?.kinds ?? []).map((k) => (
-          <option key={k} value={k} />
-        ))}
-      </datalist>
       <label>
         Started by
-        <input
-          list={id + "-people"}
+        <SuggestInput
+          suggestions={summary?.people ?? []}
           value={f.person}
           onChange={(e) => set("person", e.target.value)}
         />
       </label>
-      <datalist id={id + "-people"}>
-        {(summary?.people ?? []).map((k) => (
-          <option key={k} value={k} />
-        ))}
-      </datalist>
       <label>
         Worker tag
-        <input
-          list={id + "-tags"}
+        <SuggestInput
+          suggestions={summary?.tags ?? []}
           value={f.tag}
           onChange={(e) => set("tag", e.target.value)}
         />
       </label>
-      <datalist id={id + "-tags"}>
-        {(summary?.tags ?? []).map((k) => (
-          <option key={k} value={k} />
-        ))}
-      </datalist>
       <label>
         Resolution
         <select

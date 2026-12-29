@@ -126,6 +126,12 @@ func (m *Module) readImages(ctx context.Context, environmentID, project string) 
 	return s, err
 }
 
+// RunningImages are the references a Stack's services were started from.
+func (m *Module) RunningImages(ctx context.Context, environmentID, project string) (map[string]string, error) {
+	s, err := m.readImages(ctx, environmentID, project)
+	return s.Refs, err
+}
+
 var hexID = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 
 // normalTag is the form the engine lists a tag in: Docker Hub's host and

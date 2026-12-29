@@ -7,7 +7,7 @@ This page records how WeManageIt is given out and why. Decided on 2026-12-17.
 | Question | Decision |
 |---|---|
 | Licence | [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html), with every feature included |
-| Going public | Everything needed is prepared: installer, packages, docs, security policy, a scan of the Git history. Nothing is public yet, and publishing is a separate decision |
+| Going public | The source is public on [GitHub](https://github.com/WeHostIt-org/WeManageIt), kept in sync with GitLab, and the install instructions point there. The installer and packages are not published yet |
 | Editions | The standalone apps are install profiles of one Core. There are no paid editions |
 | Supporter key | Optional. It shows a badge and unlocks nothing ([Supporter key](SUPPORTER-KEY.md)) |
 | Telemetry | WeManageIt never reports to its makers ([below](#telemetry)) |

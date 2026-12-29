@@ -3,6 +3,7 @@
 // targets, sharing, merging, Incident link and exports. Bans go through
 // the CrowdSec and Fail2ban dialogs and their own checks. The list reads
 // again every 30 seconds while visible and not paused.
+import { SuggestInput } from "../../components/Combobox";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, Pause, Play, Plus, Upload } from "lucide-react";
 import {
@@ -1468,16 +1469,11 @@ function BanChooser({
             </Field>
           </div>
           <Field label="Address">
-            <input
+            <SuggestInput
               value={address}
-              list="case-addresses"
+              suggestions={known}
               onChange={(e) => setAddress(e.target.value)}
             />
-            <datalist id="case-addresses">
-              {known.map((a) => (
-                <option key={a} value={a} />
-              ))}
-            </datalist>
           </Field>
           {noJails && (
             <p className="panel-note" role="status">

@@ -34,6 +34,8 @@ type bench struct {
 	now  time.Time
 	mu   sync.Mutex
 	sent []Alert
+	// changes are what Flows heard.
+	changes []Change
 }
 
 func newBench(t *testing.T) *bench {
@@ -73,6 +75,11 @@ func newBench(t *testing.T) *bench {
 	}
 	b.m.now = func() time.Time { return b.now }
 	b.m.TenantOpen = func(context.Context, tenant.ID) bool { return true }
+	b.m.Changed = func(_ context.Context, c Change) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.changes = append(b.changes, c)
+	}
 	b.m.Notify = func(_ context.Context, a Alert) error {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -265,6 +272,110 @@ func TestIngest(t *testing.T) {
 	read[any](b, b.as("admin", tenant.Platform, "DELETE", "/projects/"+a.ID+"/keys/"+read[[]Key](b, b.as("admin", tenant.Platform, "GET", "/projects/"+a.ID+"/keys", nil), 200)[0].ID, nil), 200)
 	if w := b.post(a, "envelope", "{}\n"); w.Code != 403 {
 		t.Error("a removed key", w.Code)
+	}
+}
+
+// TestIssuesStartFlows: a new issue and one that came back are passed on
+// once each, with alerts off, and a tenant's are not.
+func TestIssuesStartFlows(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, func(s *ProjectSettings) { s.Alerts = AlertSettings{} })
+	b.send(a, failure("E", "f", "1.0"), 200)
+	b.send(a, failure("E", "f", "1.0"), 200)
+	x := b.issues(tenant.Platform, "status=all")[0]
+	if len(b.changes) != 1 || len(b.sent) != 0 {
+		t.Fatalf("%+v %+v", b.changes, b.sent)
+	}
+	if c := b.changes[0]; c.Kind != "new" || c.IssueID != x.ID || c.Number != x.Number || c.ProjectID != a.ID || c.Project == "" || c.Title == "" || c.Release != "1.0" {
+		t.Fatalf("%+v", c)
+	}
+	b.now = b.now.Add(time.Minute)
+	if w := b.as("admin", tenant.Platform, "PUT", "/issues/"+x.ID, IssueInput{Status: "resolved", Revision: x.Revision}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	b.now = b.now.Add(time.Minute)
+	b.send(a, failure("E", "f", "1.0"), 200)
+	b.send(a, failure("E", "f", "1.0"), 200)
+	if len(b.changes) != 2 || b.changes[1].Kind != "returned" || b.changes[1].IssueID != x.ID || b.changes[1].Number != x.Number {
+		t.Fatalf("%+v", b.changes)
+	}
+	// An application that fails in many ways at once starts ten a minute.
+	b.now = b.now.Add(2 * time.Minute)
+	b.changes = nil
+	for i := range 15 {
+		b.send(a, failure("E"+strconv.Itoa(i), "g"+strconv.Itoa(i), "1.0"), 200)
+	}
+	if len(b.changes) != 10 {
+		t.Fatal(len(b.changes))
+	}
+}
+
+// TestDeploysRecordReleases: deploying the Stack that runs an application
+// records its release, by commit or by a service's image tag, once.
+func TestDeploysRecordReleases(t *testing.T) {
+	b := newBench(t)
+	stack, other := platform.ID(), platform.ID()
+	images := map[string]string{"web": "registry.example.com:5000/shop/web:1.4.0@sha256:abc", "worker": "shop/worker:latest"}
+	b.m.CanReadStack = func(_ context.Context, _, id string) bool { return id == stack }
+	b.m.StackRun = func(context.Context, string) (StackRun, error) {
+		return StackRun{Commit: "c0ffee", Images: func(context.Context) (map[string]string, error) { return images, nil }}, nil
+	}
+	git := b.project(tenant.Platform, func(s *ProjectSettings) { s.Deploys = Deploys{Stack: stack, Environment: "production"} })
+	tag := b.project(tenant.Platform, func(s *ProjectSettings) {
+		s.Deploys = Deploys{Stack: stack, Service: "web", Prefix: "shop@"}
+	})
+	b.project(tenant.Platform, func(s *ProjectSettings) { s.Deploys = Deploys{Stack: stack, Service: "worker"} })
+	releases := func(p app) []Release {
+		return read[[]Release](b, b.as("admin", tenant.Platform, "GET", "/projects/"+p.ID+"/releases", nil), 200)
+	}
+	b.m.StackDeployed(t.Context(), other)
+	if n := len(releases(git)); n != 0 {
+		t.Fatal(n)
+	}
+	first := b.now
+	b.m.StackDeployed(t.Context(), stack)
+	b.now = b.now.Add(time.Hour)
+	b.m.StackDeployed(t.Context(), stack) // the same version again
+	if l := releases(git); len(l) != 1 || l[0].Version != "c0ffee" || l[0].Commit != "c0ffee" || l[0].Environment != "production" || l[0].DeployedAt == nil || !l[0].DeployedAt.Equal(first) {
+		t.Fatalf("%+v", l)
+	}
+	if l := releases(tag); len(l) != 1 || l[0].Version != "shop@1.4.0" {
+		t.Fatalf("%+v", l)
+	}
+	images["web"] = "shop/web:1.5.0"
+	b.m.StackDeployed(t.Context(), stack)
+	b.now = b.now.Add(time.Hour)
+	images["web"] = "shop/web:1.4.0" // rolled back
+	b.m.StackDeployed(t.Context(), stack)
+	for _, x := range releases(tag) {
+		if x.Version == "shop@1.4.0" && !x.DeployedAt.Equal(b.now) {
+			t.Fatalf("%+v", x)
+		}
+	}
+	var n int
+	if err := b.db.QueryRow(t.Context(), `SELECT count(*) FROM error_releases`).Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	// The issue names the Stack; one the person cannot see is refused.
+	b.send(git, failure("E", "f", "c0ffee"), 200)
+	x := b.issues(tenant.Platform, "status=all")[0]
+	if d := read[IssueDetail](b, b.as("admin", tenant.Platform, "GET", "/issues/"+x.ID, nil), 200); d.Stack != stack {
+		t.Fatalf("%+v", d)
+	}
+	in := ProjectInput{ProjectSettings: git.ProjectSettings, Revision: 1}
+	in.Deploys.Stack = other
+	if w := b.as("admin", tenant.Platform, "PUT", "/projects/"+git.ID, in); w.Code != 400 {
+		t.Fatal(w.Code, w.Body)
+	}
+	b.m.CanReadStack = func(context.Context, string, string) bool { return false }
+	in.Deploys.Stack = stack
+	if w := b.as("admin", tenant.Platform, "PUT", "/projects/"+git.ID, in); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	for ref, want := range map[string]string{"a": "", "host:5000/a": "", "host:5000/a:v2": "v2", "a@sha256:0": "", "": ""} {
+		if got := imageVersion(ref); got != want {
+			t.Errorf("%s: %q", ref, got)
+		}
 	}
 }
 

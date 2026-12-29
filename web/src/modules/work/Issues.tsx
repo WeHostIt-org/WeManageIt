@@ -11,8 +11,6 @@ import {
   categoryLabels,
   openIssue,
   parseDuration,
-  priorities,
-  priorityLabels,
   usualPriority,
   searchApi,
   type SavedFilter,
@@ -40,6 +38,7 @@ import {
 } from "./FieldPickers";
 import { joinable, parentTypes } from "./issueFields";
 import { SecurityField } from "./Security";
+import { PersonChoice, PriorityChoice, TypeChoice } from "./IssueChoices";
 import { templatesPath } from "./Templates";
 import { RichText } from "./RichText";
 import { InlineCreate } from "./InlineCreate";
@@ -895,27 +894,21 @@ export function CreateIssue({
           </select>
         </Field>
         <Field label="Type" required>
-          <select
+          <TypeChoice
             value={typeId}
-            onChange={(e) =>
+            types={allowed}
+            placeholder="Choose a Type"
+            onChange={(next) =>
               setForm({
                 ...form,
-                typeId: e.target.value,
+                typeId: next,
                 parentId:
-                  parent ||
-                  allowed.find((t) => t.id === e.target.value)?.level === level
+                  parent || allowed.find((t) => t.id === next)?.level === level
                     ? form.parentId
                     : "",
               })
             }
-          >
-            {!typeId && <option value="">Choose a Type</option>}
-            {allowed.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         {offered.length > 0 && (
           <Field label="Template">
@@ -931,16 +924,10 @@ export function CreateIssue({
         )}
         {shown("priority") && (
           <Field label="Priority">
-            <select
+            <PriorityChoice
               value={form.priority}
-              onChange={(e) => setForm({ ...form, priority: e.target.value })}
-            >
-              {priorities.map((x) => (
-                <option key={x} value={x}>
-                  {priorityLabels[x]}
-                </option>
-              ))}
-            </select>
+              onChange={(priority) => setForm({ ...form, priority })}
+            />
           </Field>
         )}
         <Field label="Summary" required>
@@ -954,17 +941,12 @@ export function CreateIssue({
         </Field>
         {shown("assignee") && can(p, "assign") && (
           <Field label="Assignee">
-            <select
+            <PersonChoice
               value={form.assigneeId}
-              onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
-            >
-              <option value="">Unassigned</option>
-              {people.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
+              people={people}
+              nobody="Unassigned"
+              onChange={(assigneeId) => setForm({ ...form, assigneeId })}
+            />
           </Field>
         )}
         {shown("labels") && (

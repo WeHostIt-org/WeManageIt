@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 // Dashboard settings (design §10.3): General, Variables, Annotations,
@@ -866,17 +867,12 @@ function VariableForm({
               label="Kind of data source"
               hint="prometheus, loki, postgres…; empty offers every data source"
             >
-              <input
+              <SuggestInput
                 value={queryText(v)}
-                list="dg-ds-kinds"
+                suggestions={[...new Set(sources.map((s) => s.kind))]}
                 onChange={(e) => set("query", e.target.value)}
               />
             </Field>
-            <datalist id="dg-ds-kinds">
-              {[...new Set(sources.map((s) => s.kind))].map((k) => (
-                <option key={k} value={k} />
-              ))}
-            </datalist>
             <Field label="Name filter (regex)">
               <input
                 value={v.regex ?? ""}

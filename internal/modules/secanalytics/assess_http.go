@@ -394,6 +394,12 @@ func (m *Module) saveAssessSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The assessment settings changed since you opened them; reload and try again")
 		return
 	}
+	if in.Stopped != before.Stopped && m.KillRecorded != nil {
+		if err = m.KillRecorded(c, tx, platform.CurrentUser(r), "assessments", in.Stopped, ""); err != nil {
+			platform.Error(w, 500, "Could not save the assessment settings")
+			return
+		}
+	}
 	in.Version++
 	if _, err = tx.Exec(c, `INSERT INTO settings(key,value) VALUES('assessments',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, mustJSON(in)); err != nil {
 		platform.Error(w, 500, "Could not save the assessment settings")

@@ -5,6 +5,7 @@ import type { Catalog, Widget } from "./model";
 import { newID } from "./model";
 import { HelpTip } from "../../components/HelpTip";
 import { useList } from "../../lib/liststate";
+import type { ProjectList } from "../errors/model";
 import type { SiteList } from "../webanalytics/model";
 
 type Config = Record<string, unknown>;
@@ -369,6 +370,34 @@ function SiteField({
   );
 }
 
+// ProjectField chooses an application of Errors, or all of them.
+function ProjectField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const projects = useList<ProjectList>("/errors/projects");
+  return (
+    <Field
+      label="Application"
+      hint={
+        projects.error ? "The applications could not be loaded." : undefined
+      }
+    >
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Every application</option>
+        {projects.data?.projects.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 // form draws a widget type's own settings.
 function form(
   type: string,
@@ -426,6 +455,32 @@ function form(
           max={365}
           onChange={(v) => set("days", v)}
         />
+      );
+    case "errors":
+      return (
+        <>
+          <ProjectField
+            value={String(c.project ?? "")}
+            onChange={(v) => set("project", v)}
+          />
+          <Field label="Order">
+            <select
+              value={String(c.sort ?? "last")}
+              onChange={(e) => set("sort", e.target.value)}
+            >
+              <option value="last">Last seen</option>
+              <option value="first">Newest</option>
+              <option value="events">Most events</option>
+            </select>
+          </Field>
+          <NumberField
+            label="Rows"
+            value={c.limit}
+            min={1}
+            max={50}
+            onChange={(v) => set("limit", v)}
+          />
+        </>
       );
     case "webanalytics":
       return (

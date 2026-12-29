@@ -2,6 +2,7 @@
 // (drawn from the registry defaults' shape), standard options, thresholds
 // with named steps, value mappings, data links and overrides. A search
 // filters every section.
+import { SuggestInput } from "../../../components/Combobox";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../../lib/api";
 import {
@@ -1198,8 +1199,8 @@ export function OverridesEditor({
                   ))}
                 </select>
               ) : (
-                <input
-                  list={"oe-fields-" + i}
+                <SuggestInput
+                  suggestions={fieldNames}
                   value={
                     typeof o.matcher.options === "string"
                       ? o.matcher.options
@@ -1214,11 +1215,6 @@ export function OverridesEditor({
                 />
               )}
             </label>
-            <datalist id={"oe-fields-" + i}>
-              {fieldNames.map((f) => (
-                <option key={f} value={f} />
-              ))}
-            </datalist>
           </div>
           {o.properties.map((p, k) => (
             <div key={k} className="oe-property">

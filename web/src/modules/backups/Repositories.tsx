@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
@@ -486,15 +487,6 @@ function Editor({
             />
           </Field>
         )}
-        {repositoryKinds[kind]?.fields
-          .filter((field) => field.suggestions)
-          .map((field) => (
-            <datalist key={field.key} id={"kind-" + field.key}>
-              {field.suggestions!.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          ))}
         {kind !== "restic" && (
           <div className="form-grid">
             {repositoryKinds[kind].fields.map((field) =>
@@ -542,12 +534,12 @@ function Editor({
                       }
                     />
                   ) : (
-                    <input
+                    <SuggestInput
                       className="mono"
                       value={String(config[field.key] ?? "")}
                       placeholder={field.placeholder}
                       required={field.required}
-                      list={field.suggestions ? "kind-" + field.key : undefined}
+                      suggestions={field.suggestions}
                       onChange={(e) =>
                         setConfig({ ...config, [field.key]: e.target.value })
                       }
@@ -1436,13 +1428,6 @@ export function RestoreDialog({
   }
   return (
     <Modal title={"Restore from " + repository.name} onClose={onClose}>
-      {paths && paths.length > 0 && (
-        <datalist id="snapshot-paths">
-          {paths.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
-      )}
       <form onSubmit={run}>
         <ErrorBox error={error} />
         <HelpTip doc="backups" className="muted">
@@ -1477,10 +1462,10 @@ export function RestoreDialog({
           label="Directory in the snapshot"
           hint="Restore only this directory's contents, such as /srv/app. Empty: the whole snapshot, under its full paths."
         >
-          <input
+          <SuggestInput
             className="mono"
             value={path}
-            list={paths?.length ? "snapshot-paths" : undefined}
+            suggestions={paths ?? []}
             onChange={(e) => setPath(e.target.value)}
           />
         </Field>

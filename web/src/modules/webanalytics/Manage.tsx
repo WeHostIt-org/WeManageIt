@@ -15,6 +15,7 @@ import {
   serverExample,
   settingsOf,
   snippet,
+  type Funnel,
   type Goal,
   type Share,
   type Site,
@@ -27,6 +28,65 @@ const zones: string[] =
   typeof Intl.supportedValuesOf === "function"
     ? ["UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC")]
     : ["UTC"];
+
+const noGoal: Goal = { name: "", kind: "page", match: "" };
+
+// GoalFields are a goal, or a step of a funnel.
+function GoalFields({
+  goal: g,
+  what,
+  number,
+  onChange,
+  onRemove,
+}: {
+  goal: Goal;
+  what: "Goal" | "Step";
+  number: number;
+  onChange: (next: Partial<Goal>) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <div className="wa-goal">
+      <label>
+        <span>{what} Name</span>
+        <input
+          required
+          maxLength={80}
+          value={g.name}
+          onChange={(e) => onChange({ name: e.target.value })}
+        />
+      </label>
+      <label>
+        <span>Reached By</span>
+        <select
+          value={g.kind}
+          onChange={(e) => onChange({ kind: e.target.value as Goal["kind"] })}
+        >
+          <option value="page">Page</option>
+          <option value="event">Event</option>
+        </select>
+      </label>
+      <label>
+        <span>{g.kind === "page" ? "Path" : "Event Name"}</span>
+        <input
+          required
+          maxLength={300}
+          value={g.match}
+          onChange={(e) => onChange({ match: e.target.value })}
+        />
+      </label>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Remove ${what} ${g.name || number}`}
+          onClick={onRemove}
+        >
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Settings({
   title,
@@ -55,6 +115,10 @@ export function Settings({
   const set = (next: Partial<SiteSettings>) => setF({ ...f, ...next });
   const goal = (i: number, next: Partial<Goal>) =>
     set({ goals: f.goals.map((g, n) => (n === i ? { ...g, ...next } : g)) });
+  const funnel = (i: number, next: Partial<Funnel>) =>
+    set({
+      funnels: f.funnels.map((x, n) => (n === i ? { ...x, ...next } : x)),
+    });
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -154,59 +218,110 @@ export function Settings({
             matches whatever follows.
           </p>
           {f.goals.map((g, i) => (
-            <div className="wa-goal" key={i}>
-              <label>
-                <span>Goal Name</span>
-                <input
-                  required
-                  maxLength={80}
-                  value={g.name}
-                  onChange={(e) => goal(i, { name: e.target.value })}
-                />
-              </label>
-              <label>
-                <span>Reached By</span>
-                <select
-                  value={g.kind}
-                  onChange={(e) =>
-                    goal(i, { kind: e.target.value as Goal["kind"] })
-                  }
-                >
-                  <option value="page">Page</option>
-                  <option value="event">Event</option>
-                </select>
-              </label>
-              <label>
-                <span>{g.kind === "page" ? "Path" : "Event Name"}</span>
-                <input
-                  required
-                  maxLength={300}
-                  value={g.match}
-                  onChange={(e) => goal(i, { match: e.target.value })}
-                />
-              </label>
-              <button
-                type="button"
-                aria-label={`Remove Goal ${g.name || i + 1}`}
-                onClick={() =>
-                  set({ goals: f.goals.filter((_, n) => n !== i) })
-                }
-              >
-                Remove
-              </button>
-            </div>
+            <GoalFields
+              key={i}
+              goal={g}
+              what="Goal"
+              number={i + 1}
+              onChange={(next) => goal(i, next)}
+              onRemove={() => set({ goals: f.goals.filter((_, n) => n !== i) })}
+            />
           ))}
           <button
             type="button"
             onClick={() =>
               set({
-                goals: [...f.goals, { name: "", kind: "page", match: "" }],
+                goals: [...f.goals, noGoal],
               })
             }
           >
             <Plus size={16} aria-hidden="true" />
             Add Goal
           </button>
+        </fieldset>
+        <fieldset>
+          <legend>Funnels</legend>
+          <p className="muted small">
+            Steps that visits go through in order, such as a shop, its cart and
+            a payment.
+          </p>
+          {f.funnels.map((x, i) => {
+            const steps = (next: Goal[]) => funnel(i, { steps: next });
+            return (
+              <div
+                className="wa-funnel"
+                role="group"
+                aria-label={`Funnel ${x.name || i + 1}`}
+                key={i}
+              >
+                <div className="wa-goal">
+                  <label>
+                    <span>Funnel Name</span>
+                    <input
+                      required
+                      maxLength={80}
+                      value={x.name}
+                      onChange={(e) => funnel(i, { name: e.target.value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Remove Funnel ${x.name || i + 1}`}
+                    onClick={() =>
+                      set({ funnels: f.funnels.filter((_, n) => n !== i) })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+                {x.steps.map((g, n) => (
+                  <GoalFields
+                    key={n}
+                    goal={g}
+                    what="Step"
+                    number={n + 1}
+                    onChange={(next) =>
+                      steps(
+                        x.steps.map((o, k) =>
+                          k === n ? { ...o, ...next } : o,
+                        ),
+                      )
+                    }
+                    onRemove={
+                      x.steps.length > 2
+                        ? () => steps(x.steps.filter((_, k) => k !== n))
+                        : undefined
+                    }
+                  />
+                ))}
+                {x.steps.length < 10 && (
+                  <button
+                    type="button"
+                    onClick={() => steps([...x.steps, noGoal])}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Add Step
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {f.funnels.length < 20 && (
+            <button
+              type="button"
+              onClick={() =>
+                set({
+                  funnels: [
+                    ...f.funnels,
+                    { name: "", steps: [noGoal, noGoal] },
+                  ],
+                })
+              }
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add Funnel
+            </button>
+          )}
         </fieldset>
         {!tenant && (
           <Field

@@ -339,6 +339,27 @@ func (m *Module) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 	return true
 }
 
+// LocalPassword says an account signs in with a password kept here; when
+// that cannot be read it says yes, the stricter answer.
+func (m *Module) LocalPassword(ctx context.Context, userID string) bool {
+	var local bool
+	if err := m.DB.QueryRow(ctx, `SELECT password_hash<>'' FROM users WHERE id::text=$1`, userID).Scan(&local); err != nil {
+		return true
+	}
+	return local
+}
+
+// CheckPassword checks the signed-in person's password, however recently
+// they signed in, answering the request when it is wrong or locked. An
+// account without one never passes.
+func (m *Module) CheckPassword(w http.ResponseWriter, r *http.Request, userID, password string) bool {
+	if password == "" || !m.LocalPassword(r.Context(), userID) {
+		platform.Error(w, 403, "Enter your password")
+		return false
+	}
+	return m.checkCurrentPassword(w, r, userID, password)
+}
+
 // hashSlots bounds how many passwords requests that need no sign-in
 // (registration, invitations, reset links) hash at once, so bursts from
 // many addresses cannot use all of Core's CPU (audit 2026-11 L-4).

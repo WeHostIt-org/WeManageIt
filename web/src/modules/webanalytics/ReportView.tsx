@@ -195,6 +195,42 @@ export function ReportView({
             </TableWrap>
           </Panel>
         )}
+        {r.funnels.map((f) => (
+          <Panel key={f.name} title={f.name} meta="Funnel" flush>
+            <TableWrap label={`Funnel ${f.name}`}>
+              <table className="wa-rows">
+                <thead>
+                  <tr>
+                    <th scope="col">Step</th>
+                    <th scope="col">Visits</th>
+                    <th scope="col">Share</th>
+                    <th scope="col">Went On</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {f.steps.map((s, i) => (
+                    <tr key={i}>
+                      <th scope="row">
+                        {i + 1}. {s.name}
+                        <small>
+                          {s.kind === "page" ? "Page" : "Event"} {s.match}
+                        </small>
+                        <span
+                          className="wa-share"
+                          style={{ inlineSize: `${(s.rate ?? 0) * 100}%` }}
+                          aria-hidden="true"
+                        />
+                      </th>
+                      <td>{count(s.visits)}</td>
+                      <td>{percent(s.rate)}</td>
+                      <td>{i ? percent(s.kept) : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </Panel>
+        ))}
       </div>
     </>
   );

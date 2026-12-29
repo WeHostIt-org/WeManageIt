@@ -272,7 +272,11 @@ export function Invitations({
         )}
       </Panel>
       {created && (
-        <Modal title="Invitation Created" onClose={() => setCreated(null)}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Invitation Created"
+          onClose={() => setCreated(null)}
+        >
           <p>
             Send this link to the person you invited. It is shown once; anyone
             with it can accept the invitation until it expires.

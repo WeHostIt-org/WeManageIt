@@ -48,18 +48,26 @@ type RequestInput struct {
 	// WorkspaceID is the workspace the change belongs to; the default
 	// workspace when it belongs to none.
 	WorkspaceID string
+	// Asks says whether YOLO Mode may run it without a person's answer:
+	// AsksNever, AsksScripts, AsksProduction, or in words why it always
+	// waits. Empty always waits.
+	Asks string
 }
 
 // RequestView is a request as tools and pages show it.
 type RequestView struct {
-	ID          string     `json:"id"`
-	Kind        string     `json:"kind"`
-	Tool        string     `json:"tool"`
-	Title       string     `json:"title"`
-	Summary     string     `json:"summary"`
-	Client      string     `json:"client"`
-	Username    string     `json:"username,omitempty"`
-	State       string     `json:"state"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Tool     string `json:"tool"`
+	Title    string `json:"title"`
+	Summary  string `json:"summary"`
+	Client   string `json:"client"`
+	Username string `json:"username,omitempty"`
+	State    string `json:"state"`
+	// Unasked says YOLO Mode ran it without asking.
+	Unasked bool `json:"unasked,omitempty"`
+	// Why says why it waits even though YOLO Mode was on.
+	Why         string     `json:"why,omitempty"`
 	ApprovalID  string     `json:"approvalId"`
 	ApprovalURL string     `json:"approvalUrl,omitempty"`
 	Result      any        `json:"result,omitempty"`
@@ -186,9 +194,38 @@ func (m *Module) OpenRequest(ctx context.Context, p platform.AIPrincipal, u plat
 		ws = workspaces.DefaultID
 	}
 	title := clip(Visible(in.Title), 180)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,pin,shown_hash,turn_id)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 160), in.Tool, in.Node, title, clip(Visible(in.Summary), 6000), args, pin, digestText(desc), turn); err != nil {
+	yolo, why := "", ""
+	if p.Kind == "assistant" && yoloOf(ctx) != "" {
+		var policy YoloPolicy
+		if yolo, policy = m.yoloID(ctx, u.ID, p.ID); yolo != "" {
+			why = policy.asksWhy(in.Asks)
+		}
+	}
+	if yolo != "" && why == "" {
+		// Counted only while it is still on: one that ended this moment asks.
+		tag, err := m.DB.Exec(ctx, `UPDATE ai_yolo y SET acted=acted+1 WHERE y.id::text=$1 AND `+yoloLive, yolo)
+		if err != nil {
+			return RequestView{}, err
+		}
+		if tag.RowsAffected() > 0 {
+			if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,pin,shown_hash,turn_id,state,unasked)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'running',true)`,
+				id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 160), in.Tool, in.Node, title, clip(Visible(in.Summary), 6000), args, pin, digestText(desc), turn); err != nil {
+				return RequestView{}, err
+			}
+			// It passes every check an approved request passes, then runs.
+			var again, against map[string]any
+			_ = json.Unmarshal(args, &again)
+			_ = json.Unmarshal(pin, &against)
+			m.run(ctx, id, u.ID, in.Kind, p, in.Tool, in.Node, again, against)
+			return m.ClientRequest(ctx, p, id)
+		}
+	} else if yolo != "" {
+		_, _ = m.DB.Exec(ctx, `UPDATE ai_yolo SET asked=asked+1 WHERE id::text=$1`, yolo)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,pin,shown_hash,turn_id,why)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 160), in.Tool, in.Node, title, clip(Visible(in.Summary), 6000), args, pin, digestText(desc), turn, why); err != nil {
 		return RequestView{}, err
 	}
 	a, err := m.Approvals.Open(ctx, approvals.Request{WorkspaceID: ws, Kind: ApprovalKind, RunID: id, Key: "ai", SourceID: in.Tool, SourceName: "AI client " + clip(Visible(p.Client), 120),
@@ -232,7 +269,7 @@ func (m *Module) ClientRequest(ctx context.Context, p platform.AIPrincipal, id s
 func (m *Module) requests(ctx context.Context, userID string, p platform.AIPrincipal, id string, limit int) ([]RequestView, error) {
 	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.kind,r.tool,r.title,r.summary,r.client,COALESCE(u.username,''),
  CASE WHEN r.state='waiting' AND a.state IS NOT NULL AND a.state<>'waiting' THEN a.state WHEN r.state='waiting' AND a.expires_at<now() THEN 'expired' ELSE r.state END,
- r.approval_id,r.result,r.error,r.created_at,r.finished_at
+ r.approval_id,r.result,r.error,r.created_at,r.finished_at,r.unasked,r.why
  FROM ai_requests r LEFT JOIN users u ON u.id::text=r.user_id LEFT JOIN approvals a ON a.id::text=r.approval_id AND r.approval_id<>''
  WHERE r.tenant_id=$1 AND ($2='' OR r.user_id=$2) AND ($3='' OR r.id::text=$3) AND ($5='' OR (r.principal_kind=$5 AND r.principal_id=$6))
  ORDER BY r.created_at DESC LIMIT $4`, tid(ctx), userID, id, limit, p.Kind, p.ID)
@@ -244,7 +281,7 @@ func (m *Module) requests(ctx context.Context, userID string, p platform.AIPrinc
 	for rows.Next() {
 		var v RequestView
 		var result []byte
-		if err := rows.Scan(&v.ID, &v.Kind, &v.Tool, &v.Title, &v.Summary, &v.Client, &v.Username, &v.State, &v.ApprovalID, &result, &v.Error, &v.CreatedAt, &v.FinishedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.Kind, &v.Tool, &v.Title, &v.Summary, &v.Client, &v.Username, &v.State, &v.ApprovalID, &result, &v.Error, &v.CreatedAt, &v.FinishedAt, &v.Unasked, &v.Why); err != nil {
 			return nil, err
 		}
 		if v.State == "approved" {

@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { FlaskConical, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -526,7 +527,6 @@ function AddRule({
     [value, setValue] = useState(""),
     [access, setAccess] = useState("instance:operator");
   useEffect(() => setSource(groupsClaim || sources[0] || ""), [groupsClaim]);
-  const listId = `access-values-${p.id}`;
   const known = hints?.claims.find((c) => c.claim === source);
   const v = value.trim();
   const exact = known?.values.find((x) => x.value === v);
@@ -573,24 +573,20 @@ function AddRule({
       <h3>Add a Rule</h3>
       <div className="identity-form-grid">
         <Field label="SSO group or role">
-          <input
+          <SuggestInput
             value={value}
             required
             maxLength={512}
-            list={listId}
+            suggestions={(known?.values ?? []).map((x) => ({
+              value: x.value,
+              detail: x.people === 1 ? "1 person" : `${x.people} people`,
+            }))}
             spellCheck={false}
             autoComplete="off"
             placeholder={known?.values[0]?.value ?? "wemanageit_admin"}
             onChange={(e) => setValue(e.target.value)}
           />
         </Field>
-        <datalist id={listId}>
-          {(known?.values ?? []).map((x) => (
-            <option key={x.value} value={x.value}>
-              {x.people === 1 ? "1 person" : `${x.people} people`}
-            </option>
-          ))}
-        </datalist>
         {sources.length > 1 && (
           <Field label="Reported in">
             <select value={source} onChange={(e) => setSource(e.target.value)}>

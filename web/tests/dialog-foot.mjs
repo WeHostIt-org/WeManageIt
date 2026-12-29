@@ -29,6 +29,7 @@ const src = (p) => JSON.stringify(path.join(web, "src", p).replace(/\\/g, "/"));
 fs.writeFileSync(
   entry,
   `
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Modal } from ${src("components/ui")};
 import PullImages from ${src("modules/stacks/PullImages")};
@@ -36,7 +37,14 @@ const no = () => {};
 const q = new URLSearchParams(location.search);
 const lines = Array.from({ length: q.get("long") ? 60 : 2 }, (_, i) => <p key={i}>Line {i + 1}</p>);
 const foot = (extra = "") => <div className={"form-actions" + extra}><button type="button">Cancel</button><button className="primary">Save</button></div>;
+function Closing(props) {
+  const [open, setOpen] = useState(true);
+  return open ? <Modal title="Edit Thing" onClose={() => setOpen(false)} {...props}><input type="search" aria-label="Find" /><input aria-label="Name" defaultValue="shop" /><button type="button" role="switch" aria-checked="false">Track</button>{foot()}</Modal> : <div className="panel">Closed</div>;
+}
 const kinds = {
+  closing: <Closing />,
+  once: <Closing closeOnBackdrop={false} />,
+  question: <Closing role="alertdialog" />,
   direct: <Modal title="Direct" onClose={no}>{lines}{foot()}</Modal>,
   form: <Modal title="Form" onClose={no}><form>{lines}{foot()}</form></Modal>,
   "wide sticky": <Modal title="Sticky" onClose={no} wide><form>{lines}{foot(" sticky-actions")}</form></Modal>,
@@ -308,6 +316,53 @@ for (const theme of ["dark", "light"])
         name,
       );
   });
+await check("A click outside a dialog", async () => {
+  const outside = (p) => p.mouse.click(10, 10);
+  const edit = (p) => p.getByRole("dialog", { name: "Edit Thing" });
+  const ask = (p) => p.getByRole("alertdialog", { name: "Discard Changes?" });
+  const closed = (p) => p.getByText("Closed", { exact: true }).waitFor();
+  // Nothing changed, or only a search: it closes.
+  let p = await open("kind=closing");
+  await p.getByLabel("Find").fill("web");
+  await outside(p);
+  await closed(p);
+  // Typed text and a switch are asked about; Keep Editing keeps the text.
+  for (const change of [
+    (q) => q.getByLabel("Name").fill("shop-2"),
+    (q) => q.getByRole("switch").click(),
+  ]) {
+    p = await open("kind=closing");
+    await change(p);
+    await outside(p);
+    await ask(p).waitFor();
+    await outside(p);
+    await ask(p).getByRole("button", { name: "Keep Editing" }).click();
+    await ask(p).waitFor({ state: "detached" });
+    assert.equal(await edit(p).count(), 1);
+    await outside(p);
+    await ask(p).getByRole("button", { name: "Discard Changes" }).click();
+    await closed(p);
+  }
+  // Letting go outside after selecting text inside is not a click outside.
+  p = await open("kind=closing");
+  const box = await p.getByLabel("Name").boundingBox();
+  await p.mouse.move(box.x + 20, box.y + 10);
+  await p.mouse.down();
+  await p.mouse.move(10, 10);
+  await p.mouse.up();
+  assert.equal(await edit(p).count(), 1);
+  // Turned off, shown once, and a question: they stay open.
+  await p.evaluate(() => {
+    document.documentElement.dataset.clickOutside = "false";
+  });
+  await outside(p);
+  assert.equal(await edit(p).count(), 1);
+  for (const kind of ["once", "question"]) {
+    p = await open("kind=" + kind);
+    await outside(p);
+    assert.equal(await p.getByText("Closed", { exact: true }).count(), 0, kind);
+  }
+});
 await browser.close();
 if (failed) {
   console.error(`${failed} check(s) failed.`);

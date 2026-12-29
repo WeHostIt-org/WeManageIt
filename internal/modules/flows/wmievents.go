@@ -47,6 +47,7 @@ var EventTypes = []string{
 	"procedure.succeeded", "procedure.failed",
 	"runbook.completed", "runbook.failed", "runbook.abandoned",
 	"approval.approved", "approval.rejected",
+	"error.new", "error.returned",
 	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
 	"work.issue.sla_breached", "work.issue.linked", "work.issue.moved", "work.issue.deleted", "work.issue.work_logged", "work.issue.button",
 	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",
@@ -61,7 +62,12 @@ var EventTypes = []string{
 // notices go to one person through notify.Personal instead
 // (docs/WORK.md#notifications). Every other EventType but alerts' is in
 // the notification catalogue (TestNotifyInternalEvents).
+//
+// Errors' texts come from whoever holds the key of a public web page, and
+// Errors sends its own alerts (docs/ERROR-TRACKING.md), so its events start
+// Flows only too.
 var FlowOnlyEventTypes = []string{
+	"error.new", "error.returned",
 	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
 	"work.issue.sla_breached", "work.issue.linked", "work.issue.moved", "work.issue.deleted", "work.issue.work_logged", "work.issue.button",
 	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",

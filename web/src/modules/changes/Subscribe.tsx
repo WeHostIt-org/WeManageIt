@@ -158,6 +158,7 @@ export function SubscribeDialog({
   const noKinds = filter.kinds.length === 0;
   return (
     <Modal
+      closeOnBackdrop={false}
       title="Subscribe to the Change Calendar"
       onClose={onClose}
       wide

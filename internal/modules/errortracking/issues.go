@@ -263,7 +263,9 @@ type IssueDetail struct {
 	Tags         []Tag     `json:"tags"`
 	Groups       []Group   `json:"groups"`
 	Deployed     []Release `json:"deployed"`
-	Kept         int       `json:"kept"`
+	// Stack is the one that runs the application, when the project names it.
+	Stack string `json:"stack"`
+	Kept  int    `json:"kept"`
 }
 
 func (m *Module) getIssue(w http.ResponseWriter, r *http.Request) {
@@ -327,6 +329,9 @@ func (m *Module) detail(r *http.Request, x Issue) (IssueDetail, error) {
 		return d, err
 	}
 	if d.Groups, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Group]); err != nil {
+		return d, err
+	}
+	if err = m.DB.QueryRow(ctx, `SELECT COALESCE(settings->'deploys'->>'stack','') FROM error_projects WHERE id=$1`, x.ProjectID).Scan(&d.Stack); err != nil {
 		return d, err
 	}
 	all, err := m.releases(ctx, x.ProjectID, owner(r))

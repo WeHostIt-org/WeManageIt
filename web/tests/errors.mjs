@@ -44,6 +44,7 @@ const project = (id, number, name, more = {}) => ({
     spike: true,
     level: "warning",
   },
+  deploys: { stack: "", service: "", prefix: "", environment: "" },
   revision: 1,
   unresolved: 3,
   events: 5240,
@@ -146,6 +147,7 @@ const detail = (i) => ({
     { hash: "aa", title: "TypeError: Cannot read properties", kept: 80 },
     { hash: "bb", title: "TypeError: x is undefined", kept: 12 },
   ],
+  stack: "",
   deployed: [releases[0]],
   kept: 92,
 });

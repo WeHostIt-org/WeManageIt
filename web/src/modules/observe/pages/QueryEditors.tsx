@@ -2,6 +2,7 @@
 // browser and code), TraceQL (fields and code), SQL (code), profiles (type
 // and label selector) and a JSON editor for every other kind. Each edits
 // one Grafana-shaped target.
+import { SuggestInput } from "../../../components/Combobox";
 import { useEffect, useId, useMemo, useState } from "react";
 import { BookMarked, Plus, Sigma, Trash2, X } from "lucide-react";
 import { EXPR, ExpressionEditor } from "./expression";
@@ -214,9 +215,9 @@ function PromQLEditor({
         <div className="ox-builder">
           <div className="ox-builder-row">
             <label htmlFor={ids + "-ms"}>Metric</label>
-            <input
+            <SuggestInput
               id={ids + "-ms"}
-              list={ids + "-metrics"}
+              suggestions={shown}
               value={metricSearch || metric}
               placeholder={
                 metrics.length
@@ -237,11 +238,6 @@ function PromQLEditor({
                 }
               }}
             />
-            <datalist id={ids + "-metrics"}>
-              {shown.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
           </div>
           <fieldset className="ox-builder-row">
             <legend>Label filters</legend>
@@ -286,9 +282,12 @@ function PromQLEditor({
                   <option value="=~">matches (=~)</option>
                   <option value="!~">does not match (!~)</option>
                 </select>
-                <input
+                <SuggestInput
                   aria-label={`Value of filter ${i + 1}`}
-                  list={ids + "-values-" + i}
+                  suggestions={(valueLabel === f.label ? values : []).slice(
+                    0,
+                    300,
+                  )}
                   value={f.value}
                   onFocus={() => setValueLabel(f.label)}
                   onChange={(e) =>
@@ -301,13 +300,6 @@ function PromQLEditor({
                     )
                   }
                 />
-                <datalist id={ids + "-values-" + i}>
-                  {(valueLabel === f.label ? values : [])
-                    .slice(0, 300)
-                    .map((v) => (
-                      <option key={v} value={v} />
-                    ))}
-                </datalist>
                 <button
                   type="button"
                   className="icon-button"
@@ -900,10 +892,10 @@ function GraphiteEditor({
       <div className="ox-options">
         <label className="ox-wide" htmlFor={id}>
           Target
-          <input
+          <SuggestInput
             id={id}
             className="ox-mono"
-            list={`${id}-nodes`}
+            suggestions={nodes.slice(0, 200).map((n) => prefix + n)}
             value={text}
             placeholder="sumSeries(servers.*.cpu.user)"
             spellCheck={false}
@@ -915,11 +907,6 @@ function GraphiteEditor({
               }
             }}
           />
-          <datalist id={`${id}-nodes`}>
-            {nodes.slice(0, 200).map((n) => (
-              <option key={n} value={prefix + n} />
-            ))}
-          </datalist>
         </label>
       </div>
       <p className="help-text">

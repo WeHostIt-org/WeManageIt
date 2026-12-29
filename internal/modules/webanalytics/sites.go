@@ -33,6 +33,13 @@ type Goal struct {
 	Match string `json:"match"`
 }
 
+// Funnel is several steps that a visit goes through in order, with other
+// pages between them or not.
+type Funnel struct {
+	Name  string `json:"name"`
+	Steps []Goal `json:"steps"`
+}
+
 // SiteSettings are what a site's owner may change.
 type SiteSettings struct {
 	Name    string   `json:"name"`
@@ -48,6 +55,7 @@ type SiteSettings struct {
 	// KeepQuery are the query parameters kept with a page's path.
 	KeepQuery []string `json:"keepQuery"`
 	Goals     []Goal   `json:"goals"`
+	Funnels   []Funnel `json:"funnels"`
 	// Report is off, weekly or monthly.
 	Report string `json:"report"`
 	// LogServer reads visits from the proxy's access log on a server
@@ -112,12 +120,16 @@ type stored struct {
 	RespectSignals bool     `json:"respectSignals"`
 	KeepQuery      []string `json:"keepQuery"`
 	Goals          []Goal   `json:"goals"`
+	Funnels        []Funnel `json:"funnels"`
 	Report         string   `json:"report"`
 }
 
 const (
 	maxSites = 200
 	maxGoals = 50
+	// Each funnel is a query of its own in every report.
+	maxFunnels = 20
+	maxSteps   = 10
 )
 
 var (
@@ -188,6 +200,27 @@ func (s *SiteSettings) check() string {
 	if s.Goals = goals; len(goals) > maxGoals {
 		return "A site has up to 50 goals"
 	}
+	funnels := []Funnel{}
+	for _, f := range s.Funnels {
+		if f.Name = clip(f.Name, 80); f.Name == "" || len(f.Steps) < 2 || len(f.Steps) > maxSteps {
+			return "A funnel has a name and 2 to 10 steps"
+		}
+		if slices.ContainsFunc(funnels, func(x Funnel) bool { return x.Name == f.Name }) {
+			return "Two funnels are named " + f.Name
+		}
+		steps := []Goal{}
+		for _, g := range f.Steps {
+			g.Name, g.Match = clip(g.Name, 80), clip(g.Match, 300)
+			if g.Name == "" || g.Match == "" || (g.Kind != "page" && g.Kind != "event") {
+				return "A step has a name, a kind (page or event) and what it matches"
+			}
+			steps = append(steps, g)
+		}
+		funnels = append(funnels, Funnel{f.Name, steps})
+	}
+	if s.Funnels = funnels; len(funnels) > maxFunnels {
+		return "A site has up to 20 funnels"
+	}
 	if s.Report == "" {
 		s.Report = "off"
 	}
@@ -207,7 +240,7 @@ func (s *SiteSettings) check() string {
 }
 
 func (s SiteSettings) json() string {
-	b, _ := json.Marshal(stored{s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Report})
+	b, _ := json.Marshal(stored{s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report})
 	return string(b)
 }
 
@@ -243,12 +276,15 @@ func sitesOf(ctx context.Context, q querier, now time.Time, where string, args .
 		s.tenant = tenant.ID(owner)
 		v := stored{Timezone: "UTC", KeepMonths: 24, RespectSignals: true, Report: "off"}
 		err := json.Unmarshal(raw, &v)
-		s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Report = v.Timezone, v.KeepMonths, v.RespectSignals, v.KeepQuery, v.Goals, v.Report
+		s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report = v.Timezone, v.KeepMonths, v.RespectSignals, v.KeepQuery, v.Goals, v.Funnels, v.Report
 		if s.KeepQuery == nil {
 			s.KeepQuery = []string{}
 		}
 		if s.Goals == nil {
 			s.Goals = []Goal{}
+		}
+		if s.Funnels == nil {
+			s.Funnels = []Funnel{}
 		}
 		return s, err
 	})

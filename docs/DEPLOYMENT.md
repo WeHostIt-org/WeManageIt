@@ -14,6 +14,13 @@ WeManageIt Core is one server process plus PostgreSQL 18 and Valkey ([Server sta
 | WeSecureIt with Docker Compose | [`compose.vulnerabilities.yaml`](../compose.vulnerabilities.yaml) | The Vulnerabilities edition as an app of its own, with Trivy and an optional agent for its own host's packages ([Installing WeSecureIt](WESECUREIT.md)); Docker only. |
 | WeRecoverIt with Docker Compose | [`compose.backup.yaml`](../compose.backup.yaml) | The Backup edition as an app of its own, with an agent for its own host ([Installing WeRecoverIt](WERECOVERIT.md)); Docker only. |
 
+The commands on this page run from a copy of the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
+
+```sh
+git clone https://github.com/WeHostIt-org/WeManageIt.git
+cd WeManageIt
+```
+
 ## Rules for every platform
 
 - **Run one Core.** Its execution dispatcher holds a database lock, so a second Core against the same database waits instead of running work twice. Update by stopping the old Core before starting the new one: Swarm `order: stop-first`, Kubernetes `strategy: Recreate`, ECS `MinimumHealthyPercent: 0`. Workers ([Workers](WORKERS.md)) scale independently. To run several Cores for availability (one active, the others standbys), see [High availability](HIGH-AVAILABILITY.md).

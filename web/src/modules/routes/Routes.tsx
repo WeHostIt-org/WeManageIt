@@ -976,6 +976,7 @@ export default function Routes({
       )}
       {secret && (
         <Modal
+          closeOnBackdrop={false}
           title={`${secret.route} · Signing Secret`}
           onClose={() => setSecret(null)}
         >

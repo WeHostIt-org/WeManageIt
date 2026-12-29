@@ -8,11 +8,16 @@ A demo is always an installation of its own, with its own database. To look at s
 
 `compose.demo.yaml` runs the demo, its database and an HTTPS proxy. You need a Linux host with Docker, a DNS name that points at it (this page uses `demo.example.com`), and ports 80 and 443.
 
-1. Copy `compose.demo.yaml` to a directory of its own on the host.
+1. In a directory of its own on the host, download `compose.demo.yaml` from the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt):
+
+   ```sh
+   curl -fLO https://raw.githubusercontent.com/WeHostIt-org/WeManageIt/main/compose.demo.yaml
+   ```
+
 2. Beside it, write a `.env` file. Take the proxy image's digest from its registry and check it yourself:
 
    ```sh
-   WMI_REGISTRY=registry.example.com/wemanageit
+   WMI_REGISTRY=registry.wehostit.org/wehostit_staff/wemanageit
    WMI_VERSION=1.0.0
    DEMO_HOST=demo.example.com
    CADDY_IMAGE=caddy:2-alpine@sha256:<digest>

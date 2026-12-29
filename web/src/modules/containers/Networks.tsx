@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -127,17 +128,12 @@ function CreateNetwork({
             label="Driver"
             hint="macvlan and ipvlan need a parent interface option; overlay needs Swarm."
           >
-            <input
-              list="network-drivers"
+            <SuggestInput
+              suggestions={["bridge", "macvlan", "ipvlan", "overlay"]}
               value={form.driver}
               onChange={(e) => set({ driver: e.target.value })}
             />
           </Field>
-          <datalist id="network-drivers">
-            {["bridge", "macvlan", "ipvlan", "overlay"].map((d) => (
-              <option key={d} value={d} />
-            ))}
-          </datalist>
         </div>
         <div className="form-grid">
           <Field label="Subnet" hint="Optional CIDR, such as 172.30.0.0/16.">

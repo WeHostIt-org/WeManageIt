@@ -85,6 +85,16 @@ type Alert struct {
 	Environment, Release string
 }
 
+// Change is an issue that is new or came back, for Flows. It is sent
+// whatever a project's alerts are set to.
+type Change struct {
+	Kind                        string // new or returned
+	Project, ProjectID, IssueID string
+	Number                      int
+	Title, Culprit, Level       string
+	Environment, Release        string
+}
+
 // Module is Errors' server side.
 type Module struct {
 	DB    *pgxpool.Pool
@@ -97,8 +107,14 @@ type Module struct {
 	// limit.
 	TenantOpen func(ctx context.Context, id tenant.ID) bool
 	Limit      func(ctx context.Context, id tenant.ID) *int64
+	// CanReadStack says whether a person may see a Stack, and StackRun reads
+	// what a Stack runs.
+	CanReadStack func(ctx context.Context, userID, id string) bool
+	StackRun     func(ctx context.Context, id string) (StackRun, error)
 	// Notify sends an alert about a platform project's issue.
 	Notify func(ctx context.Context, a Alert) error
+	// Changed is told of a platform project's new and returning issues.
+	Changed func(ctx context.Context, c Change)
 
 	// Limits are the platform's own (limits.go), and MapLimit the bytes of
 	// source maps a tenant's plan allows; nil leaves it to Limits.

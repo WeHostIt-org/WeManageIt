@@ -26,8 +26,6 @@ import {
   can,
   duration,
   issueHash,
-  offered,
-  priorities,
   priorityLabels,
   resolutionLabels,
   searchApi,
@@ -42,6 +40,7 @@ import {
 } from "./model";
 import { BulkChange, bulkText } from "./Bulk";
 import IssueView from "./IssueView";
+import { PersonChoice, PriorityChoice, SizeChoice } from "./IssueChoices";
 import { PersonMark, PriorityMark, TypeMark } from "./marks";
 import { besideOf } from "./panel";
 import {
@@ -743,7 +742,7 @@ export function EditCell({
         .then(setMoves)
         .catch((e) => onError(message(e)));
   }
-  async function save(focus: boolean) {
+  async function save(focus: boolean, value: string) {
     if (busy) return;
     back.current = focus;
     if (value === was) return setOpen(false);
@@ -806,16 +805,25 @@ export function EditCell({
     "aria-busy": busy || undefined,
     value,
     onChange: (e: { target: { value: string } }) => setValue(e.target.value),
-    onBlur: () => void save(false),
+    onBlur: () => void save(false, value),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        void save(true);
+        void save(true, value);
       } else if (e.key === "Escape") {
         e.stopPropagation();
         back.current = true;
         setOpen(false);
       }
+    },
+  };
+  // A dropdown saves as it is chosen from; leaving it changes nothing.
+  const choice = {
+    ...control,
+    startOpen: true,
+    onChange: (v: string) => {
+      setValue(v);
+      void save(true, v);
     },
   };
   switch (column) {
@@ -831,39 +839,17 @@ export function EditCell({
         </select>
       );
     case "priority":
-      return (
-        <select {...control}>
-          {offered(priorities, r.priority).map((x) => (
-            <option key={x} value={x}>
-              {priorityLabels[x]}
-            </option>
-          ))}
-        </select>
-      );
+      return <PriorityChoice {...choice} now={r.priority} />;
     case "size":
-      return (
-        <select {...control}>
-          <option value="">None</option>
-          {Object.entries(sizeLabels).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </select>
-      );
+      return <SizeChoice {...choice} />;
     case "assignee":
       return (
-        <select {...control}>
-          <option value="">Unassigned</option>
-          {was && !people.some((p) => p.id === was) && (
-            <option value={was}>{r.assigneeName}</option>
-          )}
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <PersonChoice
+          {...choice}
+          people={people}
+          current={{ id: was, name: r.assigneeName }}
+          nobody="Unassigned"
+        />
       );
   }
   return (

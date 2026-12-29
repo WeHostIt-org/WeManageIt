@@ -126,6 +126,11 @@
   align-items: end;
   gap: var(--space-8);
 }
+.ai-chat-temp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
 .ai-chat-pick {
   display: grid;
   gap: var(--space-2);
@@ -134,7 +139,7 @@
   color: var(--secondary);
 }
 .ai-chat-pick select,
-.ai-chat-pick input {
+.ai-chat-pick .combobox {
   min-width: 0;
   max-width: 14rem;
 }
@@ -142,7 +147,7 @@
   gap: var(--space-4);
 }
 .ai-chat.compact .ai-chat-pick select,
-.ai-chat.compact .ai-chat-pick input {
+.ai-chat.compact .ai-chat-pick .combobox {
   max-width: 9rem;
 }
 .ai-chat-blocked ul {
@@ -326,6 +331,10 @@
   width: 100%;
   text-align: left;
   overflow-wrap: anywhere;
+}
+.ai-conv-list button small {
+  flex: none;
+  white-space: nowrap;
 }
 .ai-conv-list button[aria-current="true"] {
   border-color: var(--cyan);

@@ -2,6 +2,7 @@
 // floating panel and the AI Assistant page, and the reply being written,
 // which keeps streaming while the person moves between pages.
 import { api, message } from "../../../lib/api";
+import type { Memory, MemoryUse } from "../memory/memory-model";
 
 export type ToolUse = {
   name: string;
@@ -19,6 +20,10 @@ export type AIRequest = {
   state: string;
   approvalId: string;
   error?: string;
+  /** unasked says YOLO Mode ran it without asking. */
+  unasked?: boolean;
+  /** why says why it waits even in YOLO Mode. */
+  why?: string;
   createdAt: string;
 };
 export type ChatMessage = {
@@ -38,6 +43,8 @@ export type ChatMessage = {
   locality?: string;
   state?: string;
   error?: string;
+  /** memories are what the reply read and saved, by ID (docs/AI-MEMORY.md). */
+  memories?: MemoryUse[];
   masked?: number;
   tokens?: number;
   createdAt: string;
@@ -49,12 +56,15 @@ export type ConversationSummary = {
   model: string;
   messages: number;
   running: boolean;
+  /** temporary keeps nothing and is deleted when it is left. */
+  temporary?: boolean;
   createdAt: string;
   updatedAt: string;
 };
 export type Conversation = Omit<ConversationSummary, "messages"> & {
   messages: ChatMessage[];
   requests: AIRequest[];
+  memories: Memory[];
 };
 export type AssistantProvider = {
   name: string;
@@ -110,6 +120,8 @@ export type AssistantState = {
   retentionDays: number;
   digests?: boolean;
   knowledge?: boolean;
+  /** temporary says temporary conversations are allowed. */
+  temporary?: boolean;
   admin: boolean;
   limits?: GroupLimit[];
   groups?: { id: string; name: string }[];
@@ -282,7 +294,18 @@ if (typeof window !== "undefined")
     resetAssistant();
   });
 
+/** leaveTemporary deletes the temporary conversation being left; Core does
+ * it too, when the next one starts or after a day. */
+function leaveTemporary(next = "") {
+  const c = live.conversation;
+  if (c?.temporary && c.id !== next)
+    void api(`/ai/assistant/conversations/${c.id}/clear`, "POST").catch(
+      () => undefined,
+    );
+}
+
 export async function openConversation(id: string) {
+  leaveTemporary(id);
   const gen = generation;
   try {
     const c = await api<Conversation>(`/ai/assistant/conversations/${id}`);
@@ -292,16 +315,16 @@ export async function openConversation(id: string) {
   }
 }
 
-export async function newConversation() {
+export async function newConversation(temporary = false) {
   if (live.running) return;
   try {
     const c = await api<ConversationSummary>(
       "/ai/assistant/conversations",
       "POST",
-      {},
+      { temporary },
     );
     set({
-      conversation: { ...c, messages: [], requests: [] },
+      conversation: { ...c, messages: [], requests: [], memories: [] },
       draft: null,
       error: "",
     });
@@ -312,6 +335,7 @@ export async function newConversation() {
 
 export function closeConversation() {
   if (live.running) return;
+  leaveTemporary();
   set({ conversation: null, draft: null, error: "" });
 }
 
@@ -446,7 +470,9 @@ function apply(e: StreamEvent) {
       if (conv)
         set({
           conversation: { ...conv, requests: [...conv.requests, r] },
-          announce: `Waiting for approval: ${r.title}`,
+          announce: r.unasked
+            ? `${stateLabel(r.state)} without asking: ${r.title}`
+            : `Waiting for approval: ${r.title}`,
         });
       break;
     }

@@ -44,6 +44,13 @@ import {
   items as visitItems,
   type Report as Visits,
 } from "../webanalytics/model";
+import {
+  capital,
+  count,
+  levelTone as errorTone,
+  routeHash as errorHref,
+  type IssueList,
+} from "../errors/model";
 import { serves, type Edition } from "../../lib/edition";
 import { formatDateTime, formatFields } from "../../lib/datetime";
 import { oldestRead } from "../../components/ScoreBasis";
@@ -978,6 +985,52 @@ function WebVisits(ctx: Context) {
   );
 }
 
+// ErrorIssues lists what an application's users run into now.
+function ErrorIssues(ctx: Context) {
+  const project = String(ctx.config.project ?? "");
+  const r = read<IssueList>(ctx, "/api/errors/issues");
+  return (
+    <State r={r}>
+      {r.data?.items.length === 0 ? (
+        <p className="dg-note">
+          <Status tone="good">No unresolved errors</Status>
+        </p>
+      ) : (
+        <ul className="dg-rows">
+          {r.data?.items.map((i) => (
+            <li key={i.id}>
+              <div>
+                <a className="row-link" href={errorHref({ issue: i.id })}>
+                  {i.title}
+                </a>
+                <span>
+                  {[i.culprit, !project && i.project]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <small>
+                  <Status tone={errorTone(i.level) as Tone}>
+                    {capital(i.level)}
+                  </Status>
+                  <span>
+                    {plural(i.events, "event")}
+                    {i.regressedAt && " · Back"} · <Ago at={i.lastAt} />
+                  </span>
+                </small>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="dg-note">
+        <a className="row-link" href={errorHref({ project })}>
+          All errors
+        </a>
+      </p>
+    </State>
+  );
+}
+
 // views draws each widget type; framed false draws it without a panel.
 export const views: Record<
   string,
@@ -990,6 +1043,7 @@ export const views: Record<
   approvals: { view: Approvals },
   delivery: { view: DeliveryNumbers },
   webanalytics: { view: WebVisits },
+  errors: { view: ErrorIssues },
   servers: { view: Servers },
   alerts: { view: Alerts },
   monitors: { view: Monitors },
@@ -1015,6 +1069,7 @@ export const widgetModules: Record<string, string[]> = {
   approvals: ["approvals"],
   delivery: ["deliverymetrics"],
   webanalytics: ["webanalytics"],
+  errors: ["errortracking"],
   servers: ["environments", "monitoring", "agents"],
 };
 
@@ -1032,6 +1087,7 @@ export const widgetSections: Record<string, string> = {
   approvals: "automation/approvals",
   delivery: "automation/delivery-metrics",
   webanalytics: "observe/web-analytics",
+  errors: "observe/errors",
   servers: "infrastructure/environments",
 };
 
