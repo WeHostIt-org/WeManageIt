@@ -22916,7 +22916,7 @@ impl Client {
 
     /// Read how you like Work.
     ///
-    /// The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.
+    /// The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.
     ///
     /// `GET /api/work/preferences` · requires any role.
     pub async fn read_how_you_like_work(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -22925,7 +22925,7 @@ impl Client {
 
     /// Change how you like Work.
     ///
-    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.
+    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.
     ///
     /// `PUT /api/work/preferences` · requires any role.
     ///

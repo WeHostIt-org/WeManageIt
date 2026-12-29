@@ -117548,6 +117548,8 @@ pub struct WorkPortalFileInput {
 pub struct WorkPreferences {
     #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
     pub columns: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "issueOpens", skip_serializing_if = "::std::option::Option::is_none")]
+    pub issue_opens: ::std::option::Option<::std::string::String>,
     #[serde(rename = "pinnedFields", skip_serializing_if = "::std::option::Option::is_none")]
     pub pinned_fields: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "shortcuts", skip_serializing_if = "::std::option::Option::is_none")]
