@@ -571,6 +571,20 @@
     "Status": 200
   },
   {
+    "Name": "changePersonSUsername",
+    "Method": "PUT",
+    "Path": "/api/users/{id}/username",
+    "Title": "Change a person's username",
+    "Note": "Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.",
+    "Access": "admin",
+    "Input": "UsernameInput",
+    "Output": "UsernameChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readMailServer",
     "Method": "GET",
     "Path": "/api/authentication/mail",

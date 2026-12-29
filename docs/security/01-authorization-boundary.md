@@ -97,6 +97,7 @@ too.
 | applyMigration, rollbackMigration | `guardAdministrators` on each account |
 | closeReview | `guardAdministrators` on each revoked account |
 | revokeSession, revokeUserSessions, setOwner, setUserEmail | `guardAdministrators` on the account |
+| setUsername | `guardAdministrators` on the account, and on the deleted account whose name it takes |
 | saveMail | A super administrator, because mail carries administrators' reset links |
 
 ## Not covered here (follow-ups)

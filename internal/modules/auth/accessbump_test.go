@@ -48,6 +48,7 @@ var accessDynamicExempt = map[string]string{
 	"inspect.go:expireAccounts":           "sessions, auth_api_keys and auth_challenges, from a fixed list",
 	"mfareset.go:resetMFA":                "auth_totp, auth_passkeys and auth_recovery, from a fixed list",
 	"lifecycle.go:offboardOne":            "moves owner_id and owner columns to the new owner; the access tables it writes are named, so it is checked as a writer",
+	"rename.go:carryUsername":             "only columns that name a person by username (usernameColumns), such as added_by; none of them gives access",
 	"../workspaces/items.go:assign":       "a workspace item's own table (kinds)",
 	"../workspaces/items.go:move":         "a workspace item's own table (kinds)",
 	"../workspaces/trash.go:restore":      "a workspace item's own table, from its trash snapshot",
