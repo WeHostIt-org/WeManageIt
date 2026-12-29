@@ -232,7 +232,7 @@ To declare a page, add it to `pageWidths` (a page missing there does not compile
 Graphite is flat. Depth is tonal: canvas, panel and raised surfaces, separated by 1px edges and dividers. There is no glow, glass, gradient or coloured rail; nested content inside a panel is divided by rules, not lifted.
 
 ### Shadow Vocabulary
-- **Floating menu** (`box-shadow: 0 12px 32px #0006`): the action menu only, fixed to the viewport so scrolling tables never clip it. No other surface casts a shadow.
+- **Floating menu** (`box-shadow: 0 12px 32px #0006`): the action menu and a Combobox's list only, fixed to the viewport so scrolling tables never clip them. No other surface casts a shadow.
 
 ### Named Rules
 **The Meaning Is Not a Rail Rule.** State lives in text and icons. Sequences such as procedure stages use a neutral divider on the left edge, never a status-coloured bar.
@@ -277,6 +277,9 @@ One system, five pieces, in `web/src/components` and `web/src/lib/loading.ts`:
 With reduced motion (the system setting or the app's Reduce motion preference) nothing moves: the bar is a still full-width line, the spinner a still ring, the skeleton still grey shapes with no sweep. Short inline waits (a select's options, a small inline panel, a header's count) may say "Loading…" in words.
 
 The desktop app draws the first three pieces (`desktop/app/ui/components/loading.slint`, decided in `desktop/app/src/loading.rs`): every task the app spawns counts for the top bar unless it was started as background work (the live connection, its refreshes, polling, followed runs and logs), with the same 150 ms, 300 ms and 30 s timings; its `Button` takes `busy` and `busy-text`; a table still loading shows skeleton rows under its headings and a form still loading shows the `dialog` shape. It has no reduced-motion setting yet, so these always move.
+
+### Combobox
+A box that searches or suggests, in `components/Combobox.tsx`, never the browser's `<datalist>`: `SuggestInput` takes any text and suggests values, `Choice` picks one option as a select does but can be searched, and `Combobox` is what both are made of. The list is as wide as its box, at least 280px, opens upward near the bottom of the window and sits above dialogs. An option has an optional mark, a label with the match in bold, and a quieter second line; the one chosen has a cyan tick, the one the arrow keys are on the selected fill. Enter chooses, Escape closes only the list, and an empty search says so in words.
 
 ### Confirm Dialog
 Never the browser's `confirm()`. `await confirmAction({ title, body, confirmLabel, danger })` (components/ConfirmDialog.tsx; `ConfirmHost` is mounted once in main.tsx) resolves true or false. It is a `role="alertdialog"` on `Modal`, labelled by its title and described by its body. The title names the thing (`Delete Rule “cpu-high”?`); the body states the consequence in one sentence, only where it is known; the confirm button names the action in Title Case (never "OK"), with the danger style when destructive. Focus starts on Cancel; Escape, Close and a backdrop click cancel; Tab is trapped; focus returns to the opener.

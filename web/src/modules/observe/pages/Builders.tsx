@@ -3,6 +3,7 @@
 // filters and a metric) and TraceQL (conditions joined with and/or). Each
 // writes its query text as it changes; the builder's fields are kept on the
 // target (builder) so it reopens as it was.
+import { SuggestInput } from "../../../components/Combobox";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { metadata, type Datasource, type Target } from "./api";
@@ -63,22 +64,21 @@ function ColumnInput({
   value,
   onChange,
   label,
-  listId,
+  columns,
   allowStar,
 }: {
   value: string;
   onChange: (v: string) => void;
-  columns?: string[];
+  columns: string[];
   label: string;
-  listId: string;
   allowStar?: boolean;
 }) {
   return (
     <label>
       {label}
-      <input
+      <SuggestInput
         value={value}
-        list={listId}
+        suggestions={columns}
         placeholder={allowStar ? "* or a column" : "Column"}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -108,7 +108,6 @@ export function SQLBuilder({
   };
   const dialect = dialectOf(ds.kind);
   const columns = useColumns(ds.uid, b.table, ds.capabilities?.tables ?? true);
-  const listId = `sql-cols-${target.refId}-${ds.uid}`;
   const set = (n: Partial<SQLBuild>) => {
     const next = { ...b, ...n };
     onChange({
@@ -121,31 +120,20 @@ export function SQLBuilder({
   };
   return (
     <div className="ox-builder ox-sql-builder">
-      <datalist id={listId}>
-        {columns.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
       <div className="ox-options">
         <label>
           Table
-          <input
+          <SuggestInput
             value={b.table}
-            list={`${listId}-tables`}
+            suggestions={tables}
             onChange={(e) => set({ table: e.target.value })}
             placeholder="schema.table"
           />
-          <datalist id={`${listId}-tables`}>
-            {tables.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
         </label>
         <ColumnInput
           label="Time column"
           value={b.timeColumn}
           columns={columns}
-          listId={listId}
           onChange={(v) => set({ timeColumn: v })}
         />
         <label>
@@ -191,7 +179,6 @@ export function SQLBuilder({
               label="Column"
               value={c.column}
               columns={columns}
-              listId={listId}
               allowStar
               onChange={(v) =>
                 set({ columns: replaceAt(b.columns, i, { ...c, column: v }) })
@@ -243,7 +230,6 @@ export function SQLBuilder({
               label="Column"
               value={f.column}
               columns={columns}
-              listId={listId}
               onChange={(v) =>
                 set({ filters: replaceAt(b.filters, i, { ...f, column: v }) })
               }
@@ -314,7 +300,6 @@ export function SQLBuilder({
           label="Order by"
           value={b.orderBy}
           columns={columns}
-          listId={listId}
           onChange={(v) => set({ orderBy: v })}
         />
         <label className="check">
@@ -369,7 +354,6 @@ export function LogBuilder({
     const next = { ...b, ...n };
     onChange({ ...target, builder: next, expr: buildLogPipeline(next) });
   };
-  const listId = `log-labels-${target.refId}`;
   const labelRows = (
     key: "selector" | "labelFilters",
     ops: string[],
@@ -382,9 +366,9 @@ export function LogBuilder({
         <div className="ox-options" key={i}>
           <label>
             Label
-            <input
+            <SuggestInput
               value={l.label}
-              list={listId}
+              suggestions={labels}
               onChange={(e) =>
                 set({
                   [key]: replaceAt(b[key], i, { ...l, label: e.target.value }),
@@ -436,11 +420,6 @@ export function LogBuilder({
   );
   return (
     <div className="ox-builder">
-      <datalist id={listId}>
-        {labels.map((l) => (
-          <option key={l} value={l} />
-        ))}
-      </datalist>
       {labelRows(
         "selector",
         ["=", "!=", "=~", "!~"],
@@ -578,9 +557,10 @@ export function LogBuilder({
             </label>
             <label>
               Sum by
-              <input
+              <SuggestInput
                 value={b.sumBy.join(", ")}
-                list={listId}
+                separator=","
+                suggestions={labels}
                 placeholder="service, level"
                 onChange={(e) =>
                   set({ sumBy: e.target.value.split(",").map((s) => s.trim()) })
@@ -617,19 +597,8 @@ export function TraceBuilder({
     const next = { ...b, ...n };
     onChange({ ...target, builder: next, query: buildTraceQL(next) });
   };
-  const listId = `trace-fields-${target.refId}`;
   return (
     <div className="ox-builder">
-      <datalist id={listId}>
-        {traceFields.map((f) => (
-          <option key={f} value={f} />
-        ))}
-      </datalist>
-      <datalist id={listId + "-services"}>
-        {services.map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
       <fieldset className="ox-rows">
         <legend>Spans where</legend>
         <div
@@ -656,9 +625,9 @@ export function TraceBuilder({
           <div className="ox-options" key={i}>
             <label>
               Field
-              <input
+              <SuggestInput
                 value={c.field}
-                list={listId}
+                suggestions={traceFields}
                 onChange={(e) =>
                   set({
                     conditions: replaceAt(b.conditions, i, {
@@ -689,12 +658,10 @@ export function TraceBuilder({
             </label>
             <label>
               Value
-              <input
+              <SuggestInput
                 value={c.value}
-                list={
-                  c.field === "resource.service.name"
-                    ? listId + "-services"
-                    : undefined
+                suggestions={
+                  c.field === "resource.service.name" ? services : []
                 }
                 placeholder={
                   c.field === "duration"

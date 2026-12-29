@@ -139,7 +139,7 @@
   color: var(--secondary);
 }
 .ai-chat-pick select,
-.ai-chat-pick input {
+.ai-chat-pick .combobox {
   min-width: 0;
   max-width: 14rem;
 }
@@ -147,7 +147,7 @@
   gap: var(--space-4);
 }
 .ai-chat.compact .ai-chat-pick select,
-.ai-chat.compact .ai-chat-pick input {
+.ai-chat.compact .ai-chat-pick .combobox {
   max-width: 9rem;
 }
 .ai-chat-blocked ul {

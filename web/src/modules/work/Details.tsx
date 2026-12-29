@@ -10,9 +10,7 @@ import {
   dayLabel,
   duration,
   issueHash,
-  offered,
   parseDuration,
-  priorities,
   priorityLabels,
   resolutionLabels,
   sizeLabels,
@@ -38,6 +36,12 @@ import {
   timeOf,
   typeChoices,
 } from "./issueFields";
+import {
+  PersonChoice,
+  PriorityChoice,
+  SizeChoice,
+  TypeChoice,
+} from "./IssueChoices";
 import { PersonMark, PriorityMark, TypeMark } from "./marks";
 import { savePreferences, usePreferences } from "./store";
 import { CustomInput, customText } from "./ui";
@@ -216,22 +220,15 @@ export function Details({
       may: live && can(issue, "assign"),
       value: issue.assigneeId,
       edit: (v, _, done) => (
-        <select
+        <PersonChoice
           aria-label="Assignee"
+          startOpen
           value={v}
-          onChange={(e) => done(e.target.value)}
-        >
-          <option value="">Unassigned</option>
-          {issue.assigneeId &&
-            !people.some((p) => p.id === issue.assigneeId) && (
-              <option value={issue.assigneeId}>{issue.assigneeName}</option>
-            )}
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          people={people}
+          current={{ id: issue.assigneeId, name: issue.assigneeName }}
+          nobody="Unassigned"
+          onChange={done}
+        />
       ),
       save: (assigneeId) => put({ assigneeId }),
     }),
@@ -247,17 +244,13 @@ export function Details({
       may: edits && kinds.length > 1,
       value: issue.typeId,
       edit: (v, _, done) => (
-        <select
+        <TypeChoice
           aria-label="Type"
+          startOpen
           value={v}
-          onChange={(e) => done(e.target.value)}
-        >
-          {kinds.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          types={kinds}
+          onChange={done}
+        />
       ),
       save: (typeId) => put({ typeId }),
     }),
@@ -274,17 +267,13 @@ export function Details({
       empty: false,
       value: issue.priority as string,
       edit: (v, _, done) => (
-        <select
+        <PriorityChoice
           aria-label="Priority"
+          startOpen
           value={v}
-          onChange={(e) => done(e.target.value)}
-        >
-          {offered(priorities, issue.priority).map((x) => (
-            <option key={x} value={x}>
-              {priorityLabels[x]}
-            </option>
-          ))}
-        </select>
+          now={issue.priority}
+          onChange={done}
+        />
       ),
       save: (priority) => put({ priority }),
     }),
@@ -301,7 +290,7 @@ export function Details({
       always: parents.length > 0,
       may: edits && (parents.length > 0 || !!issue.parent),
       value: issue.parent?.key ?? "",
-      edit: (v, set) => (
+      edit: (v, set, done) => (
         <Named label="Parent">
           {(id) => (
             <ParentPicker
@@ -310,6 +299,8 @@ export function Details({
               types={parents}
               value={v}
               onChange={set}
+              onPick={done}
+              startOpen
             />
           )}
         </Named>
@@ -332,6 +323,7 @@ export function Details({
           {(id) => (
             <SprintPicker
               id={id}
+              startOpen
               sprints={sprints}
               value={v}
               current={{
@@ -395,18 +387,7 @@ export function Details({
       empty: !issue.size,
       value: issue.size ?? "",
       edit: (v, _, done) => (
-        <select
-          aria-label="Size"
-          value={v}
-          onChange={(e) => done(e.target.value)}
-        >
-          <option value="">None</option>
-          {Object.entries(sizeLabels).map(([id, l]) => (
-            <option key={id} value={id}>
-              {l}
-            </option>
-          ))}
-        </select>
+        <SizeChoice aria-label="Size" startOpen value={v} onChange={done} />
       ),
       save: (size) => put({ size }),
     }),
@@ -732,4 +713,4 @@ function Named({
 }
 
 const isChoice = (label: string) =>
-  ["Assignee", "Priority", "Sprint", "Size"].includes(label);
+  ["Assignee", "Type", "Parent", "Priority", "Sprint", "Size"].includes(label);

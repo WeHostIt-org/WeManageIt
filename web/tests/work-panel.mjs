@@ -98,7 +98,10 @@ try {
   // Fields are changed where they are read, and the board follows.
   await card(1).getByText("Images jump").click();
   await panel.getByRole("button", { name: "Edit Priority" }).click();
-  await panel.getByLabel("Priority", { exact: true }).selectOption("high");
+  await page
+    .getByRole("listbox", { name: "Suggestions" })
+    .getByRole("option", { name: "High", exact: true })
+    .click();
   await expect(
     panel.locator(".work-details").getByText("High", { exact: true }),
   ).toBeVisible();

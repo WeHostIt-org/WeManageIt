@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../../components/Combobox";
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
@@ -392,20 +393,15 @@ export function ScheduleSettings({
       )}
       <div className="field">
         <label htmlFor={id("timezone")}>Time zone</label>
-        <input
+        <SuggestInput
           id={id("timezone")}
-          list={id("zones")}
+          suggestions={zones()}
           spellCheck={false}
           maxLength={100}
           value={String(params.timezone ?? "")}
           placeholder="UTC"
           onChange={(e) => setParam("timezone", e.target.value)}
         />
-        <datalist id={id("zones")}>
-          {zones().map((z) => (
-            <option key={z} value={z} />
-          ))}
-        </datalist>
       </div>
       <div className="field">
         <label htmlFor={id("endAt")}>End date</label>

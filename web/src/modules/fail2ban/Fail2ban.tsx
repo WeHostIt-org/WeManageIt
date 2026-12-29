@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Ban, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
@@ -206,9 +207,9 @@ export function BanDialog({
         </Field>
         <Field label="Jail">
           {servers ? (
-            <input
+            <SuggestInput
               value={jail}
-              list="fail2ban-jails"
+              suggestions={jails}
               onChange={(e) => setJail(e.target.value)}
             />
           ) : (
@@ -222,11 +223,6 @@ export function BanDialog({
       </div>
       {servers && (
         <>
-          <datalist id="fail2ban-jails">
-            {jails.map((j) => (
-              <option key={j} value={j} />
-            ))}
-          </datalist>
           <fieldset>
             <legend>Servers</legend>
             {servers.map((s) => (

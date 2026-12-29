@@ -416,7 +416,10 @@ try {
   const beside = page.getByRole("complementary", { name: `Issue ${ops}-6` });
   await beside.getByRole("button", { name: /^Edit Type/ }).click();
   await shot("type-in-place");
-  await beside.getByLabel("Type", { exact: true }).selectOption("Epic");
+  await page
+    .getByRole("listbox", { name: "Suggestions" })
+    .getByRole("option", { name: "Epic" })
+    .click();
   await expect
     .poll(async () => (await request(`/work/issues/${ops}-6`)).typeName)
     .toBe("Epic");

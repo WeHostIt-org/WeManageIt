@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { Button } from "../../components/Button";
 // The guided application form: an image becomes a workload with its
 // Service, Ingress, variables and volumes. A preview runs everything as a
@@ -254,16 +255,11 @@ export function AppForm({
               label="Stack"
               hint="Optional: groups applications that belong together."
             >
-              <input
-                list="kube-stacks"
+              <SuggestInput
+                suggestions={stacks}
                 value={spec.stack}
                 onChange={(e) => set({ stack: e.target.value.trim() })}
               />
-              <datalist id="kube-stacks">
-                {stacks.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
             </Field>
             <Field
               helpDoc="kubernetes"

@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -512,18 +513,13 @@ function PolicyDialog({
                 />
               </Field>
               <Field label="Time Zone">
-                <input
+                <SuggestInput
                   value={p.timeZone}
                   maxLength={64}
-                  list="remote-policy-zones"
+                  suggestions={timeZones()}
                   autoComplete="off"
                   onChange={(e) => set({ timeZone: e.target.value })}
                 />
-                <datalist id="remote-policy-zones">
-                  {timeZones().map((z) => (
-                    <option key={z} value={z} />
-                  ))}
-                </datalist>
               </Field>
             </div>
           )}

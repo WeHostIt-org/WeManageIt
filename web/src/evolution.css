@@ -4391,6 +4391,8 @@ input[type="file"]::file-selector-button {
   > *
   + * {
   margin-top: var(--space-8);
+  /* A control keeps its height beside one with more under it. */
+  align-self: start;
 }
 
 /* A field label's "?" (HelpTip beside, Field) runs on after the label's

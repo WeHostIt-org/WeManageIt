@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -746,19 +747,14 @@ function AddTemplate({
           keepHint
           hint="An event type or a glob such as alert.* or *."
         >
-          <input
+          <SuggestInput
             className="notify-mono"
-            list="notify-event-types"
+            suggestions={types}
             value={type}
             autoFocus
             onChange={(e) => setType(e.target.value)}
           />
         </Field>
-        <datalist id="notify-event-types">
-          {types.map((k) => (
-            <option key={k} value={k} />
-          ))}
-        </datalist>
         <Field label="Format">
           <select
             value={format}

@@ -2,6 +2,7 @@
 // requests waiting for approval, and the box to write in. The floating
 // panel and the AI Assistant page both show this, on one shared
 // conversation (store.ts).
+import { SuggestInput } from "../../../components/Combobox";
 import {
   useEffect,
   useId,
@@ -296,17 +297,12 @@ export function Chat({
         </label>
         <label className="ai-chat-pick">
           <span>Model</span>
-          <input
-            list={`${id}-models`}
+          <SuggestInput
+            suggestions={chosen?.models ?? []}
             value={model}
             disabled={live.running}
             onChange={(e) => setModel(e.target.value)}
           />
-          <datalist id={`${id}-models`}>
-            {chosen?.models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
         </label>
         <YoloControl state={yolo} disabled={live.running} />
       </div>

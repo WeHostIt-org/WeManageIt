@@ -17,12 +17,23 @@ export function parentTypes(
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, " ")}"`;
 
-/** parentQuery is the WQL that finds parents to offer, by key or words. */
+/** parentQuery is the WQL that finds parents to offer, by key, by the number
+ * in the project's keys, or by words. project is its key. */
 export function parentQuery(project: string, types: IssueType[], text = "") {
   const words = text.trim();
+  const key = isKey(words)
+    ? words
+    : /^\d+$/.test(words) && isKey(`${project}-${words}`)
+      ? `${project}-${words}`
+      : "";
+  const summary = `summary ~ ${quote(words)}`;
   return (
     `project = ${quote(project)} AND type IN (${types.map((t) => quote(t.name)).join(", ")})` +
-    (words ? ` AND summary ~ ${quote(words)}` : "") +
+    (!words
+      ? ""
+      : key
+        ? ` AND (key = ${quote(key.toUpperCase())} OR ${summary})`
+        : ` AND ${summary}`) +
     " ORDER BY updated DESC"
   );
 }
