@@ -109723,6 +109723,28 @@ pub struct UserAccessWorkspacesItem {
     pub via: ::std::string::String,
 }
 
+/// `UsernameChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UsernameChange {
+    #[serde(rename = "previous")]
+    pub previous: ::std::string::String,
+    #[serde(rename = "released")]
+    pub released: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `UsernameInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UsernameInput {
+    #[serde(rename = "takeFromDeleted", skip_serializing_if = "::std::option::Option::is_none")]
+    pub take_from_deleted: ::std::option::Option<bool>,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
 /// `ValkeyAcknowledged` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

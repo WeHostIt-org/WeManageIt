@@ -2330,6 +2330,8 @@ export type UptimeWindow = { active?: boolean; cron?: string; daysOfMonth?: numb
 export type UptimeWindowStatus = { active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; pageAfter: boolean | null; startTime: string; starts: string | null; strategy: string; suppressPaging: boolean | null; targets: ({ id: string; kind: string; })[] | null; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type UserAccess = { allowed: number; apiKeys: ({ expiresAt: string; lastUsed: string | null; name: string; role: string; })[] | null; createdAt: string; denied: ({ access: string; method: string; path: string; title: string; })[] | null; email: string; emergency: boolean; expiresAt: string | null; explanation: string[] | null; history: ({ action: string; actor: string; at: string; outcome: string; resource: string; })[] | null; id: string; identities: ({ denied: boolean; groups: string[] | null; groupsAt: string | null; groupsState: string; kind: string; lastLogin: string | null; matched: string[] | null; provider: string; providerId: string; releasable: boolean; stale: boolean; subject: string; })[] | null; lastSeen: string | null; offboarded: string | null; owner: string; ownerId: string; passkeys: number; reviews: ({ appliedAt: string | null; decidedAt: string | null; decidedBy: string; decision: string; dueAt: string; note: string; review: string; reviewId: string; reviewer: string; snapshot: Record<string, unknown> | null; userId: string; username: string; })[] | null; role: string; roleSource: string; roleSourceName: string; scope: string; sessions: ({ address: string; amr: string[] | null; assurance: string; client: string; createdAt: string; current: boolean; device: string; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; })[] | null; status: string; statusReason: string; totp: boolean; username: string; workspaces: ({ id: string; name: string; role: string; via: string; })[] | null; };
+export type UsernameChange = { previous: string; released: string; username: string; };
+export type UsernameInput = { takeFromDeleted?: boolean; username: string; };
 export type ValkeyAcknowledged = { acknowledgedUntil: string; };
 export type ValkeyInput = { address?: string; enabled?: boolean; installation?: string; };
 export type ValkeyStatus = { address: string; appendOnly: boolean; clients: number; configured: boolean; cores: ({ id: string; role: string; url: string; })[] | null; current: string; detail: string; memoryLimit: number; memoryPolicy: string; memoryUsed: number; settings: { address: string; enabled: boolean; installation: string; updatedAt: string; updatedBy: string; }; since: string; state: string; uptimeSeconds: number; version: string; };
@@ -2909,6 +2911,12 @@ export interface Operations {
    * `PUT /api/users/{id}/email` · requires administrator.
    */
   setPersonSEmailAddress(id: string, body: EmailInput): Promise<Email>;
+  /**
+   * Change a person's username.
+   * Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.
+   * `PUT /api/users/{id}/username` · requires administrator.
+   */
+  changePersonSUsername(id: string, body: UsernameInput): Promise<UsernameChange>;
   /**
    * Read the mail server.
    * The SMTP server account email is sent through; the password is never returned (hasPassword).
@@ -22344,6 +22352,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
   changeOpsDigest: ["PUT","/api/ai/digests/{id}",["id"],true],
   changePerformanceSettings: ["PUT","/api/performance/settings",[],true],
+  changePersonSUsername: ["PUT","/api/users/{id}/username",["id"],true],
   changePlan: ["PUT","/api/tenancy/plans/{plan}",["plan"],true],
   changePlan2: ["PUT","/api/work/plans/{id}",["id"],true],
   changePlanSRisk: ["PUT","/api/work/plans/{id}/risks/{risk}",["id","risk"],true],

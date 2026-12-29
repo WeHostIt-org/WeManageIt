@@ -440,6 +440,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/users/{id}/email", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Change a person's username.
+    ///
+    /// Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.
+    ///
+    /// `PUT /api/users/{id}/username` · requires administrator.
+    ///
+    /// Body schema: `UsernameInput` in the OpenAPI contract.
+    pub async fn change_person_s_username<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/users/{id}/username", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the mail server.
     ///
     /// The SMTP server account email is sent through; the password is never returned (hasPassword).
