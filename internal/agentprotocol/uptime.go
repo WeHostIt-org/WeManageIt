@@ -60,6 +60,9 @@ type UptimeAlerter struct {
 	Name        string          `json:"name"`
 	Kind        string          `json:"kind"`
 	Destination json.RawMessage `json:"destination"`
+	// TechnicalDetails is false when its messages are written for readers
+	// outside the team; a Core that does not send it means true.
+	TechnicalDetails *bool `json:"technicalDetails,omitempty"`
 }
 
 // UptimePeer is another watcher and the Core address it uses.

@@ -160,6 +160,9 @@ func (m *Module) sendSubscriber(ctx context.Context, q queryer, tx pgx.Tx, s Ste
 	for _, t := range targets {
 		n := message(t.contact.Kind)
 		if sub.Kind == "external" {
+			// They are outside the team: uptime messages go without
+			// technical details.
+			n = alerts.Plain(n)
 			n.FromName = m.senderName(ctx)
 			if link := m.unsubscribeLink(ctx, sub.ID, t.contact.ID); link != "" {
 				n.Links = append(n.Links, alerts.Link{Kind: "unsubscribe", Label: "Unsubscribe", URL: link})

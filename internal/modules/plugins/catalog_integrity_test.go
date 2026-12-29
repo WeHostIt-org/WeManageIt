@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,6 +201,100 @@ func TestCatalogRollback(t *testing.T) {
 	if err != nil || len(offers) != 0 || !strings.Contains(strings.Join(notes, "\n"), "Example's index expired") {
 		t.Fatalf("an expired index offers nothing: %+v %v %v", offers, notes, err)
 	}
+}
+
+// Every catalog, not only the official one, is read again on a schedule: not
+// before it is due, sooner after a failure, and one that fails does not hold
+// up the next.
+func TestCatalogsRefreshOnSchedule(t *testing.T) {
+	m, _ := testModule(t)
+	ctx := context.Background()
+	pub, priv, _ := pluginkit.GenerateKey(rand.Reader)
+	var serial, reads atomic.Int64
+	var down atomic.Bool
+	serial.Store(1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name, file, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		if name == "a" && down.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		raw, _ := json.Marshal(pluginkit.Index{Name: name, Channel: "stable", Serial: serial.Load(), Expires: later, Plugins: []pluginkit.Entry{}})
+		if file == "index.json" {
+			reads.Add(1)
+			w.Write(raw)
+			return
+		}
+		sig, _ := pluginkit.Sign(raw, priv)
+		io.WriteString(w, sig)
+	}))
+	defer srv.Close()
+	ids := map[string]string{}
+	for _, name := range []string{"a", "b"} {
+		w := serve(t, m.addCatalog, "POST", "/", CatalogInput{Name: name, URL: srv.URL + "/" + name + "/index.json", PublicKey: pub, Tier: TierPrivate}, nil)
+		var added map[string]string
+		if json.Unmarshal(w.Body.Bytes(), &added); w.Code != 200 {
+			t.Fatalf("add %s: %d %s", name, w.Code, w.Body)
+		}
+		ids[name] = added["id"]
+	}
+	age := func(d time.Duration) {
+		t.Helper()
+		if _, err := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET checked_at=now()-make_interval(secs=>$1::float8) WHERE NOT official`, d.Seconds()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when, name string, serial int64, failed bool) {
+		t.Helper()
+		c, err := m.catalog(ctx, ids[name])
+		if err != nil || c.Serial != serial || (c.Error != "") != failed {
+			t.Fatalf("%s: %s has serial %d, error %q, %v; want %d, failed %v", when, name, c.Serial, c.Error, err, serial, failed)
+		}
+	}
+	serial.Store(2)
+	reads.Store(0)
+	age(refreshAfter - time.Minute)
+	m.refreshDue(ctx)
+	if reads.Load() != 0 {
+		t.Fatal("a catalog was read before it was due")
+	}
+	down.Store(true)
+	age(refreshAfter + time.Minute)
+	m.refreshDue(ctx)
+	want("one down", "a", 1, true)
+	want("one down", "b", 2, false)
+	// A failure is not retried at once, but before the next regular read.
+	down.Store(false)
+	reads.Store(0)
+	m.refreshDue(ctx)
+	if reads.Load() != 0 {
+		t.Fatal("a failed catalog was read again at once")
+	}
+	serial.Store(3)
+	age(retryAfter + time.Minute)
+	m.refreshDue(ctx)
+	want("back", "a", 3, false)
+	want("back", "b", 2, false)
+	// Two Core replicas read a due catalog once between them.
+	age(refreshAfter + time.Minute)
+	reads.Store(0)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); m.refreshDue(ctx) }()
+	}
+	wg.Wait()
+	if n := reads.Load(); n != 2 {
+		t.Fatalf("two replicas read two catalogs %d times", n)
+	}
+	// A catalog from before checks were recorded is due by its last read.
+	if _, err := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET checked_at=NULL,fetched_at=now()-interval '7 hours' WHERE NOT official`); err != nil {
+		t.Fatal(err)
+	}
+	serial.Store(4)
+	m.refreshDue(ctx)
+	want("upgraded", "a", 4, false)
+	want("upgraded", "b", 4, false)
 }
 
 // Installing an older version than the installed one needs
