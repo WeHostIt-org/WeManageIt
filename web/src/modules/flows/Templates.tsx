@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -547,18 +548,13 @@ export function SaveTemplateDialog({
           />
         </Field>
         <Field label="Category" hint="Choose one or type a new one.">
-          <input
-            list="tpl-categories"
+          <SuggestInput
+            suggestions={known}
             maxLength={40}
             value={form.category}
             onChange={(e) => setForm({ ...form, category: e.target.value })}
           />
         </Field>
-        <datalist id="tpl-categories">
-          {known.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

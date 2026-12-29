@@ -239,7 +239,8 @@ try {
     .click();
   const create = page.getByRole("dialog");
   await expect(create.getByLabel("Due Date")).toHaveValue(day(0));
-  await create.getByLabel(/^Type/).selectOption("Task");
+  await create.getByLabel(/^Type/).fill("Task");
+  await create.getByLabel(/^Type/).press("Enter");
   await create.getByLabel("Summary").fill("Made on a day");
   await create.getByRole("button", { name: "Create Issue" }).click();
   await expect(

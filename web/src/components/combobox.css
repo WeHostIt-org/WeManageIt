@@ -1,11 +1,30 @@
 /* A text box with its own list of suggestions (Combobox.tsx). */
 .combobox {
   position: relative;
+  width: 100%;
   min-width: 0;
 }
 .combobox > input {
   width: 100%;
   padding-right: 2.5rem;
+}
+.combobox > input[data-marked] {
+  padding-left: 2.75rem;
+}
+.combobox-mark {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  pointer-events: none;
+}
+.combobox-option-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.5rem;
 }
 .combobox-arrow {
   position: absolute;

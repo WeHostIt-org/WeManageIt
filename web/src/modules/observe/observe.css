@@ -350,7 +350,7 @@
   padding: 0;
   margin-bottom: var(--space-4);
 }
-.ox-builder-row > input {
+.ox-builder-row > :is(input, .combobox) {
   width: min(100%, 32rem);
 }
 .ox-filter {
@@ -586,6 +586,7 @@
   align-items: center;
   width: 100%;
 }
+.ox-pair > .combobox,
 .ox-pair input {
   flex: 1 1 10rem;
   min-width: 0;

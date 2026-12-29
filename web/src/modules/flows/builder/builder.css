@@ -245,7 +245,7 @@
   display: flex;
   gap: 6px;
 }
-.nd-loaded-row input {
+.nd-loaded-row > .combobox {
   flex: 1;
   min-width: 0;
 }

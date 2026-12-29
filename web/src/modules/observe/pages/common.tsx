@@ -1,5 +1,6 @@
 // Building blocks the Observe pages share: data loading, a measured panel,
 // the time picker, label editors, frame tables and copy buttons.
+import { SuggestInput } from "../../../components/Combobox";
 import {
   lazy,
   Suspense,
@@ -430,24 +431,16 @@ export function Pairs({
   names?: string[];
   placeholder?: [string, string];
 }) {
-  const list = useId();
   return (
     <fieldset className="ox-pairs">
       <legend>{label}</legend>
-      {names && (
-        <datalist id={list}>
-          {names.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-      )}
       {value.map(([k, v], i) => (
         <div className="ox-pair" key={i}>
-          <input
+          <SuggestInput
             aria-label={`${label}: ${placeholder[0]} ${i + 1}`}
             placeholder={placeholder[0]}
             value={k}
-            list={names ? list : undefined}
+            suggestions={names ?? []}
             onChange={(e) =>
               onChange(
                 value.map((p, j) => (j === i ? [e.target.value, p[1]] : p)),

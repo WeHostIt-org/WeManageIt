@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, ScrollText, Send, ShieldCheck } from "lucide-react";
@@ -214,8 +215,8 @@ export default function Audit() {
             </select>
           </Field>
           <Field label="Person">
-            <input
-              list="audit-actors"
+            <SuggestInput
+              suggestions={facets?.actors ?? []}
               value={filters.actor}
               onChange={(e) => set("actor", e.target.value)}
             />
@@ -225,8 +226,8 @@ export default function Audit() {
             label="Event"
             hint="Exact, or a prefix ending in . (auth.)"
           >
-            <input
-              list="audit-actions"
+            <SuggestInput
+              suggestions={facets?.actions ?? []}
               value={filters.action}
               onChange={(e) => set("action", e.target.value)}
             />
@@ -271,16 +272,6 @@ export default function Audit() {
             />
           </Field>
         </div>
-        <datalist id="audit-actors">
-          {(facets?.actors ?? []).map((a) => (
-            <option key={a} value={a} />
-          ))}
-        </datalist>
-        <datalist id="audit-actions">
-          {(facets?.actions ?? []).map((a) => (
-            <option key={a} value={a} />
-          ))}
-        </datalist>
         <div className="button-row">
           <button className="primary" type="submit">
             Apply Filters

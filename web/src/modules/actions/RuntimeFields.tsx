@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Container, Globe, Plus, Server, X } from "lucide-react";
@@ -319,8 +320,8 @@ export function RuntimeFields({
                     : "Runs on a worker group with this tag (GPU, Windows, a private network) instead of the bundled runner."
                 }
               >
-                <input
-                  list="worker-tags"
+                <SuggestInput
+                  suggestions={tags}
                   value={settings.tag ?? ""}
                   onChange={(e) =>
                     set({ tag: e.target.value.trim() || undefined })
@@ -330,11 +331,6 @@ export function RuntimeFields({
             </details>
           )}
           <div className="form-grid">
-            <datalist id="worker-tags">
-              {tags.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
             <Field
               helpDoc="actions"
               label="Priority"

@@ -9,11 +9,20 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ChangeEvent,
+  type FocusEvent,
+  type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
-import { matchParts, menuPlace, type MenuPlace } from "../lib/combobox";
+import {
+  matching,
+  matchParts,
+  menuPlace,
+  type MenuPlace,
+} from "../lib/combobox";
 import "./combobox.css";
 
 export type ComboOption = {
@@ -25,7 +34,6 @@ export type ComboOption = {
 };
 
 export function Combobox({
-  id,
   text,
   onText,
   options,
@@ -37,18 +45,23 @@ export function Combobox({
   pickFirst = false,
   startOpen = false,
   keepOpen = false,
-  placeholder,
-  maxLength,
+  fill = false,
+  mark,
+  arrow = true,
   onKeyDown,
+  onClick,
   onBlur,
-  "aria-describedby": describedBy,
-}: {
-  id?: string;
+  className,
+  ...rest
+}: Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "value" | "onChange" | "role" | "list" | "type"
+> & {
   /** text is what the box holds. */
   text: string;
-  onText: (text: string) => void;
+  onText: (text: string, e: ChangeEvent<HTMLInputElement>) => void;
   options: ComboOption[];
-  onPick: (value: string) => void;
+  onPick?: (value: string) => void;
   /** selected is the option chosen now, which gets a tick. */
   selected?: string;
   /** search is the part of the options to embolden. */
@@ -63,12 +76,12 @@ export function Combobox({
   startOpen?: boolean;
   /** keepOpen leaves the list open after a choice, to make another. */
   keepOpen?: boolean;
-  placeholder?: string;
-  maxLength?: number;
-  /** onKeyDown gets the keys the list does not use. */
-  onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
-  onBlur?: () => void;
-  "aria-describedby"?: string;
+  /** fill types a chosen option into the box, so onText hears of it as of
+   * anything typed; onPick is not called. */
+  fill?: boolean;
+  /** mark is shown in the box, before its text. */
+  mark?: ReactNode;
+  arrow?: boolean;
 }) {
   const listId = useId();
   const input = useRef<HTMLInputElement>(null),
@@ -87,8 +100,16 @@ export function Combobox({
         ? 0
         : -1;
 
+  // The list is drawn outside its label and row, whose clicks, names and
+  // styles would otherwise reach into it, but inside the dialog it is in: the
+  // page behind a dialog takes no clicks.
+  const [host, setHost] = useState<Element | null>(null);
+  useLayoutEffect(
+    () => setHost(input.current?.closest("dialog") ?? document.body),
+    [],
+  );
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!shown || !host) return;
     // In the top layer, above a dialog and outside every box that clips
     // (browsers without popovers keep it fixed in the page).
     const p = pop.current;
@@ -117,7 +138,7 @@ export function Combobox({
       window.removeEventListener("resize", put);
       size.disconnect();
     };
-  }, [shown]);
+  }, [shown, host]);
   useLayoutEffect(() => {
     if (shown && active >= 0)
       list.current?.children[active]?.scrollIntoView({ block: "nearest" });
@@ -131,9 +152,10 @@ export function Combobox({
   function pick(i: number) {
     const o = options[i];
     if (!o) return;
+    if (fill && input.current) typeInto(input.current, o.value);
     if (keepOpen) setMoved(-1);
     else close();
-    onPick(o.value);
+    if (!fill) onPick?.(o.value);
   }
   useEffect(() => {
     if (!waiting || busy) return;
@@ -176,9 +198,18 @@ export function Combobox({
   }
   return (
     <div className="combobox">
+      {mark && (
+        <span className="combobox-mark" aria-hidden="true">
+          {mark}
+        </span>
+      )}
       <input
+        autoComplete="off"
+        spellCheck={false}
+        {...rest}
         ref={input}
-        id={id}
+        className={className}
+        data-marked={mark ? true : undefined}
         role="combobox"
         aria-expanded={shown}
         aria-controls={shown ? listId : undefined}
@@ -186,84 +217,210 @@ export function Combobox({
         aria-activedescendant={
           shown && active >= 0 ? `${listId}-${active}` : undefined
         }
-        aria-describedby={describedBy}
         value={text}
-        maxLength={maxLength}
-        spellCheck={false}
-        autoComplete="off"
-        placeholder={placeholder}
         onChange={(e) => {
           setMoved(-1);
           setWaiting(false);
           setOpen(true);
-          onText(e.target.value);
+          onText(e.target.value, e);
         }}
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          setOpen(true);
+          onClick?.(e);
+        }}
         onKeyDown={keys}
-        onBlur={() => {
+        onBlur={(e: FocusEvent<HTMLInputElement>) => {
           close();
-          onBlur?.();
+          onBlur?.(e);
         }}
       />
       {/* For the pointer; the keyboard has the arrow keys. */}
-      <span
-        className="combobox-arrow"
-        aria-hidden="true"
-        onMouseDown={(e) => {
-          e.preventDefault();
-          input.current?.focus();
-          if (shown) close();
-          else setOpen(true);
-        }}
-      >
-        <ChevronDown size={16} />
-      </span>
-      {shown && (
-        <div
-          ref={pop}
-          popover="manual"
-          className="combobox-list"
-          style={place ?? { visibility: "hidden" }}
-          // The box keeps the focus while the list is used.
-          onMouseDown={(e) => e.preventDefault()}
+      {arrow && (
+        <span
+          className="combobox-arrow"
+          aria-hidden="true"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            if (rest.disabled) return;
+            input.current?.focus();
+            if (shown) close();
+            else setOpen(true);
+          }}
+          // A label around the box would pass the click on to it.
+          onClick={(e) => e.preventDefault()}
         >
-          <ul
-            ref={list}
-            id={listId}
-            role="listbox"
-            aria-label="Suggestions"
-            aria-busy={busy || undefined}
-          >
-            {options.map((o, i) => (
-              <li
-                key={o.value}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={o.value === selected}
-                data-active={i === active || undefined}
-                onClick={() => pick(i)}
-              >
-                {o.mark}
-                <span className="combobox-text">
-                  <span>
-                    <Match text={o.label} search={search} />
-                  </span>
-                  {o.detail && (
-                    <small>
-                      <Match text={o.detail} search={search} />
-                    </small>
-                  )}
-                </span>
-                {o.value === selected && <Check size={16} aria-hidden="true" />}
-              </li>
-            ))}
-          </ul>
-          {options.length === 0 && (
-            <p role="status">{busy ? "Searching…" : empty}</p>
-          )}
-        </div>
+          <ChevronDown size={16} />
+        </span>
       )}
+      {shown &&
+        host &&
+        createPortal(
+          <div
+            ref={pop}
+            popover="manual"
+            className="combobox-list"
+            style={place ?? { visibility: "hidden" }}
+            // The box keeps the focus while the list is used.
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            // A press in the list is not one outside the menu the box is in.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ul
+              ref={list}
+              id={listId}
+              role="listbox"
+              aria-label="Suggestions"
+              aria-busy={busy || undefined}
+            >
+              {options.map((o, i) => (
+                <li
+                  key={o.value}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={o.value === selected}
+                  data-active={i === active || undefined}
+                  onClick={() => pick(i)}
+                >
+                  {o.mark && (
+                    <span className="combobox-option-mark" aria-hidden="true">
+                      {o.mark}
+                    </span>
+                  )}
+                  <span className="combobox-text">
+                    <span>
+                      <Match text={o.label} search={search} />
+                    </span>
+                    {o.detail && (
+                      <small>
+                        <Match text={o.detail} search={search} />
+                      </small>
+                    )}
+                  </span>
+                  {o.value === selected && (
+                    <Check size={16} aria-hidden="true" />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {options.length === 0 && (
+              <p role="status">{busy ? "Searching…" : empty}</p>
+            )}
+          </div>,
+          host,
+        )}
     </div>
+  );
+}
+
+/** typeInto puts text in a box as if it was typed, so React's onChange runs. */
+function typeInto(box: HTMLInputElement, text: string) {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!.call(box, text);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** SuggestInput is an <input> that suggests values but takes any: what a
+ * <datalist> was for. It takes an input's own attributes and onChange. */
+export function SuggestInput({
+  suggestions,
+  separator,
+  value,
+  onChange,
+  ...rest
+}: Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "value" | "role" | "list" | "type"
+> & {
+  value: string;
+  /** suggestions may be left out, for a plain box. */
+  suggestions?: readonly (string | { value: string; detail?: string })[];
+  /** separator splits a box that holds several values; the last one gets the
+   * suggestions. */
+  separator?: string;
+}) {
+  if (!suggestions)
+    return <input {...rest} value={value} onChange={onChange} />;
+  const at = separator ? value.lastIndexOf(separator) + 1 : 0;
+  const before = at ? value.slice(0, at) + " " : "";
+  const typed = value.slice(at).trim();
+  const all = suggestions.map((x) => {
+    const o = typeof x === "string" ? { value: x, detail: undefined } : x;
+    return { value: before + o.value, label: o.value, detail: o.detail };
+  });
+  // A whole value is an answer, not a search: the list offers the others.
+  const whole = all.some((o) => o.label === typed);
+  const search = whole ? "" : typed;
+  return (
+    <Combobox
+      {...rest}
+      text={value}
+      onText={(_, e) => onChange?.(e)}
+      options={matching(all, search).slice(0, 200)}
+      selected={whole ? before + typed : undefined}
+      search={search}
+      empty=""
+      arrow={all.length > 0}
+      fill
+    />
+  );
+}
+
+/** Choice picks one of a few or many options, as a <select> does, and finds
+ * them by typing. What is typed is only a search: leaving puts it back. */
+export function Choice({
+  value,
+  options,
+  onChange,
+  onFocus,
+  onBlur,
+  onClick,
+  ...rest
+}: Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "value" | "onChange" | "role" | "list" | "type"
+> & {
+  value: string;
+  options: ComboOption[];
+  onChange: (value: string) => void;
+  startOpen?: boolean;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const now = options.find((o) => o.value === value);
+  return (
+    <Combobox
+      // A short list needs no keyboard on a phone.
+      inputMode={options.length <= 8 ? "none" : undefined}
+      {...rest}
+      text={typed ?? now?.label ?? ""}
+      onText={setTyped}
+      options={matching(options, typed ?? "")}
+      onPick={(picked) => {
+        setTyped(null);
+        onChange(picked);
+      }}
+      selected={value}
+      search={typed ?? ""}
+      mark={typed === null ? now?.mark : undefined}
+      pickFirst
+      onFocus={(e) => {
+        e.currentTarget.select();
+        onFocus?.(e);
+      }}
+      onClick={(e) => {
+        if (typed === null) e.currentTarget.select();
+        onClick?.(e);
+      }}
+      onBlur={(e) => {
+        setTyped(null);
+        onBlur?.(e);
+      }}
+    />
   );
 }
 

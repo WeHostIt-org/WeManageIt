@@ -46,9 +46,9 @@ export function matchParts(
       ];
 }
 
-/** matching are the options whose label holds search, those that start with
- * it first. */
-export function matching<T extends { label: string }>(
+/** matching are the options whose label or detail holds search, those whose
+ * label starts with it first. */
+export function matching<T extends { label: string; detail?: string }>(
   options: T[],
   search: string,
 ) {
@@ -58,5 +58,8 @@ export function matching<T extends { label: string }>(
   return [
     ...options.filter((o) => at(o) === 0),
     ...options.filter((o) => at(o) > 0),
+    ...options.filter(
+      (o) => at(o) < 0 && o.detail?.toLowerCase().includes(want),
+    ),
   ];
 }

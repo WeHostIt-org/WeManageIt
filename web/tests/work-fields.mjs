@@ -173,7 +173,14 @@ try {
   await page.keyboard.press("c");
   const form = page.getByRole("dialog");
   const field = (name) => form.getByLabel(name, { exact: true });
-  const option = (name) => page.getByRole("option", { name });
+  const suggested = page.getByRole("listbox", { name: "Suggestions" });
+  const option = (name) => suggested.getByRole("option", { name });
+  // set picks from the list of a box that holds one choice.
+  const set = async (box, label) => {
+    await box.click();
+    await option(label).first().click();
+    await expect(box).toHaveValue(label);
+  };
   // choose picks a component or version from the list under its box.
   const choose = async (name, label) => {
     await field(name).fill(label);
@@ -182,7 +189,7 @@ try {
       form.getByRole("button", { name: "Remove " + label, exact: true }),
     ).toBeVisible();
   };
-  await form.getByLabel(/^Type/).selectOption("Task");
+  await set(form.getByLabel(/^Type/), "Task");
   await expect(field("Components")).toBeVisible();
   await form.getByLabel(/^Summary/).fill("Charge a saved card");
   const labels = field("Labels");
@@ -209,7 +216,7 @@ try {
   await field("Start Date").fill("2026-03-02");
   await field("Due Date").fill("2026-03-06");
   await field("Story Points").fill("5");
-  await field("Sprint").selectOption({ label: "Sprint One" });
+  await set(field("Sprint"), "Sprint One");
   await field("Parent").fill("Pay");
   await expect(option(/Payments/)).toBeVisible();
   await shot("fields-parent-list");
@@ -277,6 +284,26 @@ try {
   await parent.press("Enter");
   await expect(fact("Parent")).toContainText(epic.key + " Payments");
 
+  // Assignee and Priority are saved as they are chosen; Escape closes the
+  // list and leaves the value.
+  await page.getByRole("button", { name: "Edit Assignee" }).click();
+  await shot("fields-details-assignee");
+  const assignee = page.getByRole("combobox", { name: "Assignee" });
+  await assignee.fill("work");
+  await assignee.press("Enter");
+  await expect(fact("Assignee")).not.toContainText("Unassigned");
+  await page.getByRole("button", { name: "Edit Priority" }).click();
+  await option("High").first().waitFor();
+  await shot("fields-details-priority");
+  const priority = page.getByRole("combobox", { name: "Priority" });
+  await priority.press("ArrowDown");
+  await priority.press("Escape");
+  await expect(option("High")).toHaveCount(0);
+  await expect(priority).toHaveValue("Medium");
+  await priority.fill("lowest");
+  await priority.press("Enter");
+  await expect(fact("Priority")).toContainText("Lowest");
+
   // Edit changes the type, components, versions and sprint in one go.
   const edit = async () => {
     await page
@@ -287,10 +314,10 @@ try {
   };
   await edit();
   await expect(field("Reporter")).toBeVisible();
-  await field("Type").selectOption({ label: "Bug" });
+  await set(field("Type"), "Bug");
   await choose("Components", "Web");
   await form.getByRole("button", { name: "Remove 1.0" }).click();
-  await field("Sprint").selectOption("");
+  await set(field("Sprint"), "Backlog");
   await field("Parent").fill("");
   await fits("Edit");
   await shot("fields-edit");
@@ -309,7 +336,7 @@ try {
 
   // Only the sprint changed: it is saved, and another edit still goes.
   await edit();
-  await field("Sprint").selectOption(sprint.id);
+  await set(field("Sprint"), "Sprint One");
   await form.getByRole("button", { name: "Save Issue" }).click();
   await expect(fact("Sprint")).toHaveText("Sprint One");
   await edit();
@@ -333,10 +360,8 @@ try {
   await page.getByRole("tab", { name: "List", exact: true }).waitFor();
   await page.waitForTimeout(300);
   await page.keyboard.press("c");
-  await expect(form.getByLabel(/^Type/).locator("option:checked")).toHaveText(
-    "Choose a Type",
-  );
-  await form.getByLabel(/^Type/).selectOption("Bug");
+  await expect(form.getByLabel(/^Type/)).toHaveValue("");
+  await set(form.getByLabel(/^Type/), "Bug");
   await expect(field("Components")).toHaveCount(0);
   await form.getByLabel(/^Project/).selectOption(key);
   await choose("Components", "API");

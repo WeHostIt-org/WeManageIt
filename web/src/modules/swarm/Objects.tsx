@@ -1,3 +1,4 @@
+import { SuggestInput } from "../../components/Combobox";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -640,9 +641,9 @@ export function FileReferences({
         {value.map((r, i) => (
           <div key={i}>
             <Field label={kind === "configs" ? "Config" : "Secret"}>
-              <input
+              <SuggestInput
                 required
-                list={`swarm-${kind}-names`}
+                suggestions={options}
                 value={r.name}
                 onChange={(e) => set(i, { name: e.target.value })}
               />
@@ -689,11 +690,6 @@ export function FileReferences({
           </div>
         ))}
       </div>
-      <datalist id={`swarm-${kind}-names`}>
-        {options.map((o) => (
-          <option key={o} value={o} />
-        ))}
-      </datalist>
       <button type="button" onClick={() => onChange([...value, { name: "" }])}>
         <Plus size={16} aria-hidden="true" /> Attach {word(kind)}
       </button>

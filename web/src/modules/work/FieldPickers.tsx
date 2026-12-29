@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../lib/api";
-import { Combobox } from "../../components/Combobox";
+import { Choice, Combobox } from "../../components/Combobox";
 import { Field } from "../../components/ui";
 import { matching } from "../../lib/combobox";
 import {
@@ -321,6 +321,7 @@ export function SprintPicker({
   current,
   onChange,
   disabled,
+  startOpen,
   "aria-describedby": describedBy,
 }: {
   id?: string;
@@ -331,27 +332,29 @@ export function SprintPicker({
   current?: { id: string; name: string };
   onChange: (id: string) => void;
   disabled?: boolean;
+  startOpen?: boolean;
   "aria-describedby"?: string;
 }) {
   return (
-    <select
+    <Choice
       id={id}
       aria-describedby={describedBy}
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">Backlog</option>
-      {current?.id && !sprints.some((s) => s.id === current.id) && (
-        <option value={current.id}>{current.name}</option>
-      )}
-      {sprints.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-          {s.state === "active" ? " (Active)" : ""}
-        </option>
-      ))}
-    </select>
+      startOpen={startOpen}
+      onChange={onChange}
+      options={[
+        { value: "", label: "Backlog" },
+        ...(current?.id && !sprints.some((s) => s.id === current.id)
+          ? [{ value: current.id, label: current.name }]
+          : []),
+        ...sprints.map((s) => ({
+          value: s.id,
+          label: s.name,
+          detail: s.state === "active" ? "Active" : undefined,
+        })),
+      ]}
+    />
   );
 }
 
