@@ -7046,6 +7046,8 @@ pub struct Alerter {
     pub name: ::std::string::String,
     #[serde(rename = "sendResolved")]
     pub send_resolved: bool,
+    #[serde(rename = "technicalDetails", skip_serializing_if = "::std::option::Option::is_none")]
+    pub technical_details: ::std::option::Option<bool>,
     #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
     pub types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "uptimeDefault")]
@@ -7141,6 +7143,8 @@ pub struct AlerterInput {
     pub name: ::std::string::String,
     #[serde(rename = "sendResolved", skip_serializing_if = "::std::option::Option::is_none")]
     pub send_resolved: ::std::option::Option<bool>,
+    #[serde(rename = "technicalDetails", skip_serializing_if = "::std::option::Option::is_none")]
+    pub technical_details: ::std::option::Option<bool>,
     #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
     pub types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "uptimeDefault", skip_serializing_if = "::std::option::Option::is_none")]

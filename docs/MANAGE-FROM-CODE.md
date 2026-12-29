@@ -120,6 +120,7 @@ The provider and the collection share a version and follow semantic versioning: 
 |---|---|---|
 | 0.1.0 | 1.42.0 and earlier | Environments and stacks |
 | 0.2.0 | The first release after 1.42.0, and later | All of the above |
+| 0.3.0 | The first release after 1.49.1, and later | `technical_details` on Alerters |
 
 An older provider keeps working with a newer Core, as the API only gains settings within a major version. A newer provider on an older Core fails on what that Core does not know.
 
