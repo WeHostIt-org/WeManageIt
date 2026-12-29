@@ -3,6 +3,7 @@
 #   1. In a .env file beside this one, set WMI_REGISTRY to the registry that
 #      publishes WeManageIt's images and WMI_TAG to Core's version. Log in
 #      first if it is private: docker login <registry host>
+#      Set WMI_IMAGE_PREFIX as well when Core's .env has it.
 #   2. Set your Core HTTPS address and a unique server name below. The
 #      agent uses this host's Docker engine, which is as much as root on it.
 #   3. Put an onboarding key from Infrastructure → Servers in ./secrets/enrollment.key (mode 0600).
@@ -10,7 +11,7 @@
 name: wemanageit-agent
 services:
   agent:
-    image: ${WMI_REGISTRY:?set WMI_REGISTRY in .env}/agent:${WMI_TAG:-latest}
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY in .env}/${WMI_IMAGE_PREFIX:-}agent:${WMI_TAG:-latest}
     restart: unless-stopped
     command:
       - -core=https://manage.example.org

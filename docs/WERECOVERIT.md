@@ -21,7 +21,7 @@ Backups run only on agents. WeRecoverIt plans them, schedules them and keeps the
    WMI_TAG=latest
    ```
 
-   Replace the registry with your own. Pin a version (such as `1.30.0`) to upgrade by hand; `latest` can be upgraded in the app.
+   Replace the registry with your own. When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`. Pin a version (such as `1.30.0`) to upgrade by hand; `latest` can be upgraded in the app.
 3. Create the database password, readable only by root:
 
    ```

@@ -18,6 +18,8 @@ A demo is always an installation of its own, with its own database. To look at s
    CADDY_IMAGE=caddy:2-alpine@sha256:<digest>
    ```
 
+   When the image names in your registry start with a prefix (`<registry>/wemanageit-server` instead of `<registry>/server`), also set `WMI_IMAGE_PREFIX`, here to `wemanageit-`.
+
 3. Make a database password and start it:
 
    ```sh

@@ -7,6 +7,9 @@
 #      (the default below is a placeholder and does not resolve), in the
 #      environment or in a .env file beside this one:
 #        WMI_REGISTRY=registry.example.com/wemanageit
+#      and WMI_IMAGE_PREFIX when its image names start with one, such as
+#      wemanageit- for <registry>/wemanageit-server:
+#        WMI_IMAGE_PREFIX=wemanageit-
 #      Log in first if it is private: docker login <registry host>
 #      Other machines reach it only when WMI_BIND names this host's address
 #      too (0.0.0.0 for all of them); without it only this host can.
@@ -35,7 +38,7 @@ name: weobserveit
 services:
   app:
     # WMI_IMAGE=server runs the full WeManageIt on this database instead.
-    image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE:-weobserveit}:${WMI_TAG:-latest}
+    image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE_PREFIX:-}${WMI_IMAGE:-weobserveit}:${WMI_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${WMI_BIND:-127.0.0.1}:${WMI_PORT:-9387}:8080"

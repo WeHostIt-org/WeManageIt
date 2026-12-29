@@ -7,6 +7,7 @@
 #   1. In a .env file beside this one, set the images' registry, the version,
 #      the demo's public name and the proxy image you checked:
 #        WMI_REGISTRY=registry.example.com/wemanageit
+#        WMI_IMAGE_PREFIX=wemanageit-   (only when the image names start with one)
 #        WMI_VERSION=1.0.0
 #        DEMO_HOST=demo.example.com
 #        CADDY_IMAGE=caddy:2-alpine@sha256:<digest>
@@ -16,7 +17,7 @@
 name: wemanageit-demo
 services:
   demo:
-    image: ${WMI_REGISTRY:?set WMI_REGISTRY}/server:${WMI_VERSION:?set WMI_VERSION}
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY}/${WMI_IMAGE_PREFIX:-}server:${WMI_VERSION:?set WMI_VERSION}
     # The demo ends itself when its data is due to be made afresh, and this
     # starts it again. No request can cause it.
     restart: always
