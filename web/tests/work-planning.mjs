@@ -274,13 +274,52 @@ try {
   await page.getByRole("button", { name: "Full Screen" }).click();
   await expect(side).toBeVisible();
 
-  // Cards show their child issues when asked.
+  // Epics and sub-tasks are no cards: an epic is a row of the board with its
+  // progress, and a card lists its sub-tasks.
   const four = await request(`/work/issues/${key}-4`);
   await add("Under four", { typeId: childType, parentId: four.id });
-  await page.getByRole("button", { name: "Board Actions" }).click();
-  await page.getByRole("menuitem", { name: "Show Child Issues" }).click();
-  await page.getByText("0 of 1 child issues done").click();
+  const epicType = types.find((t) => t.name === "Epic").id;
+  const epic = await add("Backups that restore", { typeId: epicType });
+  await add("Epic with nothing yet", { typeId: epicType });
+  const drill = await add("Restore drill", {
+    parentId: epic.id,
+    labels: ["backups"],
+  });
+  const epicBoard = (await request("/work/boards")).find(
+    (b) => b.projectKey === key,
+  );
+  const { sprint: active } = await request(
+    `/work/boards/${epicBoard.id}/cards`,
+  );
+  if (active)
+    await request(`/work/sprints/${active.id}/issues`, "POST", {
+      add: [drill.key],
+    });
+  await page.reload();
+  const cards = page.locator(".work-board-card");
+  await expect(cards.filter({ hasText: "Restore drill" })).toHaveCount(1);
+  await expect(
+    page.getByRole("listitem", { name: /Under four|nothing yet|that restore/ }),
+  ).toHaveCount(0);
+  // Labels show by default, between the card's name and its key.
+  const drillCard = cards.filter({ hasText: "Restore drill" });
+  const top = async (l) => (await l.boundingBox()).y;
+  const label = await top(drillCard.getByText("backups", { exact: true }));
+  assert.ok(label > (await top(drillCard.getByText("Restore drill"))));
+  assert.ok(label < (await top(drillCard.locator(".work-key"))));
+  await cards
+    .filter({ hasText: `${key}-4` })
+    .getByText("0 of 1 child issues done")
+    .click();
   await expect(page.getByRole("link", { name: "Under four" })).toBeVisible();
+  await page.getByLabel("Group By").selectOption("epic");
+  const epicRow = page.getByRole("region", { name: /Backups that restore/ });
+  await expect(epicRow.getByText("0 of 1 done")).toBeVisible();
+  await expect(epicRow.locator(".work-board-card")).toHaveCount(1);
+  await expect(epicRow.getByRole("link", { name: epic.key })).toHaveCount(1);
+  if (shots)
+    await page.screenshot({ path: path.join(shots, "board-epics.png") });
+  await page.getByLabel("Group By").selectOption("none");
 
   // Board Settings: titles, columns and the foot take the whole width, and a
   // column's fields stay inside its card (#36).
@@ -318,6 +357,13 @@ try {
       });
     }
   await settings.getByRole("button", { name: "Cancel" }).click();
+
+  // A column takes a colour from Board Settings.
+  await page.getByRole("button", { name: "Board Actions" }).click();
+  await page.getByRole("menuitem", { name: "Board Settings" }).click();
+  await settings.getByLabel("Column Colour").first().selectOption("violet");
+  await settings.getByRole("button", { name: "Save Board" }).click();
+  await expect(page.locator(".work-column.work-tint-violet")).toHaveCount(1);
 
   // A starred board is in the sidebar.
   const views = page

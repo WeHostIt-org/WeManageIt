@@ -5,6 +5,7 @@ import {
   type BoardColumn,
   type BoardConfig,
   type Card,
+  type Epic,
   type QuickFilter,
 } from "./model";
 
@@ -55,6 +56,34 @@ export function passes(c: Card, f: QuickFilter, me: string) {
   return true;
 }
 
+/** epicLane names an epic's swimlane. */
+export const epicLane = (key: string, summary: string) => `${key} ${summary}`;
+
+/** noEpic is the swimlane of the cards in no epic. */
+export const noEpic = "No Epic";
+
+/** epicLanes puts the epic swimlanes in the epics' order, No Epic last. Epics
+ * without a card get an empty lane when empty is set. */
+export function epicLanes(
+  lanes: Map<string, Card[]>,
+  epics: Epic[],
+  empty: boolean,
+) {
+  const rest = new Map(lanes);
+  const out: { name: string; cards: Card[]; epic?: Epic }[] = [];
+  for (const epic of epics) {
+    const name = epicLane(epic.key, epic.summary);
+    const cards = rest.get(name);
+    if (cards || empty) out.push({ name, cards: cards ?? [], epic });
+    rest.delete(name);
+  }
+  const none = rest.get(noEpic);
+  rest.delete(noEpic);
+  for (const [name, cards] of rest) out.push({ name, cards });
+  if (none || !out.length) out.push({ name: noEpic, cards: none ?? [] });
+  return out;
+}
+
 export function laneOf(
   c: Card,
   swimlane: BoardConfig["swimlane"],
@@ -66,7 +95,7 @@ export function laneOf(
     case "assignee":
       return c.assigneeName || "Unassigned";
     case "epic":
-      return c.epicKey ? `${c.epicKey} ${c.epicSummary}` : "No Epic";
+      return c.epicKey ? epicLane(c.epicKey, c.epicSummary) : noEpic;
     case "priority":
       return priorityLabels[c.priority] ?? c.priority;
   }

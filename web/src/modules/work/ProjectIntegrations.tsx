@@ -310,8 +310,8 @@ export function AlertIntakePanel({
         />
         Open Issues From Alerts
       </label>
-      <div className="work-filters">
-        <label className="check">
+      <div className="work-form">
+        <label className="check work-wide">
           <input
             type="checkbox"
             checked={data.sources.includes("alert")}
@@ -319,7 +319,7 @@ export function AlertIntakePanel({
           />
           Alerts
         </label>
-        <label className="check">
+        <label className="check work-wide">
           <input
             type="checkbox"
             checked={data.sources.includes("recovery")}
@@ -327,7 +327,7 @@ export function AlertIntakePanel({
           />
           Recovery Runs
         </label>
-        <label className="check">
+        <label className="check work-wide">
           <input
             type="checkbox"
             checked={data.sources.includes("case")}
@@ -576,7 +576,7 @@ export function HooksPanel({ project }: { project: Project }) {
           </table>
         </TableWrap>
       )}
-      <div className="work-filters">
+      <div className="work-form">
         <Field label="Name">
           <input
             value={form.name}
@@ -626,7 +626,7 @@ export function HooksPanel({ project }: { project: Project }) {
                 onChange={(e) => setForm({ ...form, url: e.target.value })}
               />
             </Field>
-            <fieldset className="work-checks">
+            <fieldset className="work-checks work-wide">
               <legend>Events</legend>
               {notifyEvents.map(([ev, label]) => (
                 <label key={ev} className="check">
@@ -655,7 +655,7 @@ export function HooksPanel({ project }: { project: Project }) {
             onChange={(actorId) => setForm({ ...form, actorId })}
           />
         )}
-        <div>
+        <div className="work-wide">
           <Button disabled={!form.name.trim()} onClick={add}>
             Add Webhook
           </Button>
@@ -877,7 +877,7 @@ export function EmailInPanel({
         />
         Take Email
       </label>
-      <div className="work-filters">
+      <div className="work-form">
         <Field
           label="Allowed Senders"
           hint="Addresses or domains, such as @example.com."
@@ -916,7 +916,7 @@ export function EmailInPanel({
             }
           />
         </Field>
-        <label className="check">
+        <label className="check work-wide">
           <input
             type="checkbox"
             checked={data.allowUnauthenticated}

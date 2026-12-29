@@ -284,7 +284,7 @@ function DeskSettings({
           Include Requests in Calendar App Feeds
         </label>
       </fieldset>
-      <div className="work-filters">
+      <div className="work-form">
         <Field label="Portal Name" hint="Empty uses the project's name.">
           <input
             value={d.name}
@@ -304,8 +304,6 @@ function DeskSettings({
             onChange={(e) => set({ knowledgeSpace: e.target.value.trim() })}
           />
         </Field>
-      </div>
-      <div className="work-filters">
         <Field
           label="Files per Customer (MB)"
           hint="What each customer may upload through the portal, across desks."
@@ -355,7 +353,7 @@ function DeskSettings({
           onChange={(e) => set({ intro: e.target.value })}
         />
       </Field>
-      <div className="work-filters">
+      <div className="work-form">
         <Field
           label="On-Call Schedule"
           hint={

@@ -1164,28 +1164,38 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Backlog.Offset, out.Backlog.Limit = offset, limit
-	rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.key,e.summary,count(c.id) FILTER (WHERE cs.category<>'done'),count(c.id) FILTER (WHERE cs.category='done'),
- COALESCE(sum(`+strings.ReplaceAll(estimateSQL(b.Config.Estimation), "i.", "c.")+`) FILTER (WHERE c.id IS NOT NULL),0)
- FROM work_issues e JOIN work_issue_types et ON et.id=e.type_id AND et.tenant_id=e.tenant_id JOIN work_statuses es ON es.id=e.status_id AND es.tenant_id=e.tenant_id
- LEFT JOIN work_issues c ON c.parent_id=e.id AND c.tenant_id=e.tenant_id AND c.deleted_at IS NULL AND `+v.sees("c")+` LEFT JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
- WHERE e.tenant_id=$1 AND e.project_id::text=$2 AND e.deleted_at IS NULL AND `+v.sees("e")+` AND et.level=1 AND es.category<>'done'
- GROUP BY e.id,e.key,e.summary,e.rank ORDER BY e.rank COLLATE "C" LIMIT 200`, t, p.ID)
-	if err != nil {
+	if out.Epics, err = m.epics(ctx, v, []string{p.ID}, b.Config.Estimation, nil); err != nil {
 		fail(w, err, "Backlog")
 		return
-	}
-	if out.Epics, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Epic]); err != nil {
-		fail(w, err, "Backlog")
-		return
-	}
-	if out.Epics == nil {
-		out.Epics = []Epic{}
 	}
 	if out.Versions, err = m.backlogVersions(ctx, v, b); err != nil {
 		fail(w, err, "Backlog")
 		return
 	}
 	platform.JSON(w, 200, out)
+}
+
+// epics are the open epics of the projects with their progress, in rank
+// order (at most 500), with the done ones named in with.
+func (m *Module) epics(ctx context.Context, v Viewer, projects []string, unit string, with []string) ([]Epic, error) {
+	if with == nil {
+		with = []string{}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.key,e.summary,count(c.id) FILTER (WHERE cs.category<>'done'),count(c.id) FILTER (WHERE cs.category='done'),
+ COALESCE(sum(`+strings.ReplaceAll(estimateSQL(unit), "i.", "c.")+`) FILTER (WHERE c.id IS NOT NULL),0)
+ FROM work_issues e JOIN work_issue_types et ON et.id=e.type_id AND et.tenant_id=e.tenant_id JOIN work_statuses es ON es.id=e.status_id AND es.tenant_id=e.tenant_id
+ LEFT JOIN work_issues c ON c.parent_id=e.id AND c.tenant_id=e.tenant_id AND c.deleted_at IS NULL AND `+v.sees("c")+` LEFT JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
+ WHERE e.tenant_id=$1 AND e.project_id=ANY($2::uuid[]) AND e.deleted_at IS NULL AND `+v.sees("e")+` AND et.level=1
+ AND (e.id=ANY($3::uuid[]) OR es.category<>'done' AND e.archived_at IS NULL)
+ GROUP BY e.id,e.key,e.summary,e.rank ORDER BY e.rank COLLATE "C",e.key LIMIT 500`, tenantOf(ctx), projects, with)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Epic])
+	if out == nil {
+		out = []Epic{}
+	}
+	return out, err
 }
 
 // RankInput moves an issue just before or just after another one of its
