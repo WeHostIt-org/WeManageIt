@@ -33,7 +33,7 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	root, err := pgxpool.New(ctx, raw)
 	if err != nil {

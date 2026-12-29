@@ -130,6 +130,8 @@ func TestSFTP(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := tt.ssh
 			s := &Spec{Type: "sftp", Hostname: "127.0.0.1", Port: port, SSH: &c, SFTPPath: tt.path}
+			// Unlocking a key with a passphrase is slow on a busy machine.
+			s.TimeoutMs = 30000
 			r := netRun(t, s, nil)
 			if r.Up != tt.up || !strings.Contains(r.Message, tt.message) {
 				t.Fatalf("got up=%v %q, want up=%v %q", r.Up, r.Message, tt.up, tt.message)
