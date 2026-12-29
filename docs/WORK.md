@@ -356,23 +356,32 @@ A project's **Board** tab shows its issues in columns, a line between each two. 
 
 A new board has a column per status of the project's workflows. **Board Settings** (project administrators) changes:
 
-- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
-- **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
+- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move. **Column Colour** tints the column and marks its name, in red, amber, green, blue, violet or grey.
+- **Swimlanes**: none, or rows by assignee, epic or priority (see [Epics and sub-tasks](#board-epics)), or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
 - **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
 - **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** in its columns, stay with its own project.
 - **Backlog Statuses** (kanban): statuses kept off the board, in a list on the **Backlog** tab. Rank the issues there and move them to a column when they are ready.
 - **Parallel Sprints** (scrum): lets the board run up to 5 sprints at once. The board shows one at a time; choose it above the columns.
 - **Card Colours**: up to 10 rules, each a name, a [WQL](#wql) query and a colour. A card takes the first rule it matches, and shows the rule's name beside the colour.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
-- **Card Fields**: what each card shows besides its key and summary.
+- **Card Fields**: what each card shows besides its key and summary. A card's epic and labels stand under its summary, above its key.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
-- **Issue Types**: the types the board shows; none chosen shows every type.
+- **Issue Types**: the types whose issues are cards; none chosen is every type but epics (and levels above) and sub-tasks. Choose those too for a board of epics, or for a team that moves each sub-task by itself.
+
+<a id="board-epics"></a>**Epics and sub-tasks.** Only stories, tasks, bugs and other standard issues are cards. An epic holds work in several columns at once, so it groups cards instead, and column limits and the board's reports do not count it:
+
+- Each card names its epic, in the epic's colour, when **Epic** is among the board's **Card Fields**.
+- **All Epics** over the board narrows it to one epic's cards. It lists the open epics, also those without a card.
+- **Group by Epic** gives each epic a row that folds away, with how many of its issues are done and a link to the epic. A kanban board also lists its open epics without cards, folded; a scrum board shows the epics of its sprint.
+- **Epics and Versions** in the [Backlog](#backlog-and-sprints) lists the epics for planning.
+
+Sub-tasks stay in their parent's card, which says how many are done; choose that line to list them with their statuses.
 
 **Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). The menu on each card does the same with single clicks: **Move to In Progress** and so on. Click a card, or press Enter on it, to open the issue beside the board. Moving to another column changes the issue's status: it uses the workflow transition that leads there and needs **Change Status**. While you hold a card, the columns it cannot move to are greyed out. When the workflow has no such transition, or it needs fields, a comment or an approval, the card goes back and a message over the board says why, until you dismiss it or move another card. A status you add is in no workflow until someone puts it there, so its column takes no cards; [Move Freely](#moving-freely) lifts that. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
 
 Select cards with their check boxes to move them together or take them out of the sprint; those that could not move stay selected. **Create Issue** in a column asks for a type and adds an issue there (and, for people with **Manage Sprints**, to the active sprint). In a swimlane it also takes the lane's assignee, epic or priority. When the workflow does not let a new issue go straight to that column, the issue is created in its first status and the board says why it did not move.
 
-**Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away. **Show Child Issues** in the menu beside the board's star lists each card's child issues on it, in this browser.
+**Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away.
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 

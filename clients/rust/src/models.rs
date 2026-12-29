@@ -112696,6 +112696,8 @@ pub struct WorkBoardConfigColoursItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkBoardConfigColumnsItem {
+    #[serde(rename = "colour")]
+    pub colour: ::std::string::String,
     #[serde(rename = "max")]
     pub max: i64,
     #[serde(rename = "min")]
@@ -112789,6 +112791,8 @@ pub struct WorkBoardInputConfigColoursItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkBoardInputConfigColumnsItem {
+    #[serde(rename = "colour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub colour: ::std::option::Option<::std::string::String>,
     #[serde(rename = "max", skip_serializing_if = "::std::option::Option::is_none")]
     pub max: ::std::option::Option<i64>,
     #[serde(rename = "min", skip_serializing_if = "::std::option::Option::is_none")]
@@ -112831,6 +112835,8 @@ pub struct WorkBoardView {
     pub cards: ::std::option::Option<::std::vec::Vec<WorkBoardViewCardsItem>>,
     #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
     pub columns: ::std::option::Option<::std::vec::Vec<WorkBoardViewColumnsItem>>,
+    #[serde(rename = "epics", skip_serializing_if = "::std::option::Option::is_none")]
+    pub epics: ::std::option::Option<::std::vec::Vec<WorkBoardViewEpicsItem>>,
     #[serde(rename = "me")]
     pub me: ::std::string::String,
     #[serde(rename = "sprint", skip_serializing_if = "::std::option::Option::is_none")]
@@ -112913,6 +112919,8 @@ pub struct WorkBoardViewBoardConfigColoursItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkBoardViewBoardConfigColumnsItem {
+    #[serde(rename = "colour")]
+    pub colour: ::std::string::String,
     #[serde(rename = "max")]
     pub max: i64,
     #[serde(rename = "min")]
@@ -112950,6 +112958,10 @@ pub struct WorkBoardViewCardsItem {
     pub assignee_id: ::std::string::String,
     #[serde(rename = "assigneeName")]
     pub assignee_name: ::std::string::String,
+    #[serde(rename = "children")]
+    pub children: i64,
+    #[serde(rename = "childrenDone")]
+    pub children_done: i64,
     #[serde(rename = "colour")]
     pub colour: i64,
     #[serde(rename = "componentIds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -113003,6 +113015,8 @@ pub struct WorkBoardViewCardsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkBoardViewColumnsItem {
+    #[serde(rename = "colour")]
+    pub colour: ::std::string::String,
     #[serde(rename = "count")]
     pub count: i64,
     #[serde(rename = "max")]
@@ -113017,6 +113031,23 @@ pub struct WorkBoardViewColumnsItem {
     pub status_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "under")]
     pub under: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkBoardViewEpicsItem {
+    #[serde(rename = "done")]
+    pub done: i64,
+    #[serde(rename = "estimate")]
+    pub estimate: f64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
