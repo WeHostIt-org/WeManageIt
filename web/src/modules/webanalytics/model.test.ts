@@ -4,10 +4,12 @@ import {
   duration,
   items,
   listOf,
+  matchingSite,
   routeFrom,
   routeHash,
   snippet,
   valueLabel,
+  type Site,
 } from "./model";
 
 const totals = {
@@ -100,4 +102,17 @@ test("the snippet says when signals are not respected", () => {
     "example.com",
     "example.org",
   ]);
+});
+
+test("a website is matched to the site that counts its domain", () => {
+  const site = (id: string, ...domains: string[]) =>
+    ({ id, domains }) as unknown as Site;
+  const sites = [
+    site("above", "example.com"),
+    site("shop", "shop.example.com"),
+  ];
+  assert.equal(matchingSite(sites, ["Shop.example.com"])?.id, "shop");
+  assert.equal(matchingSite(sites, ["www.example.com"])?.id, "above");
+  assert.equal(matchingSite(sites, ["notexample.com"]), undefined);
+  assert.equal(matchingSite([], ["example.com"]), undefined);
 });

@@ -7,7 +7,6 @@ import {
   pullProgress,
 } from "./AILocalModels";
 import { evalState } from "./AssistantEvals";
-import { killSwitchText } from "./KillSwitchBanner";
 import {
   badPattern,
   compact,
@@ -42,6 +41,7 @@ import { pageModules } from "../../lib/edition";
 const aiPages: Page[] = [
   "AI overview",
   "My AI",
+  "AI memory",
   "Connect a client",
   "AI tools and access",
   "AI providers",
@@ -205,16 +205,6 @@ test("overrides name a tab or an item", () => {
     "Infrastructure, Cloud, Servers",
   );
   assert.equal(nodeTitle(tree, "unknown"), "unknown");
-});
-
-test("the kill switch banner says who and why", () => {
-  assert.equal(
-    killSwitchText({ killBy: "admin", killReason: "Key leak" }),
-    "All AI calls, Flows' AI nodes included, and AI access over MCP are stopped by admin: Key leak",
-  );
-  assert.ok(
-    killSwitchText({ killBy: "", killReason: "" }).endsWith("stopped."),
-  );
 });
 
 test("local model servers: provider, address and GPU share", () => {

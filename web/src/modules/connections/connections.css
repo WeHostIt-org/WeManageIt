@@ -575,6 +575,10 @@
   align-items: center;
   gap: var(--space-8);
 }
+/* The next field starts clear of the button (Stack .env contents). */
+.sr-field + * {
+  margin-top: var(--space-16);
+}
 .sr-field code {
   overflow-wrap: anywhere;
 }

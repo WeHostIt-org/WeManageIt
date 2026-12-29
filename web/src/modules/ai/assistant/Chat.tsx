@@ -11,13 +11,18 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { MessageSquareDashed } from "lucide-react";
 import { ErrorBox } from "../../../components/ui";
 import { Status } from "../../../components/workspace";
 import { pageHash } from "../../../lib/workspaces";
 import { Markdown } from "./markdown";
+import { ReplyMemory } from "../memory/ReplyMemory";
+import type { Memory } from "../memory/memory-model";
+import { useYolo, YoloControl, YoloEnded, yoloChanged } from "./Yolo";
 import {
   closeConversation,
   newConversation,
+  openConversation,
   send,
   snapshot,
   stateLabel,
@@ -38,13 +43,19 @@ function RequestCard({ r }: { r: AIRequest }) {
     <li className="ai-chat-request">
       <div className="ai-chat-request-head">
         <strong>{r.title}</strong>
-        <Status tone={stateTone(r.state)}>{stateLabel(r.state)}</Status>
+        <Status tone={stateTone(r.state)}>
+          {stateLabel(r.state)}
+          {r.unasked && ", Without Asking"}
+        </Status>
       </div>
       {r.summary && <p className="help-text">{r.summary}</p>}
-      <p className="help-text">
-        {r.kind === "act" ? "Runs" : "Records"} only when you approve it, as
-        you. The assistant cannot approve it.
-      </p>
+      {!r.unasked && (
+        <p className="help-text">
+          {r.kind === "act" ? "Runs" : "Records"} only when you approve it, as
+          you. The assistant cannot approve it.
+        </p>
+      )}
+      {r.why && <p className="muted small">{r.why}.</p>}
       {r.state === "waiting" && (
         <a href={pageHash("Approvals")} className="ai-chat-approve">
           Open Approvals
@@ -55,7 +66,17 @@ function RequestCard({ r }: { r: AIRequest }) {
   );
 }
 
-function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
+function Message({
+  m,
+  requests,
+  memories,
+  onMemory,
+}: {
+  m: ChatMessage;
+  requests: AIRequest[];
+  memories: Memory[];
+  onMemory: () => void;
+}) {
   const mine = requests.filter((r) => m.requests?.includes(r.id));
   return (
     <li className={`ai-chat-msg ai-chat-${m.role}`}>
@@ -83,6 +104,13 @@ function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
             <RequestCard key={r.id} r={r} />
           ))}
         </ul>
+      )}
+      {!!m.memories?.length && (
+        <ReplyMemory
+          uses={m.memories}
+          memories={memories}
+          onChanged={onMemory}
+        />
       )}
       {m.role === "assistant" && (
         <p className="ai-chat-meta">
@@ -155,6 +183,11 @@ export function Chat({
   const box = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const conv = live.conversation;
+  const yolo = useYolo(conv?.id);
+  // What it did and spent follows each reply.
+  useEffect(() => {
+    if (!live.running) yoloChanged();
+  }, [live.running]);
   const blocked = state.providers.filter((p) => !p.usable && p.why);
 
   // A conversation opened on another page keeps the model it was using.
@@ -212,7 +245,7 @@ export function Chat({
         >
           New Conversation
         </button>
-        {conv && !compact && (
+        {conv && !conv.temporary && !compact && (
           <button
             type="button"
             onClick={closeConversation}
@@ -221,6 +254,27 @@ export function Chat({
             Close
           </button>
         )}
+        {state.temporary &&
+          !compact &&
+          (conv?.temporary ? (
+            <button
+              type="button"
+              onClick={closeConversation}
+              disabled={live.running}
+            >
+              Leave Temporary Conversation
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ai-chat-temp"
+              onClick={() => void newConversation(true)}
+              disabled={live.running}
+            >
+              <MessageSquareDashed size={16} aria-hidden="true" />
+              Temporary Conversation
+            </button>
+          ))}
         <label className="ai-chat-pick">
           <span>Provider</span>
           <select
@@ -254,6 +308,7 @@ export function Chat({
             ))}
           </datalist>
         </label>
+        <YoloControl state={yolo} disabled={live.running} />
       </div>
       {usable.length === 0 && (
         <p className="notice" role="note">
@@ -275,14 +330,30 @@ export function Chat({
       )}
       <ErrorBox error={live.error} />
       <ol className="ai-chat-log" ref={list} aria-label="Conversation">
-        {!conv || conv.messages.length === 0 ? (
+        {conv?.temporary && conv.messages.length === 0 ? (
+          <li className="ai-chat-temporary">
+            <MessageSquareDashed size={32} aria-hidden="true" />
+            <h3>Nothing Here Is Kept</h3>
+            <p>
+              This conversation doesn't use your memory or add to it, and it is
+              deleted when you leave. Anything the assistant changes is still in
+              the audit log.
+            </p>
+          </li>
+        ) : !conv || conv.messages.length === 0 ? (
           <li className="ai-chat-empty help-text">
             Ask about what you see in WeManageIt. The assistant reads with your
             rights, and anything it proposes waits for your approval.
           </li>
         ) : (
           conv.messages.map((m) => (
-            <Message key={m.id} m={m} requests={conv.requests} />
+            <Message
+              key={m.id}
+              m={m}
+              requests={conv.requests}
+              memories={conv.memories ?? []}
+              onMemory={() => void openConversation(conv.id)}
+            />
           ))
         )}
         {live.draft && (
@@ -325,6 +396,9 @@ export function Chat({
           </li>
         )}
       </ol>
+      {yolo?.last && !yolo.last.on && !live.running && (
+        <YoloEnded y={yolo.last} />
+      )}
       {/* Short announcements only: the reply itself is read from the log. */}
       <p className="sr-only" role="status" aria-live="polite">
         {live.announce}
@@ -339,7 +413,11 @@ export function Chat({
           rows={compact ? 2 : 3}
           maxLength={8000}
           value={text}
-          placeholder="Ask the assistant"
+          placeholder={
+            conv?.temporary
+              ? "Ask something that is not kept"
+              : "Ask the assistant"
+          }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={keys}
         />

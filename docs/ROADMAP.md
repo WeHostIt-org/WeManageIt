@@ -4,24 +4,25 @@ Where WeManageIt is going, in short. There are no dates: things ship when they a
 
 ## Now
 
-- A better start: installer, packages, migration guides, a demo and sample data.
+- Finishing what the [feature checklist](FEATURE-CHECKLIST.md) still lists, area by area, starting with the small things people meet every day.
 - Fewer clicks for common work, and pages that explain themselves.
-- The desktop app following the web app.
 
 ## Next
 
-- An Ansible collection, a Terraform provider and a GitLab CI component for managing many installations as code.
-- More of the Work and Docs workspaces, from what people moving to them miss.
+- More in Observe, security and the firewall, Cloud, and tenants.
+- The Ansible collection, the Terraform provider and the GitLab CI components in their public registries.
+- Game panel and billing plugins that work together.
 
 ## Later
 
-- More data sources and panels in Observe.
+- More for AI agents, a builder for internal apps, and tools for data pipelines.
+- The desktop app following the web app.
 - Public package repositories for the agent.
 
 ## Not planned
 
 - Paid editions or paid features.
 - Reporting usage to the project.
-- A password manager, or a game server panel.
+- A password manager, or a game server panel of its own.
 
 Ideas are welcome as an issue with the **Feature** template. What helps most is the problem you have, with an example, before the solution.

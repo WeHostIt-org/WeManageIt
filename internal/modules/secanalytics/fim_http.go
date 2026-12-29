@@ -428,6 +428,12 @@ func (m *Module) saveFIMSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The file integrity settings changed since you opened them; reload and try again")
 		return
 	}
+	if in.Stopped != before.Stopped && m.KillRecorded != nil {
+		if err = m.KillRecorded(c, tx, platform.CurrentUser(r), "fim", in.Stopped, ""); err != nil {
+			platform.Error(w, 500, "Could not save the file integrity settings")
+			return
+		}
+	}
 	in.Version++
 	if _, err = tx.Exec(c, `INSERT INTO settings(key,value) VALUES('fim',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, mustJSON(in)); err != nil {
 		platform.Error(w, 500, "Could not save the file integrity settings")

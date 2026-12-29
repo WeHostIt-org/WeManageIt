@@ -316,3 +316,34 @@ func TestSetupNeverAsksForSuperuser(t *testing.T) {
 		t.Fatal("quoting")
 	}
 }
+
+// A database container's traffic comes from the container metrics, is read
+// at most every 15 seconds, and says why when it is not available.
+func TestTrafficComesFromContainerMetrics(t *testing.T) {
+	calls, ok := 0, true
+	m := &Module{Traffic: func(_ context.Context, env, container string) (float64, float64, bool, error) {
+		calls++
+		if env != "env-1" || container != "orders-db" {
+			t.Fatalf("asked for %q on %q", container, env)
+		}
+		return 2048, 512, ok, nil
+	}}
+	s := &sampler{h: newHub(m), id: "a", tgt: target{environmentID: "env-1", container: "orders-db"}}
+	now := time.Now()
+	got := s.trafficNow(context.Background(), now)
+	if got.Problem != "" || got.InBytesPerSecond == nil || *got.InBytesPerSecond != 2048 || *got.OutBytesPerSecond != 512 {
+		t.Fatalf("traffic %+v", got)
+	}
+	s.trafficNow(context.Background(), now.Add(trafficEvery-time.Second))
+	if calls != 1 {
+		t.Fatalf("%d reads within %s", calls, trafficEvery)
+	}
+	ok = false
+	if got = s.trafficNow(context.Background(), now.Add(trafficEvery)); calls != 2 || got.InBytesPerSecond != nil || got.Problem == "" {
+		t.Fatalf("without metrics: %+v after %d reads", got, calls)
+	}
+	s.tgt, s.traffic = target{}, nil
+	if got = s.trafficNow(context.Background(), now); calls != 2 || got.Problem == "" {
+		t.Fatalf("not a container: %+v", got)
+	}
+}

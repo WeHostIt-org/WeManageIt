@@ -72,6 +72,8 @@ Select a value to see only its visits; select several to combine them. **Save Vi
 
 **Goals** count the visits that reached a page or sent an event. A `*` at the end matches whatever follows, such as `/docs/*`.
 
+**Funnels** show how many visits go through 2 to 10 steps in order, such as Shop, Cart and Paid. Each step is a page or an event, matched as a goal is. Someone may open other pages between two steps; a step counts once it comes after the one before it, in the same visit. For each step the report gives its visits, their share of the visits that began, and their share of those at the step before. A site has up to 20 funnels, added in its settings. They follow the filters, leave out imported numbers, and show in shared reports as goals do.
+
 **Live** shows who is on the site now (the last 5 minutes), page views by minute, and the pages that are open.
 
 The **Web analytics** dashboard widget shows a site's five numbers.

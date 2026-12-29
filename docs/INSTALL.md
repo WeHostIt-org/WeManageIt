@@ -15,6 +15,8 @@ WeManageIt is Core, PostgreSQL and Valkey, plus an agent on each server it manag
 | Docker Swarm, AWS Fargate | Clusters | [Deploying Core](DEPLOYMENT.md) |
 | No containers | A service on Linux, Windows or macOS | [Native installation](NATIVE.md) |
 
+The Compose files, the Helm chart, the manifests, the templates and the scripts named here are in the [public GitHub repository](https://github.com/WeHostIt-org/WeManageIt). Get them all with `git clone https://github.com/WeHostIt-org/WeManageIt.git`.
+
 Several Cores for one installation are in [High availability](HIGH-AVAILABILITY.md).
 
 ## What you need
@@ -34,7 +36,7 @@ sha256sum -c wemanageit-install.sh.sha256
 cosign verify-blob --key release-signing.pub --insecure-ignore-tlog=true --signature wemanageit-install.sh.sig wemanageit-install.sh
 ```
 
-`release-signing.pub` is `internal/releasekey/release-signing.pub` in the repository. The checksum alone shows that the download is whole. Only the signature shows who made it. Do not pipe a download straight into a shell: nothing could be checked then.
+`release-signing.pub` is [`internal/releasekey/release-signing.pub`](https://github.com/WeHostIt-org/WeManageIt/blob/main/internal/releasekey/release-signing.pub) in the GitHub repository. The checksum alone shows that the download is whole. Only the signature shows who made it. Do not pipe a download straight into a shell: nothing could be checked then.
 
 ## Install with the installer
 
@@ -197,7 +199,7 @@ sudo systemctl daemon-reload
 
 ## Proxmox VE
 
-`deploy/proxmox/wemanageit-lxc.sh` makes an unprivileged Debian container on a Proxmox VE node, installs Docker from Debian's own packages, and runs the release's installer in it. Copy it, `wemanageit-install.sh` and the installer's checksum to the node, read them, and try it without changing anything:
+[`deploy/proxmox/wemanageit-lxc.sh`](https://github.com/WeHostIt-org/WeManageIt/blob/main/deploy/proxmox/wemanageit-lxc.sh) makes an unprivileged Debian container on a Proxmox VE node, installs Docker from Debian's own packages, and runs the release's installer in it. Copy it, `wemanageit-install.sh` and the installer's checksum to the node, read them, and try it without changing anything:
 
 ```sh
 sh wemanageit-lxc.sh --installer ./wemanageit-install.sh --hostnames wmi.example.com --dry-run
@@ -210,7 +212,7 @@ Docker in a container shares the node's kernel. For stronger separation, make a 
 
 ## Unraid
 
-`deploy/unraid` has templates for Core, PostgreSQL, Valkey and the agent.
+[`deploy/unraid`](https://github.com/WeHostIt-org/WeManageIt/tree/main/deploy/unraid) has templates for Core, PostgreSQL, Valkey and the agent.
 
 1. Copy the `.xml` files to `/boot/config/plugins/dockerMan/templates-user`.
 2. Make a network once: `docker network create wemanageit`.

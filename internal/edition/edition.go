@@ -56,7 +56,7 @@ var Modules = []string{
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "devices", "docs",
 	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
-	"imports", "incidents", "instanceconfig", "inventory", "ipam", "jobs", "kubernetes", "live", "mcp", "metrics",
+	"imports", "incidents", "instanceconfig", "inventory", "ipam", "jobs", "killswitches", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "push", "readiness", "recovery", "registries", "remote", "replicas", "resources", "rightsizing", "routes", "runbooks", "sampledata", "schedules", "search", "secanalytics", "secrets", "servicelogs",
 	"settings", "software", "stacks", "startpage", "stepca", "storage", "supplychain", "swarm", "teleport", "templates", "tenancy", "terminals",
@@ -66,14 +66,14 @@ var Modules = []string{
 
 // Platform are the modules every edition serves: sign-in, users and
 // security (with the report of how each network path is encrypted), the
-// audit trail, settings, executions and their schedules,
+// audit trail, settings, executions, their schedules and the switches that stop them,
 // live updates, Core's own metrics, logs, traces, certificates, health,
 // replicas and upgrades, the performance layer on Valkey, alerts and notification channels, ChatOps (whose
 // commands need the modules they act on), the API and
 // its catalog, tenants (docs/TENANCY.md), push notifications to browsers, and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
-	"alerts", "api", "audit", "auth", "backups", "certificates", "chatops", "clienterrors", "encryption", "health", "jobs", "live",
+	"alerts", "api", "audit", "auth", "backups", "certificates", "chatops", "clienterrors", "encryption", "health", "jobs", "killswitches", "live",
 	"metrics", "notify", "opentelemetry", "performance", "procedures", "push", "replicas", "resources", "schedules", "servicelogs",
 	"settings", "tenancy", "versions",
 }

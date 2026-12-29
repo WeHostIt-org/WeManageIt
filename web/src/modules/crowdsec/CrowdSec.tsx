@@ -559,7 +559,7 @@ function BouncerDialog({
     }
   }
   return (
-    <Modal title="Add Bouncer" onClose={onClose}>
+    <Modal closeOnBackdrop={false} title="Add Bouncer" onClose={onClose}>
       <ErrorBox error={error} />
       {key ? (
         <>

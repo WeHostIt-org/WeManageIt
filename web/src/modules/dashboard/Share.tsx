@@ -53,6 +53,7 @@ export default function Share({
   const [tab, setTab] = useState("link");
   return (
     <Modal
+      closeOnBackdrop={false}
       title={panelId ? `Share Panel` : `Share ${board.name}`}
       onClose={onClose}
       wide

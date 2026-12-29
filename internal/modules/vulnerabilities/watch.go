@@ -173,7 +173,10 @@ func (m *Module) Check(ctx context.Context) error {
 		if err != nil {
 			continue
 		}
-		if _, err = m.Jobs.Enqueue(ctx, u, p.Kind, p.Resource, p.Label, p.Payload); err != nil && !errors.Is(err, jobs.ErrBusy) {
+		if _, err = m.Jobs.Enqueue(ctx, u, p.Kind, p.Resource, p.Label, p.Payload); errors.As(err, new(*jobs.StoppedError)) {
+			// A kill switch is on: a later tick looks again.
+			return nil
+		} else if err != nil && !errors.Is(err, jobs.ErrBusy) {
 			return err
 		}
 	}

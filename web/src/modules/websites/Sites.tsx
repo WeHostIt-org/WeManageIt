@@ -17,6 +17,7 @@ import {
 } from "../../components/ui";
 import { AISettingsPanel } from "./Extraction";
 import { PreviewSettingsPanel } from "./PreviewSettings";
+import Visits from "./Visits";
 import { HelpTip } from "../../components/HelpTip";
 import SetupChecklist, { NotSetUp } from "../../components/SetupChecklist";
 import { siteSteps, websiteSteps } from "../../lib/setupsteps";
@@ -730,6 +731,7 @@ export default function Sites({
               </dd>
             </dl>
           </section>
+          <Visits key={site.id} site={site} />
           <Members site={site} admin={admin} />
         </div>
       )}

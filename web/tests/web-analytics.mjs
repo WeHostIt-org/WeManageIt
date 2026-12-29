@@ -31,6 +31,7 @@ const site = (id, name, domain, more = {}) => ({
   respectSignals: true,
   keepQuery: [],
   goals: [{ name: "Signed Up", kind: "event", match: "signup" }],
+  funnels: [],
   report: "weekly",
   logServer: "",
   logPath: "",
@@ -114,6 +115,37 @@ const report = (filtered) => ({
       match: "signup",
       visits: 214,
       rate: 0.03,
+    },
+  ],
+  funnels: [
+    {
+      name: "Order",
+      steps: [
+        {
+          name: "Shop",
+          kind: "page",
+          match: "/shop*",
+          visits: 900,
+          rate: 1,
+          kept: null,
+        },
+        {
+          name: "Cart",
+          kind: "page",
+          match: "/cart",
+          visits: 360,
+          rate: 0.4,
+          kept: 0.4,
+        },
+        {
+          name: "Paid",
+          kind: "event",
+          match: "paid",
+          visits: 90,
+          rate: 0.1,
+          kept: 0.25,
+        },
+      ],
     },
   ],
   imported: false,
@@ -207,6 +239,24 @@ try {
   await page.getByRole("button", { name: "Add Goal" }).click();
   await page.getByRole("textbox", { name: "Goal Name" }).nth(1).fill("Read");
   await page.getByRole("textbox", { name: "Path" }).fill("/docs/*");
+  await page.getByRole("button", { name: "Add Funnel" }).click();
+  const funnel = page.getByRole("group", { name: /^Funnel/ });
+  await funnel.getByRole("textbox", { name: "Funnel Name" }).fill("Order");
+  await funnel.getByRole("button", { name: "Add Step" }).click();
+  for (const [i, x] of ["shop", "cart", "paid"].entries()) {
+    await funnel.getByRole("textbox", { name: "Step Name" }).nth(i).fill(x);
+    await funnel
+      .getByRole("textbox", { name: "Path" })
+      .nth(i)
+      .fill("/" + x);
+  }
+  await app.shoot(page, "web-analytics-funnel-settings");
+  await funnel.getByRole("button", { name: "Remove Step cart" }).click();
+  assert.equal(
+    await funnel.getByRole("button", { name: /^Remove Step/ }).count(),
+    0,
+    "a funnel keeps two steps",
+  );
   await page.getByRole("button", { name: "Save Site" }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   const saved = app.calls.findLast((c) => c.method === "PUT").body;
@@ -215,6 +265,16 @@ try {
     kind: "page",
     match: "/docs/*",
   });
+  assert.deepEqual(saved.funnels, [
+    {
+      name: "Order",
+      steps: ["shop", "paid"].map((x) => ({
+        name: x,
+        kind: "page",
+        match: "/" + x,
+      })),
+    },
+  ]);
   assert.equal(saved.revision, 1);
   assert.equal("key" in saved, false);
 

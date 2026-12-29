@@ -1,0 +1,171 @@
+/* Instructions and Memory (docs/AI-MEMORY.md). */
+
+.ai-memory-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  gap: var(--gap);
+  align-items: start;
+}
+.ai-memory-layout > div {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .ai-memory-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ai-memory .check small {
+  display: block;
+  color: var(--secondary);
+}
+
+/* The order the assistant follows. */
+.ai-memory-order {
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  list-style: none;
+  counter-reset: ai-memory;
+}
+.ai-memory-order li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: 0 var(--space-10);
+  padding: var(--space-10) 0;
+  border-bottom: 1px solid var(--divider);
+  counter-increment: ai-memory;
+}
+.ai-memory-order li::before {
+  content: counter(ai-memory);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.ai-memory-order li[aria-current]::before {
+  outline: 2px solid var(--cyan);
+  color: var(--foreground);
+}
+.ai-memory-order span {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Memories, one per row. */
+.ai-memory-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-memory-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.ai-memory-list > li:last-child {
+  border-bottom: 0;
+}
+.ai-memory-body {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-memory-body p {
+  margin: 0;
+}
+.ai-memory-body small {
+  color: var(--secondary);
+}
+.ai-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ai-memory-actions input[type="search"] {
+  width: 12rem;
+}
+.ai-memory-edit {
+  flex: 1 1 100%;
+}
+.ai-memory-undo {
+  margin: 0 0 var(--space-8);
+}
+.ai-memory-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ai-memory-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-memory-people li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.ai-memory-people li:last-child {
+  border-bottom: 0;
+}
+.ai-memory-people li > span + span {
+  color: var(--secondary);
+}
+
+/* Under a reply. */
+.ai-reply-memory {
+  margin-top: var(--space-8);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+.ai-reply-memory > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+}
+.ai-reply-memory > div + div,
+.ai-reply-memory > ul {
+  border-top: 1px solid var(--divider);
+}
+.ai-reply-memory > div > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-reply-memory small {
+  display: block;
+  color: var(--secondary);
+}
+.ai-reply-memory ul {
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  list-style: none;
+}
+.ai-reply-memory li {
+  padding: var(--space-4) 0;
+}
+
+/* A temporary conversation, before the first message. */
+.ai-chat-temporary {
+  max-width: 52ch;
+  margin: var(--space-24) auto;
+  text-align: center;
+}
+.ai-chat-temporary h3 {
+  margin: var(--space-8) 0 var(--space-4);
+}

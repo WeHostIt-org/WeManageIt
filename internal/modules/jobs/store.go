@@ -195,6 +195,14 @@ INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaStops); err != nil {
+			return nil, err
+		}
+	}
 	// Executions carry their tenant in tenant_id (docs/TENANCY.md). Not a
 	// numbered migration: it is checked on every start, so a database whose
 	// tenancy was rolled back gets the column again.
@@ -282,6 +290,11 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
+		return Job{}, err
+	}
+	// A kill switch comes before the change calendar: it holds whatever the
+	// calendar was asked already.
+	if err = refuseStopped(ctx, tx, kind); err != nil {
 		return Job{}, err
 	}
 	var record func(jobID string) error

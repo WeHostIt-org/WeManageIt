@@ -316,7 +316,7 @@ export function SecretDialog({
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Modal title={secret.label} onClose={onClose}>
+    <Modal closeOnBackdrop={false} title={secret.label} onClose={onClose}>
       <div className="plugin-secret">
         {note && <p>{note}</p>}
         <Status tone="warn">

@@ -42,6 +42,11 @@ When you approve a request, it runs only after everything is checked again: the 
 
 The assistant cannot answer an Approval, change its rights or turn any safety setting on or off. Requests appear in the conversation with their state; **Open Approvals** takes you to [Approvals](APPROVALS.md) to approve or reject them. A reply that is stopped or fails cancels the requests it opened that still wait, so nothing it asked for runs unseen. Clearing a conversation does the same.
 
+Where an administrator allows it, [YOLO Mode](YOLO-MODE.md) lets the assistant act without an Approval each time, in one conversation, for up to 4 hours. Some changes always ask.
+
+What the assistant follows and remembers, and conversations that are not kept, are on
+[Instructions and Memory](AI-MEMORY.md).
+
 ### Untrusted Data
 
 Everything the assistant reads from WeManageIt and the systems it manages (alerts, logs, names, the page you share) is data. It is fenced off from the assistant's instructions, and nothing in it can add a tool, change the tier or approve anything: the rules and the tools are decided by WeManageIt for each call, not by the model.

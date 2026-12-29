@@ -528,3 +528,19 @@ func TestCreateCap(t *testing.T) {
 		t.Fatalf("the create cap was passed: %+v", got)
 	}
 }
+
+// Observe gets each pool's size, target, maximum and cost.
+func TestPoolMetrics(t *testing.T) {
+	s := newScaler(t, false)
+	p := s.poolNow(s.grown(3).ID)
+	got := map[string]float64{}
+	for _, x := range s.m.ObserveSamples(s.ctx) {
+		if len(x.Labels) < 6 || x.Labels[1] != p.Name || x.Labels[3] != p.Connection || x.Labels[5] != "act" {
+			t.Fatalf("labels %v", x.Labels)
+		}
+		got[x.Name] = x.Value
+	}
+	if len(got) != 4 || got["wmi_pool_size"] != 1 || got["wmi_pool_target"] != float64(p.Target) || got["wmi_pool_max"] != 3 || got["wmi_pool_cost_per_hour"] <= 0 {
+		t.Fatalf("metrics %v", got)
+	}
+}

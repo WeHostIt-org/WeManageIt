@@ -173,6 +173,7 @@ var moduleRules = map[string]string{
 	"/api/inventory":                              "inventory",
 	"/api/invitations":                            "workspaces",
 	"/api/item-versions":                          "delivery",
+	"/api/kill-switches":                          "killswitches",
 	"/api/jobs":                                   "jobs",
 	"/api/jobs/{}/events":                         "routes",
 	"/api/jobs/{}/links":                          "delivery",

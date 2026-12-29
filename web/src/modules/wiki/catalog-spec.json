@@ -808,6 +808,11 @@
           "pages": ["File Integrity"]
         },
         {
+          "file": "KILL-SWITCHES.md",
+          "label": "Kill Switches",
+          "pages": ["Kill Switches"]
+        },
+        {
           "file": "CASES.md",
           "label": "Cases",
           "pages": ["Cases"]
@@ -1103,6 +1108,15 @@
           "file": "AI-ASSISTANT.md",
           "label": "AI assistant",
           "pages": ["AI assistant", "AI knowledge"]
+        },
+        {
+          "file": "AI-MEMORY.md",
+          "label": "Instructions and memory",
+          "pages": ["AI memory"]
+        },
+        {
+          "file": "YOLO-MODE.md",
+          "label": "YOLO Mode"
         },
         {
           "file": "AI-LOCAL-MODELS.md",

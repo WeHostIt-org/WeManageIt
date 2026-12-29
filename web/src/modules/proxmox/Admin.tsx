@@ -1795,7 +1795,11 @@ function AccessSection({ cluster }: Props) {
         />
       )}
       {secret && (
-        <Modal title="Token Created" onClose={() => setSecret(null)}>
+        <Modal
+          closeOnBackdrop={false}
+          title="Token Created"
+          onClose={() => setSecret(null)}
+        >
           <p>
             Copy the secret now. It is shown once and WeManageIt does not keep
             it.

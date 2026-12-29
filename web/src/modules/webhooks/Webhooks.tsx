@@ -504,6 +504,7 @@ export default function Webhooks() {
       )}
       {rotating && (
         <Modal
+          closeOnBackdrop={false}
           title={
             rotating.hasSecret ? "Rotate Webhook Secret?" : "Set Up Webhook"
           }
