@@ -288,3 +288,94 @@ func TestSSOAccountNames(t *testing.T) {
 		t.Fatalf("renamed twice: %+v", again)
 	}
 }
+
+// An administrator gives a recreated account its name back: the deleted
+// account gives it up, and what each of them did follows its own account.
+func TestAdministratorRenamesAccounts(t *testing.T) {
+	f := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.m.DB.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := func(id string) (s string) {
+		t.Helper()
+		if err := f.m.DB.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	path := func(id string) string { return "/api/users/" + id + "/username" }
+	oldID, _ := f.addUser(t, "corayzy", "viewer")
+	newID, session := f.addUser(t, "corayzy-2", "operator")
+	otherID, _ := f.addUser(t, "wanda", "viewer")
+	exec(`CREATE TABLE t_actions(updated_by text,run_as text,editors text[],bypass_users text[],title text);
+CREATE TABLE t_rules(principal_kind text,principal_name text);
+CREATE TABLE registries(username text)`)
+	exec(`INSERT INTO t_actions VALUES('corayzy','corayzy-2',NULL,'{wanda,corayzy-2}','corayzy-2'),('corayzy-2','wanda',NULL,'{corayzy}','corayzy')`)
+	exec(`INSERT INTO t_rules VALUES('user','corayzy-2'),('group','corayzy-2')`)
+	exec(`INSERT INTO registries VALUES('corayzy-2')`)
+	exec(`INSERT INTO audit(actor,action,resource,outcome,actor_id) VALUES('corayzy-2','thing.save','x','success',$1)`, newID)
+	closed := ""
+	f.m.Terminals = func(name string, close bool) int { closed = name; return 1 }
+
+	// Refused: not an administrator, a name in use (in any case), bad names,
+	// and a deleted account's name without saying so.
+	f.call(t, "PUT", path(newID), map[string]any{"username": "corey"}, session, 403)
+	f.call(t, "PUT", path(newID), map[string]any{"username": "WANDA"}, f.admin, 409)
+	f.call(t, "PUT", path(newID), map[string]any{"username": "corayzy", "takeFromDeleted": true}, f.admin, 409)
+	for _, bad := range []string{"", "ab", "scim:x", "System", strings.Repeat("a", 65)} {
+		f.call(t, "PUT", path(newID), map[string]any{"username": bad}, f.admin, 400)
+	}
+	f.call(t, "PUT", path("00000000-0000-4000-8000-0000000000aa"), map[string]any{"username": "corey"}, f.admin, 404)
+	f.call(t, "DELETE", "/api/authentication/users/"+oldID, nil, f.admin, 200)
+	f.call(t, "PUT", path(newID), map[string]any{"username": "corayzy"}, f.admin, 409)
+	if name(newID) != "corayzy-2" || name(oldID) != "corayzy" {
+		t.Fatal("a refused rename changed a name")
+	}
+
+	out := decode[UsernameChange](t, f.call(t, "PUT", path(newID), map[string]any{"username": " corayzy ", "takeFromDeleted": true}, f.admin, 200))
+	if out != (UsernameChange{Username: "corayzy", Previous: "corayzy-2", Released: "corayzy-deleted"}) || closed != "corayzy-2" {
+		t.Fatalf("renamed: %+v, terminals of %q closed", out, closed)
+	}
+	if name(newID) != "corayzy" || name(oldID) != "corayzy-deleted" {
+		t.Fatalf("names: %q and %q", name(newID), name(oldID))
+	}
+	var got string
+	if err := f.m.DB.QueryRow(ctx, `SELECT string_agg(concat_ws(' ',updated_by,run_as,bypass_users::text,title),'; ' ORDER BY title DESC)
+ ||'; '||(SELECT string_agg(principal_kind||' '||principal_name,', ' ORDER BY principal_kind) FROM t_rules)||'; '||(SELECT username FROM registries) FROM t_actions`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "corayzy-deleted corayzy {wanda,corayzy} corayzy-2; corayzy wanda {corayzy-deleted} corayzy; group corayzy-2, user corayzy; corayzy-2"; got != want {
+		t.Fatalf("records:\n%s\nwant\n%s", got, want)
+	}
+
+	// The session goes on under the new name, which also signs in; the
+	// audit trail keeps the old one and the account's page still shows it.
+	if me := f.me(t, session); me["username"] != "corayzy" {
+		t.Fatalf("session: %v", me)
+	}
+	f.login(t, "corayzy-2", 401)
+	f.login(t, "corayzy", 200)
+	a := decode[Access](t, f.call(t, "GET", "/api/authentication/users/"+newID+"/access", nil, f.admin, 200))
+	seen := map[string]bool{}
+	for _, h := range a.History {
+		seen[h.Actor+" "+h.Action] = true
+	}
+	if !seen["corayzy-2 thing.save"] || !seen["administrator user.rename"] {
+		t.Fatalf("history: %+v", a.History)
+	}
+
+	// Only the case changes; a second account of that name is not needed.
+	f.call(t, "PUT", path(otherID), map[string]any{"username": "Wanda"}, f.admin, 200)
+	if name(otherID) != "Wanda" {
+		t.Fatal("case not changed")
+	}
+
+	// A SCIM connector's accounts are named at the identity provider.
+	exec(`WITH c AS (INSERT INTO auth_scim_connectors(id,name,token_digest) VALUES(gen_random_uuid(),'Okta','x') RETURNING id)
+ INSERT INTO auth_scim_users(connector_id,user_id) SELECT id,$1 FROM c`, otherID)
+	f.call(t, "PUT", path(otherID), map[string]any{"username": "wendy"}, f.admin, 409)
+}

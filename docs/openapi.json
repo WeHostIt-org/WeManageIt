@@ -218083,6 +218083,36 @@
         },
         "type": "object"
       },
+      "UsernameChange": {
+        "additionalProperties": false,
+        "properties": {
+          "previous": {
+            "type": "string"
+          },
+          "released": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UsernameInput": {
+        "additionalProperties": false,
+        "properties": {
+          "takeFromDeleted": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "type": "object"
+      },
       "ValkeyAcknowledged": {
         "additionalProperties": false,
         "properties": {
@@ -223460,6 +223490,9 @@
                     "items": {
                       "additionalProperties": false,
                       "properties": {
+                        "colour": {
+                          "type": "string"
+                        },
                         "max": {
                           "type": "integer"
                         },
@@ -223676,6 +223709,9 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "colour": {
+                              "type": "string"
+                            },
                             "max": {
                               "type": "integer"
                             },
@@ -223894,6 +223930,9 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "colour": {
+                              "type": "string"
+                            },
                             "max": {
                               "type": "integer"
                             },
@@ -224067,6 +224106,12 @@
                     "assigneeName": {
                       "type": "string"
                     },
+                    "children": {
+                      "type": "integer"
+                    },
+                    "childrenDone": {
+                      "type": "integer"
+                    },
                     "colour": {
                       "type": "integer"
                     },
@@ -224197,6 +224242,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "colour": {
+                      "type": "string"
+                    },
                     "count": {
                       "type": "integer"
                     },
@@ -224227,6 +224275,40 @@
                     },
                     "under": {
                       "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epics": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "done": {
+                      "type": "integer"
+                    },
+                    "estimate": {
+                      "type": "number"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "open": {
+                      "type": "integer"
+                    },
+                    "summary": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -233236,6 +233318,9 @@
                 "type": "null"
               }
             ]
+          },
+          "issueOpens": {
+            "type": "string"
           },
           "pinnedFields": {
             "anyOf": [
@@ -661506,6 +661591,158 @@
         "x-access": "admin"
       }
     },
+    "/api/users/{id}/username": {
+      "put": {
+        "description": "Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.",
+        "operationId": "put_api_users_id_username",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsernameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsernameChange"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change a person's username",
+        "tags": [
+          "users"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/versions": {
       "get": {
         "description": "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file), the service to add (service) and acknowledgedUntil, when your own header shows it again after you acknowledged it (null: now).",
@@ -702325,7 +702562,7 @@
     },
     "/api/work/preferences": {
       "get": {
-        "description": "The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.",
+        "description": "The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.",
         "operationId": "get_api_work_preferences",
         "parameters": [],
         "responses": {
@@ -702445,7 +702682,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.",
+        "description": "The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.",
         "operationId": "put_api_work_preferences",
         "parameters": [
           {

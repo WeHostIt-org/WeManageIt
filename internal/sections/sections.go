@@ -104,6 +104,7 @@ var GroupedLists = []string{"alerts", "events", "executions"}
 var PaneNames = []string{
 	"scripts/list", "scripts/inputs", "scripts/results", "flows/executions",
 	"stacks/list", "terminals/sessions", "website-code/files",
+	"work/issue",
 }
 
 // validPane says whether a pane may be saved at a size.

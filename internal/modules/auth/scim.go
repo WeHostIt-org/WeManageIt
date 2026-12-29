@@ -645,6 +645,9 @@ func (m *Module) applyUser(ctx context.Context, tx pgx.Tx, c Connector, old scim
 	if _, err := tx.Exec(ctx, `UPDATE users SET username=$2,display_name=$3,email=$4 WHERE id::text=$1`, old.ID, in.UserName, in.DisplayName, in.email()); err != nil {
 		return 500, "", err
 	}
+	if err := carryUsername(ctx, tx, old.UserName, in.UserName); err != nil {
+		return 500, "", err
+	}
 	if emailChanged(old.Email, in.email()) {
 		if err := voidForEmailChange(ctx, tx, old.ID); err != nil {
 			return 500, "", err

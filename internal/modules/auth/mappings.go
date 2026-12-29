@@ -1614,7 +1614,7 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1),(SELECT count(*) FROM auth_passkeys WHERE user_id=$1)`, a.ID).Scan(&a.TOTP, &a.Passkeys)
 	a.History = []HistoryEntry{}
-	if rows, err := m.DB.Query(ctx, `SELECT created_at,actor,action,resource,outcome FROM audit WHERE resource=$1 OR actor=$2 ORDER BY id DESC LIMIT 50`, a.ID, a.Username); err == nil {
+	if rows, err := m.DB.Query(ctx, `SELECT created_at,actor,action,resource,outcome FROM audit WHERE resource=$1 OR actor=$2 OR actor_id=$1 ORDER BY id DESC LIMIT 50`, a.ID, a.Username); err == nil {
 		for rows.Next() {
 			var h HistoryEntry
 			if rows.Scan(&h.At, &h.Actor, &h.Action, &h.Resource, &h.Outcome) == nil {

@@ -1043,6 +1043,8 @@ export type BoardColumn = {
   statusIds: string[];
   min: number;
   max: number;
+  /** One of cardColourLabels, or empty for none. */
+  colour?: string;
 };
 
 export type QuickFilter = { name: string; field: string; value: string };
@@ -1124,6 +1126,9 @@ export type Card = {
   revision: number;
   updatedAt: string;
   flagged?: boolean;
+  /** The card's child issues, and how many of them are done. */
+  children: number;
+  childrenDone: number;
 };
 
 export type ColumnView = BoardColumn & {
@@ -1139,6 +1144,8 @@ export type BoardView = {
   sprints?: Sprint[];
   columns: ColumnView[];
   cards: Card[];
+  /** The epics that group the cards, in rank order. */
+  epics: Epic[];
   truncated: boolean;
   me: string;
   /** A board filter or lane query that no longer works (administrators only). */

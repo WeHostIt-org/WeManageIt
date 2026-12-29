@@ -254,6 +254,7 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/me/account", m.account)
 	private.HandleFunc("PUT /api/me/email", m.setEmail)
 	private.HandleFunc("PUT /api/users/{id}/email", m.setUserEmail)
+	private.HandleFunc("PUT /api/users/{id}/username", m.setUsername)
 	private.HandleFunc("POST /api/users/{id}/mfa/reset", m.resetMFA)
 	private.HandleFunc("GET /api/authentication/mail", m.getMail)
 	private.HandleFunc("PUT /api/authentication/mail", m.saveMail)
