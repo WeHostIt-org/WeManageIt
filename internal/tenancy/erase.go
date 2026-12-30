@@ -446,8 +446,10 @@ func (m *Module) eraseRows(ctx context.Context, id tenant.ID, rep *Erased) error
 				_, err := sp.Exec(ctx, `DELETE FROM `+pgx.Identifier{name}.Sanitize()+` WHERE `+Column+`=$1`, int64(id))
 				return err
 			})
+			// Since PostgreSQL 18 an ON DELETE RESTRICT reference answers
+			// 23001 where the others, and older versions, answer 23503.
 			var pg *pgconn.PgError
-			if errors.As(err, &pg) && pg.Code == "23503" {
+			if errors.As(err, &pg) && (pg.Code == "23503" || pg.Code == "23001") {
 				wait, last = append(wait, name), err
 				continue
 			}
