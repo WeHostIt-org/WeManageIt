@@ -6,7 +6,7 @@
 
 | Type | Level | Opens when | Resolves when |
 |---|---|---|---|
-| Server resource usage | warning or critical | A monitoring threshold is crossed (see [Monitoring](MONITORING.md)) | Usage falls below the warning level |
+| Server CPU usage, Server memory usage, Server disk usage | warning or critical | The server crosses that monitoring threshold (see [Monitoring](MONITORING.md)); a type each, so a Channel can take only disk, for example | Usage falls below the warning level |
 | Server offline or unreachable | critical | An agent misses its check-ins (60 seconds, or twice the interval plus a minute for asynchronous agents), or a directly connected engine fails two checks in a row | It connects or answers again |
 | Container stopped or unhealthy | critical when it stops with a non-zero exit code, keeps restarting or is dead; warning when it stops cleanly or fails its health check | A standalone container that was running and healthy changes | It runs and is healthy again, or is removed |
 | Stack unhealthy or down | warning when some services are not running; critical when none are | A saved stack that was healthy changes (ignored services do not count) | Every service runs again, or the stack is removed |
@@ -143,7 +143,7 @@ Webhook URLs, tokens, passwords, Apprise URLs, signing secrets and headers are e
 
 Each Alerter chooses:
 
-- **Alert types**: all, or a selection.
+- **Alert types**: all, or a selection. CPU, memory and disk usage are a type each: `server_usage_cpu`, `server_usage_memory` and `server_usage_disk`. They were one type, `server_usage`, before; Alerters, routes, preferences, templates, incident rules, runbooks and Work intake that had it now have all three, and the API still takes it in lists of types, for all three. A Flow, a script or a template's or filter step's own condition that compares an alert's type with `server_usage` needs the new names.
 - **Minimum level**: info, warning or critical.
 - **Allowlist**: when not empty, only alerts about these environments, stacks, containers, uptime monitors or monitor tags are sent. An environment covers everything on it, and a tag covers every monitor carrying it.
 - **Blocklist**: alerts about these resources are never sent.

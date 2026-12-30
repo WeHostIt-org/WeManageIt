@@ -82,7 +82,7 @@ Each event type belongs to the section of the page it is about:
 
 | Events | Section |
 |---|---|
-| Server resource usage | Infrastructure → Monitoring |
+| Server CPU, memory and disk usage | Infrastructure → Monitoring |
 | Server offline or unreachable | Infrastructure → Environments |
 | Container stopped or unhealthy | Infrastructure → Containers |
 | Stack unhealthy, deployed, pulled or failed | Infrastructure → Compose Stacks |

@@ -681,7 +681,7 @@ fn demo_events() -> Vec<Value> {
         ),
         nev(
             5107,
-            ["server_usage", "core", "Alerts", "warning", "open", "CPU 83% on nas-01"],
+            ["server_usage_cpu", "core", "Alerts", "warning", "open", "CPU 83% on nas-01"],
             600,
             json!({"kind": "server", "id": "e1", "name": "nas-01"}),
             Some(300),
