@@ -104,7 +104,8 @@ RESOURCES = dict((r["name"], r) for r in json.loads(r'''
       {"name": "block", "kind": "json", "shape": "list", "doc": "No alerts about these."},
       {"name": "send_resolved", "api": "sendResolved", "kind": "bool", "default": true, "doc": "Also tell when an alert is over."},
       {"name": "uptime_default", "api": "uptimeDefault", "kind": "bool", "default": false, "doc": "Tick it on new uptime monitors."},
-      {"name": "ai_digests", "api": "aiDigests", "kind": "bool", "default": false, "doc": "Let people send their AI digests through it."}
+      {"name": "ai_digests", "api": "aiDigests", "kind": "bool", "default": false, "doc": "Let people send their AI digests through it."},
+      {"name": "technical_details", "api": "technicalDetails", "kind": "bool", "computed": true, "doc": "Put errors, addresses, server names and links into uptime messages. Left out, chat channels get plain messages that customers can read."}
     ]
   },
   {

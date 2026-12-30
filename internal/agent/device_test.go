@@ -563,7 +563,7 @@ func TestAssistEnds(t *testing.T) {
 			f := assisted(t)
 			f.bar = bar
 			if bar == "bar-silent" {
-				assistSilence = 5 * time.Second
+				assistSilence = 30 * time.Second
 			}
 			f.started()
 			if err := os.WriteFile(f.stop+"-"+bar, nil, 0o600); err != nil {

@@ -281,7 +281,7 @@ func TestCollectedText(t *testing.T) {
 	})}
 	found := 0
 	for _, e := range m.catalog() {
-		if !strings.HasPrefix(e.Name, "wmi_errors_") && !strings.HasPrefix(e.Name, "wmi_web_analytics_") && !strings.HasPrefix(e.Name, "wmi_delivery_metrics") {
+		if !strings.HasPrefix(e.Name, "wmi_errors_") && !strings.HasPrefix(e.Name, "wmi_web_analytics_") && !strings.HasPrefix(e.Name, "wmi_advertising_") && !strings.HasPrefix(e.Name, "wmi_delivery_metrics") {
 			continue
 		}
 		found++
@@ -298,7 +298,7 @@ func TestCollectedText(t *testing.T) {
 			t.Errorf("%s: %s", e.Name, text)
 		}
 	}
-	if found != 8 {
+	if found != 10 {
 		t.Error(found, "tools")
 	}
 }

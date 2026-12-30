@@ -18,6 +18,12 @@ func WatcherKind(kind string) bool { return slices.Contains(WatcherKinds, kind) 
 // delivery queue: no store, no retries. Uptime agents use it to say Core is
 // unreachable. client nil uses the default sender's client.
 func Send(ctx context.Context, client *http.Client, a Alerter, n Notification) error {
+	// Only a Channel's own setting leaves technical details out: people's
+	// contact methods and paging providers get everything.
+	if a.TechnicalDetails == nil {
+		on := true
+		a.TechnicalDetails = &on
+	}
 	return (&Module{Client: client}).send(ctx, a, n)
 }
 

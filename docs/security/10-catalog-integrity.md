@@ -16,6 +16,7 @@ A catalog index (`pluginkit.Index`) now carries three signed fields:
 
 An index has all three or none. Core checks them every time it reads a catalog:
 
+- **Staleness.** Core reads every catalog again every six hours, whoever added it, and again about an hour after a failure. A read that fails keeps the last verified index until it expires.
 - **Rollback.** Core stores the highest serial it accepted per catalog (`plugin_catalogs.serial`) and refuses a lower one. The check is repeated in the `UPDATE`, so two refreshes running at the same time cannot let an older index in.
 - **Channel.** The channel of the first index that names one is pinned (`plugin_catalogs.channel`), and any other channel is refused. When the official catalog is read from its built-in address, its index must name `v2`.
 - **Freeze.** An expired index is refused when it is fetched. If an index Core already holds expires, its plugins are no longer offered and the Marketplace says why. Its plugin IDs stay reserved, so an expired official catalog cannot be used to take over an official ID.

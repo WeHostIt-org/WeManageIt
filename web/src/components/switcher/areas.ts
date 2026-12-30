@@ -43,7 +43,7 @@ export const areaGroups: AreaGroup[] = [
   {
     title: "Publish",
     about: "Share things with people",
-    areas: ["Websites", "Web views", "File sharing"],
+    areas: ["Websites", "Web views", "File sharing", "Advertising"],
   },
   {
     title: "Team",
@@ -75,6 +75,7 @@ export const areaLines: Record<WorkspaceArea, string> = {
   "Web views": "Other tools, embedded in one place",
   "File sharing": "Shared folders and transfer links",
   Work: "Projects, boards, sprints and requests",
+  Advertising: "Campaigns and spend at every ad network",
   Docs: "Your team's pages, runbooks and how-tos",
   "Artificial intelligence": "Assistants, providers and the AI policy",
   Integrations: "Plugins, add-ons and the Marketplace",

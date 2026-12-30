@@ -36,6 +36,7 @@ var categories = []Node{
 	{"ai", "Artificial intelligence"},
 	{"iac", "Infrastructure as code"},
 	{"work", "Work"},
+	{"advertising", "Advertising"},
 }
 
 // pages are every workspace's pages.
@@ -150,6 +151,8 @@ var pages = []Node{
 	{"integrations/git-webhooks", "Git webhooks"},
 	{"integrations/shared-configuration", "Shared configuration"},
 	{"integrations/import", "Import"},
+	{"advertising/advertising-overview", "Advertising overview"},
+	{"advertising/advertising-connections", "Advertising connections"},
 	{"websites/sites", "Sites"},
 	{"websites/content", "Content"},
 	{"websites/assets", "Assets"},
