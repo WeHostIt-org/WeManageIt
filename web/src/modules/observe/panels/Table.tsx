@@ -1,6 +1,7 @@
 // Table (design §2.1): cell types (auto, colour text, colour background as
 // a tone with icon, gauge, sparkline, JSON, image, data links), column
 // filters, sort, pagination and footer reducers.
+import { Enlargeable } from "../../../components/DiagramViewer";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDown,
@@ -15,6 +16,7 @@ import {
   Type,
 } from "lucide-react";
 import {
+  isDefaultThresholds,
   getDisplayProcessor,
   resolveLinks,
   type DisplayValue,
@@ -182,7 +184,7 @@ function Cell({
     const src = typeof value === "string" ? value : "";
     content =
       src && safeImageUrl(src) ? (
-        <img
+        <Enlargeable
           src={src}
           alt={col.field.config?.custom?.cellOptions?.alt ?? col.name}
           className="obs-cell-image"
@@ -246,7 +248,13 @@ function Cell({
         )}
       </span>
     );
-  } else if (d.icon || (d.threshold && d.tone !== "neutral")) {
+  } else if (
+    d.icon ||
+    // In a plain cell, only thresholds somebody chose mark a value.
+    (d.threshold &&
+      d.tone !== "neutral" &&
+      !isDefaultThresholds(col.field.config?.thresholds))
+  ) {
     content = (
       <span className="obs-cell-colour">
         <StateIcon d={d} />

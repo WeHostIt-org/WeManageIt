@@ -38,6 +38,23 @@
 .bn-editor .bn-bar {
   margin-bottom: 0;
 }
+/* Full screen: the editor covers the window, under dialogs and menus. */
+.bn-editor.full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  padding: 10px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  background: var(--canvas);
+}
+.bn-editor.full-screen > :is(.bn-body, .bn-stage) {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+html.has-full-screen {
+  overflow: hidden;
+}
 .bn-count {
   margin-left: auto;
 }
@@ -133,7 +150,8 @@
   box-shadow: none;
 }
 .bn-search kbd,
-.bn-shortcuts kbd {
+.bn-shortcuts kbd,
+.bn-hint kbd {
   font:
     12px/1.4 ui-monospace,
     Consolas,
@@ -152,10 +170,31 @@
   color: var(--cyan);
 }
 .bn-palette-list h4 {
-  margin: 12px 4px 4px;
+  margin: 8px 0 2px;
+}
+.bn-palette-fold {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
   font-size: 0.78125rem;
   font-weight: 600;
   color: var(--secondary);
+}
+.bn-palette-fold:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.bn-palette-count {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .bn-palette-item {
   display: flex;
@@ -609,6 +648,16 @@ input.bn-group-name {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.bn-hint {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--secondary);
+  pointer-events: none;
 }
 .bn-controls {
   position: absolute;
@@ -1162,6 +1211,7 @@ textarea.nd-expr {
 }
 .nd-col > .nd-items,
 .nd-col > .nd-settings,
+.nd-col > .nd-readonly,
 .nd-col > .nd-empty {
   margin: 12px;
 }
@@ -1296,7 +1346,7 @@ textarea.nd-expr {
   position: relative;
   display: inline-flex;
 }
-.split-button > button:first-child {
+.split-button > button:first-child:not(:only-child) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -2507,6 +2557,14 @@ fieldset.nd-readonly {
 .ev-check-row .ev-weight {
   width: 72px;
 }
+.ev-code {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.ev-code .code-editor-host {
+  height: 190px;
+  min-height: 0;
+}
 .ev-hint {
   flex-basis: 100%;
 }
@@ -2962,4 +3020,15 @@ input.nd-schedule-num {
 .nd-curl-preview p {
   margin: 2px 0;
   overflow-wrap: anywhere;
+}
+@container bn (max-width: 520px) {
+  .bn-hint {
+    display: none;
+  }
+}
+/* A finger has no Ctrl key. */
+@media (pointer: coarse) {
+  .bn-hint {
+    display: none;
+  }
 }

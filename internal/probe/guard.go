@@ -41,6 +41,8 @@ func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
 var (
 	errMetadata        = netguard.ErrMetadata
 	errPrivateRedirect = errors.New("redirect from a public address to a private one blocked")
+	errNotPublic       = errors.New("this address is not on the public internet")
+	errHost            = errors.New("this host is not among the outgoing addresses your provider allows")
 )
 
 // dialGuard is what a check's connections may reach. Every connection is
@@ -50,14 +52,31 @@ var (
 type dialGuard struct {
 	// allowMetadata lets the check reach the cloud metadata endpoints.
 	allowMetadata bool
+	// public refuses every address that is not a public one, and hosts,
+	// when it has any, every other host.
+	public bool
+	hosts  []string
 
 	mu sync.Mutex
-	// dialed is set by the first connection; public says whether it went
+	// dialed is set by the first connection; started says whether it went
 	// to a public address.
-	dialed, public bool
+	dialed, started bool
 	// redirected is set once the request follows a redirect: from then on a
 	// check that started at a public address cannot reach a private one.
 	redirected bool
+}
+
+// guardFor is the guard of a check of s.
+func guardFor(s *Spec) *dialGuard {
+	return &dialGuard{allowMetadata: s.AllowMetadata, public: s.Public, hosts: s.Hosts}
+}
+
+// allowed says whether the check may connect to the named host.
+func (g *dialGuard) allowed(host string) error {
+	if !netguard.HostAllowed(g.hosts, host) {
+		return errHost
+	}
+	return nil
 }
 
 type guardKey struct{}
@@ -86,6 +105,9 @@ func (g *dialGuard) redirect() {
 // check says whether a connection to ip may be made.
 func (g *dialGuard) check(ip netip.Addr) error {
 	ip = ip.Unmap()
+	if g.public && (IsMetadata(ip) || IsPrivate(ip)) {
+		return errNotPublic
+	}
 	if IsMetadata(ip) {
 		if !g.allowMetadata {
 			return errMetadata
@@ -96,10 +118,10 @@ func (g *dialGuard) check(ip netip.Addr) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.dialed {
-		g.dialed, g.public = true, !IsPrivate(ip)
+		g.dialed, g.started = true, !IsPrivate(ip)
 		return nil
 	}
-	if g.redirected && g.public && IsPrivate(ip) {
+	if g.redirected && g.started && IsPrivate(ip) {
 		return errPrivateRedirect
 	}
 	return nil

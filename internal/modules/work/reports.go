@@ -114,6 +114,9 @@ func boardScope(v Viewer, b Board, p projectRow) (string, []any) {
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		where += " AND i.type_id::text=ANY($3)"
+	} else {
+		// Epics span the work and would count it twice.
+		where += " AND i.type_id IN (SELECT id FROM work_issue_types WHERE tenant_id=$1 AND level<=0)"
 	}
 	return where, args
 }
@@ -442,6 +445,10 @@ func (f flowIssue) statusAt(at time.Time) string {
 // reportLog rows in all). truncated says a limit was reached.
 func (m *Module) flowIssues(ctx context.Context, v Viewer, b Board, p projectRow, start time.Time) (map[string]*flowIssue, bool, error) {
 	where, args := boardScope(v, b, p)
+	if len(b.Config.TypeIDs) == 0 {
+		// The flow is that of the board's cards, which sub-tasks are not.
+		where += " AND i.type_id IN (SELECT id FROM work_issue_types WHERE tenant_id=$1 AND level=0)"
+	}
 	all := append([]any{tenantOf(ctx)}, args...)
 	all = append(all, start)
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.created_at,i.resolved_at,i.status_id::text FROM work_issues i WHERE `+where+

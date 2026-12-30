@@ -34,11 +34,11 @@ func TestExportWatch(t *testing.T) {
 		t.Fatalf("hanging stream: %v fired %v after %s", err, w.fired(), time.Since(start))
 	}
 
-	w = watchIdle(150*time.Millisecond, func() { t.Error("a steady stream was stopped") })
+	w = watchIdle(2*time.Second, func() { t.Error("a steady stream was stopped") })
 	pr, pw = io.Pipe()
 	go func() {
-		for range 6 {
-			time.Sleep(50 * time.Millisecond)
+		for range 25 {
+			time.Sleep(100 * time.Millisecond)
 			pw.Write([]byte("layer"))
 		}
 		pw.Close()

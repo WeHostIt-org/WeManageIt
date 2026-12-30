@@ -122,7 +122,14 @@ const billingColumns = `
 ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS auto_since timestamptz, ADD COLUMN IF NOT EXISTS brake_at timestamptz;
 ALTER TABLE tenant_billing_links ADD COLUMN IF NOT EXISTS auto_suspended_at timestamptz;
 ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS brake_limit integer NOT NULL DEFAULT 10 CHECK(brake_limit BETWEEN 1 AND 1000),
- ADD COLUMN IF NOT EXISTS signal_sources text[] NOT NULL DEFAULT '{}' CHECK(cardinality(signal_sources)<=50);`
+ ADD COLUMN IF NOT EXISTS signal_sources text[] NOT NULL DEFAULT '{}' CHECK(cardinality(signal_sources)<=50);
+ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS review_days integer NOT NULL DEFAULT 0 CHECK(review_days BETWEEN 0 AND 365);
+ALTER TABLE tenant_billing_links ADD COLUMN IF NOT EXISTS review_told timestamptz;`
+
+// billingReview is when a tenant billing suspended is due for a decision:
+// review_days after its suspension. Platform staff are told then, once.
+// Nothing is archived or deleted by itself, ever.
+const billingReview = `CASE WHEN s.review_days>0 AND l.billing_suspended AND l.auto_suspended_at IS NOT NULL AND t.status='suspended' THEN l.auto_suspended_at+make_interval(days=>s.review_days) END`
 
 // The brake on automatic suspension (brake_limit, a setting since stage 8,
 // 10 by default, 1 to 1000): at most this many tenants are suspended
@@ -192,6 +199,9 @@ type BillingSettings struct {
 	// BrakeLimit is how many tenants automatic suspension suspends in any
 	// 24 hours at most.
 	BrakeLimit int `json:"brakeLimit"`
+	// ReviewDays is how long after a billing suspension platform staff are
+	// reminded to decide about the tenant, 0 for never.
+	ReviewDays int `json:"reviewDays"`
 	// SignalSources are the addresses and ranges (CIDR) signals are
 	// accepted from; empty accepts any address.
 	SignalSources []string `json:"signalSources"`
@@ -208,9 +218,9 @@ const SignalPath = "/api/tenancy/billing/signal"
 func (m *Module) billingSettings(ctx context.Context, q querier) (BillingSettings, error) {
 	var s BillingSettings
 	err := q.QueryRow(ctx, `SELECT signals,auto_suspend,grace_days,secret<>'',secret_set_at,CASE WHEN previous_until>now() THEN previous_until END,
- refused,last_refused_at,last_refused_reason,brake_limit,signal_sources,version,updated_at,updated_by FROM tenant_billing_settings`).Scan(
+ refused,last_refused_at,last_refused_reason,brake_limit,review_days,signal_sources,version,updated_at,updated_by FROM tenant_billing_settings`).Scan(
 		&s.Signals, &s.AutoSuspend, &s.GraceDays, &s.SecretSet, &s.SecretSetAt, &s.PreviousUntil,
-		&s.Refused, &s.LastRefusedAt, &s.LastRefusedReason, &s.BrakeLimit, &s.SignalSources, &s.Version, &s.UpdatedAt, &s.UpdatedBy)
+		&s.Refused, &s.LastRefusedAt, &s.LastRefusedReason, &s.BrakeLimit, &s.ReviewDays, &s.SignalSources, &s.Version, &s.UpdatedAt, &s.UpdatedBy)
 	if s.SignalSources == nil {
 		s.SignalSources = []string{}
 	}
@@ -234,13 +244,14 @@ func (m *Module) GetBillingSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // BillingSettingsInput changes the billing integration. Signals,
-// AutoSuspend and GraceDays are always set; BrakeLimit and SignalSources
+// AutoSuspend and GraceDays are always set; BrakeLimit, ReviewDays and SignalSources
 // keep their values when left out. Version is the current version.
 type BillingSettingsInput struct {
 	Signals       bool      `json:"signals"`
 	AutoSuspend   bool      `json:"autoSuspend"`
 	GraceDays     int       `json:"graceDays"`
 	BrakeLimit    *int      `json:"brakeLimit"`
+	ReviewDays    *int      `json:"reviewDays"`
 	SignalSources *[]string `json:"signalSources"`
 	Version       int       `json:"version"`
 }
@@ -334,6 +345,10 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The brake is 1 to "+strconv.Itoa(maxBrake)+" tenants in 24 hours")
 		return
 	}
+	if in.ReviewDays != nil && (*in.ReviewDays < 0 || *in.ReviewDays > 365) {
+		platform.Error(w, 400, "The reminder comes 1 to 365 days after a suspension, or 0 for never")
+		return
+	}
 	var sources []string
 	if in.SignalSources != nil {
 		var problem string
@@ -362,6 +377,10 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 	if in.BrakeLimit != nil {
 		brake = *in.BrakeLimit
 	}
+	review := before.ReviewDays
+	if in.ReviewDays != nil {
+		review = *in.ReviewDays
+	}
 	if in.SignalSources == nil {
 		sources = before.SignalSources
 	}
@@ -372,8 +391,8 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 	tag, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET signals=$1,auto_suspend=$2,grace_days=$3,
  auto_since=CASE WHEN $2 AND (NOT auto_suspend OR $3<grace_days) THEN now() ELSE auto_since END,
  previous_secret=CASE WHEN $1 THEN previous_secret ELSE '' END,previous_until=CASE WHEN $1 THEN previous_until END,
- brake_limit=$6,signal_sources=$7,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
-		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version, brake, sources)
+ brake_limit=$6,signal_sources=$7,review_days=$8,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
+		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version, brake, sources, review)
 	if err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
 		return
@@ -383,8 +402,8 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := entry(ctx, tx, tenant.Platform, platform.Entry(r, "tenancy.billing.settings", "billing", "success", map[string]any{
-		"before": map[string]any{"signals": before.Signals, "autoSuspend": before.AutoSuspend, "graceDays": before.GraceDays, "brakeLimit": before.BrakeLimit, "signalSources": before.SignalSources},
-		"after":  map[string]any{"signals": in.Signals, "autoSuspend": in.AutoSuspend, "graceDays": in.GraceDays, "brakeLimit": brake, "signalSources": sources}})); err != nil {
+		"before": map[string]any{"signals": before.Signals, "autoSuspend": before.AutoSuspend, "graceDays": before.GraceDays, "brakeLimit": before.BrakeLimit, "reviewDays": before.ReviewDays, "signalSources": before.SignalSources},
+		"after":  map[string]any{"signals": in.Signals, "autoSuspend": in.AutoSuspend, "graceDays": in.GraceDays, "brakeLimit": brake, "reviewDays": review, "signalSources": sources}})); err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
 		return
 	}
@@ -484,7 +503,10 @@ type BillingLink struct {
 	// SuspendsAt is when automatic suspension would make the tenant
 	// read-only: set only while it is overdue, automatic suspension is on,
 	// no hold applies and billing has not suspended it already.
-	SuspendsAt       *time.Time `json:"suspendsAt,omitempty"`
+	SuspendsAt *time.Time `json:"suspendsAt,omitempty"`
+	// ReviewAt is when platform staff are reminded to decide about a
+	// tenant billing suspended (billingReview).
+	ReviewAt         *time.Time `json:"reviewAt,omitempty"`
 	LastSignalAt     *time.Time `json:"lastSignalAt,omitempty"`
 	HoldUntil        *time.Time `json:"holdUntil,omitempty"`
 	HoldReason       string     `json:"holdReason"`
@@ -499,7 +521,7 @@ type BillingLink struct {
 const linkColumns = `t.id,t.slug,t.name,t.status,l.tenant_id IS NOT NULL,COALESCE(l.link,''),COALESCE(l.customer_ref,''),COALESCE(l.subscription_ref,''),
  COALESCE(l.status,'current'),l.overdue_since,
  CASE WHEN l.status IN ('overdue','cancelled') AND s.auto_suspend AND NOT l.billing_suspended AND (l.hold_until IS NULL OR l.hold_until<=now()) AND l.acted_for IS DISTINCT FROM l.overdue_since
-  THEN ` + billingDeadline + ` END,
+  THEN ` + billingDeadline + ` END,` + billingReview + `,
  l.last_signal_at,CASE WHEN l.hold_until>now() THEN l.hold_until END,COALESCE(l.hold_reason,''),COALESCE(l.billing_suspended,false),
  q.plan_id,COALESCE(p.name,''),COALESCE(l.version,0),l.updated_at,COALESCE(l.updated_by,'')`
 
@@ -509,7 +531,7 @@ const linkFrom = ` FROM tenants t CROSS JOIN tenant_billing_settings s LEFT JOIN
 func scanLink(row pgx.Row) (BillingLink, error) {
 	var l BillingLink
 	err := row.Scan(&l.TenantID, &l.Slug, &l.Name, &l.TenantStatus, &l.Linked, &l.Link, &l.CustomerRef, &l.SubscriptionRef,
-		&l.Status, &l.OverdueSince, &l.SuspendsAt, &l.LastSignalAt, &l.HoldUntil, &l.HoldReason, &l.BillingSuspended,
+		&l.Status, &l.OverdueSince, &l.SuspendsAt, &l.ReviewAt, &l.LastSignalAt, &l.HoldUntil, &l.HoldReason, &l.BillingSuspended,
 		&l.PlanID, &l.PlanName, &l.Version, &l.UpdatedAt, &l.UpdatedBy)
 	if !l.Linked {
 		l.Status = "none"
@@ -870,8 +892,42 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 			m.billingBrake(ctx, held, brake, now)
 		}
 	}
+	if err := m.billingReviews(ctx, now); err != nil {
+		return err
+	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM tenant_billing_signals WHERE id IN (SELECT id FROM tenant_billing_signals WHERE received_at<$1 LIMIT 5000)`, now.AddDate(0, 0, -usageRetention))
 	return err
+}
+
+// billingReviews reminds platform staff, once for each suspension, of the
+// tenants that have been suspended for billing for review_days.
+func (m *Module) billingReviews(ctx context.Context, now time.Time) error {
+	if m.Notify == nil {
+		return nil
+	}
+	rows, err := m.DB.Query(ctx, `UPDATE tenant_billing_links x SET review_told=$1 FROM (SELECT l.tenant_id,t.slug,t.name,l.auto_suspended_at AS since FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
+ WHERE `+billingReview+`<=$1 AND (l.review_told IS NULL OR l.review_told<l.auto_suspended_at) ORDER BY 1 LIMIT 100 FOR UPDATE OF l SKIP LOCKED) d WHERE x.tenant_id=d.tenant_id RETURNING d.tenant_id,d.slug,d.name,d.since`, now)
+	if err != nil {
+		return err
+	}
+	type due struct {
+		ID         int64
+		Slug, Name string
+		Since      time.Time
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[due])
+	if err != nil {
+		return err
+	}
+	for _, d := range all {
+		id := strconv.FormatInt(d.ID, 10)
+		msg := "Tenant " + d.Name + " (" + d.Slug + ") has been suspended for billing since " + d.Since.UTC().Format(time.DateOnly) +
+			". Decide what happens to it: archive it, which starts the time its data is kept, or hold billing. Nothing is archived or deleted by itself."
+		if err := m.Notify(ctx, "tenant-billing-review:"+id, "warning", "Decide About an Overdue Tenant", msg, map[string]string{"tenantId": id, "tenant": d.Slug}); err != nil {
+			slog.WarnContext(ctx, "Tenancy: platform staff were not reminded of an overdue tenant", "tenant", d.ID, "error", err)
+		}
+	}
+	return nil
 }
 
 // autoActor names automatic billing in status and audit records.
@@ -958,6 +1014,9 @@ type OwnBilling struct {
 	OverdueSince        *time.Time `json:"overdueSince,omitempty"`
 	ReadOnlyFrom        *time.Time `json:"readOnlyFrom,omitempty"`
 	SuspendedForBilling bool       `json:"suspendedForBilling"`
+	// ReviewAt is when the platform decides about a tenant suspended for
+	// billing.
+	ReviewAt *time.Time `json:"reviewAt,omitempty"`
 }
 
 func (m *Module) GetOwnBilling(w http.ResponseWriter, r *http.Request) {
@@ -974,7 +1033,7 @@ func (m *Module) GetOwnBilling(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load billing")
 		return
 	}
-	out := OwnBilling{Plan: l.PlanName, Status: l.Status, SuspendedForBilling: l.BillingSuspended && l.TenantStatus == "suspended"}
+	out := OwnBilling{Plan: l.PlanName, Status: l.Status, SuspendedForBilling: l.BillingSuspended && l.TenantStatus == "suspended", ReviewAt: l.ReviewAt}
 	if l.Status == "overdue" || l.Status == "cancelled" {
 		out.OverdueSince, out.ReadOnlyFrom = l.OverdueSince, l.SuspendsAt
 	}

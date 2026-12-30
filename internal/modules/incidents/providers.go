@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
 
@@ -44,6 +45,7 @@ type PagingProvider struct {
 
 func (m *Module) registerProviders(private *http.ServeMux) {
 	private.HandleFunc("GET /api/incident-providers", m.listProviders)
+	private.HandleFunc("GET /api/incident-providers/kinds", m.providerKinds)
 	private.HandleFunc("POST /api/incident-providers", m.saveProvider)
 	private.HandleFunc("PUT /api/incident-providers/{id}", m.saveProvider)
 	private.HandleFunc("DELETE /api/incident-providers/{id}", m.deleteProvider)
@@ -64,18 +66,33 @@ func providerKind(channel, kind string) bool {
 	return false
 }
 
+// providerKinds lists what a provider can be, with its settings: SMTP, and
+// the email and SMS services. The recipient is each page's, so the setting
+// for it is left out.
+func (m *Module) providerKinds(w http.ResponseWriter, r *http.Request) {
+	out := []alerts.Kind{}
+	for _, k := range alerts.Kinds() {
+		if k.Name != "email" && (!slices.ContainsFunc(k.Fields, func(f alerts.KindField) bool { return f.Key == "to" }) || !providerKind(k.Group, k.Name)) {
+			continue
+		}
+		k.Fields = slices.DeleteFunc(slices.Clone(k.Fields), func(f alerts.KindField) bool { return f.Key == "to" })
+		out = append(out, k)
+	}
+	platform.JSON(w, 200, out)
+}
+
 const providerColumns = `p.id::text,p.name,p.scope,COALESCE(p.scope_id::text,''),COALESCE(g.name,w.name,''),p.channel,p.kind,p.enabled,p.destination,p.last_sent_at,p.last_error,p.version,p.admin_saved`
 
 const providerFrom = ` FROM incident_paging_providers p LEFT JOIN iam_groups g ON p.scope='team' AND g.id=p.scope_id LEFT JOIN workspaces w ON p.scope='workspace' AND w.id=p.scope_id`
 
-func (m *Module) scanProvider(row interface{ Scan(...any) error }) (PagingProvider, error) {
+func (m *Module) scanProvider(ctx context.Context, row interface{ Scan(...any) error }) (PagingProvider, error) {
 	var p PagingProvider
 	var sealed string
 	err := row.Scan(&p.ID, &p.Name, &p.Scope, &p.ScopeID, &p.ScopeName, &p.Channel, &p.Kind, &p.Enabled, &sealed, &p.LastSentAt, &p.LastError, &p.Version, &p.adminSaved)
 	if err != nil {
 		return p, err
 	}
-	plain, _, err := m.Vault.OpenFor("incidents.provider", p.ID, sealed)
+	plain, err := m.keys().Open(ctx, int64(tenant.Of(ctx)), "incidents.provider", p.ID, sealed)
 	if err != nil {
 		return p, err
 	}
@@ -130,7 +147,7 @@ func (m *Module) listProviders(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []PagingProvider{}
 	for rows.Next() {
-		p, err := m.scanProvider(rows)
+		p, err := m.scanProvider(r.Context(), rows)
 		if err == nil && m.mayManageProvider(r.Context(), v, p.Scope, p.ScopeID) {
 			out = append(out, p)
 		}
@@ -161,7 +178,7 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var before *PagingProvider
 	if id != "" {
-		old, err := m.scanProvider(m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, id))
+		old, err := m.scanProvider(ctx, m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, id))
 		if err != nil {
 			platform.Error(w, 404, "Paging provider not found")
 			return
@@ -187,6 +204,10 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	if !slices.Contains([]string{"instance", "team", "workspace"}, in.Scope) || (in.Scope == "instance") != (in.ScopeID == "") {
 		platform.Error(w, 400, "scope is instance, or team or workspace with scopeId")
+		return
+	}
+	if inTenant(ctx) && in.Scope != "instance" {
+		platform.Error(w, 400, "A tenant's paging providers are for the whole tenant: scope is instance")
 		return
 	}
 	if !m.mayManageProvider(ctx, v, in.Scope, in.ScopeID) {
@@ -240,8 +261,10 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			id = newID()
 		}
 		raw, _ := json.Marshal(in.Destination)
-		sealed := m.Vault.SealFor("incidents.provider", id, string(raw))
-		var err error
+		sealed, err := m.keys().Seal(ctx, int64(tenant.Of(ctx)), "incidents.provider", id, string(raw))
+		if err != nil {
+			return err
+		}
 		if before == nil {
 			_, err = tx.Exec(ctx, `INSERT INTO incident_paging_providers(id,name,scope,scope_id,channel,kind,destination,enabled,created_by,admin_saved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 				id, in.Name, in.Scope, nullID(in.ScopeID), in.Channel, in.Kind, sealed, enabled, v.user.ID, v.admin())
@@ -265,7 +288,7 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		m.writeErr(w, err)
 		return
 	}
-	p, _ := m.scanProvider(m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, id))
+	p, _ := m.scanProvider(ctx, m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, id))
 	status := 200
 	if before == nil {
 		status = 201
@@ -299,7 +322,7 @@ func keep(d *alerts.Destination, old alerts.Destination) {
 
 func (m *Module) deleteProvider(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, err := m.scanProvider(m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, r.PathValue("id")))
+	p, err := m.scanProvider(ctx, m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, r.PathValue("id")))
 	if err != nil {
 		platform.Error(w, 404, "Paging provider not found")
 		return
@@ -323,7 +346,7 @@ func (m *Module) deleteProvider(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, err := m.scanProvider(m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, r.PathValue("id")))
+	p, err := m.scanProvider(ctx, m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.id::text=$1`, r.PathValue("id")))
 	if err != nil {
 		platform.Error(w, 404, "Paging provider not found")
 		return
@@ -340,7 +363,7 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT destination FROM contact_methods WHERE user_id::text=$1 AND kind=$2 AND verified_at IS NOT NULL ORDER BY created_at LIMIT 1`, v.user.ID, p.Channel).Scan(&sealed); err != nil {
+	if err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT destination FROM contact_methods WHERE user_id::text=$1 AND kind=$2 AND verified_at IS NOT NULL ORDER BY created_at LIMIT 1`, v.user.ID, p.Channel).Scan(&sealed); err != nil {
 		platform.Error(w, 409, "Add and verify your own "+p.Channel+" contact method first; the test goes there")
 		return
 	}
@@ -352,6 +375,10 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 	recipient := f["address"]
 	if p.Channel == "sms" {
 		recipient = f["number"]
+	}
+	if err := m.allowedProvider(ctx, p); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
 	}
 	d := p.destination
 	if p.Kind == "email" {
@@ -370,7 +397,7 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		out.Message = scrub(err.Error())
 	}
-	platform.Audit(m.DB, r, "incident.provider.test", p.ID, map[bool]string{true: "success", false: "failed"}[out.OK])
+	m.audit(r, "incident.provider.test", p.ID, map[bool]string{true: "success", false: "failed"}[out.OK])
 	platform.JSON(w, 200, out)
 }
 
@@ -387,6 +414,15 @@ func (m *Module) providerContext(ctx context.Context, p PagingProvider) context.
 		}
 	}
 	return alerts.WithSMTPDialer(ctx, probe.GuardedDialer(allow, 15*time.Second))
+}
+
+// allowedProvider holds a tenant's mail server to the hosts the platform
+// allows it; other kinds are sent through pageClient, which checks each.
+func (m *Module) allowedProvider(ctx context.Context, p PagingProvider) error {
+	if p.destination.Host == "" {
+		return nil
+	}
+	return m.allowed(ctx, p.destination.Host)
 }
 
 func (m *Module) providerResult(ctx context.Context, id string, err error) {
@@ -421,7 +457,7 @@ func (m *Module) providerFor(ctx context.Context, incidentID, channel string) (P
 	}
 	scopes = append(scopes, [2]string{"instance", ""})
 	for _, s := range scopes {
-		p, err := m.scanProvider(m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.enabled AND p.channel=$1 AND p.scope=$2 AND COALESCE(p.scope_id::text,'')=$3`, channel, s[0], s[1]))
+		p, err := m.scanProvider(ctx, m.DB.QueryRow(ctx, `SELECT `+providerColumns+providerFrom+` WHERE p.enabled AND p.channel=$1 AND p.scope=$2 AND COALESCE(p.scope_id::text,'')=$3`, channel, s[0], s[1]))
 		if err == nil {
 			return p, nil
 		}
@@ -437,7 +473,7 @@ func (m *Module) providerFor(ctx context.Context, incidentID, channel string) (P
 
 // assetOwner is the owner team of an incident's first asset.
 func (m *Module) assetOwner(ctx context.Context, incidentID string) string {
-	if m.Assets == nil {
+	if m.Assets == nil || inTenant(ctx) {
 		return ""
 	}
 	var keys []string

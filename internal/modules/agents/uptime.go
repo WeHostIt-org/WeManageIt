@@ -23,6 +23,11 @@ func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) { m.modulePo
 // -network-probes; the netquality module answers through Module.NetMesh.
 func (m *Module) netmeshPost(w http.ResponseWriter, r *http.Request) { m.modulePost(w, r, m.NetMesh) }
 
+// imagesPost serves POST /agent/v1/images/{action}: containers that started
+// from images the server's supply chain rules do not accept
+// (agentprotocol.ImageRulesTask).
+func (m *Module) imagesPost(w http.ResponseWriter, r *http.Request) { m.modulePost(w, r, m.Images) }
+
 // modulePost checks an agent's signature and hands its post to a module.
 func (m *Module) modulePost(w http.ResponseWriter, r *http.Request, answer UptimeHandler) {
 	w.Header().Set("Cache-Control", "no-store")

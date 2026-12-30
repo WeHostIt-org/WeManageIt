@@ -13,6 +13,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // A run acts with its owner's rights, never more. The owner is who
@@ -52,7 +53,7 @@ func (m *Module) runOwner(ctx context.Context, q querier, userID, flowID, grant 
 		u.Role = "admin"
 		return ctx, u, nil
 	}
-	return ownerContext(ctx, q, u, flowID)
+	return m.ownerContext(ctx, q, u, flowID)
 }
 
 // saved reports whether a Flow is saved.
@@ -68,14 +69,32 @@ func (m *Module) runOwnerNamed(ctx context.Context, q querier, username, flowID 
 	if username == "" || q.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())`, username).Scan(&u.ID, &u.Username, &u.Role) != nil {
 		return ctx, u, errNoRunAccess
 	}
-	return ownerContext(ctx, q, u, flowID)
+	return m.ownerContext(ctx, q, u, flowID)
 }
 
-func ownerContext(ctx context.Context, q querier, u platform.User, flowID string) (context.Context, platform.User, error) {
+// TenantOwner is ownerContext for a Schedule of the tenant ctx works for.
+func (m *Module) TenantOwner(ctx context.Context, q pgx.Tx, owner platform.User, flowID string) (context.Context, platform.User, error) {
+	return m.ownerContext(ctx, q, owner, flowID)
+}
+
+func (m *Module) ownerContext(ctx context.Context, q querier, u platform.User, flowID string) (context.Context, platform.User, error) {
 	// Every run, whoever owns it, is the Flow's tenant's work (tenant.go).
 	ctx, err := asFlowTenant(ctx, q, flowID)
 	if err != nil {
 		return ctx, u, err
+	}
+	if inTenant(ctx) {
+		// In a tenant the owner is a member who may run its Flows, whatever
+		// they are on the platform. An administrator may start one for the
+		// tenant; it still reaches only what a tenant's run does.
+		if u.Role != "admin" {
+			if !m.operates(ctx, tenant.Of(ctx), u.ID) {
+				return ctx, u, errNoRunAccess
+			}
+			ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grantOf(ctx), Role: u.Role})
+			u.Role = "admin"
+		}
+		return platform.WithChangeChecked(ctx), u, nil
 	}
 	if u.Role == "admin" {
 		return ctx, u, nil
@@ -107,16 +126,16 @@ func (m *Module) callerMayRunFlow(ctx context.Context, p *plan, sub Flow) error 
 	if !workspaces.Delegated(ctx) || platform.ContextUser(ctx).ID == "" {
 		return nil
 	}
-	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "flow", sub.ID); level < 2 {
+	if m.callerLevel(ctx, sub.ID) < 2 {
 		return fmt.Errorf("You may not run Flow %s", sub.Name)
 	}
 	return nil
 }
 
 // subFlowsAllowed checks a run's owner may run every sub-Flow it runs.
-func subFlowsAllowed(ctx context.Context, q querier, owner platform.User, p plan) error {
+func (m *Module) subFlowsAllowed(ctx context.Context, q querier, owner platform.User, p plan) error {
 	for _, id := range p.SubFlowIDs {
-		if !mayRun(ctx, q, owner, id) {
+		if !m.mayRun(ctx, q, owner, id) {
 			return errors.New("its owner may not run a Flow it runs with Run Flow")
 		}
 	}
@@ -125,9 +144,12 @@ func subFlowsAllowed(ctx context.Context, q querier, owner platform.User, p plan
 
 // mayRun reports whether someone may run a Flow, for Run Flow nodes: an
 // active administrator, or run access (level 2) to it.
-func mayRun(ctx context.Context, q querier, u platform.User, flowID string) bool {
+func (m *Module) mayRun(ctx context.Context, q querier, u platform.User, flowID string) bool {
 	if u.Role == "admin" {
 		return true
+	}
+	if inTenant(ctx) {
+		return m.operates(ctx, tenant.Of(ctx), u.ID)
 	}
 	level, _ := workspaces.ItemLevel(ctx, q, u, "flow", flowID)
 	return level >= 2
@@ -148,7 +170,7 @@ func (m *Module) blocked(ctx context.Context, owner platform.User, flowID, run, 
 // alerts the owner (alerts.RunBlocked).
 func (m *Module) reviewedStart(ctx context.Context, q querier, owner platform.User, f Flow, p plan, run, by string) error {
 	own := ownRole(ctx, owner)
-	err := subFlowsAllowed(ctx, q, own, p)
+	err := m.subFlowsAllowed(ctx, q, own, p)
 	if err == nil {
 		err = actions.CheckReviewed(ctx, q, owner, m.editors(ctx, f, p))
 	}
@@ -156,7 +178,7 @@ func (m *Module) reviewedStart(ctx context.Context, q querier, owner platform.Us
 		return nil
 	}
 	m.blocked(ctx, own, f.ID, run, by+": "+err.Error())
-	if m.Alert != nil {
+	if m.Alert != nil && !inTenant(ctx) {
 		_ = m.Alert(context.WithoutCancel(ctx), alerts.Event{Key: "run_blocked:" + f.ID, Type: alerts.RunBlocked, Level: "warning",
 			ResourceKind: "flow", ResourceID: f.ID, ResourceName: f.Name,
 			Title:   "Flow " + f.Name + " did not start (" + by + ")",
@@ -176,7 +198,7 @@ func (m *Module) started(ctx context.Context, q platform.Execer, owner platform.
 // callerAccess is what the caller may do with a Flow, for the Builder and
 // the Flows list: read, run or write.
 func (m *Module) callerAccess(ctx context.Context, flowID string) string {
-	level, _ := workspaces.CallerItemLevel(ctx, m.DB, "flow", flowID)
+	level := m.callerLevel(ctx, flowID)
 	switch {
 	case level >= 3:
 		return "write"

@@ -43,10 +43,10 @@ The **Flow** tab has three views of the same Flow: **Builder** (the canvas), **O
 
 On the canvas:
 
-- **Add a node** from the node panel on the left: drag it onto the canvas, or click it to add it after the selected node, already connected. The search box (/ or N) finds a node by name. On a narrow screen the panel is hidden until you choose **Add Node**.
+- **Add a node** from the node panel on the left: drag it onto the canvas, or click it to add it after the selected node, already connected. Choose a category's name to fold it away; the search box (/ or N) finds a node by name in every category. On a narrow screen the panel is hidden until you choose **Add Node**.
 - **Connect two nodes** by dragging from an output on the right of one node to an input on the left of another. Dropping a connection on empty canvas opens the node panel to add a node there.
-- **Select** a node to open its details on the right. Enter or a double-click opens them expanded. Shift-drag selects an area.
-- **Tidy Up** lays the Flow out from left to right. **Group** (Ctrl+G) frames nodes together, and **Note** adds a sticky note. **Fit** and the zoom buttons in the corner frame the Flow.
+- **Select** a node to open its details on the right. Enter or a double-click opens them expanded. To select several, hold Ctrl (Cmd on a Mac) or Shift and drag around them, or Ctrl-click each.
+- **Tidy Up** lays the Flow out from left to right. **Group** (Ctrl+G) frames nodes together, and **Note** adds a sticky note. **Fit** and the zoom buttons in the corner frame the Flow, and **Full Screen** (F) gives the Builder the whole screen.
 - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) keep the last 100 changes while the Flow is open.
 - **Build with AI** in the toolbar drafts nodes from a description; see [AI in Flows](FLOWS-AI.md).
 

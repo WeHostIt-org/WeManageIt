@@ -2092,3 +2092,139 @@ div.plugin-pager {
   min-width: 0;
   font-family: "Cascadia Code", Consolas, monospace;
 }
+
+/* A bar with its words (API 24): how much of a limit is used. */
+.plugin-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.plugin-meter-bar {
+  flex: 1 1 5rem;
+  min-width: 3rem;
+  height: 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--divider);
+  overflow: hidden;
+}
+.plugin-meter-bar span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.plugin-meter-bar .high {
+  background: var(--status-warn);
+}
+.plugin-meter-words {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A table's rows as cards, and a row's own page (API 24). */
+.plugin-card-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.plugin-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.plugin-card-head h2 {
+  margin: 0;
+}
+.plugin-card-head > :last-child {
+  margin-left: auto;
+}
+.plugin-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-cards > li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-panel, 12px);
+  background: var(--panel);
+}
+.plugin-card-top {
+  display: flex;
+  gap: var(--space-12);
+  align-items: flex-start;
+  padding: var(--space-16) var(--space-16) 0;
+}
+.plugin-card-top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.plugin-card-top h3,
+.plugin-card-top p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plugin-cards dl {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-14) var(--space-16);
+}
+.plugin-cards dl > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: center;
+}
+.plugin-cards dt {
+  color: var(--secondary);
+}
+.plugin-cards dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plugin-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: auto;
+  padding: var(--space-12) var(--space-16);
+  border-top: 1px solid var(--divider);
+}
+.plugin-card-open {
+  margin-left: auto;
+}
+.plugin-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.plugin-detail-page > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.plugin-detail-name {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.plugin-detail-name h2,
+.plugin-detail-name p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plugin-back {
+  align-self: flex-start;
+}
+.plugin-detail-page > .plugin-notice {
+  padding: 0;
+  border: 0;
+}

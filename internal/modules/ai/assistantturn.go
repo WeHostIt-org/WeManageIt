@@ -293,13 +293,9 @@ func (m *Module) keyDoer(api, key string, local bool) llm.Doer {
 	})
 }
 
-// priceOf is a model's price: the instance's own, or the built-in one.
-func (m *Module) priceOf(ctx context.Context, model string) (llm.Price, bool) {
-	var p llm.Price
-	if m.DB.QueryRow(ctx, `SELECT input,output,cache_read,cache_write FROM ai_prices WHERE model=$1 AND archived_at IS NULL`, model).Scan(&p.Input, &p.Output, &p.CacheRead, &p.CacheWrite) == nil {
-		return p, true
-	}
-	return llm.BuiltinPrice(model)
+// priceOf is a provider's price for a model (llm.PriceOf).
+func (m *Module) priceOf(ctx context.Context, provider, model string) (llm.Price, bool) {
+	return llm.PriceOf(ctx, m.DB, provider, model)
 }
 
 func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
@@ -487,7 +483,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 
 	t := &turn{m: m, ctx: tctx, u: u, convID: convID, turnID: turnID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
 		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared.text, temporary: temporary}
-	t.price, t.priced = m.priceOf(ctx, model)
+	t.price, t.priced = m.priceOf(ctx, provider, model)
 	out.send("turn", map[string]any{"turnId": turnID, "conversationId": convID, "provider": provider, "providerTitle": prov.Title, "model": model,
 		"locality": t.locality, "redacted": t.redact})
 	history, _ := m.messages(ctx, u.ID, convID, historyMessages+1)
@@ -752,6 +748,10 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	finish := func(state string, err error) ChatMessage {
 		msg.Text = strings.TrimSpace(t.text.String())
 		msg.Tools, msg.Requests, msg.State, msg.Masked, msg.Tokens = t.tools, t.requests, state, t.red.Masked(), t.usage.Total()
+		if t.priced && msg.Tokens > 0 {
+			usd := float64(t.micros) / 1e6
+			msg.CostUSD = &usd
+		}
 		msg.Memories = t.memories
 		if err != nil {
 			msg.Error = err.Error()

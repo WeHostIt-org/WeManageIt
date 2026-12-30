@@ -28,8 +28,10 @@ type Meter struct {
 	Period   string `json:"period"`
 	Enforced bool   `json:"enforced"`
 	Used     int64  `json:"used"`
-	Soft     *int64 `json:"soft"`
-	Hard     *int64 `json:"hard"`
+	// Customers is the part of Used that is a reseller's customers'.
+	Customers int64  `json:"customers,omitempty"`
+	Soft      *int64 `json:"soft"`
+	Hard      *int64 `json:"hard"`
 	// State is ok, near (at or past the warning level), at (at the limit)
 	// or over (past it, after the limit was lowered).
 	State string `json:"state"`
@@ -51,11 +53,11 @@ func meterState(used int64, l Limit) string {
 func (m *Module) meters(used map[string]int64, limits Limits) []Meter {
 	out := []Meter{}
 	for _, k := range Kinds {
-		if !m.has(k.Key) || k.PerServer {
+		if !m.has(k.Key) || k.unmetered() {
 			continue
 		}
 		l := limits[k.Key]
-		out = append(out, Meter{Kind: k.Key, Label: k.Label, Unit: k.Unit, Period: k.Period, Enforced: k.Enforced || k.Period == "minute",
+		out = append(out, Meter{Kind: k.Key, Label: k.Label, Unit: k.Unit, Period: k.Period, Enforced: k.refuses(),
 			Used: used[k.Key], Soft: l.Soft, Hard: l.Hard, State: meterState(used[k.Key], l)})
 	}
 	return out
@@ -170,7 +172,27 @@ func (m *Module) quota(ctx context.Context, id tenant.ID) (Quota, error) {
 	if err != nil {
 		return q, err
 	}
+	// What a reseller's customers use counts towards its limits.
+	mine, err := m.customerIDs(ctx, id)
+	if err != nil {
+		return q, err
+	}
+	theirs := map[string]int64{}
+	for _, c := range mine {
+		add, err := m.usage(ctx, c)
+		if err != nil {
+			return q, err
+		}
+		delete(add, "api_requests") // counted for both already (access.go)
+		for k, v := range add {
+			used[k] += v
+			theirs[k] += v
+		}
+	}
 	q.Usage = m.meters(used, q.Limits)
+	for i := range q.Usage {
+		q.Usage[i].Customers = theirs[q.Usage[i].Kind]
+	}
 	return q, nil
 }
 
@@ -589,15 +611,19 @@ func (m *Module) GetOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	used, _, err := m.groupUsage(ctx)
+	if err == nil {
+		used, err = m.withCustomers(ctx, used)
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not load usage")
 		return
 	}
 	out := Overview{Kinds: []Kind{}, Consumers: []Consumer{}}
 	for _, k := range Kinds {
-		if !m.has(k.Key) || k.Period == "minute" || k.PerServer {
+		if !m.has(k.Key) || k.Period == "minute" || k.unmetered() {
 			continue
 		}
+		k.Enforced = k.refuses()
 		out.Kinds = append(out.Kinds, k)
 		var list []Consumer
 		for _, t := range tenants {
@@ -607,7 +633,7 @@ func (m *Module) GetOverview(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			list = append(list, Consumer{TenantID: int64(t.id), Slug: t.slug, Name: t.name, Status: t.status, Plan: t.plan,
-				Meter: Meter{Kind: k.Key, Label: k.Label, Unit: k.Unit, Period: k.Period, Enforced: k.Enforced, Used: v, Soft: l.Soft, Hard: l.Hard, State: meterState(v, l)}})
+				Meter: Meter{Kind: k.Key, Label: k.Label, Unit: k.Unit, Period: k.Period, Enforced: k.refuses(), Used: v, Soft: l.Soft, Hard: l.Hard, State: meterState(v, l)}})
 		}
 		sort.SliceStable(list, func(i, j int) bool {
 			si, sj := share(list[i].Meter), share(list[j].Meter)

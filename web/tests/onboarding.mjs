@@ -171,12 +171,14 @@ async function open(
     plugins = [],
     changes,
     extra = {},
+    locale,
   } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
     reducedMotion: "reduce",
     colorScheme: scheme,
+    ...(locale ? { locale } : {}),
   });
   const answers = {
     "/me": {
@@ -308,6 +310,36 @@ try {
     await page.getByRole("button", { name: "Show the Checklist" }).waitFor();
     assert.equal(await page.locator(".ob-ring").count(), 0);
     await page.context().close();
+  });
+
+  await check("a German browser gets the tour in German", async () => {
+    const page = await open(core({ first: false }), {
+      at: "#Flows",
+      locale: "de-AT",
+    });
+    const banner = page.getByRole("region", { name: "Page tour" });
+    await banner.getByText("Neu bei Flows?").waitFor();
+    await shoot(page, "banner-de");
+    await page.goto("http://wmi.test/#Welcome?tour=core");
+    await card(page).getByText("Schritt 1 von 8").waitFor();
+    assert.equal(await page.locator(".tour").getAttribute("lang"), "de");
+    await card(page).getByRole("button", { name: "Weiter" }).click();
+    await card(page)
+      .getByRole("heading", { name: "Von hier aus alles finden" })
+      .waitFor();
+    await shoot(page, "tour-de");
+    await page.keyboard.press("Escape");
+    await page.context().close();
+    // A language the tours lack is English.
+    const other = await open(core({ first: false }), {
+      at: "#Flows",
+      locale: "nl-NL",
+    });
+    await other
+      .getByRole("region", { name: "Page tour" })
+      .getByText("New to Flows?")
+      .waitFor();
+    await other.context().close();
   });
 
   await check("the main tour works by keyboard alone", async () => {

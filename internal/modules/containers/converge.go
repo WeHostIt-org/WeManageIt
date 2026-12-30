@@ -38,7 +38,7 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 	}
 	if in.Pull {
 		fmt.Fprintf(out, "Pulling %s before changing any container.\n", in.Image)
-		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
+		pull, _ := json.Marshal(imageExecution{Image: in.Image, Environment: env, TLS: tls})
 		if err = m.executePull(ctx, pull, out); err != nil {
 			return err
 		}

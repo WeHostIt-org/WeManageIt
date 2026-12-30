@@ -24,11 +24,47 @@ All three only use the public [API](API.md) with an API key, so a key's role, [p
 | Plugin connections | `wemanageit_plugin_connection` | `plugin_connection` | The plugin is installed in the app. |
 | Section settings | `wemanageit_section_policy` | `section_policy` | |
 | Shared Configuration | `wemanageit_shared_variable` | `shared_variable` | |
-| Groups and roles | data sources `wemanageit_groups`, `wemanageit_roles` | | Read only, see below. |
+| Groups and their members | `wemanageit_group`, `wemanageit_group_member` | `group`, `group_member` | See [Groups and roles](#groups-and-roles). |
+| Permissions | `wemanageit_permission` | `permission` | As above. |
+| Role templates and who has them | `wemanageit_role_template`, `wemanageit_role_assignment` | `role_template`, `role_assignment` | As above. |
 
 Each resource is documented in [integrations/terraform/docs/resources](../integrations/terraform/docs/resources), and each module by `ansible-doc wemanageit.wemanageit.<module>`.
 
-**Groups and roles are read only.** WeManageIt changes who may do what only in a browser session with a recent sign-in, never with an API key, so that a leaked pipeline key cannot give itself more. Look their IDs up by name and use them, for example in `wemanageit_section_policy`.
+## Groups and roles
+
+API keys do not change who may do what, so that a leaked pipeline key cannot give itself more. One kind of key does, and a super administrator has to allow it: the key of a [service account that manages access](PERMISSIONS.md#keys-that-manage-access). Such a key reads and changes groups, permissions and role templates, and gives away only what its service account holds itself.
+
+1. Under **Identity & Access → Service Accounts**, make a service account and turn on **Its keys may manage groups and roles**.
+2. Give the account what the code should be able to give: permissions or a role template that covers them, and a role as high as the groups' roles.
+3. Make a key for it, without lowering the key's role, and keep it for this code alone.
+
+```hcl
+data "wemanageit_account" "olive" {
+  name = "olive"
+}
+
+resource "wemanageit_group" "web" {
+  name = "Web Team"
+  role = "operator"
+}
+
+resource "wemanageit_group_member" "olive" {
+  group_id = wemanageit_group.web.id
+  user_id  = data.wemanageit_account.olive.id
+}
+
+resource "wemanageit_permission" "web" {
+  principal = "group:${wemanageit_group.web.id}"
+  kind      = "server"
+  target    = wemanageit_environment.build.id
+  level     = "execute"
+  specific  = ["logs"]
+}
+```
+
+- The data sources `wemanageit_account`, `wemanageit_groups` and `wemanageit_roles` look IDs up by name. In Ansible, the `call` module does it with `GET /api/iam/principals?name=olive`, or with `kind=group` for a group.
+- Administrators, groups that grant administrator, the service account's own access, and identity administration stay out of reach, and so do members a sign-in provider or SCIM adds.
+- Permissions and assignments with an expiry are made in WeManageIt.
 
 ## Secrets
 
@@ -102,9 +138,9 @@ Each component is one job. It signs in with the job's own OIDC token, traded for
 
 ```yaml
 include:
-  - component: $CI_SERVER_FQDN/example/wemanageit/policy-check@0.2.0
+  - component: $CI_SERVER_FQDN/example/wemanageit/policy-check@0.3.0
     inputs: { url: https://wmi.example.com, image: registry.example.com/wemanageit:1.42.0, files: compose.yaml }
-  - component: $CI_SERVER_FQDN/example/wemanageit/deploy@0.2.0
+  - component: $CI_SERVER_FQDN/example/wemanageit/deploy@0.3.0
     inputs: { url: https://wmi.example.com, image: registry.example.com/wemanageit:1.42.0, stack: shop }
 ```
 
@@ -119,7 +155,8 @@ The provider and the collection share a version and follow semantic versioning: 
 | Provider and collection | Core | What it covers |
 |---|---|---|
 | 0.1.0 | 1.42.0 and earlier | Environments and stacks |
-| 0.2.0 | The first release after 1.42.0, and later | All of the above |
+| 0.2.0 | 1.45.0 and later | All of the above but groups and roles |
+| 0.3.0 | The first release after 1.49.1, and later | All of the above, and `technical_details` on Alerters |
 
 An older provider keeps working with a newer Core, as the API only gains settings within a major version. A newer provider on an older Core fails on what that Core does not know.
 
@@ -129,7 +166,7 @@ The resources, the modules and their documentation are generated from one table,
 
 They are not in a public registry yet. Install them from the repository as their READMEs describe. Publishing needs the publisher's accounts and signing key:
 
-- **Terraform Registry:** a public GitHub repository named `terraform-provider-wemanageit`, a release tagged `v0.2.0` with the files `go run ./release -version 0.2.0` writes, and `SHA256SUMS` signed with a GPG key (RSA or DSA) that is registered under **Signing Keys**.
+- **Terraform Registry:** a public GitHub repository named `terraform-provider-wemanageit`, a release tagged `v0.3.0` with the files `go run ./release -version 0.3.0` writes, and `SHA256SUMS` signed with a GPG key (RSA or DSA) that is registered under **Signing Keys**.
 - **OpenTofu registry:** the same release, submitted with the registry's **Submit new Provider** and **Submit new Provider Signing Key** issue forms.
 - **Ansible Galaxy:** set `repository` in `galaxy.yml` to the address of your source (it names an example), run `ansible-galaxy collection build`, then `ansible-galaxy collection publish`, by an owner of the namespace.
 - **GitLab CI/CD Catalog:** a project whose root is `integrations/gitlab`, marked as a **CI/CD Catalog project**, with a release for a semantic version tag.

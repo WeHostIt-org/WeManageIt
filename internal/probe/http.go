@@ -326,7 +326,7 @@ func httpClient(s *Spec, env *Env, http2 bool) (*http.Client, *tls.Config, error
 	if err != nil {
 		return nil, nil, err
 	}
-	g := &dialGuard{allowMetadata: s.AllowMetadata}
+	g := guardFor(s)
 	proxied := s.Proxy != nil
 	tr := &http.Transport{
 		Proxy:               httpProxyFunc(s),
@@ -348,6 +348,9 @@ func httpClient(s *Spec, env *Env, http2 bool) (*http.Client, *tls.Config, error
 				_ = g.checkHost(via[0].URL.Hostname())
 			}
 			g.redirect()
+			if err := g.allowed(req.URL.Hostname()); err != nil {
+				return err
+			}
 			if proxied {
 				return g.checkHost(req.URL.Hostname())
 			}

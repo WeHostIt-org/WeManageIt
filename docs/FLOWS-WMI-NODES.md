@@ -22,6 +22,7 @@ The **infrastructure nodes** are:
 - Run Action, for an Action that makes changes
 - Create Proxmox Guest
 - CrowdSec: Ban Address
+- Create, Destroy and Resize Cloud Server
 
 Actions make changes unless the change calendar's Action settings mark them otherwise.
 
@@ -56,11 +57,19 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Run Action](flow-nodes/run-action.md) | Runs an Action with inputs. | What the Action returns. |
 | [Run Procedure](flow-nodes/run-procedure.md) | Runs a Procedure, by name or ID, and by default waits for it to finish. | `{job, state, label, log, seconds, procedure}` |
 | [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) | Plans a Proxmox virtual machine or container from a profile or template, then creates it, internal only, and by default waits for it. | `{job, state, label, log, seconds, guest}` |
+| [Create Cloud Server](flow-nodes/create-cloud-server.md) | Creates a server at a cloud provider with the agent on it, after an Approval of the server and its price. | `{operation, server}` |
+| [Wait For Agent](flow-nodes/wait-for-agent.md) | Waits until the agent on a new cloud server has enrolled. | `{server}` |
+| [Destroy Cloud Server](flow-nodes/destroy-cloud-server.md) | Destroys a server WeManageIt created, after an Approval. | `{operation, server}` |
+| [Resize Cloud Server](flow-nodes/resize-cloud-server.md) | Stops, resizes and starts a cloud server, after an Approval of the new price. | `{operation, server}` |
+| [Snapshot Cloud Server](flow-nodes/snapshot-cloud-server.md) | Takes a snapshot of a cloud server WeManageIt created. | `{operation, server}` |
+| [Get Cloud Prices](flow-nodes/get-cloud-prices.md) | Lists the sizes provider connections offer, cheapest first. | one item per size and location: `{connection, type, location, vcpus, memoryMb, monthly, currency, …}` |
+| [Report Cloud Capacity](flow-nodes/report-cloud-capacity.md) | Tells Cloud how full a server is, what it earns, or how many orders wait for a pool. | `{reported}` |
 | [CrowdSec: Ban Address](flow-nodes/crowdsec-ban-address.md) | Bans an address or range with CrowdSec on chosen Servers and connections, for a while and with a reason. Never bans protected addresses. | `{ban}`: the request, with each place's result |
 | [Stack](flow-nodes/stack.md) | Deploys (optionally pulling images first), pulls, starts, stops or takes down a Stack, or some of its services, and waits for it. Status reads its state, health and services without an Approval. | `{job, state, log, stack, operation}`, or the status |
 | [Run Command on Server](flow-nodes/run-command-on-server.md) | Runs a one-line command (up to 4096 bytes, 1 to 600 seconds) on agent-managed Servers, in a terminal session of its own that closes afterwards. Fails on a non-zero exit code or a timeout unless told not to. At most 64 Servers at once. | One per Server: `{server, command, exitCode, output, timedOut}` |
 | [Page On-Call](flow-nodes/page-on-call.md) | Page an escalation policy, whoever is on call on a schedule, or a person, with a key that keeps a lasting problem to one page. | The incident, and whether it was open already |
 | [Incident](flow-nodes/incident.md) | Create, Update, Acknowledge, Investigate, Mitigate, Resolve, Reopen, Get, or List with filters (state, search, severity, limit). | The incident, or one per incident |
+| [Stack or Container](flow-nodes/stack-or-container.md) | Inside a [tenant](FLOWS.md#inside-a-tenant) only: starts, stops, restarts, deploys or lists the tenant's own Stacks and containers. | What it acted on, or one per Stack or container |
 | [Send Alert](flow-nodes/send-alert.md) | Notify (sent once), Raise (open until resolved) or Resolve, at info, warning or critical. It goes through the alert routing rules, or straight to chosen Alerters of any kind (Slack, Teams, PagerDuty, Opsgenie, ntfy, email, webhook and every other kind). | `{mode, key, alerters, routed}` |
 | [Wait for Approval](flow-nodes/approval.md) | Waits for someone to approve, up to 30 days. | Its items, each with `approval` |
 | [Start Runbook](flow-nodes/start-runbook.md) | Starts a Runbook run for people to work through, optionally on a Server or Stack and for an incident. The run's steps keep their own Approvals and gates. | `{run, link}` |
@@ -84,6 +93,7 @@ The nodes use these endpoints:
 - `POST /api/stacks/{id}/{action}` and `GET /api/stacks/status`
 - `/api/terminals`
 - `POST /api/crowdsec/ban`, `GET /api/crowdsec/connections` and `GET /api/crowdsec/requests`
+- `/api/cloud/servers`, `/api/cloud/operations`, `/api/cloud/pools` and `GET /api/cloud/providers/{id}/catalog`
 - `/api/incidents`
 - `POST /api/alerts/send`
 - `POST /api/runbooks/{id}/runs`

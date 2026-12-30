@@ -2,6 +2,7 @@ schemaVersion: 1
 id: mealie
 name: Mealie
 version: "3.33.0"
+revision: 2
 summary: Recipes, meal plans and shopping lists
 categories: [food]
 icon: utensils
@@ -22,6 +23,7 @@ sso:
   protocol: oidc
   redirectUris: ["${APP_URL}/login"]
   variables: [OIDC_ENABLED, OIDC_CONFIGURATION_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET]
+  fills: {enabled: OIDC_ENABLED, discovery: OIDC_CONFIGURATION_URL, clientId: OIDC_CLIENT_ID, clientSecret: OIDC_CLIENT_SECRET}
 notes: |
   Sign in as changeme@example.com with the password MyPassword, then change both at once.
 compose: |

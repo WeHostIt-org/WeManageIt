@@ -233,6 +233,7 @@ export type Onboarding = {
   checks: Check[] | null;
   checkedAt: string | null;
   server: { id: string; name: string } | null;
+  serverNote?: string;
   breakGlass: boolean;
   bootstrap?: BootstrapProgress | null;
 };

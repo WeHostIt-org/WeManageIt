@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // viewer is what the visibility rules need to know about the person
@@ -19,6 +20,7 @@ type viewer struct {
 	manages    map[string]bool // IAM groups they manage
 	workspaces map[string]bool // Automation workspaces they belong to
 	manager    bool            // Incident management right
+	tenant     bool            // inside a tenant
 }
 
 func (m *Module) viewerOf(r *http.Request) viewer {
@@ -28,6 +30,12 @@ func (m *Module) viewerOf(r *http.Request) viewer {
 	v.everything = platform.Everything(v.reach)
 	if u.Role == "admin" {
 		v.manager = true
+		return v
+	}
+	if inTenant(ctx) {
+		// A tenant has no teams or workspaces: every member reads its
+		// incidents, Operators act on them, Owners and Admins manage them.
+		v.tenant, v.manager = true, tenant.Manages(ctx, u.Role)
 		return v
 	}
 	if rows, err := m.DB.Query(ctx, `SELECT g.id::text,$1::uuid=ANY(g.managers) FROM iam_groups g WHERE g.everyone OR EXISTS(SELECT 1 FROM iam_group_members x WHERE x.group_id=g.id AND x.user_id=$1::uuid)
@@ -90,7 +98,7 @@ func (v viewer) readable(i *Incident) bool {
 		return false
 	}
 	if len(i.Resources) == 0 {
-		return v.everything
+		return v.everything || v.tenant
 	}
 	for _, r := range i.Resources {
 		switch r.Kind {
@@ -192,6 +200,7 @@ func (m *Module) loadFor(w http.ResponseWriter, r *http.Request, what string) (*
 // Visible reports which of these incidents the person making r may read,
 // for search and other modules that list incidents.
 func (m *Module) Visible(r *http.Request, ids []string) map[string]bool {
+	r = r.WithContext(own(r.Context()))
 	out := map[string]bool{}
 	list := []*Incident{}
 	for _, id := range ids {

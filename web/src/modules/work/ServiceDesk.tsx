@@ -3,6 +3,7 @@
 // and reports), a project's Queues tab, the request panel on an issue, canned responses, and
 // the SLA calendars, organisations and customers of Work Settings.
 import { workHash } from "../../lib/workroute";
+import { CustomerPanels } from "../marketplace/Contributions";
 import { useEffect, useMemo, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
@@ -48,6 +49,7 @@ import {
   RaiseRequest,
 } from "./Customers";
 import { Participants } from "./Participants";
+import { useInstanceAdmin } from "./ProjectIntegrations";
 import { edited, ProjectScope } from "./ProjectScope";
 import { TabHead } from "./ui";
 import "./work.css";
@@ -140,6 +142,7 @@ function DeskSettings({
   admin: boolean;
   onChange?: () => void;
 }) {
+  const instanceAdmin = useInstanceAdmin();
   const [d, setD] = useState<Desk | null>(null);
   const [saved, setSaved] = useState<Desk | null>(null);
   // take shows what Core has.
@@ -152,8 +155,17 @@ function DeskSettings({
   const [schedules, setSchedules] = useState<{ id: string; name: string }[]>(
     [],
   );
+  const [policies, setPolicies] = useState<{ id: string; name: string }[]>([]);
+  const [types, setTypes] = useState<RequestType[]>([]);
   const [statuses, setStatuses] = useState<Status[]>([]);
   useEffect(() => {
+    api<{ id: string; name: string }[]>("/escalation-policies")
+      .then((l) => setPolicies(Array.isArray(l) ? l : []))
+      .catch(() => setPolicies([]));
+    deskApi
+      .requestTypes(project.key)
+      .then(setTypes)
+      .catch(() => setTypes([]));
     workApi
       .statuses(project.id)
       .then((l) => setStatuses(l.filter((s) => !s.archived)))
@@ -284,13 +296,25 @@ function DeskSettings({
           Include Requests in Calendar App Feeds
         </label>
       </fieldset>
-      <div className="work-filters">
+      <div className="work-form">
         <Field label="Portal Name" hint="Empty uses the project's name.">
           <input
             value={d.name}
             maxLength={120}
             disabled={!admin}
             onChange={(e) => set({ name: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Email Customers From"
+          hint="An address your mail server may send from, such as support@example.com. Empty uses WeManageIt's. Instance administrators set it."
+        >
+          <input
+            type="email"
+            value={d.mailFrom ?? ""}
+            maxLength={254}
+            disabled={!admin || !instanceAdmin}
+            onChange={(e) => set({ mailFrom: e.target.value })}
           />
         </Field>
         <Field
@@ -304,8 +328,6 @@ function DeskSettings({
             onChange={(e) => set({ knowledgeSpace: e.target.value.trim() })}
           />
         </Field>
-      </div>
-      <div className="work-filters">
         <Field
           label="Files per Customer (MB)"
           hint="What each customer may upload through the portal, across desks."
@@ -355,7 +377,7 @@ function DeskSettings({
           onChange={(e) => set({ intro: e.target.value })}
         />
       </Field>
-      <div className="work-filters">
+      <div className="work-form">
         <Field
           label="On-Call Schedule"
           hint={
@@ -375,6 +397,27 @@ function DeskSettings({
             {schedules.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Escalation Policy"
+          hint="Paged through an incident, until someone acknowledges, for the requests chosen below."
+        >
+          <select
+            value={d.escalationPolicy ?? ""}
+            disabled={!admin}
+            onChange={(e) => set({ escalationPolicy: e.target.value })}
+          >
+            <option value="">None</option>
+            {d.escalationPolicy &&
+              !policies.some((p) => p.id === d.escalationPolicy) && (
+                <option value={d.escalationPolicy}>Another Policy</option>
+              )}
+            {policies.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
           </select>
@@ -408,6 +451,37 @@ function DeskSettings({
           onChange={(e) => set({ footer: e.target.value })}
         />
       </Field>
+      {d.escalationPolicy && (
+        <fieldset className="work-fieldset">
+          <legend>Page On-Call For</legend>
+          {types.map((t) => (
+            <label className="check" key={t.id}>
+              <input
+                type="checkbox"
+                checked={!!d.pageTypes?.includes(t.id)}
+                disabled={!admin}
+                onChange={(e) =>
+                  set({
+                    pageTypes: e.target.checked
+                      ? [...(d.pageTypes ?? []), t.id]
+                      : (d.pageTypes ?? []).filter((id) => id !== t.id),
+                  })
+                }
+              />
+              New Requests: {t.name}
+            </label>
+          ))}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!d.pageOnBreach}
+              disabled={!admin}
+              onChange={(e) => set({ pageOnBreach: e.target.checked })}
+            />
+            Requests That Miss an SLA
+          </label>
+        </fieldset>
+      )}
       <Field
         label="Portal Logo"
         hint={
@@ -1459,52 +1533,61 @@ export function RequestPanel({ issue }: { issue: Issue }) {
     }
   }
   return (
-    <Panel title="Customer Request">
-      {c && (
-        <div className="work-customer">
-          <strong>{c.name}</strong>
-          {c.customer && <Badge>Customer</Badge>}
-          {c.email && <span className="work-muted">{c.email}</span>}
-          {c.org && <span className="work-muted">{c.org}</span>}
-        </div>
-      )}
-      <SLAChips states={sla} />
-      <Participants issue={issue} />
-      <CustomerApprovals issue={issue} />
-      {c && c.requests.length > 0 && (
-        <>
-          <h3 className="work-small-title">Other Requests</h3>
-          <ul className="work-list">
-            {c.requests.map((r) => (
-              <li key={r.key}>
-                <a href={issueHash(r.key)}>
-                  {r.key} {r.summary}
-                </a>
-                <span className="work-muted">{r.status}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {issue.resolvedAt && can(issue, "edit") && (
-        <div>
-          <p className="help-text">
-            Saves a draft in the knowledge base from the description and the
-            public replies. Customers and public readers do not see it until a
-            space administrator reviews it and moves it out of Article Drafts
-            From Requests.
+    <>
+      <Panel title="Customer Request">
+        {c && (
+          <div className="work-customer">
+            <strong>{c.name}</strong>
+            {c.customer && <Badge>Customer</Badge>}
+            {c.email && <span className="work-muted">{c.email}</span>}
+            {c.org && <span className="work-muted">{c.org}</span>}
+          </div>
+        )}
+        <SLAChips states={sla} />
+        <Participants issue={issue} />
+        <CustomerApprovals issue={issue} />
+        {c && c.requests.length > 0 && (
+          <>
+            <h3 className="work-small-title">Other Requests</h3>
+            <ul className="work-list">
+              {c.requests.map((r) => (
+                <li key={r.key}>
+                  <a href={issueHash(r.key)}>
+                    {r.key} {r.summary}
+                  </a>
+                  <span className="work-muted">{r.status}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {issue.resolvedAt && can(issue, "edit") && (
+          <div>
+            <p className="help-text">
+              Saves a draft in the knowledge base from the description and the
+              public replies. Customers and public readers do not see it until a
+              space administrator reviews it and moves it out of Article Drafts
+              From Requests.
+            </p>
+            <Button onClick={article}>Draft Article</Button>
+          </div>
+        )}
+        {said && (
+          <p role="status">
+            Saved a draft for review in the knowledge base.{" "}
+            <a href={"#Docs?page=" + enc(said)}>Open It</a>
           </p>
-          <Button onClick={article}>Draft Article</Button>
-        </div>
+        )}
+        <ErrorBox error={error} />
+      </Panel>
+      {c?.plugins && c.plugins.length > 0 && (
+        <CustomerPanels
+          issueKey={issue.key}
+          plugins={c.plugins}
+          load={(plugin) => deskApi.customerPlugin(issue.key, plugin)}
+        />
       )}
-      {said && (
-        <p role="status">
-          Saved a draft for review in the knowledge base.{" "}
-          <a href={"#Docs?page=" + enc(said)}>Open It</a>
-        </p>
-      )}
-      <ErrorBox error={error} />
-    </Panel>
+    </>
   );
 }
 

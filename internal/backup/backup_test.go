@@ -88,6 +88,7 @@ const fixture = `
 CREATE TABLE owners(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, role text NOT NULL DEFAULT 'viewer' CHECK(role IN ('admin','viewer')), tags text[] NOT NULL DEFAULT '{}');
 CREATE TABLE items(id uuid PRIMARY KEY, owner_id uuid REFERENCES owners(id) ON DELETE CASCADE, body jsonb NOT NULL DEFAULT '{}', note text, size real, created timestamptz NOT NULL DEFAULT now(), UNIQUE(owner_id, note));
 CREATE TABLE events(id bigserial PRIMARY KEY, item_id uuid NOT NULL REFERENCES items(id) ON DELETE CASCADE, state text NOT NULL, resolved timestamptz);
+CREATE TABLE routes(id int PRIMARY KEY, tenant_id bigint NOT NULL, owner_id uuid, platform_owner uuid GENERATED ALWAYS AS (CASE WHEN tenant_id=1 THEN owner_id END) STORED REFERENCES owners(id), label text);
 CREATE UNIQUE INDEX events_open ON events(item_id) WHERE resolved IS NULL;
 CREATE INDEX events_state ON events(state DESC);
 -- A foreign key may rest on a unique index rather than a constraint.
@@ -100,6 +101,7 @@ INSERT INTO items VALUES ('33333333-3333-3333-3333-333333333333','11111111-1111-
  ('55555555-5555-5555-5555-555555555555','22222222-2222-2222-2222-222222222222','{"u":"ünïcødé ✓"}',E'\\.','-0','2026-03-04T05:06:07Z');
 INSERT INTO events(item_id,state,resolved) VALUES ('33333333-3333-3333-3333-333333333333','open',NULL),('44444444-4444-4444-4444-444444444444','closed',now()),('55555555-5555-5555-5555-555555555555','open',NULL);
 DELETE FROM events WHERE state='closed';
+INSERT INTO routes(id,tenant_id,owner_id,label) VALUES (1,1,'22222222-2222-2222-2222-222222222222','ours'),(2,2,'99999999-9999-9999-9999-999999999999','theirs');
 `
 
 func TestRoundTrip(t *testing.T) {
@@ -118,7 +120,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.Tables != 3 || summary.Rows != 7 || summary.Version != "1.2.3" || summary.Format != 1 {
+	if summary.Tables != 4 || summary.Rows != 9 || summary.Version != "1.2.3" || summary.Format != 1 {
 		t.Fatalf("summary %+v", summary)
 	}
 	inspected, err := Inspect(bytes.NewReader(file.Bytes()))
@@ -146,6 +148,10 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if _, err = target.Exec(ctx, `DELETE FROM owners WHERE name='alice'`); err != nil {
 		t.Fatal(err)
+	}
+	var generated bool
+	if err = target.QueryRow(ctx, `SELECT count(platform_owner)=1 AND bool_or(attgenerated='s') FROM routes,pg_attribute WHERE attrelid='routes'::regclass AND attname='platform_owner'`).Scan(&generated); err != nil || !generated {
+		t.Fatalf("generated column missing: %v", err)
 	}
 	var cascaded int
 	if err = target.QueryRow(ctx, `SELECT count(*) FROM items WHERE note LIKE 'back%'`).Scan(&cascaded); err != nil || cascaded != 0 {

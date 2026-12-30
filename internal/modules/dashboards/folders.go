@@ -424,6 +424,10 @@ func (m *Module) deleteFolder(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You need admin access to this folder")
 		return
 	}
+	if f.ProvisionedFrom != "" {
+		platform.Error(w, 409, "This folder is provisioned from "+f.ProvisionedFrom+"; remove it there")
+		return
+	}
 	var used bool
 	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM dashboards WHERE folder_id::text=$1) OR EXISTS(SELECT 1 FROM dashboard_folders WHERE parent_id::text=$1)
  OR EXISTS(SELECT 1 FROM dashboard_library_panels WHERE folder_id::text=$1)`, f.ID).Scan(&used); err != nil {

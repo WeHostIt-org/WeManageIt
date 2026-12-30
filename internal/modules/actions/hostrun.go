@@ -595,7 +595,7 @@ func (m *Module) runHostStep(ctx context.Context, p payload, out io.Writer) erro
 		// Raised to administrator by a right or a workspace role.
 		return errHostAdmin
 	}
-	s, err := m.prepareHost(ctx, u, p, m.WorkspaceOf(ctx, p.ActionID), "step")
+	s, err := m.prepareHost(ctx, u, p, m.runWorkspace(ctx, p), "step")
 	if err != nil {
 		return err
 	}

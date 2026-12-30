@@ -32,6 +32,8 @@ export type Evidence = {
   kind: string;
   text: string;
   link?: string;
+  // A picture kept with the run, by ID.
+  picture?: string;
 };
 
 export type RunStep = {

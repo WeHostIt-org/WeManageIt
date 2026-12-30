@@ -1,5 +1,6 @@
 // Errors (#Errors, and a tab of the tenant view): the errors applications
 // report, as issues to work through (docs/ERROR-TRACKING.md).
+import { PanelTitle } from "../tenancy/title";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, type User } from "../../lib/api";
@@ -69,17 +70,14 @@ export default function Errors({
   readOnly = false,
 }: {
   user: User;
-  /** In the tenant view the choice stays in the tab, not in the address. */
   tenant?: boolean;
   readOnly?: boolean;
 }) {
-  const [route, setRoute] = useState(() =>
-    routeFrom(tenant ? "" : location.hash),
-  );
+  const [route, setRoute] = useState(() => routeFrom(location.hash));
   useEffect(() => {
-    if (tenant) return;
     const on = () => {
-      if (isRoute(location.hash)) setRoute(routeFrom(location.hash));
+      // In a tenant, the page chosen again has no address: its first view.
+      if (tenant || isRoute(location.hash)) setRoute(routeFrom(location.hash));
     };
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
@@ -91,8 +89,7 @@ export default function Errors({
   // step keeps the page before in the history, so Back returns to the list.
   const go: Go = (next, step = false) => {
     const r = { ...route, ...next };
-    if (!tenant)
-      history[step ? "pushState" : "replaceState"](null, "", routeHash(r));
+    history[step ? "pushState" : "replaceState"](null, "", routeHash(r));
     setRoute(r);
   };
   const [adding, setAdding] = useState(false);
@@ -137,7 +134,7 @@ export default function Errors({
   return (
     <>
       {tenant ? (
-        <h2>Errors</h2>
+        <PanelTitle>Errors</PanelTitle>
       ) : (
         <SectionTitle
           helpDoc="error-tracking"

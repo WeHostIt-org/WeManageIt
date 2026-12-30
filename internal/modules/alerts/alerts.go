@@ -135,6 +135,9 @@ const (
 	// ObservabilityReport is a scheduled dashboard report (info, one-time):
 	// a snapshot link, with panel CSVs attached to emails.
 	ObservabilityReport = "observability_report"
+	// AppReport is a scheduled report of an app (info, one-time): a PNG or
+	// PDF attached to emails, with a link to the app.
+	AppReport = "app_report"
 	// SecretBackend is the OpenBao add-on sealed or unreachable for five
 	// minutes (critical), open until it is unsealed again.
 	SecretBackend = "secret_backend"
@@ -304,7 +307,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -438,10 +441,14 @@ type Alerter struct {
 	UptimeDefault bool `json:"uptimeDefault"`
 	// AIDigests lets people who are not administrators send their AI ops
 	// digests through this Alerter. Off by default.
-	AIDigests bool       `json:"aiDigests"`
-	Version   int        `json:"version"`
-	LastSent  *time.Time `json:"lastSent"`
-	LastError string     `json:"lastError"`
+	AIDigests bool `json:"aiDigests"`
+	// TechnicalDetails puts error texts, addresses, vantage points and
+	// links into uptime messages; without them the messages are plain
+	// enough for customers. Left out, chat channels go without.
+	TechnicalDetails *bool      `json:"technicalDetails"`
+	Version          int        `json:"version"`
+	LastSent         *time.Time `json:"lastSent"`
+	LastError        string     `json:"lastError"`
 }
 
 type Module struct {
@@ -615,6 +622,16 @@ INSERT INTO module_migrations VALUES('alerts',10);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=11)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// NULL: nobody chose, so the kind decides (detailed).
+		if _, err = tx.Exec(ctx, `ALTER TABLE alerters ADD COLUMN technical_details boolean;
+INSERT INTO module_migrations VALUES('alerts',11);`); err != nil {
+			return nil, err
+		}
+	}
 	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
 		return nil, err
 	}
@@ -699,7 +716,7 @@ func (a Alerter) matches(e Event) bool {
 	if len(e.Route) > 0 && !e.Must {
 		// A scheduled report goes to the Alerters it names whatever their
 		// minimum level: it is info, and choosing them was the point.
-		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)
+		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport || e.Type == AppReport)
 	}
 	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
 		return false
@@ -1075,7 +1092,7 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.ai_digests,a.version,
+const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.ai_digests,a.technical_details,a.version,
  (SELECT max(sent_at) FROM alert_deliveries d WHERE d.alerter_id=a.id),
  COALESCE((SELECT last_error FROM alert_deliveries d WHERE d.alerter_id=a.id AND d.last_error<>'' ORDER BY d.id DESC LIMIT 1),'')`
 
@@ -1093,7 +1110,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 		var a Alerter
 		var sealed string
 		var allow, block []byte
-		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.AIDigests, &a.Version, &a.LastSent, &a.LastError)
+		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.AIDigests, &a.TechnicalDetails, &a.Version, &a.LastSent, &a.LastError)
 		if err != nil {
 			return a, err
 		}
@@ -1115,6 +1132,8 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 		if err != nil {
 			return nil, fmt.Errorf("Alerter %s: cannot read its destination", list[i].Name)
 		}
+		on := detailed(list[i])
+		list[i].TechnicalDetails = &on
 	}
 	return list, nil
 }
@@ -1407,12 +1426,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default,ai_digests) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault, in.AIDigests)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default,ai_digests,technical_details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault, in.AIDigests, in.TechnicalDetails)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,ai_digests=$13,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault, in.AIDigests)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,ai_digests=$13,technical_details=COALESCE($14,technical_details),version=version+1 WHERE id=$1 AND version=$11`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault, in.AIDigests, in.TechnicalDetails)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

@@ -96,7 +96,7 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 			rows.Close()
 		}
 	}
-	if m.Related != nil {
+	if m.Related != nil && !inTenant(ctx) {
 		to := m.now()
 		if i.ResolvedAt != nil {
 			to = i.ResolvedAt.Add(30 * time.Minute)

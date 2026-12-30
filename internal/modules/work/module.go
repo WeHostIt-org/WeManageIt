@@ -783,6 +783,8 @@ type Module struct {
 	// GitSources are Delivery Metrics' Git connections, whose deliveries
 	// come to GitDelivery. Nil without that page.
 	GitSources func(ctx context.Context) ([]GitSource, error)
+	// Branches makes branches at the Git server (git). Nil offers none.
+	Branches BranchServer
 	// Customers makes customer accounts for the service desk (auth). Nil
 	// refuses to create them.
 	Customers CustomerAccounts
@@ -808,6 +810,9 @@ type Module struct {
 	PluginCall func(ctx context.Context, r *http.Request, plugin, kind, id string, args map[string]any) (json.RawMessage, error)
 	PluginView func(w http.ResponseWriter, r *http.Request, plugin, kind, id string, args map[string]any)
 	PluginForm func(ctx context.Context, plugin, id string) (string, json.RawMessage, error)
+	// FindAssets answers the inventory assets that identifiers
+	// ("scheme:value") name, leaving out those that name none or several.
+	FindAssets func(ctx context.Context, identifiers []string) []string
 	// Chat posts to an enabled chat Alerter, and ChatName names one ("" for
 	// none), for the chat connector.
 	Chat     func(ctx context.Context, alerterID string, post ChatPost) error
@@ -825,6 +830,11 @@ type Module struct {
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
 	// OnCallExists says whether an on-call schedule exists (desk on-call).
 	OnCallExists func(ctx context.Context, scheduleID string) bool
+	// PolicyExists says whether an escalation policy exists, and PagePolicy
+	// opens an incident that pages it. While an incident with the same key
+	// is open nobody is paged again; keys of one group share a limit.
+	PolicyExists func(ctx context.Context, policyID string) bool
+	PagePolicy   func(ctx context.Context, policyID, group, key, title, summary string) error
 	// CanReadAlert says whether a person may read an alert, scoped as the
 	// alert list scopes it. Nil refuses every alert to intake.
 	CanReadAlert func(ctx context.Context, userID string, a AlertRef) bool
@@ -868,6 +878,9 @@ type Notice struct {
 	// transitioned, resolved, updated, created or filter); ActorID who did
 	// it, who never hears of their own change.
 	Kind, ActorID string
+	// FromName and FromAddress are a desk's own, for email to its
+	// customers; empty is WeManageIt's.
+	FromName, FromAddress string
 }
 
 // New prepares the module's tables.
@@ -1292,6 +1305,43 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV47 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=47)`).Scan(&appliedV47); err != nil {
+		return nil, err
+	}
+	if !appliedV47 {
+		if _, err = tx.Exec(ctx, schemaV47); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV48 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=48)`).Scan(&appliedV48); err != nil {
+		return nil, err
+	}
+	if !appliedV48 {
+		if _, err = tx.Exec(ctx, schemaV48); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV60 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=60)`).Scan(&appliedV60); err != nil {
+		return nil, err
+	}
+	if !appliedV60 {
+		if _, err = tx.Exec(ctx, schemaV60); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV61 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=61)`).Scan(&appliedV61); err != nil {
+		return nil, err
+	}
+	if !appliedV61 {
+		if _, err = tx.Exec(ctx, schemaV61); err != nil {
+			return nil, err
+		}
+	}
+
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1543,6 +1593,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects/{project}/kb-feedback", m.kbFeedback)
 	mux.HandleFunc("GET /api/work/issues/{issue}/sla", m.issueSLA)
 	mux.HandleFunc("GET /api/work/issues/{issue}/customer", m.issueCustomer)
+	mux.HandleFunc("POST /api/work/issues/{issue}/customer/{plugin}", m.customerPlugin)
 	mux.HandleFunc("POST /api/work/issues/{issue}/article", m.issueArticle)
 	mux.HandleFunc("GET /api/work/sla-calendars", m.listCalendars)
 	mux.HandleFunc("POST /api/work/sla-calendars", m.saveCalendar)
@@ -1686,6 +1737,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/projects/{project}/dev-rules", m.putDevRules)
 	mux.HandleFunc("GET /api/work/projects/{project}/delivery", m.deliveryReport)
 	mux.HandleFunc("GET /api/work/projects/{project}/development", m.development)
+	mux.HandleFunc("GET /api/work/projects/{project}/branch-repositories", m.getBranchRepos)
+	mux.HandleFunc("PUT /api/work/projects/{project}/branch-repositories", m.putBranchRepos)
+	mux.HandleFunc("GET /api/work/issues/{issue}/branches", m.issueBranch)
+	mux.HandleFunc("POST /api/work/issues/{issue}/branches", m.issueBranch)
 	mux.HandleFunc("GET /api/work/projects/{project}/git-sources", m.listGitSources)
 	mux.HandleFunc("GET /api/work/preferences", m.getPreferences)
 	mux.HandleFunc("PUT /api/work/preferences", m.putPreferences)

@@ -17,7 +17,8 @@
       {"name": "auto_approve", "api": "autoApprove", "kind": "bool", "default": false, "doc": "Let its servers receive work at once, without approval."},
       {"name": "server_name", "api": "serverName", "kind": "string", "doc": "The only server name it enrolls. Needs max_uses 1."},
       {"name": "server_kind", "api": "serverKind", "kind": "string", "choices": ["docker", "kubernetes"], "doc": "The only kind it enrolls."},
-      {"name": "uptime", "kind": "bool", "default": false, "doc": "Make its servers uptime vantage points."}
+      {"name": "uptime", "kind": "bool", "default": false, "doc": "Make its servers uptime vantage points."},
+      {"name": "for_tenant", "api": "forTenant", "kind": "int", "default": 0, "doc": "The number of the tenant its servers belong to, for good; 0 is the platform."}
     ],
     "returns": {"name": "key", "doc": "The key, returned once when it is created."}
   },
@@ -90,7 +91,8 @@
       {"name": "block", "kind": "json", "shape": "list", "doc": "No alerts about these."},
       {"name": "send_resolved", "api": "sendResolved", "kind": "bool", "default": true, "doc": "Also tell when an alert is over."},
       {"name": "uptime_default", "api": "uptimeDefault", "kind": "bool", "default": false, "doc": "Tick it on new uptime monitors."},
-      {"name": "ai_digests", "api": "aiDigests", "kind": "bool", "default": false, "doc": "Let people send their AI digests through it."}
+      {"name": "ai_digests", "api": "aiDigests", "kind": "bool", "default": false, "doc": "Let people send their AI digests through it."},
+      {"name": "technical_details", "api": "technicalDetails", "kind": "bool", "computed": true, "doc": "Put errors, addresses, server names and links into uptime messages. Left out, chat channels get plain messages that customers can read."}
     ]
   },
   {
@@ -229,6 +231,88 @@
       {"name": "secret_value", "api": "value", "kind": "string", "secret": true, "doc": "A secret value. Set secret to true with it."},
       {"name": "secret", "kind": "bool", "default": false, "doc": "Never show the value again."},
       {"name": "reference", "kind": "bool", "default": false, "doc": "The value is a bao:// reference."}
+    ]
+  },
+  {
+    "name": "group",
+    "title": "Group",
+    "doc": "A group of people and service accounts. Needs the key of a service account that manages access. Groups that grant administrator are changed in WeManageIt only, and so are the members a sign-in provider or SCIM adds.",
+    "since": "0.3.0",
+    "path": "/api/iam/groups",
+    "input": "GroupInput",
+    "output": "Group",
+    "key": "name",
+    "fields": [
+      {"name": "name", "kind": "string", "required": true, "doc": "Its name, unique in WeManageIt."},
+      {"name": "description", "kind": "string", "doc": "What it is for."},
+      {"name": "role", "kind": "string", "choices": ["viewer", "operator"], "doc": "Raises its members to at least this role, up to the role of the key's service account. Left out, it grants no role."},
+      {"name": "managers", "kind": "strings", "part": "id", "doc": "The IDs of accounts that may change its members, up to 20."}
+    ]
+  },
+  {
+    "name": "group_member",
+    "title": "Group member",
+    "doc": "One person or service account in a group. Needs the key of a service account that manages access, which holds everything the group gives.",
+    "since": "0.3.0",
+    "path": "/api/iam/groups/{group_id}/members/{user_id}",
+    "link": {"method": "PUT", "list": "/api/iam/groups/{group_id}/members", "match": "userId"},
+    "output": "GroupMember",
+    "immutable": true,
+    "fields": [
+      {"name": "group_id", "kind": "string", "required": true, "path": true, "doc": "The group's ID."},
+      {"name": "user_id", "kind": "string", "required": true, "path": true, "doc": "The account's ID."}
+    ]
+  },
+  {
+    "name": "permission",
+    "title": "Permission",
+    "doc": "What a person, service account or group may do with one resource, or every resource of a kind. Needs the key of a service account that manages access, which holds the permission itself. Permissions with an expiry are granted in WeManageIt.",
+    "since": "0.3.0",
+    "path": "/api/iam/permissions",
+    "input": "PermissionInput",
+    "output": "Permission",
+    "ignore": ["expiresAt"],
+    "keys": ["principal", "kind", "target"],
+    "immutable": true,
+    "fields": [
+      {"name": "principal", "kind": "string", "required": true, "doc": "Who gets it: user:<ID> or group:<ID>."},
+      {"name": "kind", "kind": "string", "required": true, "doc": "The kind of resource, such as server or stack."},
+      {"name": "target", "kind": "string", "required": true, "doc": "The resource's ID, * for every one, or re: and a regular expression for its name or ID."},
+      {"name": "level", "kind": "string", "required": true, "choices": ["read", "execute", "write"], "doc": "How much it allows."},
+      {"name": "specific", "kind": "strings", "doc": "Specific permissions the kind supports, such as logs or terminal."},
+      {"name": "note", "kind": "string", "doc": "Why it is given."}
+    ]
+  },
+  {
+    "name": "role_template",
+    "title": "Role template",
+    "doc": "Rights and permissions given together. Needs the key of a service account that manages access, which holds all of them itself. Built-in templates, and those with identity administration or the authentication policy, are not changed from here.",
+    "since": "0.3.0",
+    "path": "/api/iam/roles",
+    "input": "RoleTemplateInput",
+    "output": "RoleTemplate",
+    "key": "name",
+    "fields": [
+      {"name": "name", "kind": "string", "required": true, "doc": "Its name, unique in WeManageIt."},
+      {"name": "description", "kind": "string", "doc": "What it is for."},
+      {"name": "rights", "kind": "strings", "doc": "Rights from the catalog, such as backup.operate."},
+      {"name": "permissions", "kind": "json", "shape": "list", "doc": "Up to 50 permissions, each with kind, target, level and specific."}
+    ]
+  },
+  {
+    "name": "role_assignment",
+    "title": "Role assignment",
+    "doc": "A role template given to a person, service account or group. Needs the key of a service account that manages access, which holds everything the template gives. Assignments with an expiry are made in WeManageIt.",
+    "since": "0.3.0",
+    "path": "/api/iam/roles/{role_id}/assignments/{principal}",
+    "link": {"method": "POST", "path": "/api/iam/roles/{role_id}/assignments", "list": "/api/iam/roles", "in": "assignments", "match": "principal"},
+    "input": "AssignmentInput",
+    "output": "RoleAssignment",
+    "ignore": ["expiresAt"],
+    "immutable": true,
+    "fields": [
+      {"name": "role_id", "kind": "string", "required": true, "path": true, "doc": "The role template's ID."},
+      {"name": "principal", "kind": "string", "required": true, "doc": "Who gets it: user:<ID> or group:<ID>."}
     ]
   }
 ]

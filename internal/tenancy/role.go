@@ -139,7 +139,10 @@ func applyGrants(ctx context.Context, db *pgxpool.Pool, role string) error {
 		})
 	}
 	// The sequences of tables confined work inserts into: nextval only.
-	rows, err = db.Query(ctx, `SELECT DISTINCT s.relname::text FROM pg_class s JOIN pg_depend d ON d.classid='pg_class'::regclass AND d.objid=s.oid AND d.deptype IN ('a','i')
+	// A default may also take its number from a sequence no column owns.
+	rows, err = db.Query(ctx, `SELECT s.relname::text FROM pg_attrdef a JOIN pg_class t ON t.oid=a.adrelid JOIN pg_depend d ON d.classid='pg_attrdef'::regclass AND d.objid=a.oid AND d.refclassid='pg_class'::regclass
+ JOIN pg_class s ON s.oid=d.refobjid AND s.relkind='S' WHERE t.relnamespace=current_schema()::regnamespace AND s.relnamespace=t.relnamespace AND t.relname=ANY($1)
+ UNION SELECT s.relname::text FROM pg_class s JOIN pg_depend d ON d.classid='pg_class'::regclass AND d.objid=s.oid AND d.deptype IN ('a','i')
  JOIN pg_class t ON t.oid=d.refobjid WHERE s.relkind='S' AND t.relnamespace=current_schema()::regnamespace AND t.relname=ANY($1)`, dml)
 	if err != nil {
 		return err
@@ -251,4 +254,72 @@ func grantList(tokens []string) string {
 func duplicate(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && (pg.Code == "42710" || pg.Code == "23505" || pg.Code == "XX000" && strings.Contains(pg.Message, "tuple concurrently updated"))
+}
+
+// ScopedRoleName is the role scoped work runs as (tenant.Scope), named
+// after the application role.
+func ScopedRoleName() string {
+	name := AppRoleName()
+	if len(name) > 55 {
+		name = name[:55]
+	}
+	return name + "_scoped"
+}
+
+// ensureScopedRole prepares the scoped role as ensureAppRole does the
+// application role: it cannot log in, is a member of nothing, owns nothing
+// and cannot bypass row-level security. It may read and change rows of
+// every table of Core's schema, those created later included, so what
+// scoped work can do differs from Core's own role only in which rows it
+// sees.
+func ensureScopedRole(ctx context.Context, db *pgxpool.Pool, role string) (bool, string) {
+	ident := pgx.Identifier{role}.Sanitize()
+	var exists bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)`, role).Scan(&exists); err != nil {
+		return false, err.Error()
+	}
+	if !exists {
+		if _, err := db.Exec(ctx, `CREATE ROLE `+ident+` NOLOGIN NOINHERIT NOBYPASSRLS`); err != nil && !duplicate(err) {
+			return false, "Creating the role failed: " + err.Error()
+		}
+	}
+	var safe, member bool
+	if err := db.QueryRow(ctx, `SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcanlogin AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)
+ AND NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace=current_schema()::regnamespace),pg_has_role(current_user,r.oid,'MEMBER') FROM pg_roles r WHERE r.rolname=$1`, role).Scan(&safe, &member); err != nil {
+		return false, err.Error()
+	}
+	if !safe {
+		return false, "The role can log in, bypasses row-level security, owns tables or is a member of another role"
+	}
+	if !member {
+		if _, err := db.Exec(ctx, `GRANT `+ident+` TO CURRENT_USER`); err != nil && !duplicate(err) {
+			return false, err.Error()
+		}
+	}
+	var schema string
+	var tables, sequences, defaults bool
+	if err := db.QueryRow(ctx, `SELECT current_schema(),
+ has_schema_privilege($1,current_schema(),'USAGE') AND NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p','v','m') AND NOT has_table_privilege($1,c.oid,'INSERT')),
+ NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND CASE WHEN c.relkind='S' THEN NOT has_sequence_privilege($1,c.oid,'USAGE') ELSE false END),
+ (SELECT count(*)=2 FROM pg_default_acl d WHERE d.defaclnamespace=current_schema()::regnamespace AND d.defaclrole=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+  AND d.defaclobjtype IN ('r','S') AND EXISTS(SELECT 1 FROM aclexplode(d.defaclacl) x WHERE x.grantee=(SELECT oid FROM pg_roles WHERE rolname=$1)))`, role).Scan(&schema, &tables, &sequences, &defaults); err != nil {
+		return false, err.Error()
+	}
+	in := ` IN SCHEMA ` + pgx.Identifier{schema}.Sanitize()
+	var grants []string
+	if !tables {
+		grants = append(grants, `GRANT USAGE ON SCHEMA `+pgx.Identifier{schema}.Sanitize()+` TO `+ident, `GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES`+in+` TO `+ident)
+	}
+	if !sequences {
+		grants = append(grants, `GRANT USAGE,SELECT,UPDATE ON ALL SEQUENCES`+in+` TO `+ident)
+	}
+	if !defaults {
+		grants = append(grants, `ALTER DEFAULT PRIVILEGES`+in+` GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO `+ident, `ALTER DEFAULT PRIVILEGES`+in+` GRANT USAGE,SELECT,UPDATE ON SEQUENCES TO `+ident)
+	}
+	for _, g := range grants {
+		if _, err := db.Exec(ctx, g); err != nil && !duplicate(err) {
+			return false, "Granting tables failed: " + err.Error()
+		}
+	}
+	return true, ""
 }

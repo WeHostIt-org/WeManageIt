@@ -15,6 +15,7 @@ import {
   type TileStatus,
   type WidgetView,
 } from "./types";
+import { Gauges, Month } from "./widgets";
 
 /** TileIcon shows a built-in icon, a small image, or the title's first
  * letter. Images are data: addresses Core checked, never a site's. */
@@ -76,7 +77,15 @@ function TileCard({ tile, status }: { tile: Tile; status?: TileStatus }) {
   );
 }
 
-function WidgetPanel({ widget, wall }: { widget: WidgetView; wall: boolean }) {
+function WidgetPanel({
+  widget,
+  wall,
+  at,
+}: {
+  widget: WidgetView;
+  wall: boolean;
+  at: string;
+}) {
   const title = widget.title || widgetTitles[widget.kind];
   const page = widgetPages[widget.kind];
   return (
@@ -99,6 +108,10 @@ function WidgetPanel({ widget, wall }: { widget: WidgetView; wall: boolean }) {
             {widget.summary}
           </Status>
         </p>
+      )}
+      {widget.kind === "gauges" && <Gauges servers={widget.servers} />}
+      {widget.kind === "calendar" && widget.state === "ok" && (
+        <Month events={widget.events} at={at} />
       )}
       {widget.items.length > 0 && (
         <ul className="start-lines">
@@ -167,7 +180,7 @@ export default function PageView({
       {!search && live && live.widgets.length > 0 && (
         <div className="start-widgets">
           {live.widgets.map((w, i) => (
-            <WidgetPanel key={i} widget={w} wall={wall} />
+            <WidgetPanel key={i} widget={w} wall={wall} at={live.at} />
           ))}
         </div>
       )}

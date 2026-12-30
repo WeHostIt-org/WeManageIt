@@ -136,8 +136,8 @@ func Selector(fs []sources.AdHocFilter) string {
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
-// scrapeInterval is the configured scrape interval, 15 s by default.
-func (s *Source) scrapeInterval() time.Duration {
+// ScrapeInterval is the configured scrape interval, 15 s by default.
+func (s *Source) ScrapeInterval() time.Duration {
 	if d, err := promql.ParseDuration(strings.TrimSpace(s.cfg.Setting("timeInterval"))); err == nil && d > 0 {
 		return d
 	}
@@ -150,7 +150,7 @@ func (s *Source) Step(req sources.Request, q sources.Query, t Target) time.Durat
 	if d, err := promql.ParseDuration(strings.TrimSpace(t.Interval)); err == nil && d > step {
 		step = d
 	}
-	if si := s.scrapeInterval(); s.cfg.Setting("timeInterval") != "" && si > step {
+	if si := s.ScrapeInterval(); s.cfg.Setting("timeInterval") != "" && si > step {
 		step = si
 	}
 	return step
@@ -201,7 +201,7 @@ func (s *Source) query(ctx context.Context, req sources.Request, q sources.Query
 		return nil, nil
 	}
 	step := s.Step(req, q, t)
-	expr := Macros(t.Expr, step, s.scrapeInterval(), req.From, req.To)
+	expr := Macros(t.Expr, step, s.ScrapeInterval(), req.From, req.To)
 	sent, parsed, skipped, err := Rewrite(expr, req.AdHoc)
 	if err != nil {
 		return nil, fmt.Errorf("query %s: %v", refID, err)
@@ -234,7 +234,7 @@ func (s *Source) query(ctx context.Context, req sources.Request, q sources.Query
 	var frames []model.Frame
 	if rangeQ {
 		p := cloneValues(params)
-		start := time.UnixMilli(req.From.UnixMilli() / step.Milliseconds() * step.Milliseconds())
+		start := req.AlignedStart(step)
 		p.Set("query", sent)
 		p.Set("start", sourceutil.FormatFloatSeconds(start))
 		p.Set("end", sourceutil.FormatFloatSeconds(req.To))

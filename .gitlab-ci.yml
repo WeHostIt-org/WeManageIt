@@ -238,7 +238,8 @@ release-tool:
 
 # Go tests run with the race detector, which makes internal/server (about
 # 8 minutes without it) take about 30. That package is spread over parallel
-# go-test-server jobs by scripts/test-shard.sh; go-test runs the rest.
+# go-test-server jobs by scripts/test-shard.sh; the go-test jobs share the
+# rest by scripts/package-shard.sh.
 #
 # Disk: every job on the runner shares one disk, and caches are kept on it
 # (there is no shared cache server). The shards used to unpack the module
@@ -261,7 +262,7 @@ release-tool:
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.
-      # go-test runs many packages at once, each opening a pool of 40 or
+      # go-test runs several packages at once, each opening a pool of 40 or
       # more connections: the default 100 ran out (SQLSTATE 53300).
       command: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=400"]
   variables:
@@ -297,18 +298,40 @@ release-tool:
 
 go-test:
   extends: .go-test
-  timeout: 40m
+  # Left alone, go test runs as many packages at once as the runner has
+  # threads (32), next to the runner's other jobs. Tests that wait on a clock
+  # then failed at random, and one job for everything ran past its limit.
+  # Four shards of four packages at a time run the same tests. Refresh
+  # scripts/package-durations.txt when one shard runs much longer.
+  parallel: 4
+  timeout: 60m
+  # A cache per shard: a job's cache keeps only what that job used.
+  cache:
+    - *go-mod-cache
+    - key:
+        prefix: go-test-$CI_NODE_INDEX
+        files: [go.sum]
+      paths: [.cache/go-build/]
   script:
-    - go vet ./...
-    # Agents are built with probe_lean, which leaves heavy checkers out.
-    - go vet -tags probe_lean ./internal/probe/ ./internal/agent/ ./cmd/agent/
-    - go test -tags probe_lean ./internal/probe/
-    - go test -race -timeout 30m $(go list ./... | grep -v '/internal/server$')
+    # The checks that are not shared out run in the first shard.
+    - |
+      if [ "$CI_NODE_INDEX" = 1 ]; then
+        set -e
+        go vet ./...
+        # Agents are built with probe_lean, which leaves heavy checkers out.
+        go vet -tags probe_lean ./internal/probe/ ./internal/agent/ ./cmd/agent/
+        go test -tags probe_lean ./internal/probe/
+      fi
+    - packages=$(sh scripts/package-shard.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL")
+    # Compile with every thread first; -p 4 below limits compiling as well.
+    - go build -race $(go list -f '{{if .GoFiles}}{{.ImportPath}}{{end}}' $packages)
+    - go test -race -p 4 -timeout 30m $packages
 
 # internal/server's race-enabled test binary, built once for the eight
 # shards (stripped of debug information; race reports still name functions
 # and lines). About 270 MB, 60 MB with xz: the artifact is compressed, as
-# the instance limits artifact sizes. It reads go-test's build cache and
+# the instance limits artifact sizes. It reads the build cache of go-test's
+# second shard, whose internal/agent tests also compile the server, and
 # saves nothing.
 go-test-server-build:
   extends: .go-modules
@@ -320,7 +343,7 @@ go-test-server-build:
   cache:
     - *go-mod-cache
     - key:
-        prefix: go-test
+        prefix: go-test-2
         files: [go.sum]
       paths: [.cache/go-build/]
       policy: pull
@@ -374,6 +397,78 @@ go-test-server:
     paths: [test-logs/]
     expire_in: 1 week
 
+# WeManageIt beside Grafana over the same data and dashboard: query results,
+# panels' data, drawn lines, printed values and a refresh every 5 seconds
+# (web/tests/grafana-comparison.mjs). Its page is docs/GRAFANA-COMPARISON.md;
+# publish-docs publishes the released version's own. On the default branch a
+# failure does not hold the release back: the page then says what differs.
+grafana-comparison:
+  extends: [.go-modules, .npm-retries]
+  stage: test
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  needs: ["server-package: [linux/amd64]"]
+  timeout: 30m
+  services:
+    - name: pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+      alias: postgres
+    - name: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+      alias: valkey
+      command: ["valkey-server", "--requirepass", "ci-test-only", "--save", ""]
+    # 3.17.0
+    - name: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+      alias: prometheus
+      command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-remote-write-receiver"]
+    # 13.4.1
+    - name: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+      alias: grafana
+  variables:
+    # Grafana reaches Prometheus by its alias.
+    FF_NETWORK_PER_BUILD: "true"
+    npm_config_cache: $CI_PROJECT_DIR/.cache/npm
+    POSTGRES_USER: wmi
+    POSTGRES_PASSWORD: ci-test-only
+    POSTGRES_DB: wmi
+    GF_AUTH_ANONYMOUS_ENABLED: "true"
+    GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    GF_ANALYTICS_REPORTING_ENABLED: "false"
+    GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    GRAFANA_URL: http://grafana:3000
+    PROMETHEUS_URL: http://prometheus:9090
+    WMI_TEST_OUT: $CI_PROJECT_DIR/grafana-comparison
+    WMI_PARITY: /tmp/parity
+    WMI_BROWSER_EXECUTABLE: /usr/bin/chromium
+    CORE: /tmp/core/wemanageit
+    WEB_DIR: /tmp/core/web
+    DATABASE_URL: postgres://wmi:ci-test-only@postgres:5432/wmi?sslmode=disable
+    VALKEY_ADDR: valkey:6379
+    VALKEY_PASSWORD: ci-test-only
+  script:
+    - apt-get update -qq && apt-get install -y -qq chromium nodejs npm >/dev/null
+    - sh scripts/go-mod-download.sh
+    - go build -o /tmp/parity ./cmd/parity
+    - mkdir /tmp/core && tar -xzf dist/server/wemanageit-server-linux-amd64.tar.gz --strip-components=1 -C /tmp/core
+    - (cd web && npm ci --ignore-scripts)
+    - sh scripts/grafana-comparison.sh
+  artifacts:
+    when: always
+    paths: [grafana-comparison/]
+    expire_in: 4 weeks
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      allow_failure: true
+    - changes:
+        - .gitlab-ci.yml
+        - cmd/parity/**/*
+        - internal/parity/**/*
+        - internal/telemetry/**/*
+        - internal/modules/dashboards/**/*
+        - internal/modules/observability/**/*
+        - scripts/grafana-comparison.sh
+        - web/scripts/grafana-compare.mjs
+        - web/src/modules/dashboard/**/*
+        - web/src/modules/observe/**/*
+        - web/tests/grafana-comparison.mjs
+
 # The web app's checks that its build does not run: formatting (Prettier,
 # with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
 # scripts/test-unit.mjs), the search and docs bundle tests, and docs health
@@ -399,6 +494,7 @@ web-checks:
     - npm run test:docs-bundle
     - npm run docs:health -- --report ../gl-docs-health.json
     - npm run test:docs-health
+    - npm run test:grafana-compare
   artifacts:
     when: always
     reports:
@@ -1067,7 +1163,11 @@ release:
 publish-docs:
   stage: release
   image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
-  needs: [release, docs-bundle]
+  needs:
+    - release
+    - docs-bundle
+    - job: grafana-comparison
+      optional: true
   resource_group: docs-publish
   script:
     - |
@@ -1076,8 +1176,13 @@ publish-docs:
         exit 0
       fi
     # The docs-bundle artifact says version dev; build it again for this
-    # release (the script needs nothing from node_modules).
+    # release (the script needs nothing from node_modules), with the page of
+    # this release's own comparison with Grafana.
     - cd web
+    - |
+      if [ -s ../grafana-comparison/report.json ]; then
+        node scripts/grafana-compare.mjs ../grafana-comparison/report.json ../docs/GRAFANA-COMPARISON.md
+      fi
     - npm run docs:bundle
     - npm run docs:publish
   rules:

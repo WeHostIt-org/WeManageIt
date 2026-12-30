@@ -197,7 +197,7 @@ func (m *Module) buildReport(ctx context.Context, u platform.User, p reportParam
 			col string
 			t   *ReportTable
 		}{{"COALESCE(port::text,'')", &ports}, {"rule", &rules}} {
-			rows, err := m.DB.Query(ctx, `SELECT `+x.col+`,sum(weight) FROM sec_events WHERE (environment_id::text = ANY($1) OR ($2 AND environment_id IS NULL)) AND at >= $3
+			rows, err := m.DB.Query(ctx, `SELECT `+x.col+`,sum(weight) FROM sec_events WHERE (environment_id = ANY($1::uuid[]) OR ($2 AND environment_id IS NULL)) AND at >= $3
  AND action IN ('block','ban','denied','rate_limited','challenge') GROUP BY 1 HAVING `+x.col+`<>'' ORDER BY 2 DESC LIMIT 25`, envArgs...)
 			if err != nil {
 				continue

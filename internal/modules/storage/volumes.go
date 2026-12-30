@@ -122,8 +122,22 @@ func (v *volumes) Pull(ctx context.Context, volume, dir string) (map[string]stri
 }
 
 func (v *volumes) Push(ctx context.Context, volume, dir string, before map[string]string) (saved, removed int, err error) {
-	base := v.prefix + volume + "/"
-	seen := map[string]bool{}
+	_, saved, removed, err = v.sync(ctx, "volumes/"+volume+"/", dir, before)
+	return saved, removed, err
+}
+
+func (v *volumes) Copy(ctx context.Context, folder, dir string, before map[string]string) (after map[string]string, saved, removed int, err error) {
+	if _, err = cleanKey(folder); err != nil {
+		return nil, 0, 0, err
+	}
+	return v.sync(ctx, folder+"/", dir, before)
+}
+
+// sync makes the folder key (as assets are named, without the storage's
+// prefix) hold what dir does, given what it held before.
+func (v *volumes) sync(ctx context.Context, key, dir string, before map[string]string) (seen map[string]string, saved, removed int, err error) {
+	base := strings.TrimSuffix(v.prefix, "volumes/") + key
+	seen = map[string]string{}
 	var total int64
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -148,10 +162,12 @@ func (v *volumes) Push(ctx context.Context, volume, dir string, before map[strin
 		if total += info.Size(); total > maxVolumeBytes || len(seen) >= maxVolumeFiles {
 			return errors.New("the volume would be over 1 GiB or 10,000 files")
 		}
-		seen[rel] = true
 		sum, err := digest(path)
-		if err != nil || before[rel] == sum {
+		if err != nil {
 			return err
+		}
+		if seen[rel] = sum; before[rel] == sum {
+			return nil
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -163,21 +179,21 @@ func (v *volumes) Push(ctx context.Context, volume, dir string, before map[strin
 		}
 		saved++
 		_, _ = v.m.DB.Exec(ctx, `INSERT INTO storage_assets(workspace_id,key,size,content_type,written_by,written_job,written_at) VALUES($1,$2,$3,'application/octet-stream',$4,$5,now())
- ON CONFLICT(workspace_id,key) DO UPDATE SET size=$3,written_by=$4,written_job=$5,written_at=now()`, v.workspace, "volumes/"+volume+"/"+rel, info.Size(), v.user.Username, v.job)
+ ON CONFLICT(workspace_id,key) DO UPDATE SET size=$3,written_by=$4,written_job=$5,written_at=now()`, v.workspace, key+rel, info.Size(), v.user.Username, v.job)
 		return nil
 	})
 	if err != nil {
-		return saved, removed, err
+		return seen, saved, removed, err
 	}
 	for rel := range before {
-		if seen[rel] {
+		if _, ok := seen[rel]; ok {
 			continue
 		}
 		if err = v.store.Delete(ctx, base+rel); err != nil {
-			return saved, removed, err
+			return seen, saved, removed, err
 		}
 		removed++
-		_, _ = v.m.DB.Exec(ctx, `DELETE FROM storage_assets WHERE workspace_id::text=$1 AND key=$2`, v.workspace, "volumes/"+volume+"/"+rel)
+		_, _ = v.m.DB.Exec(ctx, `DELETE FROM storage_assets WHERE workspace_id::text=$1 AND key=$2`, v.workspace, key+rel)
 	}
-	return saved, removed, nil
+	return seen, saved, removed, nil
 }

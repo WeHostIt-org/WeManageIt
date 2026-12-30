@@ -84,6 +84,9 @@ export const pageWidths: Record<Page, PageWidth> = {
   Flows: "wide",
   Apps: "wide",
   Connections: "bounded",
+  "AI Sessions": "full",
+  "Agent Library": "wide",
+  "Component Catalog": "wide",
   Storage: "full",
   "Data tables": "full",
   Pipelines: "full",
@@ -206,6 +209,8 @@ export const pageWidths: Record<Page, PageWidth> = {
   "Network quality": "wide",
   Errors: "wide",
   "Web analytics": "wide",
+  "Advertising overview": "wide",
+  "Advertising connections": "wide",
   "Data sources": "bounded",
   Ingestion: "bounded",
   "Telemetry storage": "bounded",
@@ -316,6 +321,7 @@ export const overlayWidths = { wiki: "bounded", missing: "bounded" } as const;
 
 /** Views a page opens in its own place, wider than the page itself. */
 export const viewWidths = {
+  "Apps/Builder": "full",
   "Dashboard/Panel Editor": "full",
   "Databases/Live Queries": "full",
   "Flows/Editor": "full",
@@ -325,6 +331,7 @@ export const viewWidths = {
   "Session recordings/Replay": "full",
   "Spaces/Editor": "full",
   "Status pages/Design": "full",
+  "Workspace home/App": "full",
 } as const satisfies Record<string, PageWidth>;
 export type PageView = keyof typeof viewWidths;
 

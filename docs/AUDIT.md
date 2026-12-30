@@ -52,7 +52,7 @@ Within a few seconds of finishing, each entry is **sealed**: it gets the next se
 
 When the [master key](MASTER-KEY.md#the-audit-trail) is replaced, a link closes the segment and the chain goes on under the new key. Verify checks every segment and link, and lists the links.
 
-Every hour that the chain grew, Core signs its head with an Ed25519 key derived from the master key and records it as an `audit.head` entry, which goes to every destination whatever its categories and to the service log. Verify reports the public key (`signingKey`). The anchor that retention moves is keyed too, so moving it by hand shows up as a problem. When stored entries are redacted again, an `audit.redact` entry records the head that was replaced.
+Every hour that the chain grew, Core signs its head with an Ed25519 key derived from the master key and records it as an `audit.head` entry, which goes to every destination whatever its categories and to the service log. Verify reports the public key (`signingKey`). The anchor that retention moves is keyed too, so moving it by hand shows up as a problem. When stored entries are redacted again, an `audit.redact` entry records the head that was replaced. When a tenant is erased ([Tenants](TENANTS.md#erase-a-tenant)), its entries lose their words, the chain is sealed again and an `audit.erase` entry records the replaced head.
 
 ## Filters and export
 

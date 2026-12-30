@@ -6,16 +6,23 @@ export type PortRange = { from: number; to: number };
 
 export type Rule = {
   id: string;
-  direction: "in" | "out";
+  /** container is traffic to a port Docker publishes. */
+  direction: "in" | "out" | "container";
   action: "accept" | "drop" | "reject";
   proto?: string;
   ports?: PortRange[] | null;
   remote?: string[] | null;
+  /** This side's addresses; appliances only. */
+  local?: string[] | null;
   interface?: string;
+  log?: boolean;
   comment?: string;
 };
 
 export type Ruleset = {
+  /** Where it is written: empty is WeManageIt's own nftables table. */
+  engine?: string;
+  forwardPolicy?: "drop";
   inputPolicy: "accept" | "drop";
   rules: Rule[];
 };
@@ -25,7 +32,19 @@ export type RuleSetServer = {
   name: string;
   drift: string;
   appliedVersion: number;
+  /** The group the Server has it through; none when bound by hand. */
+  groupId?: string;
 };
+
+export type RuleSetGroup = {
+  id: string;
+  name: string;
+  servers: number;
+  /** Servers of the group that have another rule set of their own. */
+  elsewhere: number;
+};
+
+export type HostGroup = { id: string; name: string; servers: string[] };
 
 export type RuleSet = {
   id: string;
@@ -36,6 +55,9 @@ export type RuleSet = {
   template: string;
   version: number;
   servers: RuleSetServer[];
+  groups: RuleSetGroup[];
+  /** Firewall devices it is for; empty for all but administrators. */
+  devices: { id: string; name: string; drift: string }[];
   rules: { id: string; text: string }[];
   createdBy: string;
   updatedBy: string;
@@ -74,6 +96,8 @@ export type DiffLine = { op: "=" | "+" | "-"; text: string };
 
 export type ProbeCheck = { name: string; ok: boolean; rule?: string };
 
+export type ChangeKind = "apply" | "remove" | "isolate" | "release";
+
 export type Change = {
   id: string;
   environmentId: string;
@@ -81,8 +105,9 @@ export type Change = {
   ruleSetId: string;
   ruleSetName: string;
   ruleSetVersion: number;
-  kind: "apply" | "remove";
+  kind: ChangeKind;
   state: string;
+  batch?: string;
   previousDigest: string;
   nextDigest: string;
   diff: DiffLine[];
@@ -119,13 +144,15 @@ export type ManagedView = {
   checkedAt: string | null;
   open: Change | null;
   history: Change[];
+  isolation: { changeId: string; by: string; since: string | null } | null;
   mayChange: boolean;
 };
 
 export type ChangePreview = {
   environmentId: string;
   server: string;
-  kind: "apply" | "remove";
+  kind: ChangeKind;
+  engine: string;
   ruleSetId: string;
   ruleSetName: string;
   ruleSetVersion: number;
@@ -149,6 +176,88 @@ export type ChangePreview = {
   confirmRuleSet: string;
 };
 
+export type BatchPreview = {
+  ruleSetId: string;
+  confirmRuleSet: string;
+  items: {
+    environmentId: string;
+    server: string;
+    problem: string;
+    preview: ChangePreview | null;
+  }[];
+  ready: number;
+  needsApproval: boolean;
+  digest: string;
+};
+
+/** What a rule can say where the rule set is written. */
+export type RuleAbility = {
+  actions: string[];
+  directions: string[];
+  interfaces: boolean;
+  local: boolean;
+  log: boolean;
+};
+
+export type DeviceKind = RuleAbility & {
+  id: string;
+  name: string;
+  cloud: boolean;
+  takesBack: boolean;
+  needsUser: boolean;
+  needsExtra: boolean;
+  lists: boolean;
+};
+
+/** The firewalls of a Server a rule set can be written for. */
+export const hostEngines: Record<string, string> = {
+  "": "WeManageIt's Own nftables Table",
+  ufw: "UFW",
+  firewalld: "firewalld",
+  iptables: "iptables",
+  csf: "CSF",
+  apf: "APF",
+};
+
+export function engineName(id: string, kinds: DeviceKind[] = []): string {
+  return hostEngines[id] ?? kinds.find((k) => k.id === id)?.name ?? id;
+}
+
+/** engineAbility is what the editor offers for a rule, so it never offers
+ * what Core would refuse. */
+export function engineAbility(
+  engine: string,
+  kinds: DeviceKind[] = [],
+): RuleAbility {
+  const kind = kinds.find((k) => k.id === engine);
+  if (kind) return kind;
+  return {
+    actions: ["accept", "drop", "reject"],
+    directions:
+      engine === "ufw" || engine === "firewalld"
+        ? ["in", "out"]
+        : ["in", "out", "container"],
+    interfaces: engine !== "firewalld",
+    local: false,
+    log: true,
+  };
+}
+
+/** changeName says what a change does. */
+export function changeName(
+  c: Pick<Change, "kind" | "ruleSetName" | "ruleSetVersion">,
+): string {
+  switch (c.kind) {
+    case "remove":
+      return "Remove WeManageIt's rules";
+    case "isolate":
+      return "Isolate the Server";
+    case "release":
+      return "End the isolation";
+  }
+  return `${c.ruleSetName} (version ${c.ruleSetVersion})`;
+}
+
 // driftText says a Server's drift in words; the tone is never the only
 // signal.
 export function driftText(drift: string): { tone: Tone; text: string } {
@@ -165,6 +274,8 @@ export function driftText(drift: string): { tone: Tone; text: string } {
       return { tone: "warn", text: "Table Without Rule Set" };
     case "none":
       return { tone: "neutral", text: "No Rule Set" };
+    case "isolated":
+      return { tone: "warn", text: "Isolated" };
     case "changing":
       return { tone: "warn", text: "Changing" };
   }
@@ -187,6 +298,8 @@ export function changeStateText(state: string): { tone: Tone; text: string } {
       return { tone: "good", text: "Unchanged" };
     case "rolled_back":
       return { tone: "warn", text: "Rolled Back" };
+    case "restoring":
+      return { tone: "warn", text: "Putting the Previous Rules Back" };
     case "failed":
       return { tone: "bad", text: "Failed" };
     case "rejected":
@@ -270,3 +383,7 @@ export function nextRuleId(rules: Rule[]): string {
 export function emptyRuleset(): Ruleset {
   return { inputPolicy: "accept", rules: [] };
 }
+
+/** comparedColumns says whether compared Servers fit as columns of their
+ * own; with more, a row names where the rule is missing. */
+export const comparedColumns = (servers: number) => servers <= 6;

@@ -91,7 +91,7 @@ func (s uptimeSources) wire(m *uptime.Module) {
 		out := make([]agentprotocol.UptimeAlerter, len(list))
 		for i, a := range list {
 			dest, _ := json.Marshal(a.Destination)
-			out[i] = agentprotocol.UptimeAlerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Destination: dest}
+			out[i] = agentprotocol.UptimeAlerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Destination: dest, TechnicalDetails: a.TechnicalDetails}
 		}
 		return out, nil
 	}

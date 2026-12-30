@@ -36,6 +36,7 @@ var categories = []Node{
 	{"ai", "Artificial intelligence"},
 	{"iac", "Infrastructure as code"},
 	{"work", "Work"},
+	{"advertising", "Advertising"},
 }
 
 // pages are every workspace's pages.
@@ -97,6 +98,9 @@ var pages = []Node{
 	{"automation/flows", "Flows"},
 	{"automation/apps", "Apps"},
 	{"automation/connections", "Connections"},
+	{"automation/ai-sessions", "AI Sessions"},
+	{"automation/agent-library", "Agent Library"},
+	{"automation/component-catalog", "Component Catalog"},
 	{"automation/storage", "Storage"},
 	{"automation/data-tables", "Data tables"},
 	{"automation/pipelines", "Pipelines"},
@@ -150,6 +154,8 @@ var pages = []Node{
 	{"integrations/git-webhooks", "Git webhooks"},
 	{"integrations/shared-configuration", "Shared configuration"},
 	{"integrations/import", "Import"},
+	{"advertising/advertising-overview", "Advertising overview"},
+	{"advertising/advertising-connections", "Advertising connections"},
 	{"websites/sites", "Sites"},
 	{"websites/content", "Content"},
 	{"websites/assets", "Assets"},

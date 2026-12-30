@@ -18,12 +18,20 @@ func (m *Module) planGraph(ctx context.Context, workspaceID, flowID, name string
 	if err := checkGraph(&g); err != nil {
 		return plan{}, err
 	}
+	g.Before = nil
+	g, editors, err := m.withConfigurations(ctx, workspaceID, g)
+	if err != nil {
+		return plan{}, err
+	}
+	if err := checkTenantGraph(ctx, &g); err != nil {
+		return plan{}, err
+	}
 	owner := flowID
 	if owner == "" {
 		owner = platform.ID()
 	}
 	p := plan{Kind: KindGraph, FlowID: owner, Name: name, Version: version, WorkspaceID: workspaceID, Test: test, Graph: &g,
-		Steps: map[string]actions.Snapshot{}, Subflows: map[string]OpenFlow{}, SubGraphs: map[string]Graph{}}
+		Steps: map[string]actions.Snapshot{}, Subflows: map[string]OpenFlow{}, SubGraphs: map[string]Graph{}, editors: editors}
 	if input != nil {
 		if startTrigger(&g, "") == nil {
 			return plan{}, &Problems{List: []string{"Add a Start node to run the Flow"}}
@@ -77,6 +85,12 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 				return fmt.Errorf("Node %s: %w", n.Name, err)
 			}
 			p.Steps[key] = snap
+		case coderType:
+			snap, err := m.planCoder(ctx, p.WorkspaceID, owner, name+": "+n.ID, n)
+			if err != nil {
+				return fmt.Errorf("Node %s: %w", n.Name, err)
+			}
+			p.Steps[key] = snap
 		case "wmi.action":
 			snap, err := m.Actions.SnapshotAction(ctx, p.WorkspaceID, paramString(n, "action"))
 			if err != nil {
@@ -116,6 +130,14 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 				if err = checkGraph(sub.Graph); err != nil {
 					return fmt.Errorf("Node %s: Flow %s: %w", n.Name, sub.Name, err)
 				}
+				filled, editors, err := m.withConfigurations(ctx, p.WorkspaceID, *sub.Graph)
+				if err != nil {
+					return fmt.Errorf("Node %s: Flow %s: %w", n.Name, sub.Name, err)
+				}
+				sub.Graph, p.editors = &filled, append(p.editors, editors...)
+				if err = checkTenantGraph(ctx, sub.Graph); err != nil {
+					return fmt.Errorf("Node %s: Flow %s: %w", n.Name, sub.Name, err)
+				}
 				if startTrigger(sub.Graph, "") == nil {
 					return fmt.Errorf("Node %s: Flow %s has no Start node", n.Name, sub.Name)
 				}
@@ -124,6 +146,9 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 					return err
 				}
 				continue
+			}
+			if inTenant(ctx) {
+				return fmt.Errorf("Node %s: Flow %s: %w", n.Name, sub.Name, errTenantOpenFlow)
 			}
 			if err = check(sub.Definition); err != nil {
 				return fmt.Errorf("Node %s: Flow %s: %w", n.Name, sub.Name, err)
@@ -182,6 +207,7 @@ func RunResources(f string) string {
 // enqueueRun queues a run of a saved Flow in its first free slot; every
 // slot busy is jobs.ErrBusy, as a busy OpenFlow Flow is.
 func (m *Module) enqueueRun(ctx context.Context, tx pgx.Tx, u platform.User, f Flow, p plan, label string) (jobs.Job, error) {
+	ctx = asTenantsWork(ctx)
 	if tx == nil {
 		var err error
 		if tx, err = m.DB.Begin(ctx); err != nil {

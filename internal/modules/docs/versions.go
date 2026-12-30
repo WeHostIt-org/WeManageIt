@@ -165,7 +165,7 @@ func (m *Module) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 409, Conflict{Error: fmt.Sprintf("%s saved this page since you opened it (revision %d); reload before restoring", current.UpdatedByName, current.Revision), Code: "conflict", Current: current})
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.restore-version", p.ID, "success")
+	m.audit(r, "docs.page.restore-version", p.ID)
 	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")

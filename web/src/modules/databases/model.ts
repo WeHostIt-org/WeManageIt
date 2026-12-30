@@ -902,3 +902,17 @@ export function routeFromHash(hash = location.hash) {
 /** Core's own instances have fixed IDs (internal/modules/databases). */
 export const corePostgresID = "00000000-0000-4000-8000-0000000000d1";
 export const coreValkeyID = "00000000-0000-4000-8000-0000000000d2";
+
+/** databaseIn is the database a container runs: the one discovered in it,
+ * not one of the same name on another Server. */
+export const databaseIn = (
+  list: Instance[],
+  environment: string,
+  container: string,
+) =>
+  list.find(
+    (i) =>
+      i.source === "discovered" &&
+      i.environmentId === environment &&
+      i.container === container,
+  );

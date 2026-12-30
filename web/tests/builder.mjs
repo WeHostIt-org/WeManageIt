@@ -227,7 +227,7 @@ try {
   await node("if").click();
   const panel = page.getByRole("complementary", { name: /^Node / });
   await expect(panel).toBeVisible();
-  await panel.getByLabel("Name").fill("Is Unhealthy?");
+  await panel.getByLabel("Name", { exact: true }).fill("Is Unhealthy?");
   await panel
     .getByRole("combobox", { name: /^Test with/ })
     .selectOption("expression");
@@ -417,7 +417,7 @@ try {
   // Build runners: renamed in the menu, and old #Builders links still work.
   await page.evaluate(() => (location.hash = "Builders"));
   await expect(
-    page.getByRole("heading", { name: "Build Runners", exact: true }),
+    page.getByRole("heading", { name: /^Build Runners/, level: 1 }),
   ).toBeVisible();
   await expect(
     page
@@ -459,6 +459,10 @@ try {
   console.log(
     "Flow Builder browser checks passed: node panel search, click, Enter and drag and drop, wiring and refused loops, undo and redo, copy and paste, groups, notes, Tidy Up, the node panel, saving, Outline and JSON, live reload, Versions and Restore, a test run on the canvas, converting an Outline Flow, Build runners, dark theme and the phone layout.",
   );
+} catch (e) {
+  if (process.env.WMI_FAILURE_SCREENSHOT)
+    await page.screenshot({ path: process.env.WMI_FAILURE_SCREENSHOT });
+  throw e;
 } finally {
   await browser.close();
   server?.kill();

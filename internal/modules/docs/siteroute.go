@@ -34,6 +34,10 @@ type SiteRouter struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Label string `json:"label"`
+	// Caches and Protects say the plugin can cache the site, and put a
+	// bot check and rate limit in front of it.
+	Caches   bool `json:"caches"`
+	Protects bool `json:"protects"`
 }
 
 // SiteRouting is what the site's Route Through panel shows.
@@ -42,6 +46,15 @@ type SiteRouting struct {
 	// sends readers to ("" for DefaultTarget).
 	Via    string `json:"via"`
 	Target string `json:"target"`
+	// Cache has the router's shared cache hold the site's pages and files,
+	// cleared when what readers see changes; Protect has it check for bots
+	// and limit each client's requests.
+	Cache   bool `json:"cache"`
+	Protect bool `json:"protect"`
+	// PurgedAt is when the cache was last cleared, PurgeError why the last
+	// try failed.
+	PurgedAt   *time.Time `json:"purgedAt"`
+	PurgeError string     `json:"purgeError"`
 	// DefaultTarget is Core's public address, used when Target is empty.
 	DefaultTarget string `json:"defaultTarget"`
 	// State is none, applying (an attempt started), made, failed or
@@ -65,6 +78,8 @@ type SiteRouting struct {
 type SiteRouteInput struct {
 	Via     string `json:"via"`
 	Target  string `json:"target"`
+	Cache   bool   `json:"cache"`
+	Protect bool   `json:"protect"`
 	Version int    `json:"version"`
 }
 
@@ -169,8 +184,8 @@ func (m *Module) defaultTarget(ctx context.Context) string {
 
 func (m *Module) routing(ctx context.Context, space string) (SiteRouting, error) {
 	var s SiteRouting
-	err := m.DB.QueryRow(ctx, `SELECT route_via,route_target,route_state,route_host,route_note,route_error,route_at,route_version FROM docs_public_sites WHERE tenant_id=$1 AND space_id=$2`,
-		tenantOf(ctx), space).Scan(&s.Via, &s.Target, &s.State, &s.Host, &s.Note, &s.Error, &s.At, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT route_via,route_target,route_state,route_host,route_note,route_error,route_at,route_version,route_cache,route_protect,route_purged_at,route_purge_error FROM docs_public_sites WHERE tenant_id=$1 AND space_id=$2`,
+		tenantOf(ctx), space).Scan(&s.Via, &s.Target, &s.State, &s.Host, &s.Note, &s.Error, &s.At, &s.Version, &s.Cache, &s.Protect, &s.PurgedAt, &s.PurgeError)
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.State = "none"
 		err = nil
@@ -253,8 +268,14 @@ func (m *Module) putRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	target := ""
 	if in.Via != "" {
-		if !slices.ContainsFunc(m.routers(ctx), func(x SiteRouter) bool { return x.ID == in.Via }) {
+		routers := m.routers(ctx)
+		i := slices.IndexFunc(routers, func(x SiteRouter) bool { return x.ID == in.Via })
+		if i < 0 {
 			platform.Error(w, 400, "Choose one of the plugin connections that can route a site's host name")
+			return
+		}
+		if (in.Cache && !routers[i].Caches) || (in.Protect && !routers[i].Protects) {
+			platform.Error(w, 400, "That plugin connection cannot do this in front of a site")
 			return
 		}
 		// An empty target is Core's public address, checked as it is now
@@ -274,10 +295,13 @@ func (m *Module) putRoute(w http.ResponseWriter, r *http.Request) {
 			target, _ = routeTarget(in.Target, siteHost)
 		}
 	}
+	if in.Via == "" {
+		in.Cache, in.Protect = false, false
+	}
 	u := platform.CurrentUser(r)
-	tag, err := m.DB.Exec(ctx, `UPDATE docs_public_sites SET route_via=$3,route_target=$4,route_version=route_version+1,route_by_id=$6,route_by=$7,
- route_at=CASE WHEN route_via=$3 AND route_target=$4 THEN route_at ELSE NULL END
- WHERE tenant_id=$1 AND space_id=$2 AND route_version=$5`, tenantOf(ctx), wd.space.ID, in.Via, target, in.Version, u.ID, u.Username)
+	tag, err := m.DB.Exec(ctx, `UPDATE docs_public_sites SET route_via=$3,route_target=$4,route_cache=$8,route_protect=$9,route_version=route_version+1,route_by_id=$6,route_by=$7,
+ route_at=CASE WHEN route_via=$3 AND route_target=$4 AND route_cache=$8 AND route_protect=$9 THEN route_at ELSE NULL END
+ WHERE tenant_id=$1 AND space_id=$2 AND route_version=$5`, tenantOf(ctx), wd.space.ID, in.Via, target, in.Version, u.ID, u.Username, in.Cache, in.Protect)
 	if err != nil {
 		fail(w, err, "Public site")
 		return
@@ -286,7 +310,7 @@ func (m *Module) putRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone changed the route meanwhile; reload and try again")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.site.route", wd.space.ID, "success")
+	m.audit(r, "docs.site.route", wd.space.ID)
 	m.wakeUp()
 	s, err := m.routing(ctx, wd.space.ID)
 	if err != nil {
@@ -316,7 +340,7 @@ func (m *Module) forgetRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var host, via string
-	err = m.DB.QueryRow(ctx, `UPDATE docs_public_sites s SET route_via='',route_target='',route_made_via='',route_host='',route_made_target='',route_id='',
+	err = m.DB.QueryRow(ctx, `UPDATE docs_public_sites s SET route_via='',route_target='',route_cache=false,route_protect=false,route_made_options='',route_made_via='',route_host='',route_made_target='',route_id='',
  route_state='none',route_note='',route_error='',route_at=now(),route_version=s.route_version+1
  FROM docs_public_sites o WHERE o.tenant_id=s.tenant_id AND o.space_id=s.space_id AND s.tenant_id=$1 AND s.space_id=$2 AND s.route_version=$3
  RETURNING o.route_host,o.route_made_via`, tenantOf(ctx), wd.space.ID, in.Version).Scan(&host, &via)
@@ -346,6 +370,7 @@ type routeDue struct {
 	space, want, via, target      string
 	madeVia, host, madeTarget, id string
 	byID, by                      string
+	opts                          RouteOptions
 }
 
 // routeBatch brings a few sites' routes to what they should be: a route
@@ -366,9 +391,9 @@ func (m *Module) routeBatch(ctx context.Context) (int, error) {
   CASE WHEN s.route_via<>'' AND s.host_state='verified' AND s.hostname<>'' AND s.enabled AND sp.visibility='public' AND sp.deleted_at IS NULL THEN s.hostname ELSE '' END AS host
  FROM docs_public_sites s JOIN docs_spaces sp ON sp.id=s.space_id AND sp.tenant_id=s.tenant_id
  WHERE s.route_via<>'' OR s.route_host<>'')
-SELECT s.tenant_id,s.space_id::text,w.host,s.route_via,s.route_target,s.route_made_via,s.route_host,s.route_made_target,s.route_id,s.route_by_id,s.route_by
+SELECT s.tenant_id,s.space_id::text,w.host,s.route_via,s.route_target,s.route_made_via,s.route_host,s.route_made_target,s.route_id,s.route_by_id,s.route_by,s.route_cache,s.route_protect
  FROM want w JOIN docs_public_sites s ON s.tenant_id=w.tenant_id AND s.space_id=w.space_id
- WHERE (w.host<>s.route_host OR (w.host<>'' AND (s.route_made_via<>s.route_via OR s.route_made_target<>s.route_target OR s.route_state<>'made')))
+ WHERE (w.host<>s.route_host OR (w.host<>'' AND (s.route_made_via<>s.route_via OR s.route_made_target<>s.route_target OR s.route_made_options<>`+wantOptions+` OR s.route_state<>'made')))
  AND (s.route_state NOT IN ('failed','waiting') OR s.route_at IS NULL OR s.route_at<now()-make_interval(secs=>$1))
  ORDER BY s.route_at NULLS FIRST LIMIT $2`, routeRetry.Seconds(), routeBatchSize)
 		if err != nil {
@@ -376,7 +401,7 @@ SELECT s.tenant_id,s.space_id::text,w.host,s.route_via,s.route_target,s.route_ma
 		}
 		for rows.Next() {
 			var d routeDue
-			if err := rows.Scan(&d.t, &d.space, &d.want, &d.via, &d.target, &d.madeVia, &d.host, &d.madeTarget, &d.id, &d.byID, &d.by); err != nil {
+			if err := rows.Scan(&d.t, &d.space, &d.want, &d.via, &d.target, &d.madeVia, &d.host, &d.madeTarget, &d.id, &d.byID, &d.by, &d.opts.Cache, &d.opts.Protect); err != nil {
 				rows.Close()
 				return err
 			}
@@ -458,7 +483,7 @@ func (m *Module) route(ctx context.Context, d routeDue) {
 			return
 		}
 		audit("docs.site.route.remove", d.host, d.madeVia, "success", nil)
-		save(`UPDATE docs_public_sites SET route_state='none',route_made_via='',route_host='',route_made_target='',route_id='',route_note='',route_error='',route_at=now() WHERE tenant_id=$1 AND space_id=$2`)
+		save(`UPDATE docs_public_sites SET route_state='none',route_made_via='',route_host='',route_made_target='',route_made_options='',route_id='',route_note='',route_error='',route_at=now() WHERE tenant_id=$1 AND space_id=$2`)
 		d.host, d.id = "", ""
 	}
 	if d.want == "" {
@@ -484,7 +509,7 @@ func (m *Module) route(ctx context.Context, d routeDue) {
 	save(`UPDATE docs_public_sites SET route_state='applying',route_made_via=$3,route_host=$4,route_error='',route_at=now() WHERE tenant_id=$1 AND space_id=$2`, d.via, d.want)
 	var id, note string
 	err = call(func(c context.Context) (err error) {
-		id, note, err = m.RouteApply(c, d.via, routeKey(d.space, d.want), d.want, checked)
+		id, note, err = m.RouteApply(c, d.via, routeKey(d.space, d.want), d.want, checked, d.opts)
 		return err
 	})
 	if err != nil {
@@ -493,8 +518,8 @@ func (m *Module) route(ctx context.Context, d routeDue) {
 		return
 	}
 	audit("docs.site.route.apply", d.want, d.via, "success", nil)
-	save(`UPDATE docs_public_sites SET route_state='made',route_made_target=$3,route_id=$4,route_note=$5,route_error='',route_at=now() WHERE tenant_id=$1 AND space_id=$2`,
-		d.target, id, clipRoute(note))
+	save(`UPDATE docs_public_sites SET route_state='made',route_made_target=$3,route_id=$4,route_note=$5,route_made_options=$6,route_purge_key='',route_error='',route_at=now() WHERE tenant_id=$1 AND space_id=$2`,
+		d.target, id, clipRoute(note), d.opts.String())
 }
 
 func clipRoute(s string) string {

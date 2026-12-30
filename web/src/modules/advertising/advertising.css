@@ -1,0 +1,158 @@
+/* Advertising: the colours of the ad networks and the panels around them.
+   The three were checked for contrast and colour blindness on both grounds. */
+:root {
+  --ad-meta: #0083a0;
+  --ad-google: #c46a00;
+  --ad-tiktok: #6a55d8;
+}
+:root[data-theme="dark"] {
+  --ad-meta: #00a5c0;
+  --ad-google: #c67a1f;
+  --ad-tiktok: #8c7cf0;
+}
+.ad-meta {
+  fill: var(--ad-meta);
+}
+.ad-google {
+  fill: var(--ad-google);
+}
+.ad-tiktok {
+  fill: var(--ad-tiktok);
+}
+.ad-hit {
+  fill: transparent;
+}
+.ad-day:hover .ad-hit {
+  fill: var(--panel-raised);
+}
+.ad-network {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ad-swatch {
+  flex: none;
+}
+.ad-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.ad-bar label {
+  display: grid;
+  gap: var(--space-4);
+}
+.ad-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.ad-spend {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+}
+.ad-needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-needs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-20);
+  border-block-end: 1px solid var(--divider);
+}
+.ad-needs li:last-child {
+  border-block-end: 0;
+}
+.ad-needs li > div {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+.ad-needs small {
+  display: block;
+  color: var(--secondary);
+}
+.ad-table th small,
+.ad-table td small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.ad-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.ad-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-20);
+}
+.ad-more p {
+  margin: 0;
+}
+.ad-choices {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-choices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.ad-choices li > :first-child {
+  flex: 1 1 14rem;
+}
+.ad-choices small {
+  display: block;
+  color: var(--secondary);
+}
+.ad-address {
+  overflow-wrap: anywhere;
+}
+.ad-choices label.check {
+  margin: 0;
+}
+.ad-choices select {
+  inline-size: auto;
+  min-inline-size: 9rem;
+}
+.ad-connect {
+  display: grid;
+  gap: var(--space-16);
+}
+.ad-connect .facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Three networks fit beside each other in half the page. */
+.ad-spend .metric-strip {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.ad-spend .metric-strip > div {
+  padding-inline: var(--space-12);
+}
+.ad-spend .metric-strip > div:first-child {
+  padding-inline-start: 0;
+}
+/* A table with something above or below it in its panel has no frame. */
+.rpanel-body.flush > .ad-table {
+  border: 0;
+  border-radius: 0;
+}
+.rpanel-body.flush > .ad-more + .ad-table {
+  border-block-start: 1px solid var(--divider);
+}

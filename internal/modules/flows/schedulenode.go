@@ -318,7 +318,7 @@ func (m *Module) PrepareScheduleNode(ctx context.Context, flowID, nodeID, timezo
 	label := "Flow: " + f.Name + " (" + n.Name + ")"
 	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
 		owner := ownRole(ctx, u)
-		if err := subFlowsAllowed(ctx, tx, owner, p); err != nil {
+		if err := m.subFlowsAllowed(ctx, tx, owner, p); err != nil {
 			m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
 			return "", "", err
 		}

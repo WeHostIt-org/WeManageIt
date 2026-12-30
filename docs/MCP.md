@@ -123,11 +123,13 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
+| Cloud | `wmi_cloud_spend`, `wmi_cloud_resources`, `wmi_cloud_quotas`: estimated spend, what the accounts hold and how much of their limits is used. `wmi_cloud_propose` (propose) has [Cloud](CLOUD.md) check a change and shows a person its price; it never makes it. Once they agree, they make it themselves on the Cloud page |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
 | Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
 | Errors | `wmi_errors_projects`, `wmi_errors_issues`, `wmi_errors_issue`, `wmi_errors_event`: the applications whose errors are collected, their issues, and an event with its stack trace. Values come from applications and their users and are marked as data |
 | Web Analytics | `wmi_web_analytics_sites`, `wmi_web_analytics_report`: your websites, and the visits, sources, pages and goals of one of them. Values come from visitors' browsers and are marked as data |
+| Advertising | `wmi_advertising_overview`, `wmi_advertising_campaigns`: the ad accounts you may see, their spend by day and currency, and their campaigns. Names come from the ad networks and are marked as data |
 | Delivery Metrics | `wmi_delivery_metrics`, `wmi_delivery_metrics_deployments`: the four numbers of the services you may read, and the deployments behind them |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
@@ -309,6 +311,10 @@ Configure them as before, with `Authorization: Bearer wmi_…`. `?workspace=<wor
 **Firewall** (where the Firewall module runs): `firewall_blocks`, `firewall_exposure_findings`, `firewall_top_attackers` and `firewall_investigate_ip` read blocks, exposure findings, top attackers and everything kept about an address ([Investigate](FIREWALL.md#investigate)).
 
 **Security analytics:** `security_overview`, `list_detection_hits`, `get_detection_hit`, `list_detection_rules`, `list_security_cases`, `get_security_case`, `security_coverage`, `list_secret_findings` and `security_digest` read [Security analytics](SECURITY-ANALYTICS.md) for the Servers the person may read, with secrets masked. They are listed for administrators and a Flow's **This WeManageIt** client, not for workspace members. In WeSecureIt use [`wmi security`](CLI.md) instead.
+
+### Inside a Tenant
+
+An API key made inside a tenant gets that tenant's own small set of tools at the same address, decided by the tenancy gate rather than the AI permission engine. See [Tenants](TENANTS.md#ai-tools).
 
 ### Workspace Members
 

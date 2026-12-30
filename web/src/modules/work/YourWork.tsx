@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { formatDate } from "../../lib/datetime";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { PageGuide } from "../../components/PageGuide";
 import { ErrorBox } from "../../components/ui";
 import { Ago, Tabs } from "../../components/workspace";
 import { allIssuesHash, workHash } from "../../lib/workroute";
@@ -63,7 +64,10 @@ export default function Home({
     <div className="work-page work-home">
       <div className="work-home-main">
         <header>
-          <h1>{work || error ? needsTitle(needs.length) : "Home"}</h1>
+          <div className="work-title">
+            <h1>{work || error ? needsTitle(needs.length) : "Home"}</h1>
+            <PageGuide />
+          </div>
           <p className="work-muted">
             {formatDate(new Date(), {
               weekday: "long",

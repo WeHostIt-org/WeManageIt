@@ -204,7 +204,7 @@ func TestActionAuthoring(t *testing.T) {
 		byID[l.ID] = i
 	}
 	denoRow, python, rust := languages[byID["deno"]], languages[byID["python"]], languages[byID["rust"]]
-	if len(languages) != 20 || !denoRow.TypeChecks || !denoRow.Inputs || !denoRow.Workflows || len(denoRow.Evidence) == 0 ||
+	if len(languages) != 23 || !denoRow.TypeChecks || !denoRow.Inputs || !denoRow.Workflows || len(denoRow.Evidence) == 0 ||
 		python.Packages != "Python (pip)" || python.Available || python.Reason == "" || !strings.HasPrefix(python.Version, "python:") ||
 		rust.Inputs || rust.Workflows || len(rust.Evidence) != 0 || languages[byID["sql"]].Runs == "" {
 		t.Fatalf("languages %+v", languages)

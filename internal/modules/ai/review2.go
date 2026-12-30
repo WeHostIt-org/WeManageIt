@@ -42,6 +42,8 @@ var sourcePlaces = []struct{ prefix, node, capability string }{
 	{"/api/uptime/monitors", "status/monitors", "read.state"},
 	{"/api/recovery", "backup-recovery/recovery", "read.state"},
 	{"/api/costs", "overview/cost", "read.metrics"},
+	{"/api/cloud/spend", "infrastructure/cloud", "read.metrics"},
+	{"/api/cloud", "infrastructure/cloud", "read.state"},
 	{"/api/actions", "automation/actions", "read.config"},
 	{"/api/jobs", "automation/executions", "read.state"},
 	{"/api/flows", "automation/flows", "read.config"},
@@ -325,8 +327,19 @@ func (m *Module) syncKnowledge(ctx context.Context) {
 		text  string
 	}
 	var add []row
+	room := chunkLimit(ctx)
+	if room == maxTenantChunks {
+		var n int
+		if m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_knowledge WHERE tenant_id=$1`, tid(ctx)).Scan(&n) != nil {
+			return
+		}
+		room -= n
+	}
 	for _, it := range changed {
 		for i, c := range chunks(it.title + "\n\n" + it.body) {
+			if len(add) >= room {
+				break
+			}
 			add = append(add, row{it, i, c})
 		}
 	}
@@ -423,6 +436,11 @@ func (m *Module) knowledgeRows(ctx context.Context, embedder string) ([]knowledg
 		}
 	}
 	kcache.mu.Lock()
+	for id, c := range kcache.byID {
+		if time.Since(c.at) >= 5*time.Minute {
+			delete(kcache.byID, id)
+		}
+	}
 	kcache.byID[t] = cachedKnowledge{stamp: embedder + stamp, at: time.Now(), rows: out}
 	kcache.mu.Unlock()
 	return out, rows.Err()

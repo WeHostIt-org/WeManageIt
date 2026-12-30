@@ -60,14 +60,14 @@ func wireRecovery(m *recovery.Module, db *pgxpool.Pool, a *auth.Module, policies
 		h := a.AccessFor(ctx, u)
 		if h.Admin {
 			yes := func(string, string) bool { return true }
-			return recovery.Seer{Admin: true, Service: func(recovery.ServiceFacts) bool { return true }, Protector: yes}
+			return recovery.Seer{Admin: true, Service: func(recovery.ServiceFacts) bool { return true }, Protector: yes, Write: yes}
 		}
 		resource := func(kind, id string) bool {
 			if h.Resources {
 				if h.Transparent {
 					return true
 				}
-			} else if kind == "server" {
+			} else if kind == "server" || kind == "uptime-monitor" {
 				return true
 			}
 			if kind == "backup-policy" && h.Rights[inventory.RightBackup] {
@@ -100,11 +100,12 @@ func wireRecovery(m *recovery.Module, db *pgxpool.Pool, a *auth.Module, policies
 			},
 			Protector: func(kind, id string) bool {
 				switch kind {
-				case "backup-policy", "server":
+				case "backup-policy", "server", "uptime-monitor":
 					return resource(kind, id)
 				}
 				return false
 			},
+			Write: func(kind, id string) bool { return h.Permit(kind, id, "write") },
 		}
 	}
 }

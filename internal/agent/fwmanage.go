@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,8 +28,9 @@ import (
 
 // Host firewall changes (Firewall Management FW5). The agent changes one
 // thing only: WeManageIt's own nftables table (fwrules.Table), replaced
-// whole through "nft -f -", which loads a script as one transaction. Before
-// it loads a change it:
+// whole through "nft -f -", which loads a script as one transaction, or
+// WeManageIt's own part of another engine's rules (fwnative.go). Before it
+// loads a change it:
 //
 //   - needs -firewall-manage (Core cannot turn it on), -host-root and the
 //     host's network namespace;
@@ -149,7 +151,12 @@ type fwManager struct {
 	mu  sync.Mutex
 	dir string
 	eng nftEngine
-	now func() time.Time
+	// native writes to the other engines, and engines names the ones that
+	// can be written now ("" is WeManageIt's own table); nil is only the
+	// table (tests).
+	native  func(engine string) nativeEngine
+	engines func() []string
+	now     func() time.Time
 	// after arms the rollback timer; tests replace it.
 	after func(d time.Duration, f func()) (stop func() bool)
 	stop  func() bool
@@ -163,11 +170,15 @@ type fwManager struct {
 	// reach opens a new connection to Core before a change is kept; nil
 	// skips it (tests).
 	reach func(ctx context.Context) error
+	// cut makes the kernel forget every open connection.
+	cut func() error
 }
 
 // fwPending is a change waiting for confirmation, as saved on disk.
 type fwPending struct {
 	ChangeID string `json:"changeId"`
+	// Engine is the engine the change is in, and Previous was in.
+	Engine string `json:"engine,omitempty"`
 	// Previous is the table the change replaced; nil when there was none,
 	// or when it was not WeManageIt's (Foreign): restoring then removes the
 	// table.
@@ -208,18 +219,21 @@ func (p fwPending) sum() string {
 func (c *Client) firewallManager() *fwManager {
 	c.fwOnce.Do(func() {
 		c.fw = &fwManager{
-			dir: filepath.Join(filepath.Dir(c.config.StateFile), "firewall"),
-			eng: execNft{root: c.config.HostRoot, start: c.osCommand},
-			now: time.Now,
+			dir:     filepath.Join(filepath.Dir(c.config.StateFile), "firewall"),
+			eng:     execNft{root: c.config.HostRoot, start: c.osCommand},
+			native:  c.firewallNative,
+			engines: c.firewallEngines,
+			now:     time.Now,
 			after: func(d time.Duration, f func()) func() bool {
 				return time.AfterFunc(d, f).Stop
 			},
 			writable: c.firewallWritable,
 			probes:   c.firewallProbes,
 			reach:    c.firewallReachCore,
+			cut:      forgetConnections,
 			listable: func() bool {
 				same, known := c.sameNetns()
-				return c.config.HostRoot != "" && hostBinary(c.config.HostRoot, "nft") && (same || !known)
+				return len(c.firewallEngines()) > 0 && (same || !known)
 			},
 		}
 	})
@@ -259,8 +273,8 @@ func (c *Client) firewallWritable() (bool, string) {
 		return false, "Restart the agent with -firewall-manage to let WeManageIt change this Server's firewall"
 	case c.config.HostRoot == "":
 		return false, "Start the agent with -host-root to change the host firewall"
-	case !hostBinary(c.config.HostRoot, "nft"):
-		return false, "nftables (nft) is not installed on the host"
+	case len(c.firewallEngines()) == 0:
+		return false, "Neither nftables (nft) nor another firewall WeManageIt can write to is installed on the host"
 	}
 	if same, known := c.sameNetns(); !known || !same {
 		return false, "The agent must share the host's network namespace to change its firewall; run it with network_mode: host and pid: host, or as the native agent"
@@ -425,7 +439,12 @@ func (c *Client) firewallChange(ctx context.Context, task agentprotocol.Task) ag
 
 // managedState is WeManageIt's table for a FirewallState.
 func (c *Client) managedState(ctx context.Context) *agentprotocol.ManagedState {
-	return c.firewallManager().state(ctx)
+	m := c.firewallManager()
+	st := m.state(ctx)
+	if st.Writable {
+		st.Keep = m.probes(ctx)
+	}
+	return st
 }
 
 func refused(msg string, blocked []fwrules.Blocked) agentprotocol.FirewallApplyResult {
@@ -435,9 +454,28 @@ func refused(msg string, blocked []fwrules.Blocked) agentprotocol.FirewallApplyR
 	return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyRefused, Message: msg, Blocked: blocked}
 }
 
-// readTable lists the live table: nil when absent; foreign when it is not
+// canWrite reports whether an engine can be written on this host now.
+func (m *fwManager) canWrite(engine string) bool {
+	if m.engines == nil {
+		return engine == ""
+	}
+	return slices.Contains(m.engines(), engine)
+}
+
+// readTable reads WeManageIt's live rules, in its own table or in the
+// engine they were written to: nil when absent; foreign when they are not
 // exactly what WeManageIt writes.
 func (m *fwManager) readTable(ctx context.Context) (rs *fwrules.Ruleset, digest string, err error) {
+	if now := m.engineNow(); now.Engine != "" {
+		digest, err = m.native(now.Engine).Live(ctx, now.Ruleset)
+		if err != nil || digest == fwrules.DigestAbsent || digest == fwrules.DigestForeign {
+			return nil, digest, err
+		}
+		return now.Ruleset, digest, nil
+	}
+	if !m.canWrite("") {
+		return nil, fwrules.DigestAbsent, nil
+	}
 	raw, present, err := m.eng.List(ctx)
 	if err != nil {
 		return nil, "", err
@@ -507,6 +545,16 @@ func (m *fwManager) apply(ctx context.Context, in agentprotocol.FirewallApplyReq
 	if in.PreviousDigest != "" && in.PreviousDigest != prevDigest {
 		return refused("WeManageIt's table on this Server changed since the preview; preview again", nil)
 	}
+	engine := m.engineNow().Engine
+	if next != nil {
+		if prevDigest != fwrules.DigestAbsent && next.Engine != engine {
+			return refused("WeManageIt's rules on this Server are in "+fwrules.EngineName(engine)+"; remove them there before writing them to "+fwrules.EngineName(next.Engine), nil)
+		}
+		engine = next.Engine
+		if !m.canWrite(engine) {
+			return refused(fwrules.EngineName(engine)+" is not in use on this Server, or this agent cannot change it", nil)
+		}
+	}
 	digest := fwrules.Digest(next)
 	if prevDigest == digest {
 		if err := m.saveConfirmed(fwConfirmed{ChangeID: in.ChangeID, Digest: digest, At: m.now().UTC()}); err != nil {
@@ -514,18 +562,23 @@ func (m *fwManager) apply(ctx context.Context, in agentprotocol.FirewallApplyReq
 		}
 		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyUnchanged, PreviousDigest: prevDigest, Digest: digest, Blocked: []fwrules.Blocked{}}
 	}
-	if err := m.eng.Check(ctx, script); err != nil {
-		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: "nft refused the change in a dry run: " + err.Error(), Blocked: []fwrules.Blocked{}}
+	if err := m.check(ctx, engine, next); err != nil {
+		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: "The firewall refused the change in a dry run: " + err.Error(), Blocked: []fwrules.Blocked{}}
 	}
 	now := m.now().UTC()
-	p := &fwPending{ChangeID: in.ChangeID, Previous: prev, Foreign: prevDigest == fwrules.DigestForeign, PreviousDigest: prevDigest, Applied: next, Digest: digest,
+	p := &fwPending{ChangeID: in.ChangeID, Engine: engine, Previous: prev, Foreign: prevDigest == fwrules.DigestForeign, PreviousDigest: prevDigest, Applied: next, Digest: digest,
 		Window: in.WindowSeconds, Until: now.Add(time.Duration(in.WindowSeconds) * time.Second), Created: now}
 	// Saved before loading: an agent that stops between the two restores
 	// the saved table when it starts.
 	if err := m.savePending(p); err != nil {
 		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: "Could not save the current table before the change: " + err.Error(), Blocked: []fwrules.Blocked{}}
 	}
-	if err := m.eng.Load(ctx, script); err != nil {
+	if err := m.load(ctx, engine, next); err != nil {
+		if engine != "" {
+			// Only nft loads everything or nothing: put back what was there.
+			m.restoreLocked(ctx, p, "The change could not be loaded")
+			return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: fwrules.EngineName(engine) + " refused the change; the previous rules were restored: " + err.Error(), Blocked: []fwrules.Blocked{}}
+		}
 		_ = m.removeFile(fwPendingFile)
 		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: "nft refused the change; nothing changed: " + err.Error(), Blocked: []fwrules.Blocked{}}
 	}
@@ -534,9 +587,16 @@ func (m *fwManager) apply(ctx context.Context, in agentprotocol.FirewallApplyReq
 		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyFailed, Message: "The table did not read back as loaded; the previous one was restored", Blocked: []fwrules.Blocked{}}
 	}
 	m.armLocked(p.ChangeID, p.Until.Sub(m.now()))
+	message := ""
+	if in.Cut && next != nil && m.cut != nil {
+		if err := m.cut(); err != nil {
+			message = "The rules are in place, but connections that were open could not be ended: " + err.Error()
+			slog.Warn("Firewall: open connections were not ended", "change", p.ChangeID, "error", err)
+		}
+	}
 	until := p.Until
 	slog.Info("Firewall: applied a change; it is rolled back unless Core confirms it", "change", p.ChangeID, "until", until)
-	return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyApplied, Until: &until, PreviousDigest: prevDigest, Digest: digest, Blocked: []fwrules.Blocked{}}
+	return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyApplied, Message: message, Until: &until, PreviousDigest: prevDigest, Digest: digest, Blocked: []fwrules.Blocked{}}
 }
 
 // armLocked starts the rollback timer for a change.
@@ -666,12 +726,18 @@ func (m *fwManager) restoreLocked(ctx context.Context, p *fwPending, reason stri
 	} else {
 		ok = false
 	}
+	engine := m.engineNow().Engine
+	if p != nil {
+		engine = p.Engine
+	}
+	if target != nil && target.Engine != engine {
+		ok, target = false, nil
+	}
 	try := func(rs *fwrules.Ruleset) error {
-		script := fwrules.RenderTarget(rs)
-		if err := m.eng.Check(ctx, script); err != nil {
+		if err := m.check(ctx, engine, rs); err != nil {
 			return err
 		}
-		if err := m.eng.Load(ctx, script); err != nil {
+		if err := m.load(ctx, engine, rs); err != nil {
 			return err
 		}
 		if _, got, err := m.readTable(ctx); err != nil || got != fwrules.Digest(rs) {
@@ -738,8 +804,12 @@ func (m *fwManager) recover(ctx context.Context) {
 func (m *fwManager) state(ctx context.Context) *agentprotocol.ManagedState {
 	st := &agentprotocol.ManagedState{}
 	st.Writable, st.Message = m.writable()
+	if m.engines != nil {
+		st.Engines = m.engines()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	st.Engine = m.engineNow().Engine
 	if p, err := m.loadPending(); p != nil {
 		st.Pending = &agentprotocol.ManagedPending{ChangeID: p.ChangeID, Until: p.Until}
 	} else if err != nil {

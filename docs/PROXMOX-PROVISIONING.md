@@ -143,7 +143,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 3. Set cores, memory, network, address, SSH keys and tags; grow the disk.
 4. Virtual machines: write the cloud-init user-data as a snippet through the node's agent (sent base64-encoded, so nothing in it reaches the shell), which runs the bootstrap on first boot. The snippet is deleted and `cicustom` cleared once the bootstrap reports it finished. Without snippet storage or a node agent, WeManageIt runs the bootstrap through the QEMU guest agent once the guest is up, so the template must already have `qemu-guest-agent` installed. Stock cloud images, such as Debian's genericcloud, do not: Proxmox's own cloud-init sets only users, keys and the network, so nothing installs it, and after 10 minutes the execution shows the command to run in the guest by hand. For guests set up without a hand, set a snippet storage in the provisioning settings and map the node to the Server whose agent runs on it.
 5. Containers: run the bootstrap with `pct exec` through the node's agent.
-6. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server, and the cluster's inventory links it to the guest by itself; there is nothing to link by hand.
+6. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server with Host Management on. Approve it on the **Servers** page; the inventory then links a virtual machine to it by its machine identity. Until it is linked, the guest's **Onboarding** tab says what is missing.
 7. With a **Backup Job**, add the guest's ID to that job's list of guests (passing the Change Calendar when the creation is asked for, audited as `proxmox.backupjob.save` with the list before and after). A job for every guest covers it already, and a job for a pool is left alone with a warning to add the guest to the pool in Proxmox. The plan says which; a job that cannot take the guest is reported in the execution and the guest is kept. To back up its files through WeManageIt too, add the Server to a backup policy as for any Server.
 
 Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
@@ -183,8 +183,10 @@ The command that fetches the script is careful, because a guest runs it unattend
 Each guest has an **Onboarding** tab: its profile and version, and each step's last check. For a guest made outside WeManageIt:
 
 - **Dry Run** renders the profile's script for the guest, secrets masked.
-- **Run Checks** runs only the checks through the agent, needs a recent sign-in, and does not mark the guest managed or bind it to the profile.
+- **Run Checks** runs only the checks, needs a recent sign-in, and does not mark the guest managed or bind it to the profile.
 - **Apply Profile** runs the steps; type the guest's name. It needs a recent sign-in and passes the Change Calendar. The guest is bound to the profile once the run succeeds. Neither runs while another operation on the guest is waiting or running.
+
+Both run through the agent of the guest's Server. A guest without a linked Server is reached through Proxmox instead, so the profile that installs the agent can run: a virtual machine through its QEMU guest agent (it must be installed and running, and the cluster's API token needs the right to use it), a container with `pct exec` through its node's agent (**Node Agents** in Settings). When neither works, the error says what is missing.
 
 **Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
 

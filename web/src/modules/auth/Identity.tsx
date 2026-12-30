@@ -14,6 +14,7 @@ import {
   Tabs,
   type Tone,
 } from "../../components/workspace";
+import { RenameUser } from "./RenameUser";
 import type { IdentityProvider, WorkspaceRef } from "./identityTypes";
 import {
   AllSessions,
@@ -38,6 +39,7 @@ import {
 } from "./IdentityConnection";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
+import { ConnectedApps } from "./ConnectedApps";
 import { ServiceAccounts } from "./IdentityServices";
 import { ScimConnectors } from "./IdentitySCIM";
 import { SectionPolicies } from "../settings/Sections";
@@ -235,6 +237,7 @@ export default function Identity() {
           setOpen("");
           void load();
         }}
+        onRenamed={() => void load()}
       />
     );
   if (provider === "new")
@@ -289,6 +292,7 @@ export default function Identity() {
           { id: "users", label: "Users", group: "People" },
           { id: "access", label: "Groups & Permissions", group: "People" },
           { id: "services", label: "Service Accounts", group: "People" },
+          { id: "connected-apps", label: "Connected Apps", group: "People" },
           { id: "invitations", label: "Invitations", group: "People" },
           {
             id: "providers",
@@ -353,6 +357,7 @@ export default function Identity() {
             }))}
           />
         )}
+        {tab === "connected-apps" && <ConnectedApps />}
         {tab === "scim" && <ScimConnectors providers={providers} />}
         {tab === "mappings" && (
           <Mappings
@@ -422,11 +427,13 @@ function UserAccess({
   providers,
   users,
   onBack,
+  onRenamed,
 }: {
   id: string;
   providers: Provider[];
   users: AuthUser[];
   onBack: () => void;
+  onRenamed: () => void;
 }) {
   const workspaces = serves(useEdition(), "workspaces");
   const [a, setA] = useState<Access | null>(null),
@@ -437,6 +444,7 @@ function UserAccess({
     [releasing, setReleasing] = useState<Access["identities"][number] | null>(
       null,
     ),
+    [renaming, setRenaming] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -540,6 +548,7 @@ function UserAccess({
             a={a}
             users={users}
             busy={busy}
+            onRename={() => setRenaming(true)}
             onOwner={(ownerId) =>
               void act(async () => {
                 await api(`/authentication/users/${id}/owner`, "PUT", {
@@ -756,6 +765,19 @@ function UserAccess({
             )}
           </Panel>
         </div>
+      )}
+      {renaming && a && (
+        <RenameUser
+          account={a}
+          users={users}
+          onClose={() => setRenaming(false)}
+          onRenamed={(text) => {
+            setRenaming(false);
+            setNotice(text);
+            void load();
+            onRenamed();
+          }}
+        />
       )}
       {change && a && (
         <Modal
@@ -1073,6 +1095,7 @@ function AccountPanel({
   a,
   users,
   busy,
+  onRename,
   onOwner,
   onChange,
   onEmergency,
@@ -1080,6 +1103,7 @@ function AccountPanel({
   a: Access;
   users: AuthUser[];
   busy: boolean;
+  onRename: () => void;
   onOwner: (ownerId: string) => void;
   onChange: (c: StateChange) => void;
   onEmergency: (on: boolean) => void;
@@ -1094,6 +1118,9 @@ function AccountPanel({
       action={
         admin && a.status !== "deleted" ? (
           <div className="button-row">
+            <button type="button" disabled={busy} onClick={onRename}>
+              Change Username
+            </button>
             {a.status === "active" ? (
               <>
                 <button

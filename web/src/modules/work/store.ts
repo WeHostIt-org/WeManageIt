@@ -92,6 +92,8 @@ export function useMarks() {
 export type Preferences = {
   columns: string[];
   view: "list" | "split";
+  /** How an issue chosen on a project's page opens: beside it or over it. */
+  issueOpens?: "panel" | "popup";
   shortcuts: boolean;
   /** The details shown first on an issue: a field's name, or a custom
    * field's ID. */

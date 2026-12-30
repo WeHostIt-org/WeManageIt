@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // A graph Flow's Schedule nodes own Schedules: saving the Flow syncs one
@@ -139,7 +140,17 @@ func (e errOwner) Error() string { return e.msg }
 // run is raised for that item only with the delegation <kind>:<id>:execute,
 // which Jobs checks again before every execution. Procedures run only for
 // administrators.
-func raise(ctx context.Context, q pgx.Tx, owner platform.User, kind, id string) (context.Context, platform.User, error) {
+func (m *Module) raise(ctx context.Context, q pgx.Tx, owner platform.User, kind, id string) (context.Context, platform.User, error) {
+	if kind == "flow" && tenant.Of(ctx) != tenant.Platform {
+		if m.TenantOwner == nil {
+			return ctx, owner, errOwner{"This Schedule cannot run in its tenant"}
+		}
+		tctx, as, err := m.TenantOwner(ctx, q, owner, id)
+		if err != nil {
+			return ctx, owner, errOwner{"Schedule owner " + owner.Username + " can no longer run this Flow"}
+		}
+		return tctx, as, nil
+	}
 	if owner.Role == "admin" {
 		return ctx, owner, nil
 	}

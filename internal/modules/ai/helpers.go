@@ -233,6 +233,24 @@ var helpers = []helperDef{
 				{id: "summary", title: "This month", method: "GET", path: "/api/costs/summary"}}
 		},
 		Question: fixed("Explain the latest change in spend: which Servers, Stacks or providers moved it, by how much, and what may have caused it.")},
+	{Key: "cloud_spend", Title: "Explain Cloud Spend", Category: "Backups and cost", Node: "infrastructure/cloud",
+		Description: "What the cloud accounts cost, what moved it and what is paid for but not used.",
+		Sources: func(helperInput) []helperSource {
+			return []helperSource{{id: "spend", title: "Cloud spend this month", method: "GET", path: "/api/cloud/spend", required: true},
+				{id: "customers", title: "Cloud spend by customer", method: "GET", path: "/api/cloud/spend?by=customer"},
+				{id: "findings", title: "Billed but maybe not needed", method: "GET", path: "/api/cloud/findings"}}
+		},
+		Question: fixed("Explain what the cloud accounts cost this month: the largest parts, how the expected total compares with the budgets and the revenue shared here, " +
+			"and what is paid for but looks unused, with its price. Say which numbers are estimates. Change nothing.")},
+	{Key: "cloud_sizes", Title: "Suggest Cloud Sizes", Category: "Backups and cost", Node: "infrastructure/cloud",
+		Description: "Cloud servers that look too large, too small or idle, and what another size would cost.",
+		Sources: func(helperInput) []helperSource {
+			return []helperSource{{id: "servers", title: "Cloud servers", method: "GET", path: "/api/cloud/servers", required: true},
+				{id: "pools", title: "Pools and their last decisions", method: "GET", path: "/api/cloud/pools"},
+				{id: "findings", title: "Billed but maybe not needed", method: "GET", path: "/api/cloud/findings"}}
+		},
+		Question: fixed("Which of these cloud servers and pools look too large, too small or idle? List them by what could be saved, with the evidence for each, " +
+			"and leave out any you have no evidence for. Suggest a change only with the tool that proposes Cloud changes: it asks a person and never makes the change.")},
 	{Key: "action_script", Title: "Help with This Script", Category: "Automation", Node: "automation/actions", ItemKind: "action", NeedsQuery: true,
 		Description: "Explains or improves an Action's script; it is never run.",
 		Sources: func(in helperInput) []helperSource {

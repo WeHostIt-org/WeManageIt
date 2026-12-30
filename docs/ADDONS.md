@@ -42,6 +42,7 @@ A plugin can depend on an add-on. For example, Remote Access opens RDP and VNC d
 | [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
 | [Suricata](https://suricata.io/) | A passive network sensor on one Server: alerts by signature, flows, DNS, TLS and HTTP records. **Privileged** (host network, NET_ADMIN and NET_RAW); it blocks nothing | 0.5–2 vCPU, 500 MB–1.5 GB | **Today**: the **Intrusion Detection** tab of [Firewall Management](FIREWALL.md#intrusion-detection), and rule sets applied through its guarded path |
 | [Zeek](https://zeek.org/) | A passive network sensor on one Server: DNS, TLS and HTTP logs. **Privileged** (host network, NET_ADMIN and NET_RAW); it blocks nothing | 0.25–1 vCPU, 200–600 MB | **Today**: records, TLS fingerprints and DNS anomalies in the **Intrusion Detection** tab of [Firewall Management](FIREWALL.md#intrusion-detection) |
+| [Registry](https://zotregistry.dev/) (zot) | A private container registry that cleans up old images and scans what it holds for known vulnerabilities | 0.1 vCPU, 1 vCPU while scanning, 100–300 MB, up to 2 GB while scanning | **Today**: saved under [Registries](REGISTRIES.md) by itself, for pulls, Stacks and image builds, with scan results beside its tags ([Registry](#registry)) |
 
 Each card shows its integration state honestly:
 
@@ -61,6 +62,22 @@ The Apprise add-on runs [Apprise API](https://github.com/caronc/apprise-api) 2.0
 3. People add their own Apprise contact method under **Incidents → My On-Call**, with the same kind of address (their own key, or a tag) or `/notify` with their own Apprise URLs. Contact methods refuse private addresses, so an administrator adds the server to the private hosts in **Incidents → Settings**.
 
 You don't need the add-on to use Apprise. The Alerter and contact methods accept any Apprise API server's address, and the same address rules apply. See [Alerts](ALERTS.md#destinations) and [Incidents and on-call](INCIDENTS.md#paging).
+
+### Registry
+
+The Registry add-on runs [zot](https://zotregistry.dev/), a small registry for container images, on one of your Servers. Docker only pushes and pulls over https, so it needs an address of its own on your reverse proxy, such as `https://registry.example.com`, without a limit on the size of uploads.
+
+Installing it saves the registry with its account (`wemanageit`, with a generated password) under **Integrations → Registries** for every Server, unless that address is saved there already. Uninstalling removes that entry again. Nobody can pull or push without signing in.
+
+**Clean-up** is off until you choose it in the add-on's settings. zot then runs it every hour. A tag stays when any of these is true, and goes otherwise:
+
+- it is one of the **Tags always kept** (`latest, stable, v*` by default; `*` stands for anything);
+- it is among the **Newest tags kept** of its repository (10);
+- it was pushed or pulled within the **Days a tag is kept** (90).
+
+An image whose tag moved on to a newer one stays for the **Days an untagged image is kept** (7). Signatures, attestations and component lists do not count as tags, and signatures go with their image. Choose **Preview** first: the container's log then names each tag that would go (`"decision":"delete"`), and nothing is deleted. A deleted image cannot be brought back, so keep the tags your Stacks run among those that always stay.
+
+**Scans** use the public [Trivy](https://trivy.dev/) database, which zot downloads once a day from `ghcr.io`. Nothing about your images leaves the Server. Browse the registry under Registries to see, beside each tag, the vulnerabilities found and the versions that fix them. An image shows as waiting until its first scan. This is separate from [Vulnerabilities](VULNERABILITIES.md), which looks at what your Servers run.
 
 ## Installing
 

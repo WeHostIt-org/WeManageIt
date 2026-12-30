@@ -1,0 +1,36 @@
+schemaVersion: 1
+id: mariadb-11
+name: MariaDB 11
+version: "11.8.10"
+summary: One MariaDB server for several apps, with a database and user for each
+categories: [database]
+icon: database
+links: {website: "https://mariadb.org", source: "https://github.com/MariaDB/server", docs: "https://mariadb.com/docs/server"}
+licence: GPL-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 512, cpus: 1, diskGb: 10}
+variables:
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 24, description: "For the user root. Apps get a user of their own"}
+backup:
+  dumps:
+    - service: db
+      command: [sh, -c, 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --all-databases > /var/lib/mysql/wmi-dump.sql']
+      cleanup: [rm, -f, /var/lib/mysql/wmi-dump.sql]
+serves: {engine: mariadb, service: db}
+notes: |
+  Choose this server under Database when you install an app that uses MariaDB. It publishes no port: only the apps that use it reach it.
+compose: |
+  services:
+    db:
+      image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+      restart: unless-stopped
+      environment:
+        MARIADB_ROOT_PASSWORD: ${ADMIN_PASSWORD}
+      volumes: ["data:/var/lib/mysql"]
+      healthcheck:
+        test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+  volumes:
+    data:

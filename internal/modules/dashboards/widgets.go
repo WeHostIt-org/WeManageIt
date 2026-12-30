@@ -220,6 +220,43 @@ var specs = []Spec{
 			n, _ := c.number("days", 1, 365, 30)
 			return []string{"/api/delivery-metrics?days=" + strconv.Itoa(n)}
 		}, needs: []string{"deliverymetrics"}},
+	{Type: "ai-usage", Category: "Overview and attention", Name: "AI Usage and Spending",
+		Description: "What your own AI use cost this month, against your limit, and the models it went to",
+		MinW:        3, MinH: 4, W: 4, H: 7, Role: "viewer",
+		check: func(c config) error { return checkAll(c.allow("limit"), ignore(limit(c, 10, 3))) },
+		keys:  fixed("/api/ai/me"), needs: []string{"ai"}},
+	{Type: "costs", Category: "Overview and attention", Name: "Costs",
+		Description: "This month's spend, the forecast, last month and budgets, with the Servers that cost most",
+		MinW:        4, MinH: 4, W: 6, H: 7, Role: "admin",
+		check: func(c config) error { return checkAll(c.allow("limit"), ignore(limit(c, 10, 3))) },
+		keys:  fixed("/api/costs/summary"), needs: []string{"costs"}},
+	{Type: "work", Category: "Overview and attention", Name: "My Work",
+		Description: "Open issues assigned to you, by priority, with their status and due date",
+		MinW:        3, MinH: 4, W: 4, H: 7, Role: "viewer",
+		check: func(c config) error { return checkAll(c.allow("limit"), ignore(limit(c, 50, 6))) },
+		keys:  fixed("/api/work/my-work"), needs: []string{"work"}},
+	{Type: "flow-runs", Category: "Overview and attention", Name: "Flow Runs",
+		Description: "The newest runs of your Flows, or only the failed ones",
+		MinW:        4, MinH: 4, W: 6, H: 7, Role: "admin",
+		check: func(c config) error {
+			return checkAll(c.allow("limit", "failed"), ignore(limit(c, 50, 6)), c.flag("failed"))
+		},
+		keys: func(c config) []string {
+			if failed, _ := c["failed"].(bool); failed {
+				return []string{"/api/jobs?kind=flow.run&state=failed"}
+			}
+			return []string{"/api/jobs?kind=flow.run"}
+		}, needs: []string{"flows"}},
+	{Type: "schedules", Category: "Overview and attention", Name: "Upcoming Schedules",
+		Description: "What runs next, over the hours you choose",
+		MinW:        3, MinH: 4, W: 4, H: 7, Role: "admin",
+		check: func(c config) error {
+			return checkAll(c.allow("limit", "hours"), ignore(limit(c, 50, 6)), ignore(c.number("hours", 1, 168, 24)))
+		},
+		keys: func(c config) []string {
+			n, _ := c.number("hours", 1, 168, 24)
+			return []string{"/api/schedules/timeline?hours=" + strconv.Itoa(n)}
+		}},
 	{Type: "webanalytics", Category: "Information and personal", Name: "Web Analytics",
 		Description: "Visitors, visits, page views, bounce rate and visit duration of one of your websites, against the period before",
 		MinW:        4, MinH: 3, W: 12, H: 4, Role: "viewer",
@@ -258,6 +295,20 @@ var specs = []Spec{
 			}
 			return []string{"/api/errors/issues?" + q.Encode()}
 		}, needs: []string{"errortracking"}},
+	{Type: "estate-health", Category: "Servers and hosts", Name: "Estate Health",
+		Description: "Your environments: whether each answers and how many of its workloads run",
+		MinW:        4, MinH: 4, W: 8, H: 7, Role: "viewer",
+		check: func(c config) error {
+			return checkAll(c.allow("limit", "problems"), ignore(limit(c, 100, 50)), c.flag("problems"))
+		},
+		keys: fixed("/api/environments"), needs: []string{"environments", "containers"}},
+	{Type: "backups", Category: "Servers and hosts", Name: "Backups",
+		Description: "Backup policies with their last and next run, failed ones first",
+		MinW:        4, MinH: 4, W: 6, H: 7, Role: "admin",
+		check: func(c config) error {
+			return checkAll(c.allow("limit", "problems"), ignore(limit(c, 50, 8)), c.flag("problems"))
+		},
+		keys: fixed("/api/backup-policies"), needs: []string{"backuppolicies"}},
 	{Type: "servers", Category: "Servers and hosts", Name: "Servers",
 		Description: "Every server you can see with its state, last check-in and CPU, memory and disk use",
 		MinW:        4, MinH: 5, W: 12, H: 8, Role: "viewer",
@@ -281,6 +332,20 @@ var specs = []Spec{
 			n, _ := limit(c, 200, 25)
 			return []string{"/api/alerts?state=open&limit=" + strconv.Itoa(n)}
 		}},
+	{Type: "incidents", Category: "Alerts", Name: "Open Incidents",
+		Description: "Open incidents, newest first, and who is on call now",
+		MinW:        3, MinH: 4, W: 6, H: 7, Role: "viewer",
+		check: func(c config) error {
+			return checkAll(c.allow("limit", "onCall"), ignore(limit(c, 50, 6)), c.flag("onCall"))
+		},
+		keys: func(c config) []string {
+			n, _ := limit(c, 50, 6)
+			out := []string{"/api/incidents?state=open&limit=" + strconv.Itoa(n)}
+			if on, ok := c["onCall"].(bool); on || !ok {
+				out = append(out, "/api/oncall/schedules")
+			}
+			return out
+		}, needs: []string{"incidents"}},
 	{Type: "readiness", Category: "Status", Name: "Readiness",
 		Description: "Services with their readiness score and level, the least ready first",
 		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",

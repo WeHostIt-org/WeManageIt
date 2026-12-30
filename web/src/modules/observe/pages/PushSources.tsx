@@ -193,6 +193,7 @@ export function PushSourcesTab({
     ["InfluxDB 2 write", `${core}/ingest/influx/api/v2/write`],
     ["InfluxDB 1 write", `${core}/ingest/influx/write`],
     ["Elasticsearch bulk", `${core}/ingest/elastic/_bulk`],
+    ["Datadog agent", `${core}/ingest/datadog`],
     ...(view.data?.sources ?? [])
       .filter((s) => s.protocol === "http")
       .map(
@@ -216,10 +217,11 @@ export function PushSourcesTab({
         </button>
       </div>
       <Note help>
-        Senders that speak Loki, InfluxDB line protocol, Elasticsearch bulk or
-        plain HTTP push here with an ingest token. A source adds a mapping,
-        relabelling and limits for one token and protocol. StatsD and Graphite
-        arrive at the Alloy Gateway; define their listeners here.
+        Senders that speak Loki, InfluxDB line protocol, Elasticsearch bulk, the
+        Datadog agent&apos;s API or plain HTTP push here with an ingest token. A
+        source adds a mapping, relabelling and limits for one token and
+        protocol. StatsD and Graphite arrive at the Alloy Gateway; define their
+        listeners here.
       </Note>
       <ErrorBox error={error || view.error} />
       {shown && (

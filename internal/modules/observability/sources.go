@@ -26,9 +26,9 @@ import (
 // are listener definitions for the Alloy Gateway add-on, which receives
 // those protocols; Core never opens raw UDP or TCP listeners.
 
-// Protocols with their signal (http: chosen per endpoint).
+// Protocols with their signal (http: chosen per endpoint; datadog: both).
 var pushProtocols = map[string]string{
-	"loki": "logs", "influx": "metrics", "elastic": "logs", "http": "", "statsd": "metrics", "graphite": "metrics",
+	"loki": "logs", "influx": "metrics", "elastic": "logs", "datadog": "", "http": "", "statsd": "metrics", "graphite": "metrics",
 }
 
 // listenerProtocols run in the gateway, not in Core.
@@ -382,7 +382,7 @@ func (in *SourceInput) check() error {
 		return errors.New("name: 1–80 characters")
 	}
 	if _, ok := pushProtocols[in.Protocol]; !ok {
-		return errors.New("protocol: loki, influx, elastic, http, statsd or graphite")
+		return errors.New("protocol: loki, influx, elastic, datadog, http, statsd or graphite")
 	}
 	if in.MaxBody < 0 || in.MaxBody > maxIngestBody {
 		return errors.New("maxBodyBytes: 0 for the default (16 MiB), or up to 16 MiB")

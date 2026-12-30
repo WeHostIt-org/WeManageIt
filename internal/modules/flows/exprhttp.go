@@ -15,9 +15,9 @@ import (
 )
 
 func (m *Module) registerExpressions(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/flows/expressions/helpers", m.exprHelpers)
-	mux.HandleFunc("GET /api/flows/{id}/expressions/context", m.exprContext)
-	mux.HandleFunc("POST /api/flows/{id}/expressions/evaluate", m.exprEvaluate)
+	mux.HandleFunc("GET /api/flows/expressions/helpers", m.opened(m.exprHelpers))
+	mux.HandleFunc("GET /api/flows/{id}/expressions/context", m.opened(m.exprContext))
+	mux.HandleFunc("POST /api/flows/{id}/expressions/evaluate", m.opened(m.exprEvaluate))
 }
 
 // ExprHelper is something expressions can use, for the editor's

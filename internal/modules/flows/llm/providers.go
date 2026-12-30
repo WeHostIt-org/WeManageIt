@@ -111,7 +111,7 @@ func New(p Provider, baseURL, model string, doer Doer) (Model, error) {
 	case "anthropic":
 		return newAnthropic(baseURL, model, doer), nil
 	case "openai":
-		return &openAI{provider: p.Title, base: baseURL, model: model, doer: doer}, nil
+		return &openAI{name: p.Name, provider: p.Title, base: baseURL, model: model, doer: doer}, nil
 	case "gemini":
 		return &gemini{base: baseURL, model: model, doer: doer}, nil
 	}

@@ -40,8 +40,9 @@ func (s Scope) Matchers() []*Matcher {
 			alts = append(alts, "") // series with no environment
 		}
 		if len(alts) == 0 {
-			// Matches nothing: no label value equals this.
-			ms = append(ms, MustMatcher(MatchEqual, model.Environment, "\x00none"))
+			// Matches nothing: no label value equals this. Not a zero byte:
+			// Postgres refuses one, and the query would fail instead.
+			ms = append(ms, MustMatcher(MatchEqual, model.Environment, "\x01none"))
 		} else {
 			ms = append(ms, MustMatcher(MatchRegexp, model.Environment, strings.Join(alts, "|")))
 		}
@@ -52,7 +53,7 @@ func (s Scope) Matchers() []*Matcher {
 			alts = append(alts, regexp.QuoteMeta(t))
 		}
 		if len(alts) == 0 {
-			ms = append(ms, MustMatcher(MatchEqual, model.Tenant, "\x00none"))
+			ms = append(ms, MustMatcher(MatchEqual, model.Tenant, "\x01none"))
 		} else {
 			ms = append(ms, MustMatcher(MatchRegexp, model.Tenant, strings.Join(alts, "|")))
 		}

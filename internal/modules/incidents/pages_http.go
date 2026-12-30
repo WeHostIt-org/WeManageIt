@@ -95,7 +95,7 @@ func (m *Module) listPages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) retryPage(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var event, state string
@@ -111,7 +111,7 @@ func (m *Module) retryPage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not retry the page")
 		return
 	}
-	platform.Audit(m.DB, r, "incident.page.retry", r.PathValue("id"), "success")
+	m.audit(r, "incident.page.retry", r.PathValue("id"), "success")
 	m.signal()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -130,7 +130,7 @@ func (m *Module) details(r *http.Request, i *Incident) {
 	}
 	i.Runbooks = m.runbooksFor(ctx, i)
 	i.Notify = m.notifyOrigin(ctx, i.ID)
-	if m.RunbookSuggestions != nil {
+	if m.RunbookSuggestions != nil && !inTenant(ctx) {
 		i.SuggestedRunbooks = m.RunbookSuggestions(r, i)
 	}
 }

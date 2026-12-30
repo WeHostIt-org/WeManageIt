@@ -166,6 +166,10 @@ func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 403, "Only super administrators can create a group that grants administrator")
 			return
 		}
+		if err = m.groupWithin(ctx, tx, r, "", in.Role); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
 		id = platform.ID()
 		_, err = tx.Exec(ctx, `INSERT INTO iam_groups(id,name,description,role,managers,created_by) VALUES($1,$2,$3,$4,$5,$6)`, id, in.Name, in.Description, in.Role, in.Managers, actor.Username)
 	} else {
@@ -189,6 +193,16 @@ func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
 		case (old.Role == "admin") != (in.Role == "admin") && !m.isSuperAdmin(ctx, actor.ID):
 			platform.Error(w, 403, "Only super administrators can change whether a group grants administrator")
 			return
+		}
+		// Raising a group, or naming who else may add people to it, hands
+		// out what the group gives.
+		if err == nil && (roleRank(in.Role) > roleRank(old.Role) || slices.ContainsFunc(in.Managers, func(id string) bool {
+			return !slices.ContainsFunc(old.Managers, func(u UserRef) bool { return u.ID == id })
+		})) {
+			if err = m.groupWithin(ctx, tx, r, id, in.Role); err != nil {
+				platform.Error(w, 403, err.Error())
+				return
+			}
 		}
 		if err == nil {
 			before = &old
@@ -413,6 +427,12 @@ func (m *Module) changeMember(w http.ResponseWriter, r *http.Request, add bool) 
 	case user == actor.ID && !super && (!realAdmin(r) || roleRank(g.Role) > roleRank(actor.Role) || groupHasSeparated(ctx, tx, g.ID)):
 		platform.Error(w, 403, errSelf.Error())
 		return
+	}
+	if add && !managesGroup(r, g) {
+		if err = m.groupWithin(ctx, tx, r, g.ID, g.Role); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
 	}
 	var username, status string
 	if err = tx.QueryRow(ctx, `SELECT username,status FROM users WHERE id::text=$1`, user).Scan(&username, &status); err != nil {

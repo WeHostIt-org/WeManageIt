@@ -212,6 +212,10 @@ func TestInventory(t *testing.T) {
 	if !slices.ContainsFunc(detail.Identifiers, func(i inventory.Identifier) bool { return i.Scheme == "docker-engine-id" && i.Value == "engine1111" }) {
 		t.Fatalf("identifiers %+v", detail.Identifiers)
 	}
+	// WMI-1873: identifiers a plugin gives name one asset each, or none.
+	if got := f.app.Inventory.Named(context.Background(), []string{"docker-engine-id:engine1111", "docker-engine-id:nothing", "docker-engine-id:engine1111", "not one"}); !slices.Equal(got, []string{assetID(t, f, "server:"+f.env)}) {
+		t.Fatalf("named %v", got)
+	}
 	attrs := detail.Attributes
 	attrs.Criticality, attrs.Stage, attrs.WarrantyEnd, attrs.AssetTag = 2, "production", "2030-01-31", "WMI-0001"
 	attrs.Serial = "SRV-123"

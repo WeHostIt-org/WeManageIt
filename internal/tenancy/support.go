@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -16,7 +17,20 @@ import (
 // fresh sign-in, and is recorded in the platform's trail and in the
 // tenant's own, where its members see who entered, why and until when.
 // It ends at its expiry, when the person ends it, or when the tenant is
-// archived; the gate reads it on every request.
+// archived; the gate reads it on every request. A tenant whose policy asks
+// for it approves each grant first: until an Owner or Admin does, the grant
+// is a request that opens nothing and lapses after a day, and its time runs
+// from the approval. Owners and Admins can end a grant at any time.
+
+// supportOpen is the condition of a grant that lets its person in. One a
+// reseller made holds while the person manages the reseller (resellers.go).
+const supportOpen = `ended_at IS NULL AND expires_at>now() AND (NOT needs_approval OR approved_at IS NOT NULL)
+ AND (via_reseller IS NULL OR EXISTS(SELECT 1 FROM tenant_reseller_managers WHERE customer_id=tenant_id AND reseller_id=via_reseller AND manager_id=user_id))`
+
+// supportColumns are the approval's columns.
+const supportColumns = `ALTER TABLE tenant_support_access ADD COLUMN IF NOT EXISTS needs_approval boolean NOT NULL DEFAULT false,
+ ADD COLUMN IF NOT EXISTS approved_at timestamptz, ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS minutes integer NOT NULL DEFAULT 60`
 
 // SupportInput starts support access.
 type SupportInput struct {
@@ -29,10 +43,14 @@ func (m *Module) StartSupport(w http.ResponseWriter, r *http.Request) {
 	if !m.platformStaff(w, r, "tenants.support") || !m.stepUp(w, r, true) {
 		return
 	}
-	id, ok := pathTenant(w, r)
-	if !ok {
-		return
+	if id, ok := pathTenant(w, r); ok {
+		m.startSupport(w, r, id, tenant.Platform)
 	}
+}
+
+// startSupport makes the grant for whoever asks: platform staff, or an
+// Owner or Admin of the reseller via.
+func (m *Module) startSupport(w http.ResponseWriter, r *http.Request, id, via tenant.ID) {
 	var in SupportInput
 	if !platform.Decode(w, r, &in) {
 		return
@@ -66,7 +84,8 @@ func (m *Module) StartSupport(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var status string
-	if err := tx.QueryRow(r.Context(), `SELECT status FROM tenants WHERE id=$1 AND id<>1 FOR SHARE`, int64(id)).Scan(&status); err != nil {
+	var ask bool
+	if err := tx.QueryRow(r.Context(), `SELECT status,COALESCE((SELECT support_approval FROM tenant_policies p WHERE p.tenant_id=t.id),false) FROM tenants t WHERE id=$1 AND id<>1 FOR SHARE OF t`, int64(id)).Scan(&status, &ask); err != nil {
 		platform.Error(w, 404, "Tenant not found")
 		return
 	}
@@ -78,18 +97,114 @@ func (m *Module) StartSupport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not start support access")
 		return
 	}
-	g := SupportGrant{ID: platform.ID(), Reason: reason}
-	if err := tx.QueryRow(r.Context(), `INSERT INTO tenant_support_access(id,tenant_id,user_id,role,reason,expires_at) VALUES($1,$2,$3::uuid,$4,$5,now()+make_interval(mins=>$6)) RETURNING expires_at`,
-		g.ID, int64(id), u.ID, in.Role, reason, in.Minutes).Scan(&g.ExpiresAt); err != nil {
+	g := SupportGrant{ID: platform.ID(), Reason: reason, Waiting: ask}
+	openFor := in.Minutes
+	if ask {
+		openFor = 24 * 60
+	}
+	if err := tx.QueryRow(r.Context(), `INSERT INTO tenant_support_access(id,tenant_id,user_id,role,reason,expires_at,needs_approval,minutes,via_reseller) VALUES($1,$2,$3::uuid,$4,$5,now()+make_interval(mins=>$6),$7,$8,NULLIF($9::bigint,1)) RETURNING expires_at`,
+		g.ID, int64(id), u.ID, in.Role, reason, openFor, ask, in.Minutes, int64(via)).Scan(&g.ExpiresAt); err != nil {
 		platform.Error(w, 500, "Could not start support access")
 		return
 	}
 	details := map[string]any{"role": in.Role, "reason": reason, "until": g.ExpiresAt.UTC().Format(time.RFC3339)}
-	if err := both(r.Context(), tx, id, platform.Entry(r, "tenancy.support.start", g.ID, "success", details)); err != nil || tx.Commit(r.Context()) != nil {
+	action := "tenancy.support.start"
+	if ask {
+		action = "tenancy.support.ask"
+		details = map[string]any{"role": in.Role, "reason": reason, "minutes": in.Minutes}
+	}
+	e := platform.Entry(r, action, g.ID, "success", details)
+	if via != tenant.Platform {
+		if err := entry(r.Context(), tx, via, e); err != nil {
+			platform.Error(w, 500, "Could not start support access")
+			return
+		}
+	}
+	if err := both(r.Context(), tx, id, e); err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not start support access")
 		return
 	}
 	platform.JSON(w, 201, g)
+}
+
+// SupportVisit is one support access grant as the tenant sees it.
+type SupportVisit struct {
+	ID      string `json:"id"`
+	Person  string `json:"person"`
+	Reason  string `json:"reason"`
+	Minutes int    `json:"minutes"`
+	// Waiting is a request the tenant has not answered.
+	Waiting    bool       `json:"waiting"`
+	AskedAt    time.Time  `json:"askedAt"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	ApprovedAt *time.Time `json:"approvedAt,omitempty"`
+	ApprovedBy string     `json:"approvedBy,omitempty"`
+}
+
+// OwnSupport lists the tenant's open grants and requests.
+func (m *Module) OwnSupport(w http.ResponseWriter, r *http.Request) {
+	a, ok := managing(w, r)
+	if !ok {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT s.id::text,COALESCE(NULLIF(u.display_name,''),u.username),s.reason,s.minutes,s.needs_approval AND s.approved_at IS NULL,s.started_at,s.expires_at,s.approved_at,s.approved_by
+ FROM tenant_support_access s JOIN users u ON u.id=s.user_id WHERE s.tenant_id=$1 AND s.ended_at IS NULL AND s.expires_at>now() ORDER BY s.started_at`, int64(a.Tenant))
+	if err != nil {
+		platform.Error(w, 503, "Database unavailable")
+		return
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v SupportVisit, err error) {
+		err = row.Scan(&v.ID, &v.Person, &v.Reason, &v.Minutes, &v.Waiting, &v.AskedAt, &v.ExpiresAt, &v.ApprovedAt, &v.ApprovedBy)
+		return
+	})
+	if err != nil {
+		platform.Error(w, 500, "Could not read support access")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// ApproveSupport lets the platform's person in, from now.
+func (m *Module) ApproveSupport(w http.ResponseWriter, r *http.Request) {
+	m.answerSupport(w, r, "tenancy.support.approve", `UPDATE tenant_support_access SET approved_at=now(),approved_by=$3,expires_at=now()+make_interval(mins=>minutes)
+ WHERE id=$1::uuid AND tenant_id=$2 AND ended_at IS NULL AND expires_at>now() AND needs_approval AND approved_at IS NULL`)
+}
+
+// EndOwnSupport declines a request or ends a visit.
+func (m *Module) EndOwnSupport(w http.ResponseWriter, r *http.Request) {
+	m.answerSupport(w, r, "tenancy.support.refuse", `UPDATE tenant_support_access SET ended_at=now(),ended_by=$3 WHERE id=$1::uuid AND tenant_id=$2 AND ended_at IS NULL AND expires_at>now()`)
+}
+
+func (m *Module) answerSupport(w http.ResponseWriter, r *http.Request, action, sql string) {
+	a, ok := managing(w, r)
+	if !ok || !m.stepUp(w, r, true) {
+		return
+	}
+	id := r.PathValue("id")
+	if !uuidShape.MatchString(id) {
+		platform.Error(w, 404, "Support access not found")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(), sql, id, int64(a.Tenant), platform.CurrentUser(r).Username)
+	if err != nil {
+		platform.Error(w, 500, "Could not change support access")
+		return
+	}
+	if tag.RowsAffected() != 1 {
+		platform.Error(w, 404, "Support access not found")
+		return
+	}
+	if err := both(r.Context(), tx, a.Tenant, platform.Entry(r, action, id, "success", nil)); err != nil || tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not change support access")
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 // endSupport ends the person's own support access grant.
@@ -165,7 +280,7 @@ func (m *Module) ExportTenant(w http.ResponseWriter, r *http.Request) {
 	}
 	if !collect("members", `SELECT u.username,u.display_name AS "displayName",x.role,x.added_by AS "addedBy",x.added_at AS "addedAt",x.removed_at AS "removedAt",x.removed_by AS "removedBy" FROM tenant_members x JOIN users u ON u.id=x.user_id WHERE x.tenant_id=$1 ORDER BY x.added_at`) ||
 		!collect("invitations", `SELECT id,role,note,created_by AS "createdBy",created_at AS "createdAt",expires_at AS "expiresAt",accepted_at AS "acceptedAt",revoked_at AS "revokedAt" FROM tenant_invitations WHERE tenant_id=$1 ORDER BY created_at`) ||
-		!collect("policy", `SELECT mfa_required AS "mfaRequired",session_hours AS "sessionHours",ip_allow AS "ipAllow",updated_at AS "updatedAt",updated_by AS "updatedBy" FROM tenant_policies WHERE tenant_id=$1`) ||
+		!collect("policy", `SELECT mfa_required AS "mfaRequired",session_hours AS "sessionHours",ip_allow AS "ipAllow",password_min AS "passwordMin",key_days AS "keyDays",support_approval AS "supportApproval",updated_at AS "updatedAt",updated_by AS "updatedBy" FROM tenant_policies WHERE tenant_id=$1`) ||
 		!collect("supportAccess", `SELECT s.id,u.username,s.role,s.reason,s.started_at AS "startedAt",s.expires_at AS "expiresAt",s.ended_at AS "endedAt" FROM tenant_support_access s JOIN users u ON u.id=s.user_id WHERE s.tenant_id=$1 ORDER BY s.started_at`) ||
 		!collect("activity", `SELECT id,created_at AS "at",actor,action,resource,outcome,details FROM audit WHERE tenant_id=$1 AND tenant_id<>1 ORDER BY id`) {
 		return

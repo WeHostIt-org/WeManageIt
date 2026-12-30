@@ -24,11 +24,17 @@ import (
 // $tool.input, and each call is a record of its own below the agent's
 // path (agent>tool). A tool node's settings name it to the model and
 // describe its inputs.
+//
+// An agent can be another agent's tool: it gets a task, works on it with
+// tools of its own in a conversation of its own, and gives back its reply.
+// Agents go maxAgentDepth deep, counting the first.
 
 const (
 	agentType   = "ai.agent"
 	toolsHandle = "tools"
 	toolHandle  = "tool"
+	// maxAgentDepth is how many agents deep a Flow may go.
+	maxAgentDepth = 4
 )
 
 // ToolSettings are how an AI Agent sees one of its tool nodes.
@@ -56,7 +62,7 @@ var (
 	toolName       = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 	toolInputTypes = []string{"string", "number", "integer", "boolean", "object", "array"}
 	// notTools are node types that cannot be an agent's tool.
-	notTools = []string{agentType, loopType, "core.merge", "core.respond"}
+	notTools = []string{loopType, "core.merge", "core.respond"}
 )
 
 // isToolEdge says an edge joins an agent's Tools handle to a tool node.
@@ -97,7 +103,7 @@ func checkToolEdge(g *Graph, byID map[string]*Node, e Edge, problem func(string,
 		return
 	}
 	for _, o := range g.Edges {
-		if o.ID != e.ID && (o.Source == tool.ID || o.Target == tool.ID) {
+		if o.ID != e.ID && !(tool.Type == agentType && o.Source == tool.ID && isToolEdge(byID, o)) && (o.Source == tool.ID || o.Target == tool.ID) {
 			problem("%s is a tool of %s, so it has no other connections", tool.Name, agent.Name)
 			return
 		}
@@ -130,6 +136,28 @@ func checkAgentTools(g *Graph, agent *Node, problem func(string, ...any)) {
 	byID := map[string]*Node{}
 	for i := range g.Nodes {
 		byID[g.Nodes[i].ID] = &g.Nodes[i]
+	}
+	// How deep this agent is, following what it is a tool of.
+	depth, at := 1, agent.ID
+	for depth <= maxAgentDepth {
+		up := ""
+		for _, e := range g.Edges {
+			if e.Target == at && isToolEdge(byID, e) {
+				up = e.Source
+				break
+			}
+		}
+		if up == "" {
+			break
+		}
+		if up == agent.ID {
+			problem("%s is, in the end, a tool of itself", agent.Name)
+			return
+		}
+		depth, at = depth+1, up
+	}
+	if depth > maxAgentDepth {
+		problem("%s is more than %d agents deep; an agent's tools can hold agents down to that many", agent.Name, maxAgentDepth)
 	}
 	seen := map[string]string{}
 	for _, e := range g.Edges {
@@ -320,7 +348,7 @@ func (r *graphRun) runTool(ctx context.Context, agent *NodeCall, t agentTool, ca
 		r.archive(path)
 	}
 	tr := *r
-	tr.toolBase, tr.toolCall = base, callID
+	tr.toolBase, tr.toolCall = base, r.callKey(callID)
 	tr.extra = map[string]any{"$tool": map[string]any{"name": t.Name, "input": input, "callId": callID, "remote": t.remote}}
 	var item Item
 	if in := agent.input0(); len(in) > 0 {
@@ -352,9 +380,35 @@ func (r *graphRun) runTool(ctx context.Context, agent *NodeCall, t agentTool, ca
 	var v any = out
 	if len(out) == 1 {
 		v = out[0]
+		if m, ok := v.(map[string]any); ok && t.node.Type == agentType {
+			// The calling agent reads the reply, not how it came about.
+			reply := map[string]any{"output": m["output"]}
+			if j, ok := m["json"]; ok {
+				reply = map[string]any{"json": j}
+			}
+			if s, ok := m["sources"]; ok {
+				reply["sources"] = s
+			}
+			v = reply
+		}
 	}
 	b, _ := json.Marshal(v)
 	return toolOutcome{text: clipResult(string(b), limit)}, nil
+}
+
+// callKey names a tool call within the run: an agent's that is itself a
+// tool is below the call that runs it.
+func (r *graphRun) callKey(callID string) string {
+	if r.toolCall != "" {
+		return r.toolCall + "/" + callID
+	}
+	return callID
+}
+
+// defaultTool is what an agent takes as another agent's tool.
+func (agentNode) defaultTool(n *Node) ToolSettings {
+	return ToolSettings{Description: n.Name + ": an AI agent that works on one task with tools of its own and replies with the result. It sees only the task you write.",
+		Inputs: []ToolInput{{Name: "task", Type: "string", Required: true, Description: "What to do, with everything the agent needs to know"}}}
 }
 
 // recAt is a copy of the record at a path.
@@ -416,7 +470,7 @@ func (r *graphRun) approveTool(ctx context.Context, agent *NodeCall, t agentTool
 	desc := fmt.Sprintf("The AI Agent **%s** of Flow **%s** wants to call the tool **%s** (%s) with:\n\n```json\n%s\n```\n\nRun %s.",
 		agent.Node.Name, r.p.Name, t.Name, t.node.Name, clipResult(string(args), 8000), r.id)
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
-		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: agent.Path + "#tool:" + callID, SourceID: r.p.FlowID, SourceName: r.p.Name,
+		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: agent.Path + "#tool:" + r.callKey(callID), SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: fmt.Sprintf("Approve %s's call to %s", agent.Node.Name, t.Name), Description: desc, RequireAuth: true,
 		// Whoever triggered the run (and so may have written the prompt)
 		// cannot approve its tools; PermitApproval says who else can.

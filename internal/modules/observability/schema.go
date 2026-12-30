@@ -130,6 +130,18 @@ CREATE TABLE obs_slo_breaches(id bigserial PRIMARY KEY, slo_id uuid NOT NULL REF
  started_at timestamptz NOT NULL, ended_at timestamptz, worst double precision NOT NULL);
 CREATE UNIQUE INDEX obs_slo_breaches_open ON obs_slo_breaches(slo_id) WHERE ended_at IS NULL;
 CREATE INDEX obs_slo_breaches_slo ON obs_slo_breaches(slo_id, started_at DESC);`,
+	// Subscriptions to message brokers (subscriptions.go).
+	`CREATE TABLE obs_subscriptions(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, kind text NOT NULL CHECK(kind IN ('mqtt','kafka','nats')),
+ broker jsonb NOT NULL DEFAULT '{}', sealed jsonb NOT NULL DEFAULT '{}', run_as text NOT NULL DEFAULT '', topics jsonb NOT NULL DEFAULT '[]',
+ config jsonb NOT NULL DEFAULT '{}', relabel jsonb NOT NULL DEFAULT '[]', environment_id uuid, enabled boolean NOT NULL DEFAULT true,
+ status jsonb NOT NULL DEFAULT '{}', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);`,
+	`CREATE TABLE obs_snmp_devices(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, address text NOT NULL, reader text NOT NULL CHECK(reader IN ('core','agent')),
+ agent_server uuid, sign_in jsonb NOT NULL DEFAULT '{}', sealed jsonb NOT NULL DEFAULT '{}', groups text[] NOT NULL DEFAULT '{}', oids jsonb NOT NULL DEFAULT '[]',
+ interval_s integer NOT NULL DEFAULT 60, allow_private boolean NOT NULL DEFAULT false, environment_id uuid, enabled boolean NOT NULL DEFAULT true,
+ status jsonb NOT NULL DEFAULT '{}', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+CREATE INDEX obs_snmp_devices_agent ON obs_snmp_devices(agent_server) WHERE agent_server IS NOT NULL;`,
 }
 
 // migrate applies the module's migrations.

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { InTenant } from "../../../lib/in-tenant";
 import {
   Check,
   ChevronDown,
@@ -15,6 +23,7 @@ import { Modal } from "../../../components/ui";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { ports, type Graph, type NodeRun, type NodeSpec } from "./graph";
+import { COUNTED_TYPES } from "./proposal";
 import { ItemsView } from "./NodeDetails";
 import type { Item } from "./items";
 import "./executions.css";
@@ -736,6 +745,7 @@ function RunHeader({
   onReload: () => void;
   canRun: boolean;
 }) {
+  const inTenant = useContext(InTenant);
   const failedAt = run.nodes
     ?.find((n) => n.state === "failed")
     ?.path.split(/[[>]/)[0];
@@ -790,9 +800,11 @@ function RunHeader({
             Retry
           </button>
         )}
-        <a className="fx-btn" href={"#Executions?run=" + run.jobId}>
-          Open in Executions
-        </a>
+        {!inTenant && (
+          <a className="fx-btn" href={"#Executions?run=" + run.jobId}>
+            Open in Executions
+          </a>
+        )}
         {canRun && activeState(run.state) && (
           <button
             type="button"
@@ -886,13 +898,17 @@ function RunHeader({
       {run.errorFlowJob && (
         <div className="fx-note muted">
           This run started its Error Flow.{" "}
-          <a href={"#Executions?run=" + run.errorFlowJob}>Open Its Run</a>
+          {!inTenant && (
+            <a href={"#Executions?run=" + run.errorFlowJob}>Open Its Run</a>
+          )}
         </div>
       )}
       {run.errorOf && (
         <div className="fx-note muted">
           This is an Error Flow run for a failed run.{" "}
-          <a href={"#Executions?run=" + run.errorOf}>Open the Failed Run</a>
+          {!inTenant && (
+            <a href={"#Executions?run=" + run.errorOf}>Open the Failed Run</a>
+          )}
         </div>
       )}
     </>
@@ -1292,6 +1308,7 @@ function Inspector({
           side={side}
           initialView="table"
           version={[rec.state, ...(rec.outputCounts ?? [])].join(",")}
+          counted={side === "output" && COUNTED_TYPES.includes(rec.type)}
           empty={<p className="muted small">No items.</p>}
         />
       )}

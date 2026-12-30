@@ -55,6 +55,22 @@ func (m *Module) RunUsage(ctx context.Context) {
 		if err := m.RecheckDomains(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Tenancy: tenant domains were not checked again this round", "error", err)
 		}
+		// The email domains that lead to tenants' own providers
+		// (emaildomains.go).
+		if err := m.RecheckEmailDomains(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: tenant email domains were not checked again this round", "error", err)
+		}
+		// Each tenant's health (health.go), copies of tenants' data that
+		// expired (exports.go) and erasures whose Core stopped (erase.go).
+		if err := m.HealthOnce(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: tenants' health was not worked out this round", "error", err)
+		}
+		if err := sweepExports(ctx, m.DB); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: expired copies were not deleted this round", "error", err)
+		}
+		if err := m.resumeErasures(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: unfinished erasures were not taken up this round", "error", err)
+		}
 		// Archived tenants' containers stay stopped (archive.go).
 		if _, err := m.StopArchivedWork(ctx, 0); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Tenancy: archived tenants' work was not checked this round", "error", err)
@@ -146,6 +162,14 @@ func (m *Module) recordFlowRuns(ctx context.Context, day time.Time) error {
  ON CONFLICT(tenant_id,day,kind) DO UPDATE SET value=GREATEST(tenant_usage_daily.value,EXCLUDED.value),updated_at=now()`, day); err != nil {
 		return err
 	}
+	// The bytes of logs taken in on each of the last two days, so a day's
+	// last minutes count too.
+	if m.has("log_ingest") {
+		if _, err = tx.Exec(ctx, `INSERT INTO tenant_usage_daily(tenant_id,day,kind,value) SELECT tenant_id,day,'log_ingest',log_bytes FROM tenant_telemetry_usage WHERE day>=$1::date-1
+ ON CONFLICT(tenant_id,day,kind) DO UPDATE SET value=GREATEST(tenant_usage_daily.value,EXCLUDED.value),updated_at=now()`, day); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -188,6 +212,9 @@ func (m *Module) notices(ctx context.Context, used map[tenant.ID]map[string]int6
 	if err != nil {
 		return err
 	}
+	if used, err = m.withCustomers(ctx, used); err != nil {
+		return err
+	}
 	states := map[string]string{}
 	rows, err := m.DB.Query(ctx, `SELECT tenant_id,kind,level FROM tenant_quota_states`)
 	if err != nil {
@@ -207,7 +234,7 @@ func (m *Module) notices(ctx context.Context, used map[tenant.ID]map[string]int6
 	}
 	for _, t := range all {
 		for _, k := range Kinds {
-			if skip[k.Key] || !m.has(k.Key) || k.PerServer {
+			if skip[k.Key] || !m.has(k.Key) || k.unmetered() || k.Period == "now" {
 				continue
 			}
 			key := t.id.String() + "/" + k.Key
@@ -244,6 +271,8 @@ func (m *Module) tell(ctx context.Context, t tenantLimits, k Kind, lv string, us
 		body = fmt.Sprintf("%s is at %s; the limit is %s. ", k.Label, amount(k, used), amount(k, val(l.Hard)))
 		if k.Enforced {
 			body += "New ones are refused until some are removed or the limit is raised. Nothing was removed or stopped."
+		} else if k.Refuses != "" {
+			body += k.Refuses + " Nothing else was removed or stopped."
 		} else {
 			body += "Nothing was removed or stopped."
 		}
@@ -287,6 +316,8 @@ func amount(k Kind, v int64) string {
 		return fmt.Sprintf("%.1f %ciB", float64(v)/float64(div), "KMGTP"[exp])
 	case "tokens":
 		return strconv.FormatInt(v, 10) + " tokens"
+	case "days":
+		return strconv.FormatInt(v, 10) + " days"
 	}
 	return strconv.FormatInt(v, 10)
 }
@@ -294,6 +325,9 @@ func amount(k Kind, v int64) string {
 // prune removes daily usage older than usageRetention days, in batches.
 func (m *Module) prune(ctx context.Context, day time.Time) error {
 	cutoff := day.AddDate(0, 0, -usageRetention)
+	if _, err := m.DB.Exec(ctx, `DELETE FROM tenant_telemetry_usage WHERE day<$1`, cutoff); err != nil {
+		return err
+	}
 	for i := 0; i < 20; i++ {
 		tag, err := m.DB.Exec(ctx, `DELETE FROM tenant_usage_daily WHERE ctid IN (SELECT ctid FROM tenant_usage_daily WHERE day<$1 LIMIT 5000)`, cutoff)
 		if err != nil {

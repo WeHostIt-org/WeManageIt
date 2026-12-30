@@ -9,6 +9,7 @@ import { ErrorBox } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 
+import { pluginPath } from "./parts";
 import {
   KEEP,
   apply,
@@ -53,7 +54,7 @@ export function PluginConsole({
     setS({ ...start, phase: "opening" });
     try {
       const t = await api<{ path: string }>(
-        `/plugins/${encodeURIComponent(plugin)}/consoles/${encodeURIComponent(id)}/tickets`,
+        `${pluginPath(plugin)}/consoles/${encodeURIComponent(id)}/tickets`,
         "POST",
         { connection, args },
       );

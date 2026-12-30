@@ -119,6 +119,8 @@ export type PluginGrants = {
   cardBadges: string[];
   gadgets: string[];
   requestForms: string[];
+  /** Plugin API 24. */
+  customerContext: string[];
 };
 
 export const grantKinds: {
@@ -146,6 +148,11 @@ export const grantKinds: {
     label: "Plugins with Request Forms",
     hint: "Service desk request types may add these plugins' forms on the support portal. A check reads the answers and the request type.",
   },
+  {
+    key: "customerContext",
+    label: "Plugins with Customer Context",
+    hint: "Service desk requests show agents what these plugins know about the customer, and new requests get the inventory assets they name. A plugin reads the customer's name, email address and organisation, and the request's summary.",
+  },
 ];
 
 /** grantsOf reads the grants as space-separated text for a form. */
@@ -157,6 +164,7 @@ export function grantsText(
     cardBadges: (g?.cardBadges ?? []).join(" "),
     gadgets: (g?.gadgets ?? []).join(" "),
     requestForms: (g?.requestForms ?? []).join(" "),
+    customerContext: (g?.customerContext ?? []).join(" "),
   };
 }
 
@@ -174,6 +182,7 @@ export function grantsFrom(
     cardBadges: list(t.cardBadges),
     gadgets: list(t.gadgets),
     requestForms: list(t.requestForms),
+    customerContext: list(t.customerContext),
   };
 }
 
@@ -741,6 +750,7 @@ export type Infrastructure = {
     resolvedAt: string | null;
   }[];
   runbooks: Ref[];
+  actions: Ref[];
   deployments: Ref[];
   development: Ref[];
 };
@@ -820,6 +830,9 @@ export const can = (
 /** issueHash is the link of an issue. */
 export const issueHash = (key: string) => "#work/" + encodeURIComponent(key);
 
+/** A Git repository branches for issues can be made in. */
+export type BranchRepository = { id: string; name: string; branch: string };
+
 /** branchName is a branch for an issue: its key, then its summary in plain
  * lower-case words that need no quoting. */
 export function branchName(key: string, summary: string) {
@@ -855,6 +868,16 @@ export const usable = <T extends { ownerProjectId?: string }>(
   );
 
 export const workApi = {
+  branchRepositories: (issue: string) =>
+    api<BranchRepository[]>(
+      `/work/issues/${encodeURIComponent(issue)}/branches`,
+    ),
+  createBranch: (issue: string, body: { repository: string; name: string }) =>
+    api<{ name: string; url: string }>(
+      `/work/issues/${encodeURIComponent(issue)}/branches`,
+      "POST",
+      body,
+    ),
   schedule: (key: string, startDate: string, dueDate: string) =>
     api<{ key: string; startDate: string; dueDate: string }>(
       `/work/issues/${encodeURIComponent(key)}/schedule`,
@@ -1043,6 +1066,8 @@ export type BoardColumn = {
   statusIds: string[];
   min: number;
   max: number;
+  /** One of cardColourLabels, or empty for none. */
+  colour?: string;
 };
 
 export type QuickFilter = { name: string; field: string; value: string };
@@ -1124,6 +1149,9 @@ export type Card = {
   revision: number;
   updatedAt: string;
   flagged?: boolean;
+  /** The card's child issues, and how many of them are done. */
+  children: number;
+  childrenDone: number;
 };
 
 export type ColumnView = BoardColumn & {
@@ -1139,6 +1167,8 @@ export type BoardView = {
   sprints?: Sprint[];
   columns: ColumnView[];
   cards: Card[];
+  /** The epics that group the cards, in rank order. */
+  epics: Epic[];
   truncated: boolean;
   me: string;
   /** A board filter or lane query that no longer works (administrators only). */
@@ -1620,8 +1650,15 @@ export type Desk = {
   requestsPerMinute: number;
   hideAgentNames: boolean;
   inCalendarFeed: boolean;
+  /** The address email to customers comes from; empty is WeManageIt's. */
+  mailFrom?: string;
   /** onCallSchedule assigns new portal requests to whoever is on call. */
   onCallSchedule?: string;
+  /** Paged for new requests of pageTypes and, with pageOnBreach, when a
+   * request misses an SLA. */
+  escalationPolicy?: string;
+  pageTypes?: string[];
+  pageOnBreach?: boolean;
   /** The portal's accent tone and footer text. */
   accent?: "default" | "calm" | "warm" | "plain";
   footer?: string;
@@ -1753,6 +1790,8 @@ export type CustomerContext = {
   masked: boolean;
   org: string;
   requests: { key: string; summary: string; status: string }[];
+  /** Plugins that may tell this agent more about the customer. */
+  plugins?: string[];
 };
 export type KBFeedback = {
   pageId: string;
@@ -1847,6 +1886,11 @@ export const deskApi = {
     api<SLAState[]>(`/work/issues/${encodeURIComponent(key)}/sla`),
   customer: (key: string) =>
     api<CustomerContext>(`/work/issues/${encodeURIComponent(key)}/customer`),
+  customerPlugin: (key: string, plugin: string) =>
+    api<{ blocks: unknown[] }>(
+      `/work/issues/${encodeURIComponent(key)}/customer/${encodeURIComponent(plugin)}`,
+      "POST",
+    ),
   article: (key: string) =>
     api<{ id: string; draft: boolean }>(
       `/work/issues/${encodeURIComponent(key)}/article`,

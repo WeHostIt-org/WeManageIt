@@ -439,7 +439,7 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.create", id, "success")
+	m.audit(r, "docs.page.create", id)
 	_, p, err := m.pageWorld(ctx, v, id, View)
 	if err != nil {
 		fail(w, err, "Page")
@@ -552,7 +552,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 409, Conflict{Error: fmt.Sprintf("%s saved this page while you were editing it (revision %d). Compare the two and choose what to keep.", current.UpdatedByName, current.Revision), Code: "conflict", Current: current})
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.update", p.ID, "success")
+	m.audit(r, "docs.page.update", p.ID)
 	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")
@@ -687,7 +687,7 @@ func (m *Module) movePage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.move", p.ID, "success")
+	m.audit(r, "docs.page.move", p.ID)
 	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")
@@ -766,7 +766,7 @@ func (m *Module) deletePage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.delete", p.ID, "success")
+	m.audit(r, "docs.page.delete", p.ID)
 	platform.JSON(w, 200, map[string]any{"pageId": p.ID, "pages": len(ids)})
 }
 
@@ -1000,7 +1000,7 @@ func (m *Module) restorePage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.restore", p.ID, "success")
+	m.audit(r, "docs.page.restore", p.ID)
 	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")

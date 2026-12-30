@@ -408,7 +408,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	settings, _ := json.Marshal(c.Settings)
 	secrets, _ := json.Marshal(c.secrets)
-	sealed := m.Vault.SealFor(sealPurpose, c.ID, string(secrets))
+	sealed, err := m.keys().Seal(ctx, tenantOf(ctx), sealPurpose, c.ID, string(secrets))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if status == 201 {
 			var n int

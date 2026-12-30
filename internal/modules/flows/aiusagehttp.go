@@ -24,6 +24,9 @@ func (m *Module) registerAI(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/flows/ai/limits", m.putAILimit)
 	mux.HandleFunc("GET /api/flows/ai/prices", m.aiPrices)
 	mux.HandleFunc("PUT /api/flows/ai/prices", m.putAIPrice)
+	mux.HandleFunc("GET /api/flows/ai/prices/source", m.aiPriceSource)
+	mux.HandleFunc("PUT /api/flows/ai/prices/source", m.putAIPriceSource)
+	mux.HandleFunc("POST /api/flows/ai/prices/fetch", m.fetchAIPrices)
 	mux.HandleFunc("GET /api/flows/{id}/ai-sessions", m.sessions)
 	mux.HandleFunc("POST /api/flows/{id}/ai-sessions/clear", m.clearSession)
 }
@@ -264,45 +267,68 @@ func (m *Module) putAILimit(w http.ResponseWriter, r *http.Request) {
 // AIPrice is a model's price, in dollars per million tokens.
 type AIPrice struct {
 	Model string `json:"model"`
+	// Provider is set for a price from the price list, which holds for
+	// that provider's calls only.
+	Provider string `json:"provider,omitempty"`
 	llm.Price
-	// BuiltIn is a price WeManageIt ships; Custom one an administrator set,
-	// which wins.
+	// BuiltIn is a model WeManageIt ships a price for; Custom a price an
+	// administrator set, which wins.
 	BuiltIn bool `json:"builtIn"`
 	Custom  bool `json:"custom"`
+	// Source is where this price came from: custom, list or builtin. From
+	// names the list.
+	Source string `json:"source"`
+	From   string `json:"from,omitempty"`
+	// UpdatedAt is when the price last changed; CheckedAt when the list
+	// was last seen to have it.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy string     `json:"updatedBy,omitempty"`
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
 }
 
 func (m *Module) aiPrices(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	byModel := map[string]AIPrice{}
-	for k, p := range llm.BuiltinPrices() {
-		byModel[k] = AIPrice{Model: k, Price: p, BuiltIn: true}
-	}
-	rows, err := m.DB.Query(r.Context(), `SELECT model,input,output,cache_read,cache_write FROM ai_prices WHERE archived_at IS NULL`)
+	out, err := m.listedPrices(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not read prices")
 		return
 	}
+	covered := map[string]bool{}
+	for _, p := range out {
+		covered[p.Model] = covered[p.Model] || p.Provider == "ai_anthropic"
+	}
+	for k, p := range llm.BuiltinPrices() {
+		if !covered[k] {
+			out = append(out, AIPrice{Model: k, Price: p, BuiltIn: true, Source: "builtin"})
+		}
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT model,input,output,cache_read,cache_write,updated_at,updated_by FROM ai_prices WHERE archived_at IS NULL`)
+	if err != nil {
+		platform.Error(w, 500, "Could not read prices")
+		return
+	}
+	custom := map[string]AIPrice{}
 	for rows.Next() {
-		var p AIPrice
-		if rows.Scan(&p.Model, &p.Input, &p.Output, &p.CacheRead, &p.CacheWrite) == nil {
+		p := AIPrice{Custom: true, Source: "custom"}
+		var at time.Time
+		if rows.Scan(&p.Model, &p.Input, &p.Output, &p.CacheRead, &p.CacheWrite, &at, &p.UpdatedBy) == nil {
 			_, p.BuiltIn = llm.BuiltinPrice(p.Model)
-			p.Custom = true
-			byModel[p.Model] = p
+			p.UpdatedAt = &at
+			custom[p.Model] = p
 		}
 	}
 	rows.Close()
-	out := make([]AIPrice, 0, len(byModel))
-	for _, p := range byModel {
+	// A custom price replaces every other for its model.
+	out = slices.DeleteFunc(out, func(p AIPrice) bool { _, ok := custom[p.Model]; return ok })
+	for _, p := range custom {
 		out = append(out, p)
 	}
-	slices.SortFunc(out, func(a, b AIPrice) int {
-		if a.Model < b.Model {
-			return -1
-		}
-		return 1
-	})
+	if out == nil {
+		out = []AIPrice{}
+	}
+	sortPrices(out)
 	platform.JSON(w, 200, out)
 }
 

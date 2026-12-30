@@ -606,6 +606,10 @@
   position: sticky;
   top: 1rem;
 }
+.picture-open:has(> .asset-preview) {
+  display: block;
+  width: 100%;
+}
 .asset-preview {
   display: block;
   width: 100%;
@@ -645,7 +649,7 @@
   align-items: flex-start;
   gap: var(--space-12);
 }
-.image-input > img,
+.image-input > .picture-open img,
 .image-missing {
   flex: none;
   width: 6.5rem;

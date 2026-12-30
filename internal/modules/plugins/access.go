@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 )
 
@@ -54,7 +55,7 @@ type Relayer interface {
 // guests, run steps as root and reveal break-glass passwords.
 var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime", "/api/versions", "/api/settings", "/api/registries",
 	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads", "/api/proxmox-pbs-migration",
-	"/api/proxmox-provisioning"}
+	"/api/proxmox-provisioning", "/api/tenant/plugins"}
 
 const relayPath = "/api/plugin-runtime/relay"
 
@@ -179,6 +180,11 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if err := checkRoutes(mf, values); err != nil {
 		return g, err
 	}
+	if inv.TenantOwned {
+		if err := m.checkTenantHosts(ctx, mf, inv.Tenant, values); err != nil {
+			return g, err
+		}
+	}
 	if inv.Owner != "" {
 		// A workspace's connection reaches private networks only when an
 		// administrator allowed it, and never this machine (workspaces.go).
@@ -260,7 +266,7 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		// relayed or pinned hosts.
 		return g, nil
 	}
-	if inv.Owner != "" && user.ID == "" {
+	if (inv.Owner != "" || inv.Tenant > tenant.Platform) && user.ID == "" {
 		// A workspace connection's background run gets an egress-only token:
 		// relayed, pinned and credentialed hosts, never ctx.wmi.
 		ops = nil
@@ -275,7 +281,7 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if base == "" || pluginkit.URLHost(base) == "" {
 		return g, errors.New("WeManageIt's own address is not set, so plugins cannot reach it")
 	}
-	if user.ID == "" && inv.Owner == "" {
+	if user.ID == "" && inv.Owner == "" && inv.Tenant <= tenant.Platform {
 		return g, errors.New("This plugin acts in WeManageIt, so an administrator must call it")
 	}
 	raw := make([]byte, 32)
@@ -293,8 +299,8 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if user.ID != "" {
 		holder = user.ID
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login,credential,tool) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login, credentialOf(inv), inv.Tool); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login,credential,tool,for_tenant,for_role) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login, credentialOf(inv), inv.Tool, max(int64(inv.Tenant), 1), inv.tokenRole()); err != nil {
 		return g, errors.New("Could not issue the plugin's credentials")
 	}
 	byName := map[string]map[string]string{}
@@ -331,15 +337,17 @@ func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, int,
 	var raw []byte
 	var holder *string
 	var plugin string
-	err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(u.id::text,''),COALESCE(u.username,''),COALESCE(u.role,''),t.operations,t.user_id::text,t.plugin_id FROM plugin_tokens t LEFT JOIN users u ON u.id=t.user_id
-WHERE t.digest=$1 AND t.expires_at>now() AND (t.user_id IS NULL OR u.status='active')`, tokenDigest(token)).Scan(&u.ID, &u.Username, &u.Role, &raw, &holder, &plugin)
+	var forTenant tenant.ID
+	err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(u.id::text,''),COALESCE(u.username,''),COALESCE(u.role,''),t.operations,t.user_id::text,t.plugin_id,t.for_tenant FROM plugin_tokens t LEFT JOIN users u ON u.id=t.user_id
+WHERE t.digest=$1 AND t.expires_at>now() AND (t.user_id IS NULL OR u.status='active')`, tokenDigest(token)).Scan(&u.ID, &u.Username, &u.Role, &raw, &holder, &plugin, &forTenant)
 	if err != nil || (holder != nil && u.ID == "") {
 		return u, 401, "Plugin credentials expired with their call"
 	}
 	if r.Method == "POST" && r.URL.Path == relayPath {
-		if holder == nil {
+		if holder == nil || forTenant > tenant.Platform {
 			// An egress-only token (a workspace connection's background
-			// run) acts for nobody: it only relays.
+			// run) acts for nobody: it only relays. So does a tenant's
+			// here: the relay asks the token, not the person.
 			u = platform.User{Username: "plugin:" + plugin}
 		}
 		return u, 0, ""
@@ -408,7 +416,8 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	var raw []byte
 	var plugin, conn, credential string
 	var login, tool bool
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,credential,tool FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login, &credential, &tool); err != nil {
+	var forTenant tenant.ID
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,credential,tool,for_tenant FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login, &credential, &tool, &forTenant); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
 	}
@@ -457,7 +466,7 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		// A node handler's Credential, which Credentials v2 adds (nodes.go).
 		res, err = m.credentialRequest(r.Context(), credential, in.Method, target.String(), header, body)
 	} else {
-		res, err = m.relayed(r.Context(), w, plugin, conn, login, agent, in, target, header, body)
+		res, err = m.relayed(r.Context(), w, plugin, conn, login, forTenant, agent, in, target, header, body)
 		if res == nil && err == nil {
 			return
 		}
@@ -521,8 +530,8 @@ func defaultPort(u *url.URL) bool {
 
 // relayed makes a handler's request through Core or an agent; a nil
 // response and error means it already answered.
-func (m *Module) relayed(ctx context.Context, w http.ResponseWriter, plugin, conn string, login bool, agent string, in RelayInput, target *url.URL, header http.Header, body []byte) (*http.Response, error) {
-	e, err := m.egressContext(ctx, plugin, conn, login)
+func (m *Module) relayed(ctx context.Context, w http.ResponseWriter, plugin, conn string, login bool, forTenant tenant.ID, agent string, in RelayInput, target *url.URL, header http.Header, body []byte) (*http.Response, error) {
+	e, err := m.egressContext(ctx, plugin, conn, login, forTenant)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return nil, nil

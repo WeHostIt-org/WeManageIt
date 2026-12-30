@@ -35,6 +35,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/inventory/matches", m.matches)
 	mux.HandleFunc("POST /api/inventory/matches/{id}/decision", m.decideMatch)
 	mux.HandleFunc("GET /api/inventory/graph", m.graphRoute)
+	mux.HandleFunc("GET /api/inventory/database-use", m.databaseUse)
 	mux.HandleFunc("GET /api/inventory/health", m.healthRoute)
 	mux.HandleFunc("POST /api/inventory/impact", m.impact)
 	mux.HandleFunc("GET /api/inventory/export", m.export)

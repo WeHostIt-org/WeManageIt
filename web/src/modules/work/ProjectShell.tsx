@@ -2,13 +2,16 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
 } from "react";
 import { FolderKanban, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { usePane } from "../../lib/panes";
 import { pageVisible, useSectionView } from "../../lib/sections";
 import {
   flatTarget,
@@ -19,13 +22,20 @@ import {
 } from "../../lib/workroute";
 import type { Page } from "../../lib/workspaces";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { Empty, ErrorBox } from "../../components/ui";
+import { Empty, ErrorBox, Modal } from "../../components/ui";
+import { PageGuide } from "../../components/PageGuide";
 import RowMenu from "../../components/RowMenu";
+import Splitter from "../../components/Splitter";
 import { Tabs } from "../../components/workspace";
-import { besideOf, hashWith, linkedIssue } from "./panel";
+import { besideOf, hashWith, linkedIssue, usualPanel } from "./panel";
 import { boardApi, issueFromHash, workApi, type Project } from "./model";
 import { ProjectBadge, ProjectStar } from "./ProjectBadge";
-import { projectsChanged, projectsEvent, useWorkHash } from "./store";
+import {
+  projectsChanged,
+  projectsEvent,
+  usePreferences,
+  useWorkHash,
+} from "./store";
 import "./work.css";
 
 const IssueView = lazy(() => import("./IssueView"));
@@ -137,6 +147,27 @@ function ProjectPage({
   const panel = useRef<HTMLElement>(null);
   const opener = useRef("");
   const moveFocus = useRef(false);
+  const popup = usePreferences().issueOpens === "popup";
+  // The panel's size, in percent: the usual one until the person drags it.
+  const [usual, setUsual] = useState(34);
+  const ready = !!project;
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const measure = () =>
+      setUsual(
+        usualPanel(
+          el.clientWidth,
+          parseFloat(getComputedStyle(document.documentElement).fontSize),
+        ),
+      );
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ready]);
+  const [size, setSize] = usePane("work/issue", usual);
   useEffect(() => {
     if (beside && moveFocus.current)
       panel.current?.focus({ preventScroll: true });
@@ -196,7 +227,8 @@ function ProjectPage({
   return (
     <div
       className="work-frame"
-      data-panel={beside || undefined}
+      data-panel={(!popup && beside) || undefined}
+      style={{ "--work-panel": size + "cqi" } as CSSProperties}
       ref={frame}
       onClick={openBeside}
     >
@@ -234,7 +266,35 @@ function ProjectPage({
           </Suspense>
         </Tabs>
       </div>
-      {beside && (
+      {beside && popup && (
+        <Modal
+          title={`Issue ${beside}`}
+          wide
+          className="work-popup"
+          onClose={close}
+          // A field saves by itself; text someone is writing does not.
+          unsaved={(d) =>
+            [...d.querySelectorAll("textarea")].some((t) => t.value.trim())
+          }
+        >
+          <Suspense fallback={<LoadingPlaceholder label="Loading the issue" />}>
+            <IssueView issueKey={beside} pane onClose={close} />
+          </Suspense>
+        </Modal>
+      )}
+      {beside && !popup && (
+        <Splitter
+          label="Issue Panel Size"
+          value={size}
+          min={20}
+          max={65}
+          floor={360}
+          orientation="vertical"
+          grow={-1}
+          onChange={setSize}
+        />
+      )}
+      {beside && !popup && (
         <aside
           className="work-panel"
           aria-label={`Issue ${beside}`}
@@ -263,6 +323,7 @@ function ProjectHead({ project }: { project: Project }) {
     <header className="work-head resource-title" data-tour="page-title">
       <ProjectBadge projectKey={project.key} />
       <h1>{project.name}</h1>
+      <PageGuide />
       <ProjectStar project={project} />
       <RowMenu
         label={project.name}

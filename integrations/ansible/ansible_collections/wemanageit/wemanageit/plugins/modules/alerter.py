@@ -60,6 +60,9 @@ options:
     description: "Let people send their AI digests through it."
     type: bool
     default: false
+  technical_details:
+    description: "Put errors, addresses, server names and links into uptime messages. Left out, chat channels get plain messages that customers can read."
+    type: bool
   update_secrets:
     description: "Secrets cannot be compared, as WeManageIt never returns them. on_create sends them for a new object or together with another change; always sends them on every run."
     type: str

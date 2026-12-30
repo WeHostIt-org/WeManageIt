@@ -12,12 +12,13 @@ import (
 	"unicode"
 )
 
-const cloudUsage = "usage: wmi cloud overview | servers [--kind K] [--connection NAME] | pools | activity | findings  (each takes --json)"
+const cloudUsage = "usage: wmi cloud overview | servers [--kind K] [--connection NAME] | resources [--kind K] | pools | activity | findings | spend [--by GROUP] [--tag NAME] [--month YYYY-MM] | prices [--connection NAME] [--location L] | limits | stop-all --reason TEXT  (each takes --json)"
 
 // cloud reads Cloud (docs/CLOUD.md): connections, servers, pools, activity
-// and housekeeping findings. It changes nothing: creating, resizing,
-// stopping and destroying servers happen in the web interface or through
-// the API, with their typed confirmations and sign-in.
+// housekeeping findings, spend, prices and account limits. The one thing it
+// changes is the kill switch, and only on: creating, resizing, stopping and
+// destroying servers happen in the web interface or through a Flow, with
+// their typed confirmations, sign-in and Approvals.
 func (c *CLI) cloud(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return usageError(cloudUsage)
@@ -25,8 +26,13 @@ func (c *CLI) cloud(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("cloud", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	asJSON := fs.Bool("json", false, "print JSON")
-	kind := fs.String("kind", "", "servers: managed, agent, unmanaged or unknown")
-	conn := fs.String("connection", "", "servers: only this connection (name or ID)")
+	kind := fs.String("kind", "", "servers: managed, agent, unmanaged or unknown; resources: snapshot, volume, ip, firewall, network or ssh-key")
+	conn := fs.String("connection", "", "servers, resources, prices: only this connection (name or ID)")
+	by := fs.String("by", "", "spend: provider, pool, customer, game, role, kind, server or tag")
+	tag := fs.String("tag", "", "spend: the tag to group by")
+	month := fs.String("month", "", "spend: the month, YYYY-MM")
+	location := fs.String("location", "", "prices: only this location")
+	reason := fs.String("reason", "", "stop-all: why, for the people who find it stopped")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return err
@@ -218,7 +224,244 @@ func (c *CLI) cloud(ctx context.Context, args []string) error {
 		fmt.Fprintf(c.Stdout, "Estimated monthly for these: %s. Nothing is changed because of a finding.\n", money(v.Monthly))
 		return nil
 	}
+	switch args[0] {
+	case "resources":
+		return c.cloudResources(ctx, *kind, *conn, *asJSON)
+	case "spend":
+		return c.cloudSpend(ctx, *by, *tag, *month, *asJSON)
+	case "prices":
+		return c.cloudPrices(ctx, *conn, *location, *asJSON)
+	case "limits":
+		var list []struct {
+			Connection string `json:"connection"`
+			Name       string `json:"name"`
+			Used       int    `json:"used"`
+			Most       int    `json:"most"`
+			Percent    int    `json:"percent"`
+		}
+		if err = c.api(ctx, "GET", "/api/cloud/quotas", nil, &list); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		rows := [][]string{}
+		for _, x := range list {
+			rows = append(rows, []string{plain(x.Connection), plain(x.Name), fmt.Sprintf("%d of %d", x.Used, x.Most), strconv.Itoa(x.Percent) + "%"})
+		}
+		c.table("CONNECTION\tLIMIT\tUSED\tPERCENT", rows)
+		return nil
+	case "stop-all":
+		if strings.TrimSpace(*reason) == "" {
+			return usageError("wmi cloud stop-all needs --reason TEXT")
+		}
+		return c.cloudStopAll(ctx, *reason, *asJSON)
+	}
 	return usageError(cloudUsage)
+}
+
+func (c *CLI) cloudResources(ctx context.Context, kind, conn string, asJSON bool) error {
+	q := url.Values{}
+	if kind != "" {
+		q.Set("kind", kind)
+	}
+	if conn != "" {
+		id, err := c.cloudConnection(ctx, conn)
+		if err != nil {
+			return err
+		}
+		q.Set("provider", id)
+	}
+	var v struct {
+		Resources []struct {
+			Kind       string  `json:"kind"`
+			Name       string  `json:"name"`
+			Connection string  `json:"connection"`
+			Location   string  `json:"location"`
+			SizeGB     float64 `json:"sizeGb"`
+			Monthly    string  `json:"monthly"`
+			Currency   string  `json:"currency"`
+			InUse      bool    `json:"inUse"`
+			Origin     string  `json:"origin"`
+			ServerName string  `json:"serverName"`
+		} `json:"resources"`
+		Restricted bool `json:"restricted"`
+	}
+	if err := c.api(ctx, "GET", "/api/cloud/resources?"+q.Encode(), nil, &v); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(v.Resources)
+	}
+	rows := [][]string{}
+	for _, x := range v.Resources {
+		size := ""
+		if x.SizeGB > 0 {
+			size = strconv.FormatFloat(x.SizeGB, 'f', -1, 64) + " GB"
+		}
+		used := "no"
+		if x.InUse {
+			used = "yes"
+		}
+		rows = append(rows, []string{x.Kind, plain(x.Name), plain(x.Connection), dash(plain(x.Location)), dash(size), dash(plain(x.ServerName)), used, x.Origin, x.Monthly + " " + x.Currency})
+	}
+	c.table("KIND\tNAME\tCONNECTION\tLOCATION\tSIZE\tSERVER\tIN USE\tORIGIN\tMONTHLY", rows)
+	if v.Restricted {
+		fmt.Fprintln(c.Stdout, "Only what belongs to Servers you can read is shown.")
+	}
+	return nil
+}
+
+func (c *CLI) cloudSpend(ctx context.Context, by, tag, month string, asJSON bool) error {
+	q := url.Values{}
+	if tag != "" && by == "" {
+		by = "tag"
+	}
+	for k, v := range map[string]string{"by": by, "tag": tag, "month": month} {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	type row struct {
+		Label    string `json:"label"`
+		Currency string `json:"currency"`
+		Servers  int    `json:"servers"`
+		Spent    string `json:"spent"`
+		Forecast string `json:"forecast"`
+		Budget   string `json:"budget"`
+		Percent  int    `json:"percent"`
+		Revenue  string `json:"revenue"`
+		Margin   string `json:"margin"`
+	}
+	var v struct {
+		Month  string `json:"month"`
+		By     string `json:"by"`
+		Totals []row  `json:"totals"`
+		Rows   []row  `json:"rows"`
+		Since  string `json:"since"`
+	}
+	if err := c.api(ctx, "GET", "/api/cloud/spend?"+q.Encode(), nil, &v); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(v)
+	}
+	rows := [][]string{}
+	add := func(x row, label string) {
+		budget := dash(x.Budget)
+		if x.Budget != "" {
+			budget = fmt.Sprintf("%s (%d%%)", x.Budget, x.Percent)
+		}
+		rows = append(rows, []string{label, strconv.Itoa(x.Servers), x.Spent + " " + x.Currency, x.Forecast, budget, dash(x.Revenue), dash(x.Margin)})
+	}
+	for _, x := range v.Rows {
+		add(x, dash(plain(x.Label)))
+	}
+	for _, x := range v.Totals {
+		add(x, "Total")
+	}
+	c.table(strings.ToUpper(v.By)+"\tSERVERS\tSPENT\tMONTH'S END\tBUDGET\tREVENUE\tMARGIN", rows)
+	fmt.Fprintf(c.Stdout, "Estimates for %s from the providers' list prices, before tax; counted since %s.\n", v.Month, dash(v.Since))
+	return nil
+}
+
+func (c *CLI) cloudPrices(ctx context.Context, conn, location string, asJSON bool) error {
+	var conns []struct{ ID, Name string }
+	if err := c.api(ctx, "GET", "/api/cloud/providers", nil, &conns); err != nil {
+		return err
+	}
+	type offer struct {
+		Connection string `json:"connection"`
+		Type       string `json:"type"`
+		VCPUs      int    `json:"vcpus"`
+		MemoryMB   int    `json:"memoryMb"`
+		DiskGB     int    `json:"diskGb"`
+		Location   string `json:"location"`
+		Monthly    string `json:"monthly"`
+		Currency   string `json:"currency"`
+		Allowed    bool   `json:"allowed"`
+		price      float64
+	}
+	offers, found := []offer{}, false
+	for _, x := range conns {
+		if conn != "" && x.ID != conn && !strings.EqualFold(x.Name, conn) {
+			continue
+		}
+		found = true
+		var cat struct {
+			Currency string `json:"currency"`
+			Types    []struct {
+				ID         string            `json:"id"`
+				VCPUs      int               `json:"vcpus"`
+				MemoryMB   int               `json:"memoryMb"`
+				DiskGB     int               `json:"diskGb"`
+				Prices     map[string]string `json:"prices"`
+				Deprecated bool              `json:"deprecated"`
+				Allowed    bool              `json:"allowed"`
+			} `json:"types"`
+		}
+		if err := c.api(ctx, "GET", "/api/cloud/providers/"+url.PathEscape(x.ID)+"/catalog", nil, &cat); err != nil {
+			return err
+		}
+		for _, t := range cat.Types {
+			for at, p := range t.Prices {
+				price, err := strconv.ParseFloat(p, 64)
+				if err != nil || t.Deprecated || location != "" && at != location {
+					continue
+				}
+				offers = append(offers, offer{x.Name, t.ID, t.VCPUs, t.MemoryMB, t.DiskGB, at, p, cat.Currency, t.Allowed, price})
+			}
+		}
+	}
+	if conn != "" && !found {
+		return errors.New("no cloud connection is named " + strconv.Quote(conn))
+	}
+	sort.Slice(offers, func(i, j int) bool {
+		a, b := offers[i], offers[j]
+		if a.Currency != b.Currency {
+			return a.Currency < b.Currency
+		}
+		if a.price != b.price {
+			return a.price < b.price
+		}
+		return a.Connection+a.Type+a.Location < b.Connection+b.Type+b.Location
+	})
+	if asJSON {
+		return c.printJSON(offers)
+	}
+	rows := [][]string{}
+	for _, o := range offers {
+		rails := "outside"
+		if o.Allowed {
+			rails = "within"
+		}
+		rows = append(rows, []string{plain(o.Connection), plain(o.Type), strconv.Itoa(o.VCPUs), fmt.Sprintf("%g GB", float64(o.MemoryMB)/1024), fmt.Sprintf("%d GB", o.DiskGB), plain(o.Location), o.Monthly + " " + o.Currency, rails})
+	}
+	c.table("CONNECTION\tTYPE\tVCPUS\tMEMORY\tDISK\tLOCATION\tMONTHLY\tRAILS", rows)
+	return nil
+}
+
+// cloudStopAll turns the kill switch on. Only a person in the web interface
+// turns it off again.
+func (c *CLI) cloudStopAll(ctx context.Context, reason string, asJSON bool) error {
+	var s map[string]any
+	if err := c.api(ctx, "GET", "/api/cloud/settings", nil, &s); err != nil {
+		return err
+	}
+	if s["paused"] == true {
+		fmt.Fprintln(c.Stdout, "Cloud changes are already stopped.")
+		return nil
+	}
+	s["paused"], s["pauseReason"] = true, reason
+	var out any
+	if err := c.api(ctx, "PUT", "/api/cloud/settings", s, &out); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(out)
+	}
+	fmt.Fprintln(c.Stdout, "Stopped every Cloud change. Turn them on again on the Cloud page, under Settings.")
+	return nil
 }
 
 // cloudConnection finds a connection's ID by name or ID.

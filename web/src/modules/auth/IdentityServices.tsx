@@ -28,6 +28,7 @@ type ServiceAccount = {
   expiresAt: string | null;
   lastUsed: string | null;
   keys: number;
+  manageAccess: boolean;
 };
 type ServiceKey = {
   id: string;
@@ -112,6 +113,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
                 expiresAt: null,
                 lastUsed: null,
                 keys: 0,
+                manageAccess: false,
               })
             }
           >
@@ -143,6 +145,12 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
                     </strong>
                     <br />
                     <small className="muted">{s.purpose}</small>
+                    {s.manageAccess && (
+                      <small className="muted">
+                        <ShieldCheck size={12} aria-hidden="true" /> Its keys
+                        manage groups and roles
+                      </small>
+                    )}
                   </td>
                   <td>{s.role}</td>
                   <td>{s.owner}</td>
@@ -217,6 +225,7 @@ function ServiceForm({
         role: a.role,
         ownerId: a.ownerId,
         status: a.status,
+        manageAccess: a.manageAccess,
         expiresAt: a.expiresAt ? new Date(a.expiresAt).toISOString() : null,
       };
       await api(
@@ -287,6 +296,15 @@ function ServiceForm({
             onChange={(e) => setA({ ...a, expiresAt: e.target.value || null })}
           />
         </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={a.manageAccess}
+            onChange={(e) => setA({ ...a, manageAccess: e.target.checked })}
+          />
+          Its keys may manage groups and roles, giving only what this account
+          holds itself (super administrators only)
+        </label>
         {a.id && (
           <label className="check">
             <input

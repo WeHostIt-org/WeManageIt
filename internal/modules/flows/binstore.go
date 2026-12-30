@@ -458,6 +458,9 @@ type runBinary struct {
 // run to it. It reads body up to the largest file allowed, and fails past
 // the file or the run limit.
 func (m *Module) writeBinary(ctx context.Context, workspace, job string, track *runBinary, body io.Reader, name, mime string) (BinaryRef, error) {
+	if inTenant(ctx) {
+		return BinaryRef{}, errTenantFiles
+	}
 	if m.DB == nil && m.testIndex == nil {
 		return BinaryRef{}, errNoBinaryStore
 	}

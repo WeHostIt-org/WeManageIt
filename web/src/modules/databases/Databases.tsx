@@ -70,6 +70,8 @@ import {
   type Sample,
   type Settings,
 } from "./model";
+import { serves, useEdition } from "../../lib/edition";
+import { UsedBy } from "../inventory/UsedBy";
 import { OpenView } from "../../lib/pagewidth";
 import SetupChecklist, {
   NothingFound,
@@ -475,8 +477,12 @@ function InstancePage({
       setError(message(e));
     }
   }
+  const edition = useEdition();
   const connectionPanels = (
-    <ConnectionPanels instance={i} detail={detail} admin={admin} />
+    <>
+      <ConnectionPanels instance={i} detail={detail} admin={admin} />
+      {serves(edition, "inventory") && <UsedBy database={i.id} />}
+    </>
   );
   return (
     <div className="workspace-page db-page">

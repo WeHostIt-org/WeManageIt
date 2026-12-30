@@ -65,7 +65,7 @@ func (m *Manifest) api14Problems(handler func(where, name, mode string), bad fun
 }
 
 // CoreContribution says which contribution a handler serves ("publish"
-// or "mesh" of API 14, "siteRoute" of API 17, "network" of API 22, "secretRotator" of API 23, "cutover" of API 12), or "": such a handler runs only when Core itself
+// or "mesh" of API 14, "siteRoute" of API 17, "network" of API 22, "secretRotator" of API 23, "signOn" of API 24, "cutover" of API 12), or "": such a handler runs only when Core itself
 // runs it for that contribution.
 func (m *Manifest) CoreContribution(handler string) string {
 	if m.siteRouteHandler(handler) {
@@ -76,6 +76,9 @@ func (m *Manifest) CoreContribution(handler string) string {
 	}
 	if m.secretRotatorHandler(handler) {
 		return "secretRotator"
+	}
+	if m.signOnHandler(handler) {
+		return "signOn"
 	}
 	c := m.Contributes
 	if x := cutoverOf(m); x != nil && handler != "" && (handler == x.Records || handler == x.Apply || handler == x.Maintenance) {

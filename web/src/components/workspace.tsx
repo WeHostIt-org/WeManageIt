@@ -373,6 +373,7 @@ export function Tabs({
 
 export function Panel({
   title,
+  detail,
   meta,
   action,
   children,
@@ -380,6 +381,8 @@ export function Panel({
   flush = false,
 }: {
   title: string;
+  /** What the panel holds, in a line under its title. */
+  detail?: string;
   meta?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
@@ -390,7 +393,14 @@ export function Panel({
   return (
     <section className={"rpanel " + className} aria-labelledby={id}>
       <header>
-        <h2 id={id}>{title}</h2>
+        {detail ? (
+          <div className="rpanel-titles">
+            <h2 id={id}>{title}</h2>
+            <p>{detail}</p>
+          </div>
+        ) : (
+          <h2 id={id}>{title}</h2>
+        )}
         {(meta || action) && (
           <div className="rpanel-aside">
             {meta && <span className="rpanel-meta">{meta}</span>}

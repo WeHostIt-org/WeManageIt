@@ -43,6 +43,13 @@ func (m *Module) blocked(ctx context.Context, s Source, p Proposal) error {
 			return errors.New("A policy refuses " + f.To + ": " + f.Policy)
 		}
 	}
+	for _, a := range p.Evidence.Affected {
+		for _, r := range a.Rules {
+			if r.Mode == "block" {
+				return errors.New("A deploy policy refuses " + a.Name + ": " + r.Message)
+			}
+		}
+	}
 	type at struct{ env, kind, id, name string }
 	list := []at{}
 	if s.Kind == Repository {
@@ -315,11 +322,11 @@ func (m *Module) stackEdit(ctx context.Context, s Source, p Proposal, actor stri
 	if f.Refusal != "" {
 		return f, errors.New(f.Refusal)
 	}
-	files, _, err := edited(contents{files: map[string]string{stackPath: f.Definition}}, p.Updates, back)
+	files, _, err := edited(contents{files: map[string]string{StackPath: f.Definition}}, p.Updates, back)
 	if err != nil {
 		return f, err
 	}
-	return f, m.SaveStack(ctx, f.ID, f.Version, string(files[stackPath]), platform.User{Username: actor})
+	return f, m.SaveStack(ctx, f.ID, f.Version, string(files[StackPath]), platform.User{Username: actor})
 }
 
 func (m *Module) applyStack(ctx context.Context, s Source, p Proposal, actor string, out io.Writer) (string, bool, error) {
@@ -628,7 +635,7 @@ func (m *Module) still(ctx context.Context, s Source, p Proposal) error {
 	if f.Refusal != "" {
 		return errors.New(f.Refusal)
 	}
-	if _, _, err = edited(contents{files: map[string]string{stackPath: f.Definition}}, p.Updates, true); err != nil {
+	if _, _, err = edited(contents{files: map[string]string{StackPath: f.Definition}}, p.Updates, true); err != nil {
 		return fmt.Errorf("The Compose file changed since this update, so rolling back would undo a later change (%w)", err)
 	}
 	for _, u := range p.Updates {

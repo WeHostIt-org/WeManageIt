@@ -19,6 +19,11 @@ func TestBuildTemplates(t *testing.T) {
 	}
 	cache := t.TempDir()
 	for _, framework := range Frameworks {
+		// A drag-and-drop app starts without a backend and with nothing to
+		// bundle from npm: TestVisualBuild builds it.
+		if framework == "visual" {
+			continue
+		}
 		t.Run(framework, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 			defer cancel()

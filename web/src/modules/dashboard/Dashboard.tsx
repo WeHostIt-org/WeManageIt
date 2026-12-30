@@ -16,10 +16,12 @@ import {
   ChevronRight,
   ExternalLink,
   Info,
+  House,
   Pencil,
   Plus,
   Redo2,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings as SettingsIcon,
   Share2,
@@ -57,7 +59,9 @@ import {
   loadTemplates,
   newID,
   preview,
+  resetDashboard,
   saveDashboard,
+  savePreferences,
   setHashParams,
   useData,
   type Catalog,
@@ -65,6 +69,7 @@ import {
   type DashboardLink,
   type DashboardSummary,
   type Data,
+  type PreferencesView,
   type Template,
   type Widget,
 } from "./model";
@@ -73,6 +78,7 @@ import { sectionView } from "../../lib/sections";
 import { OpenView } from "../../lib/pagewidth";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
+import { CustomizeButton, ResetHome } from "./Home";
 import Share from "./Share";
 import {
   AnnotationToggles,
@@ -119,7 +125,7 @@ import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
 import { clampRefresh, refreshMsOf, useLiveSettings } from "./live";
 import { LiveAnnouncer } from "./LiveStatus";
-import { currentEdition } from "../../lib/edition";
+import { currentEdition, pageServed } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
 import PanelActions, { type PanelAction } from "./PanelActions";
 import { chromeOf, withoutKiosk } from "./chrome";
@@ -320,6 +326,8 @@ function DashboardView({
     [catalog, setCatalog] = useState<Catalog | null>(null),
     [session, setSession] = useState<Session | null>(null),
     [picking, setPicking] = useState(false),
+    [prefs, setPrefs] = useState<PreferencesView | null>(null),
+    [resetting, setResetting] = useState(false),
     [configuring, setConfiguring] = useState<{
       id: string;
       live: boolean;
@@ -378,6 +386,14 @@ function DashboardView({
       .then(setCatalog)
       .catch((e) => setError(message(e)));
   }, []);
+  // The home page the person has, and what it can be reset to.
+  const reloadPrefs = () =>
+    loadPreferences()
+      .then(setPrefs)
+      .catch(() => undefined);
+  useEffect(() => {
+    void reloadPrefs();
+  }, []);
   const reloadList = () =>
     loadDashboards()
       .then(setList)
@@ -406,8 +422,16 @@ function DashboardView({
         const d = await loadDashboard(target);
         if (alive) {
           setBoard(d);
-          setSession(null);
           setError("");
+          // A link with edit=1 (Customize) opens it ready to change.
+          const p = hashParams();
+          const edit = p.get("edit") === "1" && !!d.canEdit;
+          setSession(edit ? { draft: d, undo: [], redo: [] } : null);
+          setPicking(edit);
+          if (p.has("edit")) {
+            p.delete("edit");
+            setHashParams(p);
+          }
         }
       } catch (e) {
         if (alive) setError(message(e));
@@ -438,6 +462,41 @@ function DashboardView({
   }, [board?.id]);
 
   const shown = session?.draft ?? board;
+  // What the person may do with it as a home page.
+  const mine = !!board && board.ownerId === user.id && !board.folderId;
+  const opensFirst =
+    prefs?.startPage === "dashboard" && prefs.defaultDashboardId === board?.id;
+  const choose = (startPage: "overview" | "dashboard", id: string) =>
+    savePreferences({ startPage, defaultDashboardId: id })
+      .then(reloadPrefs)
+      .catch((e) => setError(message(e)));
+  const homeActions: RowAction[] =
+    !board || !prefs?.ownHome || !pageServed(currentEdition(), "Overview")
+      ? []
+      : [
+          opensFirst
+            ? {
+                label: "Open on Overview Instead",
+                icon: House,
+                onSelect: () => choose("overview", board.id),
+              }
+            : {
+                label: "Open After I Sign In",
+                icon: House,
+                onSelect: () => choose("dashboard", board.id),
+              },
+          ...(mine &&
+          prefs.defaultDashboardId === board.id &&
+          prefs.home?.dashboardId !== board.id
+            ? [
+                {
+                  label: "Reset to the Default…",
+                  icon: RotateCcw,
+                  onSelect: () => setResetting(true),
+                },
+              ]
+            : []),
+        ];
   // The dashboard's own series palette, while it is shown.
   setSeriesPalette(
     (shown?.look as { palette?: string[] } | undefined)?.palette ?? null,
@@ -805,7 +864,7 @@ function DashboardView({
       setSession(null);
       setError("");
       setConflict(false);
-      if (saved.slug !== board?.slug)
+      if (saved.ownerId === user.id && saved.slug !== board?.slug)
         history.replaceState(null, "", dashboardHash(saved.slug, hashParams()));
       void reloadList();
       return saved;
@@ -1423,6 +1482,7 @@ function DashboardView({
           meta={
             <>
               {shown.description && <>{shown.description} · </>}
+              {opensFirst && <>Opens after you sign in · </>}
               {data ? <Ago at={data.at} prefix="updated " /> : "Loading data"}
               {custom && <> · Own layout for {bpLabel.toLowerCase()}</>}
               {(shown.tags ?? []).length > 0 && (
@@ -1519,10 +1579,22 @@ function DashboardView({
                 <button type="button" onClick={() => setSettings(true)}>
                   <SettingsIcon size={17} aria-hidden="true" /> Settings
                 </button>
+                {board &&
+                  !board.canEdit &&
+                  prefs?.home?.dashboardId === board.id && (
+                    <CustomizeButton user={user} />
+                  )}
                 {!hasObs && (
                   <button type="button" onClick={reload}>
                     <RefreshCw size={17} aria-hidden="true" /> Refresh
                   </button>
+                )}
+                {homeActions.length > 0 && (
+                  <RowMenu
+                    label={shown.name}
+                    text="More"
+                    actions={homeActions}
+                  />
                 )}
               </>
             )
@@ -1798,6 +1870,14 @@ function DashboardView({
             onClose={() => setInspecting(null)}
           />
         </Suspense>
+      )}
+      {resetting && board && (
+        <ResetHome
+          name={board.name}
+          from={prefs?.home?.name ?? ""}
+          onClose={() => setResetting(false)}
+          onReset={() => resetDashboard(board.id).then(setBoard)}
+        />
       )}
       {sharing && board && (
         <Share

@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -171,6 +172,49 @@ func nonNil(l []map[string]any) []map[string]any {
 	return l
 }
 
+// convertGrafana converts a Grafana dashboard's JSON, keeping only the
+// library panels there are.
+func (m *Module) convertGrafana(ctx context.Context, raw []byte, inputs, constants map[string]string, keep bool) (*grafana.Plan, Input, error) {
+	// Grafana's API wraps the model as {"dashboard": {...}, "meta": {...}}.
+	var wrapped struct {
+		Dashboard json.RawMessage `json:"dashboard"`
+		Panels    json.RawMessage `json:"panels"`
+		Rows      json.RawMessage `json:"rows"`
+	}
+	if json.Unmarshal(raw, &wrapped) == nil && !emptyJSON(wrapped.Dashboard) && wrapped.Panels == nil && wrapped.Rows == nil {
+		raw = wrapped.Dashboard
+	}
+	opts := grafana.ConvertOptions{KeepColours: keep}
+	for _, uid := range inputs {
+		if uid == NativeMetricsUID {
+			opts.Native = true
+			opts.CheckPromQL = func(expr string) error { _, err := promql.Parse(expr); return err }
+		}
+	}
+	plan, err := grafana.PlanImport(raw, inputs, constants, opts)
+	if err != nil {
+		return nil, Input{}, fail(400, "Could not read the Grafana dashboard: "+err.Error())
+	}
+	local := map[string]bool{}
+	refs := []string{}
+	for _, gw := range plan.Result.Widgets {
+		var c config
+		if json.Unmarshal(gw.Config, &c) == nil {
+			if uid, _ := libraryRef(c); uid != "" {
+				refs = append(refs, uid)
+			}
+		}
+	}
+	if len(refs) > 0 {
+		if local, err = m.existingLibrary(ctx, refs); err != nil {
+			return nil, Input{}, err
+		}
+	}
+	dash, warnings := fromResult(plan.Result, local)
+	plan.Result.Report.Warnings = append(plan.Result.Report.Warnings, warnings...)
+	return plan, dash, nil
+}
+
 func (m *Module) importGrafana(w http.ResponseWriter, r *http.Request) {
 	var in GrafanaImportInput
 	if !platform.Decode(w, r, &in) {
@@ -205,15 +249,6 @@ func (m *Module) importGrafana(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Send the dashboard JSON, or a gnetId to fetch from grafana.com")
 		return
 	}
-	// Grafana's API wraps the model as {"dashboard": {...}, "meta": {...}}.
-	var wrapped struct {
-		Dashboard json.RawMessage `json:"dashboard"`
-		Panels    json.RawMessage `json:"panels"`
-		Rows      json.RawMessage `json:"rows"`
-	}
-	if json.Unmarshal(raw, &wrapped) == nil && !emptyJSON(wrapped.Dashboard) && wrapped.Panels == nil && wrapped.Rows == nil {
-		raw = wrapped.Dashboard
-	}
 	if in.FolderID != "" {
 		if !uuidish.MatchString(in.FolderID) {
 			platform.Error(w, 400, "folderId must be a folder's ID")
@@ -224,36 +259,11 @@ func (m *Module) importGrafana(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	opts := grafana.ConvertOptions{KeepColours: in.KeepColours}
-	for _, uid := range in.Inputs {
-		if uid == NativeMetricsUID {
-			opts.Native = true
-			opts.CheckPromQL = func(expr string) error { _, err := promql.Parse(expr); return err }
-		}
-	}
-	plan, err := grafana.PlanImport(raw, in.Inputs, in.Constants, opts)
+	plan, dash, err := m.convertGrafana(r.Context(), raw, in.Inputs, in.Constants, in.KeepColours)
 	if err != nil {
-		platform.Error(w, 400, "Could not read the Grafana dashboard: "+err.Error())
+		answer(w, err, "Could not import the dashboard")
 		return
 	}
-	local := map[string]bool{}
-	refs := []string{}
-	for _, gw := range plan.Result.Widgets {
-		var c config
-		if json.Unmarshal(gw.Config, &c) == nil {
-			if uid, _ := libraryRef(c); uid != "" {
-				refs = append(refs, uid)
-			}
-		}
-	}
-	if len(refs) > 0 {
-		if local, err = m.existingLibrary(r.Context(), refs); err != nil {
-			platform.Error(w, 500, "Could not import the dashboard")
-			return
-		}
-	}
-	dash, warnings := fromResult(plan.Result, local)
-	plan.Result.Report.Warnings = append(plan.Result.Report.Warnings, warnings...)
 	if in.FolderID != "" {
 		dash.FolderID = &in.FolderID
 	}

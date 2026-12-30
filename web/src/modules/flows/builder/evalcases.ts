@@ -92,6 +92,7 @@ export function skipsByDefault(
     case "wmi.stack":
       return op !== "status";
     case "core.subflow":
+    case "ai.coder":
     case "core.approval":
     case "core.wait":
       return true;

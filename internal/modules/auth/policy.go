@@ -399,7 +399,10 @@ func (m *Module) recordHealth(ctx context.Context, id string, ok bool, reason st
 	if !ok {
 		field = `jsonb_set(jsonb_set(health,'{lastFailure}',to_jsonb(now())),'{lastError}',to_jsonb($2::text))`
 	}
-	_, _ = m.DB.Exec(ctx, `UPDATE auth_providers SET health=`+field+` WHERE id::text=$1`, id, reason)
+	tag, err := m.DB.Exec(ctx, `UPDATE auth_providers SET health=`+field+` WHERE id::text=$1`, id, reason)
+	if o := m.ofTenants(); o != nil && err == nil && tag.RowsAffected() == 0 {
+		o.SignInHealth(ctx, id, ok, reason)
+	}
 }
 
 // enforcement lists the providers a user must sign in with, when policies
@@ -456,6 +459,13 @@ func (m *Module) enforcement(ctx context.Context, q pgx.Tx, userID string) (ids,
 // enforced answers whether a sign-in through via (a provider ID, or
 // "password"/"passkey") is allowed; when not, it names the providers to use.
 func (m *Module) enforced(ctx context.Context, userID, via string) (string, error) {
+	// A tenant's own provider signs in people of that tenant only, whom the
+	// platform's rules about its own staff do not name.
+	if o := m.ofTenants(); o != nil && via != "" && via != "session" {
+		if _, err := o.SignInProvider(ctx, via); err == nil {
+			return "", nil
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -531,6 +541,11 @@ func (m *Module) routeProvider(w http.ResponseWriter, r *http.Request) {
 		var id, name, kind string
 		if m.DB.QueryRow(r.Context(), `SELECT id,name,kind FROM auth_providers WHERE enabled AND policy->'domains' ? $1 LIMIT 1`, domain).Scan(&id, &name, &kind) == nil {
 			out = map[string]string{"id": id, "name": name, "kind": kind}
+		} else if o := m.ofTenants(); o != nil {
+			// A domain a tenant proved leads to that tenant's own provider.
+			if p, found := o.SignInRoute(r.Context(), domain); found {
+				out = map[string]string{"id": p.ID, "name": p.Name, "kind": p.Kind}
+			}
 		}
 	}
 	platform.JSON(w, 200, out)

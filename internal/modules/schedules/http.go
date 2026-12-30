@@ -9,6 +9,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Workspace members reach Schedules through the workspace layer, raised
@@ -269,7 +270,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
 func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	// It reads nothing, so every member of a tenant may use it there.
+	if tenant.Of(r.Context()) == tenant.Platform && !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	var in struct {

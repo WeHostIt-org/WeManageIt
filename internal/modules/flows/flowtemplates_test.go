@@ -14,8 +14,8 @@ func TestBuiltInTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 13 {
-		t.Fatalf("%d built-in templates, want 13", len(list))
+	if len(list) != 15 {
+		t.Fatalf("%d built-in templates, want 15", len(list))
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
 	for _, tpl := range list {

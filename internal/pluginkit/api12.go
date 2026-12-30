@@ -55,6 +55,10 @@ type Console struct {
 	// Core refuses any other port on a host other than the connection's
 	// own addresses.
 	PortsField string `json:"portsField,omitempty"`
+	// TenantRole opens the console to the tenants of a scoped plugin, for
+	// watching only: the least tenant role that may (API 24). The right is
+	// for the platform's people; the switch holds for tenants too.
+	TenantRole string `json:"tenantRole,omitempty"`
 }
 
 // defaultPort is a ws, wss, http or https address's port.

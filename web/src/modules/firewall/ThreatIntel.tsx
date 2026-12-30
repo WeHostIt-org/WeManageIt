@@ -1,6 +1,7 @@
 // Threat Intel tab (FW6, docs/FIREWALL.md#threat-intel): feeds of known bad
 // addresses, matches against security events and traffic, and Look Up.
 // Feeds only alert or feed active response rules; nothing here bans.
+import { StandingPanels } from "./Standing";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -137,10 +138,14 @@ function FeedDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
-          {kind === "url" && (
+          {(kind === "url" || template?.needsUrl) && (
             <Field
               label="Address"
-              hint="An HTTPS address serving one address or range per line."
+              hint={
+                template?.needsUrl
+                  ? "The Raw IP List integration's own address, from your CrowdSec Console."
+                  : "An HTTPS address serving one entry per line: an address, a range, a network such as AS64500, or a country such as country:NL."
+              }
               keepHint
             >
               <input
@@ -151,13 +156,23 @@ function FeedDialog({
               />
             </Field>
           )}
-          {template?.needsToken && (
+          {(template?.needsToken || kind === "url") && (
             <Field
-              label="API Key"
+              label={
+                kind === "crowdsec_blocklist"
+                  ? "User Name and Password"
+                  : kind === "url"
+                    ? "Token"
+                    : "API Key"
+              }
               hint={
                 feed?.hasToken
-                  ? "A key is kept. Leave empty to keep it."
-                  : "Stored encrypted and never shown again."
+                  ? "One is kept. Leave empty to keep it."
+                  : (kind === "crowdsec_blocklist"
+                      ? "Written as name:password. "
+                      : kind === "url"
+                        ? "Only if the address asks for one; sent as a bearer token. "
+                        : "") + "Stored encrypted and never shown again."
               }
               keepHint
             >
@@ -182,10 +197,10 @@ function FeedDialog({
               <option value="block">Block</option>
             </select>
           </Field>
-          <Field label="Confidence" hint="0 to 100.">
+          <Field label="Confidence" hint="1 to 100.">
             <input
               type="number"
-              min={0}
+              min={1}
               max={100}
               value={confidence}
               onChange={(e) =>
@@ -197,7 +212,7 @@ function FeedDialog({
         {kind === "list" && (
           <Field
             label="Entries"
-            hint="One address or range per line, optionally followed by a note. At most 1,000. Private and special ranges are refused."
+            hint="One address, range, network (AS64500) or country (country:NL) per line, optionally followed by a note. At most 1,000. Private and special ranges are refused."
             keepHint
           >
             <textarea
@@ -365,7 +380,7 @@ export function ThreatIntelTab({ admin }: { admin: boolean }) {
       {view.feeds.length === 0 ? (
         <Empty title="No Feeds Yet" action={add}>
           {admin
-            ? "Add Spamhaus DROP, the Tor exit list, AbuseIPDB, an address of your own or a list of your own."
+            ? "Add Spamhaus DROP or ASN-DROP, the Tor exit list, AbuseIPDB, a CrowdSec blocklist, an address of your own or a list of your own."
             : "An administrator adds threat intel feeds."}
         </Empty>
       ) : (
@@ -439,6 +454,7 @@ export function ThreatIntelTab({ admin }: { admin: boolean }) {
           </div>
         </Panel>
       )}
+      <StandingPanels />
       <Panel title="Recent Matches" flush>
         {view.matches.length === 0 ? (
           <p className="panel-note">No matches yet.</p>

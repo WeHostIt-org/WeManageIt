@@ -3,17 +3,13 @@ package secrets
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -27,6 +23,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"wemanageit/internal/netguard"
+	"wemanageit/internal/platform/scram"
 )
 
 // RotatorField is one setting of a rotator. None of them is a secret: a
@@ -394,7 +391,7 @@ func (p postgresPassword) works(ctx context.Context, t Target, value string) err
 }
 
 func (p postgresPassword) set(ctx context.Context, t Target, value string) error {
-	verifier, err := scramVerifier(passwordOf(value))
+	verifier, err := scram.Verifier(passwordOf(value))
 	if err != nil {
 		return err
 	}
@@ -410,7 +407,7 @@ func (p postgresPassword) set(ctx context.Context, t Target, value string) error
 }
 
 func (p postgresPassword) Current(ctx context.Context, t Target) error {
-	if _, err := scramVerifier(passwordOf(t.Old)); err != nil {
+	if _, err := scram.Verifier(passwordOf(t.Old)); err != nil {
 		return err
 	}
 	if err := p.works(ctx, t, t.Old); err != nil {
@@ -431,39 +428,6 @@ func (p postgresPassword) Revert(ctx context.Context, t Target) error {
 	return p.works(ctx, t, t.Old)
 }
 func (postgresPassword) Revoke(context.Context, Target) error { return nil }
-
-// scramVerifier is what PostgreSQL stores for a password (RFC 5803). Only
-// ASCII is taken, where preparing the password changes nothing.
-func scramVerifier(password string) (string, error) {
-	for _, c := range []byte(password) {
-		if c < 0x20 || c > 0x7e {
-			return "", errors.New("a password with characters outside ASCII cannot be set by this rotator")
-		}
-	}
-	if password == "" {
-		return "", errors.New("the password is empty")
-	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
-	return scramWith(password, salt, 4096)
-}
-
-func scramWith(password string, salt []byte, rounds int) (string, error) {
-	salted, err := pbkdf2.Key(sha256.New, password, salt, rounds, sha256.Size)
-	if err != nil {
-		return "", err
-	}
-	sum := func(key []byte, text string) []byte {
-		h := hmac.New(sha256.New, key)
-		h.Write([]byte(text))
-		return h.Sum(nil)
-	}
-	stored := sha256.Sum256(sum(salted, "Client Key"))
-	b64 := base64.StdEncoding.EncodeToString
-	return fmt.Sprintf("SCRAM-SHA-256$%d:%s$%s:%s", rounds, b64(salt), b64(stored[:]), b64(sum(salted, "Server Key"))), nil
-}
 
 // ---- SSH key pair --------------------------------------------------------
 

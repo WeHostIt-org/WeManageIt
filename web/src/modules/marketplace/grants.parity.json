@@ -26,12 +26,17 @@
     "operation:servers.read",
     "publish",
     "secret-rotator:api-token",
+    "sign-on",
     "site-route",
+    "tenants:console:shell:viewer",
+    "tenants:instanced",
+    "tenants:view:viewer",
     "tool:explain",
     "unguarded:loose:change",
     "unguarded:loose:right",
     "unguarded:loose:switch",
     "work-card-badges",
+    "work-customer",
     "work-field-type:serial",
     "work-gadget:deploys",
     "work-request-form:access"
@@ -44,7 +49,10 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 23,
+    "api": 24,
+    "tenancy": {
+      "mode": "instanced"
+    },
     "permissions": {
       "operations": ["servers.read"]
     },
@@ -118,7 +126,8 @@
       "view": {
         "file": "h.ts",
         "export": "view",
-        "mode": "read"
+        "mode": "read",
+        "tenantRole": "viewer"
       },
       "power": {
         "file": "h.ts",
@@ -199,6 +208,15 @@
         "records": "view",
         "apply": "power"
       },
+      "signOn": {
+        "label": "OpenID Connect Client",
+        "apply": "power",
+        "remove": "loose"
+      },
+      "workCustomer": {
+        "label": "Billing",
+        "source": "view"
+      },
       "secretRotators": [
         {
           "id": "api-token",
@@ -214,7 +232,8 @@
         "id": "shell",
         "label": "Shell",
         "open": "view",
-        "ports": [22]
+        "ports": [22],
+        "tenantRole": "viewer"
       }
     ]
   }

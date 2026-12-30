@@ -9,6 +9,7 @@ import {
   branchName,
   can,
   workApi,
+  type BranchRepository,
   type Infrastructure,
   type Issue,
   type Link,
@@ -22,12 +23,16 @@ const StartRun = lazy(() =>
   import("../runbooks/Panels").then((m) => ({ default: m.StartRun })),
 );
 
+// The Run dialog of Actions, loaded the same way.
+const RunAction = lazy(() => import("../actions/RunAction"));
+
 const enc = encodeURIComponent;
 
 const refKinds: Record<string, string> = {
   asset: "Inventory Asset",
   alert: "Alert",
   runbook: "Runbook",
+  action: "Action",
   branch: "Branch",
   commit: "Commit",
   merge_request: "Merge Request",
@@ -58,7 +63,7 @@ export function useLinks(issueKey: string): Links {
 }
 
 /** Related is everything an issue points at, in one list: other issues,
- * then the assets, alerts, Runbooks and code it is about. Add takes any. */
+ * then the assets, alerts, Runbooks, Actions and code it is about. Add takes any. */
 export function Related({
   issue,
   writable,
@@ -72,6 +77,9 @@ export function Related({
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [running, setRunning] = useState<{ id: string; name: string } | null>(
     null,
   );
   const base = `/work/issues/${enc(issue.key)}`;
@@ -134,6 +142,14 @@ export function Related({
           Start Run
         </Button>
       )}
+      {r.kind === "action" && r.available && (
+        <Button
+          aria-label={"Run " + r.title}
+          onClick={() => setRunning({ id: r.ref, name: r.title })}
+        >
+          Run
+        </Button>
+      )}
       {removeButton(r.title || r.ref, () => void remove(r.kind, r.ref))}
     </li>
   );
@@ -142,6 +158,7 @@ export function Related({
         ...infra.assets,
         ...infra.alerts,
         ...infra.runbooks,
+        ...infra.actions,
         ...infra.deployments,
         ...infra.development,
       ].length
@@ -171,6 +188,11 @@ export function Related({
           <StartRun runbook={starting} onClose={() => setStarting(null)} />
         </Suspense>
       )}
+      {running && (
+        <Suspense fallback={null}>
+          <RunAction action={running} onClose={() => setRunning(null)} />
+        </Suspense>
+      )}
       {adding && (
         <AddRelated
           issue={issue}
@@ -186,8 +208,8 @@ export function Related({
         !links.error && <LoadingPlaceholder label="Loading related items" />
       ) : count === 0 ? (
         <p className="help-text">
-          Link the issues, assets, alerts and Runbooks this one is about to see
-          their state here.
+          Link the issues, assets, alerts, Runbooks and Actions this one is
+          about to see their state here.
         </p>
       ) : null}
       {!!links.list?.length && (
@@ -252,11 +274,12 @@ export function Related({
             </li>
           ))}
           {infra.runbooks.map(refItem)}
+          {infra.actions.map(refItem)}
           {infra.deployments.map(refItem)}
           {infra.development.map(refItem)}
         </ul>
       )}
-      {editable && <BranchName issue={issue} />}
+      {editable && <BranchName issue={issue} onMade={load} />}
       <ErrorBox error={error || links.error} />
     </Panel>
   );
@@ -288,6 +311,22 @@ function AddRelated({
       .then(setTypes)
       .catch(() => {});
   }, []);
+  // The Runbooks or Actions the person may link; without the right to list
+  // them, an ID is asked for and Core says no.
+  const [named, setNamed] = useState<{ id: string; name: string }[] | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    setNamed(null);
+    if (kind === "runbook" || kind === "action")
+      api<{ id: string; name: string }[]>(`/${kind}s`)
+        .then((list) => live && setNamed(list))
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [kind]);
   const choices = types
     .filter((t) => !t.archived)
     .flatMap((t) => [
@@ -296,7 +335,7 @@ function AddRelated({
         ? [{ id: t.id + ":inward", label: t.inward }]
         : []),
     ]);
-  const code = !["issue", "asset", "alert", "runbook"].includes(kind);
+  const code = !["issue", "asset", "alert", "runbook", "action"].includes(kind);
   async function add() {
     setError("");
     const base = `/work/issues/${enc(issue.key)}`;
@@ -326,7 +365,13 @@ function AddRelated({
       }}
     >
       <Field label="Kind">
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value);
+            setRef("");
+          }}
+        >
           {kinds.issues && <option value="issue">Issue</option>}
           {kinds.things &&
             Object.entries(refKinds).map(([id, l]) => (
@@ -347,14 +392,27 @@ function AddRelated({
           </select>
         </Field>
       )}
-      <Field label={kind === "issue" ? "Issue Key" : "ID"}>
-        <input
-          value={ref}
-          maxLength={300}
-          spellCheck={false}
-          onChange={(e) => setRef(e.target.value)}
-        />
-      </Field>
+      {named ? (
+        <Field label={refKinds[kind]}>
+          <select value={ref} onChange={(e) => setRef(e.target.value)}>
+            <option value="">Choose</option>
+            {named.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : (
+        <Field label={kind === "issue" ? "Issue Key" : "ID"}>
+          <input
+            value={ref}
+            maxLength={300}
+            spellCheck={false}
+            onChange={(e) => setRef(e.target.value)}
+          />
+        </Field>
+      )}
       {code && (
         <>
           <Field label="Title">
@@ -387,29 +445,102 @@ function AddRelated({
   );
 }
 
-/** BranchName offers a branch named after the issue: a pushed branch with
- * the key in its name links itself through the project's Git webhook. */
-function BranchName({ issue }: { issue: Issue }) {
+/** BranchName offers a branch named after the issue: made at the Git server
+ * in one of the project's repositories, or by hand. A branch with the key in
+ * its name links itself once pushed. */
+function BranchName({
+  issue,
+  onMade,
+}: {
+  issue: Issue;
+  onMade: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
-  const name = branchName(issue.key, issue.summary);
+  const [name, setName] = useState("");
+  const [repos, setRepos] = useState<BranchRepository[] | null>(null);
+  const [repo, setRepo] = useState("");
+  const [error, setError] = useState("");
+  async function start() {
+    setName(branchName(issue.key, issue.summary));
+    setError("");
+    setOpen(true);
+    // Without a repository to make it in, the command is what is offered.
+    const list = await workApi.branchRepositories(issue.key).catch(() => []);
+    setRepos(list);
+    setRepo(list[0]?.id ?? "");
+  }
+  async function make() {
+    setError("");
+    try {
+      await workApi.createBranch(issue.key, {
+        repository: repo,
+        name: name.trim(),
+      });
+      setOpen(false);
+      await onMade();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)}>
+      <button type="button" onClick={start}>
         Create Branch
       </button>
     );
+  if (!repos) return <LoadingPlaceholder label="Loading repositories…" />;
+  if (repos.length === 0)
+    return (
+      <Field
+        label="Create Branch"
+        hint="Run this where the code is checked out. The branch shows here once it is pushed."
+      >
+        <input
+          readOnly
+          autoFocus
+          className="work-mono"
+          value={"git switch -c " + name}
+          onFocus={(e) => e.target.select()}
+        />
+      </Field>
+    );
+  const from = repos.find((r) => r.id === repo)?.branch;
   return (
-    <Field
-      label="Create Branch"
-      hint="Run this where the code is checked out. The branch shows here once it is pushed."
+    <form
+      className="work-form"
+      aria-label="Create Branch"
+      onSubmit={(e) => e.preventDefault()}
     >
-      <input
-        readOnly
-        autoFocus
-        className="work-mono"
-        value={"git switch -c " + name}
-        onFocus={(e) => e.target.select()}
-      />
-    </Field>
+      <Field label="Repository">
+        <select value={repo} onChange={(e) => setRepo(e.target.value)}>
+          {repos.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Branch Name"
+        hint={`Starts from ${from}. Keep ${issue.key} in the name, so the branch stays linked.`}
+      >
+        <input
+          autoFocus
+          className="work-mono"
+          maxLength={200}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </Field>
+      <div className="work-actions">
+        <Button className="primary" disabled={!name.trim()} onClick={make}>
+          Create Branch
+        </Button>
+        <button type="button" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      <ErrorBox error={error} />
+    </form>
   );
 }

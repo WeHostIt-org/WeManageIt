@@ -256,6 +256,8 @@ type Report struct {
 	AppRole        string
 	AppRoleReady   bool
 	AppRoleProblem string
+	// ScopedRole is the role scoped work runs as, "" when it is not ready.
+	ScopedRole string
 	// Indexed are the tenant indexes (TenantIndexes) built this time.
 	Indexed []string
 	// Took is how long Adopt ran.
@@ -350,6 +352,12 @@ func Adopt(ctx context.Context, db *pgxpool.Pool) (r Report, err error) {
 	}
 	r.AppRole = AppRoleName()
 	r.AppRoleReady, r.AppRoleProblem = ensureAppRole(ctx, db, r.AppRole)
+	if ok, why := ensureScopedRole(ctx, db, ScopedRoleName()); ok {
+		r.ScopedRole = ScopedRoleName()
+	} else if r.AppRoleReady {
+		// The two go together: tenants use what the scoped role filters.
+		r.AppRoleReady, r.AppRoleProblem = false, "The role "+ScopedRoleName()+" is not ready: "+why
+	}
 	if _, err := db.Exec(ctx, `UPDATE tenancy_settings SET app_role=$1,app_role_ready=$2,app_role_problem=$3 WHERE app_role IS DISTINCT FROM $1 OR app_role_ready IS DISTINCT FROM $2 OR app_role_problem IS DISTINCT FROM $3`,
 		r.AppRole, r.AppRoleReady, r.AppRoleProblem); err != nil {
 		return r, err

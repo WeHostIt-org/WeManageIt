@@ -350,7 +350,7 @@ func (m *Module) exportSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	format := r.URL.Query().Get("format")
 	if format == "print" {
-		platform.Audit(m.DB, r, "docs.space.export", wd.space.ID, "success")
+		m.audit(r, "docs.space.export", wd.space.ID)
 		writePrint(w, wd.space.Name, pages)
 		return
 	}
@@ -367,7 +367,7 @@ func (m *Module) exportSpace(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Space")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.space.export", wd.space.ID, "success")
+	m.audit(r, "docs.space.export", wd.space.ID)
 	name := wd.space.Key + "-" + map[bool]string{true: "html", false: "markdown"}[format == "html"] + ".zip"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

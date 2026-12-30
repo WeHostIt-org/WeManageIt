@@ -1012,7 +1012,14 @@
 /* Kiosk mode (O19): the dashboard fills the screen; the exit button shows
    on focus or hover so keyboard and pointer users can always leave. */
 body.dg-kiosk #app-navigation,
+body.dg-kiosk .ob-checklist,
 body.dg-kiosk .topbar {
+  display: none;
+}
+body.dg-kiosk .main-shell {
+  margin-left: 0;
+}
+body.dg-kiosk .main-shell > .main-footer {
   display: none;
 }
 .dg-kiosk-exit {

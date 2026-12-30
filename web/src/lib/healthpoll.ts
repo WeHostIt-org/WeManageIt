@@ -9,7 +9,13 @@
 // failure up to a limit, and keeps showing its last known health and when
 // that was read. A read is given up after a time limit, so a request that
 // hangs cannot stop later ones.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { message, type Health, type Settings } from "./api";
 import { inBackground } from "./loading";
 import { cachedRead, invalidateCached, pageCache } from "./pagecache";
@@ -233,6 +239,21 @@ async function readHealth(
   return { answer, at: state?.at ?? fetchedAt };
 }
 
+// The last health read, for parts of the page the app does not hand it to
+// (a dashboard's Estate Health widget).
+let shared: Record<string, EnvironmentHealth> = {};
+const watchers = new Set<() => void>();
+
+/** useSharedHealth is what useEnvironmentHealth last read. */
+export const useSharedHealth = () =>
+  useSyncExternalStore(
+    (changed) => {
+      watchers.add(changed);
+      return () => watchers.delete(changed);
+    },
+    () => shared,
+  );
+
 /** useEnvironmentHealth holds the health of the environments its monitor
  * was last told to check. */
 export function useEnvironmentHealth(settings: Settings) {
@@ -246,7 +267,11 @@ export function useEnvironmentHealth(settings: Settings) {
           now: () => Date.now(),
           setTimer: (fn, ms) => setTimeout(fn, ms),
           clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-          onChange: setAll,
+          onChange: (next) => {
+            setAll(next);
+            shared = next;
+            watchers.forEach((w) => w());
+          },
         },
         options,
       ),

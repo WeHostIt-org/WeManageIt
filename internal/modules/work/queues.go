@@ -49,6 +49,8 @@ type CustomerContext struct {
 	Org      string `json:"org"`
 	// Requests are the customer's other requests in this desk.
 	Requests []CustomerRequest `json:"requests"`
+	// Plugins are those that may tell this agent more about the customer.
+	Plugins []string `json:"plugins"`
 }
 
 // CustomerRequest is a past request in the customer panel.
@@ -339,7 +341,7 @@ func (m *Module) issueCustomer(w http.ResponseWriter, r *http.Request) {
 	if m.DB.QueryRow(ctx, `SELECT u.id::text,COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username),COALESCE(to_jsonb(u)->>'email',''),COALESCE(to_jsonb(u)->>'kind','person'),
  COALESCE((SELECT o.name FROM work_issues i JOIN work_orgs o ON o.id=i.org_id AND o.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$3),'')
  FROM users u WHERE u.id::text=$2`, tenantOf(ctx), x.reporterID, x.id).Scan(&c.ID, &c.Name, &c.Email, &kind, &c.Org) != nil {
-		platform.JSON(w, 200, CustomerContext{Requests: []CustomerRequest{}})
+		platform.JSON(w, 200, CustomerContext{Requests: []CustomerRequest{}, Plugins: []string{}})
 		return
 	}
 	c.Customer = kind == "customer"
@@ -357,6 +359,7 @@ func (m *Module) issueCustomer(w http.ResponseWriter, r *http.Request) {
 	if c.Requests == nil {
 		c.Requests = []CustomerRequest{}
 	}
+	c.Plugins = m.customerPlugins(ctx, p, can)
 	platform.JSON(w, 200, c)
 }
 
@@ -458,7 +461,11 @@ func (m *Module) tellPortal(ctx context.Context, issueID, reporter, kind, what, 
 	}
 	title, body := m.noticeTexts(ctx, x.projectID)["customer_"+kind].worded(Cut(what+": "+key, 200), Cut(summary, 500),
 		map[string]string{"key": key, "summary": summary, "actor": actor, "project": deskName(x.p, x.desk), "status": x.desk.customerStatus(statusID, status)})
-	if err := m.notify(ctx, Notice{UserID: reporter, Kind: "notified", ActorID: actorID, Title: title, Body: body, Link: "/support/#/requests/" + key}); err != nil {
+	n := Notice{UserID: reporter, Kind: "notified", ActorID: actorID, Title: title, Body: body, Link: "/support/#/requests/" + key}
+	if x.desk.MailFrom != "" {
+		n.FromName, n.FromAddress = deskName(x.p, x.desk), x.desk.MailFrom
+	}
+	if err := m.notify(ctx, n); err != nil {
 		return
 	}
 }

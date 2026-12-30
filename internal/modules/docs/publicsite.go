@@ -22,6 +22,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Public sites (DW5): a space whose visibility is public can be published
@@ -133,7 +134,55 @@ type siteRow struct {
 	spaceDeleted   bool
 	homePageID     string
 	spaceName, key string
+	// cached says the provider that routes the host name keeps copies.
+	cached bool
+	brand  SiteBrand
 }
+
+// SiteBrand is a tenant's branding on its public sites.
+type SiteBrand struct {
+	// Open is false once the tenant is archived or the platform withholds
+	// its Docs: its sites are not found then.
+	Open bool
+	// Accent is #rrggbb, readable on white, or "".
+	Accent     string
+	Logo, Icon bool
+	// Version is the branding's, in the images' addresses.
+	Version int
+}
+
+// brandAccent is the site colour that follows the tenant's branding.
+const brandAccent = "brand"
+
+// accent is the colour of the site's links and buttons.
+func (s siteRow) accent() string {
+	if s.Accent == brandAccent && s.brand.Accent != "" {
+		return s.brand.Accent
+	}
+	if c := accents[s.Accent]; c != "" {
+		return c
+	}
+	return accents["teal"]
+}
+
+// look names what the branding changes on a site's pages.
+func (s siteRow) look() string {
+	if s.t == int64(tenant.Platform) {
+		return ""
+	}
+	return fmt.Sprintf("-b%d%s", s.brand.Version, strings.TrimPrefix(s.brand.Accent, "#"))
+}
+
+// image is the path of the tenant's logo or icon on a site ("" for none).
+func (s siteRow) image(kind string) string {
+	if kind == "logo" && !s.brand.Logo || kind == "icon" && !s.brand.Icon {
+		return ""
+	}
+	return fmt.Sprintf("%s%s-%d", brandPrefix, kind, s.brand.Version)
+}
+
+// brandPrefix starts the path of a tenant's images on its sites.
+const brandPrefix = "_brand/"
 
 func (m *Module) siteRow(ctx context.Context, q querier, space string) (siteRow, error) {
 	var s siteRow
@@ -144,6 +193,9 @@ func (m *Module) siteRow(ctx context.Context, q querier, space string) (siteRow,
 	s.space, s.t = space, tenantOf(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.Accent, s.Gate, s.HostState = "teal", "none", "none"
+		if s.t != int64(tenant.Platform) {
+			s.Accent = brandAccent
+		}
 		return s, nil
 	}
 	if err != nil {
@@ -259,6 +311,9 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 	in.Footer = strings.TrimSpace(in.Footer)
 	if in.Accent == "" {
 		in.Accent = "teal"
+		if tenantOf(ctx) != int64(tenant.Platform) {
+			in.Accent = brandAccent
+		}
 	}
 	if in.Gate == "" {
 		in.Gate = "none"
@@ -277,7 +332,7 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 	case len(in.Footer) > 300 || strings.ContainsAny(in.Footer, "\x00"):
 		platform.Error(w, 400, "The footer is at most 300 characters")
 		return
-	case accents[in.Accent] == "":
+	case accents[in.Accent] == "" && !(in.Accent == brandAccent && tenantOf(ctx) != int64(tenant.Platform)):
 		platform.Error(w, 400, "accent is teal, blue, violet, green, orange or slate")
 		return
 	case in.Gate != "none" && in.Gate != "password" && in.Gate != "signin":
@@ -352,7 +407,8 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Public site")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.site.update", wd.space.ID, "success")
+	m.audit(r, "docs.site.update", wd.space.ID)
+	m.wakeUp()
 	m.sites.forget()
 	s, err := m.siteRow(ctx, m.DB, wd.space.ID)
 	if err != nil {
@@ -607,7 +663,8 @@ func (m *Module) publishPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.site.publish", p.ID, "success")
+	m.audit(r, "docs.site.publish", p.ID)
+	m.wakeUp()
 	w.WriteHeader(204)
 }
 
@@ -634,7 +691,8 @@ func (m *Module) unpublishPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.site.unpublish", p.ID, "success")
+	m.audit(r, "docs.site.unpublish", p.ID)
+	m.wakeUp()
 	w.WriteHeader(204)
 }
 

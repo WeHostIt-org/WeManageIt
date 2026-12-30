@@ -1,0 +1,38 @@
+schemaVersion: 1
+id: postgresql-17
+name: PostgreSQL 17
+version: "17.12"
+summary: One PostgreSQL server for several apps, with a database and user for each
+categories: [database]
+icon: database
+links: {website: "https://www.postgresql.org", source: "https://git.postgresql.org/gitweb/?p=postgresql.git", docs: "https://www.postgresql.org/docs/17/"}
+licence: PostgreSQL
+maintainer: WeManageIt
+resources: {memoryMb: 512, cpus: 1, diskGb: 10}
+variables:
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 24, description: "For the user postgres. Apps get a user of their own"}
+backup:
+  dumps:
+    - service: db
+      command: [sh, -c, "pg_dumpall -U postgres -f /var/lib/postgresql/data/wmi-dump.sql"]
+      cleanup: [rm, -f, /var/lib/postgresql/data/wmi-dump.sql]
+serves: {engine: postgres, service: db}
+notes: |
+  Choose this server under Database when you install an app that uses PostgreSQL. It publishes no port: only the apps that use it reach it.
+compose: |
+  services:
+    db:
+      image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      restart: unless-stopped
+      shm_size: 256mb
+      environment:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: ${ADMIN_PASSWORD}
+      volumes: ["data:/var/lib/postgresql/data"]
+      healthcheck:
+        test: [CMD-SHELL, "pg_isready -U postgres"]
+        interval: 10s
+        timeout: 5s
+        retries: 12
+  volumes:
+    data:

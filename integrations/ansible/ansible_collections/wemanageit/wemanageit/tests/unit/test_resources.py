@@ -67,7 +67,8 @@ class Core(object):
     """The API, as far as the modules use it."""
 
     def __init__(self):
-        self.objects = {"/api/tenants/7/quota": {"version": 0}, "/api/plugins/example": {"id": "example", "revision": 4, "configured": False}}
+        self.objects = {"/api/tenants/7/quota": {"version": 0}, "/api/plugins/example": {"id": "example", "revision": 4, "configured": False},
+                        "/api/iam/groups/web": {"id": "web", "name": "Shop", "version": 1}, "/api/iam/roles/reader": {"id": "reader", "name": "Read", "version": 1}}
         self.modes = {}
         self.calls = []
         self.last = None
@@ -84,7 +85,7 @@ class Core(object):
                     self.modes[k] = v
             return {"policies": [{"scope": "instance", "scopeId": "", "section": k, "mode": v} for k, v in self.modes.items()]}
         if path in ("/api/agent-keys", "/api/flows", "/api/observe/rules", "/api/alerters", "/api/uptime/monitors", "/api/uptime/pages",
-                    "/api/tenants", "/api/shared-values"):
+                    "/api/tenants", "/api/shared-values", "/api/iam/groups", "/api/iam/permissions", "/api/iam/roles"):
             if method == "GET":
                 depth = path.count("/") + 1
                 return [copy.deepcopy(o) for at, o in self.objects.items() if at.startswith(path + "/") and at.count("/") == depth]
@@ -93,6 +94,8 @@ class Core(object):
             self.save(path, made, payload)
             self.objects[path + "/" + ident] = made
             return {"id": ident, "key": "wmi-agent-1"} if path == "/api/agent-keys" else copy.deepcopy(made)
+        if path.startswith("/api/iam/") and path.count("/") > 4:
+            return self.links(method, path.split("/"), payload)
         if path == "/api/plugins/example/connection":
             current = self.objects["/api/plugins/example"]
             if payload["revision"] != current["revision"]:
@@ -123,9 +126,26 @@ class Core(object):
             self.save(path, current, payload)
         return copy.deepcopy(current)
 
+    def links(self, method, parts, payload):
+        """A group's members and a role template's assignments."""
+        owner = self.objects.get("/".join(parts[:5]))
+        if owner is None:
+            raise WeManageItError(404, "Not found")
+        match = "userId" if parts[5] == "members" else "principal"
+        found = owner.setdefault(parts[5], [])
+        if method == "GET":
+            return copy.deepcopy(found)
+        who = parts[6].replace("%3A", ":") if len(parts) > 6 else payload["principal"]
+        found[:] = [x for x in found if x[match] != who]
+        if method != "DELETE":
+            found.append({match: who})
+        return {}
+
     @staticmethod
     def save(path, current, payload):
         current.update((k, v) for k, v in payload.items() if k not in ("version", "days"))
+        if "managers" in current:
+            current["managers"] = [x if isinstance(x, dict) else {"id": x} for x in current["managers"]]
         if "destination" in current:
             current["destination"] = {"url": "https://hooks.example.com/..."}
         if isinstance(current.get("spec"), dict):
@@ -147,6 +167,11 @@ EXAMPLES = dict(
     tenant_quota=(dict(tenant_id="7", overrides={"servers": {"hard": 3}}), dict(overrides={"servers": {"hard": 5}})),
     plugin_connection=(dict(plugin_id="example", values={"token": SECRET}), None),
     section_policy=(dict(scope="instance", modes={"cost": "hidden"}), dict(modes={"cost": "shown"})),
+    group=(dict(name="Web", managers=["u1", "u2"]), dict(role="operator")),
+    group_member=(dict(group_id="web", user_id="u1"), None),
+    permission=(dict(principal="group:g1", kind="server", target="*", level="read", specific=["logs"]), None),
+    role_template=(dict(name="Reader", permissions=[{"kind": "server", "target": "*", "level": "read"}]), dict(rights=["audit.read"])),
+    role_assignment=(dict(role_id="reader", principal="group:g1"), None),
     shared_variable=(dict(name="REGION", value="eu"), dict(value="us")),
 )
 
@@ -221,6 +246,24 @@ class Modules(unittest.TestCase):
         play(core, "flow", dict(name="f", workspace_id="w1"))
         play(core, "flow", dict(name="f", workspace_id="w2"))
         self.assertRaises(resource.ResourceError, play, core, "flow", dict(name="f"))
+
+    def test_links(self):
+        core = Core()
+        member = dict(group_id="web", user_id="u1")
+        play(core, "group_member", member)
+        self.assertEqual(core.calls[-1], ("PUT", "/api/iam/groups/web/members/u1"))
+        play(core, "group_member", dict(member, user_id="u2"))
+        play(core, "group_member", member, state="absent")
+        self.assertEqual(core.objects["/api/iam/groups/web"]["members"], [{"userId": "u2"}])
+        # A group that is gone has no members; one is not made in it.
+        gone = dict(group_id="other", user_id="u1")
+        self.assertFalse(play(core, "group_member", gone, state="absent")["changed"])
+        self.assertRaises(WeManageItError, play, core, "group_member", gone)
+        # Permissions are told apart by who, kind and target.
+        one = dict(principal="group:g1", kind="server", target="*", level="read")
+        play(core, "permission", one)
+        self.assertTrue(play(core, "permission", dict(one, target="s1"))["changed"])
+        self.assertRaises(resource.ResourceError, play, core, "permission", dict(one, level="write"))
 
     def test_covers(self):
         self.assertTrue(resource.covers({"a": 1}, {"a": 1, "b": 2}))

@@ -145,7 +145,7 @@ func TestSupplyChain(t *testing.T) {
 
 	// Roles: everyone signed in reads, operators check and hand in lists,
 	// administrators decide.
-	for _, p := range []string{"", "/components", "/images", "/sboms", "/roots", "/rules", "/decisions", "/licences", "/licences/export", "/licence-exceptions", "/vex", "/vex/export"} {
+	for _, p := range []string{"", "/components", "/images", "/sboms", "/roots", "/rules", "/decisions", "/starts", "/licences", "/licences/export", "/licence-exceptions", "/vex", "/vex/export"} {
 		call(viewer, "GET", "/api/supply-chain"+p, nil, 200)
 		call(&http.Client{}, "GET", "/api/supply-chain"+p, nil, 401)
 	}
@@ -434,6 +434,140 @@ func TestSupplyChain(t *testing.T) {
 	if read("/api/supply-chain/rules", &kept); kept[0].NeedsSigners {
 		t.Fatalf("%+v", kept)
 	}
+
+	// --- Starts outside a deployment --------------------------------------------
+	call(viewer, "GET", "/api/supply-chain/starts", nil, 200)
+	call(operator, "POST", "/api/supply-chain/starts/allowed", map[string]any{}, 403)
+	call(operator, "DELETE", "/api/supply-chain/starts/allowed/x/y", nil, 403)
+	if _, err := db.Exec(ctx, `INSERT INTO agents(id,approved) VALUES($1::uuid,true)`, env); err != nil {
+		t.Fatal(err)
+	}
+	rulesFor := make(chan agentprotocol.ImageRules, 50)
+	supply.Tell = func(_ context.Context, id string, rules agentprotocol.ImageRules) error {
+		if id == env {
+			rulesFor <- rules
+		}
+		return nil
+	}
+	// told waits for the rules the agent gets after a change.
+	told := func(what string, ok func(agentprotocol.ImageRules) bool) {
+		t.Helper()
+		for {
+			select {
+			case p := <-rulesFor:
+				if ok(p) {
+					return
+				}
+			case <-time.After(time.Minute):
+				t.Fatalf("the agent was not told %s", what)
+			}
+		}
+	}
+	start := func(ref, id string, more func(*agentprotocol.ImageStart)) agentprotocol.ImageVerdict {
+		t.Helper()
+		x := agentprotocol.ImageStart{Container: strings.Repeat("1", 64), Name: "shop-web-1", Reference: ref, ImageID: id, At: time.Now()}
+		if more != nil {
+			more(&x)
+		}
+		body, _ := json.Marshal(agentprotocol.ImageStarts{Starts: []agentprotocol.ImageStart{x}})
+		out, status := supply.AgentPost(ctx, env, "started", body)
+		if status != 200 {
+			t.Fatalf("%d %v", status, out)
+		}
+		return out.(agentprotocol.ImageVerdicts).Verdicts[0]
+	}
+	setStarts := func(mode string) {
+		t.Helper()
+		read("/api/supply-chain", &overview)
+		overview.Settings.Starts = mode
+		call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 200)
+	}
+	var starts supplychain.Starts
+	// Switched off, agents are left alone and everything may start.
+	supply.Tick(ctx)
+	if len(rulesFor) != 0 || !start(registry.Host+"/team/other:1", "sha256:"+strings.Repeat("e", 64), nil).Accepted {
+		t.Fatal("starts are looked at although nobody asked for it")
+	}
+	read("/api/supply-chain", &overview)
+	overview.Settings.Starts = "kill"
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 400)
+	setStarts("stop")
+	told("the rules", func(p agentprotocol.ImageRules) bool {
+		return p.Mode == "stop" && len(p.Rules) == 1 && p.Rules[0].Mode == "block" && slices.Equal(p.Accepted, []string{image})
+	})
+	read("/api/supply-chain/decisions", &decisions)
+	newest := decisions[0].ID
+	if v := start(web+":1", image, nil); !v.Accepted {
+		t.Fatalf("a signed image: %+v", v)
+	}
+	if read("/api/supply-chain/decisions", &decisions); decisions[0].ID != newest {
+		t.Fatalf("a start that is fine was recorded: %+v", decisions[0])
+	}
+	// The signature is gone: the preview says so, and nothing may start.
+	if _, err := db.Exec(ctx, `UPDATE supply_checks SET result=result||'{"state":"unsigned","signers":[]}'`); err != nil {
+		t.Fatal(err)
+	}
+	registry.Break(true)
+	if read("/api/supply-chain/starts", &starts); starts.Mode != "stop" || len(starts.Servers) != 1 || starts.Servers[0].Watching || len(starts.Servers[0].Images) != 1 || starts.Servers[0].Images[0].Outcome != "blocked" || !strings.Contains(starts.Servers[0].Images[0].Reasons[0], "not signed") {
+		t.Fatalf("preview %+v", starts)
+	}
+	for range 2 {
+		if v := start(web+":1", image, nil); v.Accepted || len(v.Reasons) != 1 {
+			t.Fatalf("an unsigned image: %+v", v)
+		}
+	}
+	var outside int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM supply_decisions WHERE subject='container shop-web-1 (started outside a deployment)' AND outcome='blocked'`).Scan(&outside); err != nil || outside != 1 {
+		t.Fatalf("%d decisions, %v", outside, err)
+	}
+	// With warnings only, the same is recorded and goes on.
+	setStarts("warn")
+	if v := start(web+":1", image, nil); !v.Accepted {
+		t.Fatalf("warned: %+v", v)
+	}
+	last("warned", "not signed")
+	// What an agent did while Core was away is told later, once.
+	setStarts("stop")
+	past := time.Now().Add(-time.Minute)
+	for range 2 {
+		start(web+":1", image, func(x *agentprotocol.ImageStart) {
+			x.Name, x.At, x.Decided, x.Stopped = "shop-late-1", past, true, true
+		})
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM supply_decisions WHERE subject LIKE 'container shop-late-1 %' AND outcome='blocked' AND reasons[1] LIKE '%it stopped the container'`).Scan(&outside); err != nil || outside != 1 {
+		t.Fatalf("%d late decisions, %v", outside, err)
+	}
+	// An administrator allows it on this server, and ends that again.
+	allow := map[string]any{"environmentId": env, "imageId": image, "reason": ""}
+	call(admin, "POST", "/api/supply-chain/starts/allowed", allow, 400)
+	allow["reason"] = "Replaced next week"
+	call(admin, "POST", "/api/supply-chain/starts/allowed", map[string]any{"environmentId": env, "imageId": "sha256:" + strings.Repeat("e", 64), "reason": "x"}, 404)
+	call(admin, "POST", "/api/supply-chain/starts/allowed", allow, 200)
+	told("what is allowed", func(p agentprotocol.ImageRules) bool { return slices.Equal(p.Accepted, []string{image}) })
+	if !start(web+":1", image, nil).Accepted {
+		t.Fatal("an allowed image")
+	}
+	if read("/api/supply-chain/starts", &starts); len(starts.Servers[0].Images) != 0 || len(starts.Servers[0].Allowed) != 1 || starts.Servers[0].Allowed[0].CreatedBy != "owner" {
+		t.Fatalf("allowed %+v", starts)
+	}
+	call(admin, "DELETE", "/api/supply-chain/starts/allowed/"+env+"/"+image, nil, 200)
+	call(admin, "DELETE", "/api/supply-chain/starts/allowed/"+env+"/"+image, nil, 409)
+	told("that it ended", func(p agentprotocol.ImageRules) bool { return p.Mode == "stop" && len(p.Accepted) == 0 })
+	// A rollback is always possible, and may start again later.
+	bypassed := supply.Bypassed
+	supply.Bypassed = func(context.Context) bool { return true }
+	if err := gate(web + ":1"); err != nil {
+		t.Fatal(err)
+	}
+	supply.Bypassed = bypassed
+	told("what a rollback put back", func(p agentprotocol.ImageRules) bool { return slices.Equal(p.Accepted, []string{image}) })
+	setStarts("allow")
+	told("to stop looking", func(p agentprotocol.ImageRules) bool { return p.Mode == "allow" && len(p.Rules) == 0 })
+	registry.Break(false)
+	if _, err := db.Exec(ctx, `DELETE FROM supply_checks; DELETE FROM supply_allowed; DELETE FROM agents`); err != nil {
+		t.Fatal(err)
+	}
+	supply.Tick(ctx)
 
 	// --- Licences ------------------------------------------------------------
 	var licences supplychain.LicenceReport

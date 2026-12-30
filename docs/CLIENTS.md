@@ -81,7 +81,7 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 ## Not included
 
 - **Publishing:** the npm package, the crate, the Python package, the VS Code extension, the Terraform Registry entry, Ansible Galaxy and the GitLab components are not published yet. Install from this repository (`pip install ./clients/python`, `npx @vscode/vsce package` in `clients/vscode`).
-- **More resource types:** Terraform and Ansible resources for repositories, Procedures, schedules and the other resources; and changing groups and roles, which needs a browser session. The clients and Ansible's `call` module reach them through the API.
+- **More resource types:** Terraform and Ansible resources for repositories, Procedures, schedules and the other resources. The clients and Ansible's `call` module reach them through the API.
 - **Applying imports directly:** imports always go through a Resource Sync's reviewed plan.
 
 ## Verification

@@ -289,6 +289,53 @@ label > input:is([type="radio"], [type="checkbox"]) {
   width: 1rem;
   height: 1rem;
 }
+/* The "?" of a page: beside its title, larger and filled, so that it reads
+   as a button for help. It is the title's explanation (HelpTip), or a link
+   to the page's guide where the title has none (PageGuide), never both. */
+h1 > .help-tip > button.help-tip-button,
+.page-guide {
+  width: 1.625rem;
+  color: var(--cyan);
+}
+h1 > .help-tip > .help-tip-button svg,
+.page-guide svg {
+  box-sizing: content-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--selected);
+}
+h1 > .help-tip > .help-tip-button:is(:hover, [aria-expanded="true"]) svg,
+.page-guide:hover svg {
+  background: var(--cyan);
+  color: var(--panel);
+}
+.page-guide {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+}
+h1 ~ .page-guide {
+  margin-left: var(--help-tip-gap);
+}
+.title-with-star > h1 ~ .page-guide {
+  height: 1lh;
+  vertical-align: top;
+}
+:is(.resource-title, .work-title) > .page-guide {
+  margin-left: 0;
+}
+h1:has(> .help-tip:not(.help-tip-joined)) ~ .page-guide {
+  display: none;
+}
+@media (forced-colors: active) {
+  .page-guide svg {
+    border: 1px solid LinkText;
+  }
+}
 /* A popover in the "?"'s span (HelpTip): placed by its left and top, not
    the browser's centring, and with none of the type of the heading, label
    or menu item it sits in. */

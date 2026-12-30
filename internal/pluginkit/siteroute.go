@@ -13,16 +13,30 @@ import "strings"
 //     route sends readers to (an administrator chose it). It makes the
 //     route or record for host, or updates the one it made before for the
 //     same key, and answers {id, note}: id names what it made, for Remove.
+//
 //   - Remove, a write handler, gets {key, host, id} and takes away what
 //     Apply made for that key, and nothing else.
 //
-// Core alone runs both, only for a verified host name of an online site
+//   - Purge (API 24, optional), a write handler, gets {key, host, id} and
+//     clears everything the provider's shared cache holds for host. With
+//     it, an administrator may have the site cached there: Apply then gets
+//     cache: true, and makes the provider cache what the site marks with
+//     CDN-Cache-Control for host, and nothing else.
+//
+//   - Protect (API 24, optional) says Apply understands protect: true: it
+//     puts the provider's bot check and rate limit in front of host. Both
+//     go when Apply is run without them, and with Remove.
+//
+// Core alone runs them, only for a verified host name of an online site
 // of a Public space, after an administrator chose the connection: no call
 // route, Flow, schedule or page reaches them (ContributionHandlers).
 type SiteRoute struct {
 	Label  string `json:"label"`
 	Apply  string `json:"apply"`
 	Remove string `json:"remove"`
+	// Purge and Protect need API 24.
+	Purge   string `json:"purge,omitempty"`
+	Protect bool   `json:"protect,omitempty"`
 }
 
 // siteRouteProblems checks contributes.siteRoute.
@@ -42,6 +56,15 @@ func (m *Manifest) siteRouteProblems(handler func(where, name, mode string), bad
 	if x.Apply != "" && x.Apply == x.Remove {
 		bad("contributes.siteRoute: apply and remove are different handlers")
 	}
+	if (x.Purge != "" || x.Protect) && m.API < 24 {
+		bad("contributes.siteRoute: purge and protect need api 24")
+	}
+	if x.Purge != "" {
+		handler("contributes.siteRoute purge", x.Purge, "write")
+		if x.Purge == x.Apply || x.Purge == x.Remove {
+			bad("contributes.siteRoute: purge is a handler of its own")
+		}
+	}
 }
 
 // siteRouteHandler says h is one of contributes.siteRoute's handlers.
@@ -50,5 +73,5 @@ func (m *Manifest) siteRouteHandler(h string) bool {
 		return false
 	}
 	x := m.Contributes.SiteRoute
-	return h == x.Apply || h == x.Remove
+	return h == x.Apply || h == x.Remove || h == x.Purge
 }

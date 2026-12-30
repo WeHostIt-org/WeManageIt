@@ -44,7 +44,10 @@ A tile shows the state of a [monitor](STATUS.md): **Up**, **Checking Again**, **
 | Services | How many monitors are up, and which are not |
 | Open Alerts | Alerts that are open now |
 | Upcoming Changes | Change freezes and planned changes of the next 7 days |
+| Server Load | Processor, memory and disk of the four servers nearest to their limits, with the thresholds set in Monitoring |
+| Calendar | This month, with planned changes and change freezes on their days, and what comes next. Days are in your own time zone |
 | Backups | Policies whose last backup did not succeed |
+| What's New | What changed in the version you run, and a link to the release notes |
 
 A widget someone may not read says **Not available to you here**.
 

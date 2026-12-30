@@ -124,7 +124,34 @@ func (m *Module) executeExec(ctx context.Context, raw json.RawMessage, out io.Wr
 		return err
 	}
 	defer e.Close()
-	b, err := e.Call(ctx, "POST", "/containers/"+in.Container+"/exec", map[string]any{"AttachStdout": true, "AttachStderr": true, "Tty": false, "Cmd": in.Cmd, "User": in.User, "WorkingDir": in.Workdir})
+	fmt.Fprintf(out, "$ %s\n", strings.Join(in.Cmd, " "))
+	if err := follow(ctx, e, in, nil, out); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "The command exited with status 0.")
+	return nil
+}
+
+// RunIn runs a command in the running container of a Compose project's
+// service for Core itself, with extra environment settings, which unlike
+// arguments the container's process list does not show.
+func (m *Module) RunIn(ctx context.Context, environmentID, project, service string, command, env []string, out io.Writer) error {
+	id, err := m.ServiceContainer(ctx, environmentID, project, service)
+	if err != nil {
+		return err
+	}
+	e, err := m.engineFor(ctx, environmentID)
+	if err != nil {
+		return err
+	}
+	defer e.Close()
+	return follow(ctx, e, execExecution{Container: id, Cmd: command}, env, out)
+}
+
+// follow runs a command in a container, copies its output and fails unless
+// it exits with 0.
+func follow(ctx context.Context, e *Engine, in execExecution, env []string, out io.Writer) error {
+	b, err := e.Call(ctx, "POST", "/containers/"+in.Container+"/exec", map[string]any{"AttachStdout": true, "AttachStderr": true, "Tty": false, "Cmd": in.Cmd, "Env": env, "User": in.User, "WorkingDir": in.Workdir})
 	if err != nil {
 		return err
 	}
@@ -134,7 +161,6 @@ func (m *Module) executeExec(ctx context.Context, raw json.RawMessage, out io.Wr
 	if json.Unmarshal(b, &created) != nil || !containerID.MatchString(created.ID) {
 		return errors.New("Invalid exec response")
 	}
-	fmt.Fprintf(out, "$ %s\n", strings.Join(in.Cmd, " "))
 	body, _ := json.Marshal(map[string]any{"Detach": false, "Tty": false})
 	req, err := http.NewRequestWithContext(ctx, "POST", e.Base+e.Prefix+"/exec/"+created.ID+"/start", bytes.NewReader(body))
 	if err != nil {
@@ -171,7 +197,6 @@ func (m *Module) executeExec(ctx context.Context, raw json.RawMessage, out io.Wr
 	if result.ExitCode != 0 {
 		return fmt.Errorf("The command exited with status %d", result.ExitCode)
 	}
-	fmt.Fprintln(out, "The command exited with status 0.")
 	return nil
 }
 

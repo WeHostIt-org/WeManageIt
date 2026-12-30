@@ -108,6 +108,9 @@ type Module struct {
 	// PrepareNode prepares a run of a Flow that starts at its Schedule
 	// node, for an occurrence due then in the node's time zone.
 	PrepareNode func(ctx context.Context, flowID, nodeID, timezone string, due time.Time) (Starter, int, error)
+	// TenantOwner raises the owner of a Flow of the tenant ctx works for, as
+	// raise does for the platform's own.
+	TenantOwner func(ctx context.Context, q pgx.Tx, owner platform.User, flowID string) (context.Context, platform.User, error)
 	// Follow reports how a run ended: "" while it runs, otherwise
 	// succeeded or failed with a message.
 	Follow func(ctx context.Context, ref string) (state, message string)

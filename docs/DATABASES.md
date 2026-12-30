@@ -127,6 +127,21 @@ The database's address, login, background interval and, for administrators, the 
 
 While someone watches, each sample is one read-only transaction on one connection: a few catalog views, the session list (150 rows at most) and, every 10 seconds, `pg_stat_statements`. Database sizes are read every 30 seconds with a two second limit of their own; when that runs out, the page keeps the last size it read (or shows **Unknown**) and the rest of the sample is unaffected. With nobody watching, background samples read only the counters, not the session list or statements.
 
+Everyone watching shares the same readings, so viewers cost the database nothing extra. Measured with `TestSamplerLoad` (50 seconds each, on PostgreSQL 16 with 150 sessions and 1,000 statements, and on Redis 7.0 with 150 clients, both on a small 4-core server):
+
+| Engine | Every | Viewers | Readings | One reading takes | Processor time each | Share of one core |
+|---|---|---|---|---|---|---|
+| PostgreSQL | 1 s | 1 | 50 | 5.6 ms | 4.5 ms | 0.45% |
+| PostgreSQL | 1 s | 50 | 51 | 4.4 ms | 3.8 ms | 0.39% |
+| PostgreSQL | 5 s | 1 | 10 | 9.1 ms | 8.3 ms | 0.17% |
+| PostgreSQL | 5 s | 50 | 11 | 7.5 ms | 7.0 ms | 0.15% |
+| Redis | 1 s | 1 | 50 | 0.9 ms | 1.5 ms | 0.15% |
+| Redis | 1 s | 50 | 50 | 1.4 ms | 1.7 ms | 0.17% |
+| Redis | 5 s | 1 | 10 | 0.9 ms | 5.5 ms | 0.11% |
+| Redis | 5 s | 50 | 11 | 1.2 ms | 5.3 ms | 0.12% |
+
+No reading was skipped. The Redis processor time is the whole server's, including what it spends when idle (about 0.1% of a core), which is why it looks larger per reading at 5 seconds. A database with many more tables, statements or sessions costs more per reading.
+
 ## Valkey live view
 
 A monitored Valkey or Redis has six tabs under the summary, **History** among them ([History](#history)). Like PostgreSQL's, they are part of the Databases page in [Sections](SECTIONS.md).
@@ -167,7 +182,7 @@ When the login may not run one of these commands, that part says so, the rest is
 
 ## History
 
-Where Observe runs (the full WeManageIt and WeObserveIt), the numbers of every monitored database are recorded in Observe's metrics store once per background interval, by the Core that samples it in the background. Watching a database live does not record more often. Each database's **History** tab charts them over a time range you choose (the last 24 hours at first), and **Open in Explore** opens a chart's query in [Explore](OBSERVABILITY.md).
+Where Observe runs (the full WeManageIt and WeObserveIt), the numbers of every monitored database are recorded in Observe's metrics store once per background interval, by the Core that samples it in the background. Watching a database live does not record more often. Each database's **History** tab charts them over a time range you choose (the last 24 hours at first), and **Open in Explore** opens a chart's query in [Explore](OBSERVABILITY.md). The **Observe** tab of a container that runs a monitored database shows the same charts under its own.
 
 | Metric | What it is |
 |---|---|
@@ -215,6 +230,12 @@ Every change is in the audit trail as `databases.add`, `databases.update`, `data
 ## Inventory
 
 Each database is a **Database** asset in the [inventory](INVENTORY.md), running on its container (or its server, when reached through the agent) and part of its stack.
+
+### Which Stacks use a database
+
+WeManageIt links a database to the Stacks that use it by reading their Compose definitions: a service of the same Stack named in `depends_on` or in an address-like setting (`DATABASE_URL`, `DB_HOST` and the like), or a setting with the host and port of a database added by address. When only the name of a container on the same Server matches, the link is a suggestion, marked **maybe**, until someone confirms it on the asset's inventory page. Only the setting's name and the host are kept, never its password. Settings that name a variable from elsewhere, and apps outside a Stack, are not found.
+
+The database's **Connection** tab lists them under **Used By**, and the **Database Use** layer of the [Service Map](INVENTORY.md) draws them. You see the Stacks you may read; the others are only counted. `GET /api/inventory/database-use` answers the same.
 
 ## API and CLI
 

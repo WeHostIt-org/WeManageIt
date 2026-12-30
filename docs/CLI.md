@@ -232,7 +232,12 @@ wmi cloud overview                          # kill switch, connections with thei
 wmi cloud servers --connection Main --kind unmanaged   # servers in the connected accounts
 wmi cloud pools                             # pools with their size, mode and state
 wmi cloud activity                          # creates, destroys, resizes, stops and starts
-wmi cloud findings                          # billed servers that may not be needed
+wmi cloud findings                          # billed servers and resources that may not be needed
+wmi cloud resources --kind volume           # snapshots, volumes, addresses, firewalls, networks and keys
+wmi cloud spend --by customer               # estimated spend, the month's end, budgets and revenue
+wmi cloud prices --location nbg1            # sizes with their price, cheapest first
+wmi cloud limits                            # how much of each account's limits is used
+wmi cloud stop-all --reason "Runaway pool"  # turn the kill switch on
 wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
 wmi firewall ip 203.0.113.7                 # investigate an address: events, Servers, blocks, feeds, alerts
 wmi firewall host web-1                      # investigate a Server

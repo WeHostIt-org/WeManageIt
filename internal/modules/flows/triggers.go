@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Webhook and Form nodes start runs from HTTP requests, on routes their
@@ -45,6 +46,10 @@ CREATE TABLE IF NOT EXISTS flow_responses (
 type RouteSync interface {
 	SyncManaged(ctx context.Context, tx pgx.Tx, flowID, workspaceID, flowName, ownerID string, want []routes.ManagedRoute) error
 	RemoveManaged(ctx context.Context, tx pgx.Tx, flowID string) error
+	// Managed is the address of a Webhook node's route and whether it has a
+	// signing secret; RotateManaged gives it a new one.
+	Managed(ctx context.Context, flowID, nodeID string) (path string, secret bool, err error)
+	RotateManaged(ctx context.Context, flowID, nodeID string) (string, error)
 }
 
 var (
@@ -465,9 +470,9 @@ func (m *Module) PrepareTrigger(ctx context.Context, flowID, nodeID string, req 
 	label := "Flow: " + f.Name + " (" + n.Name + ")"
 	// The route runs as whoever last saved the Flow, who needs run access.
 	return func(ctx context.Context, tx pgx.Tx, owner platform.User, unique bool) (string, string, error) {
-		ctx, u, err := ownerContext(ctx, tx, owner, f.ID)
+		ctx, u, err := m.ownerContext(ctx, tx, owner, f.ID)
 		if err == nil {
-			err = subFlowsAllowed(ctx, tx, owner, p)
+			err = m.subFlowsAllowed(ctx, tx, owner, p)
 		}
 		if err != nil {
 			m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
@@ -573,6 +578,19 @@ func (m *Module) syncRoutes(ctx context.Context, tx pgx.Tx, f Flow, owner string
 	want := []routes.ManagedRoute{}
 	if f.Kind == KindGraph {
 		want = managedRoutes(f.Graph)
+	}
+	if inTenant(ctx) && len(want) > 0 {
+		// A tenant's addresses are its own, so they never meet another's.
+		if m.Tenants.Slug == nil {
+			return errors.New("Webhooks are unavailable in your tenant")
+		}
+		slug, err := m.Tenants.Slug(ctx, tenant.Of(ctx))
+		if err != nil {
+			return err
+		}
+		for i := range want {
+			want[i].Path = "/t/" + slug + "/" + strings.TrimLeft(want[i].Path, "/")
+		}
 	}
 	seen := map[string]bool{}
 	for _, mr := range want {

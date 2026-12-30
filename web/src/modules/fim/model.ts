@@ -1,5 +1,7 @@
 // File Integrity (docs/FILE-INTEGRITY.md): types and pure helpers, tested
 // in model.test.ts.
+import type { DiffLine } from "../firewall/rulesets";
+
 export type Tone = "good" | "warn" | "bad" | "neutral" | "unknown";
 
 export type FIMConfig = {
@@ -8,6 +10,10 @@ export type FIMConfig = {
   paths: string[];
   exclude: string[];
   sensors: boolean;
+  /** diffs keeps masked texts of listed files, to show what changed. */
+  diffs: boolean;
+  /** groupId is the group whose choice the Server follows. */
+  groupId?: string;
   everyMinutes: number;
   maxFiles: number;
   maxMB: number;
@@ -24,6 +30,9 @@ export type FIMServer = {
   eligible: boolean;
   enabled: boolean;
   sensors: boolean;
+  diffs: boolean;
+  /** group names the group whose choice the Server follows. */
+  group?: string;
   everyMinutes: number;
   state: string;
   message: string;
@@ -46,6 +55,8 @@ export type FIMOverview = {
   stopped: boolean;
   canCollect: boolean;
   canSettings: boolean;
+  /** diffs says that Servers may keep copies of listed files. */
+  diffs: boolean;
 };
 
 export type FIMState = {
@@ -73,10 +84,30 @@ export type FIMChange = {
   before: FIMState | null;
   after: FIMState | null;
   detectedAt: string;
+  /** diff says that a difference was kept. */
+  diff: boolean;
+};
+
+export type FIMDiff = {
+  lines: DiffLine[];
+  /** onlyMasked: the difference is in what is hidden. */
+  onlyMasked: boolean;
+  truncated: boolean;
+};
+
+export type FIMGroup = {
+  id: string;
+  name: string;
+  servers: number;
+  /** own counts its Servers with a choice of their own. */
+  own: number;
+  config: FIMConfig | null;
 };
 
 export type FIMSettings = {
   stopped: boolean;
+  /** diffs allows Servers to keep masked copies of listed files. */
+  diffs: boolean;
   concurrency: number;
   version: number;
 };
@@ -104,6 +135,31 @@ export const categories = [
   "config",
   "other",
 ];
+
+/** defaultConfig is what a group starts from; the Core's own default. */
+export const defaultConfig = (): FIMConfig => ({
+  environmentId: "",
+  enabled: true,
+  paths: [
+    "/etc",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/root/.ssh",
+    "/home/*/.ssh",
+    "/opt",
+    "/srv",
+    "/var/spool/cron",
+  ],
+  exclude: ["*.swp", "/etc/ld.so.cache"],
+  sensors: true,
+  diffs: false,
+  everyMinutes: 60,
+  maxFiles: 20000,
+  maxMB: 512,
+  maxFileMB: 64,
+  cpuPercent: 20,
+  version: 0,
+});
 
 export const allowedRoots = [
   "/etc",
@@ -319,6 +375,12 @@ export function configChanges(before: FIMConfig, next: FIMConfig): string[] {
       next.sensors
         ? "Also watches users, groups, kernel modules and containers with host access"
         : "Stops watching users, groups, kernel modules and containers",
+    );
+  if (before.diffs !== next.diffs)
+    out.push(
+      next.diffs
+        ? "Keeps masked copies of the listed configuration files, to show what changed in them"
+        : "Stops keeping copies of configuration files and deletes those kept",
     );
   if (before.everyMinutes !== next.everyMinutes)
     out.push(`Scans every ${next.everyMinutes} minutes`);

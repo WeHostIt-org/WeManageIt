@@ -58,8 +58,12 @@ func (s *session) wait(ctx context.Context, command, summary, confirmIn string, 
 	if confirmIn == "app" && m.base(ctx) == "" {
 		return Message{}, refuse(503, "This needs a confirmation in the app, and WeManageIt's public address is not set. Ask an administrator.")
 	}
+	sealed, err := m.keys().Seal(ctx, tenantOf(ctx), requestPurpose, id, string(plain))
+	if err != nil {
+		return Message{}, err
+	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO chatops_requests(tenant_id,id,connection_id,channel,link_id,user_id,command,summary,sealed,confirm_in,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		tenantOf(ctx), id, s.c.ID, s.e.ChannelID, s.link, s.u.ID, command, clip(s.c.scrub(summary), 400), m.Vault.SealFor(requestPurpose, id, string(plain)), confirmIn, m.now(), m.now().Add(requestLife)); err != nil {
+		tenantOf(ctx), id, s.c.ID, s.e.ChannelID, s.link, s.u.ID, command, clip(s.c.scrub(summary), 400), sealed, confirmIn, m.now(), m.now().Add(requestLife)); err != nil {
 		return Message{}, err
 	}
 	msg := Message{Title: waitingTitle, Lines: []string{summary + "."}}
@@ -113,7 +117,7 @@ func (m *Module) take(ctx context.Context, id, user, link, in, state string) (re
 	if err != nil {
 		return r, "", err
 	}
-	plain, _, err := m.Vault.OpenFor(requestPurpose, full, sealed)
+	plain, err := m.keys().Open(ctx, tenantOf(ctx), requestPurpose, full, sealed)
 	if err != nil {
 		return r, "", err
 	}

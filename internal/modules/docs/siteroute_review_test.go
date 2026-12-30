@@ -31,7 +31,7 @@ func newRouteWorld(t *testing.T) *routeWorld {
 	h.m.Routers = func(context.Context) ([]SiteRouter, error) {
 		return []SiteRouter{{ID: "dev.example.router|a", Name: "Router (A)", Label: "Proxy route"}}, nil
 	}
-	h.m.RouteApply = func(ctx context.Context, router, key, host, target string) (string, string, error) {
+	h.m.RouteApply = func(ctx context.Context, router, key, host, target string, _ RouteOptions) (string, string, error) {
 		w.calls = append(w.calls, "apply "+host+" "+target)
 		if w.apply != nil {
 			if err := w.apply(ctx); err != nil {

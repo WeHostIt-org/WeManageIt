@@ -1,0 +1,145 @@
+/* The table under a chart (DataTable.tsx). It answers to its own width,
+   since charts also sit in narrow dashboard panels. */
+.data-table {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-12);
+  padding-top: var(--space-8);
+  color: var(--foreground);
+}
+.data-table-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-12);
+  align-items: end;
+}
+.data-table-filters.has-time {
+  grid-template-columns: minmax(10rem, 1fr) 15rem 15rem auto;
+}
+.data-table-filters label {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  font-weight: 500;
+}
+.data-table-filters input {
+  width: 100%;
+  min-width: 0;
+}
+.data-table-search > span {
+  position: relative;
+  display: block;
+}
+.data-table-search svg {
+  position: absolute;
+  inset-inline-start: var(--space-12);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--secondary);
+  pointer-events: none;
+}
+.data-table-search input {
+  padding-inline-start: 2.25rem;
+}
+.data-table-box {
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+}
+.data-table-scroll {
+  overflow: auto;
+}
+.data-table-scroll:focus-visible {
+  outline-offset: -2px;
+}
+.data-table-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.data-table-scroll :is(th, td) {
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--edge);
+  text-align: start;
+  white-space: nowrap;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.data-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 0;
+  background: var(--panel-raised);
+  color: var(--secondary);
+  letter-spacing: normal;
+}
+.data-table-scroll tbody th[scope="row"] {
+  font-weight: 400;
+}
+.data-table-scroll thead .sort-header {
+  min-height: 2.5rem;
+}
+.data-table-scroll thead th:not([aria-sort="none"]) .sort-header {
+  color: var(--cyan);
+}
+.data-table-none {
+  margin: 0;
+  padding: var(--space-24) var(--space-16);
+  color: var(--secondary);
+  text-align: center;
+}
+.data-table-more {
+  margin: var(--space-12);
+}
+.data-table-grip {
+  display: grid;
+  place-items: center;
+  min-height: 1.5rem;
+  border-top: 1px solid var(--edge);
+  background: var(--panel-raised);
+  color: var(--secondary);
+  cursor: ns-resize;
+  touch-action: none;
+}
+.data-table-grip:hover {
+  color: var(--cyan);
+}
+.data-table-grip:focus-visible {
+  outline-offset: -2px;
+}
+.data-table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+}
+.data-table-foot p {
+  margin: 0;
+  color: var(--secondary);
+}
+@container (max-width: 52rem) {
+  .data-table-filters.has-time {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .data-table-filters.has-time > .data-table-search {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 36rem) {
+  .data-table-filters,
+  .data-table-filters.has-time {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .data-table-scroll {
+    height: auto !important;
+  }
+  .data-table-filters,
+  .data-table-grip,
+  .data-table-foot button {
+    display: none;
+  }
+}

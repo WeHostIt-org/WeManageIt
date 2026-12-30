@@ -104,6 +104,10 @@ type Options struct {
 	Domain  DomainOption  `json:"domain"`
 	Monitor MonitorOption `json:"monitor"`
 	Backup  BackupOption  `json:"backup"`
+	// SSO registers the app with an identity provider.
+	SSO SignOnOption `json:"sso"`
+	// Database puts its database on a server several apps share.
+	Database DatabaseOption `json:"database"`
 	// Tile shows the app on the Start page.
 	Tile bool `json:"tile"`
 	// Limits caps the memory and processor of services without limits.
@@ -184,6 +188,9 @@ func (o *Options) check(a *appmanifest.Manifest) error {
 	}
 	if a.Web == nil {
 		o.Monitor.Enabled, o.Tile = false, false
+	}
+	if len(o.SSO.Provider) > 200 {
+		return errors.New("Single sign-on: choose the identity provider")
 	}
 	if o.Monitor.Alerters == nil {
 		o.Monitor.Alerters = []string{}
@@ -273,6 +280,9 @@ func assemble(id, name string, a *appmanifest.Manifest, values map[string]string
 	if b.url == "" {
 		all["APP_URL"] = b.target
 	}
+	if d := o.Database; d.Install != "" {
+		all["DB_HOST"], all["DB_NAME"], all["DB_USER"] = d.Host, d.Name, d.Name
+	}
 	for k, v := range b.values {
 		all[k] = v
 	}
@@ -284,6 +294,11 @@ func assemble(id, name string, a *appmanifest.Manifest, values map[string]string
 	}
 	if o.Limits {
 		if b.rendered, err = a.Limit(b.rendered); err != nil {
+			return b, err
+		}
+	}
+	if o.Database.Install != "" {
+		if b.rendered, err = a.Reach(b.rendered, o.Database.Network); err != nil {
 			return b, err
 		}
 	}
@@ -387,6 +402,32 @@ func (m *Module) plan(ctx context.Context, id string, f found, in *InstallInput,
 	if err := in.Options.check(a); err != nil {
 		v.Check("Options", platform.CheckUnmet, err.Error())
 		return built{}, v
+	}
+	if own == nil {
+		if err := m.chooseDatabase(ctx, a, in); err != nil {
+			v.Check("Database", platform.CheckUnmet, err.Error())
+			return built{}, v
+		}
+	} else if in.Options.Database.Install != "" && (a.Database == nil || a.Database.Engine != own.manifest.Database.Engine) {
+		v.Check("Database", platform.CheckUnmet, "This version can no longer use the shared database server the app's data is on")
+		return built{}, v
+	}
+	if x := in.Options.shared(a); x != a {
+		// Settings of the database the app does not bring are not asked for.
+		in.Values = maps.Clone(in.Values)
+		for _, n := range a.Variables {
+			if !slices.ContainsFunc(x.Variables, func(k appmanifest.Variable) bool { return k.Name == n.Name }) {
+				delete(in.Values, n.Name)
+			}
+		}
+		a = x
+	}
+	// What an identity provider fills in is not known before it registers
+	// the app; an update carries what it answered then.
+	if own != nil && own.sealed.SSO != nil {
+		in.Values = filled(a, in.Values, *own.sealed.SSO)
+	} else if own == nil && in.Options.SSO.Provider != "" && registrable(a) {
+		in.Values = filled(a, in.Values, unregistered)
 	}
 	b, err := build(id, in.Name, a, in.Values, in.Options)
 	if err != nil {
@@ -537,6 +578,8 @@ func (m *Module) planWiring(ctx context.Context, v *platform.Review, b built, in
 	case "labels":
 		v.Change(platform.ReviewChange{Name: o.Domain.Host, Kind: "Route", Effect: "create", Detail: "Labels for the proxy on the network " + o.Domain.Network, Where: server})
 	}
+	m.planDatabase(ctx, v, in)
+	m.planSignOn(ctx, v, b, in)
 	if o.Monitor.Enabled {
 		if m.serves("uptime") {
 			v.Change(platform.ReviewChange{Name: monitorName(b.manifest, in.Name), Kind: "Monitor", Effect: "create", Detail: "Checks " + b.url + b.manifest.Web.HealthPath + " every minute"})

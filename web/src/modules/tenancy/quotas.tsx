@@ -1,6 +1,8 @@
 // Plans, quotas and usage (docs/TENANTS.md "Plans, quotas and usage"):
 // the platform's Plans and Usage tabs, a tenant's Quota tab, and the Usage
 // tab of the tenant view. Limits are counted from each tenant's own rows.
+import { TelemetryPanel } from "./telemetry";
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -48,6 +50,27 @@ export const quotaKinds: QuotaKind[] = [
     enforced: true,
   },
   {
+    key: "flow_runs_at_once",
+    label: "Flow Runs at Once",
+    unit: "count",
+    period: "now",
+    enforced: true,
+  },
+  {
+    key: "plugin_connections",
+    label: "Plugin Connections",
+    unit: "count",
+    period: "",
+    enforced: true,
+  },
+  {
+    key: "status_services",
+    label: "Status Page Services",
+    unit: "count",
+    period: "",
+    enforced: true,
+  },
+  {
     key: "api_keys",
     label: "API Keys",
     unit: "count",
@@ -66,42 +89,79 @@ export const quotaKinds: QuotaKind[] = [
     label: "AI Tokens per Month",
     unit: "tokens",
     period: "month",
-    enforced: false,
+    enforced: true,
   },
   {
     key: "web_events",
     label: "Web Analytics Events per Month",
     unit: "count",
     period: "month",
-    enforced: false,
+    enforced: true,
   },
   {
     key: "error_events",
     label: "Error Events per Month",
     unit: "count",
     period: "month",
-    enforced: false,
+    enforced: true,
   },
   {
     key: "web_imported_rows",
     label: "Imported Web Analytics Rows",
     unit: "count",
     period: "",
-    enforced: false,
+    enforced: true,
   },
   {
     key: "error_source_maps",
     label: "Source Map Storage",
     unit: "bytes",
     period: "",
-    enforced: false,
+    enforced: true,
+  },
+  {
+    key: "docs_files",
+    label: "Docs File Storage",
+    unit: "bytes",
+    period: "",
+    enforced: true,
   },
   {
     key: "sessions",
     label: "Signed-In Sessions",
     unit: "count",
     period: "",
-    enforced: false,
+    enforced: true,
+  },
+  {
+    key: "log_ingest",
+    label: "Logs per Day",
+    unit: "bytes",
+    period: "day",
+    enforced: true,
+  },
+  {
+    key: "metric_series",
+    label: "Active Metric Series",
+    unit: "count",
+    period: "",
+    enforced: true,
+  },
+  {
+    key: "log_retention",
+    label: "Days Logs Are Kept",
+    unit: "days",
+    period: "",
+    enforced: true,
+    limitOnly: true,
+  },
+  {
+    key: "metric_retention",
+    label: "Days Metrics Are Kept",
+    unit: "days",
+    period: "",
+    enforced: true,
+    limitOnly: true,
   },
   {
     key: "api_requests",
@@ -152,6 +212,7 @@ export function amount(unit: string, n: number | null | undefined) {
   if (n === null || n === undefined) return "No limit";
   if (unit === "bytes") return bytes(n);
   if (unit === "millicpus") return `${(n / 1000).toLocaleString()} CPUs`;
+  if (unit === "days") return n === 1 ? "1 day" : `${n.toLocaleString()} days`;
   return n.toLocaleString();
 }
 
@@ -250,6 +311,11 @@ export function MetersTable({ meters }: { meters: Meter[] }) {
                   {m.label}
                   {!m.enforced && m.hard !== null && (
                     <div className="help-text">Warns only</div>
+                  )}
+                  {!!m.customers && (
+                    <div className="muted">
+                      {amount(m.unit, m.customers)} of it by its customers
+                    </div>
                   )}
                 </th>
                 <td>
@@ -374,19 +440,23 @@ function LimitInputs({
         : "";
   return (
     <div className="quota-inputs">
-      {kind.period !== "minute" && !kind.perServer && (
-        <Field label={"Warning At" + unit}>
-          <input
-            type="number"
-            min={0}
-            step={1}
-            inputMode="numeric"
-            disabled={disabled}
-            value={value.soft ?? ""}
-            onChange={(e) => onChange({ ...value, soft: num(e.target.value) })}
-          />
-        </Field>
-      )}
+      {!["minute", "now"].includes(kind.period) &&
+        !kind.perServer &&
+        !kind.limitOnly && (
+          <Field label={"Warning At" + unit}>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              disabled={disabled}
+              value={value.soft ?? ""}
+              onChange={(e) =>
+                onChange({ ...value, soft: num(e.target.value) })
+              }
+            />
+          </Field>
+        )}
       <Field label={"Limit" + unit}>
         <input
           type="number"
@@ -811,7 +881,13 @@ export function UsageOverviewPanel({
 
 /** OwnUsagePanel is the Usage tab of the tenant view: the tenant's own
  * plan, limits, use and the last 90 days. */
-export function OwnUsagePanel() {
+export function OwnUsagePanel({
+  manage,
+  slug,
+}: {
+  manage: boolean;
+  slug: string;
+}) {
   const [data, setData] = useState<OwnUsage | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -824,67 +900,70 @@ export function OwnUsagePanel() {
     data?.history.some((d) => k.key in d.values),
   );
   return (
-    <section className="panel tenancy-panel">
-      <h2>Usage</h2>
-      <ErrorBox error={error} />
-      {!data ? (
-        !error && <p aria-busy="true">Loading…</p>
-      ) : (
-        <>
-          <p>
-            {data.plan ? (
-              <>
-                Plan: <strong>{data.plan}</strong>
-              </>
-            ) : (
-              "No plan: no limits apply."
+    <>
+      <section className="panel tenancy-panel">
+        <PanelTitle>Usage</PanelTitle>
+        <ErrorBox error={error} />
+        {!data ? (
+          !error && <p aria-busy="true">Loading…</p>
+        ) : (
+          <>
+            <p>
+              {data.plan ? (
+                <>
+                  Plan: <strong>{data.plan}</strong>
+                </>
+              ) : (
+                "No plan: no limits apply."
+              )}
+            </p>
+            {data.usage.some((m) => m.state === "at" || m.state === "over") && (
+              <div className="notice" role="status">
+                At a limit, new ones are refused until use falls or the platform
+                raises the limit. What you already have stays.
+              </div>
             )}
-          </p>
-          {data.usage.some((m) => m.state === "at" || m.state === "over") && (
-            <div className="notice" role="status">
-              At a limit, new ones are refused until some are removed or the
-              platform raises the limit. Nothing is removed or stopped.
-            </div>
-          )}
-          <MetersTable meters={data.usage} />
-          <h3>Last 90 Days</h3>
-          {data.history.length === 0 ? (
-            <p className="muted">Recorded every 15 minutes from today.</p>
-          ) : (
-            <>
-              <TableWrap label="Daily usage">
-                <table className="quota-history">
-                  <thead>
-                    <tr>
-                      <th scope="col">Day</th>
-                      {kinds.map((k) => (
-                        <th scope="col" key={k.key}>
-                          {k.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {page.rows.map((d) => (
-                      <tr key={d.day}>
-                        <th scope="row">{d.day}</th>
+            <MetersTable meters={data.usage} />
+            <h3>Last 90 Days</h3>
+            {data.history.length === 0 ? (
+              <p className="muted">Recorded every 15 minutes from today.</p>
+            ) : (
+              <>
+                <TableWrap label="Daily usage">
+                  <table className="quota-history">
+                    <thead>
+                      <tr>
+                        <th scope="col">Day</th>
                         {kinds.map((k) => (
-                          <td key={k.key}>
-                            {k.key in d.values
-                              ? amount(k.unit, d.values[k.key])
-                              : "None"}
-                          </td>
+                          <th scope="col" key={k.key}>
+                            {k.label}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableWrap>
-              {page.more}
-            </>
-          )}
-        </>
-      )}
-    </section>
+                    </thead>
+                    <tbody>
+                      {page.rows.map((d) => (
+                        <tr key={d.day}>
+                          <th scope="row">{d.day}</th>
+                          {kinds.map((k) => (
+                            <td key={k.key}>
+                              {k.key in d.values
+                                ? amount(k.unit, d.values[k.key])
+                                : "None"}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableWrap>
+                {page.more}
+              </>
+            )}
+          </>
+        )}
+      </section>
+      <TelemetryPanel manage={manage} slug={slug} />
+    </>
   );
 }

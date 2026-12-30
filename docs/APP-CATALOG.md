@@ -57,11 +57,35 @@ Every part is optional, and the app's page shows how each went.
 | Domain, through Traefik labels | Labels on the app for a Traefik on the same server, which must already have the network you name |
 | Monitor | An HTTP monitor in [Status](STATUS.md), every minute |
 | Backup | A [backup policy](BACKUP-POLICIES.md) for the app's volumes, with database dumps where the app has a database. It keeps 7 daily, 4 weekly and 6 monthly snapshots; change that on the policy |
+| Database | A database and a user of the app's own on a [shared database server](#shared-database), instead of a database container for each app |
 | Start page | A tile that opens the app |
 | Secrets | Entered and generated passwords, sealed in WeManageIt |
-| Single sign-on | Instructions: the redirect addresses to register with your identity provider, and the settings to fill in. WeManageIt does not register the application for you |
+| Single sign-on | An application with your identity provider, through a plugin that can register one, such as authentik. See [Single sign-on](#single-sign-on). Without one, the redirect addresses to register yourself and the settings to fill in |
 
 A part that fails does not undo the rest. The app's page says what went wrong, and **Repair** tries it again.
+
+### Single sign-on
+
+Under **Single Sign-On**, choose the identity provider connection that registers the app. The list shows the connections of plugins that can do this, and the field is only there for apps that use OpenID Connect. The provider makes a client with the app's redirect addresses, and WeManageIt keeps the client's secret sealed.
+
+- **Apps that take the client from their settings**, such as Mealie, start with it filled in. The install form does not ask for those settings, and an update keeps them. If the provider cannot register the app, the app is not started; **Repair** tries again.
+- **Apps you set up on their own pages**, such as Nextcloud, start as usual. Copy the issuer and client ID from the app's page, and the secret after **Show Secrets**.
+
+When an update moves the app to another port, the provider gets the new redirect address. Uninstalling removes the application from the provider. If the plugin's connection is gone by then, the uninstall goes on and the application stays with the provider. Who may sign in is up to the provider.
+
+### Shared database
+
+Most apps bring a database container of their own. To run one server for several apps, install **PostgreSQL 17** or **MariaDB 11** from the catalog first. Then choose it under **Database** when you install an app. The field lists the installed database servers on the same Docker server that match what the app uses. Of the official apps, Mattermost, Nextcloud and Paperless-ngx use PostgreSQL, and BookStack and WordPress use MariaDB.
+
+- Each app gets a database and a user of its own, named `app_` and the app's name. The user reaches no other app's database.
+- The app joins the database server's Docker network. The server publishes no port.
+- WeManageIt never takes over a database it did not make, even when the name is the same.
+- An update can change the password. If the update goes back, so does the password.
+- **Back the app up first** on an update also runs the database server's backup policy, because the app's data is there. Give the server a policy when you install it.
+- Uninstalling an app keeps its database and locks its user, unless you also delete the data. When you install the app again under the same name, it gets the kept database back.
+- A database server cannot be uninstalled while apps use it.
+
+Choose the server when you install. An app that already runs stays on the database it has.
 
 ## An installed app
 
@@ -158,7 +182,9 @@ compose: |
 | `web` | The service people open, its port, the variable that publishes it, and the paths to open and to check |
 | `resources` | What the app suggests. Shown and checked, not enforced |
 | `backup` | Named volumes, and `dumps`: a service and the command that writes a dump into one of its volumes before the backup |
-| `sso` | The protocol, the redirect addresses (starting with `${APP_URL}`) and the variables to fill in |
+| `sso` | The protocol, the redirect addresses (starting with `${APP_URL}`) and the variables to fill in. `fills` names the variables an identity provider's client goes into: `clientId`, `clientSecret`, `issuer` or `discovery` (the address of its configuration), and `enabled`, a boolean that is set to true |
+| `database` | The app's own database, which a [shared server](#shared-database) can take the place of: `engine` (`postgres` or `mariadb`), the `service` that runs it, the `name` and `user` it is made with, and `password`, the secret variable with the user's password. The Compose file then uses `${DB_HOST}`, `${DB_NAME}` and `${DB_USER}`. `clients` lists services that use the database without `${DB_HOST}` |
+| `serves` | Makes the app a database server others can share: its `engine` and the `service` that runs it |
 | `requires` | Ids of apps that must be installed on the same server |
 | `upgrade` | `minimumVersion` that can move to this version, and `notes` per version, with `breaking` for those that need care |
 | `compose` | The Compose file |
@@ -224,7 +250,7 @@ WeManageIt ships none of these projects' app definitions and does not read their
 | Runtipi app store | GPL-3.0 | Nothing shipped. A definition you pass on stays under GPL-3.0 |
 | Umbrel apps | No licence file. umbrelOS itself is PolyForm Noncommercial 1.0.0 | Nothing shipped. Without a licence all rights are reserved, so ask before you use one |
 
-The twenty official manifests were written for this format from the apps' public documentation.
+The twenty-two official manifests were written for this format from the apps' public documentation.
 
 ## API and command line
 
@@ -256,6 +282,5 @@ On the command line these are `wmi call reviewAppInstallation official linkding 
 
 ## Not built yet
 
-- Registering a single sign-on application with an identity provider. The page gives the instructions instead.
-- One database server shared by several apps, with a user for each. Every official app brings its own database.
+- Registering an app that signs in with SAML. The page gives the instructions instead.
 - The desktop app does not have the App catalog yet.

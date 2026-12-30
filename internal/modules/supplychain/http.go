@@ -98,6 +98,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/supply-chain/rules", m.listRules)
 	mux.HandleFunc("PUT /api/supply-chain/rules", m.saveRules)
 	mux.HandleFunc("GET /api/supply-chain/decisions", m.decisions)
+	mux.HandleFunc("GET /api/supply-chain/starts", m.startsPage)
+	mux.HandleFunc("POST /api/supply-chain/starts/allowed", m.allowImage)
+	mux.HandleFunc("DELETE /api/supply-chain/starts/allowed/{environment}/{image}", m.disallowImage)
 	mux.HandleFunc("GET /api/supply-chain/licences", m.licences)
 	mux.HandleFunc("GET /api/supply-chain/licences/export", m.exportLicences)
 	mux.HandleFunc("GET /api/supply-chain/licence-exceptions", m.listLicenceExceptions)
@@ -197,6 +200,9 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if in.OtherImages == "" {
 		in.OtherImages = before.OtherImages
 	}
+	if in.Starts == "" {
+		in.Starts = before.Starts
+	}
 	if in.SBOMLimitMiB == 0 {
 		in.SBOMLimitMiB = before.SBOMLimitMiB
 	}
@@ -208,12 +214,13 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !m.change(w, r, "supply-chain.settings", "supply-chain", before, in, func(tx pgx.Tx) (int64, error) {
-		tag, err := tx.Exec(ctx, `UPDATE supply_settings SET public_hosts=$1,recheck_hours=$2,allow_licences=$3,deny_licences=$4,releases=$5,other_images=$7,sbom_limit_mib=$8,sbom_per_hour=$9,version=version+1 WHERE version=$6`, in.PublicHosts, in.RecheckHours, in.AllowLicences, in.DenyLicences, jsonOf(in.Releases), in.Version, in.OtherImages, in.SBOMLimitMiB, in.SBOMPerHour)
+		tag, err := tx.Exec(ctx, `UPDATE supply_settings SET public_hosts=$1,recheck_hours=$2,allow_licences=$3,deny_licences=$4,releases=$5,other_images=$7,sbom_limit_mib=$8,sbom_per_hour=$9,starts=$10,version=version+1 WHERE version=$6`, in.PublicHosts, in.RecheckHours, in.AllowLicences, in.DenyLicences, jsonOf(in.Releases), in.Version, in.OtherImages, in.SBOMLimitMiB, in.SBOMPerHour, in.Starts)
 		return tag.RowsAffected(), err
 	}) {
 		return
 	}
 	in.Version++
+	m.tellSoon(ctx)
 	platform.JSON(w, 200, in)
 }
 
@@ -491,6 +498,7 @@ func (m *Module) saveRules(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
+	m.tellSoon(ctx)
 	m.listRules(w, r)
 }
 

@@ -121,4 +121,28 @@ func TestUptimeNotifications(t *testing.T) {
 			t.Fatalf("kinds lack %s", k)
 		}
 	}
+	// A chat Channel goes without technical details until someone chooses,
+	// and an update that does not say keeps the choice.
+	var chat struct {
+		ID               string
+		TechnicalDetails bool
+		Version          int
+	}
+	body := map[string]any{"name": "public chat", "kind": "discord", "enabled": true, "minLevel": "info", "destination": map[string]any{"url": "https://hooks.example.org/chat"}}
+	put := func(v any) {
+		t.Helper()
+		body["version"], body["technicalDetails"] = chat.Version, v
+		f.decode(f.call(f.admin, "PUT", "/api/alerters/"+chat.ID, body, 200), &chat)
+	}
+	f.decode(f.call(f.admin, "POST", "/api/alerters", body, 200), &chat)
+	if chat.TechnicalDetails {
+		t.Fatal("a new chat Channel carries technical details")
+	}
+	put(true)
+	if !chat.TechnicalDetails {
+		t.Fatal("the choice was not saved")
+	}
+	if put(nil); !chat.TechnicalDetails {
+		t.Fatal("the choice was not kept")
+	}
 }

@@ -512,10 +512,18 @@ func (m *Module) raise(ctx context.Context, r *http.Request, actor, v Viewer, p 
 		}
 		org = &in.OrgID
 	}
-	return m.insertIssue(ctx, r, actor, p, c, values, func(tx pgx.Tx, id string) error {
+	id, key, err := m.insertIssue(ctx, r, actor, p, c, values, func(tx pgx.Tx, id string) error {
 		_, err := tx.Exec(ctx, `UPDATE work_issues SET request_type_id=$3,org_id=$4 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id, rt.ID, org)
 		return err
 	})
+	if err == nil {
+		// The customer does not wait for a plugin to answer.
+		go m.linkCustomerAssets(context.WithoutCancel(ctx), p, id, key, c.summary, v.UserID)
+		if slices.Contains(desk.PageTypes, rt.ID) {
+			m.pageDesk(ctx, p.ID, desk, key, "New request "+key+": "+rt.Name)
+		}
+	}
+	return id, key, err
 }
 
 // takeAnswers reads what someone filled in on a form: a hidden field takes

@@ -21,7 +21,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Web Analytics** | `#observe/web-analytics` | Visits of your websites, without cookies or anything that says who came ([Web Analytics](WEB-ANALYTICS.md)) |
 | **Network Quality** | `#observe/network-quality` | Latency, loss and jitter between Servers, measured by their agents, and the network paths between them ([Network Quality](NETWORK-QUALITY.md)) |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
-| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Host Health**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
+| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Host Health**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Pull Sources** (scrape jobs and [subscriptions](#subscriptions)), **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Grafana Migration** | `#observe/migration` | Administrators: read a Grafana instance and bring its dashboards, contact points, notification policies and mute timings over ([Coming from Grafana](#coming-from-grafana)) |
@@ -44,7 +44,7 @@ Every browser page has **Open in Explore**, which carries its query over.
 | Signal | Where it comes from | Kept (Postgres defaults) |
 |---|---|---|
 | Metrics | Agents (node_exporter and cAdvisor names), Core itself (`job="wemanageit"`), scrape jobs, OpenTelemetry (OTLP/HTTP), Prometheus remote write, text import; history of servers, Kubernetes and uptime monitors read in place as `wmi_host_*`, `wmi_kube_*` and `wmi_uptime_*` | 15 days raw, 90 days at 5 minutes, 400 days hourly |
-| Logs | Core's service logs, agent container and journal logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
+| Logs | Core's service logs, agent container, journal and Windows Event Log logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
 | Traces | Core's own executions (10 % of traces; its API and outbound requests only while OpenTelemetry export is on), OpenTelemetry traces | 3 days |
 | Profiles | Only with the Pyroscope Core add-on: the Alloy Profiler on Servers, the Alloy Gateway (Core itself and Profile Targets), Pyroscope SDKs | 14 days (7 or 30 at install), in Pyroscope |
 
@@ -107,9 +107,32 @@ Dashboards and Explore can update by themselves: choose **Refresh every** (5 s a
 - **Collection interval.** Agents collect each Server's metrics, and scrape jobs read their targets, every **15 seconds** by default. Set the default under **Observe → Telemetry Storage → Live Updates** (5 to 300 seconds), or per Server (**Ingestion → Agents**, Metrics Interval) and per scrape job (Interval); 0 follows the default. An agent sends what it collected as often as it collects, every 5 to 10 seconds. With a 5 s interval, a new sample reaches a panel within about 5 to 10 seconds.
 - **Readable on arrival.** Core reads what it accepted before writing it to the database, so a sample is readable as soon as it arrives. A standby Core reads it after the next write, within 5 seconds.
 - **Shared reads.** Panels that ask the same question at the same moment (the same source, query, step, time range and access) share one read, and a result is reused for at most a fifth of the shorter of the panel's step and its refresh interval (1 to 15 seconds). A 5 s refresh therefore never shows a result more than 1 second older than it asked for. People who may read different Servers never share a result.
+- **Steady points.** A panel's points lie on multiples of its step, as Grafana's do, so a refresh adds points at the end and the ones already drawn stay where they are. The newest point is therefore up to one step old; use an instant query for a value that must be the latest.
 - **Panel streams.** A dashboard refreshing over a range that ends now opens one stream for all its panels. Core runs the panels on the refresh interval and sends only the newest points of each time series query on WeManageIt metrics (reading the last 30 seconds again, so late data is corrected); other queries are sent whole. Each run applies your current access; a stream closes when you sign out or lose access, after 30 minutes (the page opens a new one), and when the tab is hidden. At most 4 streams are open per person. Administrators can turn streams off under **Live Updates**, and dashboards then ask again every interval.
 
 Measured in WeManageIt's tests on a development machine: a sample was readable 3 to 10 ms after Core accepted it from an agent, a scrape job, OTLP or remote write, and refreshing a 60-panel dashboard (the same three queries repeated, as a viewer of one Server) took 41 ms at the median and 90 ms at the 95th percentile. Your figures depend on the database and how much data a panel reads.
+
+### Load Test
+
+A dashboard of 60 panels, showing the last hour and refreshing every 5 seconds, over 5,000 active series collected every 15 seconds. WeManageIt, Postgres and Valkey together had 2 processors and 4 GiB of memory (a limit set on a larger development machine). The viewers were played by `cmd/observebench`, which reads what a browser reads but does not draw, on other processors.
+
+| Viewers | First load (median, slowest) | Refresh (median, 95th percentile) | Refreshes missed | Age of the newest sample (median, 95th percentile) | Sent to each viewer | Processors used | Memory |
+|---|---|---|---|---|---|---|---|
+| 1 | 889 ms, 889 ms | 161 ms, 173 ms | 0 of 10 | 164 ms, 876 ms | 75 KiB/s | 0.1 | 0.4 GiB |
+| 5 | 1.1 s, 1.2 s | 136 ms, 180 ms | 0 of 50 | 166 ms, 1.1 s | 75 KiB/s | 0.2 | 0.5 GiB |
+| 10 | 858 ms, 1.0 s | 40 ms, 184 ms | 0 of 70 | 184 ms, 848 ms | 93 KiB/s | 0.5 | 0.7 GiB |
+| 20 | 864 ms, 1.2 s | 4 ms, 186 ms | 0 of 140 | 343 ms, 1.0 s | 93 KiB/s | 0.5 | 0.8 GiB |
+| 40 | 1.4 s, 1.9 s | 4 ms, 190 ms | 0 of 280 | 464 ms, 1.6 s | 93 KiB/s | 0.6 | 0.8 GiB |
+| 5, each with their own time range | 2.2 s, 2.3 s | 177 ms, 223 ms | 0 of 35 | 180 ms, 2.1 s | 92 KiB/s | 0.4 | 0.8 GiB |
+| 10, each with their own time range | 4.9 s, 5.4 s | 175 ms, 1.5 s | 0 of 69 | 180 ms, 4.7 s | 92 KiB/s | 0.7 | 0.9 GiB |
+| 20, each with their own time range | 11.3 s, 11.8 s | 230 ms, 3.7 s | 23 of 138 | 249 ms, 11.0 s | 91 KiB/s | 1.1 | 1.0 GiB |
+| 40, each with their own time range | 18.6 s, 32.5 s | 3.3 s, 4.8 s | 139 of 291 | 3.4 s, 18.1 s | 88 KiB/s | 1.9 | 1.1 GiB |
+
+- **People looking at the same dashboard share its reads**, so 40 viewers cost little more than 10, and none missed a refresh.
+- **People who each look at another time range share nothing.** On a machine this size, up to 10 of them kept up. With 20, one refresh in six was missed, and with 40 nearly half were, with both processors busy: give such an installation more processors.
+- The first two rows were measured for 60 seconds each in one run, the others for 45 seconds each in another, because the first two rows of that second run were disturbed by other work on the machine. The bytes sent include the first load, so they are higher in the shorter run.
+
+To measure your own hardware, run `go run ./cmd/observebench` against a fresh installation that you can throw away: it creates users, tokens and samples.
 
 Faster collection writes more samples. Every active series writes one sample per interval:
 
@@ -169,7 +192,7 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 
 Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has a ready-to-copy Prometheus `remote_write` configuration and **Your Own Collector**, which writes a Grafana Alloy or OpenTelemetry Collector configuration for the signals you choose (and syslog, if you like) with Core's address filled in. OTLP over gRPC needs the Alloy Gateway Core add-on.
 
-**Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. A job's targets come from its static list, Prometheus HTTP service discovery, and, with **Discovery**, the running containers of a server:
+**Pull Sources** holds what Core or an agent goes and reads. **Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. A job's targets come from its static list, Prometheus HTTP service discovery, and, with **Discovery**, the running containers of a server:
 
 - **Containers** finds containers labelled `prometheus.io/scrape=true` on the agent's server (agent jobs) or on the server the data is labelled with (Core jobs). `prometheus.io/port` picks the port (otherwise the lowest exposed TCP port), `prometheus.io/path` the path and `prometheus.io/scheme` the scheme. An agent scrapes the container's address on its Docker network; Core scrapes the port published on the server's address, or the container's address when the job allows private addresses. Each series gets a `container` label with the container's name.
 - **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
@@ -177,7 +200,7 @@ Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A 
 
 **Host Health** lists the problems of every server, such as failing disks, degraded arrays and failed services, and sets what each agent reads. See [Host health](HOST-HEALTH.md).
 
-**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. Lines that reach Core another way, such as OTLP, syslog or an ingestion token, can be masked as they arrive with **Mask Secrets as Logs Arrive** in [Secret Scanning](SECRET-SCANNING.md#masking-at-ingest), which is off by default. **Stats** shows active series by source and, since Core started, the requests, accepted, rejected and dropped counts for each push protocol.
+**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. On Windows, add the source **Windows Event Log** with the channels to read, such as `System`, `Application`, `Security` or `Microsoft-Windows-TaskScheduler/Operational`; without any it reads System and Application, and so does a Windows server that uses the defaults. Events carry the labels `source="eventlog"`, `channel` and `provider`, and the event ID and computer beside the line; warnings and errors include failed audits. Channels other than System, Application and Setup need an administrator, and the agent must run as SYSTEM to read Security. Lines that reach Core another way, such as OTLP, syslog or an ingestion token, can be masked as they arrive with **Mask Secrets as Logs Arrive** in [Secret Scanning](SECRET-SCANNING.md#masking-at-ingest), which is off by default. **Stats** shows active series by source and, since Core started, the requests, accepted, rejected and dropped counts for each push protocol.
 
 ### Push sources
 
@@ -188,6 +211,7 @@ Senders that do not speak OTLP or remote write push to these addresses with an i
 | Loki push | `POST /loki/api/v1/push` (JSON, gzip; or protobuf, snappy) | Promtail, Grafana Alloy `loki.write`, Fluent Bit, Vector, the Docker logging driver |
 | InfluxDB line protocol | `POST /ingest/influx/api/v2/write`, `POST /ingest/influx/write` (InfluxDB 1), with `precision` | Telegraf, scripts |
 | Elasticsearch bulk | `POST /ingest/elastic/_bulk`, `/ingest/elastic/{index}/_bulk` | Fluent Bit `es`, scripts |
+| Datadog agent API | `/ingest/datadog` as the agent's `dd_url` and `logs_dd_url` | the Datadog agent, DogStatsD applications through it, scripts that post series or logs as to Datadog |
 | HTTP endpoint | `POST /ingest/v1/http/{path}` (JSON, NDJSON, CSV or form) | webhooks, scripts |
 | StatsD and DogStatsD | the Alloy Gateway, UDP and TCP 8125 | application libraries |
 | Graphite plaintext | the Alloy Gateway, TCP 2003 | carbon relays, scripts |
@@ -195,14 +219,55 @@ Senders that do not speak OTLP or remote write push to these addresses with an i
 How each protocol is stored:
 
 - **Loki**: each stream's labels become log labels; structured metadata becomes attributes (`trace_id` and `span_id` link to traces). The level comes from a `level` label, or is found in the line (`level=error`, `"level":"warn"`, `ERROR`); otherwise it is `unknown`. Valid streams are kept; if some entries are bad, the answer is 400 with the first reasons, as Loki does.
-- **InfluxDB**: each numeric field becomes a metric named `measurement_field`, tags become labels. Fields are gauges unless they match the source's **Counters** patterns. String fields, and boolean fields unless **Store Booleans as 1 and 0** is on, are left out and counted. The organisation, bucket and database parameters are ignored; the token decides where data goes. `/ingest/influx/ping` and `/health` answer so clients start.
+- **InfluxDB**: each numeric field becomes a metric named `measurement_field`, tags become labels. Fields are gauges unless they match the source's **Counters** patterns. String fields, and boolean fields unless **Store Booleans as 1 and 0** is on, are left out and counted. When some lines are bad, the good ones are stored and the answer is 400 with the reason of each refused line (the first 10 in the message, up to 50 in `data`, with `line_number`, `error_message` and `original_line`), which Telegraf writes to its log. The organisation, bucket and database parameters are ignored; the token decides where data goes. `/ingest/influx/ping` and `/health` answer so clients start.
 - **Elasticsearch bulk**: `index` and `create` actions are stored as log lines (`message`, `log.level`, `@timestamp`), the index as the `index` label, `host.name` and `service.name` as labels. Other actions are refused per item; the answer has the usual `items` list.
+- **Datadog agent**: set the agent's `dd_url` (and `logs_config.logs_dd_url`) to Core's address with `/ingest/datadog` and its API key to an ingest token; **New Source** has the whole configuration. Metric names keep their words with dots as underscores (`system.cpu.idle` becomes `system_cpu_idle`), and tags become labels, as do the host and device. Counts, and rates that name their interval (how the agent sends DogStatsD counters), are added up into counters for `rate()`; other rates and gauges stay as sent. Distributions keep `_count`, `_sum` and the quantiles 0, 0.5, 0.75, 0.9, 0.95, 0.99 and 1 of each interval. Service checks are the gauge `datadog_service_check` (0 OK, 1 warning, 2 critical, 3 unknown) with a `check` label. Events and logs are log lines: `service_name`, `source`, `host`, `env`, `container` and `kube_namespace` are labels, the other tags attributes, and a level found in the line wins over the agent's. Datadog adds a host's own tags on its side, so `expected_tags_duration` makes the agent send them. Traces, live processes, host details and flares are not kept: send traces as OTLP, and turn those features off, or the agent goes on sending them to Datadog.
 - **HTTP endpoint**: a source's mapping reads the body. Records come from a path such as `$.items[*]`, the time from a path (RFC 3339 or Unix seconds to nanoseconds), labels from paths, and either metrics (a name and a value path) or a log line (a path, or text with `{{path}}` placeholders). Templates cover JSON metrics, NDJSON logs, CSV metrics and build webhooks. The sender can send the token as a bearer token, as `X-Gitlab-Token`, or sign the body with the source's signing secret (`X-Hub-Signature-256` over the body exactly as sent, checked before anything else; sealed and never shown again). **Send or Upload** maps a pasted body or a CSV file and stores it once.
-- **StatsD and Graphite** arrive at the [Alloy Gateway](#collectors), which turns them into metrics every flush interval and sends them to Core with the listener's own token. Counters, gauges, timers and histograms are kept (timers as the percentiles you choose); StatsD sets are not stored. Templates such as `servers.*.cpu.* cpu server=$1 core=$2` give dotted names labels; without a template, dots become `_`. Tags (`|#name:value`) become labels. The pickle protocol is not accepted.
+- **StatsD and Graphite** arrive at the [Alloy Gateway](#collectors), which turns them into metrics every flush interval and sends them to Core with the listener's own token. Counters, gauges, timers and histograms are kept (timers as the percentiles you choose), and a set becomes the number of different values seen in each flush interval (up to 500,000 values over 10,000 sets). Templates such as `servers.*.cpu.* cpu server=$1 core=$2` give dotted names labels; without a template, dots become `_`. Tags (`|#name:value`) become labels. The pickle protocol is not accepted.
+
+**Checked with the real senders.** These run against Core's push addresses with Docker, each with an ordinary configuration, in `TestRealClients` (`WMI_TEST_CLIENTS=1 go test ./internal/modules/observability -run TestRealClients`): Promtail, Grafana Alloy, Fluent Bit (its `loki` and `es` outputs), Vector, the Docker Loki logging driver, and Telegraf (`influxdb_v2` and `http` outputs). The Datadog agent runs in `TestRealDatadogAgent`, and the Alloy Gateway with its listeners in `TestRealGateway`.
 
 Every response says how many entries were accepted and rejected, with the line and reason for the first 50 rejections. The table shows the same counts per source since Core started, the last rejections and when the token last sent data.
 
-**Security.** All push addresses need an ingest token: `Authorization: Bearer`, `Token` (InfluxDB 2), or basic authentication with the token as the password or user name. The token fixes the server, workspace and series limit; the labels `wmi_environment`, `wmi_tenant`, `wmi_source` and `wmi_agent` are set by Core whatever the payload says (`wmi_source` is the protocol, or `http:<path>`). `X-Scope-OrgID` is ignored. A source can lower the largest body (16 MiB at most) and set bytes per second; a token's own limits still apply. StatsD and Graphite have no authentication of their own, so a listener's data must belong to a server, a listener starts **Off** (Core refuses its data until it is turned on), and its ports should be reachable only from your network. Removing a source revokes its listener tokens.
+**Security.** All push addresses need an ingest token: `Authorization: Bearer`, `Token` (InfluxDB 2), `DD-API-KEY` (Datadog), or basic authentication with the token as the password or user name. The token fixes the server, workspace and series limit; the labels `wmi_environment`, `wmi_tenant`, `wmi_source` and `wmi_agent` are set by Core whatever the payload says (`wmi_source` is the protocol, or `http:<path>`). `X-Scope-OrgID` is ignored. A source can lower the largest body (16 MiB at most) and set bytes per second; a token's own limits still apply. StatsD and Graphite have no authentication of their own, so a listener's data must belong to a server, a listener starts **Off** (Core refuses its data until it is turned on), and its ports should be reachable only from your network. Removing a source revokes its listener tokens.
+
+### SNMP devices
+
+Switches, routers, UPSs, printers and hosts that speak SNMP are read on a schedule and kept as metrics. Add one under **Ingestion › Pull Sources › SNMP Devices** (administrators). SNMP versions 1, 2c and 3 work; version 3 signs in with SHA-256, SHA-1 or MD5 and encrypts with AES-128 or DES.
+
+| What to Read | Metrics | From |
+|---|---|---|
+| System | `snmp_uptime_seconds`, `snmp_device_info` (name, description, location) | SNMPv2-MIB |
+| Interfaces | `snmp_interface_receive_bytes_total`, `snmp_interface_transmit_bytes_total`, `snmp_interface_errors_total` and `snmp_interface_discards_total` (`direction` in or out), `snmp_interface_up`, `snmp_interface_admin_up`, `snmp_interface_speed_bits_per_second`, `snmp_interface_info` (description, alias) | IF-MIB, with 64-bit counters except in version 1 |
+| Processor and Memory | `snmp_processor_load_percent`, `snmp_memory_size_bytes`, `snmp_memory_used_bytes`, `snmp_storage_size_bytes`, `snmp_storage_used_bytes` | HOST-RESOURCES-MIB, else Cisco's own tables |
+| UPS | `snmp_ups_on_battery`, `snmp_ups_charge_percent`, `snmp_ups_runtime_seconds`, `snmp_ups_load_percent`, `snmp_ups_input_volts`, `snmp_ups_battery_volts`, `snmp_ups_temperature_celsius`, `snmp_ups_alarms`, `snmp_ups_info` | UPS-MIB, else APC's PowerNet-MIB |
+| Printer Supplies | `snmp_printer_supply_percent`, `snmp_printer_tray_percent`, `snmp_printer_pages_total` | Printer-MIB |
+| Your Own OIDs | the name you give | one value, or a table's column, whose rows get the label `index` |
+
+- **Read By.** Choose WeManageIt or the agent of a Server that can reach the device. The agent needs **Uptime Checks** (`-uptime`) in **Change Agent Options**, and a version that knows SNMP devices. One reader takes up to 200 devices.
+- **Read Now** asks the device once and shows what it answers, and what it lacks. Nothing is stored.
+- **Labels and access.** Every series has `device` (the name), `instance` (the address) and `job="snmp"`. What WeManageIt reads belongs to the Server you choose; what an agent reads belongs to its own Server.
+- **Alerts.** `up{job="snmp"}` is 1 after a good reading and 0 after a failed one. For example, `up{job="snmp"} == 0` finds devices that do not answer, `snmp_ups_on_battery == 1` a power cut, and `snmp_interface_admin_up == 1 and snmp_interface_up == 0` a port that went down.
+- **Safety.** Passwords and communities are sealed, never shown, and must be entered again when the device's address, user or reader changes. An agent gets only its own devices, in its signed settings. WeManageIt reaches a private address only with **Allow private network addresses**. Versions 1 and 2c send the community unencrypted; use version 3 where the device has it, with a user who may only read.
+
+### Subscriptions
+
+A subscription listens to a message broker for as long as it is on, and keeps its messages as metrics or log lines. Add one under **Ingestion › Pull Sources › Subscriptions** (administrators).
+
+| Broker | Where it comes from | What to listen to |
+|---|---|---|
+| MQTT 3.1.1 | a saved MQTT Connection, or an address | topics such as `factory/{line}/{machine}/state`; `#` at the end takes everything below |
+| Kafka (and compatible ones such as Redpanda) | a saved Kafka Connection, or addresses with PLAIN or SCRAM sign-in | topic names; the topic becomes the label `topic` |
+| NATS | addresses, with a user or a token | subjects such as `sensors.{site}.temperature`; `>` at the end takes everything below |
+
+- **Labels from the topic.** `{name}` stands for one part that changes and becomes a label of that name. Labels can come from a message's fields too, and those win.
+- **What is kept.** For metrics, name the field that holds each number; leave the field empty when the message is only a number. For logs, keep the whole message or one field. Messages may be JSON or plain text. **Listen** hears real messages for 10 seconds (or 20 messages) and shows what each becomes; nothing is stored, and the broker keeps no trace.
+- **Nothing is lost or kept twice on purpose.** A message is acknowledged after it is stored. MQTT brokers (QoS 1) and Kafka send again what was not, so a message can arrive a second time after a failure but does not go missing while Core restarts. NATS keeps nothing: what is published while Core is away is missed, and the list counts what came too fast.
+- **Labels and access.** Data carries `wmi_source` (such as `mqtt:Line Temperatures`) and the Server you choose, which decides who may read it.
+- **Connection lost.** Core connects again after 1 second, then waits twice as long each time up to a minute; the list shows why.
+- **Safety.** A Connection is read as the person who saved the subscription last, who must be allowed to use it, and reaches private networks only when an administrator saved the Connection. An address entered here needs **Allow private network addresses** for that. Passwords and tokens are sealed, never shown, and must be entered again when the broker's address changes. New ones ask you to confirm your sign-in.
+
+With more than one Core, the active one listens.
 
 ### Write from automation
 
@@ -218,7 +283,7 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 - **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
 - **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
 - **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.
-- **StatsD and Graphite listeners.** Define a listener under **Push Sources** (templates, flush interval, timer percentiles), then name it in the gateway's **StatsD Listener** or **Graphite Listener** setting when you install it. StatsD listens on UDP and TCP (8125 by default); Graphite runs in a small companion container on TCP (2003 by default). Each listener gets its own token, copied from the source token's server, workspace, rate and expiry; it sends only to remote write, stops when the source's token is revoked or expires, and is revoked when you uninstall the gateway. Changing a listener's templates takes effect at the next install.
+- **StatsD and Graphite listeners.** Define a listener under **Push Sources** (templates, flush interval, timer percentiles), then name it in the gateway's **StatsD Listener** or **Graphite Listener** setting when you install it. StatsD listens on UDP and TCP (8125 by default), with a small companion container that counts sets; Graphite runs in a small companion container on TCP (2003 by default). Each listener gets its own token, copied from the source token's server, workspace, rate and expiry; it sends only to remote write, stops when the source's token is revoked or expires, and is revoked when you uninstall the gateway. Changing a listener's templates takes effect at the next install.
 - **Limits.** The gateway's container is limited to 512 MB and 1 CPU by default (settings at install); the memory limiter refuses data at 75 % of that, and senders retry. It runs with a read-only file system, no Linux capabilities, and no Docker socket.
 
 **Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
@@ -263,10 +328,32 @@ Operators and administrators, and people with the **Alerting and SLOs** right, c
 
 ### Provisioning as code
 
-A provisioning bundle declares alert rules, time intervals and the notification policy tree in one YAML or JSON file:
+A provisioning bundle declares data sources, dashboard folders, dashboards, alert rules, time intervals and the notification policy tree in one YAML or JSON file. Every part is optional:
 
 ```yaml
 apiVersion: observe.wemanageit/v1
+datasources:
+  - uid: prod-prometheus        # how dashboards and rules name it
+    name: Production Prometheus
+    kind: prometheus
+    url: https://prometheus.example.com
+    settings: {basicAuth: true, basicAuthUser: observe}
+    secrets:
+      basicAuthPassword: {env: OBSERVE_SECRET_PROMETHEUS}
+folders:
+  - uid: team-api
+    title: API Team
+    permissions:                # leave out to set them on the page
+      - {group: Developers, level: view}
+dashboards:
+  - uid: api-health
+    folder: team-api
+    file: dashboards/api-health.json
+  - uid: api-latency            # a dashboard exported from Grafana
+    folder: team-api
+    format: grafana
+    inputs: {DS_PROMETHEUS: prod-prometheus}
+    file: dashboards/api-latency.json
 timeIntervals:
   - name: Weekends
     time_intervals:
@@ -279,7 +366,7 @@ policies:                       # the Default Policy and its children
       mute_time_intervals: [Weekends]
 rules:                          # Prometheus rule files or Grafana alerting files
   - format: prometheus          # or grafana
-    folderId: ""                # the dashboard folder the groups go in
+    folder: team-api            # the uid of the dashboard folder the groups go in
     content: |
       groups:
         - name: api
@@ -291,11 +378,15 @@ rules:                          # Prometheus rule files or Grafana alerting file
 
 Every bundle has a **source**. What a bundle makes shows **Provisioned from** its source and is read-only on pages and in the API. Applying the same bundle again changes nothing, and items the bundle no longer lists are removed. A bundle cannot take over an item of the same name that was made by hand or by another source; any such conflict stops the apply before anything changes.
 
-- **Files:** set `OBSERVE_PROVISIONING_DIR` to a folder on the Core host. Core applies each `.yaml`, `.yml` and `.json` file there at start and every five minutes, with the source `file:<file name>`. Problems are written to Core's log.
+- **Data sources** hold `uid`, `name`, `kind`, `url`, `settings`, `secrets`, `allowPrivate`, `viaAgent` (a server), `isDefault`, and `groups` and `users` that may use it, by name or ID. A secret is a `value`, or an `env`: the name of an environment variable of Core that begins with `OBSERVE_SECRET_`. With `_FILE` after its name, the variable holds the path of a file with the secret. A changed secret is stored the next time the bundle is applied.
+- **Folders** hold `uid`, `title`, `parent` (the uid of the folder they are in) and `permissions` for a `group` or `user` with a level of `view`, `edit` or `admin`. A folder with no permissions is seen by administrators only.
+- **Dashboards** hold a `folder` and a `dashboard`: the JSON that `GET /api/dashboards/{id}` returns, or with `format: grafana` a Grafana dashboard, whose data sources `inputs` maps. The uid in the bundle wins over the one in the JSON. Each change is a new version in the dashboard's history. To try something out, make a copy with **Duplicate** in Manage Dashboards.
+
+- **Files:** set `OBSERVE_PROVISIONING_DIR` to a folder on the Core host. Core applies each `.yaml`, `.yml` and `.json` file there at start and every five minutes, with the source `file:<file name>`. Dashboards and rules can be kept in subfolders and named with `file`; a path cannot lead out of the folder. Problems are written to Core's log.
 - **Git:** keep the bundle in a repository and let its pipeline, or a GitOps automation, call `POST /api/observe/provisioning/apply` with an administrator's API key and a source such as `git:infra/observe`. `POST /api/observe/provisioning/plan` takes the same body and lists the changes without making them, for a merge request check.
 - **Declarative YAML:** the same bundle is the declarative form; `wmi` calls the same two endpoints.
 
-Dashboards and folders marked as provisioned are read-only too, but bundles do not hold dashboards or data sources: import dashboards with **Manage Dashboards → Import**, and add data sources on **Data Sources**.
+Through the API, `dashboard` and `content` go in the bundle itself, as there are no files beside it. An API key cannot set a data source's credentials, private network access or agent: declare such a data source in a file on the server, and name its uid in the bundle from Git.
 
 ## SLOs
 
@@ -353,6 +444,8 @@ A snapshot freezes a dashboard with the data its panels showed, for every signed
 [Grafana Feature Parity](GRAFANA-PARITY.md) lists Grafana's features area by area with how WeManageIt covers each: Match, Partial, Defer or Skip, with the reason. It is generated from `internal/parity/features.yaml` (`go run ./cmd/parity -write docs/GRAFANA-PARITY.md`), and a unit test fails when the two differ.
 
 The same report lists **query checks**: PromQL queries (rates with a counter reset, aggregations, ratios, functions over time, a histogram quantile and more) that must give the same answer from WeManageIt as from Prometheus. `go run ./cmd/parity compare` writes the same generated series to a Prometheus started with `--web.enable-remote-write-receiver` and to Core, runs each query over the same range on both and compares them series by series and point by point. It reaches Core with its first-run setup token (`-setup-token-file`, on a fresh instance) or an API token and a metrics ingest token (`-api-token-file` and `-ingest-token-file`), and writes `results.json` and `results.md`. It is run by hand; no pipeline runs it.
+
+[Grafana Comparison](GRAFANA-COMPARISON.md) puts the two side by side: one dashboard, made in Grafana and imported here, over the same samples. A program compares what every panel's queries answer, the lines as drawn, the values as printed and a 5 second refresh. The `grafana-comparison` pipeline job runs it (`scripts/grafana-comparison.sh` says how to run it yourself) and fails when they differ; each release publishes the page of its own run.
 
 ## Desktop app
 

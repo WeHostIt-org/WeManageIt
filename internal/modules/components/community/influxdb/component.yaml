@@ -1,0 +1,14 @@
+kind: resource_type
+name: influxdb
+title: InfluxDB
+description: An InfluxDB 2 or 3 server's address with its organization, bucket and token, for writing and reading measurements.
+version: "1.0"
+schema:
+  type: object
+  required: [url, token]
+  x-wmi-order: [url, organization, bucket, token]
+  properties:
+    url: { type: string, title: Address, description: "Such as https://influx.example.com:8086" }
+    organization: { type: string, title: Organization }
+    bucket: { type: string, title: Bucket }
+    token: { type: string, format: password, title: Token }

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { ArrowLeftRight, CalendarPlus, Plus, Siren } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../components/workspace";
@@ -7,20 +13,19 @@ import type { OnCallStep, Policy, PolicyTest, Schedule, Shift } from "./model";
 import { HandoffNotes, RequestSwap, span } from "./OnCallPeople";
 import { PageNow, testLine } from "./PageNow";
 import { PolicyEditor } from "./PolicyEditor";
+import { usePeople, type Named } from "./people";
+import { InTenant } from "../../lib/in-tenant";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { formatDateTime, shownZone } from "../../lib/datetime";
 
-type User = { id: string; username: string };
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
 
-function useUsers() {
-  const [users, setUsers] = useState<User[]>([]);
-  useEffect(() => {
-    api<User[]>("/users")
-      .then(setUsers)
-      .catch(() => {});
-  }, []);
-  return users;
-}
+/** localInput is a time as a datetime-local field has it. */
+const localInput = (d: Date) =>
+  new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
 
 const fmt = (s: string) =>
   formatDateTime(s, {
@@ -41,14 +46,16 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
   );
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
+  // editing is the schedule open in the editor, "new" for one to be made.
+  const [editing, setEditing] = useState<Schedule | "new" | null>(null);
   const [override, setOverride] = useState(false);
   const [swap, setSwap] = useState(false);
   const [paging, setPaging] = useState(false);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [notice, setNotice] = useState("");
   const [feed, setFeed] = useState("");
-  const users = useUsers();
+  const users = usePeople();
+  const tenant = useContext(InTenant);
   const load = useCallback(() => {
     api<Schedule[]>("/oncall/schedules")
       .then((l) => {
@@ -66,6 +73,26 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
       .catch((e) => setError(message(e)));
   }, [current?.id, current?.version, current]);
   const admin = allows(role, "admin");
+  // On the platform a team's managers set up its schedules too.
+  const setUp = admin || !tenant;
+  async function remove(s: Schedule) {
+    if (
+      !(await confirmAction({
+        title: `Delete ${s.name}?`,
+        body: "Its shifts, overrides and handoff notes go with it. A schedule an escalation policy pages cannot be deleted.",
+        confirmLabel: "Delete Schedule",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api(`/oncall/schedules/${s.id}`, "DELETE", { version: s.version });
+      setSelected("");
+      load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function startPaging() {
     // Someone who may not read policies still pages a schedule or a person.
     setPolicies(await api<Policy[]>("/escalation-policies").catch(() => []));
@@ -91,7 +118,7 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="On-Call"
-        meta={list ? `${list.length} schedules` : "Loading…"}
+        meta={list ? count(list.length, "schedule", "schedules") : "Loading…"}
         actions={
           <>
             {allows(role, "operator") && (
@@ -99,13 +126,15 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
                 <Siren size={16} aria-hidden="true" /> Page On-Call
               </button>
             )}
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setCreating(true)}
-            >
-              <Plus size={16} aria-hidden="true" /> New Schedule
-            </button>
+            {setUp && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setEditing("new")}
+              >
+                <Plus size={16} aria-hidden="true" /> New Schedule
+              </button>
+            )}
           </>
         }
       />
@@ -115,9 +144,11 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
         <Empty
           title="No Schedules"
           action={
-            <button type="button" onClick={() => setCreating(true)}>
-              New Schedule
-            </button>
+            setUp && (
+              <button type="button" onClick={() => setEditing("new")}>
+                New Schedule
+              </button>
+            )
           }
         >
           Add a schedule to say who is on call when.
@@ -164,9 +195,23 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
                       Shift
                     </button>
                   )}
-                  <button type="button" onClick={ics}>
-                    Calendar Feed
-                  </button>
+                  {setUp && (
+                    <>
+                      <button type="button" onClick={ics}>
+                        Calendar Feed
+                      </button>
+                      <button type="button" onClick={() => setEditing(current)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => remove(current)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               }
             >
@@ -222,12 +267,13 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
           )}
         </div>
       )}
-      {creating && (
-        <NewSchedule
+      {editing && (
+        <ScheduleEditor
+          schedule={editing === "new" ? null : editing}
           users={users}
-          onClose={() => setCreating(false)}
+          onClose={() => setEditing(null)}
           onSaved={(s) => {
-            setCreating(false);
+            setEditing(null);
             setSelected(s.id);
             load();
           }}
@@ -237,7 +283,7 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
         <PageNow
           policies={policies}
           schedules={list ?? []}
-          users={users.map((u) => ({ id: u.id, name: u.username }))}
+          users={users}
           onClose={() => setPaging(false)}
         />
       )}
@@ -271,49 +317,67 @@ export function OnCall({ role, userId }: { role: Role; userId: string }) {
   );
 }
 
-function NewSchedule({
+function ScheduleEditor({
+  schedule,
   users,
   onClose,
   onSaved,
 }: {
-  users: User[];
+  schedule: Schedule | null;
+  users: Named[];
   onClose: () => void;
   onSaved: (s: Schedule) => void;
 }) {
-  const [name, setName] = useState("");
-  const [timezone, setTimezone] = useState(shownZone() || "UTC");
-  const [rotation, setRotation] = useState<"daily" | "weekly">("weekly");
+  const layers = schedule?.layers ?? [];
+  const first = layers[0];
+  const [name, setName] = useState(schedule?.name ?? "");
+  const [timezone, setTimezone] = useState(
+    schedule?.timezone ?? (shownZone() || "UTC"),
+  );
+  const [rotation, setRotation] = useState(first?.rotation ?? "weekly");
   const [handoff, setHandoff] = useState(() => {
-    const d = new Date();
-    d.setHours(9, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
+    const d = first ? new Date(first.handoff) : new Date();
+    if (!first) d.setHours(9, 0, 0, 0);
+    return localInput(d);
   });
-  const [participants, setParticipants] = useState<string[]>([]);
+  const [participants, setParticipants] = useState<string[]>(
+    first?.participants ?? [],
+  );
   const [error, setError] = useState("");
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
       onSaved(
-        await api<Schedule>("/oncall/schedules", "POST", {
-          name,
-          timezone,
-          layers: [
-            {
-              name: "Primary",
-              rotation,
-              handoff: new Date(handoff).toISOString(),
-              participants,
-              restrictions: [],
-            },
-          ],
-        }),
+        await api<Schedule>(
+          "/oncall/schedules" + (schedule ? "/" + schedule.id : ""),
+          schedule ? "PUT" : "POST",
+          {
+            name,
+            timezone,
+            description: schedule?.description,
+            teamId: schedule?.teamId,
+            version: schedule?.version,
+            layers: [
+              {
+                ...(first ?? { name: "Primary", restrictions: [] }),
+                rotation,
+                handoff: new Date(handoff).toISOString(),
+                participants,
+              },
+              ...layers.slice(1),
+            ],
+          },
+        ),
       );
     } catch (err) {
       setError(message(err));
     }
   }
   return (
-    <Modal title="New Schedule" onClose={onClose}>
+    <Modal
+      title={schedule ? `Edit ${schedule.name}` : "New Schedule"}
+      onClose={onClose}
+    >
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">
@@ -333,12 +397,19 @@ function NewSchedule({
         <Field label="Rotation">
           <select
             value={rotation}
-            onChange={(e) => setRotation(e.target.value as "daily" | "weekly")}
+            onChange={(e) => setRotation(e.target.value as typeof rotation)}
           >
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
+            {rotation === "custom" && <option value="custom">Custom</option>}
           </select>
         </Field>
+        {layers.length > 1 && (
+          <p className="muted">
+            This changes the first of its {layers.length} layers; the others
+            stay as they are.
+          </p>
+        )}
         <Field label="First handoff">
           <input
             type="datetime-local"
@@ -362,7 +433,7 @@ function NewSchedule({
                   )
                 }
               />{" "}
-              {u.username}
+              {u.name}
             </label>
           ))}
         </fieldset>
@@ -375,7 +446,7 @@ function NewSchedule({
             className="primary"
             disabled={participants.length === 0}
           >
-            Create
+            {schedule ? "Save" : "Create"}
           </button>
         </div>
       </form>
@@ -391,7 +462,7 @@ function NewOverride({
   onSaved,
 }: {
   schedule: Schedule;
-  users: User[];
+  users: Named[];
   admin: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -428,7 +499,7 @@ function NewOverride({
             <option value="">Me</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.username}
+                {u.name}
               </option>
             ))}
           </select>
@@ -480,6 +551,9 @@ export function EscalationPolicies({ role }: { role: Role }) {
   const [editing, setEditing] = useState<Policy | "new" | null>(null);
   const [tested, setTested] = useState<PolicyTest | null>(null);
   const [error, setError] = useState("");
+  const tenant = useContext(InTenant);
+  // On the platform a team's managers set up its policies too.
+  const setUp = allows(role, "admin") || !tenant;
   const load = useCallback(() => {
     api<Policy[]>("/escalation-policies")
       .then(setList)
@@ -493,6 +567,26 @@ export function EscalationPolicies({ role }: { role: Role }) {
     setTested(null);
     try {
       setOpen(await api<Policy>("/escalation-policies/" + id));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function remove(p: Policy) {
+    if (
+      !(await confirmAction({
+        title: `Delete ${p.name}?`,
+        body: "Open incidents that follow it page nobody further. A policy a rule or an integration names cannot be deleted.",
+        confirmLabel: "Delete Policy",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api(`/escalation-policies/${p.id}`, "DELETE", {
+        version: p.version,
+      });
+      setOpen(null);
+      load();
     } catch (e) {
       setError(message(e));
     }
@@ -525,15 +619,17 @@ export function EscalationPolicies({ role }: { role: Role }) {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="Escalation Policies"
-        meta={list ? `${list.length} policies` : "Loading…"}
+        meta={list ? count(list.length, "policy", "policies") : "Loading…"}
         actions={
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setEditing("new")}
-          >
-            <Plus size={16} aria-hidden="true" /> New Policy
-          </button>
+          setUp && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setEditing("new")}
+            >
+              <Plus size={16} aria-hidden="true" /> New Policy
+            </button>
+          )
         }
       />
       <ErrorBox error={error} />
@@ -551,7 +647,7 @@ export function EscalationPolicies({ role }: { role: Role }) {
                   {p.name}
                 </button>
                 <small>
-                  {p.steps.length} steps
+                  {count(p.steps.length, "step", "steps")}
                   {p.repeats ? `, repeats ${p.repeats}×` : ""}
                 </small>
               </li>
@@ -563,9 +659,20 @@ export function EscalationPolicies({ role }: { role: Role }) {
             title={open.name}
             meta={open.team ?? ""}
             action={
-              <button type="button" onClick={() => setEditing(open)}>
-                Edit
-              </button>
+              setUp && (
+                <div className="inc-actions">
+                  <button type="button" onClick={() => setEditing(open)}>
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => remove(open)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )
             }
           >
             {open.warnings?.map((w) => (
@@ -587,7 +694,7 @@ export function EscalationPolicies({ role }: { role: Role }) {
                     : "nobody right now"}
                   {s.alerters > 0 && ` and ${alerterCount(s.alerters)}`}
                   <small> · then waits {s.delayMinutes} min</small>{" "}
-                  {(s.people.length > 0 || s.alerters > 0) && (
+                  {setUp && (s.people.length > 0 || s.alerters > 0) && (
                     <button
                       type="button"
                       className="small"
@@ -621,7 +728,7 @@ export function EscalationPolicies({ role }: { role: Role }) {
             )}
             <p className="inc-quiet">
               {open.fallback === "admins"
-                ? "If nobody acknowledges, administrators are alerted."
+                ? `If nobody acknowledges, ${tenant ? "Owners and Admins are told" : "administrators are alerted"}.`
                 : "If nobody acknowledges, the incident stays triggered."}
               {open.ackTimeoutMinutes > 0 &&
                 ` Acknowledgements lapse after ${open.ackTimeoutMinutes} minutes.`}

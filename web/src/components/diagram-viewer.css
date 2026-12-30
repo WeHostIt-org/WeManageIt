@@ -1,0 +1,142 @@
+/* A diagram or a picture in a page, and its larger view
+   (DiagramViewer.tsx). */
+.picture-open {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-inset);
+  background: transparent;
+  vertical-align: top;
+  cursor: zoom-in;
+}
+.diagram-open {
+  position: relative;
+  display: block;
+  justify-self: start;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: zoom-in;
+}
+.diagram-open img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.diagram-open-mark {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: var(--text-detail);
+  opacity: 0;
+  transition: opacity var(--duration-150) var(--ease-standard);
+}
+.diagram-open-mark svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.diagram-open:is(:hover, :focus-visible) {
+  border-color: var(--edge);
+}
+.diagram-open:is(:hover, :focus-visible) .diagram-open-mark {
+  opacity: 1;
+}
+@media (hover: none) {
+  .diagram-open-mark {
+    opacity: 1;
+  }
+}
+dialog.diagram-viewer {
+  position: fixed;
+  inset: 0;
+  width: min(94vw, 1600px);
+  max-width: none;
+  height: 92dvh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel, 13px);
+  background: var(--canvas);
+  color: var(--foreground);
+  overflow: hidden;
+}
+dialog.diagram-viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.diagram-viewer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel);
+}
+.diagram-viewer-bar output {
+  min-width: 3.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.diagram-viewer-bar > :last-child {
+  margin-left: auto;
+}
+.diagram-viewer-area {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.diagram-viewer-area:active {
+  cursor: grabbing;
+}
+.diagram-viewer-area:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.diagram-viewer-area img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+dialog.diagram-viewer::backdrop {
+  background: rgb(0 0 0 / 0.65);
+}
+/* The full screen, and a phone's, is all the picture's. */
+.has-full-screen dialog.diagram-viewer {
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
+@media (max-width: 520px) {
+  dialog.diagram-viewer {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .diagram-viewer-bar button span {
+    display: none;
+  }
+}

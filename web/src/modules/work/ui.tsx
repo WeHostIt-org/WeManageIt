@@ -45,12 +45,15 @@ export function SettingsNav({
   current,
   hrefOf,
   children,
+  footer,
 }: {
   label: string;
   sections: SettingsSection[];
   current: string;
   hrefOf: (id: string) => string;
   children: ReactNode;
+  /** footer stands under the list of sections. */
+  footer?: ReactNode;
 }) {
   return (
     <div className="work-settings">
@@ -64,6 +67,7 @@ export function SettingsNav({
             {s.label}
           </a>
         ))}
+        {footer}
       </nav>
       <div className="work-settings-pick">
         <FormField label="Section">
@@ -80,6 +84,7 @@ export function SettingsNav({
             ))}
           </select>
         </FormField>
+        {footer}
       </div>
       <div className="work-settings-body" key={current}>
         {children}

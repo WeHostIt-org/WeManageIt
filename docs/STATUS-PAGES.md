@@ -185,6 +185,28 @@ The Reference also has examples to insert: one big status light, a grid of servi
 
 The preview is rendered by Core exactly as the public page would be, with the page's live data, and carries the page's own Content-Security-Policy. It is shown in a sandboxed frame with no scripts and no access to WeManageIt, so even a template you are still writing cannot act as you. The page's files are built into the preview, so images and fonts show before the page is published.
 
+## Inside a Tenant
+
+A [tenant](TENANTS.md) has one public status page of its own under **Observe → Status Page**, for its customers. It shows the tenant's logo, icon and accent colours from **Branding**, and "Powered by WeManageIt" stays at the bottom.
+
+1. Select **Add Service** and give a web address, or `tcp://host:port` for anything else. For a web page you can also give a text it must hold. Core checks each service every minute; two failures in a row count as down.
+2. Give the page a title, tick **Published** and select **Save Page**. Until then nobody outside the tenant can read it. **View Page** opens it.
+3. When something is wrong, or before planned work, select **Post an Update**. Later updates add to the same timeline, and **Resolved** closes it.
+
+The tenant's Owners and Admins get a notification when a service goes down and when it is back.
+
+The address is `/status/<tenant>` on this WeManageIt. Owners and Admins can add up to five domains of their own with **Add Domain**. The page shows two records to create: a CNAME that brings the name here, and a TXT record that shows the name is yours. Both are needed, and **Check Now** looks at once. A name under WeManageIt's own domain, a name another page, tenant or Docs site uses, and a tenant's sign-in domain are refused.
+
+Checks run from the platform, so they reach the public internet only: addresses on a private network are refused, also when a public name starts to point at one, and so is every host outside the [outgoing addresses](TENANTS.md#servers-for-tenants) the platform allows the tenant. A tenant has at most 100 services; platform staff set a lower number with the **Status Page Services** quota. The page stops when the platform archives the tenant or withholds the Status Page section, and stays up while the tenant is suspended.
+
+| | Viewers | Operators | Owners and Admins |
+|---|---|---|---|
+| See the page's settings, services and updates | Yes | Yes | Yes |
+| Add, change and remove services; post updates | No | Yes | Yes |
+| Title, description, publishing and domains | No | No | Yes |
+
+The platform's monitors, agents, templates, starter designs, maintenance windows and Uptime Kuma imports are not offered inside a tenant, and the platform's Status pages do not list a tenant's services. The API is `/api/tenant/status-page`.
+
 ## Safety
 
 A status page is public and styled by you, so it is kept away from WeManageIt's own session in several ways:

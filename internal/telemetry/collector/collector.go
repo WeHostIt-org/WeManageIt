@@ -29,8 +29,10 @@ type Plan struct {
 	// every sender's own ingest token scopes its data. Without it the
 	// collector sends with its own token, from WMI_INGEST_TOKEN.
 	Passthrough bool
-	// Syslog receives syslog (rfc5424 or rfc3164) on SyslogPort, TCP and
-	// UDP, sent with the collector's own token. Empty is off.
+	// Syslog receives syslog (rfc5424, rfc3164, or raw for devices whose
+	// lines lack a standard header) on SyslogPort, TCP and UDP, sent with
+	// the collector's own token. Empty is off. Alloy runs raw only with
+	// Stability's flag.
 	Syslog string
 	// SelfMetrics sends the collector's own metrics with its own token.
 	SelfMetrics bool
@@ -38,7 +40,8 @@ type Plan struct {
 	// Core lists, and sends the profiles with the collector's own token.
 	Profiles bool
 	// StatsD and Graphite are the gateway's listeners; nil is off. StatsD
-	// (with DogStatsD tags) is received by Alloy itself, Graphite plaintext
+	// (with DogStatsD tags) is received by Alloy itself, which relays it to
+	// the add-on's set counter for the sets it lacks, and Graphite plaintext
 	// by the add-on's Graphite receiver container. Each is read every
 	// FlushSeconds and sent to Core's remote-write endpoint with the
 	// listener's own token (WMI_STATSD_TOKEN, WMI_GRAPHITE_TOKEN), so its
@@ -57,10 +60,14 @@ type Listener struct {
 const (
 	StatsDPort       = 9125
 	GraphitePort     = 9109
+	SetsPort         = 9125
+	SetsWebPort      = 9598
+	SetsAddr         = "sets:9125"
+	SetsWebAddr      = "sets:9598"
 	GraphiteWebAddr  = "graphite:9108"
 	StatsDMapping    = "/etc/alloy/statsd-mapping.yml"
 	GraphiteMapping  = "/etc/graphite/mapping.yml"
-	defaultFlushSecs = 15
+	DefaultFlushSecs = 15
 )
 
 // Fixed ports the collector listens on. In the add-on, Compose publishes
@@ -86,8 +93,8 @@ func (p Plan) Check() error {
 		return errors.New("Core's address has characters a configuration cannot hold")
 	case strings.ContainsAny(p.Name, "\n\r$"):
 		return errors.New("the name has characters a configuration cannot hold")
-	case p.Syslog != "" && p.Syslog != "rfc5424" && p.Syslog != "rfc3164":
-		return errors.New("syslog must be rfc5424 or rfc3164")
+	case p.Syslog != "" && p.Syslog != "rfc5424" && p.Syslog != "rfc3164" && p.Syslog != "raw":
+		return errors.New("syslog must be rfc5424, rfc3164 or raw")
 	case len(p.Signals) == 0 && p.Syslog == "" && !p.SelfMetrics && !p.Profiles && p.StatsD == nil && p.Graphite == nil:
 		return errors.New("choose at least one signal")
 	}
@@ -102,6 +109,15 @@ func (p Plan) Check() error {
 		}
 	}
 	return nil
+}
+
+// Stability is the value of Alloy's --stability.level flag the plan needs:
+// Alloy still calls reading syslog without a standard header experimental.
+func (p Plan) Stability() string {
+	if p.Syslog == "raw" {
+		return "experimental"
+	}
+	return "generally-available"
 }
 
 func (p Plan) base() string { return strings.TrimRight(p.Core, "/") }
@@ -245,7 +261,7 @@ func Alloy(p Plan) (string, error) {
 		w.line("")
 		w.line(`loki.relabel "syslog" {`)
 		w.line("forward_to = []")
-		for _, r := range [][2]string{{"__syslog_message_hostname", "host"}, {"__syslog_message_app_name", "app"}, {"__syslog_message_severity", "level"}, {"__syslog_message_facility", "facility"}} {
+		for _, r := range [][2]string{{"__syslog_message_hostname", "host"}, {"__syslog_message_app_name", "app"}, {"__syslog_message_severity", "level"}, {"__syslog_message_facility", "facility"}, {"__syslog_connection_ip_address", "sender"}} {
 			w.line("rule {")
 			w.line("source_labels = [%s]", q(r[0]))
 			w.line("target_label  = %s", q(r[1]))
@@ -311,8 +327,10 @@ func Alloy(p Plan) (string, error) {
 		w.line("listen_tcp           = %s", q("0.0.0.0:"+strconv.Itoa(StatsDPort)))
 		w.line("mapping_config_path  = %s", q(StatsDMapping))
 		w.line("parse_dogstatsd_tags = true")
+		w.line("// Sets are counted by the sets container, which gets every line.")
+		w.line("relay_addr           = %s", q(SetsAddr))
 		w.line("}")
-		w.listenerPipeline(p, "statsd", "prometheus.exporter.statsd.listener.targets", p.StatsD, "WMI_STATSD_TOKEN")
+		w.listenerPipeline(p, "statsd", "concat(prometheus.exporter.statsd.listener.targets, [{\"__address__\" = "+q(SetsWebAddr)+"}])", p.StatsD, "WMI_STATSD_TOKEN")
 	}
 	if p.Graphite != nil {
 		w.line("")
@@ -331,13 +349,15 @@ func Alloy(p Plan) (string, error) {
 func (w *alloyWriter) listenerPipeline(p Plan, name, targets string, l *Listener, tokenEnv string) {
 	flush := l.FlushSeconds
 	if flush == 0 {
-		flush = defaultFlushSecs
+		flush = DefaultFlushSecs
 	}
 	w.line("")
 	w.line(`prometheus.scrape %s {`, q(name))
 	w.line("targets         = %s", targets)
 	w.line("forward_to      = [prometheus.relabel.%s.receiver]", name)
 	w.line("scrape_interval = %s", q(strconv.Itoa(flush)+"s"))
+	// Alloy refuses a timeout (10 s by default) longer than the interval.
+	w.line("scrape_timeout  = %s", q(strconv.Itoa(min(flush, 10))+"s"))
 	w.line("job_name        = %s", q(name))
 	w.line("}")
 	w.line("")
@@ -405,6 +425,12 @@ func OTel(p Plan) (string, error) {
 	}
 	if p.Syslog != "" {
 		for _, proto := range []string{"tcp", "udp"} {
+			if p.Syslog == "raw" {
+				l(1, proto+"log/syslog:")
+				l(2, "listen_address: 0.0.0.0:"+strconv.Itoa(SyslogPort))
+				l(2, "add_attributes: true")
+				continue
+			}
 			l(1, "syslog/"+proto+":")
 			l(2, proto+":")
 			l(3, "listen_address: 0.0.0.0:"+strconv.Itoa(SyslogPort))
@@ -476,7 +502,11 @@ func OTel(p Plan) (string, error) {
 			id = "logs"
 		}
 		l(2, id+":")
-		l(3, "receivers: [syslog/tcp, syslog/udp]")
+		if p.Syslog == "raw" {
+			l(3, "receivers: [tcplog/syslog, udplog/syslog]")
+		} else {
+			l(3, "receivers: [syslog/tcp, syslog/udp]")
+		}
 		l(3, "processors: [memory_limiter, batch]")
 		l(3, "exporters: [otlphttp/wemanageit]")
 	}

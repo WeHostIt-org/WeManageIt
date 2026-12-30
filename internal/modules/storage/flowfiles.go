@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/objectstore"
@@ -126,4 +127,29 @@ func (f *flowFiles) List(ctx context.Context, prefix string, limit int) ([]flows
 		}
 		page = next
 	}
+}
+
+// sqlFiles are the same files, as a SQL run uses them.
+type sqlFiles struct{ flows.FileStore }
+
+func (f sqlFiles) Get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	body, o, err := f.FileStore.Get(ctx, key)
+	return body, o.Size, err
+}
+
+// SQLFiles opens a workspace's storage for a SQL run that keeps its result
+// in a file or reads one.
+func (m *Module) SQLFiles(ctx context.Context, workspace, userID, job string, write bool) (actions.ObjectFiles, error) {
+	if write {
+		var u platform.User
+		_ = m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role)
+		if rank(workspaces.Role(ctx, m.DB, workspace, u)) < rank("operator") {
+			return nil, errors.New("Results are written to the workspace's storage only for operators, developers and workspace admins")
+		}
+	}
+	files, err := m.Files(ctx, workspace, userID, job, write)
+	if err != nil {
+		return nil, err
+	}
+	return sqlFiles{files}, nil
 }

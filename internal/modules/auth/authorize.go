@@ -140,7 +140,8 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 					}
 					// A right raises its holder to administrator for the
 					// operation; it never reaches administrators themselves.
-					if m.touchesAdministrator(ctx, r) {
+					// Inside a tenant it raises nobody.
+					if tenant.Role(ctx) == "" && m.touchesAdministrator(ctx, r) {
 						platform.Error(w, 403, "Rights do not reach administrators or the administrator role; ask a super administrator")
 						return
 					}

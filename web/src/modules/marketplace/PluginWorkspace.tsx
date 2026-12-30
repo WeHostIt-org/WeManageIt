@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Plug,
@@ -30,6 +31,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { InTenant } from "../../lib/in-tenant";
 import { ErrorBox, Modal } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { PluginChart } from "./Chart";
@@ -68,6 +70,7 @@ import {
   TextOutput,
   call,
   format,
+  pluginPath,
   saveFile,
   secretOf,
   text,
@@ -227,8 +230,11 @@ export default function PluginWorkspace({
   // (API 17), chosen when the plugin has it.
   connection?: string;
   onTab: (tab: string) => void;
+  // onMarketplace opens the plugin's list: the Marketplace, or the
+  // tenant's Plugins.
   onMarketplace: () => void;
 }) {
+  const inTenant = useContext(InTenant);
   const [plugin, setPlugin] = useState<Installed | null>(null),
     [connections, setConnections] = useState<NamedConnection[] | null>(null),
     [selected, setSelected] = useState(""),
@@ -252,11 +258,9 @@ export default function PluginWorkspace({
   async function load() {
     let list: NamedConnection[] = [];
     try {
-      const p = await api<Installed>(`/plugins/${encodeURIComponent(id)}`);
+      const p = await api<Installed>(pluginPath(id));
       if (p.manifest.connection.multiple) {
-        list = await api<NamedConnection[]>(
-          `/plugins/${encodeURIComponent(id)}/connections`,
-        );
+        list = await api<NamedConnection[]>(`${pluginPath(id)}/connections`);
         setConnections(list);
         setSelected((current) => {
           const keep = linkedConnection || current || remembered(id);
@@ -293,7 +297,7 @@ export default function PluginWorkspace({
         <ErrorBox error={error} />
         <p>
           <button type="button" onClick={onMarketplace}>
-            Open the Marketplace
+            {inTenant ? "Back to Plugins" : "Open the Marketplace"}
           </button>
         </p>
       </div>
@@ -301,8 +305,13 @@ export default function PluginWorkspace({
   if (!plugin)
     return <LoadingPlaceholder label="Loading plugin…" kind="detail" />;
   const m = plugin.manifest,
+    // In a tenant its Owners and Admins keep the connections of a plugin
+    // with settings of its own; Core sends the fields to nobody else.
+    manages = !inTenant || (m.connection.fields ?? []).length > 0,
     tabs = [
-      ...(m.page?.tabs ?? []).filter((t) => allows(caps, t.requires)),
+      ...(m.page?.tabs ?? []).filter(
+        (t) => allows(caps, t.requires) && (inTenant || !t.tenantsOnly),
+      ),
       ...(m.api >= 4 && (m.sources?.length ?? 0) > 0
         ? [{ id: eventsTab, label: "Events", sections: [] }]
         : []),
@@ -326,11 +335,30 @@ export default function PluginWorkspace({
   const instanceConnections: ConnectionRef[] = (connections ?? [])
     .filter((c) => !c.workspace && c.configured)
     .map((c) => ({ id: c.id, name: c.name }));
+  const sections = active && (
+    <TabSections key={active.id}>
+      {active.id === eventsTab && events ? (
+        <EventsPanel plugin={plugin} connection={selected} />
+      ) : (
+        active.sections.map((v, i) => (
+          <Section
+            key={i}
+            plugin={plugin}
+            view={v}
+            deepLink={i === linked ? detail : undefined}
+            onDeepLink={() => onTab(active.id)}
+          />
+        ))
+      )}
+    </TabSections>
+  );
   return (
     <div className="plugin-page">
       <ResourceHeader
         crumbs={[
-          { label: areaTitle(area) },
+          inTenant
+            ? { label: "Plugins", onClick: onMarketplace }
+            : { label: areaTitle(area) },
           { label: m.page?.title ?? m.name },
         ]}
         title={m.page?.title ?? m.name}
@@ -343,7 +371,7 @@ export default function PluginWorkspace({
               <span>v{plugin.version}</span>
               {host && <span>{host}</span>}
             </span>
-            <ConnectionStatus record={record} />
+            {manages && <ConnectionStatus record={record} />}
           </>
         }
         actions={
@@ -362,16 +390,18 @@ export default function PluginWorkspace({
                   ))}
                 </select>
               )}
-              {current && (
+              {current && manages && (
                 <button type="button" onClick={() => setEditing(current)}>
                   <Settings2 size={16} aria-hidden="true" />
                   Connection
                 </button>
               )}
-              <button type="button" onClick={() => setEditing(null)}>
-                <Plus size={16} aria-hidden="true" />
-                Add Connection
-              </button>
+              {manages && (
+                <button type="button" onClick={() => setEditing(null)}>
+                  <Plus size={16} aria-hidden="true" />
+                  Add Connection
+                </button>
+              )}
             </div>
           ) : (
             plugin.configured && (
@@ -383,7 +413,7 @@ export default function PluginWorkspace({
           )
         }
       />
-      {state?.configured && (
+      {state?.configured && manages && (
         <ConnectionDetails
           record={record}
           parts={partsOf(plugin, tabs, reads)}
@@ -403,9 +433,17 @@ export default function PluginWorkspace({
           }}
         />
       )}
-      {multiple && connections && connections.length === 0 ? (
+      {multiple && connections && connections.length === 0 && !manages ? (
+        <Panel title="Nothing to Show Yet" className="plugin-setup">
+          <p className="plugin-setup-intro">
+            {m.tenancy?.mode === "scoped"
+              ? `Your provider has not given your tenant anything in ${m.name} yet.`
+              : `Ask an Owner or Admin of your tenant to connect ${m.name}.`}
+          </p>
+        </Panel>
+      ) : multiple && connections && connections.length === 0 ? (
         <>
-          <BeforeYouConnect manifest={m} />
+          {!inTenant && <BeforeYouConnect manifest={m} />}
           <Panel title={`Connect ${m.name}`} className="plugin-setup">
             <p className="plugin-setup-intro">
               {m.name} keeps several connections. Add one to start; secrets are
@@ -435,14 +473,20 @@ export default function PluginWorkspace({
               />
             </>
           )}
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setEditing(current)}
-          >
-            <Settings2 size={16} aria-hidden="true" />
-            Open Its Settings
-          </button>
+          {manages ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setEditing(current)}
+            >
+              <Settings2 size={16} aria-hidden="true" />
+              Open Its Settings
+            </button>
+          ) : (
+            <p className="plugin-setup-intro">
+              Ask an Owner or Admin of your tenant to check its settings.
+            </p>
+          )}
         </Panel>
       ) : connected && !caps.ready ? (
         <LoadingPlaceholder label="Reading what this connection offers…" />
@@ -474,28 +518,18 @@ export default function PluginWorkspace({
                   </Status>
                 </div>
               )}
-              <Tabs
-                label={m.name + " sections"}
-                active={active.id}
-                onChange={onTab}
-                tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-              >
-                <TabSections key={active.id}>
-                  {active.id === eventsTab && events ? (
-                    <EventsPanel plugin={plugin} connection={selected} />
-                  ) : (
-                    active.sections.map((v, i) => (
-                      <Section
-                        key={i}
-                        plugin={plugin}
-                        view={v}
-                        deepLink={i === linked ? detail : undefined}
-                        onDeepLink={() => onTab(active.id)}
-                      />
-                    ))
-                  )}
-                </TabSections>
-              </Tabs>
+              {tabs.length === 1 && active.tenantsOnly ? (
+                sections
+              ) : (
+                <Tabs
+                  label={m.name + " sections"}
+                  active={active.id}
+                  onChange={onTab}
+                  tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+                >
+                  {sections}
+                </Tabs>
+              )}
             </CapabilitiesContext.Provider>
           </ConnectionsContext.Provider>
         </ConnectionContext.Provider>
@@ -682,7 +716,7 @@ function NamedSetup({
 }) {
   const m = plugin.manifest,
     fields = m.connection.fields ?? [],
-    base = `/plugins/${encodeURIComponent(plugin.id)}/connections`;
+    base = `${pluginPath(plugin.id)}/connections`;
   const [name, setName] = useState(connection?.name ?? ""),
     [values, setValues] = useState<Values>(() =>
       initial(fields, connection?.values),
@@ -899,6 +933,23 @@ function useSource(
     void load();
   }, [plugin.id, source, key, enabled, connection, refresh]);
   return { data, error, failed, loading, at, reload: load };
+}
+
+// useEvery reads again every so many seconds while the page is in view
+// (API 24).
+function useEvery(seconds: number | undefined, reload: () => Promise<void>) {
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    if (!seconds) return;
+    const t = setInterval(
+      () => {
+        if (!document.hidden) void latest.current();
+      },
+      Math.max(30, seconds) * 1000,
+    );
+    return () => clearInterval(t);
+  }, [seconds]);
 }
 
 // maxWideConnections is the most connections a table across connections
@@ -1181,8 +1232,220 @@ function DetailDialog({
   );
 }
 
+// DetailPage is a detail with page (API 24): the row in place of its table,
+// with the row's actions as buttons and the sections in tabs.
+function DetailPage({
+  plugin,
+  view,
+  detail,
+  row,
+  subject,
+  notice,
+  onRun,
+  onClose,
+}: {
+  plugin: Installed;
+  view: View;
+  detail: Detail;
+  row: Row;
+  subject: string;
+  notice: ReactNode;
+  onRun: (a: Action) => void;
+  onClose: () => void;
+}) {
+  const outer = useContext(BoundContext),
+    heading = useRef<HTMLHeadingElement>(null),
+    caps = useContext(CapabilitiesContext),
+    shown = detail.sections.filter((v) => allows(caps, v.requires)),
+    names = [...new Set(shown.map((v) => v.tab ?? "Overview"))],
+    [chosen, setTab] = useState(names[0]),
+    tab = names.includes(chosen) ? chosen : names[0];
+  const bound = useMemo(() => {
+    const out: Record<string, unknown> = { ...outer };
+    for (const [input, key] of Object.entries(detail.bind ?? {}))
+      out[input] = row[key];
+    return out;
+  }, [outer, detail, JSON.stringify(row)]);
+  useEffect(() => heading.current?.focus(), []);
+  const sections = (
+    <BoundContext.Provider value={bound}>
+      <div className="plugin-sections">
+        {shown
+          .filter((v) => (v.tab ?? "Overview") === tab)
+          .map((v, i) => (
+            <Section key={tab + i} plugin={plugin} view={v} />
+          ))}
+      </div>
+    </BoundContext.Provider>
+  );
+  return (
+    <div className="plugin-detail-page">
+      <button
+        type="button"
+        className="text-button plugin-back"
+        onClick={onClose}
+      >
+        <ArrowLeft size={16} aria-hidden="true" />
+        {view.title ?? "Back"}
+      </button>
+      <header>
+        <div className="plugin-detail-name">
+          <h2 ref={heading} tabIndex={-1}>
+            {subject}
+          </h2>
+          {view.card?.text && (
+            <p className="muted">{text(row[view.card.text])}</p>
+          )}
+        </div>
+        <CardStatus view={view} row={row} />
+        <RowButtons actions={view.actions ?? []} row={row} onRun={onRun} />
+      </header>
+      {notice}
+      {names.length > 1 ? (
+        <Tabs
+          label={subject}
+          tabs={names.map((t) => ({ id: t, label: t }))}
+          active={tab}
+          onChange={setTab}
+        >
+          {sections}
+        </Tabs>
+      ) : (
+        sections
+      )}
+    </div>
+  );
+}
+
+// CardStatus is a card's state, as its column says it.
+function CardStatus({ view, row }: { view: View; row: Row }) {
+  const c = view.columns?.find((c) => c.key === view.card?.status);
+  return c ? <>{format(c, row[c.key])}</> : null;
+}
+
+// offered are a row's actions whose conditions the row meets.
+export function offered(actions: Action[], row: Row) {
+  return actions.filter((a) =>
+    Object.entries(a.when ?? {}).every(([k, v]) => text(row[k]) === v),
+  );
+}
+
+// RowButtons shows a row's actions as buttons, on a card or its page.
+function RowButtons({
+  actions,
+  row,
+  onRun,
+}: {
+  actions: Action[];
+  row: Row;
+  onRun: (a: Action) => void;
+}) {
+  return (
+    <>
+      {offered(actions, row).map((a) => (
+        <button
+          key={a.label}
+          type="button"
+          className={a.danger ? "danger" : undefined}
+          onClick={() => onRun(a)}
+        >
+          {a.label}
+        </button>
+      ))}
+    </>
+  );
+}
+
+// CardShell holds a table's cards (API 24) in place of a panel: the cards
+// are the panels.
+function CardShell({
+  title,
+  meta,
+  action,
+  children,
+}: {
+  title: string;
+  meta?: ReactNode;
+  action?: ReactNode;
+  flush?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="plugin-card-shell" aria-label={title}>
+      <div className="plugin-card-head">
+        <h2>{title}</h2>
+        <span className="muted">{meta}</span>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// Cards draws a table's rows as cards (API 24).
+function Cards({
+  view,
+  rows,
+  name,
+  onOpen,
+  onRun,
+}: {
+  view: View;
+  rows: Row[];
+  name: (r: Row) => string;
+  onOpen?: (r: Row) => void;
+  onRun: (a: Action, r: Row) => void;
+}) {
+  const card = view.card!,
+    apart = [card.title, card.text, card.status];
+  return (
+    <ul className="plugin-cards">
+      {rows.map((r, i) => (
+        <li key={text(r[view.key ?? card.title]) || i}>
+          <div className="plugin-card-top">
+            <div>
+              <h3>{text(r[card.title]) || name(r)}</h3>
+              {card.text && <p className="muted">{text(r[card.text])}</p>}
+            </div>
+            <CardStatus view={view} row={r} />
+          </div>
+          <dl>
+            {(view.columns ?? [])
+              .filter((c) => !apart.includes(c.key))
+              .map((c) => (
+                <div key={c.key}>
+                  <dt>{c.label}</dt>
+                  <dd>{format(c, r[c.key])}</dd>
+                </div>
+              ))}
+          </dl>
+          <div className="plugin-card-actions">
+            <RowButtons
+              actions={view.actions ?? []}
+              row={r}
+              onRun={(a) => onRun(a, r)}
+            />
+            {onOpen && (
+              <button
+                type="button"
+                className="plugin-card-open"
+                aria-label={`Open ${name(r)}`}
+                onClick={() => onOpen(r)}
+              >
+                Open
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function FactsView({ plugin, view }: { plugin: Installed; view: View }) {
   const s = useSource(plugin, view.source, view.args ?? {});
+  useEvery(view.refresh, s.reload);
   const row = (s.data ?? {}) as Row;
   return (
     <Panel
@@ -1370,6 +1633,7 @@ function TableView({
     ready,
     wide ? everyConnection : undefined,
   );
+  useEvery(view.refresh, s.reload);
   const data = s.data as
     Row[] | { rows?: unknown; total?: unknown; next?: unknown } | undefined;
   const pageRows = Array.isArray(data)
@@ -1567,8 +1831,70 @@ function TableView({
         </button>
       </nav>
     ) : null;
+  const said = notice && (
+    <div className="plugin-notice" role="status">
+      <Status tone={notice.tone}>{notice.text}</Status>
+    </div>
+  );
+  const dialogs = (
+    <>
+      {running && (
+        <ActionDialog
+          action={running.action}
+          subject={running.row ? subject(running.row) : undefined}
+          row={running.row}
+          options={actionOptions}
+          confirmText={confirmWanted(
+            running.action,
+            actionInput(bound, running.action, running.row),
+          )}
+          onClose={() => setRunning(null)}
+          onRun={(values, confirmed) =>
+            run(running.action, running.row, values, confirmed).then(() =>
+              setRunning(null),
+            )
+          }
+        />
+      )}
+      {result && (
+        <ResultDialog
+          plugin={plugin}
+          shown={result.shown}
+          onClose={() => {
+            if (result.shown.kind === "blocks" && result.refresh)
+              refresh.bump();
+            setResult(null);
+          }}
+        />
+      )}
+    </>
+  );
+  if (opened && view.detail?.page) {
+    // The row as last read, so its state and buttons follow.
+    const key = view.key ?? columns[0]?.key ?? "";
+    const row = rows.find((r) => text(r[key]) === text(opened[key])) ?? opened;
+    return (
+      <ConnectionContext.Provider value={rowOn(opened) || connection}>
+        <DetailPage
+          plugin={plugin}
+          view={view}
+          detail={view.detail}
+          row={row}
+          subject={subject(row)}
+          notice={said}
+          onRun={(a) => void start(a, row)}
+          onClose={() => {
+            setOpened(null);
+            setNotice(null);
+          }}
+        />
+        {dialogs}
+      </ConnectionContext.Provider>
+    );
+  }
+  const Shell = view.card ? CardShell : Panel;
   return (
-    <Panel
+    <Shell
       title={title}
       flush
       meta={count}
@@ -1639,11 +1965,7 @@ function TableView({
           )}
         </div>
       )}
-      {notice && (
-        <div className="plugin-notice" role="status">
-          <Status tone={notice.tone}>{notice.text}</Status>
-        </div>
-      )}
+      {said}
       {wide && instanceCount > maxWideConnections && (
         <div className="plugin-notice" role="status">
           <Status tone="neutral">
@@ -1678,6 +2000,14 @@ function TableView({
         </p>
       ) : visible.length === 0 ? (
         <p className="plugin-empty">Nothing matches “{query}”.</p>
+      ) : view.card ? (
+        <Cards
+          view={view}
+          rows={visible}
+          name={subject}
+          onOpen={view.detail ? setOpened : undefined}
+          onRun={(a, r) => void start(a, r)}
+        />
       ) : (
         <div
           className="table-scroll"
@@ -1701,11 +2031,7 @@ function TableView({
             </thead>
             <tbody>
               {visible.slice(0, paged ? undefined : shown).map((r, i) => {
-                const available = rowActions.filter((a) =>
-                  Object.entries(a.when ?? {}).every(
-                    ([k, v]) => text(r[k]) === v,
-                  ),
-                );
+                const available = offered(rowActions, r);
                 return (
                   <tr
                     key={
@@ -1762,36 +2088,8 @@ function TableView({
         </div>
       )}
       {pager}
-      {running && (
-        <ActionDialog
-          action={running.action}
-          subject={running.row ? subject(running.row) : undefined}
-          row={running.row}
-          options={actionOptions}
-          confirmText={confirmWanted(
-            running.action,
-            actionInput(bound, running.action, running.row),
-          )}
-          onClose={() => setRunning(null)}
-          onRun={(values, confirmed) =>
-            run(running.action, running.row, values, confirmed).then(() =>
-              setRunning(null),
-            )
-          }
-        />
-      )}
-      {result && (
-        <ResultDialog
-          plugin={plugin}
-          shown={result.shown}
-          onClose={() => {
-            if (result.shown.kind === "blocks" && result.refresh)
-              refresh.bump();
-            setResult(null);
-          }}
-        />
-      )}
-      {opened && view.detail && (
+      {dialogs}
+      {opened && view.detail && !view.detail.page && (
         <ConnectionContext.Provider value={rowOn(opened) || connection}>
           <DetailDialog
             plugin={plugin}
@@ -1805,7 +2103,7 @@ function TableView({
           />
         </ConnectionContext.Provider>
       )}
-    </Panel>
+    </Shell>
   );
 }
 

@@ -17,6 +17,7 @@ import {
   startTour,
   useOnboarding,
 } from "./model";
+import { english, fill, tourLanguage, type TourLanguage } from "./languages";
 import TourPlayer from "./Tour";
 import {
   coreTour,
@@ -85,17 +86,20 @@ export function Onboarding({
   }, [page]);
 
   useEffect(() => {
-    const play = (e: Event) => {
+    let live = true;
+    const play = async (e: Event) => {
       const id = String((e as CustomEvent).detail || "core");
+      // Its words first: the tour must not change language once it shows.
+      const language = await tourLanguage();
+      if (!live) return;
       const now = latest.current;
-      const tour = findTour(
+      const found = findTour(
         id,
         () => coreTour(now.goals, now.context.shown),
         now.extraTours,
       );
-      const steps = tour
-        ? stepsFor(translated(tour, navigator.languages ?? []), now.context)
-        : [];
+      const tour = found && translated(found, language);
+      const steps = tour ? stepsFor(tour, now.context) : [];
       if (!tour || steps.length === 0)
         return setNotice("That tour is not available to you.");
       setNotice("");
@@ -115,6 +119,7 @@ export function Onboarding({
     window.addEventListener(openTourEvent, play);
     window.addEventListener(openNewsEvent, show);
     return () => {
+      live = false;
       window.removeEventListener(openTourEvent, play);
       window.removeEventListener(openNewsEvent, show);
     };
@@ -199,6 +204,22 @@ export function Onboarding({
   );
 }
 
+/** The language tours are in here: undefined for English, null until it is
+ * known. */
+function useTourLanguage(): TourLanguage | undefined | null {
+  const [language, setLanguage] = useState<TourLanguage | undefined | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    void tourLanguage().then((l) => live && setLanguage(l));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return language;
+}
+
 /** PageTourBanner offers the open page's tour once per version. */
 export function PageTourBanner({
   tour,
@@ -209,9 +230,10 @@ export function PageTourBanner({
 }) {
   const s = useOnboarding();
   const [error, setError] = useState("");
+  const language = useTourLanguage();
   const words = useMemo(
-    () => tour && translated(tour, navigator.languages ?? []),
-    [tour],
+    () => tour && language !== null && translated(tour, language),
+    [tour, language],
   );
   if (
     !s?.hints ||
@@ -222,12 +244,13 @@ export function PageTourBanner({
   )
     return null;
   const name = words.place ?? (words.page ? pageTitle(words.page) : "");
+  const { code, banner } = words.language ?? english;
   return (
-    <section className="tour-banner" aria-label="Page tour">
+    <section className="tour-banner" aria-label="Page tour" lang={code}>
       <div>
-        <strong>New to {name}?</strong>
+        <strong>{fill(banner.question, { page: name })}</strong>
         <p>
-          A {words.minutes}-minute tour shows {words.about}
+          {fill(banner.about, { minutes: words.minutes, about: words.about })}
         </p>
         <ErrorBox error={error} />
       </div>
@@ -237,7 +260,7 @@ export function PageTourBanner({
           onClick={() => startTour(words.id)}
           title={minutesText(words)}
         >
-          Take the Tour
+          {banner.take}
         </button>
         <button
           type="button"
@@ -249,7 +272,7 @@ export function PageTourBanner({
             );
           }}
         >
-          Not Now
+          {banner.later}
         </button>
       </div>
     </section>

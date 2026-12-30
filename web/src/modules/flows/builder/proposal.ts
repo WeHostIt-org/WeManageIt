@@ -1,3 +1,4 @@
+import { costText } from "../../../lib/cost";
 import type { Graph, GraphNode } from "./graph";
 
 // A Build with AI proposal, and what it changes (AIBuild.tsx).
@@ -37,9 +38,38 @@ export function usageText(u?: Proposal["usage"]) {
   const n = (x?: number) => (x ?? 0).toLocaleString();
   return (
     `${n(u.inputTokens)} tokens in · ${n(u.outputTokens)} out` +
-    (u.costUsd !== undefined
-      ? ` · $${u.costUsd.toFixed(u.costUsd < 0.1 ? 4 : 2)}`
-      : "")
+    (u.costUsd !== undefined ? ` · ${costText(u.costUsd)}` : "")
+  );
+}
+
+// COUNTED_TYPES are the nodes whose every item says what its model calls
+// used and cost.
+export const COUNTED_TYPES = ["ai.llm", "ai.agent"];
+
+// itemsUsage adds up what the AI requests behind some items used. One
+// request without a price leaves the cost out: the sum would look whole.
+export function itemsUsage(items: { json?: unknown }[]): string {
+  let calls = 0,
+    inputTokens = 0,
+    outputTokens = 0,
+    cost: number | undefined = 0;
+  for (const item of items) {
+    const u = (item.json as { usage?: Record<string, unknown> } | undefined)
+      ?.usage;
+    if (typeof u?.calls !== "number" || typeof u.inputTokens !== "number")
+      continue;
+    calls += u.calls;
+    inputTokens += u.inputTokens;
+    outputTokens += Number(u.outputTokens) || 0;
+    cost =
+      cost === undefined || typeof u.costUsd !== "number"
+        ? undefined
+        : cost + u.costUsd;
+  }
+  if (!calls) return "";
+  return (
+    `${calls} AI ${calls === 1 ? "request" : "requests"} · ` +
+    usageText({ inputTokens, outputTokens, costUsd: cost })
   );
 }
 

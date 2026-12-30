@@ -14,13 +14,14 @@ download or receive on a schedule; and the firewall's open alerts.
 Use it to answer three questions: what is reaching my Servers, what is open that should not be, and what blocks the
 addresses that attack them.
 
-Reading changes nothing. This page changes only four things, each off until an administrator turns it on:
-WeManageIt's own nftables table on a Server, through [Rule Sets and Changes](#rule-sets-and-changes); WeManageIt's own
-Suricata rule files, through [intrusion detection rule changes](#rule-changes); bans made by
+Reading changes nothing. This page changes only five things, each off until an administrator turns it on:
+WeManageIt's own rules on a Server, in a place of their own in the engine you choose, through
+[Rule Sets and Changes](#rule-sets-and-changes); WeManageIt's own rules on
+[appliances and cloud firewalls](#appliances-and-cloud-firewalls); WeManageIt's own Suricata rule files, through [intrusion detection rule changes](#rule-changes); bans made by
 [Active Response](#active-response), which go only through the [CrowdSec](CROWDSEC.md) and [Fail2ban](FAIL2BAN.md)
 modules' own checks; and [Cloudflare changes](#cloudflare-changes): IP access rules and Under Attack mode that
-WeManageIt made, each with an end date. No other rule is ever added, removed or reordered: not UFW's, firewalld's,
-Docker's or yours, nothing in a proxy, and nothing else in a Cloudflare zone. The [external scan](#external-scan) is
+WeManageIt made, each with an end date. No other rule is ever changed or removed: not UFW's, firewalld's, Docker's or
+yours, nothing in a proxy, and nothing else in a Cloudflare zone. The [external scan](#external-scan) is
 off until an administrator turns it on and only connects to ports. Everything else on the page, investigations, hunts,
 reports, notes and the command line included, only reads.
 
@@ -34,26 +35,46 @@ The tabs stand in groups: the overview, then rules, traffic, threats, records an
 
 | Tab | What it shows | Who |
 | --- | --- | --- |
-| Overview | Servers read, Servers that cannot be read, Servers with conflicts, blocked addresses and blocks in 24 hours; each Server's state, controlling engine, engines, rule count and freshness; blocked and allowed events per hour; engine health; top blocked sources and ports; recent events | Everyone who sees the Firewall |
+| Overview | Servers read, Servers that cannot be read, Servers with conflicts, blocked addresses and blocks in 24 hours; each Server's state, controlling engine, engines, rule count and freshness; blocked and allowed events per hour; engine health; top blocked sources and ports; recent events; the [posture score](#posture-score) and what lowers it; what WeManageIt can do with each engine | Everyone who sees the Firewall |
 | Blocks | Every blocked address or range, merged across sources, with the Servers and sources blocking it and why (the chain, set or jail). Search for an address or a range, such as `203.0.113.0/24`, or filter by source. A source that does not answer is named above the list | Everyone |
-| Rules | One Server at a time: its engines with their versions and default policies, its rules in evaluation order with counters and the native rule, the ports Docker publishes, [conflicts](#conflicts), its recent events, and **Managed Rules** (see [Applying a change](#applying-a-change)) | Read access to the Server |
-| Traffic | Who each Server talks to; see [Traffic](#traffic) | Everyone, for Servers they may read |
+| Rules | One Server at a time: its engines with their versions and default policies, its rules in evaluation order with counters and the native rule, the ports Docker publishes, [conflicts](#conflicts), its recent events, and **Managed Rules** (see [Applying a change](#applying-a-change)). | Read access to the Server |
+| Devices | Appliances and cloud firewalls, their rules and their rule set; see [Appliances and Cloud Firewalls](#appliances-and-cloud-firewalls) | Administrators |
+| Traffic | Who each Server talks to, with saved views; see [Traffic](#traffic) | Everyone, for Servers they may read |
 | Pangolin and Proxy | Proxies read, requests, server errors, refused requests and the mean response time; each Server's proxy state, log and freshness, and **Collection**; requests per minute (last hour) or per hour (24 hours or 7 days), answered and refused; routers with their rates, 5xx share and response time; top paths, user agents and refused clients; warnings when server errors or refused sign-ins jump well above their usual level (at least 20 in 15 minutes and five times the previous day's rate); the latest refused requests. See [Pangolin and Traefik](#pangolin-and-traefik) | Everyone |
 | Exposure | Findings, the map and its table, expected ports and external scans; see [Exposure](#exposure) | Everyone |
 | Network Paths | How each listening service is reached (proxy, proxy with sign-in, mesh, direct, local only or internal), its declared intent, findings where they differ, and how Servers and Proxmox guests reach out; see [Network Paths](NETWORK-PATHS.md) | Everyone, for Servers they may read; intents and accepting need the Exposure Review right |
-| Rule Sets | Rule sets, the Servers they are bound to and recent changes; see [Rule Sets and Changes](#rule-sets-and-changes) | Everyone; changes need the right |
+| Rule Sets | Rule sets, the Servers and groups they are bound to and recent changes; **Compare Servers** (see [Comparing Servers](#comparing-servers)); see [Rule Sets and Changes](#rule-sets-and-changes) | Everyone; changes need the right |
 | Intrusion Detection | Suricata and Zeek alerts, signatures, fingerprints, DNS anomalies and rule changes; see [Intrusion Detection](#intrusion-detection) | Everyone, for Servers they may read |
-| Threat Intel | Feeds, their state and entries, recent matches and **Look Up**; see [Threat Intel](#threat-intel) | Everyone |
+| Threat Intel | Feeds, their state and entries, the standing of networks and countries, recent matches and **Look Up**; see [Threat Intel](#threat-intel) | Everyone |
 | Active Response | Rules with their mode and last run, bans in force, and every response (banned, would ban, protected, held, expired, undone) with **Undo**; it updates as bans happen, and **Pause** stops that. See [Active Response](#active-response) | Everyone, for rules they may read |
 | Investigate | An address, a Server or a person, and the top attackers; see [Investigate](#investigate) | Everyone; a person is for administrators |
 | Logs | Hunts through every security event, saved hunts and exports; see [Logs](#logs) | Everyone |
 | Reports | Reports to build now or on a schedule, and kept reports; see [Reports](#reports) | Everyone; schedules need the right |
 | Alerts | Open firewall, CrowdSec and Fail2ban alerts; see [Alerts](#alerts) | Everyone |
-| Cloudflare | Connections and their zones with status, plan and security level; blocked, challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and sources; the latest events; [Cloudflare changes](#cloudflare-changes) and the rules WeManageIt made | Administrators |
+| Cloudflare | Connections and their zones with status, plan and security level; blocked, challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and sources; the latest events; [bot scores and a DNS audit](#bot-scores-and-dns-audit) of each zone; [Cloudflare changes](#cloudflare-changes) and the rules WeManageIt made | Administrators |
+| Log Inputs | Firewalls that only send logs; see [Log Inputs](#log-inputs) | Administrators |
 | Settings | See [Settings](#settings) | Administrators |
 
 The Firewall page is one Section (`security-access/firewall`): administrators hide or lock it, with all its tabs, like
 any other page. Its alerts and report notifications belong to the same Section.
+
+### Posture Score
+
+The Overview scores how well each Server's firewall is set up, from 0 to 100, and shows the average. Every Server starts
+at 100, and each reason takes points off:
+
+| Reason | Points |
+| --- | --- |
+| Incoming traffic that no rule allows is let in | 30 |
+| Each open [exposure finding](#findings): high, medium, low | 15 (at most 45), 5 (at most 15), 1 (at most 5) |
+| WeManageIt's rules are missing from the Server | 15 |
+| The rules on the Server differ from its rule set | 10 |
+| [Conflicts](#conflicts) between firewall engines | 10 |
+| The firewall could not be read for a day | 10 |
+
+It judges the setup, not the attacks: being attacked costs nothing. A Server whose firewall was never read has no score
+and does not count towards the average. You see only the Servers you may read, so your average may differ from someone
+else's.
 
 ### Conflicts
 
@@ -80,6 +101,8 @@ Reading the host firewall, its log, the proxies' access logs and the security ev
 | Country and network lookups | Settings: **GeoIP** (see [GeoIP](#geoip)) | Administrators |
 | External scans | Settings: **External Scans** and a **Vantage Point** whose agent runs with `-exposure-scanner` (see [External scan](#external-scan)) | Administrators turn it on; the **External Exposure Scans** right starts scans |
 | Rule changes | Settings: **Rule Changes**, and the agent started with `-firewall-manage` (see [Rule Sets and Changes](#rule-sets-and-changes)) | Administrators turn it on; the **Firewall Rule Changes** right applies |
+| Changes on appliances and cloud firewalls | Settings: **Rule Changes**, and **Allow Changes** on the device (see [Appliances and Cloud Firewalls](#appliances-and-cloud-firewalls)) | Administrators |
+| Log inputs | **Add Log Input** (see [Log Inputs](#log-inputs)) | Administrators |
 | Active response bans | Settings: **Active Response** (rules start in **Dry Run**; see [Active Response](#active-response)) | Administrators turn it on; the **Firewall Active Response** right enforces rules |
 | Cloudflare changes | Settings: **Cloudflare Changes**, and **Allow Changes** on a connection (see [Cloudflare changes](#cloudflare-changes)) | Administrators |
 | Threat intel feeds | **Add Feed**, then turn the feed on (see [Threat Intel](#threat-intel)) | Administrators |
@@ -94,7 +117,9 @@ event source can be turned off in the settings.
 
 ## Safety Model for Changes
 
-Every change this page can make goes through the same guards. Which ones apply to each kind of change:
+Every change this page can make goes through the same guards. Which ones apply to each kind of change (changes on
+[appliances and cloud firewalls](#appliances-and-cloud-firewalls) follow the rule changes column, with the differences
+named there):
 
 | Guard | Rule changes | IDS rule changes | Active response | Cloudflare changes | External scans |
 | --- | --- | --- | --- | --- | --- |
@@ -103,10 +128,10 @@ Every change this page can make goes through the same guards. Which ones apply t
 | Preview first, changing nothing | **Preview Change**: the exact difference | **Preview Change** and its digest | **Dry Run** and **Preview** | Preview of each zone | **Preview** of every address and port |
 | Typed confirmation | The Server's and rule set's names | The Server's and rule set's names | The rule's name | The address, zone or connection | Every address |
 | Recent sign-in (step-up) | Yes | Yes | Yes | Yes | Yes |
-| [Change Calendar](CHANGE-CALENDAR.md) | `firewall.rules.apply` | Yes | Each ban | Yes | `firewall.exposure.scan` |
+| [Change Calendar](CHANGE-CALENDAR.md) | `firewall.rules.apply`, except isolating a Server | Yes | Each ban | Yes | `firewall.exposure.scan` |
 | [Approvals](APPROVALS.md) | Broad changes (a setting) | Broad changes (a setting) | Enforcing, always by default | Changes that block more, always by default | Broad scans and addresses proven one way only |
 | Lock-out check | Management paths checked by Core and again by the agent | Refused when Suricata runs inline | Never Ban and protected addresses | Never Ban and protected addresses | Only Core-verified public addresses |
-| Rollback window | The agent restores the previous table unless confirmed | The agent restores the previous rules unless confirmed | **Undo**; bans end with their duration | Every rule has an end date | **Stop** |
+| Rollback window | The agent restores the previous rules unless confirmed | The agent restores the previous rules unless confirmed | **Undo**; bans end with their duration | Every rule has an end date | **Stop** |
 | Audit | Request, approval, apply, confirmation and rollback, with the difference | Every change, with a bounded diff | Every ban and undo | Each zone's outcome | Every step |
 
 By default whoever asks for a change cannot approve it. Turning a kill switch off refuses changes that wait, rolls back
@@ -245,6 +270,19 @@ back. Each event is kept once, by its Ray ID. Cloudflare keeps these events for 
 
 **Read Now** reads a connection at once. A token Cloudflare refuses is shown as **Read failed** with the reason.
 
+### Bot Scores and DNS Audit
+
+Once an hour WeManageIt also reads, for the zone chosen under **Zone** on the Cloudflare tab:
+
+- **Bot Scores**: how many of the last 24 hours' requests were automated, likely automated, likely human, known good
+  bots or not scored. Cloudflare gives scores only with its Enterprise Bot Management; without it the panel says so.
+- **DNS Audit**: what looks wrong in up to 5,000 of the zone's records, at most 200 findings. It names records that point
+  to a name that no longer exists (somebody else could register it), records that show the address behind a proxied one,
+  private addresses, wildcards, and missing or weak SPF, DMARC and CAA records. To find names that no longer exist, Core
+  looks up at most 200 of them in DNS.
+
+Both only read.
+
 ### Cloudflare Changes
 
 With **Cloudflare Changes** on in the settings and **Allow Changes** on for a connection (confirmed by typing its
@@ -289,6 +327,13 @@ Traffic is **off by default** on every Server. Turn it on per Server with **Coll
 **Pangolin and Proxy** tab): **Sample Traffic**, **Sample Every** (5 to 60 seconds, 15 by default) and **Note Names
 From DNS Answers**. The same rules apply as for the access log: write access to the Server and the **Firewall Data
 Collection** right, a list of what changes, a check that no one else changed it meanwhile, and an audit entry.
+
+### Saved Views
+
+**Save View** keeps the period, Server, direction and filters of the Traffic tab under a name, at most 50 per person.
+Choose it under **View** to see the same again. Holders of the **Firewall Investigations** right and administrators can
+share a view. A shared view shows each person only Servers they may read, and a view of a Server someone may not read is
+not listed for them.
 
 ### How It Is Sampled
 
@@ -444,22 +489,32 @@ they may run things on, from a vantage point they may run things on.
 
 ## Rule Sets and Changes
 
-A **rule set** is the rules you want on a Server, declared in WeManageIt. Applying it writes WeManageIt's own nftables
-table, `inet wmi_managed`, and nothing else. The table has an input and an output chain (priority 10), each starting
-with loopback and established connections allowed; the output chain always allows by default. Because every table
-must allow a packet for it to pass, this table can only narrow what the Server's other firewalls allow, never open
-what they drop. On a Server that UFW or firewalld controls, the table works beside them: their configuration is left
-alone. Docker's chains are never touched, and ports Docker publishes are forwarded traffic, which the table does not
-filter: Docker rewrites their destination before the input hook and hands them to the forward hook, so neither a
-default drop nor a drop rule here reaches them, and a published port stays open whatever a rule set says. To close
-one, bind it to `127.0.0.1` in the Compose file or filter it in Docker's `DOCKER-USER` chain. The preview warns about
-this on every Server running Docker.
+A **rule set** is the rules you want on a Server, declared in WeManageIt. Each rule set is written for one engine, and
+WeManageIt keeps its rules in a place of their own there:
+
+| Engine | Where WeManageIt's rules are | After a restart |
+| --- | --- | --- |
+| WeManageIt's own nftables table (the default) | The table `inet wmi_managed` | Gone until applied again |
+| iptables and ip6tables | The chains `WMI-INPUT`, `WMI-OUTPUT` and `WMI-DOCKER`, jumped to first from `INPUT`, `OUTPUT` and Docker's `DOCKER-USER` | Gone until applied again, unless you save the ruleset yourself |
+| CSF, APF | The same chains, loaded again by the engine's own hook script | Loaded again with CSF or APF |
+| UFW | Marked lines in `/etc/ufw/before.rules` and `before6.rules`, after UFW's own first rules and before yours | Loaded again with UFW |
+| firewalld | Two policies, `wmi-managed-in` and `wmi-managed-out` | Loaded again with firewalld |
+
+In its own table, loopback and established connections are always allowed, and the output chain allows by default.
+Because every table must allow a packet for it to pass, this table can only narrow what the Server's other firewalls
+allow, never open what they drop. In the other engines WeManageIt's rules come first, and traffic none of them decides
+goes on to the engine's own rules and default. There an allow rule does open a port that the engine would refuse.
+
+**Ports Docker publishes** are forwarded traffic, which rules for incoming traffic never see. Choose **Published
+Container Port** for a rule to filter them: WeManageIt's own table does so in its forward chain, and iptables, CSF and APF
+through `DOCKER-USER`. UFW and firewalld do not filter those ports, so a rule set for them refuses such a rule. Without
+one, a published port stays open whatever the rule set says, and the preview warns about it.
 
 ### Rule Sets
 
-**Rule Sets** (a tab) lists rule sets with each rule in words, the Servers each is bound to and whether each Server is
-**In Sync**, **Not Applied**, **Drifted**, **Missing** or **Changing**. A Server has one rule set; binding it to another
-moves it. A rule allows, drops or rejects incoming or outgoing traffic, by protocol (TCP, UDP, ICMP, ICMPv6 or any),
+**Rule Sets** (a tab) lists rule sets with each rule in words, the Servers and groups each is bound to and whether each
+Server is **In Sync**, **Not Applied**, **Drifted**, **Missing** or **Changing**. A Server has one rule set; binding it
+to another moves it. A rule allows, drops or rejects traffic coming in, going out or going to containers, by protocol (TCP, UDP, ICMP, ICMPv6 or any),
 ports and port ranges, remote addresses and networks, and interface; each has an ID and an optional comment. Every
 value is checked: nothing typed reaches the Server as text, and at most 500 rules, 64 addresses and 32 port ranges a
 rule are allowed. Saving a rule set changes nothing on any Server.
@@ -473,10 +528,26 @@ Templates to start from:
 - **Pangolin and NetBird Ports**: default deny inbound; web (80 and 443), WireGuard (UDP 51820 and 21820), SSH on port 22
   from the management networks, ping and containers.
 
-None of them filters ports Docker publishes (see above). They allow SSH on port 22 only: on a Server whose sshd listens
+None of them filters ports Docker publishes (see above); add rules for containers yourself. They allow SSH on port 22 only: on a Server whose sshd listens
 on another port, add that port, or the change is refused because it would block SSH.
 
 A rule set bound to no Server can be archived. It is kept, not deleted.
+
+**Groups.** A rule set can be bound to a group of Servers (the Fleet groups, chosen by hand or by tag) when you may run
+things on every Server in it. Every Server in the group then has it, those that join later included. A Server bound by
+hand keeps its own rule set, and one in several bound groups has the rule set of the group bound first. Binding changes
+nothing on any Server: a joining Server shows **Not Applied** until someone applies the rule set.
+
+**Several Servers at once.** **Apply to Several** previews the change for up to 100 Servers and names those that already
+have the rules or cannot take them. After one confirmation the changes run one after the other: the next starts only
+when the last one was confirmed, and the first that fails or goes back cancels those still waiting.
+
+### Comparing Servers
+
+**Compare Servers** on the Rule Sets tab puts the rules of 2 to 100 Servers, or of a group, side by side: every rule any of
+them has, in the same words whatever the engine, and which Servers have it. What differs comes first. Rules that are not
+WeManageIt's are marked **Read only here**, and rules other programs write by themselves, such as Docker's, Fail2ban's and
+CrowdSec's, come last. It uses what each agent last read and shows only Servers you may read.
 
 ### Applying a Change
 
@@ -501,12 +572,12 @@ there is recorded as **Unchanged**.
 
 The agent, not Core, protects the Server:
 
-1. It checks the rule set again, renders the script itself and refuses it if it differs from the one previewed, and
+1. It checks the rule set again, renders the rules itself and refuses them if they differ from the ones previewed, and
    checks its own management paths against the result: its connection to Core, DNS, loopback, established connections,
    IPv6 neighbour discovery and SSH.
-2. It saves the table it replaces to disk (readable only by the agent), runs `nft -c` as a dry run, loads the new table
-   in one transaction and reads it back.
-3. Unless Core confirms the change within the window (120 seconds by default, 30 to 600), it restores the saved table
+2. It saves the rules it replaces to disk (readable only by the agent), makes a dry run where the engine has one
+   (nftables, iptables, CSF and APF), loads the new rules and reads them back.
+3. Unless Core confirms the change within the window (120 seconds by default, 30 to 600), it restores the saved rules
    by itself.
 
 With **Confirm** set to **Automatic**, Core confirms once the agent answers a request sent after the change, and the
@@ -531,6 +602,22 @@ What the checks cannot see, and only the window protects against, is listed unde
 
 The request, approval, apply, confirmation and rollback are each audited with the difference.
 
+### Isolating a Server
+
+During an attack, **Isolate Server** on the Rules tab, or on a [Case](CASES.md#responses), cuts a Server off from
+everything but the way to manage it. It stays reachable for SSH from the management networks and from where you are now,
+and it can reach only WeManageIt and DNS. Open connections are cut too. Without management networks in the settings, SSH
+stays open to everyone, and the preview says so.
+
+It is a rule change like any other: previewed, confirmed by typing the names, approved under the same policy, audited,
+and rolled back by the agent unless Core still reaches it. One guard differs: a change freeze does not hold it back,
+because containing an attack does not wait. **End Isolation** brings back the rules WeManageIt had there before.
+
+- WeManageIt's own table also cuts off containers. In another engine, containers may stay reachable or keep opening
+  connections; the preview says which. Stop them, or remove WeManageIt's rules there first so that its own table is used.
+- In WeManageIt's own table, a restart of the Server ends the isolation. A critical alert opens whenever
+  the rules of an isolated Server are gone or changed.
+
 ### Drift and Adopting
 
 When the table on a Server differs from what was last applied (someone edited it, or another tool replaced it), the
@@ -548,6 +635,57 @@ waiting for approval are refused with a message saying so. See [Agent Setup](AGE
 The **Firewall Rule Changes** right lets someone who is not an administrator manage rule sets and apply changes on
 Servers they may run things on.
 
+## Appliances and Cloud Firewalls
+
+**Devices** (a tab, for administrators) connects firewalls that are not on a Server. Core reads their rules through their
+own API every 10 minutes, or at once with **Read Now**, and can write a rule set to them.
+
+| Device | What it needs | What its rules can say | An unconfirmed change goes back |
+| --- | --- | --- | --- |
+| OPNsense | An API key and secret | Allow, drop or reject, in or out, by interface | By itself on versions with savepoints, otherwise by Core |
+| pfSense | The REST API package, version 2, and an API key | Allow, drop or reject, in or out, by interface | By Core |
+| MikroTik RouterOS 7 | A user with REST access | The same, and traffic passed on to what is behind it | By itself |
+| OpenWrt | `uhttpd-mod-ubus` and a user of its web interface | As MikroTik, without logging per rule | By itself |
+| Hetzner Cloud | An API token of the project | Allow only: everything else is refused already | By Core |
+| DigitalOcean | An API token | Allow only: everything else is refused already | By Core |
+| OVHcloud Edge Network Firewall | An application key, application secret and consumer key | Allow or drop incoming IPv4, single ports, at most 20 rules an address | By Core |
+
+**Add Device** asks for the address and credentials and reads the device at once. Credentials are stored encrypted and
+never shown again, and a new address asks for them again. Appliances are reached over HTTPS only and their certificate is
+always checked; for a private one, paste its certificate authority.
+
+A device is read only until you turn **Allow Changes** on for it, with **Rule Changes** on in the settings. Bind a rule
+set written for that kind of device, then **Apply**. The change follows the same path as on a Server: a preview from a
+fresh read, the management paths checked, the names typed back, a recent sign-in, the change calendar, approvals and a
+confirmation window. For a cloud firewall, reaching its API says nothing about reaching the machines behind it, so
+there you confirm by hand unless you choose otherwise.
+
+WeManageIt changes only its own rules, puts them first and leaves all others where they are. It knows them by their
+description. DigitalOcean and OVHcloud keep none, so there they are the rules equal to what WeManageIt wrote last.
+**Where Core takes a change back, it must still reach the device.** If it cannot, it goes on trying every minute and the
+change shows **Restoring** until the previous rules are read back.
+
+The OVHcloud firewall keeps no state for connections, so WeManageIt adds a rule for replies, which counts towards the 20.
+These connections are tested against stand-ins for each API, not against real devices; try a change on a device you can
+reach another way first.
+
+## Log Inputs
+
+**Log Inputs** (a tab, for administrators) turns the logs of firewalls that only send logs into security events. The
+lines come through [Observe](OBSERVABILITY.md): send the firewall's syslog there, then choose **Add Log Input**:
+
+- **Product**: FortiGate, Sophos Firewall, Palo Alto Networks, OPNsense and pfSense, UniFi, OpenWrt and other Linux
+  firewalls, or any product that sends CEF, `name=value` or JSON. Under **Field Names** you say which field holds what
+  when the template's own names do not fit.
+- **Lines With These Labels**: at least one label, such as `host=fw-1`. A line belongs to the first input it fits.
+- **Server**: ties the events to a Server. Events without one are shown to administrators only.
+- **Keep Allowed Traffic Too**: by default only refused traffic is kept.
+
+**Try It** shows what pasted lines, or the newest lines with those labels, would be kept as and why others are left out.
+It keeps nothing. The events use the source **Log inputs** and appear in Logs, Investigate, Threat Intel and
+Detections like any other. Each input counts the lines it matched, the events it kept, the lines it could not read and
+the lines that came too fast. At most 50 inputs are kept. Removing one leaves its events and the lines in Observe.
+
 ## Threat Intel
 
 **Threat Intel** (a tab) keeps lists of addresses known for attacks, called feeds, and shows which of those addresses
@@ -562,7 +700,9 @@ Administrators add feeds with **Add Feed**:
 | Spamhaus DROP | `drop_v4.json` and `drop_v6.json` from spamhaus.org | Block | 95 | 12 hours |
 | Tor Exit Nodes | The Tor Project's bulk exit list | Alert | 50 | 1 hour |
 | AbuseIPDB Blocklist | AbuseIPDB's blocklist (confidence 90 and above), with your own API key | Block | 90 | 24 hours |
-| Your Own Feed | Any HTTPS address serving one address or range per line, or JSON lines with a `cidr` or `ip` field, optionally with a bearer token | Alert | 70 | 6 hours |
+| Spamhaus ASN-DROP | `asndrop.json` from spamhaus.org: whole networks, by AS number. Needs [GeoIP](#geoip) | Alert | 90 | 24 hours |
+| CrowdSec Blocklist | A Raw IP List integration in your own CrowdSec Console account, with its name and password | Block | 90 | 24 hours |
+| Your Own Feed | Any HTTPS address serving one address, range, AS number (`AS64500`) or country (`country:NL`) per line, or JSON lines with a `cidr`, `ip` or `asn` field, optionally with a bearer token | Alert | 70 | 6 hours |
 | Your Own List | Up to 1,000 addresses and ranges kept in WeManageIt, each with a note and an optional end date | Block | 80 | |
 
 Each feed has:
@@ -571,7 +711,7 @@ Each feed has:
   [active response rules](#active-response) use the feed (it raises no match alert itself).
 - **Confidence**, 1 to 100: how sure you are that what it lists is hostile. Rules can ask for a minimum.
 - **Sync Every**, 60 to 10,080 minutes. A sync that fails is tried again after the same time. Providers limit how often their lists may be downloaded: Spamhaus asks for at
-  most once an hour, and AbuseIPDB's free plan allows a few downloads a day.
+  most once an hour, AbuseIPDB's free plan allows a few downloads a day, and CrowdSec's free plan one.
 - **Entries Expire**, 1 to 720 hours: an entry not seen again in a successful sync stops counting after this long, so a
   feed that cannot be downloaded fades out instead of matching forever.
 
@@ -585,8 +725,22 @@ never names your own feed's address. Entries that do not read, ranges wider than
 private, shared, loopback, link-local and multicast ranges are skipped and counted, so a feed listing `10.0.0.0/8` or
 `0.0.0.0/0` cannot match your own networks.
 
-Commercial feeds such as CrowdSec's CTI are not offered here: their terms need checking per installation. Use **Your
-Own Feed** for one you are licensed to use.
+A feed that is not offered here, but that you are licensed to use, can be added as **Your Own Feed**.
+
+### Networks and Countries
+
+The tab also shows the standing of the networks (AS numbers) and countries whose addresses your Servers saw in the last
+24 hours, or up to 7 days:
+
+| Standing | Means |
+| --- | --- |
+| Listed by a Feed | A feed that is on lists the whole network or country |
+| Poor | At least 3 of its addresses, and at least half, were refused, banned or listed |
+| Mixed | Some were |
+| Nothing Known | None were |
+
+It comes from what your own Servers saw, not from a rating service. It needs [GeoIP](#geoip), counts the 50,000 busiest
+addresses, lists up to 50 networks and 50 countries, and shows only what Servers you may read saw.
 
 ### Matches
 
@@ -777,7 +931,8 @@ Type an address or a range (at most an IPv4 /16 or an IPv6 /32). The page shows,
   and its most recent events;
 - whether something blocks it now (blocks, active response bans and, for administrators, Cloudflare access rules),
   the threat intel feeds that list it and their matches, and its intrusion detection alerts;
-- for administrators, whether it is **Protected**, that is never banned (see [Active Response](#limits)).
+- for administrators, whether it is **Protected**, that is never banned (see [Active Response](#limits));
+- its [timeline](#timeline), the [Cases](CASES.md) that name it and the [detections](DETECTIONS.md) it set off.
 
 Events older than the full-address period hold only the address's network; the page says how many of those there are
 and leaves them out of the totals. **Open in Logs** opens the [Logs](#logs) tab filtered to the address.
@@ -804,7 +959,15 @@ servers see the question, which can tell its owner that someone looked.
 
 Choose a Server you may read: its firewall state, controlling engine and rule count, its managed rule set and drift,
 events and refusals in 24 hours, blocked addresses, intrusion detection alerts and top signatures, active bans,
-traffic, open exposure findings, top attackers and recent rule changes.
+traffic, open exposure findings, top attackers, recent rule changes, its [timeline](#timeline), linked Cases,
+detections and file changes.
+
+### Timeline
+
+The timeline puts everything kept about an address or a Server in one list, newest first: security events, intrusion
+detection alerts, detections, file changes, bans, rule changes, Cases and notes. The same kind of firewall event within
+ten minutes is one line with its count. Narrow it by kind, choose the period, and choose **Show Older** for more. It
+shows only what you may read in each of those places: a Case you may not open does not appear.
 
 ### A Person
 
@@ -882,8 +1045,9 @@ the most severe first, counted by level and by Server. Acknowledge and resolve t
 **Ports Docker publishes.** Docker rewrites the destination of a published port before the input hook and hands the
 traffic to the forward hook. So:
 
-- WeManageIt's rule sets do not filter published ports; a published port stays open whatever a rule set says. Bind it
-  to `127.0.0.1` in the Compose file, or filter it in Docker's `DOCKER-USER` chain.
+- A rule set's incoming rules do not reach published ports. Only its **Published Container Port** rules do, in
+  WeManageIt's own table, iptables, CSF and APF (see [Rule Sets and Changes](#rule-sets-and-changes)). Or bind the port
+  to `127.0.0.1` in the Compose file.
 - UFW and firewalld do not either: Docker's rules come first (see [Conflicts](#conflicts)).
 - Bans by CrowdSec's firewall bouncer and Fail2ban stop such traffic only when they also write `DOCKER-USER` (see
   [What a ban covers](#what-a-ban-covers)).
@@ -903,7 +1067,7 @@ confirming by hand after you test, protect against them:
 - sshd started by systemd socket activation on a port other than 22;
 - IPv6 neighbour discovery from addresses other than link-local ones;
 - a name for Core that resolves to other addresses later;
-- anything outside WeManageIt's table: other tables, Docker, the cloud provider's firewall.
+- anything outside WeManageIt's own rules: other tables, Docker, the cloud provider's firewall.
 
 **Encrypted traffic** is seen only as metadata: TLS server names and fingerprints.
 
@@ -1009,8 +1173,34 @@ are for administrators only.
 | Hunts | 1,000 events a page; 2 at once a person, 8 in all; 20 seconds a query; periods of 1, 24, 168 or 720 hours |
 | Exports | 10,000 events and 16 MiB |
 | Saved hunts | 100 a person |
+| Saved Traffic views | 50 a person |
+| Applying to several Servers | 100 Servers |
+| Comparing Servers | 2 to 100 Servers |
+| Log inputs | 50; 20,000 lines waiting to be read, counted as lost beyond (Observe still keeps them) |
+| Rules on an appliance or cloud firewall | 1,000; 20 an address at OVHcloud |
+| Networks and countries | 50 of each, from the 50,000 busiest addresses |
 | Reports | 200 rows a table; periods of 1, 7, 30, 90 or 365 days |
 | Report schedules | 20 a person; runs kept 90 days, at most 1 MiB each |
+
+### How Much It Holds
+
+`TestFirewallLoad` fills a database with 50 Servers, 5.07 million security events, 3.5 million per-minute and
+2.9 million hourly traffic records, then runs the jobs and opens the pages while events keep arriving. Measured on
+2026-12-28 with PostgreSQL, Core and the test on one machine with 4 processor cores and 15 GB of memory:
+
+| What | Time | Limit in the test |
+| --- | --- | --- |
+| One minute of new events counted, the slowest of the run | 0.4 s | 20 s |
+| Shortening addresses, removing old events and traffic, all together | 2.6 s | 20 s each |
+| Overview | 1.0 s | 2 s |
+| Traffic: 1 hour, 24 hours, 7 days | 0.1 s, 0.4 s, 2.5 s | 2 s, 2 s, 10 s |
+| An address | 1.3 s | 2 s |
+| Attackers: 24 hours, 7 days | 0.9 s, 3.8 s | 2 s, 10 s |
+| A saved hunt over 7 days | 0.9 s | 10 s |
+| A report | 4.9 s | 10 s |
+
+The test runs with fewer records in every pipeline; `WMI_FIREWALL_LOAD=full go test ./internal/modules/firewall -run
+TestFirewallLoad -v` runs it at this size and needs about 5 GB of free disk space.
 
 ## Settings
 
@@ -1025,7 +1215,7 @@ are for administrators only.
 | Keep Hourly Summaries | 365 days | 30–730; counts without addresses, for long reports |
 | Keep Per-Minute Counts | 7 days | 1–30; per-minute proxy counts and traffic |
 | Read Cloudflare Every | 300 s | 60–3,600 s |
-| Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection, traffic. Turning off traffic stops all sampling. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
+| Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection, log inputs, traffic. Turning off traffic stops all sampling. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
 | GeoIP | Off | |
 | Read Listening Ports Every | 300 s | 60–3,600 s |
 | Certificate Warning | 21 days | 1–90 days before expiry |
@@ -1107,7 +1297,7 @@ MCP tool that changes a rule, a ban or Cloudflare.
 | No proxy requests | Traefik's access log is off (`accessLog: {}`), or the file is elsewhere: choose it in **Collection** |
 | Traffic counts connections only | Byte counters are off: `sysctl -w net.netfilter.nf_conntrack_acct=1` |
 | Traffic totals may be low | A sample hit the agent's limits; see [How it is sampled](#how-it-is-sampled) |
-| A published port stays open after a rule change | Docker-published ports bypass the table; see [What is and is not covered](#what-is-and-is-not-covered) |
+| A published port stays open after a rule change | The rule set has no **Published Container Port** rule for it; see [Rule Sets and Changes](#rule-sets-and-changes) |
 | A rule change is refused | It would block a management path, such as SSH on a port the rule set does not allow; add that port or a management network |
 | The Server shows **Missing** | The Server restarted and nftables tables live in memory; apply the rule set again |
 | An intrusion detection Server shows **Capped** | It passed its daily storage cap; what arrives is counted as dropped until the day ends (UTC) |
@@ -1121,24 +1311,13 @@ MCP tool that changes a rule, a ban or Cloudflare.
 
 What you might expect from a firewall manager but will not find in this version:
 
-- **Writing to UFW, firewalld, iptables, CSF or APF.** WeManageIt writes only its own nftables table; it reads the
-  others. Changes to them stay in their own tools.
-- **Writing to Docker's `DOCKER-USER` chain.** Rule sets do not filter ports Docker publishes; close them in the Compose
-  file or in `DOCKER-USER` yourself.
-- **Re-applying the confirmed table at boot.** After a restart WeManageIt's table is **Missing** until a rule set is
-  applied again.
-- **Rule sets rendered for other engines or bound to Server groups.** A rule set is bound to Servers one by one and
-  rendered to nftables only.
-- **Firewalls of appliances and clouds** (router and firewall appliances, cloud provider firewalls) and a syslog, CEF or
-  JSON log input for appliances that only send logs. See [Firewall Engines](FIREWALL-ENGINES.md#tiers).
-- **Changes pushed by the agent.** Freshness comes from reading again within 5 seconds, not from the agent watching the
-  ruleset.
+- **Reapplying WeManageIt's own table at boot.** After a restart it is **Missing** until a rule set is applied again.
+  The rules in UFW, firewalld, CSF and APF are loaded again with those engines.
+- **sshguard, pf and Windows Defender Firewall.** See [Firewall Engines](FIREWALL-ENGINES.md#tiers).
 - **External scan results in the Exposure report.** The report lists findings, which include ports found open from
   outside, but not each scan's table of results; see them on the Exposure tab.
-- **A posture score, a map of where attacks come from, a timeline view and saved Traffic views.**
-- **Linked cases** on address and Server pages, and file integrity and detections on Server pages.
+- **A map of where attacks come from.**
 - **The firewall pages in the desktop app.** Use the web app.
-- **Commercial threat intel feeds** such as CrowdSec's CTI; add one you are licensed to use as **Your Own Feed**.
 
 ## Editions
 

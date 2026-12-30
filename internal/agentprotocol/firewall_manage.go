@@ -32,9 +32,6 @@ const (
 	FirewallRollbackTask = "firewall-rollback"
 )
 
-// Capability of an engine adapter that can change rules.
-const CapApply = "apply"
-
 // Confirmation windows, in seconds: what Core may ask and the agent's own
 // ceiling, whatever Core asks.
 const (
@@ -56,6 +53,11 @@ type FirewallApplyRequest struct {
 	PreviousDigest string           `json:"previousDigest"`
 	WindowSeconds  int              `json:"windowSeconds"`
 	Probes         []fwrules.Probe  `json:"probes"`
+	// Cut also ends the connections that are open, by making the kernel
+	// forget them: each then has to pass the rules like a new one. Isolating
+	// a Server asks for it. An agent that does not know it leaves Core
+	// without Keep below, so it is never asked.
+	Cut bool `json:"cut,omitempty"`
 }
 
 // Apply results.
@@ -106,6 +108,11 @@ type ManagedState struct {
 	// Message says what is missing otherwise.
 	Writable bool   `json:"writable"`
 	Message  string `json:"message,omitempty"`
+	// Engine is where WeManageIt's rules are: empty is its own nftables
+	// table. Engines are the ones this agent can write now; an agent that
+	// sends none knows only the table.
+	Engine  string   `json:"engine,omitempty"`
+	Engines []string `json:"engines,omitempty"`
 	// Present is set when the table exists; Readable when it is exactly
 	// what WeManageIt writes (otherwise it was changed by hand, and Digest
 	// is "foreign").
@@ -119,6 +126,10 @@ type ManagedState struct {
 	// the agent restored the saved table for.
 	Confirmed    string           `json:"confirmed,omitempty"`
 	LastRollback *ManagedRollback `json:"lastRollback,omitempty"`
+	// Keep are the paths the agent itself needs, which it keeps open
+	// whatever Core sends: to Core and to DNS. Isolating a Server is written
+	// around them.
+	Keep []fwrules.Probe `json:"keep,omitempty"`
 }
 
 // ManagedPending is a change waiting for confirmation.

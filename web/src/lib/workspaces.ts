@@ -22,6 +22,7 @@ export const workspaceAreas = [
   "Artificial intelligence",
   "Infrastructure as code",
   "Work",
+  "Advertising",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -47,6 +48,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   "Artificial intelligence": "ai",
   "Infrastructure as code": "iac",
   Work: "work",
+  Advertising: "advertising",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -131,6 +133,9 @@ export const pageAreas = {
   Flows: "Automation",
   Apps: "Automation",
   Connections: "Automation",
+  "AI Sessions": "Automation",
+  "Agent Library": "Automation",
+  "Component Catalog": "Automation",
   Storage: "Automation",
   "Data tables": "Automation",
   Pipelines: "Automation",
@@ -289,6 +294,9 @@ export const pageAreas = {
   "IaC resources": "Infrastructure as code",
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
+  // Advertising (docs/ADVERTISING.md).
+  "Advertising overview": "Advertising",
+  "Advertising connections": "Advertising",
   // Work (docs/WORK.md): projects of issues with custom fields and rights
   // per project. A project's tabs are pages of their own, at
   // #work-project/<KEY>/<tab> (lib/workroute.ts), and an issue opens over
@@ -375,6 +383,8 @@ const navNames: Partial<Record<Page, string>> = {
   "AI evaluations": "Evaluations",
   "AI local models": "Local Models",
   "AI knowledge": "Knowledge",
+  "Advertising overview": "Overview",
+  "Advertising connections": "Connections",
   "IaC overview": "Overview",
   "IaC projects": "Projects",
   "IaC runs": "Runs",
@@ -804,6 +814,24 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "stack trace",
     "source maps",
     "releases",
+  ],
+  "Advertising overview": [
+    "ads",
+    "ad spend",
+    "campaigns",
+    "marketing",
+    "facebook ads",
+    "instagram",
+    "cost per result",
+  ],
+  "Advertising connections": [
+    "ad accounts",
+    "ad networks",
+    "meta",
+    "facebook",
+    "google ads",
+    "tiktok",
+    "developer token",
   ],
   "Web analytics": [
     "visitors",

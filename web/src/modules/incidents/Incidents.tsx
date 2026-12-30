@@ -46,7 +46,7 @@ export function StateText({ incident }: { incident: Incident }) {
   );
 }
 
-function IncidentRows({ list }: { list: Incident[] }) {
+export function IncidentRows({ list }: { list: Incident[] }) {
   return (
     <TableWrap>
       <table className="inc-table">
@@ -379,7 +379,7 @@ export function IncidentList({ role }: { role: Role }) {
   );
 }
 
-function DeclareIncident({
+export function DeclareIncident({
   onClose,
   onSaved,
 }: {

@@ -40,11 +40,11 @@ func (m *Module) ClaimRemote(ctx context.Context, worker string, tags []string, 
 	}
 	defer tx.Rollback(ctx)
 	var sealed string
-	err = tx.QueryRow(ctx, `WITH next AS (
- SELECT id FROM jobs j WHERE state='pending' AND kind='action.run' AND tag=ANY($2) AND ($3='' OR resource=$3) AND (run_after IS NULL OR run_after<=now())
+	err = tx.QueryRow(ctx, `WITH busy AS (SELECT tenant_id,count(*) AS n FROM jobs WHERE state='running' AND remote GROUP BY 1), next AS (
+ SELECT j.id FROM jobs j LEFT JOIN busy b ON b.tenant_id=j.tenant_id WHERE state='pending' AND kind='action.run' AND tag=ANY($2) AND ($3='' OR resource=$3) AND (run_after IS NULL OR run_after<=now())
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
  AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.remote AND r.worker_id::text=$1) < $4
- ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
+ ORDER BY COALESCE(b.n,0),priority DESC,sequence FOR UPDATE OF j SKIP LOCKED LIMIT 1)
  UPDATE jobs j SET state='running',remote=true,worker_id=$1::uuid,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.kind,j.payload,j.actor,j.tenant_id`,
 		worker, tags, dedicated, limit).Scan(&c.ID, &c.Kind, &sealed, &c.Actor, &c.Tenant)
 	if err != nil {

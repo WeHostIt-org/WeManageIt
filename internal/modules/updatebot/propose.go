@@ -18,6 +18,10 @@ import (
 // out is left empty and shown as unknown, never as fine.
 func (m *Module) evidence(ctx context.Context, s Source, c contents, list []Update) Evidence {
 	e := Evidence{Findings: []Finding{}, Affected: []Affected{}, Monitors: []Link{}}
+	notes := false
+	if set, err := m.settings(ctx); err == nil {
+		notes = set.ReleaseNotes
+	}
 	seen := map[string]bool{}
 	for _, u := range list {
 		if seen[u.From+" "+u.To] {
@@ -40,6 +44,9 @@ func (m *Module) evidence(ctx context.Context, s Source, c contents, list []Upda
 			_, tag, _ := imageref.Split(u.To)
 			if a, err := m.Annotations(ctx, s.EnvironmentID, imageref.Join(name, tag, "")); err == nil {
 				f.Source = sourceLink(a["org.opencontainers.image.source"])
+				if notes && f.Source != "" && m.notes != nil {
+					f.Notes = m.notes.read(ctx, f.Source, u.To, m.now())
+				}
 			}
 		}
 		if m.Policy != nil && s.EnvironmentID != "" {
@@ -72,7 +79,24 @@ func (m *Module) evidence(ctx context.Context, s Source, c contents, list []Upda
 		}
 		e.Rollback = "WeManageIt recreates the container with its previous image when it is not healthy, and Roll Back does it later."
 	}
+	after, _, editErr := edited(c, list, false)
+	read := func(path string) (string, bool) {
+		if b, ok := after[path]; ok {
+			return string(b), true
+		}
+		s, ok := c.files[path]
+		return s, ok
+	}
 	for i, a := range e.Affected {
+		if m.Owner != nil {
+			e.Affected[i].OwnerID, e.Affected[i].Owner = m.Owner(ctx, a)
+		}
+		if m.Readiness != nil {
+			e.Affected[i].Readiness = m.Readiness(ctx, a)
+		}
+		if m.Rules != nil && a.Kind == Stack && editErr == nil {
+			e.Affected[i].Rules = m.Rules(ctx, a, read)
+		}
 		id := a.ID
 		if a.Kind == "container" {
 			id = a.EnvironmentID + "/" + a.Name
@@ -123,6 +147,25 @@ func plain(s string) string {
 	return string(r)
 }
 
+// reviewers are the source's, and those of the teams that own what the
+// update restarts.
+func reviewers(p Policy, e Evidence) []string {
+	out := slices.Clone(p.Reviewers)
+	for _, o := range p.OwnerReviewers {
+		if !slices.ContainsFunc(e.Affected, func(a Affected) bool { return a.OwnerID == o.GroupID }) {
+			continue
+		}
+		for _, r := range o.Reviewers {
+			if !slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, r) }) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+var ruleModes = map[string]string{"block": "Refused by a deploy policy", "approve": "Needs approval by a deploy policy", "warn": "Deploy policy warning"}
+
 // describe writes a request's text.
 func describe(s Source, w wanted, e Evidence, revert bool) string {
 	b := &strings.Builder{}
@@ -168,7 +211,23 @@ func describe(s Source, w wanted, e Evidence, revert bool) string {
 		if a.Alerts > 0 {
 			state = fmt.Sprintf("%d open alert(s) now", a.Alerts)
 		}
+		if a.Owner != "" {
+			state += ", owned by " + plain(a.Owner)
+		}
 		fmt.Fprintf(b, "- %s restarts: %s\n", plain(a.Name), state)
+		for _, r := range a.Rules[:min(len(a.Rules), 10)] {
+			fmt.Fprintf(b, "  - %s: %s\n", ruleModes[r.Mode], plain(r.Message))
+		}
+		if len(a.Rules) > 10 {
+			fmt.Fprintf(b, "  - And %d more from deploy policies.\n", len(a.Rules)-10)
+		}
+		for _, r := range a.Readiness {
+			level := "below the lowest level"
+			if r.Level != "" {
+				level = plain(r.Level)
+			}
+			fmt.Fprintf(b, "  - Readiness of %s: %s (%d%%)\n", plain(r.Service), level, r.Score)
+		}
 	}
 	if len(e.Monitors) > 0 {
 		names := []string{}
@@ -181,6 +240,18 @@ func describe(s Source, w wanted, e Evidence, revert bool) string {
 		fmt.Fprintf(b, "- Expected interruption: about %s, as the last updates took.\n", time.Duration(e.DowntimeSeconds)*time.Second)
 	} else {
 		b.WriteString("- Expected interruption: unknown. Each container restarts once.\n")
+	}
+	head := "\n## Release Notes\n"
+	for i, f := range e.Findings {
+		if f.Notes == nil || i == 5 {
+			continue
+		}
+		name, _, _ := imageref.Split(f.To)
+		fmt.Fprintf(b, "%s\n%s %s, from <%s>:\n\n%s", head, code(name), code(f.Notes.Version), f.Notes.URL, fenced(f.Notes.Text))
+		if f.Notes.Cut {
+			b.WriteString("\nThere is more on that page.\n")
+		}
+		head = ""
 	}
 	fmt.Fprintf(b, "\n## Going Back\n\n%s\n\nWeManageIt keeps this branch up to date until someone else commits to it. Close the request to leave these versions out.\n", e.Rollback)
 	return b.String()
@@ -270,7 +341,7 @@ func (m *Module) push(ctx context.Context, s Source, c contents, w wanted, p Pro
 		var change git.Change
 		var request git.Request
 		change, request, err = m.Git.ProposeUpdate(ctx, s.TargetID, git.Proposal{Branch: branch, Base: s.Branch, Replaces: last, Files: files, Message: message, Title: p.Title,
-			Description: describe(s, w, p.Evidence, back), Labels: s.Policy.Labels, Reviewers: s.Policy.Reviewers, Number: p.Number})
+			Description: describe(s, w, p.Evidence, back), Labels: s.Policy.Labels, Reviewers: reviewers(s.Policy, p.Evidence), Number: p.Number})
 		if err == nil {
 			if p.Number > 0 {
 				request = p.request // An open request keeps where it leads.

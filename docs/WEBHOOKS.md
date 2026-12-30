@@ -13,9 +13,10 @@ Administrators can connect authenticated GitHub, GitLab, Gitea and Forgejo push 
 | Build image | Build the pushed commit with a saved [image build](BUILDS.md) of this repository. A push arriving while an earlier build from the same build is queued or running cancels it, so only the newest commit finishes. |
 | Pull checkout | Pull the pushed commit into a [checkout](CHECKOUTS.md) of this repository and run its scripts. On a [Builder](BUILDERS.md) with a saved command, clone afresh on a server the Builder chooses and run that command. |
 | Run Flow | Run the saved [Flow](FLOWS.md) with its inputs' defaults, as one execution with its steps as child executions. |
+| Run Action | Run an [Action](ACTIONS.md)'s deployed version, once for each push, so runs can overlap. Its inputs named `commit`, `branch` and `repository` get the full commit SHA, the branch and the saved repository's name; other inputs keep their defaults. The Action runs as the trigger's owner, and is refused when somebody who is not an administrator changed it since. |
 | Run Procedure | Submit the existing Procedure with its normal immutable target snapshots, ordered stages and cancellation behavior. Its Git steps retain their configured refs; the incoming SHA is not injected into those steps. |
 
-Repository build scripts and running an Action directly from a push are not available; run a Flow or Procedure that calls the Action instead. Polling and drift reconciliation are provided by [GitOps automation](GITOPS-AUTOMATION.md), not by triggers, and deliveries are never retried automatically.
+Repository build scripts are not available. Polling and drift reconciliation are provided by [GitOps automation](GITOPS-AUTOMATION.md), not by triggers, and deliveries are never retried automatically.
 
 ## Provider setup
 

@@ -100,8 +100,9 @@ const (
 
 // CaseSettings are the Cases settings, kept under "seccases".
 type CaseSettings struct {
-	// Responses offers ban actions on a Case (off by default). They go
-	// through CrowdSec and Fail2ban with their own rights and approvals.
+	// Responses offers actions on a Case (off by default): banning an
+	// address, isolating a Server, rotating a secret, closing an account.
+	// Each has its own rights and approvals.
 	Responses bool `json:"responses"`
 	// KeepClosedDays is how long a closed Case is kept (30-3650).
 	KeepClosedDays int `json:"keepClosedDays"`

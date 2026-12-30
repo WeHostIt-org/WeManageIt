@@ -47,6 +47,9 @@ func TestProvisionGateway(t *testing.T) {
 	if !strings.Contains(cfg, `"https://wmi.example.com/otlp"`) || !strings.Contains(cfg, `syslog_format = "rfc5424"`) || !strings.Contains(cfg, "WMI_CORE_CA") || strings.Contains(cfg, "$") {
 		t.Fatalf("config:\n%s", cfg)
 	}
+	if values["ALLOY_STABILITY"] != "generally-available" {
+		t.Fatalf("stability %q", values["ALLOY_STABILITY"])
+	}
 	if !strings.HasPrefix(values["WMI_INGEST_TOKEN"], tokenPrefix) || !strings.Contains(values["CORE_CA"], "BEGIN CERTIFICATE") {
 		t.Fatalf("values %v", values)
 	}

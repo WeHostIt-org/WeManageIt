@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { Plus, Send } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { InTenant } from "../../lib/in-tenant";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { SeverityTag, StateText } from "./Incidents";
 import {
   metric,
@@ -11,6 +19,7 @@ import {
   kindWord,
   type ContactMethod,
   type Incident,
+  type Policy,
   type Report,
   type Rule,
   type Shift,
@@ -620,6 +629,11 @@ type Integration = {
   eventsTotal: number;
   lastEventAt: string | null;
   lastError: string;
+  enabled: boolean;
+  defaultSeverity: number;
+  escalationPolicyId?: string;
+  assetId?: string;
+  version: number;
 };
 
 // IncidentIntegrations manages inbound event endpoints.
@@ -631,18 +645,80 @@ export function IncidentIntegrations() {
   } | null>(null);
   const [name, setName] = useState("");
   const [format, setFormat] = useState("alertmanager");
+  const [severity, setSeverity] = useState(3);
+  const [policy, setPolicy] = useState("");
+  const [policies, setPolicies] = useState<Policy[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(() => {
     api<Integration[]>("/incident-integrations")
       .then(setList)
       .catch((e) => setError(message(e)));
+    api<Policy[]>("/escalation-policies")
+      .then(setPolicies)
+      .catch(() => {});
   }, []);
   useEffect(load, [load]);
   async function add(e: FormEvent) {
     e.preventDefault();
     try {
-      setCreated(await api("/incident-integrations", "POST", { name, format }));
+      setCreated(
+        await api("/incident-integrations", "POST", {
+          name,
+          format,
+          defaultSeverity: severity,
+          escalationPolicyId: policy || undefined,
+        }),
+      );
       setName("");
+      load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  async function route(x: Integration, escalationPolicyId: string) {
+    try {
+      await api("/incident-integrations/" + x.id, "PUT", {
+        name: x.name,
+        format: x.format,
+        enabled: x.enabled,
+        defaultSeverity: x.defaultSeverity,
+        assetId: x.assetId,
+        version: x.version,
+        escalationPolicyId: escalationPolicyId || undefined,
+      });
+      load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  async function renew(x: Integration) {
+    if (
+      !(await confirmAction({
+        title: `Make a New Token for ${x.name}?`,
+        body: "The current token stops working at once.",
+        confirmLabel: "New Token",
+      }))
+    )
+      return;
+    try {
+      setCreated(await api(`/incident-integrations/${x.id}/token`, "POST"));
+      load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  async function remove(x: Integration) {
+    if (
+      !(await confirmAction({
+        title: `Delete ${x.name}?`,
+        body: "Its events are refused from now on. Incidents they opened stay.",
+        confirmLabel: "Delete Integration",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api("/incident-integrations/" + x.id, "DELETE");
       load();
     } catch (err) {
       setError(message(err));
@@ -686,6 +762,32 @@ export function IncidentIntegrations() {
                 )}
               </small>
               {x.lastError && <Status tone="bad">{x.lastError}</Status>}
+              <span className="inc-actions">
+                <label>
+                  Pages{" "}
+                  <select
+                    value={x.escalationPolicyId ?? ""}
+                    onChange={(e) => route(x, e.target.value)}
+                  >
+                    <option value="">Nobody</option>
+                    {policies.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" onClick={() => renew(x)}>
+                  New Token
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => remove(x)}
+                >
+                  Delete
+                </button>
+              </span>
             </li>
           ))}
         </ul>
@@ -707,6 +809,29 @@ export function IncidentIntegrations() {
             <option value="events_v2">Events v2 (PagerDuty-shaped)</option>
             <option value="generic">Generic</option>
           </select>
+          <select
+            aria-label="Severity when an event names none"
+            value={severity}
+            onChange={(e) => setSeverity(Number(e.target.value))}
+          >
+            {[1, 2, 3, 4].map((s) => (
+              <option key={s} value={s}>
+                SEV{s}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Escalation policy"
+            value={policy}
+            onChange={(e) => setPolicy(e.target.value)}
+          >
+            <option value="">Pages Nobody</option>
+            {policies.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
           <button type="submit">Add</button>
         </form>
       </Panel>
@@ -717,6 +842,7 @@ export function IncidentIntegrations() {
 // IncidentReports shows MTTA, MTTR and on-call load.
 export function IncidentReports() {
   const [groupBy, setGroupBy] = useState("severity");
+  const tenant = useContext(InTenant);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -742,9 +868,9 @@ export function IncidentReports() {
             >
               <option value="severity">Severity</option>
               <option value="source">Source</option>
-              <option value="team">Team</option>
+              {!tenant && <option value="team">Team</option>}
               <option value="week">Week</option>
-              <option value="asset">Asset</option>
+              {!tenant && <option value="asset">Asset</option>}
             </select>
           </label>
         }
@@ -853,6 +979,7 @@ export function IncidentSettings() {
   const [s, setS] = useState<Settings | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const tenant = useContext(InTenant);
   useEffect(() => {
     api<Settings>("/incidents/settings")
       .then(setS)
@@ -884,7 +1011,7 @@ export function IncidentSettings() {
       <ResourceHeader title="Incident Settings" />
       <ErrorBox error={error} />
       <form className="inc-form" onSubmit={save}>
-        <SettingScope scope="instance" value={s} />
+        {!tenant && <SettingScope scope="instance" value={s} />}
 
         {num(
           "groupMinutes",
@@ -905,35 +1032,40 @@ export function IncidentSettings() {
           90,
           3650,
         )}
-        <Field
-          label="Private hosts people may page through"
-          keepHint
-          hint="One per line, such as ntfy.internal; others on private addresses are refused"
-        >
-          <textarea
-            rows={3}
-            value={s.privateHosts.join("\n")}
-            onChange={(e) =>
-              setS({
-                ...s,
-                privateHosts: e.target.value
-                  .split("\n")
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              })
-            }
-          />
-        </Field>
-        <label className="inc-check">
-          <input
-            type="checkbox"
-            checked={s.timelineAuditDetails}
-            onChange={(e) =>
-              setS({ ...s, timelineAuditDetails: e.target.checked })
-            }
-          />{" "}
-          Show audit details on timelines to everyone who can read the incident
-        </label>
+        {!tenant && (
+          <>
+            <Field
+              label="Private hosts people may page through"
+              keepHint
+              hint="One per line, such as ntfy.internal; others on private addresses are refused"
+            >
+              <textarea
+                rows={3}
+                value={s.privateHosts.join("\n")}
+                onChange={(e) =>
+                  setS({
+                    ...s,
+                    privateHosts: e.target.value
+                      .split("\n")
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+            </Field>
+            <label className="inc-check">
+              <input
+                type="checkbox"
+                checked={s.timelineAuditDetails}
+                onChange={(e) =>
+                  setS({ ...s, timelineAuditDetails: e.target.checked })
+                }
+              />{" "}
+              Show audit details on timelines to everyone who can read the
+              incident
+            </label>
+          </>
+        )}
         <Field
           label="Wait for a push page to reach its device (seconds)"
           keepHint

@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/runbooks"
+	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
@@ -45,6 +46,8 @@ type recoveryRunSources struct {
 	runbooks  *runbooks.Module
 	proxmox   *proxmox.Module
 	cloud     *cloud.Module
+	uptime    *uptime.Module
+	checks    *monitorChecks
 	has       func(string) bool
 }
 
@@ -53,6 +56,7 @@ type recoveryRunSources struct {
 const recoveryRestoreRoot = "/var/lib/wemanageit/recovery"
 
 func (s recoveryRunSources) wire(m *recovery.Module) {
+	s.checks = &monitorChecks{running: map[string]*monitorCheck{}}
 	m.UserNow = func(ctx context.Context, id string) (platform.User, bool) {
 		u := platform.User{ID: id}
 		err := s.db.QueryRow(ctx, `SELECT username,role FROM users WHERE id::text=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())`, id).Scan(&u.Username, &u.Role)
@@ -450,26 +454,49 @@ func (e restoreExecutor) Cancel(ctx context.Context, w recovery.Work, raw string
 	return out
 }
 
-// checkExecutor checks that the step's Server answers through its agent.
-// A check with nothing to check fails.
+// checkExecutor checks that the step's Server answers through its agent,
+// and that its uptime monitor's check passes (monitorChecks). A check with
+// nothing to check fails.
 type checkExecutor struct{ s recoveryRunSources }
 
 func (e checkExecutor) Start(ctx context.Context, w recovery.Work) (recovery.Outcome, error) {
-	if w.Server == "" {
+	if w.Server == "" && w.Step.Monitor == "" {
 		return recovery.Outcome{State: "failed", Message: "Nothing to check: the step names no Server"}, nil
 	}
-	if !e.s.agents.Online(ctx, w.Server) {
-		return recovery.Outcome{State: "failed", Message: "The Server's agent does not answer"}, nil
+	evidence := []recovery.Evidence{}
+	if w.Server != "" {
+		if !e.s.agents.Online(ctx, w.Server) {
+			return recovery.Outcome{State: "failed", Message: "The Server's agent does not answer"}, nil
+		}
+		evidence = append(evidence, recovery.Evidence{Kind: "check", Text: "Agent connected"})
 	}
-	return recovery.Outcome{State: "succeeded", Message: "The Server's agent answers",
-		Evidence: []recovery.Evidence{{Kind: "check", Text: "Agent connected"}}}, nil
+	if w.Step.Monitor == "" {
+		return recovery.Outcome{State: "succeeded", Message: "The Server's agent answers", Evidence: evidence}, nil
+	}
+	if e.s.uptime == nil || !e.s.has("uptime") {
+		return recovery.Outcome{State: "failed", Message: "This edition has no uptime monitors to check"}, nil
+	}
+	ref := platform.ID()
+	e.s.checks.start(ctx, ref, w.Step.Monitor, e.s.uptime.Probe)
+	return recovery.Outcome{State: "running", Ref: ref, Message: "The monitor's check is running", Evidence: evidence}, nil
 }
 
-func (e checkExecutor) Poll(ctx context.Context, w recovery.Work, _ string) (recovery.Outcome, error) {
-	return e.Start(ctx, w)
+// Poll reads a monitor's check. Another Core, or this one after a restart,
+// knows nothing of it and checks again: a check changes nothing.
+func (e checkExecutor) Poll(ctx context.Context, w recovery.Work, ref string) (recovery.Outcome, error) {
+	if w.Step.Monitor == "" || e.s.uptime == nil {
+		return e.Start(ctx, w)
+	}
+	res, err, done := e.s.checks.read(ref)
+	if !done {
+		e.s.checks.start(ctx, ref, w.Step.Monitor, e.s.uptime.Probe)
+		return recovery.Outcome{State: "running", Ref: ref}, nil
+	}
+	return monitorOutcome(w, res, err), nil
 }
 
-func (checkExecutor) Cancel(context.Context, recovery.Work, string) recovery.Stop {
+func (e checkExecutor) Cancel(_ context.Context, _ recovery.Work, ref string) recovery.Stop {
+	e.s.checks.stop(ref)
 	return recovery.Stop{Stopped: true}
 }
 

@@ -1,0 +1,62 @@
+{
+  "nodes": [
+    {
+      "id": "form",
+      "name": "Request Form",
+      "type": "trigger.form",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "settings": {},
+      "parameters": {
+        "path": "/request",
+        "title": "Make a Request",
+        "description": "Say what you need and why. Someone will look at it.",
+        "auth": "user",
+        "afterSubmit": "message",
+        "message": "Thanks. You will hear from us.",
+        "form": {
+          "type": "object",
+          "required": ["what", "why"],
+          "x-wmi-order": ["what", "why"],
+          "properties": {
+            "what": { "type": "string", "title": "What do you need?" },
+            "why": { "type": "string", "title": "Why?" }
+          }
+        }
+      }
+    },
+    {
+      "id": "approval",
+      "name": "Wait for Approval",
+      "type": "core.approval",
+      "typeVersion": 1,
+      "position": [260, 0],
+      "settings": {},
+      "parameters": {
+        "title": "{{ $json.what }}",
+        "description": "Reason: {{ $json.why }}",
+        "timeout": 604800,
+        "disallowSelf": true
+      }
+    },
+    {
+      "id": "tell",
+      "name": "Tell the Team",
+      "type": "wmi.alert",
+      "typeVersion": 1,
+      "position": [520, 0],
+      "settings": {},
+      "parameters": {
+        "mode": "raise",
+        "level": "info",
+        "title": "Approved: {{ $(\"Request Form\").item.json.what }}",
+        "key": "request-{{ $execution.id }}"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "form", "target": "approval" },
+    { "id": "e2", "source": "approval", "target": "tell" }
+  ],
+  "settings": {}
+}

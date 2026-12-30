@@ -40,13 +40,15 @@ A project opens with its name and key over these tabs. Star it with the star bes
 | Calendar | Due dates, sprints and releases by month, the issues with no due date, and a subscription for calendar apps |
 | Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Queues | Service projects only: the desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
-| Project Settings | From the project's menu: Details, People and Access, Security Levels, Issue Templates, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
+| Project Settings | From the project's menu: Details, People and Access, Security Levels, Issue Templates, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. **Advanced**, under the list, also lists Security Levels, Statuses, Fields, Automation and Integrations; the browser remembers it, and a link to one of them always opens it. People who do not administer the project see only what they may read |
 
 On a narrow window the tabs scroll sideways, with a button at each end, and the sections of a settings page become a list to choose from.
 
 Each section of Work Settings says what it applies to: every Work project, every service desk, the projects an entry names, or, for canned responses, your own account and the desks you share one with. Each section of Project Settings names the project, except releases across projects and automation rules, which name their own projects. A form shows **Unsaved changes** until you save it or put the values back.
 
 **An issue beside the page.** Choosing an issue on a project's tab opens it in a panel beside the tab, so the board, backlog or list stays in view. Read it, change its fields, comment and move it on there; the page behind follows. **Escape** or **Close** closes the panel, and so does the browser's Back. **Open Full Page** opens the issue at `#work/<KEY>`, as does holding Ctrl (Command on a Mac) for a new tab. Where there is no room for a panel, such as on a phone, the issue opens on its own page at once.
+
+Drag the bar between the page and the panel to make the panel wider or narrower, or focus the bar and use the arrow keys; Work remembers the size. To read issues in a popup over the page instead, choose **Open Issues in a Popup** in the issue's menu. **Open Issues in the Side Panel** changes it back. The choice is yours alone and goes with your account.
 
 **Links.** A tab's address is `#work-project/<KEY>/<tab>`, such as `#work-project/OPS/board`, with its board, filters or open issue (`?issue=OPS-12`) after it, so a view can be shared or pinned. Addresses from before projects had tabs still work: `#Work boards`, `#Backlog` and the like open the project they name, else the one you opened last, else **Projects**; `#Issues` with filters but no project opens **All Issues**.
 
@@ -226,7 +228,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **Writing.** Descriptions and comments are Markdown. **Visual** edits the formatted text instead, with the same buttons; **Write** goes back to the Markdown. Paste or drop an image on an existing issue to attach it and show it in the text.
 
-**Files.** Images attached to an issue show as thumbnails; choose one to see it full size. Other files download.
+**Files.** Images attached to an issue show as thumbnails; choose one to enlarge it in a popup, where you can zoom, move and download it. Other files download.
 
 **Cloning.** **More**, **Clone** on an issue copies its fields into a new issue of the project, linked to the original; choose whether its files, links and child issues (at most 100) come too. Comments, votes, work logs and history stay with the original. You need Create Issues.
 
@@ -258,15 +260,16 @@ Files attach to an issue up to the size set in **Work Settings** (10 MB by defau
 
 **Related** on an issue lists, in one place, the issues it is linked to and what it is about. **Add** there links another. Issues are connected with a link type: Blocks, Relates, Duplicates and Clones exist, and administrators add more. Linking needs Edit Issues on this issue and Browse on the other.
 
-The names of linked assets, alerts and Runbooks are read for each reader with their own rights; someone who may not read one sees only its ID, marked not available. History names a linked issue only to readers who may browse it. 
+The names of linked assets, alerts, Runbooks and Actions are read for each reader with their own rights; someone who may not read one sees only its ID, marked not available. History names a linked issue only to readers who may browse it. 
 
 **Related** also shows the infrastructure the issue is about, live and as you are allowed to see it:
 
 - **Inventory assets** with their current health. An asset you may not read shows as not available.
 - **Alerts** linked to the issue, and open alerts on its linked assets.
+- **Actions**. **Run** on an [Action](ACTIONS.md) you may run asks for its inputs, starts the deployed version with your own access, and shows the execution. Someone who may not run Actions sees only that one is linked.
 - **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address. **Start Run** on a Runbook you may run starts a run of its published version, with your own access, and opens it. Development items and deployments come in by themselves from **GitLab Events** (see [Webhooks](#webhooks)).
 
-Assets, alerts and Runbooks are checked as you when you add them: you can only link what you can see.
+Assets, alerts, Runbooks and Actions are checked as you when you add them: you can only link what you can see.
 
 ## Custom Fields
 
@@ -321,7 +324,9 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 
 **Using a workflow.** On an issue, **Change Status** lists the transitions you may use from its status now. A transition asks for what it needs first: a resolution when it ends in a done status, custom fields a validator requires, and an optional comment. A field you may not see is never named: the transition says only that a field is not available to you. A transition with an approval does not happen at once: linked and child issues are checked when you ask, then the issue shows **Waiting for Approval** until someone approves it under [Approvals](APPROVALS.md), and the person who asked may **Withdraw** it. One change waits per issue. When it is approved, the change is made as the person who asked, as they are now, and only if the issue, its workflow version and the transition are as they were when they asked; otherwise it closes with a note and nothing moves. An approval that expires or is withdrawn closes the change too.
 
-<a id="moving-freely"></a>**Moving freely.** To place issues as you see fit, turn on **Move Freely** in **Project Settings**, **Workflows** (project administrators); a [custom project](#custom-projects) starts with it on. In that project an issue then moves from any status to any other the project uses: those of its workflows, its own, and any that a column or backlog of its boards holds. Nothing has to be filled in or approved first, and the workflows' actions do not run. An issue may also change to any of the project's types, at another level too, once it has no child issues; its parent is then cleared, and one in a sprint leaves the sprint before it becomes an epic or a sub-task. Everyone still needs the right to do it, such as **Change Status** or **Edit Issues**, and a field its type requires stays required. A change already waiting for an approval closes when it is answered. Other projects on the same workflows are not affected. Turning it off brings the rules back: an issue whose status its workflow lacks goes to the workflow's first status.
+### Moving Freely
+
+To place issues as you see fit, turn on **Move Freely** in **Project Settings**, **Workflows** (project administrators); a [custom project](#custom-projects) starts with it on. In that project an issue then moves from any status to any other the project uses: those of its workflows, its own, and any that a column or backlog of its boards holds. Nothing has to be filled in or approved first, and the workflows' actions do not run. An issue may also change to any of the project's types, at another level too, once it has no child issues; its parent is then cleared, and one in a sprint leaves the sprint before it becomes an epic or a sub-task. Everyone still needs the right to do it, such as **Change Status** or **Edit Issues**, and a field its type requires stays required. A change already waiting for an approval closes when it is answered. Other projects on the same workflows are not affected. Turning it off brings the rules back: an issue whose status its workflow lacks goes to the workflow's first status.
 
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
@@ -356,23 +361,32 @@ A project's **Board** tab shows its issues in columns, a line between each two. 
 
 A new board has a column per status of the project's workflows. **Board Settings** (project administrators) changes:
 
-- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
-- **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
+- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move. **Column Colour** tints the column and marks its name, in red, amber, green, blue, violet or grey.
+- **Swimlanes**: none, or rows by assignee, epic or priority (see [Epics and sub-tasks](#board-epics)), or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
 - **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
 - **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** in its columns, stay with its own project.
 - **Backlog Statuses** (kanban): statuses kept off the board, in a list on the **Backlog** tab. Rank the issues there and move them to a column when they are ready.
 - **Parallel Sprints** (scrum): lets the board run up to 5 sprints at once. The board shows one at a time; choose it above the columns.
 - **Card Colours**: up to 10 rules, each a name, a [WQL](#wql) query and a colour. A card takes the first rule it matches, and shows the rule's name beside the colour.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
-- **Card Fields**: what each card shows besides its key and summary.
+- **Card Fields**: what each card shows besides its key and summary. A card's epic and labels stand under its summary, above its key.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
-- **Issue Types**: the types the board shows; none chosen shows every type.
+- **Issue Types**: the types whose issues are cards; none chosen is every type but epics (and levels above) and sub-tasks. Choose those too for a board of epics, or for a team that moves each sub-task by itself.
+
+<a id="board-epics"></a>**Epics and sub-tasks.** Only stories, tasks, bugs and other standard issues are cards. An epic holds work in several columns at once, so it groups cards instead, and column limits and the board's reports do not count it:
+
+- Each card names its epic, in the epic's colour, when **Epic** is among the board's **Card Fields**.
+- **All Epics** over the board narrows it to one epic's cards. It lists the open epics, also those without a card.
+- **Group by Epic** gives each epic a row that folds away, with how many of its issues are done and a link to the epic. A kanban board also lists its open epics without cards, folded; a scrum board shows the epics of its sprint.
+- **Epics and Versions** in the [Backlog](#backlog-and-sprints) lists the epics for planning.
+
+Sub-tasks stay in their parent's card, which says how many are done; choose that line to list them with their statuses.
 
 **Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). The menu on each card does the same with single clicks: **Move to In Progress** and so on. Click a card, or press Enter on it, to open the issue beside the board. Moving to another column changes the issue's status: it uses the workflow transition that leads there and needs **Change Status**. While you hold a card, the columns it cannot move to are greyed out. When the workflow has no such transition, or it needs fields, a comment or an approval, the card goes back and a message over the board says why, until you dismiss it or move another card. A status you add is in no workflow until someone puts it there, so its column takes no cards; [Move Freely](#moving-freely) lifts that. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
 
-Select cards with their check boxes to move them together or take them out of the sprint; those that could not move stay selected. **Create Issue** in a column asks for a type and adds an issue there (and, for people with **Manage Sprints**, to the active sprint). In a swimlane it also takes the lane's assignee, epic or priority. When the workflow does not let a new issue go straight to that column, the issue is created in its first status and the board says why it did not move.
+Choose **Select** above the board to move several cards together or take them out of the sprint: click the cards, choose where they go, then **Done**. Cards that could not move stay selected. **Create Issue** in a column asks for a type and adds an issue there (and, for people with **Manage Sprints**, to the active sprint). In a swimlane it also takes the lane's assignee, epic or priority. When the workflow does not let a new issue go straight to that column, the issue is created in its first status and the board says why it did not move.
 
-**Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away. **Show Child Issues** in the menu beside the board's star lists each card's child issues on it, in this browser.
+**Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away.
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
@@ -550,7 +564,7 @@ A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 **Project Settings**, **Notifications** says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
 
 - Nobody hears of their own change.
-- **Wording** gives a project's notices their own title and text, for staff and for customers. Both may hold `{key}`, `{summary}`, `{actor}`, `{project}` and `{status}`; leave one empty to keep the usual words. Mail still leaves from the address set for WeManageIt.
+- **Wording** gives a project's notices their own title and text, for staff and for customers. Both may hold `{key}`, `{summary}`, `{actor}`, `{project}` and `{status}`; leave one empty to keep the usual words. Mail to customers can come from [the desk's own address](#turning-it-on); other mail leaves from the address set for WeManageIt.
 - Assignment and mentions always reach the person named, even when other rules do not.
 - **Mute This Project for Me** stops a project's notices to you, except assignment and mentions. `wmi work mute <PROJECT>` does the same.
 - Each notice is checked when it is sent: people who may no longer browse the issue get nothing.
@@ -608,7 +622,7 @@ An instance administrator can post a project's issue events to a chat channel in
 
 What Git told is listed on the project's [Development](#development) tab.
 
-**Create Branch** under an issue's **Related** gives a branch name with the issue's key, and the command that makes it, so the branch links itself once pushed.
+**Create Branch** under an issue's **Related** makes a branch for it at the Git server: choose the repository, keep the issue's key in the name, and the branch starts from the repository's own branch and is linked at once. An instance administrator chooses the project's repositories under **Create Branch** in **Project Settings**, **Integrations**, from the [Git repositories](GIT.md) that have an account at GitLab, GitHub, Gitea or Forgejo. The account must be allowed to write to the repository, and everyone who may edit the project's issues can then make branches with it (10 a minute each, audited). Without any repository, **Create Branch** shows the command to run instead.
 
 Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. Git hooks need a person who may edit issues, and one delivery links at most 20 issues; `X-Gitlab-Event-UUID` and `X-GitHub-Delivery` are taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
 
@@ -696,6 +710,7 @@ In **Project Settings**, **Service Desk**, **Settings**, a project administrator
 - may write an **Announcement**, shown over the desk's portal pages until a date you choose, as information or as a warning;
 - may give statuses **Customer Status Names**, which customers read in place of the statuses' own names, on the portal and in notices;
 - may turn on **Show Staff Replies as From Support**: customers then see every staff reply as from Support. Otherwise they see the member of staff's display name (or Support when they have none), never a username;
+- shows **Email Customers From**: the address email to the desk's customers comes from, under the portal's name, such as `support@example.com`. Only instance administrators set it, and the mail server must be allowed to send from it (its domain's SPF, DKIM and DMARC records included). A mail server that refuses the address gets the message from WeManageIt's own address instead, with the desk's address for replies. Take replies in with [Email In](#email-in). Digests always come from WeManageIt;
 - sets the desk's limits: **Files per Customer (MB)** (200 by default), **Files for This Desk (MB)** (10240 by default) and **New Requests per Minute** for the whole desk (30 by default). Files staff show on the portal do not count.
 
 A project made from a template under **IT and Service**, except Incidents, starts with the desk turned on.
@@ -735,6 +750,8 @@ The person who raised a request, and its participants, hear of new public replie
 
 A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests, its **Participants** (people with **Edit Issues** add and remove them) and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show on Portal** is ticked on it.
 
+**What a plugin knows about the customer.** Below that panel, a plugin such as Hosting Platform can show the customer's services, servers and unpaid invoices to agents who may edit the request, and link the server a new request is about under **Related**. An instance administrator adds the plugin to **Plugins with Customer Context** (**Work Settings**, **General**), and the project's **Plugin Panels** switch must be on. The plugin gets the customer's name, email address and organisation and the request's summary, and finds the customer by that address. An address the customer typed into their own account is not looked up until an administrator saves it for them.
+
 Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
 
 **Raise a Request** on the project's **Queues** tab raises one for a customer, after a phone call for example: name them by their whole username or email address, and fill in the same form as the portal's. They are its reporter and are told; the history shows who raised it. It needs **Create Issues**.
@@ -761,9 +778,11 @@ The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how 
 
 ### On Call
 
-Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
+Service desks use the on-call schedules and escalation policies of [Incidents](INCIDENTS.md#paging); there are no separate ones for a desk. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
 
 **On-Call Schedule** in **Project Settings**, **Service Desk** assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The schedule must exist, and only staff who may read on-call schedules choose one. The tab shows project administrators who is on call now.
+
+**Escalation Policy** beside it pages on-call for the requests you tick under **Page On-Call For**: new requests of chosen request types, such as Outage, and requests that miss an SLA. Each opens a SEV2 [incident](INCIDENTS.md#paging) with that policy, which pages its steps until someone acknowledges. While a request's incident is open, the same request pages nobody again, and one desk opens at most 20 incidents in 10 minutes. The incident names the request and its request type or SLA, never what the customer wrote, because incidents have their own readers. Resolving the request leaves the incident to whoever is on call.
 
 ### Portal Branding
 
@@ -943,7 +962,7 @@ Plugins written for plugin API 16 may also add ([Plugins](PLUGINS.md#work-extens
 - **Dashboard gadgets**: a **Plugin Gadget** names the plugin's gadget and a project key. Only people who may see the dashboard and browse that project see it.
 - **Request forms**: a request type's **Plugin Form** adds the plugin's questions on the portal. The plugin checks the answers, which are added to the request's description. Each customer may send up to 10 such forms a minute, within the desk's own limit.
 
-Each kind has its own list in **Work Settings**, **General** (**Plugins with Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
+Each kind has its own list in **Work Settings**, **General** (**Plugins with Field Types**, **Card Badges**, **Dashboard Gadgets**, **Request Forms**, and from API 24 **Customer Context**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
 
 ## Releases
 
@@ -963,6 +982,7 @@ Each kind has its own list in **Work Settings**, **General** (**Plugins with Fie
 - **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
 - **Keep Import Sources (Days)**, 1 to 365; 14 by default.
 - **Plugins with Issue Panels**, as plugin IDs.
+- **Plugins with Customer Context**, which tell agents about a request's customer ([Working Requests](#working-requests)).
 - **Let Cloud Models Read Internal Comments**, off by default ([AI Helpers](#ai-helpers)).
 
 ### Shared Schemes

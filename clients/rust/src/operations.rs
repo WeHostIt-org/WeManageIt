@@ -18,7 +18,7 @@ impl Client {
 
     /// Create a Git webhook trigger.
     ///
-    /// Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.
+    /// Generate a secret separately. action action.run runs an Action once for each push, with its inputs named commit, branch and repository filled in. checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.
     ///
     /// `POST /api/webhooks` · requires administrator.
     ///
@@ -440,6 +440,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/users/{id}/email", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Change a person's username.
+    ///
+    /// Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.
+    ///
+    /// `PUT /api/users/{id}/username` · requires administrator.
+    ///
+    /// Body schema: `UsernameInput` in the OpenAPI contract.
+    pub async fn change_person_s_username<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/users/{id}/username", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the mail server.
     ///
     /// The SMTP server account email is sent through; the password is never returned (hasPassword).
@@ -696,9 +707,109 @@ impl Client {
         self.call("GET", &crate::path("/api/tenants/{id}/export", &[("id", id)]), query, None).await
     }
 
+    /// Read a tenant's health.
+    ///
+    /// Needs tenants.manage. A score out of 100 and what took points off: owners, second factors, the tenant's own servers and their backups, limits, failed Flow runs, its status page, open incidents, domains and billing. Worked out every hour; now=1 works it out again. 409 for an archived tenant.
+    ///
+    /// `GET /api/tenants/{id}/health` · requires administrator.
+    pub async fn read_tenant_s_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/health", &[("id", id)]), query, None).await
+    }
+
+    /// List the copies of a tenant's data.
+    ///
+    /// Needs tenants.manage. Newest first, kept for 7 days.
+    ///
+    /// `GET /api/tenants/{id}/copies` · requires administrator.
+    pub async fn list_copies_of_tenant_s_data(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/copies", &[("id", id)]), query, None).await
+    }
+
+    /// Copy a tenant's data.
+    ///
+    /// Needs tenants.manage, a browser session and a recent sign-in. kind full copies everything but secret values, logs and metrics (format wemanageit.tenant/2); activity copies its Activity from the day from to the day to (YYYY-MM-DD, UTC). Both are zip files whose manifest is signed with Ed25519, made in the background: read the list until status is ready. Recorded in both trails.
+    ///
+    /// `POST /api/tenants/{id}/copies` · requires administrator.
+    ///
+    /// Body schema: `TenantCopyInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn copy_tenant_s_data<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/copies", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a copy of a tenant's data.
+    ///
+    /// Needs tenants.manage. Also stops one that is still being made.
+    ///
+    /// `DELETE /api/tenants/{id}/copies/{copy}` · requires administrator.
+    pub async fn delete_copy_of_tenant_s_data(&self, id: &str, copy: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/tenants/{id}/copies/{copy}", &[("id", id), ("copy", copy)]), &[], None).await
+    }
+
+    /// Read what erasing a tenant would delete.
+    ///
+    /// Needs tenants.manage. Whether it can be erased now and why not, how many records it has, and once it was erased the report.
+    ///
+    /// `GET /api/tenants/{id}/erasure` · requires administrator.
+    pub async fn read_what_erasing_tenant_would_delete(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/erasure", &[("id", id)]), query, None).await
+    }
+
+    /// Erase an archived tenant.
+    ///
+    /// Needs tenants.manage, a browser session, a recent sign-in and confirm, the tenant's slug. Only an archived tenant whose retention ended. Cannot be undone. Deletes its records, files, logs and metrics and its encryption key, takes the words out of its Activity, counts again and signs a report. Runs in the background: read it until status is done.
+    ///
+    /// `POST /api/tenants/{id}/erasure` · requires administrator.
+    ///
+    /// Body schema: `TenantEraseInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn erase_archived_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/erasure", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Download the signed report of an erasure.
+    ///
+    /// Needs tenants.manage. report is the text the Ed25519 signature covers.
+    ///
+    /// `GET /api/tenants/{id}/erasure/report` · requires administrator.
+    pub async fn download_signed_report_of_erasure(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/erasure/report", &[("id", id)]), query, None).await
+    }
+
+    /// Check a full copy of a tenant.
+    ///
+    /// Needs tenants.manage, a browser session and a recent sign-in. The body is the zip file, up to 4 GiB. Checks its signature and every file in it, and answers what an import would copy. The file is kept for 24 hours.
+    ///
+    /// `POST /api/tenancy/imports` · requires administrator.
+    ///
+    /// Body schema: `TenantCopyFile` in the OpenAPI contract.
+    pub async fn check_full_copy_of_tenant<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tenancy/imports", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a tenant of a checked copy.
+    ///
+    /// Needs tenants.manage, a browser session and a recent sign-in. Copies settings, Docs, Flows (turned off), Runbooks, On-Call and the status page (unpublished) under new IDs, all or nothing. Members join by email address or get an invitation link, returned this once.
+    ///
+    /// `POST /api/tenancy/imports/{upload}` · requires administrator.
+    ///
+    /// Body schema: `TenantImportInput` in the OpenAPI contract.
+    pub async fn make_tenant_of_checked_copy<B: Serialize + ?Sized>(&self, upload: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenancy/imports/{upload}", &[("upload", upload)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a checked copy.
+    ///
+    /// Needs tenants.manage. Deletes the kept file without importing it.
+    ///
+    /// `DELETE /api/tenancy/imports/{upload}` · requires administrator.
+    pub async fn delete_checked_copy(&self, upload: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/tenancy/imports/{upload}", &[("upload", upload)]), &[], None).await
+    }
+
     /// Start support access to a tenant.
     ///
-    /// Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+    /// Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant. waiting is true when the tenant's policy asks for its approval first: the switch is refused until then, and the request lapses after a day.
     ///
     /// `POST /api/tenants/{id}/support` · requires administrator.
     ///
@@ -814,7 +925,7 @@ impl Client {
 
     /// Create a plan.
     ///
-    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, flow_runs_at_once, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, log_ingest, metric_series, log_retention, metric_retention, api_requests, containers, container_memory, container_cpus, container_disk) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
     ///
     /// `POST /api/tenancy/plans` · requires administrator.
     ///
@@ -883,7 +994,7 @@ impl Client {
 
     /// Change billing settings.
     ///
-    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). reviewDays (0 to 365, 0 for never) reminds platform staff that many days after a billing suspension to decide about the tenant; nothing is archived or deleted by itself. Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
     ///
     /// `PUT /api/tenancy/billing` · requires administrator.
     ///
@@ -968,6 +1079,77 @@ impl Client {
     /// Body schema: `TenantBillingOverride` in the OpenAPI contract.
     pub async fn override_billing_for_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/tenants/{id}/billing/override", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the plugins a tenant may use.
+    ///
+    /// Every installed plugin with how tenants use it (mode: empty for the platform only, instanced for connections of their own, scoped for parts of a shared one), whether it is on for this tenant and, for a scoped one, the scopes of its connections.
+    ///
+    /// `GET /api/tenants/{id}/plugins` · requires administrator.
+    pub async fn list_plugins_tenant_may_use(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/plugins", &[("id", id)]), query, None).await
+    }
+
+    /// Turn a plugin on or off for a tenant.
+    ///
+    /// Needs a recent sign-in. scopes are the ones the tenant has from now on; each belongs to one tenant or one workspace, 409 otherwise. Turning it off keeps the tenant's connections and storage, and nothing of them runs. Audited.
+    ///
+    /// `PUT /api/tenants/{id}/plugins/{plugin}` · requires administrator.
+    ///
+    /// Body schema: `TenantPluginInput` in the OpenAPI contract.
+    pub async fn turn_plugin_on_or_off_for_tenant<B: Serialize + ?Sized>(&self, id: &str, plugin: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/plugins/{plugin}", &[("id", id), ("plugin", plugin)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a tenant's reseller settings and customers.
+    ///
+    /// Needs tenants.manage. A reseller's Owners and Admins create and look after tenants of their own, one level deep. parent names the reseller whose customer this tenant is.
+    ///
+    /// `GET /api/tenants/{id}/reseller` · requires administrator.
+    pub async fn read_tenant_s_reseller_settings_and_customers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/reseller", &[("id", id)]), query, None).await
+    }
+
+    /// Change a tenant's reseller settings.
+    ///
+    /// Needs tenants.manage and a recent sign-in. most is 1 to 1000 customers, archived ones not counted; allPlans or plans says which plans it may give. 409 for a tenant that is a customer itself, or when turning off a reseller that has customers.
+    ///
+    /// `PUT /api/tenants/{id}/reseller` · requires administrator.
+    ///
+    /// Body schema: `TenantResellerInput` in the OpenAPI contract.
+    pub async fn change_tenant_s_reseller_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/reseller", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a tenant to a reseller or away from one.
+    ///
+    /// Needs tenants.manage and a recent sign-in. resellerId null puts the tenant on its own. Support access the former reseller's people had ends.
+    ///
+    /// `PUT /api/tenants/{id}/parent` · requires administrator.
+    ///
+    /// Body schema: `TenantParentInput` in the OpenAPI contract.
+    pub async fn move_tenant_to_reseller_or_away_from_one<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/parent", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read what a tenant may reach.
+    ///
+    /// Needs tenants.manage. privateSignIn lets the tenant's own identity provider be on a private network; ownServers lets it connect servers of its own; pullRegistries are the image names Core may pull for it, such as docker.io/library/* or ghcr.io/acme/* (none by default); egressHosts are the only hosts Core connects to for its sign-in and chat connections, such as *.example.com (empty is every public address).
+    ///
+    /// `GET /api/tenants/{id}/limits` · requires administrator.
+    pub async fn read_what_tenant_may_reach(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/limits", &[("id", id)]), query, None).await
+    }
+
+    /// Change what a tenant may reach.
+    ///
+    /// Needs tenants.manage and a recent sign-in. version must be the one read.
+    ///
+    /// `PUT /api/tenants/{id}/limits` · requires administrator.
+    ///
+    /// Body schema: `TenantLimits` in the OpenAPI contract.
+    pub async fn change_what_tenant_may_reach<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/limits", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Check a provider's connection.
@@ -2129,7 +2311,7 @@ impl Client {
 
     /// Save the supply chain's settings.
     ///
-    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these three stay as they are.
+    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. starts is allow, warn or stop for containers that start outside a deployment from images the rules do not accept. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these four stay as they are.
     ///
     /// `PUT /api/supply-chain/settings` · requires administrator.
     ///
@@ -2256,6 +2438,35 @@ impl Client {
         self.call("GET", "/api/supply-chain/decisions", query, None).await
     }
 
+    /// Read what may start outside a deployment.
+    ///
+    /// The mode (allow, warn or stop), and per Server the caller may read: whether its agent holds the rules now (watching), the images its containers use that the rules do not accept, and those allowed all the same.
+    ///
+    /// `GET /api/supply-chain/starts` · requires any role.
+    pub async fn read_what_may_start_outside_deployment(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/starts", query, None).await
+    }
+
+    /// Allow an image to start on a Server.
+    ///
+    /// For an image a container on the Server uses, by its image ID, with a reason. Deployments still follow the rules. Audited.
+    ///
+    /// `POST /api/supply-chain/starts/allowed` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainAllowInput` in the OpenAPI contract.
+    pub async fn allow_image_to_start_on_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/starts/allowed", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop allowing an image to start on a Server.
+    ///
+    /// The rules hold for it again from its next start; running containers keep running. Audited.
+    ///
+    /// `DELETE /api/supply-chain/starts/allowed/{environment}/{image}` · requires administrator.
+    pub async fn stop_allowing_image_to_start_on_server(&self, environment: &str, image: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/supply-chain/starts/allowed/{environment}/{image}", &[("environment", environment), ("image", image)]), &[], None).await
+    }
+
     /// Report on licences.
     ///
     /// Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.
@@ -2341,7 +2552,7 @@ impl Client {
 
     /// Save update proposals' settings.
     ///
-    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.
+    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. releaseNotes lets Core read the release notes of new versions from GitHub, GitLab.com and Codeberg. enabled false stops scans and automatic updates.
     ///
     /// `PUT /api/update-bot/settings` · requires administrator.
     ///
@@ -4915,6 +5126,157 @@ impl Client {
         self.call("POST", "/api/delivery-metrics/report", &[], None).await
     }
 
+    /// Read Advertising.
+    ///
+    /// The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
+    ///
+    /// `GET /api/advertising` · requires any role.
+    pub async fn read_advertising(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising", query, None).await
+    }
+
+    /// List ad campaigns.
+    ///
+    /// Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.
+    ///
+    /// `GET /api/advertising/campaigns` · requires any role.
+    pub async fn list_ad_campaigns(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/campaigns", query, None).await
+    }
+
+    /// List ad network apps.
+    ///
+    /// Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.
+    ///
+    /// `GET /api/advertising/networks` · requires any role.
+    pub async fn list_ad_network_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/networks", query, None).await
+    }
+
+    /// Save an ad network app.
+    ///
+    /// Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.
+    ///
+    /// `PUT /api/advertising/networks/{network}` · requires any role.
+    ///
+    /// Body schema: `AdvertisingNetworkInput` in the OpenAPI contract.
+    pub async fn save_ad_network_app<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/networks/{network}", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an ad network app.
+    ///
+    /// Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.
+    ///
+    /// `DELETE /api/advertising/networks/{network}` · requires any role.
+    pub async fn remove_ad_network_app(&self, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/advertising/networks/{network}", &[("network", network)]), &[], None).await
+    }
+
+    /// Start signing in to an ad network.
+    ///
+    /// Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.
+    ///
+    /// `POST /api/advertising/networks/{network}/sign-in` · requires any role.
+    pub async fn start_signing_in_to_ad_network(&self, network: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/networks/{network}/sign-in", &[("network", network)]), &[], None).await
+    }
+
+    /// List ad network connections.
+    ///
+    /// Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.
+    ///
+    /// `GET /api/advertising/connections` · requires any role.
+    pub async fn list_ad_network_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/connections", query, None).await
+    }
+
+    /// Choose the ad accounts to use.
+    ///
+    /// Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.
+    ///
+    /// `PUT /api/advertising/connections/{id}/accounts` · requires any role.
+    ///
+    /// Body schema: `AdvertisingAccountChoice` in the OpenAPI contract.
+    pub async fn choose_ad_accounts_to_use<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/connections/{id}/accounts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the ad accounts of a connection again.
+    ///
+    /// Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.
+    ///
+    /// `POST /api/advertising/connections/{id}/refresh` · requires any role.
+    pub async fn list_ad_accounts_of_connection_again(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/connections/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Disconnect an ad network.
+    ///
+    /// Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.
+    ///
+    /// `POST /api/advertising/connections/{id}/disconnect` · requires any role.
+    pub async fn disconnect_ad_network(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/connections/{id}/disconnect", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove an ad network connection.
+    ///
+    /// Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.
+    ///
+    /// `DELETE /api/advertising/connections/{id}` · requires any role.
+    pub async fn remove_ad_network_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/advertising/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List ad accounts.
+    ///
+    /// The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.
+    ///
+    /// `GET /api/advertising/accounts` · requires any role.
+    pub async fn list_ad_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/advertising/accounts", query, None).await
+    }
+
+    /// Read an ad account now.
+    ///
+    /// Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.
+    ///
+    /// `POST /api/advertising/accounts/{id}/sync` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn read_ad_account_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/advertising/accounts/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// Read who may use an ad account.
+    ///
+    /// Needs admin access to the account.
+    ///
+    /// `GET /api/advertising/accounts/{id}/access` · requires any role.
+    pub async fn read_who_may_use_ad_account(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/advertising/accounts/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// Set who may use an ad account.
+    ///
+    /// Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.
+    ///
+    /// `PUT /api/advertising/accounts/{id}/access` · requires any role.
+    ///
+    /// Body schema: `AdvertisingAccessInput` in the OpenAPI contract.
+    pub async fn set_who_may_use_ad_account<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/advertising/accounts/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Find people to give an ad account to.
+    ///
+    /// Needs admin access to the account. Active people and groups whose names contain q, up to 100.
+    ///
+    /// `GET /api/advertising/accounts/{id}/people` · requires any role.
+    pub async fn find_people_to_give_ad_account_to(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/advertising/accounts/{id}/people", &[("id", id)]), query, None).await
+    }
+
     /// List Web Analytics sites.
     ///
     /// Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.
@@ -6288,7 +6650,7 @@ impl Client {
 
     /// Read a Proxmox guest's onboarding checklist.
     ///
-    /// Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
+    /// Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), how far its last bootstrap script got (bootstrap, as in the list of creations), and serverNote: why a Server with the guest's name is not linked to it.
     ///
     /// `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
     pub async fn read_proxmox_guest_s_onboarding_checklist(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -6364,7 +6726,7 @@ impl Client {
 
     /// Adopt a Proxmox guest.
     ///
-    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through its Server's agent (or, while it has none, the QEMU guest agent or, for a container, its node's agent), need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
     ///
     /// `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
     ///
@@ -7243,6 +7605,35 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/firewall/collect", &[("id", id)]), query, None).await
     }
 
+    /// List saved traffic views.
+    ///
+    /// The caller's own views and the shared ones. A shared view shows each person only Servers they may read.
+    ///
+    /// `GET /api/firewall/traffic/views` · requires any role.
+    pub async fn list_saved_traffic_views(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/traffic/views", query, None).await
+    }
+
+    /// Save a traffic view.
+    ///
+    /// Keeps the period (1, 24 or 168 hours), Server, direction, address, port and process under a name. At most 50 per person (409). shared needs the Firewall Investigations right (firewall.investigate) or administrator. Audited.
+    ///
+    /// `POST /api/firewall/traffic/views` · requires any role.
+    ///
+    /// Body schema: `FirewallTrafficViewInput` in the OpenAPI contract.
+    pub async fn save_traffic_view<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/traffic/views", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved traffic view.
+    ///
+    /// One's own; an administrator also a shared one. Audited.
+    ///
+    /// `DELETE /api/firewall/traffic/views/{id}` · requires any role.
+    pub async fn remove_saved_traffic_view(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/traffic/views/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Choose what is collected on a Server.
     ///
     /// Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.
@@ -7525,7 +7916,7 @@ impl Client {
 
     /// List firewall rule sets.
     ///
-    /// Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
+    /// Declared rule sets, for WeManageIt's own nftables table or another engine, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
     ///
     /// `GET /api/firewall/rulesets` · requires any role.
     pub async fn list_firewall_rule_sets(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -7572,6 +7963,47 @@ impl Client {
         self.call("GET", "/api/firewall/rule-templates", query, None).await
     }
 
+    /// List groups a rule set can be bound to.
+    ///
+    /// Groups of Servers with the Servers in each now, of which the caller may read every one.
+    ///
+    /// `GET /api/firewall/rulesets/groups` · requires any role.
+    pub async fn list_groups_rule_set_can_be_bound_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/rulesets/groups", query, None).await
+    }
+
+    /// Compare the rules of Servers.
+    ///
+    /// servers (2 to 100 IDs, comma-separated) or group: every rule any of them has, in the same words whatever the engine, and on which Servers it is. Only Servers the caller may read. Uses the last read; changes nothing.
+    ///
+    /// `GET /api/firewall/rulesets/compare` · requires any role.
+    pub async fn compare_rules_of_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/rulesets/compare", query, None).await
+    }
+
+    /// Preview applying a rule set to several Servers.
+    ///
+    /// One change preview per Server bound to the rule set (servers; empty is every one that differs), or why it cannot take it, and one digest over all. Changes nothing.
+    ///
+    /// `POST /api/firewall/rulesets/{id}/apply/preview` · requires any role.
+    ///
+    /// Body schema: `FirewallBatchInput` in the OpenAPI contract.
+    pub async fn preview_applying_rule_set_to_several_servers<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/rulesets/{id}/apply/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a rule set to several Servers.
+    ///
+    /// Starts a previewed batch: digest must match a fresh preview (409) and confirmRuleSet be the rule set's name. One Server after the other: each is confirmed before the next starts, and the first that fails or goes back stops the rest. The rights, checks, sign-in, change calendar and approval of a single change apply, with one approval for all. Audited.
+    ///
+    /// `POST /api/firewall/rulesets/{id}/apply` · requires any role.
+    ///
+    /// Body schema: `FirewallBatchInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_rule_set_to_several_servers<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/rulesets/{id}/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a Server's managed firewall rules.
     ///
     /// The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.
@@ -7583,7 +8015,7 @@ impl Client {
 
     /// Preview a firewall change.
     ///
-    /// Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
+    /// Reads the Server's firewall again and answers what applying its rule set (kind apply) removing WeManageIt's rules (kind remove), cutting the Server off from everything but WeManageIt (isolate) or ending that (release) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
     ///
     /// `POST /api/environments/{id}/firewall/changes/preview` · requires any role.
     ///
@@ -7649,6 +8081,116 @@ impl Client {
         self.call("POST", &crate::path("/api/firewall/changes/{id}/rollback", &[("id", id)]), &[], None).await
     }
 
+    /// List firewall devices.
+    ///
+    /// Appliances and cloud firewalls (OPNsense, pfSense, MikroTik, OpenWrt, Hetzner Cloud, DigitalOcean, OVHcloud) with their rules as last read, drift, and the kinds that can be added. Secrets are never returned.
+    ///
+    /// `GET /api/firewall/devices` · requires administrator.
+    pub async fn list_firewall_devices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/devices", query, None).await
+    }
+
+    /// Add a firewall device.
+    ///
+    /// url is https://host[:port] of an appliance, or eu, ca or us for OVHcloud; user, secret and extra are what the kind asks for, sealed; ca is a PEM certificate of its own. target is its interface, zone or cloud firewall. It only reads until writes is on. Read at once. Audited without the secrets.
+    ///
+    /// `POST /api/firewall/devices` · requires administrator.
+    ///
+    /// Body schema: `FirewallDeviceInput` in the OpenAPI contract.
+    pub async fn add_firewall_device<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/devices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the firewalls of a cloud account.
+    ///
+    /// For the token typed in (kind and secret), or a saved device's (id). 502 with the provider's answer when it refuses. Changes nothing.
+    ///
+    /// `POST /api/firewall/devices/targets` · requires administrator.
+    ///
+    /// Body schema: `FirewallDeviceTargetsInput` in the OpenAPI contract.
+    pub async fn list_firewalls_of_cloud_account<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/devices/targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a firewall device.
+    ///
+    /// Current revision required (409). Empty secrets keep the saved ones, except that a new address asks for them again. ruleSetId binds a rule set; nothing is applied. Audited without the secrets.
+    ///
+    /// `PUT /api/firewall/devices/{id}` · requires administrator.
+    ///
+    /// Body schema: `FirewallDeviceInput` in the OpenAPI contract.
+    pub async fn change_firewall_device<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/devices/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a firewall device.
+    ///
+    /// Query revision is required (409). 409 while WeManageIt's rules are on it, unless leaveRules=true, which leaves them there. Audited.
+    ///
+    /// `DELETE /api/firewall/devices/{id}` · requires administrator.
+    pub async fn remove_firewall_device(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/devices/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a firewall device now.
+    ///
+    /// Reads its rules and compares them with its rule set. Changes nothing on it.
+    ///
+    /// `POST /api/firewall/devices/{id}/read` · requires administrator.
+    pub async fn read_firewall_device_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/devices/{id}/read", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a change on a firewall device.
+    ///
+    /// What applying the bound rule set (kind apply) or removing WeManageIt's rules (kind remove) would do: the exact diff, how many rules of others stay, the management paths checked, warnings, the names to type back and a digest. Changes nothing. 409 while rule changes or the device's writes are off.
+    ///
+    /// `POST /api/firewall/devices/{id}/changes/preview` · requires administrator.
+    ///
+    /// Body schema: `FirewallDeviceChangeInput` in the OpenAPI contract.
+    pub async fn preview_change_on_firewall_device<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/devices/{id}/changes/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a change on a firewall device.
+    ///
+    /// Starts a previewed change: digest must match a fresh preview (409), confirmDevice and confirmRuleSet the names (remove for a removal). Needs a recent sign-in, the change calendar and, when the policy asks, an approval. Goes back unless confirmed within the window: by the device itself where takesBack is true, otherwise by Core. Audited.
+    ///
+    /// `POST /api/firewall/devices/{id}/changes` · requires administrator.
+    ///
+    /// Body schema: `FirewallDeviceChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_change_on_firewall_device<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/devices/{id}/changes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List changes on firewall devices.
+    ///
+    /// The last 200, newest first; device (an ID) narrows them.
+    ///
+    /// `GET /api/firewall/device-changes` · requires administrator.
+    pub async fn list_changes_on_firewall_devices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/device-changes", query, None).await
+    }
+
+    /// Keep a change on a firewall device.
+    ///
+    /// Confirms a change in its window. 409 when it is not waiting. Audited.
+    ///
+    /// `POST /api/firewall/device-changes/{id}/keep` · requires administrator.
+    pub async fn keep_change_on_firewall_device(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/device-changes/{id}/keep", &[("id", id)]), &[], None).await
+    }
+
+    /// Roll back a change on a firewall device.
+    ///
+    /// Cancels a change that has not started, or puts the previous rules back within its window. 409 when it finished. Audited.
+    ///
+    /// `POST /api/firewall/device-changes/{id}/rollback` · requires administrator.
+    pub async fn roll_back_change_on_firewall_device(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/device-changes/{id}/rollback", &[("id", id)]), &[], None).await
+    }
+
     /// Read threat intel.
     ///
     /// Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.
@@ -7667,9 +8209,18 @@ impl Client {
         self.call("GET", "/api/firewall/threat-intel/lookup", query, None).await
     }
 
+    /// Read the standing of networks and countries.
+    ///
+    /// Networks (AS numbers) and countries of the public addresses Servers the caller may read saw in the last hours (1 to 168, default 24): how many addresses, how many of them were refused, banned or listed by a feed, refused events and traffic, the feeds that list the whole network or country, and a standing (listed, poor, mixed or nothing). At most 50 of each, worst first; partial when only the busiest addresses were counted; empty without GeoIP. Nothing is blocked because of it.
+    ///
+    /// `GET /api/firewall/threat-intel/groups` · requires any role.
+    pub async fn read_standing_of_networks_and_countries(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/threat-intel/groups", query, None).await
+    }
+
     /// Add a threat intel feed.
     ///
-    /// Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.
+    /// Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), Spamhaus ASN-DROP, a CrowdSec blocklist (url is the integration's own address, token its name:password), an HTTPS URL of your own (a token is sent as a bearer token), or your own list of up to 1,000 entries. Entries are addresses, ranges, networks (AS64500) or countries (country:NL). Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.
     ///
     /// `POST /api/firewall/threat-intel/feeds` · requires administrator.
     ///
@@ -7963,11 +8514,62 @@ impl Client {
 
     /// List firewall engines.
     ///
-    /// Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.
+    /// Every engine with its support tier, whether this version reads it, how it is reached (server, device, logs or module), what it can do (detect, read_state, read_logs, stream, read_bans, diff, validate, apply, rollback, ban, unban) and how fresh its data is.
     ///
     /// `GET /api/firewall/engines` · requires any role.
     pub async fn list_firewall_engines(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/firewall/engines", query, None).await
+    }
+
+    /// List log inputs.
+    ///
+    /// Which lines in Observe come from firewalls that only send logs, how each is read, and how many lines and events they gave; the templates to choose from; whether the source is on and Observe is installed.
+    ///
+    /// `GET /api/firewall/log-inputs` · requires administrator.
+    pub async fn list_log_inputs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/log-inputs", query, None).await
+    }
+
+    /// Add a log input.
+    ///
+    /// labels name the lines (1 or more, all must match), template how to read them, mapping (empty: the template's) which fields hold what. environmentId ties the events to a Server; without one they are for administrators only. allowed keeps allowed traffic too. At most 50. Audited.
+    ///
+    /// `POST /api/firewall/log-inputs` · requires administrator.
+    ///
+    /// Body schema: `FirewallLogInputWrite` in the OpenAPI contract.
+    pub async fn add_log_input<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/log-inputs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Try a log input.
+    ///
+    /// What pasted lines, or the newest lines with the labels, would be kept as, and why others are left out. Keeps nothing.
+    ///
+    /// `POST /api/firewall/log-inputs/preview` · requires administrator.
+    ///
+    /// Body schema: `FirewallLogPreviewInput` in the OpenAPI contract.
+    pub async fn try_log_input<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/log-inputs/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a log input.
+    ///
+    /// Current revision required (409). Audited.
+    ///
+    /// `PUT /api/firewall/log-inputs/{id}` · requires administrator.
+    ///
+    /// Body schema: `FirewallLogInputWrite` in the OpenAPI contract.
+    pub async fn change_log_input<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/log-inputs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a log input.
+    ///
+    /// Events already kept stay, and so do the lines in Observe. Audited.
+    ///
+    /// `DELETE /api/firewall/log-inputs/{id}` · requires administrator.
+    pub async fn remove_log_input(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/log-inputs/{id}", &[("id", id)]), &[], None).await
     }
 
     /// Read the firewall settings.
@@ -8015,6 +8617,15 @@ impl Client {
     /// `GET /api/firewall/investigate/address` · requires any role.
     pub async fn investigate_address(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/firewall/investigate/address", query, None).await
+    }
+
+    /// Read the timeline of an address or a Server.
+    ///
+    /// Everything kept about address (one address or a range, as for investigating) or server (its ID), newest first, in one list: security events (the same source, action and rule within ten minutes are one entry with their count), intrusion detection alerts, detections, file changes, active response bans, rule changes, Cases and notes. hours 1 to 168 (24); kinds narrows it (event, alert, detection, file, ban, change, case, note, comma-separated); 200 entries a page, and before asks for older ones. Only what the caller may read. Changes nothing.
+    ///
+    /// `GET /api/firewall/investigate/timeline` · requires any role.
+    pub async fn read_timeline_of_address_or_server(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/investigate/timeline", query, None).await
     }
 
     /// Look up an address's reverse DNS.
@@ -8458,7 +9069,7 @@ impl Client {
 
     /// Read the File Integrity overview.
     ///
-    /// Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
+    /// Each Server the reader may read, with whether file integrity monitoring is on, the group whose choice it follows, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
     ///
     /// `GET /api/fim` · requires any role.
     pub async fn read_file_integrity_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -8467,11 +9078,58 @@ impl Client {
 
     /// List file changes.
     ///
-    /// Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.
+    /// Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. diff says that what changed inside the file was kept.
     ///
     /// `GET /api/fim/changes` · requires any role.
     pub async fn list_file_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/fim/changes", query, None).await
+    }
+
+    /// Read what changed inside a file.
+    ///
+    /// For a change with diff true. Needs write access to the Server. Passwords, keys and tokens were hidden by the agent before the text left the Server; onlyMasked says that only hidden values changed. 404 when none was kept.
+    ///
+    /// `GET /api/fim/changes/{id}/diff` · requires any role.
+    pub async fn read_what_changed_inside_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fim/changes/{id}/diff", &[("id", id)]), query, None).await
+    }
+
+    /// List the files whose text may be kept.
+    ///
+    /// The fixed list of configuration files, as patterns.
+    ///
+    /// `GET /api/fim/text-paths` · requires any role.
+    pub async fn list_files_whose_text_may_be_kept(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fim/text-paths", query, None).await
+    }
+
+    /// List what is watched on groups.
+    ///
+    /// Groups of Servers whose every Server the caller may change, with the group's choice (config is null without one) and how many of its Servers have a choice of their own. Empty without the File Integrity Collection right (fim.collect) or administrator.
+    ///
+    /// `GET /api/fim/groups` · requires any role.
+    pub async fn list_what_is_watched_on_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fim/groups", query, None).await
+    }
+
+    /// Choose what is watched on a group.
+    ///
+    /// Holds for its Servers without a choice of their own, also those that join later. A Server in several groups with a choice follows the one chosen first. Needs the right and write access to every Server in the group. Current version required (409; 0 the first time). Audited.
+    ///
+    /// `PUT /api/fim/groups/{id}` · requires any role.
+    ///
+    /// Body schema: `FIMConfig` in the OpenAPI contract.
+    pub async fn choose_what_is_watched_on_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fim/groups/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a group's choice of what is watched.
+    ///
+    /// Query version is required (409). Its Servers without a choice of their own are no longer watched. Audited.
+    ///
+    /// `DELETE /api/fim/groups/{id}` · requires any role.
+    pub async fn remove_group_s_choice_of_what_is_watched(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fim/groups/{id}", &[("id", id)]), &[], None).await
     }
 
     /// Read the file integrity settings.
@@ -8485,7 +9143,7 @@ impl Client {
 
     /// Save the file integrity settings.
     ///
-    /// Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.
+    /// Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. diffs allows Servers that ask for it to keep masked copies of listed files; turning it off deletes the copies. Audited.
     ///
     /// `PUT /api/fim/settings` · requires administrator.
     ///
@@ -8505,13 +9163,22 @@ impl Client {
 
     /// Choose what is watched on a Server.
     ///
-    /// Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.
+    /// Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. diffs keeps masked copies of listed files, once the settings allow it. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.
     ///
     /// `PUT /api/environments/{id}/fim` · requires any role.
     ///
     /// Body schema: `FIMConfig` in the OpenAPI contract.
     pub async fn choose_what_is_watched_on_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/environments/{id}/fim", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Drop a Server's own choice of what is watched.
+    ///
+    /// Query version is required (409). The Server follows its group again, or is no longer watched when no group of it has a choice. Same rights as choosing. Audited.
+    ///
+    /// `DELETE /api/environments/{id}/fim` · requires any role.
+    pub async fn drop_server_s_own_choice_of_what_is_watched(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/fim", &[("id", id)]), &[], None).await
     }
 
     /// Scan a Server's files now.
@@ -9592,13 +10259,24 @@ impl Client {
 
     /// Record a response on a Case.
     ///
-    /// Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).
+    /// Ties a request the reader made in the last hour to the Case, whose state then shows live: tool crowdsec or fail2ban (a ban), firewall (isolating a Server, or ending it) or secret (a rotation). Nothing is done here: each is asked for through its own module, with its rights, confirmation and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).
     ///
     /// `POST /api/cases/{id}/responses` · requires any role.
     ///
     /// Body schema: `CaseResponseInput` in the OpenAPI contract.
     pub async fn record_response_on_case<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/cases/{id}/responses", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Close an account from a Case.
+    ///
+    /// action suspend (signed out, no sign-in until made active again) or disable (its API keys are deleted too), a reason of 5 to 250 characters, and the account's name typed back in confirm. Needs a recent sign-in, Responses on, and another administrator's approval before anything happens; an administrator's account needs a super administrator, and nobody closes their own. The Case shows its state. Audited.
+    ///
+    /// `POST /api/cases/{id}/accounts` · requires administrator.
+    ///
+    /// Body schema: `CaseAccountInput` in the OpenAPI contract.
+    pub async fn close_account_from_case<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cases/{id}/accounts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Export a Case.
@@ -10059,7 +10737,7 @@ impl Client {
 
     /// List cloud providers.
     ///
-    /// Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+    /// Hetzner Cloud, DigitalOcean and OVHcloud Public Cloud, with each fixed API endpoint, currency, what it can do and the least-privilege token to create. Needs View Cloud.
     ///
     /// `GET /api/cloud/provider-kinds` · requires any role.
     pub async fn list_cloud_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -10153,7 +10831,7 @@ impl Client {
 
     /// Create a cloud server.
     ///
-    /// Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+    /// Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited. With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.
     ///
     /// `POST /api/cloud/servers` · requires any role.
     ///
@@ -10165,7 +10843,7 @@ impl Client {
 
     /// Destroy a cloud server.
     ///
-    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited. With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.
     ///
     /// `POST /api/cloud/servers/{id}/destroy` · requires any role.
     ///
@@ -10175,15 +10853,15 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/servers/{id}/destroy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Resize, stop or start a cloud server.
+    /// Change a cloud server.
     ///
-    /// kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+    /// kind stop (a clean shutdown), start, reboot, resize (type, the new size; only while the server is off, keeping its disk), snapshot (name), rescue and unrescue (restart into the provider's rescue system with sshKeys, and back), or rebuild (image or snapshotId; erases the server's disk and installs the agent again as the same Server; also needs Destroy Cloud Servers); a provider that lacks one answers 400. Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). All but start and snapshot need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start). With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.
     ///
     /// `POST /api/cloud/servers/{id}/change` · requires any role.
     ///
     /// Body schema: `CloudChangeInput` in the OpenAPI contract.
     /// Returns the queued execution; see [`Client::wait_for_job`].
-    pub async fn resize_stop_or_start_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+    pub async fn change_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/cloud/servers/{id}/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -10209,7 +10887,7 @@ impl Client {
 
     /// List cloud housekeeping findings.
     ///
-    /// Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+    /// Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed), idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings), volume_unused and ip_unused (nothing used them for a day) and snapshot_old (older than 90 days). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
     ///
     /// `GET /api/cloud/findings` · requires any role.
     pub async fn list_cloud_housekeeping_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -11359,6 +12037,246 @@ impl Client {
     /// `GET /api/cloud/pools/{id}/events` · requires any role.
     pub async fn list_pool_s_decisions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/cloud/pools/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// List cloud resources.
+    ///
+    /// Snapshots, volumes, addresses, firewalls, networks and SSH keys in the connected accounts (provider, kind, server), with their estimated monthly cost, what uses them, and whether WeManageIt created them. Holders of View Cloud see only those of servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/resources` · requires any role.
+    pub async fn list_cloud_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/resources", query, None).await
+    }
+
+    /// Add a cloud resource.
+    ///
+    /// kind ssh-key (publicKey), network (range, a private IPv4 range), volume (sizeGb, and serverId to attach it to a server WeManageIt created) or firewall (templateId). Needs Create Cloud Servers and a connection that allows changes; a volume counts towards the connection's monthly rail (409). Sent once: after a lost answer it is looked up, never sent again. Audited.
+    ///
+    /// `POST /api/cloud/resources` · requires any role.
+    ///
+    /// Body schema: `CloudResourceInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn add_cloud_resource<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/resources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a cloud resource.
+    ///
+    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the resource's name typed, a recent sign-in and a connection that allows destroying; works for resources found in the account too, so it always waits in Approvals, whatever the settings say. Never one that is in use or that the provider protects, checked again at the provider just before; at most 20 an hour per connection. Audited.
+    ///
+    /// `POST /api/cloud/resources/{id}/delete` · requires any role.
+    ///
+    /// Body schema: `CloudResourceDeleteInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn delete_cloud_resource<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/resources/{id}/delete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List resource changes.
+    ///
+    /// Resources added and deleted, newest first, with their state. Holders of View Cloud see only their own.
+    ///
+    /// `GET /api/cloud/resource-operations` · requires any role.
+    pub async fn list_resource_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/resource-operations", query, None).await
+    }
+
+    /// Cancel a resource change.
+    ///
+    /// Only one still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+    ///
+    /// `POST /api/cloud/resource-operations/{id}/cancel` · requires any role.
+    pub async fn cancel_resource_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/resource-operations/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// List cloud firewall templates.
+    ///
+    /// What cloud firewalls made from each template let in; everything else inbound is refused.
+    ///
+    /// `GET /api/cloud/firewall-templates` · requires any role.
+    pub async fn list_cloud_firewall_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/firewall-templates", query, None).await
+    }
+
+    /// Add a cloud firewall template.
+    ///
+    /// 1 to 50 inbound rules: protocol tcp, udp or icmp, ports (one, or first-last) and sources (networks or addresses; none means everyone). WeManageIt makes one firewall per connection and version, when a server first needs it. Audited.
+    ///
+    /// `POST /api/cloud/firewall-templates` · requires administrator.
+    ///
+    /// Body schema: `CloudFirewallTemplateInput` in the OpenAPI contract.
+    pub async fn add_cloud_firewall_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/firewall-templates", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a cloud firewall template.
+    ///
+    /// Current version required (409). Applies to servers created from now on: servers that exist keep the firewall they have. Audited.
+    ///
+    /// `PUT /api/cloud/firewall-templates/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudFirewallTemplateInput` in the OpenAPI contract.
+    pub async fn change_cloud_firewall_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/firewall-templates/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cloud firewall template.
+    ///
+    /// Refused (409) while a pool uses it. Its firewalls stay in the accounts. Audited.
+    ///
+    /// `POST /api/cloud/firewall-templates/{id}/archive` · requires administrator.
+    pub async fn archive_cloud_firewall_template(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/firewall-templates/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Change a cloud server's details.
+    ///
+    /// Role, customer and game (kept in WeManageIt, never sent to the provider), its time to live and its snapshot schedule. ttlHours is counted from now; 0 ends it, -1 leaves it. A time to live destroys the server by itself, so setting one needs Destroy Cloud Servers and a recent sign-in. Current version required (409). Needs Create Cloud Servers. Audited.
+    ///
+    /// `PUT /api/cloud/servers/{id}/details` · requires any role.
+    ///
+    /// Body schema: `CloudDetailsInput` in the OpenAPI contract.
+    pub async fn change_cloud_server_s_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/servers/{id}/details", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Report on a cloud server.
+    ///
+    /// How full a game panel or anything else that places guests says the server is (host), what the guests on it earn a month (revenue), or both. Pools weigh a report for 10 minutes. Usually sent by a Flow. Needs Create Cloud Servers. Audited.
+    ///
+    /// `PUT /api/cloud/servers/{id}/report` · requires any role.
+    ///
+    /// Body schema: `CloudReportInput` in the OpenAPI contract.
+    pub async fn report_on_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/servers/{id}/report", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a cloud server's Flow again.
+    ///
+    /// Only after its run failed (409 otherwise). Needs Create Cloud Servers. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/setup` · requires any role.
+    pub async fn run_cloud_server_s_flow_again(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/setup", &[("id", id)]), &[], None).await
+    }
+
+    /// Pause a cloud pool.
+    ///
+    /// Pausing takes effect at once and ends any drain; letting it go on (paused false) needs a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/pause` · requires administrator.
+    ///
+    /// Body schema: `CloudPauseInput` in the OpenAPI contract.
+    pub async fn pause_cloud_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/pause", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Hold a cloud pool at a size.
+    ///
+    /// The manual override: the pool goes to servers, at most its maximum, and stays there for hours (1 to 720) whatever it measures; hours 0 ends the hold. Every rail, cap and check still applies. Needs a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/hold` · requires administrator.
+    ///
+    /// Body schema: `CloudHoldInput` in the OpenAPI contract.
+    pub async fn hold_cloud_pool_at_size<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Report orders that wait for a pool.
+    ///
+    /// How many orders wait for room in the pool and the memory they ask for together; weighed for 10 minutes. Usually sent by a Flow. Needs Create Cloud Servers. Audited.
+    ///
+    /// `PUT /api/cloud/pools/{id}/queue` · requires any role.
+    ///
+    /// Body schema: `CloudQueueInput` in the OpenAPI contract.
+    pub async fn report_orders_that_wait_for_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/pools/{id}/queue", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a pool's scheduled capacity.
+    ///
+    /// Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}/windows` · requires any role.
+    pub async fn list_pool_s_scheduled_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}/windows", &[("id", id)]), query, None).await
+    }
+
+    /// Schedule capacity for a pool.
+    ///
+    /// At least servers from startsAt to endsAt (15 minutes to 31 days), once, daily or weekly at the same local time in timezone. Answers the pool's whole list. Needs a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/windows` · requires administrator.
+    ///
+    /// Body schema: `CloudWindowInput` in the OpenAPI contract.
+    pub async fn schedule_capacity_for_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/windows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove scheduled capacity.
+    ///
+    /// Audited.
+    ///
+    /// `DELETE /api/cloud/pools/{id}/windows/{window}` · requires administrator.
+    pub async fn remove_scheduled_capacity(&self, id: &str, window: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/cloud/pools/{id}/windows/{window}", &[("id", id), ("window", window)]), &[], None).await
+    }
+
+    /// Read cloud spend.
+    ///
+    /// A month's estimated cost (month, such as 2026-01; the running one without it), by provider, pool, tag (with tag, its name), customer, game, role, kind or server, with the forecast to the month's end, the budget (a connection's monthly rail, a pool's monthly cap), and revenue and margin where a Flow reported revenue. Counted every ten minutes from list prices; import an invoice to compare. Holders of View Cloud see only servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/spend` · requires any role.
+    pub async fn read_cloud_spend(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/spend", query, None).await
+    }
+
+    /// List cloud account limits.
+    ///
+    /// What each account may have and how much of it is used, where the provider tells it or an administrator entered it; an alert opens at 80 and at 100 percent. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/quotas` · requires any role.
+    pub async fn list_cloud_account_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/quotas", query, None).await
+    }
+
+    /// List imported cloud invoices.
+    ///
+    /// Newest month first, each with what WeManageIt estimated for that month.
+    ///
+    /// `GET /api/cloud/invoices` · requires administrator.
+    pub async fn list_imported_cloud_invoices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/invoices", query, None).await
+    }
+
+    /// Import a cloud invoice.
+    ///
+    /// From a CSV file (csv, 8 MB and 20000 lines at most; columns names its amount, externalId, description and product columns, guessed when left out) or, without csv, from the provider's API where it has invoices (DigitalOcean). Replaces the month's earlier import. preview answers the header, the guessed columns and five lines and saves nothing. Audited without its lines.
+    ///
+    /// `POST /api/cloud/invoices` · requires administrator.
+    ///
+    /// Body schema: `CloudInvoiceInput` in the OpenAPI contract.
+    pub async fn import_cloud_invoice<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/invoices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a cloud invoice.
+    ///
+    /// Its lines with the server each one names, and the servers WeManageIt counted that no line names.
+    ///
+    /// `GET /api/cloud/invoices/{id}` · requires administrator.
+    pub async fn read_cloud_invoice(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/invoices/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Remove a cloud invoice.
+    ///
+    /// Removes the import only. Audited.
+    ///
+    /// `DELETE /api/cloud/invoices/{id}` · requires administrator.
+    pub async fn remove_cloud_invoice(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/cloud/invoices/{id}", &[("id", id)]), &[], None).await
     }
 
     /// Resume a stopped cloud pool.
@@ -12618,7 +13536,7 @@ impl Client {
 
     /// Create an onboarding key.
     ///
-    /// days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.
+    /// days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points; forTenant dedicates them to one tenant, for good. Key is returned once.
     ///
     /// `POST /api/agent-keys` · requires administrator.
     ///
@@ -13642,7 +14560,7 @@ impl Client {
 
     /// Read your dashboard preferences.
     ///
-    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.
+    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the home page an administrator chose for them (home), else the instance's. ownHome is false when everyone keeps the administrator's choice.
     ///
     /// `GET /api/dashboards/preferences` · requires any role.
     pub async fn read_your_dashboard_preferences(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13651,13 +14569,42 @@ impl Client {
 
     /// Update your dashboard preferences.
     ///
-    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.
+    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start. 403 when everyone keeps the administrator's home page.
     ///
     /// `PUT /api/dashboards/preferences` · requires any role.
     ///
     /// Body schema: `DashboardPreferences` in the OpenAPI contract.
     pub async fn update_your_dashboard_preferences<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/dashboards/preferences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the default home pages.
+    ///
+    /// The dashboard people open after they sign in until they choose their own: everyone (empty when none is chosen), groups in order (someone in several gets the first) and ownPages, whether people may choose their own.
+    ///
+    /// `GET /api/dashboards/home` · requires administrator.
+    pub async fn read_default_home_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards/home", query, None).await
+    }
+
+    /// Choose the default home pages.
+    ///
+    /// Replaces the choice: everyone, groups ([{groupId, dashboardId}], up to 50) and ownPages. Each dashboard becomes viewable by the people it is chosen for. Names and members are ignored. Audited.
+    ///
+    /// `PUT /api/dashboards/home` · requires administrator.
+    ///
+    /// Body schema: `DashboardHomeSettings` in the OpenAPI contract.
+    pub async fn choose_default_home_pages<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/dashboards/home", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reset a dashboard to the default home page.
+    ///
+    /// Only your own dashboard outside a folder. Its widgets and layout become the default home page's, or what Overview shows when none is chosen, without the widgets you may not add; saved as a new version, so the one before can be restored. 409 when it is the default itself.
+    ///
+    /// `POST /api/dashboards/{id}/reset` · requires any role.
+    pub async fn reset_dashboard_to_default_home_page(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/dashboards/{id}/reset", &[("id", id)]), &[], None).await
     }
 
     /// List dashboard widgets.
@@ -14150,7 +15097,7 @@ impl Client {
 
     /// Plan a provisioning bundle.
     ///
-    /// Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+    /// Reads a YAML or JSON bundle (data sources, folders, dashboards, alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
     ///
     /// `POST /api/observe/provisioning/plan` · requires administrator.
     ///
@@ -14161,7 +15108,7 @@ impl Client {
 
     /// Apply a provisioning bundle.
     ///
-    /// Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+    /// Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes. Setting a data source's credentials, private network access or agent needs a recent sign-in, so an API key cannot.
     ///
     /// `POST /api/observe/provisioning/apply` · requires administrator.
     ///
@@ -14689,7 +15636,7 @@ impl Client {
 
     /// List ingest sources.
     ///
-    /// Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
+    /// Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, the Datadog agent, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
     ///
     /// `GET /api/observe/ingest-sources` · requires administrator.
     pub async fn list_ingest_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -14698,7 +15645,7 @@ impl Client {
 
     /// Add an ingest source.
     ///
-    /// protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
+    /// protocol is loki, influx, elastic, datadog, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
     ///
     /// `POST /api/observe/ingest-sources` · requires administrator.
     ///
@@ -14909,7 +15856,7 @@ impl Client {
 
     /// Set a server's log collection.
     ///
-    /// Needs write access to the server. File sources must be under allowed paths; secret files are never readable.
+    /// Needs write access to the server. File sources must be under allowed paths; secret files are never readable. A source's kind is containers, journald, file or eventlog (Windows Event Log, with channels; only administrators add channels other than System, Application and Setup).
     ///
     /// `PUT /api/observe/agent-logs/{environmentId}` · requires any role.
     ///
@@ -15023,6 +15970,108 @@ impl Client {
     /// `GET /api/observe/scrape-jobs/{id}/targets` · requires administrator.
     pub async fn read_scrape_targets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/observe/scrape-jobs/{id}/targets", &[("id", id)]), query, None).await
+    }
+
+    /// List subscriptions.
+    ///
+    /// Subscriptions to message brokers (MQTT, Kafka, NATS), with their state (off, connecting, connected, retrying), messages a minute, counts since they last started and the last 10 rejections. Secrets are never returned; auth says which are set.
+    ///
+    /// `GET /api/observe/subscriptions` · requires administrator.
+    pub async fn list_subscriptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/subscriptions", query, None).await
+    }
+
+    /// Add a subscription.
+    ///
+    /// broker names a saved Connection (workspaceId and connectionId; Kafka and MQTT), read as the person who saved the subscription last, or gives addresses and a sign-in. In MQTT topics and NATS subjects, {name} stands for a part that changes and becomes a label. config.mapping is an HTTP endpoint's mapping, with format auto (JSON, else text) as the default. New secrets and allowPrivate need a recent step-up sign-in. Audited.
+    ///
+    /// `POST /api/observe/subscriptions` · requires administrator.
+    ///
+    /// Body schema: `ObserveSubscriptionInput` in the OpenAPI contract.
+    pub async fn add_subscription<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/subscriptions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a subscription.
+    ///
+    /// Current version required (409 otherwise). A secret left out keeps the stored one while the broker's address and user stay the same; an empty one removes it. Takes effect within a second or two. Audited.
+    ///
+    /// `PUT /api/observe/subscriptions/{id}` · requires administrator.
+    ///
+    /// Body schema: `ObserveSubscriptionInput` in the OpenAPI contract.
+    pub async fn update_subscription<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/subscriptions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a subscription.
+    ///
+    /// Stops listening and ends its session at an MQTT broker; stored data stays until retention. Audited.
+    ///
+    /// `DELETE /api/observe/subscriptions/{id}` · requires administrator.
+    pub async fn delete_subscription(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/subscriptions/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a subscription.
+    ///
+    /// Listens for 10 seconds or 20 messages and shows what each would become, without storing anything or leaving a trace at the broker; Kafka starts with the last few messages. With messages, maps those again without listening. id is the subscription being edited, whose stored secrets are used. 502 when the broker cannot be reached.
+    ///
+    /// `POST /api/observe/subscriptions/preview` · requires administrator.
+    ///
+    /// Body schema: `ObserveSubscriptionPreviewInput` in the OpenAPI contract.
+    pub async fn preview_subscription<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/subscriptions/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List SNMP devices.
+    ///
+    /// Switches, routers, UPSs, printers and hosts read over SNMP, with their state (off, waiting, answering, failing, late), the failures in a row, when each was last read, its values and what it lacks. Secrets are never returned; auth says which are set.
+    ///
+    /// `GET /api/observe/snmp-devices` · requires administrator.
+    pub async fn list_s_n_m_p_devices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/snmp-devices", query, None).await
+    }
+
+    /// Add an SNMP device.
+    ///
+    /// reader is core, or agent with agentServer, whose agent needs -uptime. signIn.version 1 or 2c needs community; 3 needs signIn.username, with authPassword and privacyPassword as the device asks. groups are system, interfaces, processor, ups and printer; oids are numbers of your own, a value or a table's column. intervalSeconds is 10 to 86400. A new secret, a private address or a new address behind an agent needs a recent sign-in. Audited.
+    ///
+    /// `POST /api/observe/snmp-devices` · requires administrator.
+    ///
+    /// Body schema: `ObserveSNMPDeviceInput` in the OpenAPI contract.
+    pub async fn add_s_n_m_p_device<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/snmp-devices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an SNMP device.
+    ///
+    /// Current version required (409 otherwise). A secret left out keeps the stored one while the address, user and reader stay the same; an empty one removes it. Audited.
+    ///
+    /// `PUT /api/observe/snmp-devices/{id}` · requires administrator.
+    ///
+    /// Body schema: `ObserveSNMPDeviceInput` in the OpenAPI contract.
+    pub async fn update_s_n_m_p_device<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/snmp-devices/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an SNMP device.
+    ///
+    /// It is no longer read; stored data stays until retention. Audited.
+    ///
+    /// `DELETE /api/observe/snmp-devices/{id}` · requires administrator.
+    pub async fn delete_s_n_m_p_device(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/snmp-devices/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read an SNMP device now.
+    ///
+    /// Reads the device once, by Core or the chosen agent, and shows what it answers without storing it. id is the device being edited, whose stored secrets are used. 502 with the reason when it does not answer.
+    ///
+    /// `POST /api/observe/snmp-devices/read` · requires administrator.
+    ///
+    /// Body schema: `ObserveSNMPReadInput` in the OpenAPI contract.
+    pub async fn read_s_n_m_p_device_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/snmp-devices/read", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List snapshots.
@@ -16385,6 +17434,335 @@ impl Client {
         self.call("PUT", "/api/actions/placement", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List agent configurations.
+    ///
+    /// The workspace's (workspaceId) saved AI Agents: model Credential, parameters, tools, version, and usedBy: the Flows you may see whose agents use each. Members of the workspace.
+    ///
+    /// `GET /api/agent-library/configurations` · requires administrator.
+    pub async fn list_agent_configurations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agent-library/configurations", query, None).await
+    }
+
+    /// Save an agent configuration.
+    ///
+    /// A name and config, or graph and node to take it, with its tools, from an AI Agent of a Flow. Developers of the workspace; 409 when the name is taken. Audited as agent.configuration.create.
+    ///
+    /// `POST /api/agent-library/configurations` · requires administrator.
+    ///
+    /// Body schema: `AgentConfigurationInput` in the OpenAPI contract.
+    pub async fn save_agent_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agent-library/configurations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an agent configuration.
+    ///
+    /// Its newest version.
+    ///
+    /// `GET /api/agent-library/configurations/{id}` · requires administrator.
+    pub async fn read_agent_configuration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/agent-library/configurations/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change an agent configuration.
+    ///
+    /// Changed settings make a new version; Flows use it from their next run unless their agent stays on one. version is the one edited: 409 when someone saved meanwhile. Audited as agent.configuration.update.
+    ///
+    /// `PUT /api/agent-library/configurations/{id}` · requires administrator.
+    ///
+    /// Body schema: `AgentConfigurationInput` in the OpenAPI contract.
+    pub async fn change_agent_configuration<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/agent-library/configurations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an agent configuration's versions.
+    ///
+    /// The newest 100, newest first.
+    ///
+    /// `GET /api/agent-library/configurations/{id}/versions` · requires administrator.
+    pub async fn list_agent_configuration_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/agent-library/configurations/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Archive an agent configuration.
+    ///
+    /// Refused (409) while a Flow uses it. Audited as agent.configuration.archive.
+    ///
+    /// `POST /api/agent-library/configurations/{id}/archive` · requires administrator.
+    pub async fn archive_agent_configuration(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/agent-library/configurations/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List your AI Sessions.
+    ///
+    /// Yours in the workspace (workspaceId) and its forks, the newest first; item keeps the ones on one Script, Flow or app. Developers of the workspace; 403 where its administrators turned AI Sessions off.
+    ///
+    /// `GET /api/ai-sessions` · requires administrator.
+    pub async fn list_your_a_i_sessions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai-sessions", query, None).await
+    }
+
+    /// Start an AI Session.
+    ///
+    /// On a new or existing (itemId) Script, Flow or app, with a first message and its attachments in base64, or none. fork names a new fork of the workspace to work in. Nothing is saved until you save it. Audited as ai.session.start.
+    ///
+    /// `POST /api/ai-sessions` · requires administrator.
+    ///
+    /// Body schema: `AISessionStart` in the OpenAPI contract.
+    pub async fn start_a_i_session<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai-sessions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an AI Session.
+    ///
+    /// Developers of the workspace, on their own sessions. Its draft, what changed, the conversation, preview jobs and an app's preview.
+    ///
+    /// `GET /api/ai-sessions/{id}` · requires administrator.
+    pub async fn read_a_i_session(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai-sessions/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change an AI Session.
+    ///
+    /// Developers of the workspace, on their own sessions. Its title, model, skills or draft; what is left out stays. 409 while it works on the draft.
+    ///
+    /// `PUT /api/ai-sessions/{id}` · requires administrator.
+    ///
+    /// Body schema: `AISessionUpdate` in the OpenAPI contract.
+    pub async fn change_a_i_session<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai-sessions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an AI Session.
+    ///
+    /// Yours. What it saved stays. Audited as ai.session.delete.
+    ///
+    /// `DELETE /api/ai-sessions/{id}` · requires administrator.
+    pub async fn delete_a_i_session(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai-sessions/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a message to an AI Session.
+    ///
+    /// Developers of the workspace, on their own sessions. The model works on the draft after the request ends; read the session, or listen to live updates, to follow it. draft replaces the session's first, as your editor has it. 409 while it works.
+    ///
+    /// `POST /api/ai-sessions/{id}/messages` · requires administrator.
+    ///
+    /// Body schema: `AISessionMessage` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn send_message_to_a_i_session<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/{id}/messages", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop an AI Session.
+    ///
+    /// Developers of the workspace, on their own sessions. The draft stays as it is.
+    ///
+    /// `POST /api/ai-sessions/{id}/stop` · requires administrator.
+    pub async fn stop_a_i_session(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/{id}/stop", &[("id", id)]), &[], None).await
+    }
+
+    /// Try an AI Session's draft.
+    ///
+    /// Developers of the workspace, on their own sessions. Runs the draft as you in a preview job of at most five minutes; an app is built and becomes the preview, or runs one backend. Every node of a Flow runs.
+    ///
+    /// `POST /api/ai-sessions/{id}/runs` · requires administrator.
+    ///
+    /// Body schema: `AISessionRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn try_a_i_session_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard an AI Session's changes.
+    ///
+    /// Developers of the workspace, on their own sessions. The draft is again what the session began with, or last saved. Audited as ai.session.discard.
+    ///
+    /// `POST /api/ai-sessions/{id}/discard` · requires administrator.
+    pub async fn discard_a_i_session_s_changes(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/{id}/discard", &[("id", id)]), &[], None).await
+    }
+
+    /// Save an AI Session's draft.
+    ///
+    /// Developers of the workspace, on their own sessions. Through the item's own API, as you: a new item, or a new version. 409 when someone saved it since the session began; replace saves over theirs. An app is saved, not deployed. Audited as ai.session.save.
+    ///
+    /// `POST /api/ai-sessions/{id}/save` · requires administrator.
+    ///
+    /// Body schema: `AISessionSave` in the OpenAPI contract.
+    pub async fn save_a_i_session_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/{id}/save", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an AI Session's attachment.
+    ///
+    /// Developers of the workspace, on their own sessions. The image or text you attached.
+    ///
+    /// `GET /api/ai-sessions/{id}/attachments/{attachment}` · requires administrator.
+    pub async fn read_a_i_session_s_attachment(&self, id: &str, attachment: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai-sessions/{id}/attachments/{attachment}", &[("id", id), ("attachment", attachment)]), query, None).await
+    }
+
+    /// Read what AI Sessions may use in a workspace.
+    ///
+    /// The workspace's (workspaceId), or its parent's when it is a fork, with the model Credentials you may start one with. Members who do not develop there learn only whether the page is shown.
+    ///
+    /// `GET /api/ai-sessions/settings` · requires administrator.
+    pub async fn read_what_a_i_sessions_may_use_in_workspace(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai-sessions/settings", query, None).await
+    }
+
+    /// Change what AI Sessions may use in a workspace.
+    ///
+    /// Whether they are shown, model Credentials, tokens per session, tools and MCP servers. Administrators of the workspace; 409 for a fork, and when someone saved meanwhile. Audited as ai.session.settings.
+    ///
+    /// `PUT /api/ai-sessions/settings` · requires administrator.
+    ///
+    /// Body schema: `AISessionSettingsInput` in the OpenAPI contract.
+    pub async fn change_what_a_i_sessions_may_use_in_workspace<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai-sessions/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an MCP server's tools.
+    ///
+    /// To choose which ones sessions may call. Administrators of the workspace.
+    ///
+    /// `POST /api/ai-sessions/settings/tools` · requires administrator.
+    ///
+    /// Body schema: `AISessionServer` in the OpenAPI contract.
+    pub async fn list_m_c_p_server_s_tools<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai-sessions/settings/tools", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a skill.
+    ///
+    /// Instructions AI Sessions read: always, for one kind, or when the model finds its description fits (asked). Administrators of the workspace. Audited as ai.skill.save.
+    ///
+    /// `POST /api/ai-sessions/skills` · requires administrator.
+    ///
+    /// Body schema: `AISkillInput` in the OpenAPI contract.
+    pub async fn add_skill<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai-sessions/skills", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a skill.
+    ///
+    /// version is the one edited: 409 when someone saved meanwhile. Audited as ai.skill.save.
+    ///
+    /// `PUT /api/ai-sessions/skills/{skill}` · requires administrator.
+    ///
+    /// Body schema: `AISkillInput` in the OpenAPI contract.
+    pub async fn change_skill<B: Serialize + ?Sized>(&self, skill: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai-sessions/skills/{skill}", &[("skill", skill)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a skill.
+    ///
+    /// Administrators of the workspace. Audited as ai.skill.delete.
+    ///
+    /// `POST /api/ai-sessions/skills/{skill}/archive` · requires administrator.
+    pub async fn delete_skill(&self, skill: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai-sessions/skills/{skill}/archive", &[("skill", skill)]), &[], None).await
+    }
+
+    /// List sandbox templates.
+    ///
+    /// The workspace's (workspaceId) container sandboxes that scripts, Flow steps and Coding Agents choose by ID (settings.sandboxTemplate). Members of the workspace.
+    ///
+    /// `GET /api/agent-library/sandboxes` · requires administrator.
+    pub async fn list_sandbox_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agent-library/sandboxes", query, None).await
+    }
+
+    /// Add a sandbox template.
+    ///
+    /// image (empty keeps each runtime's own), environmentId (a Docker server; empty is the default one), timeoutSeconds and profile, a container sandbox. Developers of the workspace, on servers they may execute on; only instance administrators add host paths. Audited as agent.sandbox.create.
+    ///
+    /// `POST /api/agent-library/sandboxes` · requires administrator.
+    ///
+    /// Body schema: `SandboxTemplateInput` in the OpenAPI contract.
+    pub async fn add_sandbox_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agent-library/sandboxes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a sandbox template.
+    ///
+    /// Reaches every run that starts after it. version is the one edited (409). Audited as agent.sandbox.update.
+    ///
+    /// `PUT /api/agent-library/sandboxes/{id}` · requires administrator.
+    ///
+    /// Body schema: `SandboxTemplateInput` in the OpenAPI contract.
+    pub async fn change_sandbox_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/agent-library/sandboxes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a sandbox template.
+    ///
+    /// Refused (409) while a script uses it. A Flow step that still names it fails and says so. Audited as agent.sandbox.archive.
+    ///
+    /// `POST /api/agent-library/sandboxes/{id}/archive` · requires administrator.
+    pub async fn archive_sandbox_template(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/agent-library/sandboxes/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List agent volumes.
+    ///
+    /// The workspace's (workspaceId) Docker volumes that keep files between container runs, with their size, limit, storage copy and the run that has each now. Members of the workspace.
+    ///
+    /// `GET /api/agent-library/volumes` · requires administrator.
+    pub async fn list_agent_volumes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agent-library/volumes", query, None).await
+    }
+
+    /// Add an agent volume.
+    ///
+    /// name, environmentId (empty is the default Docker server), limitMb and copyTo, a storage folder it is copied to after each run. Developers of the workspace. Audited as agent.volume.create.
+    ///
+    /// `POST /api/agent-library/volumes` · requires administrator.
+    ///
+    /// Body schema: `AgentVolumeInput` in the OpenAPI contract.
+    pub async fn add_agent_volume<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agent-library/volumes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an agent volume.
+    ///
+    /// Its description, limit and storage folder; the name and server stay. version is the one edited (409). Audited as agent.volume.update.
+    ///
+    /// `PUT /api/agent-library/volumes/{id}` · requires administrator.
+    ///
+    /// Body schema: `AgentVolumeInput` in the OpenAPI contract.
+    pub async fn change_agent_volume<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/agent-library/volumes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an agent volume.
+    ///
+    /// Deletes the volume and its files on its server, not copies in storage. 409 while a run uses it; force=1 forgets a volume whose server cannot be reached. Audited as agent.volume.delete.
+    ///
+    /// `DELETE /api/agent-library/volumes/{id}` · requires administrator.
+    pub async fn delete_agent_volume(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/agent-library/volumes/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Browse an agent volume.
+    ///
+    /// Up to 2,000 entries of the folder path. Developers of the workspace. Audited as agent.volume.browse.
+    ///
+    /// `GET /api/agent-library/volumes/{id}/files` · requires administrator.
+    pub async fn browse_agent_volume(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/agent-library/volumes/{id}/files", &[("id", id)]), query, None).await
+    }
+
+    /// Download a file of an agent volume.
+    ///
+    /// The file path, up to 16 MB (413). Audited as agent.volume.download.
+    ///
+    /// `GET /api/agent-library/volumes/{id}/file` · requires administrator.
+    pub async fn download_file_of_agent_volume(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/agent-library/volumes/{id}/file", &[("id", id)]), query, None).await
+    }
+
     /// Read script isolation.
     ///
     /// The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).
@@ -16553,6 +17931,18 @@ impl Client {
         self.call("GET", &crate::path("/api/actions/{id}/runs/{job}/result", &[("id", id), ("job", job)]), query, None).await
     }
 
+    /// Run a script without saving it.
+    ///
+    /// As you, for at most five minutes. It is nobody's saved script: secrets granted to one are not its. Developers of the workspace. Audited as action.preview.
+    ///
+    /// `POST /api/actions/preview` · requires administrator.
+    ///
+    /// Body schema: `ActionPreview` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_script_without_saving_it<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read an Action's inputs from its script.
     ///
     /// Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash and POSIX Shell "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
@@ -16656,7 +18046,7 @@ impl Client {
 
     /// Create an app.
     ///
-    /// framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template.
+    /// framework visual (drag and drop: its screen is page.json), react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template.
     ///
     /// `POST /api/apps` · requires administrator.
     ///
@@ -17032,6 +18422,300 @@ impl Client {
         self.call("GET", &crate::path("/api/workspaces/{id}/datatables/assets", &[("id", id)]), query, None).await
     }
 
+    /// Read the Component Catalog.
+    ///
+    /// Members. approved are the components administrators approved, community those of the sources, waiting the versions the caller shared or, for administrators, reviews. added says that this workspace has a copy, update that the catalog has another version, and changed that the copy was edited.
+    ///
+    /// `GET /api/workspaces/{id}/components` · requires any role.
+    pub async fn read_component_catalog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/components", &[("id", id)]), query, None).await
+    }
+
+    /// Share a component.
+    ///
+    /// Developers. Shares the workspace's script, flow, app or resource_type itemId for review, without its server, connections, credentials and environment values. The same item is the component's next version, and replaces one that waits. Refused (400) when it holds a key or token. Audited as component.share.
+    ///
+    /// `POST /api/workspaces/{id}/components` · requires any role.
+    ///
+    /// Body schema: `ComponentShareInput` in the OpenAPI contract.
+    pub async fn share_component<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/components", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a component.
+    ///
+    /// Members. files are its code and settings as text; for a version that waits (?version=), previous are those of the approved one. A community component's ID is source.component.
+    ///
+    /// `GET /api/workspaces/{id}/components/{component}` · requires any role.
+    pub async fn read_component(&self, id: &str, component: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/components/{component}", &[("id", id), ("component", component)]), query, None).await
+    }
+
+    /// Remove a component.
+    ///
+    /// Administrators take it out of the catalog; with ?version=, whoever shared a version that waits or was sent back withdraws it. Copies in workspaces stay. Audited as component.remove or component.withdraw.
+    ///
+    /// `DELETE /api/workspaces/{id}/components/{component}` · requires any role.
+    pub async fn remove_component(&self, id: &str, component: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/components/{component}", &[("id", id), ("component", component)]), &[], None).await
+    }
+
+    /// Download a component.
+    ///
+    /// Members. An entry for a community source's index.
+    ///
+    /// `GET /api/workspaces/{id}/components/{component}/export` · requires any role.
+    pub async fn download_component(&self, id: &str, component: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/components/{component}/export", &[("id", id), ("component", component)]), query, None).await
+    }
+
+    /// Add a component.
+    ///
+    /// Developers. Copies it into the workspace, or updates the copy, which keeps its name, server, connections and credentials. version is the one that was read (409 when the catalog has another). 409 when the copy was edited, unless replace. Audited as component.add.
+    ///
+    /// `POST /api/workspaces/{id}/components/{component}/add` · requires any role.
+    ///
+    /// Body schema: `ComponentAddInput` in the OpenAPI contract.
+    pub async fn add_component<B: Serialize + ?Sized>(&self, id: &str, component: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/components/{component}/add", &[("id", id), ("component", component)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a component.
+    ///
+    /// Administrators approve the version that waits, or send it back with a note. Audited as component.approve or component.send-back.
+    ///
+    /// `POST /api/workspaces/{id}/components/{component}/review` · requires any role.
+    ///
+    /// Body schema: `ComponentReviewInput` in the OpenAPI contract.
+    pub async fn review_component<B: Serialize + ?Sized>(&self, id: &str, component: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/components/{component}/review", &[("id", id), ("component", component)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the community sources.
+    ///
+    /// The components that come with WeManageIt (builtin), and the sources administrators added.
+    ///
+    /// `GET /api/component-sources` · requires administrator.
+    pub async fn list_community_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/component-sources", query, None).await
+    }
+
+    /// Add a community source.
+    ///
+    /// url is the public https address of an index: {"components": [...]}. It is read and checked at once. Audited as component.source.create.
+    ///
+    /// `POST /api/component-sources` · requires administrator.
+    ///
+    /// Body schema: `ComponentSourceInput` in the OpenAPI contract.
+    pub async fn add_community_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/component-sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a community source.
+    ///
+    /// Reads the index again. Audited as component.source.update.
+    ///
+    /// `PUT /api/component-sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `ComponentSourceInput` in the OpenAPI contract.
+    pub async fn change_community_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/component-sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Refresh a community source.
+    ///
+    /// Reads the index again; when that fails (502) the components read before stay. Audited as component.source.refresh.
+    ///
+    /// `POST /api/component-sources/{id}/refresh` · requires administrator.
+    pub async fn refresh_community_source(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/component-sources/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a community source.
+    ///
+    /// Copies in workspaces stay. Audited as component.source.delete.
+    ///
+    /// `DELETE /api/component-sources/{id}` · requires administrator.
+    pub async fn remove_community_source(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/component-sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List the dbt projects.
+    ///
+    /// Members. Each with its newest run, and how many models its graph has.
+    ///
+    /// `GET /api/workspaces/{id}/dbt-projects` · requires any role.
+    pub async fn list_dbt_projects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/dbt-projects", &[("id", id)]), query, None).await
+    }
+
+    /// Import a dbt project.
+    ///
+    /// Developers and workspace admins. url, branch and folder read a repository over HTTPS (gitUser and gitToken for a private one); without url, files holds the project's text files by path. connection names a postgresql resource of the workspace, and tag the workers runs use, or environmentId a Docker server. Reading the graph starts at once.
+    ///
+    /// `POST /api/workspaces/{id}/dbt-projects` · requires any role.
+    ///
+    /// Body schema: `DbtProjectInput` in the OpenAPI contract.
+    pub async fn import_dbt_project<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/dbt-projects", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dbt project.
+    ///
+    /// Members. Its files, the graph of its models with their newest results, and its newest runs. graphStale says the files changed since the graph was read.
+    ///
+    /// `GET /api/workspaces/{id}/dbt-projects/{project}` · requires any role.
+    pub async fn read_dbt_project(&self, id: &str, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/dbt-projects/{project}", &[("id", id), ("project", project)]), query, None).await
+    }
+
+    /// Update a dbt project.
+    ///
+    /// Developers and workspace admins. Current version required. A new url needs the token again; gitToken - removes it. Scheduled builds then run as the caller.
+    ///
+    /// `PUT /api/workspaces/{id}/dbt-projects/{project}` · requires any role.
+    ///
+    /// Body schema: `DbtProjectInput` in the OpenAPI contract.
+    pub async fn update_dbt_project<B: Serialize + ?Sized>(&self, id: &str, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/dbt-projects/{project}", &[("id", id), ("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a dbt project.
+    ///
+    /// Developers and workspace admins. Its runs go too; the tables dbt built stay.
+    ///
+    /// `DELETE /api/workspaces/{id}/dbt-projects/{project}` · requires any role.
+    pub async fn delete_dbt_project(&self, id: &str, project: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/dbt-projects/{project}", &[("id", id), ("project", project)]), &[], None).await
+    }
+
+    /// Pull a dbt project.
+    ///
+    /// Developers and workspace admins. Reads the branch's newest files, then the graph. Files changed here keep their changes.
+    ///
+    /// `POST /api/workspaces/{id}/dbt-projects/{project}/pull` · requires any role.
+    pub async fn pull_dbt_project(&self, id: &str, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/pull", &[("id", id), ("project", project)]), &[], None).await
+    }
+
+    /// Read a dbt project's file.
+    ///
+    /// Members. path names it. saved is what the last pull or upload had.
+    ///
+    /// `GET /api/workspaces/{id}/dbt-projects/{project}/file` · requires any role.
+    pub async fn read_dbt_project_s_file(&self, id: &str, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/file", &[("id", id), ("project", project)]), query, None).await
+    }
+
+    /// Change a dbt project's file.
+    ///
+    /// Developers and workspace admins. body replaces its text, remove deletes it and discard undoes the change made here. Runs use the change at once; the repository keeps its own.
+    ///
+    /// `PUT /api/workspaces/{id}/dbt-projects/{project}/file` · requires any role.
+    ///
+    /// Body schema: `DbtFileInput` in the OpenAPI contract.
+    pub async fn change_dbt_project_s_file<B: Serialize + ?Sized>(&self, id: &str, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/file", &[("id", id), ("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run dbt on a project.
+    ///
+    /// Operators, developers and workspace admins. command is build (the default), run, test, seed, snapshot or parse, which only reads the graph; select takes dbt's selection, such as stg_orders+. One run at a time (409).
+    ///
+    /// `POST /api/workspaces/{id}/dbt-projects/{project}/runs` · requires any role.
+    ///
+    /// Body schema: `DbtRunInput` in the OpenAPI contract.
+    pub async fn run_dbt_on_project<B: Serialize + ?Sized>(&self, id: &str, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/runs", &[("id", id), ("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dbt run.
+    ///
+    /// Members. What it did with each model and test, and what dbt printed (log).
+    ///
+    /// `GET /api/workspaces/{id}/dbt-projects/{project}/runs/{run}` · requires any role.
+    pub async fn read_dbt_run(&self, id: &str, project: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/runs/{run}", &[("id", id), ("project", project), ("run", run)]), query, None).await
+    }
+
+    /// Stop a dbt run.
+    ///
+    /// Operators, developers and workspace admins. A run that has ended answers 409.
+    ///
+    /// `POST /api/workspaces/{id}/dbt-projects/{project}/runs/{run}/cancel` · requires any role.
+    pub async fn stop_dbt_run(&self, id: &str, project: &str, run: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/dbt-projects/{project}/runs/{run}/cancel", &[("id", id), ("project", project), ("run", run)]), &[], None).await
+    }
+
+    /// Read the workspace's DuckLake.
+    ///
+    /// Members. Where the workspace keeps DuckLake tables: the folder of its storage and the catalog's schema in its data tables database, with the tables, their rows, files and size as the catalog has them. ready is false until the workspace has storage and data tables.
+    ///
+    /// `GET /api/workspaces/{id}/ducklake` · requires any role.
+    pub async fn read_workspace_s_duck_lake(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/ducklake", &[("id", id)]), query, None).await
+    }
+
+    /// Turn on DuckLake tables.
+    ///
+    /// Workspace admins. Creates the catalog's schema. A catalog that has tables keeps its folder (409).
+    ///
+    /// `PUT /api/workspaces/{id}/ducklake` · requires any role.
+    ///
+    /// Body schema: `DuckLakeInput` in the OpenAPI contract.
+    pub async fn turn_on_duck_lake_tables<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/ducklake", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Turn off DuckLake tables.
+    ///
+    /// Workspace admins. The catalog and the files stay.
+    ///
+    /// `DELETE /api/workspaces/{id}/ducklake` · requires any role.
+    pub async fn turn_off_duck_lake_tables(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/ducklake", &[("id", id)]), &[], None).await
+    }
+
+    /// List the DuckDB macro libraries.
+    ///
+    /// Members. Libraries that DuckDB scripts and models use with -- @use name.
+    ///
+    /// `GET /api/workspaces/{id}/duckdb-macros` · requires any role.
+    pub async fn list_duck_d_b_macro_libraries(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/duckdb-macros", &[("id", id)]), query, None).await
+    }
+
+    /// Create a macro library.
+    ///
+    /// Developers and workspace admins. script holds CREATE MACRO statements only.
+    ///
+    /// `POST /api/workspaces/{id}/duckdb-macros` · requires any role.
+    ///
+    /// Body schema: `DuckDBLibraryInput` in the OpenAPI contract.
+    pub async fn create_macro_library<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/duckdb-macros", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a macro library.
+    ///
+    /// Developers and workspace admins. Current version required. Runs that start afterwards use it.
+    ///
+    /// `PUT /api/workspaces/{id}/duckdb-macros/{library}` · requires any role.
+    ///
+    /// Body schema: `DuckDBLibraryInput` in the OpenAPI contract.
+    pub async fn update_macro_library<B: Serialize + ?Sized>(&self, id: &str, library: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/duckdb-macros/{library}", &[("id", id), ("library", library)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a macro library.
+    ///
+    /// Developers and workspace admins. Scripts and models that use it fail until they no longer name it.
+    ///
+    /// `DELETE /api/workspaces/{id}/duckdb-macros/{library}` · requires any role.
+    pub async fn delete_macro_library(&self, id: &str, library: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/duckdb-macros/{library}", &[("id", id), ("library", library)]), &[], None).await
+    }
+
     /// Read the workspace's object storage.
     ///
     /// Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
@@ -17322,6 +19006,33 @@ impl Client {
         self.call("POST", "/api/apps/types", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List the built-in components.
+    ///
+    /// The components of drag-and-drop apps, with their settings, outputs and events.
+    ///
+    /// `GET /api/apps/components` · requires administrator.
+    pub async fn list_built_in_components(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps/components", query, None).await
+    }
+
+    /// List who reports can go to.
+    ///
+    /// The enabled Alerters, without their settings.
+    ///
+    /// `GET /api/apps/recipients` · requires administrator.
+    pub async fn list_who_reports_can_go_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps/recipients", query, None).await
+    }
+
+    /// Read a workspace's default app.
+    ///
+    /// workspace names it; for its members. null without a default app.
+    ///
+    /// `GET /api/apps/default` · requires .
+    pub async fn read_workspace_s_default_app(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps/default", query, None).await
+    }
+
     /// Read an app.
     ///
     /// With its files, backends (and their inputs) and deployed build.
@@ -17384,6 +19095,75 @@ impl Client {
     /// `GET /api/apps/{id}/builds` · requires administrator.
     pub async fn list_app_s_builds(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/apps/{id}/builds", &[("id", id)]), query, None).await
+    }
+
+    /// Choose the workspace's default app.
+    ///
+    /// The workspace opens with this app for its members who do not edit. One app per workspace.
+    ///
+    /// `PUT /api/apps/{id}/default` · requires administrator.
+    ///
+    /// Body schema: `AppDefaultInput` in the OpenAPI contract.
+    pub async fn choose_workspace_s_default_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/apps/{id}/default", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a query of an app being edited.
+    ///
+    /// Runs a script or Flow (kind script or flow, target its ID) of the app's workspace as you, and answers with its result.
+    ///
+    /// `POST /api/apps/{id}/query` · requires administrator.
+    ///
+    /// Body schema: `AppQueryInput` in the OpenAPI contract.
+    pub async fn run_query_of_app_being_edited<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/query", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an app's reports.
+    ///
+    /// Pictures or PDFs of the app, sent on a schedule.
+    ///
+    /// `GET /api/apps/{id}/reports` · requires administrator.
+    pub async fn list_app_s_reports(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/apps/{id}/reports", &[("id", id)]), query, None).await
+    }
+
+    /// Create an app report.
+    ///
+    /// schedule is a five-field cron expression in timezone; recipients are Alerter IDs; query is the address's values. The app opens as you.
+    ///
+    /// `POST /api/apps/{id}/reports` · requires administrator.
+    ///
+    /// Body schema: `AppReportInput` in the OpenAPI contract.
+    pub async fn create_app_report<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/reports", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an app report.
+    ///
+    /// Current version required. From then on the app opens as you.
+    ///
+    /// `PUT /api/apps/{id}/reports/{report}` · requires administrator.
+    ///
+    /// Body schema: `AppReportInput` in the OpenAPI contract.
+    pub async fn update_app_report<B: Serialize + ?Sized>(&self, id: &str, report: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/apps/{id}/reports/{report}", &[("id", id), ("report", report)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an app report.
+    ///
+    /// `DELETE /api/apps/{id}/reports/{report}` · requires administrator.
+    pub async fn delete_app_report(&self, id: &str, report: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/apps/{id}/reports/{report}", &[("id", id), ("report", report)]), &[], None).await
+    }
+
+    /// Send an app report now.
+    ///
+    /// Draws the deployed app with the Renderer add-on and sends it. 502 with why it could not.
+    ///
+    /// `POST /api/apps/{id}/reports/{report}/send` · requires administrator.
+    pub async fn send_app_report_now(&self, id: &str, report: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/reports/{report}/send", &[("id", id), ("report", report)]), &[], None).await
     }
 
     /// Run a backend from source.
@@ -19143,6 +20923,24 @@ impl Client {
         self.call("GET", &crate::path("/api/registries/{id}/tags", &[("id", id)]), query, None).await
     }
 
+    /// Read a registry's vulnerability scans.
+    ///
+    /// Query repository=team/app. Per tag, what the registry's own scanner found: state waiting or scanned, the worst severity and the counts. supported is false for a registry that does not scan.
+    ///
+    /// `GET /api/registries/{id}/scans` · requires administrator.
+    pub async fn read_registry_s_vulnerability_scans(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/registries/{id}/scans", &[("id", id)]), query, None).await
+    }
+
+    /// List vulnerabilities in a registry image.
+    ///
+    /// Query repository and tag. At most 200, worst first, with the affected packages and the version that fixes each. 404 for a registry that does not scan.
+    ///
+    /// `GET /api/registries/{id}/findings` · requires administrator.
+    pub async fn list_vulnerabilities_in_registry_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/registries/{id}/findings", &[("id", id)]), query, None).await
+    }
+
     /// List Procedures.
     ///
     /// workspace filters by workspace ID.
@@ -20074,7 +21872,7 @@ impl Client {
 
     /// Choose how a public site's host name is routed.
     ///
-    /// Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
+    /// Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes. cache and protect (400 unless the router says caches or protects) have the provider keep copies of the site, which Core clears when what readers see changes (purgedAt, purgeError; docs.site.route.purge), and check for bots and limit requests; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
     ///
     /// `PUT /api/docs/spaces/{space}/site/route` · requires any role.
     ///
@@ -20125,7 +21923,7 @@ impl Client {
 
     /// Change the Work settings.
     ///
-    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.
+    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms, customerContext), at most 50 each.
     ///
     /// `PUT /api/work/settings` · requires any role.
     ///
@@ -20322,7 +22120,7 @@ impl Client {
     /// `POST /api/work/projects/{project}/components` · requires any role.
     ///
     /// Body schema: `WorkComponentInput` in the OpenAPI contract.
-    pub async fn add_component<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+    pub async fn add_component_2<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/projects/{project}/components", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -21085,7 +22883,7 @@ impl Client {
 
     /// List an issue's references.
     ///
-    /// Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).
+    /// Browse permission. Assets, alerts, Runbooks, Actions and development items (branches, commits, merge requests, pipelines, deployments).
     ///
     /// `GET /api/work/issues/{issue}/refs` · requires any role.
     pub async fn list_issue_s_references(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -21094,7 +22892,7 @@ impl Client {
 
     /// Add a reference.
     ///
-    /// Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.
+    /// Edit permission. Assets, alerts, Runbooks and Actions are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.
     ///
     /// `POST /api/work/issues/{issue}/refs` · requires any role.
     ///
@@ -22203,11 +24001,20 @@ impl Client {
 
     /// Read a request's customer.
     ///
-    /// Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.
+    /// Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project. plugins are those that may tell someone who may edit the request more.
     ///
     /// `GET /api/work/issues/{issue}/customer` · requires any role.
     pub async fn read_request_s_customer(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/issues/{issue}/customer", &[("issue", issue)]), query, None).await
+    }
+
+    /// Read a plugin's customer context.
+    ///
+    /// Edit permission, service desk requests only. Runs the plugin's workCustomer read handler (plugin API 24) for the caller with the customer's name, email address and organisation and the request's summary; 409 unless an administrator granted the plugin customer context in Work Settings and the project shows plugin extensions, or when nobody but the customer vouches for the address. Limited per person and plugin.
+    ///
+    /// `POST /api/work/issues/{issue}/customer/{plugin}` · requires any role.
+    pub async fn read_plugin_s_customer_context(&self, issue: &str, plugin: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/customer/{plugin}", &[("issue", issue), ("plugin", plugin)]), &[], None).await
     }
 
     /// Draft an article from a request.
@@ -22885,6 +24692,46 @@ impl Client {
         self.call("GET", &crate::path("/api/work/projects/{project}/development", &[("project", project)]), query, None).await
     }
 
+    /// List where a project makes branches.
+    ///
+    /// Project administrators. The Git repositories Create Branch may make branches in; available lists those to choose from, for instance administrators only.
+    ///
+    /// `GET /api/work/projects/{project}/branch-repositories` · requires any role.
+    pub async fn list_where_project_makes_branches(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/branch-repositories", &[("project", project)]), query, None).await
+    }
+
+    /// Choose where a project makes branches.
+    ///
+    /// Instance administrators. At most 20 Git repositories with an account, at GitLab, GitHub, Gitea or Forgejo. Everyone who may edit the project's issues can then make branches there with the repository's account. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/branch-repositories` · requires any role.
+    ///
+    /// Body schema: `WorkBranchRepositoriesInput` in the OpenAPI contract.
+    pub async fn choose_where_project_makes_branches<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/branch-repositories", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List where an issue's branch can be made.
+    ///
+    /// Edit permission. The project's repositories for Create Branch, with the branch new ones start from.
+    ///
+    /// `GET /api/work/issues/{issue}/branches` · requires any role.
+    pub async fn list_where_issue_s_branch_can_be_made(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/branches", &[("issue", issue)]), query, None).await
+    }
+
+    /// Make a branch for an issue.
+    ///
+    /// Edit permission. Makes a branch at the head of the repository's own branch through the Git server's API, and links it to the issue. name holds the issue's key; 409 when the Git server refuses it or has the branch already. 10 a minute. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/branches` · requires any role.
+    ///
+    /// Body schema: `WorkBranchInput` in the OpenAPI contract.
+    pub async fn make_branch_for_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/branches", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List the Git connections a project can use.
     ///
     /// Project administrators. The GitLab and GitHub sources of Delivery Metrics, for a webhook's sourceId; empty for anyone but instance administrators.
@@ -22905,7 +24752,7 @@ impl Client {
 
     /// Read how you like Work.
     ///
-    /// The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.
+    /// The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.
     ///
     /// `GET /api/work/preferences` · requires any role.
     pub async fn read_how_you_like_work(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -22914,7 +24761,7 @@ impl Client {
 
     /// Change how you like Work.
     ///
-    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.
+    /// The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.
     ///
     /// `PUT /api/work/preferences` · requires any role.
     ///
@@ -23572,6 +25419,24 @@ impl Client {
         self.call("POST", "/api/flows/node-options", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read a Webhook node's address.
+    ///
+    /// The path below Core's own address that a saved Webhook node answers on, and whether it has a signing secret. Inside a tenant, for Operators and above.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/webhook` · requires administrator.
+    pub async fn read_webhook_node_s_address(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/webhook", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Make a Webhook node's signing secret.
+    ///
+    /// Replaces the secret requests are signed with at once and returns the new one, which is shown only this time.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/webhook/secret` · requires administrator.
+    pub async fn make_webhook_node_s_signing_secret(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/webhook/secret", &[("id", id), ("node", node)]), &[], None).await
+    }
+
     /// Read a webhook trigger node's address.
     ///
     /// Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.
@@ -23697,7 +25562,7 @@ impl Client {
 
     /// List AI model prices.
     ///
-    /// Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.
+    /// Dollars per million tokens. source says where each came from: custom (an instance administrator set it, which wins), list (fetched from the price list, for one provider's calls) or builtin (Claude models). updatedAt is when the price last changed. Calls of a model without a price count tokens only.
     ///
     /// `GET /api/flows/ai/prices` · requires administrator.
     pub async fn list_a_i_model_prices(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -23713,6 +25578,35 @@ impl Client {
     /// Body schema: `FlowAIPriceInput` in the OpenAPI contract.
     pub async fn price_a_i_model<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/flows/ai/prices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read where AI model prices come from.
+    ///
+    /// Instance administrators only. Whether Core fetches a price list daily, from where, and how the last fetch went. Off until it is turned on, since it asks an outside service.
+    ///
+    /// `GET /api/flows/ai/prices/source` · requires administrator.
+    pub async fn read_where_a_i_model_prices_come_from(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/prices/source", query, None).await
+    }
+
+    /// Change where AI model prices come from.
+    ///
+    /// Instance administrators only. url is an https address of a list in LiteLLM's format; empty is LiteLLM's own list. Turning it off keeps the prices fetched so far. Audited as ai.prices.source.
+    ///
+    /// `PUT /api/flows/ai/prices/source` · requires administrator.
+    ///
+    /// Body schema: `FlowAIPriceSourceInput` in the OpenAPI contract.
+    pub async fn change_where_a_i_model_prices_come_from<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/ai/prices/source", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update AI model prices now.
+    ///
+    /// Instance administrators only; 409 while fetching is off and 502 when the list could not be read, which keeps the earlier prices. Custom prices and costs already counted do not change. Audited as ai.prices.fetch.
+    ///
+    /// `POST /api/flows/ai/prices/fetch` · requires administrator.
+    pub async fn update_a_i_model_prices_now(&self) -> Result<Value> {
+        self.call("POST", "/api/flows/ai/prices/fetch", &[], None).await
     }
 
     /// List a Flow's evaluations.
@@ -23837,7 +25731,7 @@ impl Client {
 
     /// Run an evaluation.
     ///
-    /// Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
+    /// Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation (configuration tries an agent configuration as edited, before it is saved; it takes the right to edit the Flow), 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
     ///
     /// `POST /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
     ///
@@ -25483,7 +27377,7 @@ impl Client {
 
     /// Model Context Protocol.
     ///
-    /// JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+    /// JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces. An API key made inside a tenant gets that tenant's own tools only (servers, containers, Stacks, logs, metrics, errors, web analytics, network), by its role there.
     ///
     /// `POST /api/mcp` · requires administrator.
     ///
@@ -26754,7 +28648,7 @@ impl Client {
 
     /// List what plan steps may refer to.
     ///
-    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).
+    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only) and uptime monitors a check step may run, with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).
     ///
     /// `GET /api/recovery/catalog` · requires administrator.
     pub async fn list_what_plan_steps_may_refer_to(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -30057,6 +31951,15 @@ impl Client {
         self.call("GET", "/api/incident-providers", query, None).await
     }
 
+    /// List paging provider kinds.
+    ///
+    /// SMTP (email) and the email and SMS services a paging provider can use, with their settings. The recipient is each page's own.
+    ///
+    /// `GET /api/incident-providers/kinds` · requires any role.
+    pub async fn list_paging_provider_kinds(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incident-providers/kinds", query, None).await
+    }
+
     /// Add a paging provider.
     ///
     /// scope instance, team or workspace with scopeId; channel email or sms; kind (email for SMTP, an email kind such as sendgrid, or an SMS kind such as twilio) and its destination without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard for non-administrators.
@@ -30115,7 +32018,7 @@ impl Client {
 
     /// Create an Alerter.
     ///
-    /// kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/<key> address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
+    /// kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/<key> address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors. technicalDetails puts errors, addresses, vantage points and links into uptime messages; left out or null, chat kinds except chatops get plain messages and the others keep the details.
     ///
     /// `POST /api/alerters` · requires administrator.
     ///
@@ -30441,6 +32344,15 @@ impl Client {
     /// Body schema: `InventoryDecision` in the OpenAPI contract.
     pub async fn accept_or_reject_identity_match<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/inventory/matches/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read which Stacks use which database.
+    ///
+    /// Each readable database with the Stacks it is part of (own) or whose services name it in depends_on or an address-like setting; only the variable's name and the host are kept. suggested says that only a container's name matched and nobody confirmed it. hidden counts Stacks the caller may not read.
+    ///
+    /// `GET /api/inventory/database-use` · requires any role.
+    pub async fn read_which_stacks_use_which_database(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/inventory/database-use", query, None).await
     }
 
     /// Read the service map.

@@ -1,6 +1,6 @@
 # Pipelines
 
-A **pipeline** builds data models into a workspace's [data tables](AUTOMATION-DATA-TABLES.md). Each model is a SQL Action in one folder whose header says which table it builds and how. WeManageIt works out the order from the tables each model reads. It tests each result before publishing it and keeps earlier versions, so you can query or roll back to them. **Automation → Pipelines** shows the graph, each model's freshness, tests and lineage, its versions, the runs and the pipeline's measures.
+A **pipeline** builds data models into a workspace's [data tables](AUTOMATION-DATA-TABLES.md). Each model is a SQL or DuckDB Action in one folder whose header says which table it builds and how. WeManageIt works out the order from the tables each model reads. It tests each result before publishing it and keeps earlier versions, so you can query or roll back to them. **Automation → Pipelines** shows the graph, each model's freshness, tests and lineage, its versions, the runs and the pipeline's measures.
 
 Pipelines run on the workspace's data tables database (PostgreSQL). Choose that database first.
 
@@ -32,8 +32,30 @@ GROUP BY 1, 2
 | `@contract column type, …` | The columns and types this model promises to publish. |
 | `@requires table(columns)` | The columns this model needs from a table it reads (a consumer contract). |
 | `@freshness 30m\|1h\|1d` | How old the table may get before it is stale. |
+| `@engine duckdb` | Optional, for DuckDB SQL Actions. |
+| `@use library, …` | DuckDB [macro libraries](DUCKDB.md#macro-libraries) the model calls. |
 
 SQL Actions in the folder without an `@model` header are ignored. Those whose header or SQL can't be used are listed under **Scripts that are not models**, with the reason.
+
+### DuckDB models
+
+A **DuckDB SQL** Action with the same header is a model too. DuckDB reads the data tables by their usual names, files in the [workspace's storage](AUTOMATION-STORAGE.md) and DuckLake tables, and its result becomes the model's table:
+
+```sql
+-- @model analytics.daily_events
+-- @materialize append
+-- @use time_helpers
+-- @test not_null day
+SELECT bucket_day(at) AS day, count(*) AS events
+FROM 'storage://events/*.parquet'
+GROUP BY 1
+```
+
+Tests, contracts, versions and rollback work as they do for SQL models. DuckDB models run in a container on a Docker server, not on a worker.
+
+A model named `lake.<table>` builds a [DuckLake](DUCKDB.md#ducklake) table instead, with `table` (replace), `append` or `merge key=…`. It is tested and published in one transaction of the lake, so a failing test leaves the table as it was.
+
+Models with DuckDB and models in PostgreSQL can read each other's tables in one pipeline. A DuckLake table is read by DuckDB models only.
 
 ## Order, graph and lineage
 
@@ -43,7 +65,7 @@ A model that reads another model's table runs after it. Tables that no model bui
 
 ## Runs
 
-**Run Pipeline** builds every model. **Run with Downstream** (in a model's inspector) builds one model and everything that depends on it. Each model runs in its own transaction:
+**Run Pipeline** builds every model. **Run With Downstream** (in a model's inspector) builds one model and everything that depends on it. Each model runs in its own transaction:
 
 1. The `SELECT` runs into a staging table.
 2. The consumer contracts (`@requires`) of the tables it reads are checked, then its own `@contract`.
@@ -67,7 +89,7 @@ A model with `@partition day created_at` builds one day at a time. A run without
 
 ## Versions
 
-Each publication keeps the table as a version. The last five are kept. **Versions** lists them with rows, columns and what produced them. **View Rows** queries an old version. **Roll back** publishes an old version's rows as a new version, so a rollback can itself be rolled back.
+Each publication keeps the table as a version. The last five are kept. **Versions** lists them with rows, columns and what produced them. **View Rows** queries an old version. **Roll Back** publishes an old version's rows as a new version, so a rollback can itself be rolled back.
 
 ## Freshness and automatic runs
 
@@ -117,7 +139,8 @@ Item permissions on a pipeline (Folders and sharing) narrow or widen this for on
 
 ## Limits
 
-- Pipelines run on PostgreSQL. DuckDB, DuckLake and DuckDB macro libraries are not supported.
+- Data tables are PostgreSQL. DuckDB models run on a Docker server that reaches it.
+- DuckDB models cannot be views. DuckLake models also cannot be `scd2`, and keep no versions to roll back to.
 - Reads and lineage come from the SQL text. Tables reached only through views, functions or dynamic SQL are not seen as dependencies.
 - Each statement of a model may take up to the run's timeout.
 

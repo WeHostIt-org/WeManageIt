@@ -110,7 +110,7 @@ func (m *Module) addPageService(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Services")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.service.link", p.ID+" "+s.AssetID, "success")
+	m.audit(r, "docs.page.service.link", p.ID+" "+s.AssetID)
 	platform.JSON(w, 200, s)
 }
 
@@ -131,7 +131,7 @@ func (m *Module) removePageService(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "The page is not linked to that asset")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.service.unlink", p.ID+" "+asset, "success")
+	m.audit(r, "docs.page.service.unlink", p.ID+" "+asset)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

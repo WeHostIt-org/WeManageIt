@@ -382,11 +382,12 @@ func (m *Module) verify(r *http.Request, body []byte, renewal bool) (string, err
 	}
 	var id string
 	var mtlsOnly bool
+	// A certificate is good only for the tenant the server belongs to.
 	if expired {
-		err = m.DB.QueryRow(r.Context(), `SELECT a.id,false FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked
+		err = m.DB.QueryRow(r.Context(), `SELECT a.id,false FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.for_tenant IS NOT DISTINCT FROM a.for_tenant
  AND c.expires_at>now()-make_interval(days=>$3) AND c.expires_at=(SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id)`, cert.SerialNumber.String(), cert.Subject.CommonName, grace).Scan(&id, &mtlsOnly)
 	} else {
-		err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
+		err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.for_tenant IS NOT DISTINCT FROM a.for_tenant AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", invalid
@@ -552,7 +553,12 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
-	is, err := m.issue(r.Context(), id, csr)
+	var owner int64
+	if err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(for_tenant,0) FROM agents WHERE id=$1`, id).Scan(&owner); err != nil {
+		platform.Error(w, 500, "Renewal unavailable")
+		return
+	}
+	is, err := m.issue(r.Context(), id, owner, csr)
 	if errors.Is(err, ErrIssuerUnavailable) {
 		w.Header().Set("Retry-After", "300")
 		platform.Error(w, 503, err.Error())
@@ -579,7 +585,7 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at) VALUES($1,$2,$3,$4,$5,now())`, is.serial, id, is.expiry, is.issuer, is.anchors); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at,for_tenant) VALUES($1,$2,$3,$4,$5,now(),NULLIF($6::bigint,0))`, is.serial, id, is.expiry, is.issuer, is.anchors, owner); err != nil {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
@@ -1138,7 +1144,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 // credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "os-check", agentprotocol.Fail2banStatusTask, agentprotocol.CrowdSecStatusTask, agentprotocol.CrowdSecConfigTask, agentprotocol.FirewallStateTask:
+	case "stats", "os-check", agentprotocol.Fail2banStatusTask, agentprotocol.CrowdSecStatusTask, agentprotocol.CrowdSecConfigTask, agentprotocol.FirewallStateTask, agentprotocol.FirewallWatchTask:
 		return true
 	case "host":
 		return !hostinfo.IsChange(t.Action)

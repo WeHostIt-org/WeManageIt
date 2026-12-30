@@ -488,10 +488,46 @@ try {
   await expect(page.getByRole("button", { name: "Add Rule" })).toBeVisible();
   assert.equal(hash(), `#work-project/${ops}/settings/access`);
   await shot("project-settings");
+  await sections.getByRole("switch", { name: "Advanced" }).check();
   await sections.getByRole("link", { name: "Automation" }).click();
   await expect(
     page.getByRole("heading", { name: "Automation Rules" }),
   ).toBeVisible();
+  // Fields side by side start on one line, also with help below one (#57).
+  for (const [section, heading] of [
+    ["integrations", "Email In"],
+    ["integrations", "Webhooks"],
+    ["desk", "Service Desk"],
+  ]) {
+    await page.goto(`${base}/#work-project/${ops}/settings/${section}`);
+    await expect(
+      page.getByRole("heading", { name: heading }).first(),
+    ).toBeVisible();
+    const uneven = await page.evaluate(() =>
+      [...document.querySelectorAll(".work-form, .work-filters")].flatMap(
+        (row) => {
+          if (row.querySelector(":scope > button")) return [];
+          const fields = [...row.querySelectorAll(":scope > .field")];
+          return fields.flatMap((f, i) => {
+            const a = f.getBoundingClientRect();
+            const b = fields[i - 1]?.getBoundingClientRect();
+            const beside = b && a.left >= b.right && a.top < b.bottom;
+            return beside && Math.abs(a.top - b.top) > 1
+              ? [f.querySelector("label")?.textContent]
+              : [];
+          });
+        },
+      ),
+    );
+    assert.deepEqual(uneven, [], `${heading}: fields that start too low`);
+    const tall = await page
+      .locator(".work-form > .field > :is(input, select:not([multiple]))")
+      .evaluateAll((all) =>
+        all.filter((e) => e.offsetHeight > 60).map((e) => e.ariaLabel ?? e.id),
+      );
+    assert.deepEqual(tall, [], `${heading}: one-line fields that stretch`);
+    await shot("settings-" + heading.toLowerCase().replace(" ", "-"));
+  }
   await page.goto(base + "/#Work%20automation");
   await expect(
     page.getByRole("heading", { name: "Work Settings", level: 1 }),

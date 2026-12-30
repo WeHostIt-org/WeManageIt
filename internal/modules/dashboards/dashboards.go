@@ -164,7 +164,7 @@ INSERT INTO dashboard_versions(dashboard_id,version,data,message,created_by,crea
 const startSchema = `ALTER TABLE dashboard_preferences DROP CONSTRAINT dashboard_preferences_start_page_check,
  ADD CONSTRAINT dashboard_preferences_start_page_check CHECK(start_page IN ('overview','dashboard','start'));`
 
-var migrations = []string{schema, observabilitySchema, playlistSchema, startSchema}
+var migrations = []string{schema, observabilitySchema, playlistSchema, startSchema, homeSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -205,6 +205,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/dashboards/order", m.order)
 	mux.HandleFunc("GET /api/dashboards/preferences", m.preferences)
 	mux.HandleFunc("PUT /api/dashboards/preferences", m.savePreferences)
+	mux.HandleFunc("GET /api/dashboards/home", m.readHomes)
+	mux.HandleFunc("PUT /api/dashboards/home", m.saveHomes)
+	mux.HandleFunc("POST /api/dashboards/{id}/reset", m.reset)
 	mux.HandleFunc("GET /api/dashboards/widgets", m.widgets)
 	mux.HandleFunc("GET /api/dashboards/templates", m.templates)
 	mux.HandleFunc("GET /api/dashboards/data", m.data)
@@ -314,17 +317,29 @@ func (m *Module) find(ctx context.Context, u platform.User, ref string) (Dashboa
 		level = levels[d.FolderID]
 	}
 	if level == levelNone {
+		// The home page chosen for someone is theirs to view.
+		h, err := m.home(ctx, u.ID)
+		if err != nil {
+			return Dashboard{}, levelNone, err
+		}
+		if h != nil && h.DashboardID == d.ID {
+			level = levelView
+		}
+	}
+	if level == levelNone {
 		return Dashboard{}, levelNone, pgx.ErrNoRows
 	}
-	d.Access, d.CanEdit = levelNames[level], level >= levelEdit
+	d.Access, d.CanEdit = levelNames[level], level >= levelEdit && d.ProvisionedFrom == ""
 	return d, level, nil
 }
 
 // Summary is a dashboard without its widgets, for lists.
 type Summary struct {
-	ID          string    `json:"id"`
-	UID         string    `json:"uid"`
-	Name        string    `json:"name"`
+	ID   string `json:"id"`
+	UID  string `json:"uid"`
+	Name string `json:"name"`
+	// Slug is the name in the dashboard's link; the uid for one that
+	// someone else owns.
 	Slug        string    `json:"slug"`
 	Description string    `json:"description"`
 	Owner       string    `json:"owner"`
@@ -337,14 +352,16 @@ type Summary struct {
 	Version     int       `json:"version"`
 	Access      string    `json:"access"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+	// ProvisionedFrom names the bundle that made it.
+	ProvisionedFrom string `json:"provisionedFrom,omitempty"`
 }
 
-const summaryColumns = `id,uid,name,slug,description,owner_kind,COALESCE(owner_user::text,''),COALESCE(folder_id::text,''),columns,tags,jsonb_array_length(widgets),position,version,updated_at`
+const summaryColumns = `id,uid,name,slug,description,owner_kind,COALESCE(owner_user::text,''),COALESCE(folder_id::text,''),columns,tags,jsonb_array_length(widgets),position,version,updated_at,COALESCE(provisioned_from,'')`
 
 func scanSummary(row pgx.Row) (Summary, error) {
 	var s Summary
 	var columns int16
-	err := row.Scan(&s.ID, &s.UID, &s.Name, &s.Slug, &s.Description, &s.Owner, &s.OwnerID, &s.FolderID, &columns, &s.Tags, &s.Widgets, &s.Position, &s.Version, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.UID, &s.Name, &s.Slug, &s.Description, &s.Owner, &s.OwnerID, &s.FolderID, &columns, &s.Tags, &s.Widgets, &s.Position, &s.Version, &s.UpdatedAt, &s.ProvisionedFrom)
 	s.Columns = int(columns)
 	if s.Tags == nil {
 		s.Tags = []string{}
@@ -367,9 +384,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			folders = append(folders, id)
 		}
 	}
-	query := `SELECT ` + summaryColumns + ` FROM dashboards WHERE (owner_kind='user' AND owner_user::text=$1) OR folder_id::text=ANY($2)
+	home, err := m.home(r.Context(), u.ID)
+	if err != nil {
+		platform.Error(w, 500, "Could not load dashboards")
+		return
+	}
+	homeID := ""
+	if home != nil {
+		homeID = home.DashboardID
+	}
+	query := `SELECT ` + summaryColumns + ` FROM dashboards WHERE (owner_kind='user' AND owner_user::text=$1) OR folder_id::text=ANY($2) OR id::text=$3
  ORDER BY (owner_kind='user' AND owner_user::text=$1) DESC,CASE WHEN owner_kind='user' AND owner_user::text=$1 THEN position END,lower(name),created_at`
-	args := []any{u.ID, folders}
+	args := []any{u.ID, folders, homeID}
 	if f := r.URL.Query().Get("folderId"); f != "" {
 		query = `SELECT ` + summaryColumns + ` FROM dashboards WHERE folder_id::text=$2 AND ((owner_kind='user' AND owner_user::text=$1) OR folder_id::text=ANY($3)) ORDER BY lower(name),created_at`
 		args = []any{u.ID, f, folders}
@@ -392,7 +418,15 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		if u.Role == "admin" || (s.Owner == "user" && s.OwnerID == u.ID) {
 			level = levelAdmin
 		}
+		if level == levelNone && s.ID == homeID {
+			level = levelView
+		}
 		s.Access = levelNames[level]
+		if s.OwnerID != u.ID {
+			// Link names are each owner's, so another person's dashboard
+			// opens by its uid.
+			s.Slug = s.UID
+		}
 		if tag != "" && !slices.Contains(s.Tags, tag) {
 			continue
 		}
@@ -745,18 +779,11 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(in.Name) == "" {
 			in.Name = t.Name
 		}
-		if in.Description == "" {
+		// What a home page starts from says nothing once it is rearranged.
+		if in.Description == "" && t.Key != homeTemplate {
 			in.Description = t.Description
 		}
-		in.Widgets, in.Layouts = t.Widgets, t.Layouts
-		if len(t.Time) > 0 {
-			in.Time = t.Time
-		}
-		if len(t.Variables) > 0 {
-			in.Variables = t.Variables
-		}
-		in.Widgets = m.catalog(u.Role).only(in.Widgets)
-		in.Layouts = in.Layouts.only(in.Widgets)
+		m.startFrom(u.Role, t, &in)
 	}
 	if in.From != "" {
 		d, _, err := m.find(r.Context(), u, in.From)
@@ -770,8 +797,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 				in.Name = d.Name
 			}
 		}
-		in.Description, in.Look, in.Widgets, in.Layouts, in.Compact = d.Description, d.Look, d.Widgets, d.Layouts, &d.Compact
-		in.Columns, in.Time, in.Variables, in.Annotations, in.Links, in.Tags, in.KeepColours = d.Columns, d.Time, d.Variables, d.Annotations, d.Links, d.Tags, &d.KeepColours
+		in.Description, in.Tags = d.Description, d.Tags
+		m.copyFrom(u.Role, d, &in)
 		in.UID = ""
 	}
 	d, err := m.insert(r.Context(), u, in, nil)
@@ -995,6 +1022,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only the owner, a folder admin or an administrator can delete this dashboard")
 		return
 	}
+	if d.ProvisionedFrom != "" {
+		platform.Error(w, 409, "This dashboard is provisioned from "+d.ProvisionedFrom+"; remove it there")
+		return
+	}
 	if _, err := m.DB.Exec(r.Context(), `DELETE FROM dashboards WHERE id=$1`, d.ID); err != nil {
 		platform.Error(w, 500, "Could not delete the dashboard")
 		return
@@ -1037,10 +1068,12 @@ func (m *Module) order(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-func (m *Module) loadPreferences(ctx context.Context, user string) (Preferences, error) {
+// loadPreferences reads a person's own choice, and whether they made one.
+func (m *Module) loadPreferences(ctx context.Context, user string) (Preferences, bool, error) {
 	p := Preferences{StartPage: "overview"}
 	var id *string
 	err := m.DB.QueryRow(ctx, `SELECT default_dashboard_id::text,start_page FROM dashboard_preferences WHERE user_id::text=$1`, user).Scan(&id, &p.StartPage)
+	chose := err == nil
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 		if m.Landing != nil {
@@ -1050,11 +1083,11 @@ func (m *Module) loadPreferences(ctx context.Context, user string) (Preferences,
 	if id != nil {
 		p.DefaultDashboardID = *id
 	}
-	return p, err
+	return p, chose, err
 }
 
 func (m *Module) preferences(w http.ResponseWriter, r *http.Request) {
-	p, err := m.loadPreferences(r.Context(), platform.CurrentUser(r).ID)
+	p, err := m.preferencesOf(r.Context(), platform.CurrentUser(r))
 	if err != nil {
 		platform.Error(w, 500, "Could not load your dashboard preferences")
 		return
@@ -1074,6 +1107,12 @@ func (m *Module) savePreferences(w http.ResponseWriter, r *http.Request) {
 	if in.StartPage != "overview" && in.StartPage != "dashboard" && in.StartPage != "start" {
 		platform.Error(w, 400, "The start page is overview, dashboard or start")
 		return
+	}
+	if u.Role != "admin" {
+		if p, err := m.preferencesOf(r.Context(), u); err == nil && !p.OwnHome {
+			platform.Error(w, 403, "An administrator chose the home page for everyone")
+			return
+		}
 	}
 	var def *string
 	if in.DefaultDashboardID != "" {
@@ -1121,7 +1160,7 @@ var templateFiles embed.FS
 // Templates are the starter dashboards, in the order they are offered.
 func Templates() ([]Template, error) {
 	out := []Template{}
-	for _, key := range []string{"operator-home", "flow-insights", "postgres", "valkey", "crowdsec", "host-health", "docker-host", "game-host", "small-business", "blank"} {
+	for _, key := range []string{"overview", "operator-home", "flow-insights", "postgres", "valkey", "crowdsec", "host-health", "docker-host", "game-host", "small-business", "blank"} {
 		b, err := templateFiles.ReadFile("templates/" + key + ".json")
 		if err != nil {
 			return nil, err

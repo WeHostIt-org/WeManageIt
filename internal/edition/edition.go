@@ -51,9 +51,9 @@ type Edition struct {
 // Modules are every module ID (the packages under internal/modules that
 // Core wires as modules).
 var Modules = []string{
-	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "appcatalog", "approvals", "apps", "audit", "auth", "automation",
+	"aci", "actions", "addons", "advertising", "agents", "ai", "alerts", "api", "appcatalog", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "chatops", "checkouts", "clienterrors", "cloud",
-	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "devices", "docs",
+	"compliance", "components", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "dbt", "delivery", "deliverymetrics", "devices", "docs", "duckdb",
 	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "ipam", "jobs", "killswitches", "kubernetes", "live", "mcp", "metrics",

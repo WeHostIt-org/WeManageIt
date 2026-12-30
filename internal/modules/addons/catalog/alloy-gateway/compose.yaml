@@ -2,11 +2,17 @@ services:
   alloy:
     image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
     restart: unless-stopped
+    # The image's own user, which owns its data folder: root without
+    # capabilities could not write there.
+    user: "473:473"
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
       - --storage.path=/var/lib/alloy/data
       - --disable-reporting
+      # generally-available, or experimental for syslog without a standard
+      # header, which Alloy still calls experimental.
+      - --stability.level=${ALLOY_STABILITY}
       - /etc/alloy/config.alloy
     environment:
       # Read by the configuration with sys.env, so none appears in it.
@@ -27,13 +33,16 @@ services:
       # StatsD: Alloy listens only when a StatsD listener is chosen.
       - "${BIND_ADDRESS}:${STATSD_PORT}:9125/tcp"
       - "${BIND_ADDRESS}:${STATSD_PORT}:9125/udp"
-    read_only: true
+    # Not read_only: Compose copies its configuration into the container's
+    # own files, which it refuses for a read-only one.
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
       - /tmp
+    depends_on:
+      - sets
     volumes:
       - data:/var/lib/alloy/data
   # Graphite plaintext. Without a Graphite listener it listens only inside
@@ -52,11 +61,28 @@ services:
     ports:
       - "${BIND_ADDRESS}:${GRAPHITE_PORT}:9109/tcp"
       - "${BIND_ADDRESS}:${GRAPHITE_PORT}:9109/udp"
-    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+  # Counts StatsD sets, which Alloy's receiver lacks: Alloy relays the lines
+  # here and reads the counts back. Nothing is published, and without a
+  # StatsD listener it listens only inside its own container.
+  sets:
+    image: timberio/vector:0.64.0-distroless-static@sha256:12fec50904dd70dd5bbce48e125ebdf1799f51289cc137381660e8dd19f9bd13
+    restart: unless-stopped
+    command:
+      - --config
+      - /etc/vector/sets.toml
+    configs:
+      - source: sets
+        target: /etc/vector/sets.toml
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /var/lib/vector
 configs:
   alloy:
     content: ${ALLOY_CONFIG}
@@ -64,5 +90,7 @@ configs:
     content: ${STATSD_MAPPING}
   graphite-mapping:
     content: ${GRAPHITE_MAPPING}
+  sets:
+    content: ${SETS_CONFIG}
 volumes:
   data:

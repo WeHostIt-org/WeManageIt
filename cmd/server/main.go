@@ -307,6 +307,11 @@ func main() {
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
 	if app.Has("observability") {
 		go app.Observability.Run(workerCtx)
+		// Appliances' log lines become security events on the Core that
+		// received them.
+		if app.Has("firewall") {
+			go app.Firewall.RunLogInputs(workerCtx)
+		}
 	}
 	// Traces and logs go out in batches; settings changed on another Core
 	// apply within 30 seconds.

@@ -16,6 +16,9 @@ import (
 // script, captured when the flow run is accepted so later edits never
 // change it. Inputs are added when the step runs.
 type Snapshot struct {
+	// InWorkspace is an inline script's workspace, which a Flow or app
+	// nobody saved yet cannot be asked for.
+	InWorkspace string `json:"inWorkspace,omitempty"`
 	// ActionID is the Action, or the Flow for inline scripts.
 	ActionID string            `json:"actionId"`
 	Name     string            `json:"name"`
@@ -28,6 +31,10 @@ type Snapshot struct {
 	Version  int               `json:"version,omitempty"`
 	Shared   map[string]string `json:"shared,omitempty"`
 	Manifest *Manifest         `json:"manifest,omitempty"`
+	// Files are written next to the script, and Agent makes the step a
+	// coding agent's; both are set when the step is prepared.
+	Files map[string]string `json:"files,omitempty"`
+	Agent *AgentGrant       `json:"agent,omitempty"`
 }
 
 // SnapshotAction captures the deployed version of an Action, named by ID
@@ -79,10 +86,27 @@ func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name,
 	if err := m.validateRuntime(ctx, &in); err != nil {
 		return Snapshot{}, err
 	}
-	s := Snapshot{ActionID: ownerID, Name: name, Runtime: in.Runtime, Settings: in.Settings, Script: script, Schema: InferSchema(in.Runtime, script, nil)}
+	s := Snapshot{InWorkspace: workspaceID, ActionID: ownerID, Name: name, Runtime: in.Runtime, Settings: in.Settings, Script: script, Schema: InferSchema(in.Runtime, script, nil)}
 	var err error
 	s.Manifest, s.Shared, err = m.manifest(ctx, workspaceID, ownerID, s.Runtime, s.Settings, s.Script, "")
 	return s, err
+}
+
+// SnapshotAgent captures a coding agent's step: a container in a sandbox
+// template that runs settings.Command. Its files and grant are added when
+// the step runs.
+func (m *Module) SnapshotAgent(ctx context.Context, workspaceID, ownerID, name string, settings Settings) (Snapshot, error) {
+	if settings.Template == "" {
+		return Snapshot{}, errors.New("Choose a sandbox template")
+	}
+	if err := m.callerMayRun(ctx, workspaceID, ""); err != nil {
+		return Snapshot{}, err
+	}
+	in := Input{WorkspaceID: workspaceID, Runtime: "container", Settings: settings, Name: name, workspace: workspaceID, agent: true}
+	if err := m.validateRuntime(ctx, &in); err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{ActionID: ownerID, Name: name, Runtime: in.Runtime, Settings: in.Settings}, nil
 }
 
 // callerMayRun checks a raised caller's own access when a flow resolves a
@@ -114,6 +138,7 @@ func (m *Module) PrepareStep(s Snapshot, arguments map[string]any, label string,
 		return jobs.Prepared{}, err
 	}
 	p.Version, p.Codebase, p.Shared, p.Manifest, p.TimeoutSeconds, p.Caps = s.Version, s.Codebase, s.Shared, s.Manifest, timeoutSeconds, caps
+	p.Files, p.Agent, p.InWorkspace = s.Files, s.Agent, s.InWorkspace
 	return jobs.Prepare("action.run", "flow-step:"+platform.ID(), label, p)
 }
 

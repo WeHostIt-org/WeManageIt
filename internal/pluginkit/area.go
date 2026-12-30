@@ -12,7 +12,7 @@ import (
 // of PluginAreaInput.area, and the web's unit test checks the two agree.
 var Areas = []string{
 	"dashboard", "overview", "infrastructure", "automation", "backup-recovery", "security-access", AreaIntegrations,
-	"websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe", "remote-access", "docs", "ai", "iac", "work",
+	"websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe", "remote-access", "docs", "ai", "iac", "work", "advertising",
 }
 
 // AreaIntegrations is Integrations, where every plugin is listed: a plugin

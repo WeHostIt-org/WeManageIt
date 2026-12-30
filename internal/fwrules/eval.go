@@ -141,6 +141,9 @@ func matches(r Rule, p Probe, remote netip.Prefix) tri {
 			}
 		}
 	}
+	if len(r.Local) > 0 {
+		and(maybe) // a probe does not say which machine it is to
+	}
 	// Remote addresses: an accept must cover the probe's whole range, a
 	// drop may touch any of it.
 	if len(r.Remote) > 0 {

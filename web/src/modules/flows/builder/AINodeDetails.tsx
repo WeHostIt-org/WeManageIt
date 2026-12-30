@@ -264,11 +264,15 @@ function AgentTools({
   const gated = tools.filter((t) => t.settings.tool?.requireApproval);
   return (
     <section className="nd-ai" aria-label="Tools">
-      <h4>Tools · {tools.length}</h4>
+      <h4>
+        {node.parameters?.configuration ? "Added Tools" : "Tools"} ·{" "}
+        {tools.length}
+      </h4>
       {tools.length === 0 ? (
         <p className="muted small">
-          No tools connected. Connect nodes to this agent's Tools handle, at its
-          bottom edge.
+          {node.parameters?.configuration
+            ? "It has its configuration's tools. Nodes connected to this agent's Tools handle, at its bottom edge, are added to them."
+            : "No tools connected. Connect nodes to this agent's Tools handle, at its bottom edge."}
         </p>
       ) : (
         <ul className="nd-tool-list">

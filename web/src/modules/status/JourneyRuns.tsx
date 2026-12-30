@@ -1,5 +1,6 @@
 // The Runs tab of a journey monitor: the latest run from each vantage
 // point, earlier runs, and one run step by step.
+import { Enlargeable } from "../../components/DiagramViewer";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useList } from "../../lib/liststate";
 import { formatDateTime } from "../../lib/datetime";
@@ -130,7 +131,7 @@ export function RunDetail({
       {run.steps.length > 0 && <Waterfall run={run} />}
       {picture && (
         <figure>
-          <img
+          <Enlargeable
             className="st-shot"
             src={picture}
             alt={`The page when ${failedAt(run) || "the journey"} failed`}

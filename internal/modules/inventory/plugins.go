@@ -438,3 +438,24 @@ func pluginKindList() []KindInfo {
 	slices.SortFunc(out, func(a, b KindInfo) int { return strings.Compare(a.Kind, b.Kind) })
 	return out
 }
+
+// Named answers the assets that identifiers ("scheme:value") name, in
+// order. One that names no asset, or several, is left out: Work links what a
+// plugin says a request is about.
+func (m *Module) Named(ctx context.Context, identifiers []string) []string {
+	out := []string{}
+	for _, x := range identifiers {
+		scheme, value, ok := strings.Cut(x, ":")
+		if value = normalize(scheme, value); !ok || value == "" {
+			continue
+		}
+		var id string
+		var n int
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(min(COALESCE(a.merged_into,a.id)::text),''),count(DISTINCT COALESCE(a.merged_into,a.id)) FROM inventory_identifiers i
+ JOIN inventory_assets a ON a.id=i.asset_id WHERE i.scheme=$1 AND i.value=$2 AND a.state<>'removed'`, scheme, value).Scan(&id, &n)
+		if n == 1 && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}

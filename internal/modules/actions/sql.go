@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,6 +25,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	mssql "github.com/microsoft/go-mssqldb"
 	_ "github.com/sijms/go-ora/v2"
 	"golang.org/x/oauth2/google"
@@ -133,7 +136,7 @@ func (m *Module) connection(ctx context.Context, p payload) (dsn, token string, 
 		if m.Connection == nil {
 			return "", "", errors.New("Connection resources are not available")
 		}
-		return m.Connection(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, name, p.Settings.Dialect)
+		return m.Connection(ctx, m.runWorkspace(ctx, p), p.UserID, p.Job, name, p.Settings.Dialect)
 	}
 	values, err := m.shared(ctx, p.Job, map[string]string{"CONNECTION": p.Settings.Connection})
 	if err != nil {
@@ -163,16 +166,34 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 		return nil, err
 	}
 	fmt.Fprintf(out, "Running SQL on %s with the connection in %s\n", p.Settings.Dialect, p.Settings.Connection)
+	if err = m.fileArguments(ctx, p, args, out); err != nil {
+		return nil, err
+	}
+	key, format, toFile, err := resultFile(p.Script, p.Job, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	var files ObjectFiles
+	var file *rowFile
+	if toFile {
+		if files, err = m.files(ctx, p, true); err != nil {
+			return nil, err
+		}
+		if file, err = newRowFile(format); err != nil {
+			return nil, err
+		}
+		defer file.Close()
+	}
 	var results []resultSet
 	switch p.Settings.Dialect {
 	case "postgresql":
-		results, err = postgres(ctx, connection, p.Script, args)
+		results, err = postgres(ctx, connection, p.Script, args, file)
 	case "mysql", "mssql", "oracle":
-		results, err = database(ctx, p.Settings.Dialect, connection, token, p.Script, args)
+		results, err = database(ctx, p.Settings.Dialect, connection, token, p.Script, args, file)
 	case "bigquery":
-		results, err = bigquery(ctx, connection, p.Script, args)
+		results, err = bigquery(ctx, connection, p.Script, args, file)
 	case "snowflake":
-		results, err = snowflake(ctx, connection, p.Script, args)
+		results, err = snowflake(ctx, connection, p.Script, args, file)
 	default:
 		return nil, errors.New("Unsupported SQL database")
 	}
@@ -194,12 +215,22 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 		}
 		return table, fmt.Errorf("SQL failed: %w", err)
 	}
-	return table, nil
+	if !toFile {
+		return table, nil
+	}
+	if err = file.finish(); err != nil {
+		return table, err
+	}
+	if err = files.Put(ctx, key, file.file, file.bytes, fileFormats[format]); err != nil {
+		return table, fmt.Errorf("The result could not be written to the workspace's storage: %w", err)
+	}
+	fmt.Fprintf(out, "\nWrote %d rows to %s in the workspace's storage\n", file.rows, key)
+	return json.Marshal(map[string]any{"s3": key, "size": file.bytes, "contentType": fileFormats[format], "rows": file.rows})
 }
 
 // postgres runs a script of several statements with the simple protocol,
 // or a single statement with parameters.
-func postgres(ctx context.Context, dsn, script string, args []any) ([]resultSet, error) {
+func postgres(ctx context.Context, dsn, script string, args []any, file *rowFile) ([]resultSet, error) {
 	if err := netguard.Refused(); err != nil {
 		return nil, err
 	}
@@ -209,11 +240,15 @@ func postgres(ctx context.Context, dsn, script string, args []any) ([]resultSet,
 	}
 	defer conn.Close(context.Background())
 	if len(args) > 0 {
+		if file != nil {
+			// Texts, as statements without parameters return them.
+			args = append([]any{pgx.QueryResultFormats{pgx.TextFormatCode}}, args...)
+		}
 		rows, err := conn.Query(ctx, script, args...)
 		if err != nil {
 			return nil, err
 		}
-		r, err := pgRows(rows)
+		r, err := pgRows(rows, file)
 		return []resultSet{r}, err
 	}
 	var out []resultSet
@@ -221,23 +256,28 @@ func postgres(ctx context.Context, dsn, script string, args []any) ([]resultSet,
 	for reader.NextResult() {
 		rr := reader.ResultReader()
 		r := resultSet{}
+		kinds := []columnKind{}
 		for _, f := range rr.FieldDescriptions() {
 			r.columns = append(r.columns, f.Name)
+			kinds = append(kinds, pgKind(f.DataTypeOID))
 		}
-		for rr.NextRow() {
-			if len(r.rows) >= maxRows {
+		failed := file.start(r.columns, kinds)
+		for failed == nil && rr.NextRow() {
+			if file == nil && len(r.rows) >= maxRows {
 				r.more++
 				continue
 			}
-			row := make([]string, len(rr.Values()))
-			for i, v := range rr.Values() {
-				if v == nil {
-					row[i] = "NULL"
-				} else {
-					row[i] = string(v)
-				}
+			row, null := pgCells(rr.Values())
+			failed = file.row(row, null)
+			if len(r.rows) >= file.keep() {
+				r.more++
+				continue
 			}
 			r.rows = append(r.rows, row)
+		}
+		if failed != nil {
+			// Closing the connection stops the statement.
+			return out, failed
 		}
 		tag, err := rr.Close()
 		if err != nil {
@@ -250,11 +290,56 @@ func postgres(ctx context.Context, dsn, script string, args []any) ([]resultSet,
 	return out, reader.Close()
 }
 
-func pgRows(rows pgx.Rows) (resultSet, error) {
+// pgCells are a row's values as texts, and which of them are NULL.
+func pgCells(values [][]byte) ([]string, []bool) {
+	row, null := make([]string, len(values)), make([]bool, len(values))
+	for i, v := range values {
+		if v == nil {
+			row[i], null[i] = "NULL", true
+		} else {
+			row[i] = string(v)
+		}
+	}
+	return row, null
+}
+
+func pgKind(oid uint32) columnKind {
+	switch oid {
+	case pgtype.BoolOID:
+		return boolColumn
+	case pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.OIDOID, pgtype.Float4OID, pgtype.Float8OID, pgtype.NumericOID:
+		return numberColumn
+	case pgtype.JSONOID, pgtype.JSONBOID:
+		return jsonColumn
+	}
+	return textColumn
+}
+
+func pgRows(rows pgx.Rows, file *rowFile) (resultSet, error) {
 	defer rows.Close()
 	r := resultSet{}
+	kinds := []columnKind{}
 	for _, f := range rows.FieldDescriptions() {
 		r.columns = append(r.columns, f.Name)
+		kinds = append(kinds, pgKind(f.DataTypeOID))
+	}
+	if err := file.start(r.columns, kinds); err != nil {
+		return r, err
+	}
+	if file != nil {
+		for rows.Next() {
+			row, null := pgCells(rows.RawValues())
+			if err := file.row(row, null); err != nil {
+				return r, err
+			}
+			if len(r.rows) >= file.keep() {
+				r.more++
+				continue
+			}
+			r.rows = append(r.rows, row)
+		}
+		r.affected = rows.CommandTag().RowsAffected()
+		return r, rows.Err()
 	}
 	for rows.Next() {
 		if len(r.rows) >= maxRows {
@@ -278,7 +363,7 @@ func pgRows(rows pgx.Rows) (resultSet, error) {
 // database runs MySQL, SQL Server and Oracle through database/sql. MySQL
 // runs several statements when the connection allows them
 // (multiStatements=true); SQL Server runs batches; Oracle one statement.
-func database(ctx context.Context, dialect, dsn, token, script string, args []any) ([]resultSet, error) {
+func database(ctx context.Context, dialect, dsn, token, script string, args []any, file *rowFile) ([]resultSet, error) {
 	if err := netguard.Refused(); err != nil {
 		return nil, err
 	}
@@ -308,8 +393,17 @@ func database(ctx context.Context, dialect, dsn, token, script string, args []an
 	for {
 		r := resultSet{}
 		r.columns, _ = rows.Columns()
+		kinds := make([]columnKind, len(r.columns))
+		if types, err := rows.ColumnTypes(); err == nil {
+			for i, t := range types {
+				kinds[i] = kindOf(t.DatabaseTypeName())
+			}
+		}
+		if err = file.start(r.columns, kinds); err != nil {
+			return out, err
+		}
 		for rows.Next() {
-			if len(r.rows) >= maxRows {
+			if file == nil && len(r.rows) >= maxRows {
 				r.more++
 				continue
 			}
@@ -321,11 +415,21 @@ func database(ctx context.Context, dialect, dsn, token, script string, args []an
 			if err = rows.Scan(pointers...); err != nil {
 				return out, err
 			}
-			row := make([]string, len(values))
+			row, null := make([]string, len(values)), make([]bool, len(values))
 			for i, v := range values {
-				row[i] = cell(v)
+				row[i], null[i] = cell(v), v == nil
+			}
+			if err = file.row(row, null); err != nil {
+				return out, err
+			}
+			if len(r.rows) >= file.keep() {
+				r.more++
+				continue
 			}
 			r.rows = append(r.rows, row)
+		}
+		if err = rows.Err(); err != nil {
+			return out, err
 		}
 		if len(r.columns) > 0 || len(out) == 0 {
 			out = append(out, r)
@@ -339,7 +443,7 @@ func database(ctx context.Context, dialect, dsn, token, script string, args []an
 
 // BigQuery: the secret is a service account key, optionally with
 // "location" and "endpoint" (for testing) next to its fields.
-func bigquery(ctx context.Context, secret, script string, args []any) ([]resultSet, error) {
+func bigquery(ctx context.Context, secret, script string, args []any, file *rowFile) ([]resultSet, error) {
 	var key struct {
 		ProjectID string `json:"project_id"`
 		Location  string `json:"location"`
@@ -379,13 +483,16 @@ func bigquery(ctx context.Context, secret, script string, args []any) ([]resultS
 		body["parameterMode"], body["queryParameters"] = "POSITIONAL", parameters
 	}
 	type response struct {
-		JobComplete  bool                                     `json:"jobComplete"`
-		JobReference struct{ JobID, Location string }         `json:"jobReference"`
-		Schema       struct{ Fields []struct{ Name string } } `json:"schema"`
-		Rows         []struct{ F []struct{ V any } }          `json:"rows"`
-		TotalRows    string                                   `json:"totalRows"`
-		NumDML       string                                   `json:"numDmlAffectedRows"`
-		Error        *struct{ Message string }                `json:"error"`
+		JobComplete  bool                             `json:"jobComplete"`
+		JobReference struct{ JobID, Location string } `json:"jobReference"`
+		PageToken    string                           `json:"pageToken"`
+		Schema       struct {
+			Fields []struct{ Name, Type, Mode string }
+		} `json:"schema"`
+		Rows      []struct{ F []struct{ V any } } `json:"rows"`
+		TotalRows string                          `json:"totalRows"`
+		NumDML    string                          `json:"numDmlAffectedRows"`
+		Error     *struct{ Message string }       `json:"error"`
 	}
 	call := func(method, url string, in any) (response, error) {
 		var r response
@@ -425,15 +532,42 @@ func bigquery(ctx context.Context, secret, script string, args []any) ([]resultS
 		return nil, err
 	}
 	out := resultSet{}
+	kinds := []columnKind{}
 	for _, f := range r.Schema.Fields {
 		out.columns = append(out.columns, f.Name)
-	}
-	for _, row := range r.Rows {
-		values := make([]string, len(row.F))
-		for i, f := range row.F {
-			values[i] = cell(f.V)
+		kind := kindOf(f.Type)
+		if f.Mode == "REPEATED" {
+			kind = jsonColumn
 		}
-		out.rows = append(out.rows, values)
+		kinds = append(kinds, kind)
+	}
+	if err = file.start(out.columns, kinds); err != nil {
+		return nil, err
+	}
+	for page := r; ; {
+		for _, row := range page.Rows {
+			values, null := make([]string, len(row.F)), make([]bool, len(row.F))
+			for i, f := range row.F {
+				values[i], null[i] = cell(f.V), f.V == nil
+				if _, text := f.V.(string); file != nil && !text && f.V != nil {
+					raw, _ := json.Marshal(f.V)
+					values[i] = string(raw)
+				}
+			}
+			if err = file.row(values, null); err != nil {
+				return nil, err
+			}
+			if len(out.rows) < file.keep() {
+				out.rows = append(out.rows, values)
+			}
+		}
+		if file == nil || page.PageToken == "" {
+			break
+		}
+		// A file takes every page of the result.
+		if page, err = call("GET", endpoint+"/bigquery/v2/projects/"+key.ProjectID+"/queries/"+r.JobReference.JobID+"?location="+r.JobReference.Location+"&maxResults=10000&pageToken="+url.QueryEscape(page.PageToken), nil); err != nil {
+			return nil, err
+		}
 	}
 	var total, dml int
 	fmt.Sscan(r.TotalRows, &total)
@@ -448,7 +582,7 @@ func bigquery(ctx context.Context, secret, script string, args []any) ([]resultS
 // Snowflake: the secret is JSON with account, user, privateKey (PKCS#8
 // PEM for key-pair authentication) and optionally warehouse, database,
 // schema, role and endpoint. One statement per run.
-func snowflake(ctx context.Context, secret, script string, args []any) ([]resultSet, error) {
+func snowflake(ctx context.Context, secret, script string, args []any, file *rowFile) ([]resultSet, error) {
 	var c struct {
 		Account, User, PrivateKey, Warehouse, Database, Schema, Role, Endpoint string
 	}
@@ -511,8 +645,9 @@ func snowflake(ctx context.Context, secret, script string, args []any) ([]result
 		Message           string `json:"message"`
 		StatementHandle   string `json:"statementHandle"`
 		ResultSetMetaData *struct {
-			NumRows int                     `json:"numRows"`
-			RowType []struct{ Name string } `json:"rowType"`
+			NumRows       int                           `json:"numRows"`
+			RowType       []struct{ Name, Type string } `json:"rowType"`
+			PartitionInfo []json.RawMessage             `json:"partitionInfo"`
 		} `json:"resultSetMetaData"`
 		Data  [][]*string `json:"data"`
 		Stats *struct {
@@ -560,22 +695,44 @@ func snowflake(ctx context.Context, secret, script string, args []any) ([]result
 	}
 	out := resultSet{}
 	if r.ResultSetMetaData != nil {
+		kinds := []columnKind{}
 		for _, t := range r.ResultSetMetaData.RowType {
 			out.columns = append(out.columns, t.Name)
+			kinds = append(kinds, kindOf(t.Type))
 		}
-		for _, row := range r.Data {
-			if len(out.rows) >= maxRows {
-				break
-			}
-			values := make([]string, len(row))
-			for i, v := range row {
-				if v == nil {
-					values[i] = "NULL"
-				} else {
-					values[i] = *v
+		if err = file.start(out.columns, kinds); err != nil {
+			return nil, err
+		}
+		data := r.Data
+		for part := 1; ; part++ {
+			for _, row := range data {
+				if file == nil && len(out.rows) >= maxRows {
+					break
+				}
+				values, null := make([]string, len(row)), make([]bool, len(row))
+				for i, v := range row {
+					if null[i] = v == nil; null[i] {
+						values[i] = "NULL"
+					} else {
+						values[i] = *v
+					}
+				}
+				if err = file.row(values, null); err != nil {
+					return nil, err
+				}
+				if len(out.rows) < file.keep() {
+					out.rows = append(out.rows, values)
 				}
 			}
-			out.rows = append(out.rows, values)
+			if file == nil || part >= len(r.ResultSetMetaData.PartitionInfo) {
+				break
+			}
+			// A file takes every partition of the result.
+			next, _, err := call("GET", endpoint+"/api/v2/statements/"+r.StatementHandle+"?partition="+strconv.Itoa(part), nil)
+			if err != nil {
+				return nil, err
+			}
+			data = next.Data
 		}
 		out.more = r.ResultSetMetaData.NumRows - len(out.rows)
 	}

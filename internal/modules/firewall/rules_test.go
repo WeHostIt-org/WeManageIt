@@ -478,7 +478,7 @@ func TestRuleChangeDockerWarning(t *testing.T) {
 	_, p, body := f.preview(ChangeInput{})
 	found := false
 	for _, w := range p.Warnings {
-		found = found || strings.Contains(w, "ports it publishes are forwarded to containers and do not pass these rules")
+		found = found || strings.Contains(w, "ports it publishes are forwarded to containers and do not pass the incoming rules")
 	}
 	if !found {
 		t.Fatalf("no Docker warning: %s", body)

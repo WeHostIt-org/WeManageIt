@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -58,9 +59,9 @@ var legacyUntil = time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)
 // token.
 var tokenHeaders = map[string]string{"deploy": "Deploy-Token", "private": "PRIVATE-TOKEN", "bearer": "Authorization"}
 
-// refreshAfter is how old the official catalog may get before the
-// Marketplace fetches it again.
-const refreshAfter = 6 * time.Hour
+// refreshAfter is how old any catalog may get before Core reads it again
+// (RunCatalogs), and retryAfter how soon it tries again after a failure.
+const refreshAfter, retryAfter = 6 * time.Hour, time.Hour
 
 // Catalog is a signed catalog: the official one, or one an administrator
 // added. Its read token is never returned; TokenSaved says one is saved.
@@ -323,8 +324,10 @@ func (m *Module) marketplace(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	// The official catalog is fetched when it is stale, or has never been
-	// tried; a failure is recorded and shown, and Refresh tries again.
+	// RunCatalogs reads every catalog in the background. The official one is
+	// also fetched here when it is stale or has never been tried, so a new
+	// installation lists plugins the first time the page opens; a failure is
+	// recorded and shown, and Refresh tries again.
 	if c, err := m.catalog(r.Context(), OfficialID); err == nil && c.PublicKey != "" &&
 		((c.FetchedAt == nil && c.Error == "") || (c.FetchedAt != nil && time.Since(*c.FetchedAt) > refreshAfter)) {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -673,7 +676,7 @@ func (m *Module) refresh(ctx context.Context, c Catalog) error {
 		index, _ := json.Marshal(x)
 		// The serial is checked again here, so two refreshes cannot race
 		// an older index in.
-		tag, e := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='',
+		tag, e := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),checked_at=now(),last_error='',
 		  serial=CASE WHEN $5 THEN $3 ELSE GREATEST(serial,$3) END,channel=CASE WHEN $4='' THEN channel ELSE $4 END
 		 WHERE id::text=$1 AND (($5 AND channel=$6) OR (serial<=$3 AND (channel='' OR $4='' OR channel=$4)))`,
 			c.ID, index, x.Serial, x.Channel, upgrade, frozenChannel)
@@ -686,8 +689,65 @@ func (m *Module) refresh(ctx context.Context, c Catalog) error {
 			return nil
 		}
 	}
-	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_catalogs SET last_error=$2 WHERE id::text=$1`, c.ID, err.Error())
+	// A read cut short, such as by Core stopping, says nothing about the catalog.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return err
+	}
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_catalogs SET last_error=$2,checked_at=now() WHERE id::text=$1`, c.ID, err.Error())
 	return err
+}
+
+// RunCatalogs keeps every catalog current until ctx ends, so new versions
+// show without anyone choosing Refresh and an index is renewed well before
+// it expires.
+func (m *Module) RunCatalogs(ctx context.Context) {
+	tick := time.NewTicker(10 * time.Minute)
+	defer tick.Stop()
+	for {
+		m.refreshDue(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// refreshDue reads again each catalog last tried over refreshAfter ago, or
+// over retryAfter ago when that try failed. Each is claimed in the database
+// first, so several Core replicas read it once between them. One catalog's
+// failure is recorded on it and does not hold up the others.
+func (m *Module) refreshDue(ctx context.Context) {
+	// A demo's database is read-only: nothing could be saved.
+	if platform.DatabaseReadOnly(ctx) {
+		return
+	}
+	cats, err := m.catalogs(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not list the plugin catalogs to refresh", "error", err)
+		return
+	}
+	for _, c := range cats {
+		// A build without an official key cannot verify that catalog.
+		if c.PublicKey == "" {
+			continue
+		}
+		tag, err := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET checked_at=now() WHERE id::text=$1
+		 AND COALESCE(checked_at,fetched_at,'-infinity')<now()-make_interval(secs=>CASE WHEN last_error<>'' THEN $3::float8 ELSE $2::float8 END)`,
+			c.ID, refreshAfter.Seconds(), retryAfter.Seconds())
+		if err != nil {
+			slog.WarnContext(ctx, "Could not refresh a plugin catalog", "catalog", c.Name, "error", err)
+			continue
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		one, cancel := context.WithTimeout(ctx, time.Minute)
+		if err := m.refresh(one, c); err != nil {
+			slog.WarnContext(ctx, "Could not refresh a plugin catalog", "catalog", c.Name, "error", err)
+		}
+		cancel()
+	}
 }
 
 func validTokenType(t string) bool {
@@ -743,7 +803,7 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 		sealed = m.Vault.Seal(in.Token)
 	}
 	id := platform.ID()
-	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,token,token_type,index_json,fetched_at,serial,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),$9,$10)`, id, in.Name, in.URL, in.PublicKey, in.Tier, sealed, in.TokenType, index, x.Serial, x.Channel)
+	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,token,token_type,index_json,fetched_at,checked_at,serial,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),now(),$9,$10)`, id, in.Name, in.URL, in.PublicKey, in.Tier, sealed, in.TokenType, index, x.Serial, x.Channel)
 	if err != nil {
 		platform.Error(w, 409, "A catalog with this name or address already exists")
 		return

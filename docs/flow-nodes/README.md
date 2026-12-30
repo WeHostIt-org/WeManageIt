@@ -70,7 +70,15 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |
 | Create Proxmox Guest | `wmi.proxmox.guest` | WeManageIt | Plans and creates a Proxmox guest, internal only, after an Approval of that guest. | [create-proxmox-guest.md](create-proxmox-guest.md) |
 | CrowdSec: Ban Address | `wmi.crowdsec.ban` | WeManageIt | Bans an address or range with CrowdSec for a while and with a reason, after an Approval. | [crowdsec-ban-address.md](crowdsec-ban-address.md) |
+| Create Cloud Server | `wmi.cloud.create` | WeManageIt | Creates a server at a cloud provider with the agent on it, after an Approval of the server and its price. | [create-cloud-server.md](create-cloud-server.md) |
+| Wait For Agent | `wmi.cloud.wait` | WeManageIt | Waits until the agent on a new cloud server has enrolled. | [wait-for-agent.md](wait-for-agent.md) |
+| Destroy Cloud Server | `wmi.cloud.destroy` | WeManageIt | Destroys a server WeManageIt created, after an Approval. | [destroy-cloud-server.md](destroy-cloud-server.md) |
+| Resize Cloud Server | `wmi.cloud.resize` | WeManageIt | Stops, resizes and starts a cloud server, after an Approval of the new price. | [resize-cloud-server.md](resize-cloud-server.md) |
+| Snapshot Cloud Server | `wmi.cloud.snapshot` | WeManageIt | Takes a snapshot of a cloud server WeManageIt created. | [snapshot-cloud-server.md](snapshot-cloud-server.md) |
+| Get Cloud Prices | `wmi.cloud.prices` | WeManageIt | Lists the sizes provider connections offer, cheapest first. | [get-cloud-prices.md](get-cloud-prices.md) |
+| Report Cloud Capacity | `wmi.cloud.report` | WeManageIt | Tells Cloud how full a server is, what it earns, or how many orders wait for a pool. | [report-cloud-capacity.md](report-cloud-capacity.md) |
 | Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
+| Stack or Container | `tenant.workload` | WeManageIt | Starts, stops, restarts, deploys or lists a tenant's Stacks and containers; inside a tenant only. | [stack-or-container.md](stack-or-container.md) |
 | Run Command on Server | `wmi.server.command` | WeManageIt | Runs a one-line command on agent-managed Servers, after an Approval. | [run-command-on-server.md](run-command-on-server.md) |
 | Incident | `wmi.incident` | WeManageIt | Creates, updates, moves along, reads or lists incidents. | [incident.md](incident.md) |
 | Page On-Call | `wmi.page` | WeManageIt | Pages an escalation policy, whoever is on call, or a person, and opens the incident. | [page-on-call.md](page-on-call.md) |
@@ -90,6 +98,8 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply, as text or JSON of a schema, within a token budget. | [ai-agent.md](ai-agent.md) |
 | Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |
 | Embeddings | `ai.embeddings` | AI | Turns each item's text into an embedding vector. | [embeddings.md](embeddings.md) |
+| Generate Image | `ai.image` | AI | Makes pictures from a description, as files or in an S3 bucket. | [generate-image.md](generate-image.md) |
+| Coding Agent | `ai.coder` | AI | Runs Claude Code, Codex CLI or an agent of your own on a task, in a container of a sandbox template, with a volume that keeps its files and session. | [coding-agent.md](coding-agent.md) |
 | LLM Call | `ai.llm` | AI | Asks a model once for each item, for text or JSON of a schema. | [llm-call.md](llm-call.md) |
 | MCP Client | `ai.mcp` | AI | Gives an AI Agent the tools of an MCP server, or of This WeManageIt. | [mcp-client.md](mcp-client.md) |
 | Text Splitter | `ai.textSplitter` | AI | Cuts documents into overlapping chunks small enough to embed. | [text-splitter.md](text-splitter.md) |

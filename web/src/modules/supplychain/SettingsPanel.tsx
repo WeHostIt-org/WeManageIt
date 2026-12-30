@@ -38,6 +38,7 @@ const texts = (s: Settings) => ({
   deny: s.denyLicences.join("\n"),
   releases: releaseLines(s.releases),
   other: s.otherImages,
+  starts: s.starts,
   limit: s.sbomLimitMib,
   perHour: s.sbomPerHour,
 });
@@ -73,6 +74,7 @@ function Form({
         denyLicences: lines(t.deny),
         releases,
         otherImages: t.other,
+        starts: t.starts,
         sbomLimitMib: t.limit,
         sbomPerHour: t.perHour,
         version: settings.version,
@@ -107,6 +109,21 @@ function Form({
           <option value="allow">Deploy</option>
           <option value="warn">Warn and Deploy</option>
           <option value="block">Block the Deployment</option>
+        </select>
+      </Field>
+      <Field
+        label="Containers That Start Outside a Deployment"
+        hint="Started by hand, or back after a reboot, from an image the rules do not accept. Before you choose Stop, look under Rules at what it would stop now."
+      >
+        <select
+          value={t.starts}
+          onChange={(e) =>
+            set({ starts: e.target.value as Settings["starts"] })
+          }
+        >
+          <option value="allow">Do Not Check</option>
+          <option value="warn">Report</option>
+          <option value="stop">Stop the Container</option>
         </select>
       </Field>
       <Field

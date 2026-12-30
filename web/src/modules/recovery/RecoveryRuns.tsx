@@ -2,6 +2,7 @@
 // plans, and the live run view: where the run stands, the one thing to do
 // next, the timeline of every step, measured times against the RTOs and
 // the run's record of who did what.
+import { Enlargeable } from "../../components/DiagramViewer";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -425,7 +426,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         </Panel>
         {now && (
           <Panel title="Current Step" meta={stepTypeLabels[now.type]}>
-            <StepDetail step={now} />
+            <StepDetail run={run.id} step={now} />
           </Panel>
         )}
       </div>
@@ -452,7 +453,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                     </span>
                     <strong>{s.title}</strong>{" "}
                     <Status tone={tone}>{text}</Status>
-                    <StepDetail step={s} compact />
+                    <StepDetail run={run.id} step={s} compact />
                     {s.cutover && <CutoverDetail step={s} />}
                   </div>
                   <StepActions
@@ -564,9 +565,11 @@ function NextButton({
 }
 
 function StepDetail({
+  run,
   step: s,
   compact,
 }: {
+  run: string;
   step: RunStep;
   compact?: boolean;
 }) {
@@ -611,11 +614,45 @@ function StepDetail({
               ) : (
                 e.text
               )}
+              {e.picture && (
+                <EvidencePicture run={run} picture={e.picture} step={s.title} />
+              )}
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+// EvidencePicture is the page a check step's monitor saw. A browser
+// journey's picture is only for people who may change the monitor.
+function EvidencePicture({
+  run,
+  picture,
+  step,
+}: {
+  run: string;
+  picture: string;
+  step: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = `/api/recovery/runs/${run}/pictures/${picture}`;
+  if (failed)
+    return (
+      <p className="muted">
+        You cannot see this picture. A browser journey's picture needs write
+        permission on its monitor.
+      </p>
+    );
+  return (
+    <Enlargeable
+      className="recovery-picture"
+      src={src}
+      loading="lazy"
+      alt={`Page seen by ${step}`}
+      onError={() => setFailed(true)}
+    />
   );
 }
 

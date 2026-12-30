@@ -1,0 +1,652 @@
+:root {
+  --page: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #16181d;
+  --muted: #5b6270;
+  --line: #d9dde4;
+  --field: #8a92a1;
+  --hover: #f0f3f8;
+  --accent: #1f5fd0;
+  --on-accent: #ffffff;
+  --good: #146c2e;
+  --warn: #7a4d00;
+  --bad: #b3261e;
+  --radius: 8px;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+:root[data-theme="dark"] {
+  --page: #101214;
+  --surface: #191919;
+  --ink: #efefef;
+  --muted: #a3a8b1;
+  --line: #34383f;
+  --field: #6d7480;
+  --hover: #24272d;
+  --accent: #8ab4ff;
+  --on-accent: #0b1220;
+  --good: #6fd58a;
+  --warn: #f2c268;
+  --bad: #ff9b93;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+#app {
+  container-type: inline-size;
+}
+.wv-app {
+  padding: 20px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.wv-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 28px;
+  gap: 12px;
+}
+.wv-item {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.wv-item > .wv-body {
+  height: 100%;
+}
+.wv-item button,
+.wv-item input,
+.wv-item select,
+.wv-item textarea,
+.wv-sheet button {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wv-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wv-text.title {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.wv-text.heading {
+  font-size: 18px;
+}
+.wv-text.small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.wv-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 13px 0;
+}
+.wv-card,
+.wv-statistic,
+.wv-table,
+.wv-chart,
+.wv-tabs {
+  height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.wv-card {
+  padding: 14px;
+  overflow: auto;
+}
+.wv-card > h2,
+.wv-sheet h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.wv-form {
+  display: flex;
+  flex-direction: column;
+}
+.wv-form > .wv-grid {
+  margin-bottom: 12px;
+}
+.wv-form > .wv-button {
+  align-self: flex-start;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  margin-top: auto;
+}
+.wv-statistic {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 14px;
+  overflow: hidden;
+}
+.wv-statistic span,
+.wv-statistic small {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wv-statistic strong {
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.wv-table,
+.wv-chart {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 0;
+}
+.wv-search {
+  margin: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.wv-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.wv-item table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.wv-item th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  text-align: left;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+  box-shadow: inset 0 -1px var(--line);
+}
+.wv-item th,
+.wv-item td {
+  padding: 8px 12px;
+}
+.wv-item th button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-weight: inherit;
+  cursor: pointer;
+}
+.wv-item td {
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.wv-item :is(td, th).number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wv-item tr.pick {
+  cursor: pointer;
+}
+.wv-item tr.pick:hover {
+  background: var(--hover);
+}
+.wv-item tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.wv-empty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--muted);
+}
+.wv-pages {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.wv-pages button,
+.wv-chart figcaption button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.wv-pages button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.wv-chart {
+  padding: 10px 12px 6px;
+}
+.wv-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.wv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wv-legend i,
+.wv-tip i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+.wv-plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.wv-plot svg {
+  display: block;
+  position: absolute;
+}
+.wv-plot text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.wv-plot .grid {
+  stroke: var(--line);
+}
+.wv-plot .base {
+  stroke: var(--field);
+}
+.wv-plot .dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.wv-tip {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 14%);
+  font-size: 13px;
+  pointer-events: none;
+}
+.wv-tip b {
+  margin-left: 10px;
+  float: right;
+}
+.wv-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.wv-picture.empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--field);
+  color: var(--muted);
+}
+button.wv-picture {
+  cursor: pointer;
+}
+.wv-picture img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.wv-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wv-badge.good {
+  color: var(--good);
+}
+.wv-badge.warn {
+  color: var(--warn);
+}
+.wv-badge.bad {
+  color: var(--bad);
+}
+.wv-button {
+  width: 100%;
+  height: 100%;
+  min-height: 28px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  cursor: pointer;
+}
+.wv-item .wv-button.primary,
+.wv-sheet .wv-button.primary {
+  color: var(--on-accent);
+}
+.wv-button.plain {
+  background: var(--surface);
+  border-color: var(--field);
+}
+.wv-item .wv-button.danger,
+.wv-sheet .wv-button.danger {
+  background: var(--surface);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.wv-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.wv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+}
+.wv-field label {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wv-field input,
+.wv-field select,
+.wv-field textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.wv-field textarea {
+  padding: 8px 10px;
+  resize: none;
+}
+.wv-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+.wv-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.wv-tabs {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.wv-tabs > [role="tablist"] {
+  display: flex;
+  gap: 4px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.wv-tabs > [role="tablist"] button {
+  padding: 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wv-tabs [aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.wv-tabs > [role="tabpanel"] {
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+}
+.wv-sheet {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.wv-sheet::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.wv-sheet > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wv-sheet > header button {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+.wv-answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.wv-answers .wv-button {
+  width: auto;
+  height: 36px;
+}
+.wv-toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 32px));
+}
+.wv-toasts > div {
+  padding: 10px 14px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+.wv-toasts > .bad,
+.wv-problem {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+.wv-toasts > .good {
+  color: var(--good);
+  border-color: var(--good);
+}
+.wv-problem {
+  height: 100%;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 13px;
+}
+/* On a phone, what is on a grid follows in reading order. */
+@container (max-width: 640px) {
+  .wv-app {
+    padding: 14px;
+  }
+  .wv-app:not(.editing) .wv-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wv-app:not(.editing) .wv-item {
+    height: var(--tall);
+  }
+  .wv-app:not(.editing) .wv-item:has(> .wv-body > .wv-text),
+  .wv-app:not(.editing) .wv-item:has(> .wv-body > .wv-card) {
+    height: auto;
+    min-height: var(--tall);
+  }
+}
+/* The editor's canvas. */
+.wv-app.editing {
+  min-height: 100vh;
+  padding-bottom: 80px;
+}
+.editing .wv-grid {
+  min-height: 68px;
+}
+.wv-app.editing > .wv-grid {
+  min-height: calc(100vh - 160px);
+}
+.wv-columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+  pointer-events: none;
+}
+.wv-columns i {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.editing .wv-item {
+  cursor: grab;
+  touch-action: none;
+}
+.editing .wv-item > .wv-body {
+  pointer-events: none;
+}
+.editing .wv-item > .wv-body .wv-item,
+.editing .wv-item > .wv-body .wv-grid,
+.editing .wv-item > .wv-body [role="tablist"] {
+  pointer-events: auto;
+}
+.editing .wv-item:hover {
+  outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 3px;
+}
+.editing .wv-item.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.editing .wv-item.hidden {
+  opacity: 0.45;
+}
+.editing .wv-item.dragged {
+  opacity: 0.35;
+}
+.wv-tag {
+  position: absolute;
+  z-index: 5;
+  top: -26px;
+  left: -4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wv-item[data-top="true"] > .wv-tag {
+  top: auto;
+  bottom: -26px;
+}
+.wv-corner {
+  position: absolute;
+  z-index: 6;
+  right: -11px;
+  bottom: -11px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.wv-ghost {
+  z-index: 4;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+.wv-below {
+  margin: 28px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.wv-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+  text-align: center;
+}
+@media print {
+  .wv-toasts {
+    display: none;
+  }
+}

@@ -41,6 +41,7 @@ import {
   Group,
   Keyboard,
   Maximize,
+  Maximize2,
   Minus,
   Network,
   Pause,
@@ -649,6 +650,9 @@ export type BuilderProps = {
   listens?: Record<string, number>;
   // onPin pins the node's output from the shown run, or unpins it (P).
   onPin?: (id: string) => void;
+  // onFullScreen fills the screen with the editor, or leaves it.
+  onFullScreen?: () => void;
+  fullScreen?: boolean;
   // request asks the canvas to do something from outside, such as the
   // command bar; at changes with each request.
   request?: CanvasRequest;
@@ -694,6 +698,8 @@ function Canvas({
   changes,
   listens,
   onPin,
+  onFullScreen,
+  fullScreen = false,
   request,
 }: BuilderProps) {
   const flow = useReactFlow();
@@ -736,6 +742,12 @@ function Canvas({
   const measured = useRef(new Map<string, { width: number; height: number }>());
   const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
+  // The canvas says how to select an area until the person has done it.
+  const [hint, setHint] = useState(() => !seen(HINT_KEY));
+  const areaSelected = () => {
+    if (hint) markSeen(HINT_KEY);
+    setHint(false);
+  };
   const [palette, setPalette] = useState<null | {
     connect?: { from: string; handle: string; at: [number, number] };
   }>(null);
@@ -833,8 +845,12 @@ function Canvas({
     const out: Node[] = [];
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
     const tools = toolsOf(graph);
-    const wired = new Set(graph.edges.flatMap((e) => [e.source, e.target]));
-    const hasAgent = graph.nodes.some((n) => n.type === AGENT);
+    // An agent's own tools do not keep it from being another agent's tool.
+    const wired = new Set(
+      graph.edges.flatMap((e) =>
+        isToolEdge(graph, e) ? [e.target] : [e.source, e.target],
+      ),
+    );
     for (const x of graph.groups ?? []) {
       const members = x.modules
         .map((m) => byId.get(m))
@@ -937,7 +953,10 @@ function Canvas({
       // take its Tools.
       const toolHandle =
         asTool !== undefined ||
-        (!readOnly && hasAgent && canBeTool(n, spec) && !wired.has(n.id));
+        (!readOnly &&
+          graph.nodes.some((a) => a.type === AGENT && a.id !== n.id) &&
+          canBeTool(n, spec) &&
+          !wired.has(n.id));
       out.push(
         memo(
           n.id,
@@ -1165,8 +1184,12 @@ function Canvas({
           sameList(next.notes, s.notes) &&
           sameList(next.groups, s.groups)
         )
-      )
+      ) {
+        // Selecting an area reports nodes and then their edges, before
+        // this renders again: the edges must not undo the nodes.
+        selRef.current = next;
         onSelection(next);
+      }
       if (measuredChanged) setTick((t) => t + 1);
     },
     [change, onSelection, readOnly, flow],
@@ -1182,7 +1205,10 @@ function Canvas({
           if (c.selected && i < 0) edges.push(c.id);
           if (!c.selected && i >= 0) edges.splice(i, 1);
         }
-      if (!sameList(edges, s.edges)) onSelection({ ...s, edges });
+      if (!sameList(edges, s.edges)) {
+        selRef.current = { ...s, edges };
+        onSelection(selRef.current);
+      }
     },
     [onSelection],
   );
@@ -1463,6 +1489,8 @@ function Canvas({
     if (k === "-" && !mod)
       return run(() => void flow.zoomOut({ duration: 150 }));
     if (e.key === "?") return run(() => setHelp(true));
+    if (k === "f" && !mod && !e.altKey && onFullScreen)
+      return run(onFullScreen);
     const one =
       selection.nodes.length === 1 &&
       !selection.notes.length &&
@@ -1669,7 +1697,8 @@ function Canvas({
             nodesDraggable={!readOnly}
             nodesConnectable={!readOnly}
             deleteKeyCode={null}
-            selectionKeyCode="Shift"
+            selectionKeyCode={AREA_KEYS}
+            onSelectionEnd={areaSelected}
             multiSelectionKeyCode={isMac ? "Meta" : "Control"}
             fitView
             fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
@@ -1727,6 +1756,11 @@ function Canvas({
               <span>Add Node</span>
             </button>
           )}
+          {hint && !readOnly && graph.nodes.length > 1 && (
+            <p className="bn-hint">
+              <kbd>{isMac ? "⌘" : "Ctrl"}</kbd> and drag to select several nodes
+            </p>
+          )}
           <div className="bn-controls" role="toolbar" aria-label="Canvas">
             <button
               type="button"
@@ -1757,6 +1791,15 @@ function Canvas({
             >
               <Maximize size={14} /> Fit
             </button>
+            {onFullScreen && !fullScreen && (
+              <button
+                type="button"
+                title="Fill the screen (F)"
+                onClick={onFullScreen}
+              >
+                <Maximize2 size={14} /> Full Screen
+              </button>
+            )}
             {!readOnly && (
               <>
                 <button type="button" onClick={() => void tidyUp()}>
@@ -1797,6 +1840,25 @@ function Canvas({
   );
 }
 
+// Held while dragging, these select an area. One array for every render: a
+// new one would make the canvas forget the key that is held down.
+const AREA_KEYS = ["Shift", isMac ? "Meta" : "Control"];
+const HINT_KEY = "wmi.flows.selected-area";
+function seen(key: string) {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+function markSeen(key: string) {
+  try {
+    localStorage.setItem(key, "1");
+  } catch {
+    // The hint shows again next time.
+  }
+}
+
 function isTyping(el: Element | null) {
   if (!el) return false;
   const tag = el.tagName;
@@ -1822,7 +1884,9 @@ const shortcutRows: [string, string][] = [
   ["Shift Alt T", "Tidy Up"],
   ["1 · 0 · + and −", "Fit · 100% · Zoom"],
   ["Arrow keys", "Move the selection (Shift for bigger steps)"],
-  ["Shift-drag", "Select an area"],
+  ["Ctrl-drag or Shift-drag", "Select an area"],
+  ["Ctrl-click", "Add a node to the selection, or take it out"],
+  ["F", "Full screen"],
   ["Ctrl S", "Save"],
   ["Enter", "Open the selected node's details"],
   ["Shift Enter", "Run the selected node"],

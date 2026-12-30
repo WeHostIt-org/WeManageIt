@@ -90,6 +90,9 @@ export interface Context<Connection = Record<string, unknown>> {
   scope: { id: string; name: string; workspace?: string } | null;
   /** The workspace the call is for, with the caller's role there. */
   workspace: { id: string; role: string } | null;
+  // API 24
+  /** The tenant the call is for; null on the platform. Its store and secrets are the tenant's own, and ctx.wmi acts as the caller inside the tenant. */
+  tenant: { id: string; slug: string; name: string; role: string } | null;
   /** What a Core feature that manages the connection told the plugin. */
   connectionMeta: Record<string, string>;
   logs: { write(lines: LogLine[]): Promise<{ written: number }> };
@@ -97,7 +100,11 @@ export interface Context<Connection = Record<string, unknown>> {
   session: { baseUrl(host: string): Promise<string> };
   // API 17
   /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
-  backups: { state(servers?: string[]): Promise<BackupCoverage> };
+  backups: {
+    state(servers?: string[]): Promise<BackupCoverage>;
+    /** API 24: the containers that run the plugin's own apps (contributes.apps), each with its volumes. */
+    apps(): Promise<AppBackup[]>;
+  };
   // API 20
   /** Host files: the folders connection.folders declares, on the server the connection chose. */
   files: {
@@ -143,6 +150,15 @@ export interface BackupCoverage {
   verifyDays: number;
 }
 
+type CoveredState = BackupCoverage["servers"][number]["resources"][number];
+
+/** A container that runs one of the plugin's apps, as protected as its weakest mount, and its named volumes (API 24). */
+export interface AppBackup extends CoveredState {
+  app: string;
+  server: { id: string; name: string };
+  volumes: CoveredState[];
+}
+
 /** What an assets collection returns (contributes.assets). */
 export interface AssetsPage {
   assets: { type: string; id: string; name: string; facts?: Record<string, string | number | boolean>; identifiers?: Record<string, string | string[]> }[];
@@ -167,7 +183,7 @@ export interface ImportScan {
 }
 
 /** What a site route's apply handler gets (contributes.siteRoute, API 17): to Core only. */
-export interface SiteRouteInput { key: string; host: string; target: string }
+export interface SiteRouteInput { key: string; host: string; target: string; /** API 24, with purge. */ cache?: boolean; /** API 24, with protect. */ protect?: boolean }
 
 /** What a site route's apply handler returns: id goes back to remove, note is shown. */
 export interface SiteRouteMade { id: string; note?: string }
@@ -192,6 +208,21 @@ export interface SecretRotatorInput { settings: Record<string, string>; value: s
 
 /** What a secret rotator's create handler returns: the new token. */
 export interface SecretRotatorMade { value: string }
+
+/** What a customer context handler gets (contributes.workCustomer, API 24): who raised a service desk request, never what they wrote beyond its summary. */
+export interface WorkCustomerInput { customer: { email: string; name: string; organisation: string }; summary: string; issueKey: string; projectKey: string }
+
+/** What a customer context handler returns: blocks for the agent, and identifiers ("scheme:value") of the inventory assets the request is about. */
+export interface WorkCustomerResult { blocks: unknown[]; assets?: string[] }
+
+/** What a sign-on's apply handler gets (contributes.signOn, API 24): to Core only. */
+export interface SignOnInput { key: string; name: string; slug: string; url: string; redirectUris: string[] }
+
+/** What a sign-on's apply handler returns: the OpenID Connect client it made. id goes back to remove; discovery is the provider's configuration address when it is not the issuer's own; note is shown. */
+export interface SignOnMade { id: string; issuer: string; clientId: string; clientSecret: string; discovery?: string; note?: string }
+
+/** What a sign-on's remove handler gets. id is empty when apply failed. */
+export interface SignOnRemoval { key: string; id: string }
 
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 

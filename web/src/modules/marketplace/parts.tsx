@@ -1,7 +1,7 @@
 // Pieces the plugin page, its blocks and contributed panels share: calling a
 // handler, showing its failure, formatting values, row menus and action
 // dialogs.
-import { useEffect, useState, type FormEvent } from "react";
+import { useContext, useEffect, useState, type FormEvent } from "react";
 import { Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -18,6 +18,28 @@ import type { Action, Column, FileOut } from "./types";
 import { ErrorSummary } from "../../components/ErrorSummary";
 import { shortError } from "../../lib/errorSummary";
 import { noteRead } from "./reads";
+import { InTenant } from "../../lib/in-tenant";
+
+// A tenant's pages reach their plugins at the tenant's own addresses. Core
+// decides which of the two a session may use; entering or leaving a tenant
+// loads the app again.
+let root = "/plugins";
+export function pluginsOfTenant() {
+  root = "/tenant/plugins";
+}
+/** pluginPath is where Core answers for a plugin. */
+export const pluginPath = (id: string) => `${root}/${encodeURIComponent(id)}`;
+
+/** AppLink is a plugin's link to a page of WeManageIt. Inside a tenant those
+ * pages are the platform's, so only its words show. */
+export function AppLink({ href, label }: { href: string; label: string }) {
+  if (useContext(InTenant)) return <>{label}</>;
+  return (
+    <a href={href} className="plugin-link">
+      {label}
+    </a>
+  );
+}
 
 export type Row = Record<string, unknown>;
 export type CallResult = { result?: unknown; error?: string; logs?: string };
@@ -41,7 +63,7 @@ export async function call(
     throw e;
   };
   const r = await api<CallResult>(
-    `/plugins/${encodeURIComponent(plugin)}/call/${encodeURIComponent(handler)}`,
+    `${pluginPath(plugin)}/call/${encodeURIComponent(handler)}`,
     "POST",
     {
       args,
@@ -111,6 +133,26 @@ export function format(c: Column, v: unknown) {
       return (
         <code>{typeof v === "object" ? JSON.stringify(v) : String(v)}</code>
       );
+    case "meter": {
+      // API 24: { value, max, text }; a value near its max is marked.
+      const m = v as { value?: unknown; max?: unknown; text?: unknown };
+      const value = Number(m.value),
+        max = Number(m.max),
+        words = String(m.text ?? (Number.isFinite(value) ? value : "—"));
+      if (!Number.isFinite(value) || !(max > 0)) return words;
+      const share = Math.min(100, Math.max(0, (value / max) * 100));
+      return (
+        <span className="plugin-meter">
+          <span className="plugin-meter-bar" aria-hidden="true">
+            <span
+              className={share >= 90 ? "high" : undefined}
+              style={{ width: `${share}%` }}
+            />
+          </span>
+          <span className="plugin-meter-words">{words}</span>
+        </span>
+      );
+    }
     case "link": {
       // API 5: an https address or { href, label }; a #… link stays here.
       const o =
@@ -130,12 +172,7 @@ export function format(c: Column, v: unknown) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         );
-      if (href.startsWith("#"))
-        return (
-          <a href={href} className="plugin-link">
-            {label}
-          </a>
-        );
+      if (href.startsWith("#")) return <AppLink href={href} label={label} />;
       return label || "—";
     }
     case "status": {

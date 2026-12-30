@@ -188,6 +188,32 @@ func (f tenancyFixture) tenantServersAndTelemetry(cover func(...string), clean f
 			t.Fatalf("%s: %s", q, body)
 		}
 	}
+	// What a tenant keeps: read, exported, limited and deleted as itself.
+	cover("GET /api/tenant/telemetry", "PUT /api/tenant/telemetry", "POST /api/tenant/telemetry/delete", "GET /api/tenant/telemetry/export")
+	export := func(c *http.Client, signal string) string {
+		t.Helper()
+		return string(f.expect(c, "GET", "/api/tenant/telemetry/export?from=now-1h&signal="+signal, nil, nil, 200, ""))
+	}
+	for _, signal := range []string{"logs", "metrics"} {
+		out := export(ann, signal)
+		clean("alpha", "GET /api/tenant/telemetry/export "+signal, []byte(out))
+		if !strings.Contains(out, `"records":1`) {
+			t.Fatalf("alpha's export of %s: %s", signal, out)
+		}
+	}
+	f.expect(ann, "GET", "/api/tenant/telemetry/export?signal=logs&server="+bravoServer, nil, nil, 404, "Server not found")
+	clean("alpha", "GET /api/tenant/telemetry", f.expect(ann, "GET", "/api/tenant/telemetry", nil, nil, 200, ""))
+	clean("alpha", "PUT /api/tenant/telemetry", f.expect(ann, "PUT", "/api/tenant/telemetry", map[string]any{"logDays": 1, "metricDays": 1, "version": 0}, nil, 200, ""))
+	clean("alpha", "POST /api/tenant/telemetry/delete", f.expect(ann, "POST", "/api/tenant/telemetry/delete",
+		map[string]any{"logs": true, "metrics": true, "server": shared, "confirm": "alpha"}, nil, 200, ""))
+	for _, signal := range []string{"logs", "metrics"} {
+		if out := export(ann, signal); !strings.Contains(out, `"records":0`) {
+			t.Fatalf("alpha's %s after deleting them: %s", signal, out)
+		}
+		if out := export(ben, signal); !strings.Contains(out, `"records":1`) {
+			t.Fatalf("bravo's %s after alpha deleted its own: %s", signal, out)
+		}
+	}
 	// The workspace's own routes stay closed inside tenants.
 	for _, path := range []string{"/api/observe/settings", "/api/observe/tail?query=%7B%7D", "/api/observe/history"} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")

@@ -1,11 +1,12 @@
 // File Integrity (docs/FILE-INTEGRITY.md), Security analytics phase SA2:
-// the agent sends metadata and hashes of the files below the watched paths,
-// never their contents, and the host's users, groups, kernel modules and
+// the agent sends metadata and hashes of the files below the watched paths
+// (and, where someone chose so, masked copies of listed configuration
+// files), and the host's users, groups, kernel modules and
 // containers with host access; Core records what changed. Detection rules
 // over the "fim" source raise alerts; nothing here changes a Server. The
 // overview reads again every 15 seconds while the page is visible and not
 // paused.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pause, Play, RefreshCw } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -26,6 +27,7 @@ import {
 import { confirmAction } from "../../components/ConfirmDialog";
 import { HelpTip } from "../../components/HelpTip";
 import { useLiveRead } from "../firewall/live";
+import { Diff } from "../firewall/Managed";
 import {
   allowedRoots,
   bytes,
@@ -36,6 +38,7 @@ import {
   changeTone,
   configChanges,
   configProblems,
+  defaultConfig,
   itemName,
   serverState,
   shortHash,
@@ -44,6 +47,8 @@ import {
   stoppedText,
   type FIMChange,
   type FIMConfig,
+  type FIMDiff,
+  type FIMGroup,
   type FIMOverview,
   type FIMServer,
   type FIMSettings,
@@ -51,11 +56,11 @@ import {
 } from "./model";
 import { SettingScope } from "../../components/SettingsSection";
 
-type TabId = "changes" | "servers" | "settings";
+type TabId = "changes" | "servers" | "groups" | "settings";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
-  return t === "servers" || t === "settings" ? t : "changes";
+  return t === "servers" || t === "groups" || t === "settings" ? t : "changes";
 }
 
 function setHash(tab: TabId) {
@@ -310,6 +315,76 @@ function StateFacts({ s, label }: { s: FIMState | null; label: string }) {
   );
 }
 
+/** Difference shows what changed inside a file, once asked for. */
+function Difference({ id }: { id: number }) {
+  const [diff, setDiff] = useState<FIMDiff | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function show() {
+    setBusy(true);
+    try {
+      setDiff(await api<FIMDiff>(`/fim/changes/${id}/diff`));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <ErrorBox error={error} stay />
+      {!diff ? (
+        <button type="button" disabled={busy} onClick={() => void show()}>
+          {busy ? "Loading…" : "Show Difference"}
+        </button>
+      ) : (
+        <Panel
+          title="Difference"
+          detail="Passwords, keys and tokens are hidden."
+        >
+          {diff.onlyMasked ? (
+            <p className="panel-text">
+              Only hidden values changed, such as a password.
+            </p>
+          ) : (
+            <Diff lines={diff.lines} label="What changed inside the file" />
+          )}
+          {diff.truncated && (
+            <p className="panel-note">The end is left out: it is too long.</p>
+          )}
+        </Panel>
+      )}
+    </>
+  );
+}
+
+/** TextPaths lists the files whose text may be kept. */
+function TextPaths() {
+  const [list, setList] = useState<string[] | null>(null);
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open && !list)
+          api<string[]>("/fim/text-paths")
+            .then(setList)
+            .catch(() => setList([]));
+      }}
+    >
+      <summary>Which Files</summary>
+      {list && (
+        <ul className="plain-list">
+          {list.map((p) => (
+            <li key={p}>
+              <code>{p}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 function ChangeDialog({ c, onClose }: { c: FIMChange; onClose: () => void }) {
   return (
     <Modal title={itemName(c.path, c.kind)} onClose={onClose} wide>
@@ -338,13 +413,17 @@ function ChangeDialog({ c, onClose }: { c: FIMChange; onClose: () => void }) {
       {c.before?.sha256 && c.after?.sha256 && (
         <p className="help-text">
           Contents changed: {shortHash(c.before.sha256)} became{" "}
-          {shortHash(c.after.sha256)}. WeManageIt keeps hashes, never the files'
-          contents.
+          {shortHash(c.after.sha256)}.
+          {!c.diff &&
+            " Only hashes were kept, so what changed inside is not known."}
         </p>
       )}
-      <div className="workspace-columns">
-        <StateFacts s={c.before} label="Before" />
-        <StateFacts s={c.after} label="After" />
+      <div className="fim-change">
+        {c.diff && <Difference id={c.id} />}
+        <div className="panel-grid">
+          <StateFacts s={c.before} label="Before" />
+          <StateFacts s={c.after} label="After" />
+        </div>
       </div>
       <div className="form-actions">
         <button type="button" onClick={onClose}>
@@ -355,71 +434,44 @@ function ChangeDialog({ c, onClose }: { c: FIMChange; onClose: () => void }) {
   );
 }
 
-/** ServerDialog changes what is watched on a Server, after a preview of
- * the change. */
+/** ServerDialog changes what is watched on a Server. */
 function ServerDialog({
   server,
   canCollect,
+  diffsAllowed,
   onClose,
   onSaved,
 }: {
   server: FIMServer;
   canCollect: boolean;
+  diffsAllowed: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [before, setBefore] = useState<FIMConfig | null>(null),
-    [c, setC] = useState<FIMConfig | null>(null),
-    [paths, setPaths] = useState(""),
-    [exclude, setExclude] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api<FIMConfig>(`/environments/${server.environmentId}/fim`)
-      .then((got) => {
-        setBefore(got);
-        setC(got);
-        setPaths(got.paths.join("\n"));
-        setExclude(got.exclude.join("\n"));
-      })
-      .catch((e) => setError(message(e)));
-  }, [server.environmentId]);
-  if (!c || !before)
-    return (
-      <Modal title={`File Integrity on ${server.name}`} onClose={onClose}>
-        {error ? <ErrorBox error={error} stay /> : <LoadingPlaceholder />}
-      </Modal>
-    );
-  const next = { ...c, paths: splitLines(paths), exclude: splitLines(exclude) };
-  const problems = configProblems(next);
-  const changes = configChanges(before, next);
-  const locked = !canCollect || !server.eligible;
-  const num = (v: string) => Math.round(Number(v) || 0);
-  async function save() {
-    const ok = await confirmAction({
-      title: `Change File Integrity on “${server.name}”?`,
-      body:
-        changes.join(". ") +
-        ". Scans read metadata and hashes only; nothing on the Server changes.",
-      confirmLabel: "Save",
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await api<FIMConfig>(
-        `/environments/${server.environmentId}/fim`,
-        "PUT",
-        next,
-      );
-      onSaved();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
-    }
-  }
+  const path = `/environments/${server.environmentId}/fim`;
+  const read = useCallback(() => api<FIMConfig>(path), [path]);
   return (
-    <Modal title={`File Integrity on ${server.name}`} onClose={onClose} wide>
-      <ErrorBox error={error} />
+    <WatchDialog
+      name={server.name}
+      path={path}
+      read={read}
+      locked={!canCollect || !server.eligible}
+      diffsAllowed={diffsAllowed}
+      follow={(c) =>
+        c.groupId
+          ? `This Server follows its group ${server.group ?? ""}. Saving gives it a choice of its own.`
+          : ""
+      }
+      drop={{
+        // Only a Server with a choice of its own has something to drop.
+        when: (c) => c.version > 0 && !c.groupId,
+        label: "Drop Own Choice",
+        title: `Drop the Choice of “${server.name}”?`,
+        body: "The Server follows its group again, or is no longer watched when no group of it has a choice. Its baseline is forgotten; changes already recorded stay.",
+      }}
+      onClose={onClose}
+      onSaved={onSaved}
+    >
       {!server.eligible && (
         <p className="notice warning" role="note">
           Turn on host management for this Server, through its agent, to watch
@@ -430,6 +482,151 @@ function ServerDialog({
         <p className="help-text">
           Changing what is watched needs the File Integrity Collection right or
           an administrator.
+        </p>
+      )}
+    </WatchDialog>
+  );
+}
+
+/** GroupDialog changes what is watched on the Servers of a group. */
+function GroupDialog({
+  group,
+  diffsAllowed,
+  onClose,
+  onSaved,
+}: {
+  group: FIMGroup;
+  diffsAllowed: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const read = useCallback(
+    async () => group.config ?? defaultConfig(),
+    [group],
+  );
+  return (
+    <WatchDialog
+      name={group.name}
+      path={`/fim/groups/${group.id}`}
+      read={read}
+      locked={false}
+      diffsAllowed={diffsAllowed}
+      drop={{
+        when: (c) => c.version > 0,
+        label: "Remove Choice",
+        title: `Remove the Choice for “${group.name}”?`,
+        body: "Its Servers without a choice of their own are no longer watched, and their baselines are forgotten. Changes already recorded stay.",
+      }}
+      onClose={onClose}
+      onSaved={onSaved}
+    >
+      <p className="help-text">
+        Holds for the group's Servers, also those that join later, except the{" "}
+        {group.own} with a choice of their own. A Server in several groups with
+        a choice follows the one chosen first.
+      </p>
+    </WatchDialog>
+  );
+}
+
+/** WatchDialog is the choice of what is watched, saved after a preview of
+ * the change. */
+function WatchDialog({
+  name,
+  path,
+  read,
+  locked,
+  diffsAllowed,
+  follow,
+  drop,
+  onClose,
+  onSaved,
+  children,
+}: {
+  name: string;
+  path: string;
+  read: () => Promise<FIMConfig>;
+  locked: boolean;
+  diffsAllowed: boolean;
+  /** follow says where the choice shown comes from. */
+  follow?: (c: FIMConfig) => string;
+  drop: {
+    when: (c: FIMConfig) => boolean;
+    label: string;
+    title: string;
+    body: string;
+  };
+  onClose: () => void;
+  onSaved: () => void;
+  children: ReactNode;
+}) {
+  const [before, setBefore] = useState<FIMConfig | null>(null),
+    [c, setC] = useState<FIMConfig | null>(null),
+    [paths, setPaths] = useState(""),
+    [exclude, setExclude] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    read()
+      .then((got) => {
+        setBefore(got);
+        setC(got);
+        setPaths(got.paths.join("\n"));
+        setExclude(got.exclude.join("\n"));
+      })
+      .catch((e) => setError(message(e)));
+  }, [read]);
+  if (!c || !before)
+    return (
+      <Modal title={`File Integrity on ${name}`} onClose={onClose}>
+        {error ? <ErrorBox error={error} stay /> : <LoadingPlaceholder />}
+      </Modal>
+    );
+  const next = { ...c, paths: splitLines(paths), exclude: splitLines(exclude) };
+  const problems = configProblems(next);
+  const changes = configChanges(before, next);
+  const num = (v: string) => Math.round(Number(v) || 0);
+  async function save() {
+    const ok = await confirmAction({
+      title: `Change File Integrity on “${name}”?`,
+      body: changes.join(". ") + ". Nothing on the Server changes.",
+      confirmLabel: "Save",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api<FIMConfig>(path, "PUT", next);
+      onSaved();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  async function forget() {
+    if (!before) return;
+    const ok = await confirmAction({
+      title: drop.title,
+      body: drop.body,
+      confirmLabel: drop.label,
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api(`${path}?version=${before.version}`, "DELETE");
+      onSaved();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`File Integrity on ${name}`} onClose={onClose} wide>
+      <ErrorBox error={error} />
+      {children}
+      {follow?.(before) && (
+        <p className="notice" role="note">
+          {follow(before)}
         </p>
       )}
       <fieldset
@@ -443,7 +640,7 @@ function ServerDialog({
             checked={c.enabled}
             onChange={(e) => setC({ ...c, enabled: e.target.checked })}
           />{" "}
-          Watch This Server's Files
+          Watch Files
           <small className="help-text">
             The agent sends sizes, permissions, owners, times and SHA-256
             hashes. Files that may hold secrets, such as private keys and
@@ -487,6 +684,22 @@ function ServerDialog({
             the Docker socket mounted.
           </small>
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={c.diffs}
+            disabled={!diffsAllowed && !c.diffs}
+            onChange={(e) => setC({ ...c, diffs: e.target.checked })}
+          />{" "}
+          Show What Changed Inside Configuration Files
+          <small className="help-text">
+            Keeps a copy of the listed configuration files. The agent hides
+            passwords, keys and tokens before anything leaves the Server.
+            {!diffsAllowed &&
+              " An administrator must allow this under Settings first."}
+          </small>
+        </label>
+        <TextPaths />
         <div className="form-grid">
           <Field label="Scan Every (Minutes)" hint="15 to 1,440.">
             <input
@@ -578,6 +791,11 @@ function ServerDialog({
         <button type="button" onClick={onClose}>
           Cancel
         </button>
+        {!locked && drop.when(before) && (
+          <button type="button" disabled={busy} onClick={() => void forget()}>
+            {drop.label}
+          </button>
+        )}
         {!locked && (
           <button
             type="button"
@@ -653,6 +871,9 @@ function ServersTab({
                     </td>
                     <td>
                       <Status tone={st.tone}>{st.text}</Status>
+                      {s.group && (
+                        <div className="muted">Follows {s.group}</div>
+                      )}
                       {s.message && s.state !== "ok" && (
                         <div className="muted">{s.message}</div>
                       )}
@@ -724,6 +945,108 @@ function ServersTab({
   );
 }
 
+/** GroupsTab chooses what is watched on whole groups of Servers. */
+function GroupsTab({
+  diffsAllowed,
+  onChanged,
+}: {
+  diffsAllowed: boolean;
+  onChanged: () => void;
+}) {
+  const [list, setList] = useState<FIMGroup[] | null>(null),
+    [editing, setEditing] = useState<FIMGroup | null>(null),
+    [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setList(await api<FIMGroup[]>("/fim/groups"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!list)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <LoadingPlaceholder label="Loading the groups…" />
+    );
+  return (
+    <>
+      <ErrorBox error={error} />
+      {list.length === 0 ? (
+        <Empty title="No Groups">
+          Groups of Servers whose every Server you may change show here.
+        </Empty>
+      ) : (
+        <Panel title="Groups" flush>
+          <div className="table-scroll">
+            <table aria-label="File integrity by group">
+              <thead>
+                <tr>
+                  <th>Group</th>
+                  <th>Servers</th>
+                  <th>Watched</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((g) => (
+                  <tr key={g.id}>
+                    <td>{g.name}</td>
+                    <td>
+                      {g.servers}
+                      {g.own > 0 && (
+                        <div className="muted">
+                          {g.own} with a choice of their own
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {!g.config ? (
+                        <span className="muted">No choice for the group</span>
+                      ) : g.config.enabled ? (
+                        `${g.config.paths.length} paths, every ${g.config.everyMinutes} minutes`
+                      ) : (
+                        "Off"
+                      )}
+                    </td>
+                    <td className="nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(g)}
+                        aria-label={`Choose what is watched on ${g.name}`}
+                      >
+                        {g.config ? "Change" : "Choose"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+      {editing && (
+        <GroupDialog
+          group={editing}
+          diffsAllowed={diffsAllowed}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 function SettingsTab({ onSaved }: { onSaved: () => void }) {
   const [s, setS] = useState<FIMSettings | null>(null),
     [error, setError] = useState(""),
@@ -789,6 +1112,19 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
             <small className="help-text">
               The kill switch for the whole installation. Each Server's choices
               stay as they are.
+            </small>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.diffs}
+              onChange={(e) => setS({ ...s, diffs: e.target.checked })}
+            />{" "}
+            Allow Copies of Configuration Files
+            <small className="help-text">
+              Lets Servers that ask for it show what changed inside a fixed list
+              of files, with secrets hidden. Turning this off deletes the copies
+              kept; differences already recorded stay as long as their changes.
             </small>
           </label>
           <Field label="Servers Scanned at Once" hint="1 to 8.">
@@ -862,6 +1198,7 @@ export default function FileIntegrityPage({ user }: { user: User }) {
   const tabs = [
     { id: "changes", label: "Changes" },
     { id: "servers", label: "Servers" },
+    ...(data?.canCollect ? [{ id: "groups", label: "Groups" }] : []),
     ...(admin ? [{ id: "settings", label: "Settings" }] : []),
   ];
   const watching = data?.servers.filter((s) => s.enabled).length ?? 0;
@@ -871,7 +1208,7 @@ export default function FileIntegrityPage({ user }: { user: User }) {
         helpDoc="file-integrity"
         eyebrow="SECURITY"
         title="File Integrity"
-        description="What changed in system files, SSH keys, scheduled jobs, services, users and containers on your Servers. Metadata and hashes only, never file contents; nothing here changes a Server."
+        description="What changed in system files, SSH keys, scheduled jobs, services, users and containers on your Servers. Nothing here changes a Server."
       />
       <ErrorBox error={error} />
       {!data ? (
@@ -942,6 +1279,9 @@ export default function FileIntegrityPage({ user }: { user: User }) {
         {tab === "servers" && data && (
           <ServersTab data={data} onEdit={setEditing} onChanged={changed} />
         )}
+        {tab === "groups" && data?.canCollect && (
+          <GroupsTab diffsAllowed={data.diffs} onChanged={changed} />
+        )}
         {tab === "settings" && admin && <SettingsTab onSaved={changed} />}
       </Tabs>
       {change && <ChangeDialog c={change} onClose={() => setChange(null)} />}
@@ -949,6 +1289,7 @@ export default function FileIntegrityPage({ user }: { user: User }) {
         <ServerDialog
           server={editing}
           canCollect={data.canCollect}
+          diffsAllowed={data.diffs}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

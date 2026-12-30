@@ -73,12 +73,19 @@ test("a Server's page in WeObserveIt keeps the overview and its telemetry", () =
 test("dashboards in WeObserveIt leave out widgets of absent modules", () => {
   const left = Object.keys(views).filter((t) => !widgetServed(observeIt, t));
   assert.deepEqual(left.sort(), [
+    "ai-usage",
     "approvals",
+    "backups",
+    "costs",
     "delivery",
+    "estate-health",
+    "flow-runs",
+    "incidents",
     "monitors",
     "readiness",
     "servers",
     "verdict",
+    "work",
   ]);
   assert.ok(widgetServed(observeIt, "slos"));
   assert.ok(Object.keys(views).every((t) => widgetServed(fullEdition, t)));

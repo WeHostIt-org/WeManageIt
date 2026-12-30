@@ -1,7 +1,9 @@
 // What the Start page's API answers (internal/modules/startpage,
 // docs/START-PAGE.md), and the rules both the page and its editor share.
 import type { Tone } from "../../components/workspace";
+import { wikiHash } from "../../lib/wiki";
 import { openable } from "../appcatalog/types";
+import type { CalendarEvent } from "./month";
 
 export type Tile = {
   id: string;
@@ -13,7 +15,14 @@ export type Tile = {
 };
 export type Group = { name: string; tiles: Tile[] };
 export type WidgetKind =
-  "announcement" | "services" | "alerts" | "changes" | "backups";
+  | "announcement"
+  | "services"
+  | "alerts"
+  | "changes"
+  | "calendar"
+  | "gauges"
+  | "backups"
+  | "news";
 export type Widget = { kind: WidgetKind; title: string; text: string };
 export type Definition = {
   density: "comfortable" | "compact";
@@ -56,6 +65,18 @@ export type WidgetView = {
   tone: Tone;
   summary: string;
   items: { label: string; detail: string; tone: Tone; at: string | null }[];
+  /** servers is filled for gauges, events for the calendar. */
+  servers: ServerMeters[];
+  events: CalendarEvent[];
+};
+export type ServerMeters = {
+  name: string;
+  meters: {
+    label: string;
+    value: number;
+    warning: number;
+    critical: number;
+  }[];
 };
 export type Live = {
   version: number;
@@ -112,14 +133,20 @@ export const widgetTitles: Record<WidgetKind, string> = {
   services: "Services",
   alerts: "Open Alerts",
   changes: "Upcoming Changes",
+  calendar: "Calendar",
+  gauges: "Server Load",
   backups: "Backups",
+  news: "What's New",
 };
 /** widgetPages are the pages the widgets lead to. */
 export const widgetPages: Partial<Record<WidgetKind, string>> = {
   services: "#Monitors",
   alerts: "#Alerts",
   changes: "#Change%20calendar",
+  calendar: "#Change%20calendar",
+  gauges: "#Monitoring",
   backups: "#Backup%20policies",
+  news: wikiHash("changelog"),
 };
 
 /** target is where a tile leads: a web address opens in a new tab, a page

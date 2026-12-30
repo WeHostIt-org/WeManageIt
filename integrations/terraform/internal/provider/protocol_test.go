@@ -321,12 +321,71 @@ func examples() []example {
 			first:    dict{"scope": "instance", "modes": encoded(dict{"cost": "hidden"})},
 			second:   dict{"scope": "instance", "modes": encoded(dict{"cost": "choice"})},
 			importID: func(state) string { return "instance" }},
+		{kind: "wemanageit_group", needs: "WMI_TEST_ACCESS",
+			first:  dict{"name": "tf-group"},
+			second: dict{"name": "tf-group-2", "description": "Web team", "role": "viewer"}},
+		{kind: "wemanageit_role_template", needs: "WMI_TEST_ACCESS",
+			first:  dict{"name": "tf-role", "permissions": encoded([]any{dict{"kind": "server", "target": "*", "level": "read"}})},
+			second: dict{"name": "tf-role", "description": "Reads servers"}},
+		{kind: "wemanageit_permission", needs: "WMI_TEST_ACCESS",
+			first: dict{"principal": "user:" + someone(), "kind": "server", "target": "*", "level": "read", "note": "tf"}},
 		{kind: "wemanageit_tenant", needs: "WMI_TEST_TENANTS",
 			first:  dict{"slug": "tf-tenant", "name": "Example"},
 			second: dict{"slug": "tf-tenant", "name": "Example Ltd", "owner_contact": "ops@example.com"}},
 		{kind: "wemanageit_plugin_connection", needs: "WMI_TEST_PLUGIN",
 			first:  dict{"plugin_id": "example", "values_wo": encoded(dict{"token": secretText})},
 			second: dict{"plugin_id": "example", "values_wo": encoded(dict{"token": secretText + "2"}), "values_wo_version": 2}},
+	}
+}
+
+// someone is the account access tests give things to.
+func someone() string {
+	if id := os.Getenv("WMI_TEST_ACCESS"); id != "" {
+		return id
+	}
+	return "u-olive"
+}
+
+// account looks an account up by name.
+func (h *harness) account(name string) (map[string]tftypes.Value, string) {
+	h.t.Helper()
+	all, err := h.server.GetProviderSchema(context.Background(), &tfprotov6.GetProviderSchemaRequest{})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	s := all.DataSourceSchemas["wemanageit_account"]
+	r, err := h.server.ReadDataSource(context.Background(), &tfprotov6.ReadDataSourceRequest{TypeName: "wemanageit_account", Config: dynamic(h.t, s, object(s, dict{"name": name}, nil))})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if p := problems(r.Diagnostics); p != "" {
+		return nil, p
+	}
+	return attributes(undynamic(h.t, s, r.State)), ""
+}
+
+// links runs a membership and an assignment of one account through
+// creation, import and deletion.
+func (h *harness) links(group, role, user string) {
+	h.t.Helper()
+	h.live(example{kind: "wemanageit_group_member", first: dict{"group_id": group, "user_id": user}})
+	h.live(example{kind: "wemanageit_role_assignment", first: dict{"role_id": role, "principal": "user:" + user}})
+	for kind, id := range map[string]string{"wemanageit_group_member": group + "/" + user, "wemanageit_role_assignment": role + "/user:" + user} {
+		config := dict{"group_id": group, "user_id": user}
+		if kind == "wemanageit_role_assignment" {
+			config = dict{"role_id": role, "principal": "user:" + user}
+		}
+		made := h.apply(kind, h.none(kind), config)
+		if made.text("id") != id {
+			h.t.Fatalf("%s has the ID %s", kind, made.text("id"))
+		}
+		got := h.imported(kind, id)
+		for name, want := range config {
+			if got.text(name) != want {
+				h.t.Fatalf("%s imported with %s %q", kind, name, got.text(name))
+			}
+		}
+		h.destroy(kind, got)
 	}
 }
 
@@ -372,6 +431,16 @@ func TestCore(t *testing.T) {
 				t.Skip(x.needs + " is not set")
 			}
 			newHarness(t, url, key).live(x)
+		})
+	}
+	if user := os.Getenv("WMI_TEST_ACCESS"); user != "" {
+		t.Run("links", func(t *testing.T) {
+			h := newHarness(t, url, key)
+			group := h.apply("wemanageit_group", h.none("wemanageit_group"), dict{"name": "tf-links"})
+			role := h.apply("wemanageit_role_template", h.none("wemanageit_role_template"), dict{"name": "tf-links"})
+			h.links(group.text("id"), role.text("id"), user)
+			h.destroy("wemanageit_group", group)
+			h.destroy("wemanageit_role_template", role)
 		})
 	}
 	if os.Getenv("WMI_TEST_TENANTS") != "" {

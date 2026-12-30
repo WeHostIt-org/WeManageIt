@@ -11,8 +11,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,9 +87,16 @@ type Module struct {
 	// CheckinsPerMinute, when set, replaces each agent's check-in limit:
 	// tests check in every second.
 	CheckinsPerMinute int
+	// EnableHost turns Host Management on for a server enrolled with a key
+	// made for that (InstallRequest.EnableHost), in its transaction.
+	EnableHost func(ctx context.Context, tx pgx.Tx, id string) error
 	// OnEnroll runs inside an enrolment's transaction, with the new
 	// server and the key it used.
 	OnEnroll func(ctx context.Context, tx pgx.Tx, id, key string) error
+	// BindTenant dedicates a server that enrolled with a tenant's key to
+	// that tenant, inside the enrolment's transaction. A *TenantRefused is
+	// told to the person installing the agent.
+	BindTenant func(ctx context.Context, tx pgx.Tx, id, name string, t tenant.ID) error
 	// Personal reports whether a server is somebody's own computer, which
 	// is given little work (personal.go).
 	Personal func(ctx context.Context, id string) (bool, error)
@@ -107,6 +116,9 @@ type Module struct {
 	// install.sh checks the agent it downloads against them. Nil serves
 	// neither.
 	ReleaseManifest func(ctx context.Context) (manifest []byte, signature string, err error)
+	// Images answers agents' posts about containers that start from images
+	// the supply chain rules do not accept; nil refuses them.
+	Images UptimeHandler
 	// Uptime answers uptime agents' posts; nil refuses them.
 	Uptime UptimeHandler
 	// NetMesh answers network probe agents' posts; nil refuses them.
@@ -198,7 +210,18 @@ ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAUL
 -- Servers the key enrols become uptime vantage points (EnableVantage).
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS uptime boolean NOT NULL DEFAULT false;
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'server';
+-- A server Core rebuilt at its cloud provider enrols again as the Server it
+-- was: replaces names it.
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS replaces text NOT NULL DEFAULT '';
+-- Host Management is on from the start for servers the key enrols (EnableHost).
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS host_management boolean NOT NULL DEFAULT false;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'server';
+-- A key for a tenant enrols servers dedicated to it for good: the server and
+-- every certificate it gets name the tenant (docs/TENANCY.md). null is the
+-- platform's.
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS for_tenant bigint;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS for_tenant bigint;
+ALTER TABLE agent_certificates ADD COLUMN IF NOT EXISTS for_tenant bigint;
 -- Agent Trust (Settings → HTTPS): which authorities agents trust for Core's
 -- certificate ('' leaves each agent's choice), what each agent reports it
 -- trusts, and the last time it could not verify Core's certificate.
@@ -373,6 +396,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
 	public.HandleFunc("POST /agent/v1/uptime/{action}", m.uptimePost)
 	public.HandleFunc("POST /agent/v1/netmesh/{action}", m.netmeshPost)
+	public.HandleFunc("POST /agent/v1/images/{action}", m.imagesPost)
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
 	public.HandleFunc("GET /agent/v1/ca.pem", m.serveCoreCA)
 }
@@ -466,15 +490,27 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	m.controlMu.Lock()
-	defer m.controlMu.Unlock()
-	tag, err := m.DB.Exec(r.Context(), `UPDATE agents SET revoked=true WHERE id=$1`, id)
-	if err != nil || tag.RowsAffected() == 0 {
+	if err := m.Revoke(r.Context(), id); err != nil {
 		platform.Error(w, 404, "Server not found")
 		return
 	}
+	platform.Audit(m.DB, r, "agent.revoke", id, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// Revoke ends a server's identity, its tasks and its terminals.
+func (m *Module) Revoke(ctx context.Context, id string) error {
+	m.controlMu.Lock()
+	defer m.controlMu.Unlock()
+	tag, err := m.DB.Exec(ctx, `UPDATE agents SET revoked=true WHERE id::text=$1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNoServer
+	}
 	// step-ca records the revocation too, for anything else that relies on it.
-	m.reportRevoked(r.Context(), id)
+	m.reportRevoked(ctx, id)
 	m.mu.Lock()
 	for _, p := range m.tasks {
 		if p.agent == id {
@@ -484,8 +520,7 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 	// Terminals it serves end now, not when they are next used.
 	m.live().CloseAgent(id, "The server's agent was revoked")
-	platform.Audit(m.DB, r, "agent.revoke", id, "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
+	return nil
 }
 
 // approve lets a server that enrolled with a key without auto-approval
@@ -572,7 +607,7 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose,uptime FROM agent_keys ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose,uptime,for_tenant FROM agent_keys ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load keys")
 		return
@@ -585,12 +620,13 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 		var expiry time.Time
 		var max, uses int
 		var revoked, autoApprove, uptime bool
-		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose, &uptime) != nil {
+		var forTenant *int64
+		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose, &uptime, &forTenant) != nil {
 			platform.Error(w, 500, "Could not read keys")
 			return
 		}
 		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "expiresAt": expiry, "maxUses": max, "uses": uses, "revoked": revoked,
-			"autoApprove": autoApprove, "serverName": serverName, "serverKind": serverKind, "purpose": purpose, "uptime": uptime})
+			"autoApprove": autoApprove, "serverName": serverName, "serverKind": serverKind, "purpose": purpose, "uptime": uptime, "forTenant": forTenant})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load keys")
@@ -614,6 +650,9 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 		ServerName, ServerKind string
 		// Uptime makes servers the key enrols uptime vantage points.
 		Uptime bool
+		// ForTenant dedicates the servers the key enrols to one tenant, for
+		// good; 0 is the platform's own.
+		ForTenant int64
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -634,6 +673,10 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 	if in.Tags == nil {
 		in.Tags = []string{}
 	}
+	if err := m.keyTenant(r.Context(), in.ForTenant); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		platform.Error(w, 500, "Could not generate key")
@@ -641,8 +684,8 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(key)
 	id := platform.ID()
-	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,uptime) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses, in.AutoApprove, in.ServerName, in.ServerKind, in.Uptime)
+	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,uptime,for_tenant) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11::bigint,0))`,
+		id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses, in.AutoApprove, in.ServerName, in.ServerKind, in.Uptime, in.ForTenant)
 	if err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
@@ -665,7 +708,7 @@ func (m *Module) revokeKey(w http.ResponseWriter, r *http.Request) {
 
 // issueBuiltIn signs a checked certificate request (DER) with the built-in
 // agent authority.
-func (m *Module) issueBuiltIn(id string, der []byte) (string, string, time.Time, error) {
+func (m *Module) issueBuiltIn(id string, owner int64, der []byte) (string, string, time.Time, error) {
 	req, err := x509.ParseCertificateRequest(der)
 	if err != nil {
 		return "", "", time.Time{}, err
@@ -683,6 +726,10 @@ func (m *Module) issueBuiltIn(id string, der []byte) (string, string, time.Time,
 		return "", "", time.Time{}, errors.New("agent CA requires replacement")
 	}
 	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: id}, NotBefore: time.Now().Add(-time.Minute), NotAfter: expiry, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	if owner != 0 {
+		// Which tenant the server belongs to can be read from its identity.
+		template.Subject.OrganizationalUnit = []string{"tenant:" + strconv.FormatInt(owner, 10)}
+	}
 	der, err = x509.CreateCertificate(rand.Reader, template, m.ca, pub, m.key)
 	return base64.StdEncoding.EncodeToString(der), serial.String(), expiry, err
 }
@@ -717,11 +764,12 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	// The key is checked (and a use taken, returned on any later failure by
 	// the rollback) before Core signs anything.
-	var keyID, serverName, serverKind, purpose, restoreJob, profile string
+	var keyID, serverName, serverKind, purpose, restoreJob, profile, replaces string
 	var tags []string
-	var autoApprove, uptime bool
+	var autoApprove, uptime, hostManagement bool
+	var owner int64
 	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses)
- RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime, &profile)
+ RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile,replaces,COALESCE(for_tenant,0),host_management`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime, &profile, &replaces, &owner, &hostManagement)
 	if err != nil {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
@@ -735,7 +783,16 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.ID()
-	is, err := m.issue(r.Context(), id, in.CSR)
+	if replaces != "" {
+		// The Server keeps its ID, and with it its Stacks, history and
+		// permissions; its earlier identity ends below.
+		id = replaces
+		if err = tx.QueryRow(r.Context(), `SELECT COALESCE(for_tenant,0) FROM agents WHERE id::text=$1`, id).Scan(&owner); err != nil {
+			platform.Error(w, 409, "The Server this key was made for is gone or was revoked")
+			return
+		}
+	}
+	is, err := m.issue(r.Context(), id, owner, in.CSR)
 	if errors.Is(err, ErrIssuerUnavailable) {
 		w.Header().Set("Retry-After", "60")
 		platform.Error(w, 503, err.Error())
@@ -762,13 +819,36 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	if !approved {
 		envTags, pendingTags = []string{}, tags
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,$4,$5)`, id, in.Name, "agent://"+id, envTags, kind); err != nil {
-		platform.Error(w, 409, "Server name already exists; use a unique name")
-		return
-	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job,profile) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, approved, pendingTags, fp, purpose, restoreJob, profile); err != nil {
+	if replaces != "" {
+		if err := replaceIdentity(r.Context(), tx, id, in.Name, fp); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+	} else if err = m.freeName(r.Context(), tx, &in.Name, owner); err != nil {
 		platform.Error(w, 500, "Could not enroll server")
 		return
+	} else if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,$4,$5)`, id, in.Name, "agent://"+id, envTags, kind); err != nil {
+		platform.Error(w, 409, "Server name already exists; use a unique name")
+		return
+	} else if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job,profile,for_tenant) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8::bigint,0))`, id, approved, pendingTags, fp, purpose, restoreJob, profile, owner); err != nil {
+		platform.Error(w, 500, "Could not enroll server")
+		return
+	}
+	if owner != 0 && replaces == "" {
+		err := errors.New("tenants are not available")
+		if m.BindTenant != nil {
+			err = m.BindTenant(r.Context(), tx, id, in.Name, tenant.ID(owner))
+		}
+		var refused *TenantRefused
+		if errors.As(err, &refused) {
+			platform.Error(w, 403, refused.Reason)
+			return
+		}
+		if err != nil {
+			slog.ErrorContext(r.Context(), "A tenant's server could not be enrolled", "tenant", owner, "error", err)
+			platform.Error(w, 500, "Could not enroll server")
+			return
+		}
 	}
 	// A key with the uptime capability makes the server a vantage point;
 	// a server waiting for approval still gets no uptime plan (see start).
@@ -778,13 +858,20 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if m.OnEnroll != nil {
+	// The switch alone gives nothing: until approved, the server gets no work.
+	if hostManagement && m.EnableHost != nil {
+		if err = m.EnableHost(r.Context(), tx, id); err != nil {
+			platform.Error(w, 500, "Could not enroll server")
+			return
+		}
+	}
+	if m.OnEnroll != nil && replaces == "" {
 		if err = m.OnEnroll(r.Context(), tx, id, keyID); err != nil {
 			platform.Error(w, 500, "Could not enroll server")
 			return
 		}
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at) VALUES($1,$2,$3,$4,$5,now())`, is.serial, id, is.expiry, is.issuer, is.anchors); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at,for_tenant) VALUES($1,$2,$3,$4,$5,now(),NULLIF($6::bigint,0))`, is.serial, id, is.expiry, is.issuer, is.anchors, owner); err != nil {
 		platform.Error(w, 500, "Could not save certificate")
 		return
 	}

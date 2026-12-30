@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Workspace access: viewers read Runbooks and their runs, operators start
@@ -25,8 +27,28 @@ const (
 )
 
 func (m *Module) level(ctx context.Context, u platform.User, id string) int {
+	if inTenant(ctx) {
+		// A tenant has no workspaces: Viewers read, Operators and up write
+		// and run.
+		if u.Role == "operator" {
+			return levelWrite
+		}
+		return levelRead
+	}
 	l, _ := workspaces.ItemLevel(ctx, m.DB, u, "runbook", id)
 	return l
+}
+
+// inTenant reports work inside a tenant (docs/RUNBOOKS.md, "Inside a
+// Tenant"): Runbooks there are written guides with checks and inputs.
+// What reads the platform's modules (Actions, Procedures, Flows, approvals,
+// shared values, Servers, folders) does not exist.
+func inTenant(ctx context.Context) bool { return tenant.Of(ctx) != tenant.Platform }
+
+// tenantWorkspace stands for the workspace of a tenant's Runbooks, so names
+// are unique in each tenant.
+func tenantWorkspace(id tenant.ID) string {
+	return fmt.Sprintf("00000000-0000-4000-9000-%012x", int64(id))
 }
 
 func can(level int) []string {
@@ -91,6 +113,9 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request, id string, need in
 }
 
 func (m *Module) links(ctx context.Context, id string) ([]Link, error) {
+	if inTenant(ctx) {
+		return []Link{}, nil
+	}
 	rows, err := m.DB.Query(ctx, `SELECT l.kind,l.ref,COALESCE(CASE l.kind WHEN 'environment' THEN (SELECT name FROM environments WHERE id::text=l.ref)
  WHEN 'stack' THEN (SELECT s.name || ' · ' || e.name FROM stacks s JOIN environments e ON e.id=s.environment_id WHERE s.id::text=l.ref)
  WHEN 'alerter' THEN (SELECT name FROM alerters WHERE id::text=l.ref) END,'')
@@ -127,7 +152,11 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	where := ` WHERE ($1='' OR r.workspace_id::text=$1) AND (r.deleted_at IS NOT NULL)=$2
  AND ($3='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=r.workspace_id AND wm.user_id::text=$4))`
-	rows, err := m.DB.Query(ctx, `SELECT `+columns+from+where+` ORDER BY lower(r.name)`, q.Get("workspace"), q.Get("deleted") == "true", u.Role, u.ID)
+	args := []any{q.Get("workspace"), q.Get("deleted") == "true", u.Role, u.ID}
+	if inTenant(ctx) {
+		where, args = ` WHERE r.tenant_id=$1 AND (r.deleted_at IS NOT NULL)=$2`, []any{int64(tenant.Of(ctx)), args[1]}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT `+columns+from+where+` ORDER BY lower(r.name)`, args...)
 	if err != nil {
 		platform.Error(w, 500, "Could not list Runbooks")
 		return
@@ -170,13 +199,30 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *Module) checkInput(in *Input) error {
+func (m *Module) checkInput(ctx context.Context, in *Input) error {
 	in.Name, in.Description = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description)
 	if in.Name == "" || len(in.Name) > 80 || len(in.Description) > 1000 {
 		return errors.New("Use a name up to 80 characters and a description up to 1000 characters")
 	}
 	if in.Draft != nil {
-		return in.Draft.Validate(m.Compile)
+		return m.validate(ctx, in.Draft)
+	}
+	return nil
+}
+
+// validate checks a definition, and inside a tenant that its steps work
+// there.
+func (m *Module) validate(ctx context.Context, d *Definition) error {
+	if err := d.Validate(m.Compile); err != nil || !inTenant(ctx) {
+		return err
+	}
+	for i, s := range d.Steps {
+		if s.Runs() || s.Kind == Approval {
+			return fmt.Errorf("Step %d: Runbooks in a tenant have instructions, checks and inputs only", i+1)
+		}
+		if slices.ContainsFunc(s.Fields, func(f Field) bool { return f.Type == "secret" }) {
+			return fmt.Errorf("Step %d: inputs in a tenant take text, numbers and choices", i+1)
+		}
 	}
 	return nil
 }
@@ -196,20 +242,28 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.WorkspaceID == "" {
-		in.WorkspaceID = workspaces.DefaultID
-	}
-	if !workspaces.Exists(ctx, m.DB, in.WorkspaceID) {
-		platform.Error(w, 400, "Unknown workspace")
-		return
-	}
-	if !workspaces.RequireDeveloper(w, r, m.DB, in.WorkspaceID) {
-		return
+	if inTenant(ctx) {
+		if m.level(ctx, u, "") < levelWrite {
+			platform.Error(w, 403, "Operators, Admins and Owners write Runbooks")
+			return
+		}
+		in.WorkspaceID, in.FolderID = tenantWorkspace(tenant.Of(ctx)), nil
+	} else {
+		if in.WorkspaceID == "" {
+			in.WorkspaceID = workspaces.DefaultID
+		}
+		if !workspaces.Exists(ctx, m.DB, in.WorkspaceID) {
+			platform.Error(w, 400, "Unknown workspace")
+			return
+		}
+		if !workspaces.RequireDeveloper(w, r, m.DB, in.WorkspaceID) {
+			return
+		}
 	}
 	if in.Draft == nil {
 		in.Draft = &Definition{Steps: []Step{{ID: "step-1", Kind: Instruction, Title: "First step"}}}
 	}
-	if err := m.checkInput(&in); err != nil {
+	if err := m.checkInput(ctx, &in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
@@ -246,9 +300,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Restore this Runbook before changing it")
 		return
 	}
-	if err := m.checkInput(&in); err != nil {
+	if err := m.checkInput(ctx, &in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
+	}
+	if inTenant(ctx) {
+		in.FolderID = nil
 	}
 	u := platform.CurrentUser(r)
 	err := m.tx(ctx, func(tx pgx.Tx) error {
@@ -333,7 +390,7 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "There is no draft to publish")
 		return
 	}
-	if err := b.Draft.Validate(m.Compile); err != nil {
+	if err := m.validate(ctx, b.Draft); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}

@@ -25,6 +25,12 @@ func (m *Module) registerFIM(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/fim", m.saveFIM)
 	mux.HandleFunc("POST /api/environments/{id}/fim/scan", m.scanNow)
 	mux.HandleFunc("GET /api/environments/{id}/fim/baseline", m.fimBaseline)
+	mux.HandleFunc("DELETE /api/environments/{id}/fim", m.followFIMGroup)
+	mux.HandleFunc("GET /api/fim/changes/{id}/diff", m.fimChangeDiff)
+	mux.HandleFunc("GET /api/fim/text-paths", m.fimTextPaths)
+	mux.HandleFunc("GET /api/fim/groups", m.listFIMGroups)
+	mux.HandleFunc("PUT /api/fim/groups/{id}", m.changeFIMGroup)
+	mux.HandleFunc("DELETE /api/fim/groups/{id}", m.changeFIMGroup)
 }
 
 // mayFIM says whether a person may choose what is watched on a Server and
@@ -44,25 +50,28 @@ func (m *Module) mayChangeServer(ctx context.Context, u platform.User, env strin
 
 // FIMServer is a Server's file integrity state.
 type FIMServer struct {
-	EnvironmentID string                     `json:"environmentId"`
-	Name          string                     `json:"name"`
-	Eligible      bool                       `json:"eligible"`
-	Enabled       bool                       `json:"enabled"`
-	Sensors       bool                       `json:"sensors"`
-	EveryMinutes  int                        `json:"everyMinutes"`
-	State         string                     `json:"state"`
-	Message       string                     `json:"message"`
-	CheckedAt     *time.Time                 `json:"checkedAt"`
-	BaselineAt    *time.Time                 `json:"baselineAt"`
-	TookMs        int                        `json:"tookMs"`
-	Files         int                        `json:"files"`
-	HashedBytes   int64                      `json:"hashedBytes"`
-	Complete      bool                       `json:"complete"`
-	Stopped       string                     `json:"stopped"`
-	Dropped       int                        `json:"dropped"`
-	Refused       []agentprotocol.FIMRefused `json:"refused"`
-	Changes24h    int                        `json:"changes24h"`
-	Scanning      bool                       `json:"scanning"`
+	EnvironmentID string `json:"environmentId"`
+	Name          string `json:"name"`
+	Eligible      bool   `json:"eligible"`
+	Enabled       bool   `json:"enabled"`
+	Sensors       bool   `json:"sensors"`
+	Diffs         bool   `json:"diffs"`
+	// Group names the group whose choice the Server follows.
+	Group        string                     `json:"group,omitempty"`
+	EveryMinutes int                        `json:"everyMinutes"`
+	State        string                     `json:"state"`
+	Message      string                     `json:"message"`
+	CheckedAt    *time.Time                 `json:"checkedAt"`
+	BaselineAt   *time.Time                 `json:"baselineAt"`
+	TookMs       int                        `json:"tookMs"`
+	Files        int                        `json:"files"`
+	HashedBytes  int64                      `json:"hashedBytes"`
+	Complete     bool                       `json:"complete"`
+	Stopped      string                     `json:"stopped"`
+	Dropped      int                        `json:"dropped"`
+	Refused      []agentprotocol.FIMRefused `json:"refused"`
+	Changes24h   int                        `json:"changes24h"`
+	Scanning     bool                       `json:"scanning"`
 }
 
 // FIMOverview is the File Integrity page's summary, in the reader's scope.
@@ -74,6 +83,8 @@ type FIMOverview struct {
 	// may change); CanSettings that they may use the kill switch.
 	CanCollect  bool `json:"canCollect"`
 	CanSettings bool `json:"canSettings"`
+	// Diffs says that Servers may keep copies of listed files.
+	Diffs bool `json:"diffs"`
 }
 
 func (m *Module) fimOverview(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +102,7 @@ func (m *Module) fimOverview(w http.ResponseWriter, r *http.Request) {
 	since := m.now().Add(-24 * time.Hour)
 	rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.name,(e.endpoint LIKE 'agent://%' AND COALESCE(hm.enabled,false)),
  COALESCE(h.enabled,false),COALESCE(h.sensors,true),COALESCE(h.every_minutes,60),COALESCE(h.state,''),COALESCE(h.message,''),h.checked_at,h.baseline_at,
- COALESCE(h.took_ms,0),COALESCE(h.files,0),COALESCE(h.hashed_bytes,0),COALESCE(h.complete,false),COALESCE(h.stopped,''),COALESCE(h.dropped,0),COALESCE(h.refused,'[]'),
+ COALESCE(h.took_ms,0),COALESCE(h.files,0),COALESCE(h.hashed_bytes,0),COALESCE(h.complete,false),COALESCE(h.stopped,''),COALESCE(h.dropped,0),COALESCE(h.refused,'[]'),COALESCE(h.diffs,false),COALESCE(h.group_id::text,''),
  (SELECT count(*) FROM fim_changes c WHERE c.environment_id=e.id AND c.detected_at >= $2)
  FROM environments e LEFT JOIN host_management hm ON hm.environment_id=e.id LEFT JOIN fim_hosts h ON h.environment_id=e.id
  WHERE e.id::text = ANY($1) ORDER BY lower(e.name)`, sc.Envs, since)
@@ -100,12 +111,13 @@ func (m *Module) fimOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	out := FIMOverview{Servers: []FIMServer{}, Stopped: s.Stopped, CanCollect: m.mayFIM(ctx, u), CanSettings: realAdmin(ctx, u)}
+	out := FIMOverview{Servers: []FIMServer{}, Stopped: s.Stopped, CanCollect: m.mayFIM(ctx, u), CanSettings: realAdmin(ctx, u), Diffs: s.Diffs}
+	followed := false
 	for rows.Next() {
 		var f FIMServer
 		var refused []byte
 		if err := rows.Scan(&f.EnvironmentID, &f.Name, &f.Eligible, &f.Enabled, &f.Sensors, &f.EveryMinutes, &f.State, &f.Message, &f.CheckedAt, &f.BaselineAt,
-			&f.TookMs, &f.Files, &f.HashedBytes, &f.Complete, &f.Stopped, &f.Dropped, &refused, &f.Changes24h); err != nil {
+			&f.TookMs, &f.Files, &f.HashedBytes, &f.Complete, &f.Stopped, &f.Dropped, &refused, &f.Diffs, &f.Group, &f.Changes24h); err != nil {
 			platform.Error(w, 500, "Could not read file integrity")
 			return
 		}
@@ -113,7 +125,32 @@ func (m *Module) fimOverview(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(refused, &f.Refused)
 		_, f.Scanning = m.scanning.Load(f.EnvironmentID)
 		out.Changes24h += f.Changes24h
+		followed = followed || f.Group != ""
 		out.Servers = append(out.Servers, f)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not read file integrity")
+		return
+	}
+	if followed {
+		names := map[string]string{}
+		if m.HostGroups != nil {
+			groups, err := m.HostGroups(ctx)
+			if err != nil {
+				platform.Error(w, 500, "Could not read file integrity")
+				return
+			}
+			for _, g := range groups {
+				names[g.ID] = g.Name
+			}
+		}
+		for i := range out.Servers {
+			if f := &out.Servers[i]; f.Group != "" {
+				if f.Group = names[f.Group]; f.Group == "" {
+					f.Group = "a group"
+				}
+			}
+		}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -130,7 +167,9 @@ type FIMChange struct {
 	DuringUpdate  bool      `json:"duringUpdate"`
 	Before        *FIMState `json:"before"`
 	After         *FIMState `json:"after"`
-	DetectedAt    time.Time `json:"detectedAt"`
+	// Diff says that a difference was kept (GET /api/fim/changes/{id}/diff).
+	Diff       bool      `json:"diff"`
+	DetectedAt time.Time `json:"detectedAt"`
 }
 
 var fimChanges = []string{"added", "modified", "metadata", "removed"}
@@ -169,7 +208,7 @@ func (m *Module) fimChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hideUpdates := q.Get("updates") == "hide"
-	rows, err := m.DB.Query(ctx, `SELECT c.id,c.environment_id::text,e.name,c.path,c.kind,c.change,c.category,c.during_update,COALESCE(c.before,'null'),COALESCE(c.after,'null'),c.detected_at
+	rows, err := m.DB.Query(ctx, `SELECT c.id,c.environment_id::text,e.name,c.path,c.kind,c.change,c.category,c.during_update,COALESCE(c.before,'null'),COALESCE(c.after,'null'),c.diff IS NOT NULL,c.detected_at
  FROM fim_changes c JOIN environments e ON e.id=c.environment_id
  WHERE c.environment_id::text = ANY($1) AND ($2=0 OR c.id < $2) AND ($3='' OR c.change=$3) AND ($4='' OR c.category=$4) AND (NOT $5 OR NOT c.during_update)
  ORDER BY c.id DESC LIMIT $6`, envs, before, change, category, hideUpdates, limit)
@@ -182,7 +221,7 @@ func (m *Module) fimChanges(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var c FIMChange
 		var b, a []byte
-		if err := rows.Scan(&c.ID, &c.EnvironmentID, &c.Server, &c.Path, &c.Kind, &c.Change, &c.Category, &c.DuringUpdate, &b, &a, &c.DetectedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.EnvironmentID, &c.Server, &c.Path, &c.Kind, &c.Change, &c.Category, &c.DuringUpdate, &b, &a, &c.Diff, &c.DetectedAt); err != nil {
 			platform.Error(w, 500, "Could not read file changes")
 			return
 		}
@@ -220,7 +259,8 @@ func (m *Module) saveFIM(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, 32<<10, &in) {
 		return
 	}
-	in.EnvironmentID = env
+	// What a person chooses for a Server is its own, not its group's.
+	in.EnvironmentID, in.GroupID = env, ""
 	in.normalize()
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
@@ -258,26 +298,9 @@ func (m *Module) saveFIM(w http.ResponseWriter, r *http.Request) {
 	in.UpdatedBy = u.Username
 	now := m.now().UTC()
 	in.UpdatedAt = &now
-	paths, _ := json.Marshal(in.Paths)
-	exclude, _ := json.Marshal(in.Exclude)
-	if _, err = tx.Exec(ctx, `INSERT INTO fim_hosts(environment_id,enabled,paths,exclude,sensors,every_minutes,max_files,max_mb,max_file_mb,cpu_percent,version,updated_at,updated_by)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
- ON CONFLICT(environment_id) DO UPDATE SET enabled=EXCLUDED.enabled,paths=EXCLUDED.paths,exclude=EXCLUDED.exclude,sensors=EXCLUDED.sensors,
- every_minutes=EXCLUDED.every_minutes,max_files=EXCLUDED.max_files,max_mb=EXCLUDED.max_mb,max_file_mb=EXCLUDED.max_file_mb,cpu_percent=EXCLUDED.cpu_percent,
- version=EXCLUDED.version,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
-		env, in.Enabled, paths, exclude, in.Sensors, in.EveryMinutes, in.MaxFiles, in.MaxMB, in.MaxFileMB, in.CPUPercent, in.Version, now, in.UpdatedBy); err != nil {
+	if err = writeFIM(ctx, tx, before, in); err != nil {
 		platform.Error(w, 500, "Could not save")
 		return
-	}
-	if !slices.Equal(before.Paths, in.Paths) || !slices.Equal(before.Exclude, in.Exclude) || !in.Enabled {
-		if _, err = tx.Exec(ctx, `DELETE FROM fim_baselines WHERE environment_id::text=$1`, env); err != nil {
-			platform.Error(w, 500, "Could not save")
-			return
-		}
-		if _, err = tx.Exec(ctx, `UPDATE fim_hosts SET baseline_at=NULL,checked_at=NULL WHERE environment_id::text=$1`, env); err != nil {
-			platform.Error(w, 500, "Could not save")
-			return
-		}
 	}
 	if err = platform.AuditTx(ctx, tx, r, "fim.collect", env, "success", before, in); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save")
@@ -438,6 +461,12 @@ func (m *Module) saveFIMSettings(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(c, `INSERT INTO settings(key,value) VALUES('fim',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, mustJSON(in)); err != nil {
 		platform.Error(w, 500, "Could not save the file integrity settings")
 		return
+	}
+	if !in.Diffs {
+		if _, err = tx.Exec(c, `DELETE FROM fim_texts`); err != nil {
+			platform.Error(w, 500, "Could not save the file integrity settings")
+			return
+		}
 	}
 	if err = platform.AuditTx(c, tx, r, "fim.settings", "fim", "success", before, in); err != nil || tx.Commit(c) != nil {
 		platform.Error(w, 500, "Could not save the file integrity settings")

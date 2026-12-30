@@ -150,7 +150,24 @@ Each Alerter chooses:
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
 - **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status Settings chooses it on every existing monitor.
+- **Include technical details in uptime messages**: off for chat channels (Slack, Discord, Telegram, Teams and the like) and on for everything else, ChatOps channels included, until you choose. See [Plain uptime messages](#plain-uptime-messages).
 - **Let everyone send their AI ops digests through it** (off by default): people who are not administrators may choose this Alerter for their [AI ops digests](AI-ASSISTANT.md#ops-digests). Administrators may choose any enabled Alerter. Digests are sent straight to the Alerter and never appear in the alerts list.
+
+### Plain uptime messages
+
+A chat channel is often one that customers read. Without technical details, uptime messages say only which service is affected, whether it works and since when:
+
+> 🔴 **Shop is down**
+> The service is currently unavailable.
+> Time: 2026-12-29 09:00 UTC
+
+> ✅ **Shop is back up**
+> The service is working normally again. It was unavailable for 4 minutes.
+> Time: 2026-12-29 09:04 UTC
+
+Error texts, the checked address, response times, vantage points, server names, related changes, runbooks and links into WeManageIt are left out. The same goes for certificate, monitoring and watcher messages. The monitor's name is shown, so give public services names that customers know. A [notification template](NOTIFICATIONS.md) keeps its own title and text. External subscribers always get plain uptime messages. Alerts in the app keep every detail.
+
+Alerts of other types (servers, containers, backups and so on) are for the team and are not changed: choose the alert types of a public channel accordingly.
 
 ## Delivery
 

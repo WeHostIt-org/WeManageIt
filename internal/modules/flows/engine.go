@@ -269,6 +269,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err := runsAsItsTenant(ctx, m.DB, p.FlowID); err != nil {
 		return err
 	}
+	if err := checkTenantPlan(ctx, p); err != nil {
+		return err
+	}
 	ctx, err := m.consume(ctx, parent, p)
 	if err != nil {
 		return err

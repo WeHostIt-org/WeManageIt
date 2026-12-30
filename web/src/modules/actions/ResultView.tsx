@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../components/DiagramViewer";
 import { pickerWorkspaceId } from "./SchemaForm";
 import { Fragment, type ReactNode } from "react";
 import { Download } from "lucide-react";
@@ -240,7 +241,7 @@ function Display({ value }: { value: unknown }): ReactNode {
       return <Markdown source={v} />;
     if (images[k] && typeof v === "string")
       return (
-        <img
+        <Enlargeable
           className="result-image"
           alt="Result"
           decoding="async"
@@ -249,7 +250,7 @@ function Display({ value }: { value: unknown }): ReactNode {
       );
     if (k === "svg" && typeof v === "string")
       return (
-        <img
+        <Enlargeable
           className="result-image"
           alt="Result"
           decoding="async"

@@ -33,6 +33,8 @@ export type DocsSettings = {
   canCreateSpaces: boolean;
   canManage: boolean;
   canSetScanner: boolean;
+  /** These are a tenant's Docs (ui.tsx, InTenant). */
+  tenant?: boolean;
   jobs?: JobProgress;
 };
 

@@ -121,6 +121,8 @@ func TestPanelExpressionsAndShifts(t *testing.T) {
 	if e := p.Results["E"]; e.Error == "" {
 		t.Error("an expression reading a missing query did not fail")
 	}
+	// A range starts on a whole step, so up to one step before.
+	const step = 3_000
 	inRange := func(name, mark string, rr RefResult) {
 		t.Helper()
 		if rr.Error != "" || len(rr.Frames) == 0 {
@@ -131,7 +133,7 @@ func TestPanelExpressionsAndShifts(t *testing.T) {
 				if fl.Type == model.FieldTime {
 					for _, v := range fl.Values {
 						ms, _ := toMillis(v)
-						if ms < p.From-1000 || ms > p.To+1000 {
+						if ms < p.From-step || ms > p.To+1000 {
 							t.Errorf("%s: time %d outside %d..%d", name, ms, p.From, p.To)
 						}
 					}

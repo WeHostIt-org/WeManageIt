@@ -221,6 +221,16 @@ func (m *Module) PutNode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A server that enrolled with a tenant's key is that tenant's.
+	var bound *int64
+	if err := m.DB.QueryRow(ctx, `SELECT for_tenant FROM agents WHERE id::text=$1`, id).Scan(&bound); err != nil {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if bound != nil && in.Mode != "platform" && !sameTenant(bound, in.TenantID) {
+		platform.Error(w, 409, "This server was enrolled for one tenant and its identity belongs to it. To use it elsewhere, revoke it and enroll it again.")
+		return
+	}
 	// What runs on the server decides what may change: ask its agent.
 	present := map[int64]bool{}
 	if in.Mode != cur.Mode || !sameTenant(in.TenantID, cur.TenantID) {
@@ -251,6 +261,15 @@ func (m *Module) PutNode(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	by := platform.CurrentUser(r).Username
+	if in.TenantID != nil && !sameTenant(in.TenantID, cur.TenantID) {
+		if hit, err := serverRoom(ctx, tx, *in.TenantID); err != nil {
+			platform.Error(w, 500, "Could not save the server's offer")
+			return
+		} else if hit != "" {
+			platform.Error(w, 409, hit)
+			return
+		}
+	}
 	var tag interface{ RowsAffected() int64 }
 	if cur.Version == 0 {
 		tag, err = tx.Exec(ctx, `INSERT INTO tenant_nodes(environment_id,mode,tenant_id,changed_by) VALUES($1::uuid,$2,$3,$4) ON CONFLICT DO NOTHING`, id, in.Mode, in.TenantID, by)

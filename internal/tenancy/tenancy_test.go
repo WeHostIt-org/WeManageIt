@@ -399,7 +399,7 @@ func TestAppGrants(t *testing.T) {
 		want bool
 	}{
 		{`SELECT has_table_privilege($1,'stacks','SELECT')`, false},
-		{`SELECT has_table_privilege($1,'audit','SELECT') OR has_table_privilege($1,'audit','INSERT')`, false},
+		{`SELECT has_table_privilege($1,'audit','SELECT') OR has_table_privilege($1,'audit','UPDATE') OR has_table_privilege($1,'audit','DELETE')`, false},
 		{`SELECT has_table_privilege($1,'settings','SELECT')`, false},
 		{`SELECT has_table_privilege($1,'environments','SELECT')`, true},
 		{`SELECT has_table_privilege($1,'environments','INSERT') OR has_table_privilege($1,'environments','UPDATE') OR has_table_privilege($1,'environments','DELETE')`, false},
@@ -767,5 +767,65 @@ func TestInfrastructureCodeClosedInTenants(t *testing.T) {
 		if e, ok := Registry[table]; !ok || e.Class != Tenant {
 			t.Errorf("%s is not a tenant-owned table", table)
 		}
+	}
+}
+
+// TestScopedWork checks work whose queries name no tenant: it sees and
+// changes one tenant's rows only, the platform's included, and a loop runs
+// once for each tenant but an archived one.
+func TestScopedWork(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	r, err := Adopt(ctx, db)
+	if err != nil || r.ScopedRole == "" {
+		t.Fatalf("adopt: %v %s", err, r.AppRoleProblem)
+	}
+	platform.SetScopedRole(r.ScopedRole)
+	t.Cleanup(func() { platform.SetScopedRole("") })
+	for _, sql := range []string{
+		`CREATE TABLE later(id bigserial PRIMARY KEY,note text)`, // made after the role
+		`INSERT INTO tenants(id,slug,name,status) VALUES(2,'acme','Acme','active'),(3,'globex','Globex','active'),(4,'gone','Gone','archived') ON CONFLICT DO NOTHING`,
+		`INSERT INTO environments(id,name,endpoint,tenant_id) SELECT gen_random_uuid(),'t'||t||'-'||g,'agent://'||t||g,t FROM generate_series(2,4) t,generate_series(1,3) g`,
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := count(t, db, `SELECT count(*) FROM environments`)
+	sees := func(c context.Context) (n int) {
+		if err := db.QueryRow(c, `SELECT count(*) FROM environments`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := sees(tenant.Scope(ctx)); n != all-9 {
+		t.Fatalf("the platform's scoped work sees %d of %d", n, all)
+	}
+	acme := tenant.Scope(tenant.With(ctx, 2))
+	if n := sees(acme); n != 3 {
+		t.Fatalf("acme's scoped work sees %d", n)
+	}
+	if n := sees(tenant.AsPlatform(acme)); n != all {
+		t.Fatalf("work as the platform is still scoped: %d of %d", n, all)
+	}
+	if tag, err := db.Exec(acme, `UPDATE environments SET name=name||'!' WHERE name NOT LIKE '%!'`); err != nil || tag.RowsAffected() != 3 {
+		t.Fatalf("a change without a tenant reached %d rows (%v)", tag.RowsAffected(), err)
+	}
+	if _, err := db.Exec(acme, `INSERT INTO later(note) VALUES('x')`); err != nil {
+		t.Fatalf("a table made later: %v", err)
+	}
+	var visited []tenant.ID
+	err = platform.EachTenant(ctx, db, `SELECT DISTINCT tenant_id FROM environments WHERE tenant_id>1 ORDER BY 1`, func(c context.Context) error {
+		visited = append(visited, tenant.Of(c))
+		if n := sees(c); n != 3 {
+			t.Errorf("tenant %d's turn sees %d", tenant.Of(c), n)
+		}
+		if tenant.Of(c) == 2 {
+			return errors.New("acme's work failed")
+		}
+		return nil
+	})
+	if err == nil || len(visited) != 2 || visited[1] != 3 {
+		t.Fatalf("visited %v (%v)", visited, err)
 	}
 }

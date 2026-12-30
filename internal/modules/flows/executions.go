@@ -259,7 +259,7 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 		at := time.Now().Add(retryWait(rt.Minutes, attempt+1))
 		octx, u, err := m.runOwner(ctx, tx, actorID, p.FlowID, "")
 		if err == nil {
-			err = subFlowsAllowed(ctx, tx, ownRole(octx, u), p)
+			err = m.subFlowsAllowed(ctx, tx, ownRole(octx, u), p)
 		}
 		if err != nil {
 			fmt.Fprintln(out, "Not retrying: "+err.Error()+".")

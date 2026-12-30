@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/swarm"
+	"wemanageit/internal/modules/updatebot"
 	"wemanageit/internal/platform"
 )
 
@@ -50,11 +51,12 @@ func TestReadiness(t *testing.T) {
 	service := idOf(f.call(f.admin, "POST", "/api/inventory/assets", map[string]any{"kind": "service", "name": "Checkout"}, 201))
 	stack := platform.ID()
 	exec(`INSERT INTO stacks(id,environment_id,name,definition) VALUES($1,$2,'shop','')`, stack, f.env)
+	// The inventory's own collector may add the same asset at any moment, so
+	// one that is there already is taken over.
 	asset := func(key, kind, scope, facts string) string {
 		t.Helper()
-		id := platform.ID()
-		exec(`INSERT INTO inventory_assets(id,key,kind,source,name,fingerprint,perm_kind,perm_id,scope,facts) VALUES($1,$2,$3,'test',$2,'\x00','server',$4,$4,$5)`, id, key, kind, scope, facts)
-		return id
+		return one(`INSERT INTO inventory_assets(id,key,kind,source,name,fingerprint,perm_kind,perm_id,scope,facts) VALUES($1,$2,$3,'test',$2,'\x00','server',$4,$4,$5)
+ ON CONFLICT(key) DO UPDATE SET kind=EXCLUDED.kind,source='test',name=EXCLUDED.name,fingerprint=EXCLUDED.fingerprint,perm_kind='server',perm_id=EXCLUDED.perm_id,scope=EXCLUDED.scope,facts=EXCLUDED.facts RETURNING id::text`, platform.ID(), key, kind, scope, facts)
 	}
 	edge := func(from, typ, to string) {
 		t.Helper()
@@ -129,6 +131,27 @@ func TestReadiness(t *testing.T) {
 	}
 	if c.OwnerName != "Payments" || c.Tier != 1 || c.Score <= 0 || c.Score >= 100 || c.Next == nil || c.CollectedAt == nil || len(c.Trend) != 1 || !c.Manage {
 		t.Fatalf("%+v", c)
+	}
+	// An update proposal for the Stack says who owns it, how ready its
+	// service is, and what a deploy policy finds in a saved Stack once it is
+	// updated.
+	f.call(f.admin, "POST", "/api/deploy-policies", map[string]any{"name": "Pinned", "rules": []any{map[string]any{"rule": "image-tag", "mode": "warn", "values": []string{"latest"}}}}, 201)
+	affected, bot := updatebot.Affected{Kind: updatebot.Stack, ID: stack, Name: "shop", EnvironmentID: f.env}, f.app.UpdateBot
+	if id, name := bot.Owner(ctx, affected); id != team || name != "Payments" {
+		t.Errorf("owner %q %q", id, name)
+	}
+	if l := bot.Readiness(ctx, affected); len(l) != 1 || l[0].Service != "Checkout" || l[0].Score != c.Score {
+		t.Errorf("readiness %+v", l)
+	}
+	affected = updatebot.Affected{Kind: updatebot.Stack, Name: "blog", EnvironmentID: f.env,
+		ID: idOf(f.call(f.admin, "POST", "/api/stacks", map[string]any{"environmentId": f.env, "name": "blog", "definition": "services:\n  web:\n    image: blog:1.0.0\n"}, 200))}
+	for image, want := range map[string]int{"shop:latest": 1, "shop:1.4.0": 0} {
+		got := bot.Rules(ctx, affected, func(path string) (string, bool) {
+			return "services:\n  web:\n    image: " + image + "\n", path == updatebot.StackPath
+		})
+		if len(got) != want || want == 1 && (got[0].Mode != "warn" || !strings.HasPrefix(got[0].Message, "Pinned: ")) {
+			t.Errorf("%s: %+v", image, got)
+		}
 	}
 	// No detail names a part, an image or an advisory.
 	raw := string(f.call(f.viewer, "GET", "/api/readiness/services/"+service, nil, 200))

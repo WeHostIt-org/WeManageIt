@@ -53,6 +53,8 @@ export default function TenantStart({ canEdit }: { canEdit: boolean }) {
       tone: "neutral",
       summary: w.text,
       items: [],
+      servers: [],
+      events: [],
     })),
   };
   return (

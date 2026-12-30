@@ -434,7 +434,8 @@ func streamable(raw json.RawMessage, p PanelQuery, pf, pt time.Time) *streamTarg
 	if q.IntervalMs == 0 {
 		q.IntervalMs = p.IntervalMs
 	}
-	step := (sources.Request{From: pf, To: pt}).Step(q)
+	req := sources.Request{From: pf, To: pt}
+	step := req.Step(q)
 	if t.Interval != "" {
 		if d, err := promql.ParseDuration(strings.TrimPrefix(t.Interval, ">")); err == nil && d > step {
 			step = d
@@ -445,7 +446,7 @@ func streamable(raw json.RawMessage, p PanelQuery, pf, pt time.Time) *streamTarg
 		appendable = false
 		ms = 1000
 	}
-	start := pf.UnixMilli()
+	start := req.AlignedStart(time.Duration(ms) * time.Millisecond).UnixMilli()
 	return &streamTarget{refID: t.RefID, state: &refState{appendable: appendable, step: ms, gridStart: start,
 		lastGrid: start + (pt.UnixMilli()-start)/ms*ms, raw: raw}}
 }

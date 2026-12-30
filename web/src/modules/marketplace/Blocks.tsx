@@ -38,6 +38,7 @@ import {
   type Values,
 } from "./Fields";
 import {
+  AppLink,
   ActionDialog,
   Failure,
   SecretDialog,
@@ -621,9 +622,7 @@ function BlockView({
           <ExternalLink size={14} aria-hidden="true" />
         </a>
       ) : b.href.startsWith("#") ? (
-        <a href={b.href} className="plugin-link">
-          {b.label}
-        </a>
+        <AppLink href={b.href} label={b.label} />
       ) : null;
   }
   return null;

@@ -91,15 +91,15 @@ func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.U
 }
 
 // build picks the build a request uses: the deployed one, or a preview for
-// administrators.
+// administrators and the developers of the app's workspace.
 func (m *Module) chosenBuild(r *http.Request, a App, u platform.User, preview string) (Build, string, error) {
 	id := ""
 	if a.deployed != nil {
 		id = *a.deployed
 	}
 	if preview != "" {
-		if u.Role != "admin" {
-			return Build{}, "", errors.New("Only administrators open previews")
+		if role := workspaces.Role(r.Context(), m.DB, a.WorkspaceID, u); u.Role != "admin" && role != "admin" && role != "developer" {
+			return Build{}, "", errors.New("Only administrators and the workspace's developers open previews")
 		}
 		id = preview
 	}
@@ -127,6 +127,9 @@ type Info struct {
 	Backends []string `json:"backends"`
 	Tables   []string `json:"tables"`
 	User     Viewer   `json:"user"`
+	// Workspace is the workspace the app is in; an app open to anyone does
+	// not name it to people who are not signed in.
+	Workspace AppWorkspace `json:"workspace"`
 }
 
 // Viewer is who uses an app.
@@ -137,11 +140,16 @@ type Viewer struct {
 	// provider gave.
 	Guest       bool   `json:"guest,omitempty"`
 	DisplayName string `json:"displayName,omitempty"`
+	// Groups are the groups the viewer is in, and Role their role in the
+	// app's workspace.
+	Groups []string `json:"groups"`
+	Role   string   `json:"role"`
 }
 
 // viewerOf describes the viewer, with guest details.
 func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
 	v := viewer(u)
+	v.Groups = m.viewerGroups(ctx, u)
 	if u.ID != "" && m.IsGuest != nil && m.IsGuest(ctx, u.ID) {
 		v.Guest = true
 		_ = m.DB.QueryRow(ctx, `SELECT display_name FROM users WHERE id::text=$1`, u.ID).Scan(&v.DisplayName)
@@ -166,8 +174,14 @@ func (m *Module) info(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	platform.JSON(w, 200, Info{ID: a.ID, Name: a.Name, Path: a.Path, Build: b.ID, Preview: b.Preview, Version: b.Version, Backends: b.Backends,
-		Tables: tableNames(a.Tables), User: m.viewerOf(r.Context(), u)})
+	out := Info{ID: a.ID, Name: a.Name, Path: a.Path, Build: b.ID, Preview: b.Preview, Version: b.Version, Backends: b.Backends,
+		Tables: tableNames(a.Tables), User: m.viewerOf(r.Context(), u)}
+	if u.ID != "" && !out.User.Guest {
+		out.User.Role = workspaces.Role(r.Context(), m.DB, a.WorkspaceID, u)
+		out.Workspace.ID = a.WorkspaceID
+		_ = m.DB.QueryRow(r.Context(), `SELECT name FROM workspaces WHERE id::text=$1`, a.WorkspaceID).Scan(&out.Workspace.Name)
+	}
+	platform.JSON(w, 200, out)
 }
 
 // file serves a build's files. Build IDs are unguessable, and the files run
@@ -191,9 +205,19 @@ func (m *Module) file(w http.ResponseWriter, r *http.Request) {
 	// The sandboxed document's origin is opaque, so 'self' would match
 	// nothing: name the server's own origin.
 	self := m.appOrigin(r)
+	remote := " https:"
+	if r.URL.Query().Get("report") == "1" {
+		// Drawn in the Renderer's browser, inside the network, an app
+		// reaches nothing but Core.
+		remote = ""
+	}
+	connect := strings.TrimSpace(remote)
+	if connect == "" {
+		connect = "'none'"
+	}
 	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads; default-src "+self+" data: blob:; "+
-		"script-src "+self+" 'unsafe-inline' 'unsafe-eval' blob:; style-src "+self+" 'unsafe-inline' https:; img-src "+self+" data: blob: https:; "+
-		"font-src "+self+" data: https:; connect-src https:; frame-ancestors 'self'")
+		"script-src "+self+" 'unsafe-inline' 'unsafe-eval' blob:; style-src "+self+" 'unsafe-inline'"+remote+"; img-src "+self+" data: blob:"+remote+"; "+
+		"font-src "+self+" data:"+remote+"; connect-src "+connect+"; frame-ancestors 'self'")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	// Module scripts load with CORS, and the sandbox origin is null; the
 	// files are public to whoever has the build ID, without credentials.
@@ -267,13 +291,33 @@ func (m *Module) callBackend(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "This app has no backend named "+r.PathValue("name"))
 		return
 	}
-	actor, err := m.runner(r.Context(), a, u)
+	actor, r, status, err := m.actor(r, a, u, in.Preview)
 	if err != nil {
-		platform.Error(w, 403, err.Error())
+		platform.Error(w, status, err.Error())
 		return
 	}
 	who := viewer(u).Username
 	m.run(w, r, a, actor, s, in.Args, fmt.Sprintf("App %s: %s (for %s, build %d)", a.Name, r.PathValue("name"), who, b.Version))
+}
+
+// actor is who a call of an app runs as, with the request to run it from. A
+// preview is code nobody deployed: it runs as whoever tries it, never as
+// the app's publisher. A workspace developer who is signed in runs it
+// through that role, which is checked again when it runs.
+func (m *Module) actor(r *http.Request, a App, u platform.User, preview string) (platform.User, *http.Request, int, error) {
+	if preview == "" {
+		actor, err := m.runner(r.Context(), a, u)
+		return actor, r, 403, err
+	}
+	if u.Role == "admin" {
+		return u, r, 0, nil
+	}
+	if !platform.HasSessionCookie(r) || r.Header.Get("Authorization") != "" {
+		return u, r, 403, errors.New("Try a preview in the browser")
+	}
+	ctx := platform.WithDelegation(r.Context(), platform.Delegation{Grant: "workspace:" + a.WorkspaceID + ":developer", Role: u.Role})
+	u.Role = "admin"
+	return u, r.WithContext(platform.WithUser(ctx, u)), 0, nil
 }
 
 // runner is who an app's backends run as: its publisher, or the viewer.

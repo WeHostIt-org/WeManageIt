@@ -30,7 +30,7 @@ import (
 
 const schema = `CREATE TABLE IF NOT EXISTS plugin_catalogs(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL UNIQUE,public_key text NOT NULL,
  tier text NOT NULL DEFAULT 'community',official boolean NOT NULL DEFAULT false,token text NOT NULL DEFAULT '',token_type text NOT NULL DEFAULT '',index_json jsonb,fetched_at timestamptz,last_error text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE plugin_catalogs ADD COLUMN IF NOT EXISTS serial bigint NOT NULL DEFAULT 0,ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT '';
+ALTER TABLE plugin_catalogs ADD COLUMN IF NOT EXISTS serial bigint NOT NULL DEFAULT 0,ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS checked_at timestamptz;
 CREATE TABLE IF NOT EXISTS plugins(id text PRIMARY KEY,version text NOT NULL,tier text NOT NULL,source text NOT NULL,source_name text NOT NULL,
  manifest jsonb NOT NULL,digest text NOT NULL,bundle bytea NOT NULL,sha256 text NOT NULL,installed_by text NOT NULL,installed_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),connection text NOT NULL DEFAULT '',tested_at timestamptz,test_ok boolean,test_error text NOT NULL DEFAULT '',
@@ -85,6 +85,8 @@ type Module struct {
 	Agents Relayer
 	// Host is what Core lends API 3 plugins (host.go).
 	Host Host
+	// Tenants is what plugins inside tenants need (tenants.go).
+	Tenants TenantHost
 	// Approvals keeps the approvals gated handlers wait for (API 6,
 	// approvals.go); set by RegisterApprovals.
 	Approvals *approvals.Module
@@ -115,7 +117,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema+readsSchema+toolSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema+readsSchema+toolSchema+tenantsSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

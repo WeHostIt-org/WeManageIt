@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -26,7 +27,12 @@ func (m *Module) mayBind(ctx context.Context, workspaceID string, s Settings) er
 	if workspaceID == "" {
 		workspaceID = workspaces.DefaultID
 	}
-	names := []string{s.SSH, s.Connection}
+	names := []string{s.SSH}
+	// A connection resource is the workspace's own; a run uses it as
+	// whoever it acts as.
+	if !strings.HasPrefix(s.Connection, ResourcePrefix) {
+		names = append(names, s.Connection)
+	}
 	for _, v := range s.Env {
 		if secretref.Is(v) {
 			if err := secretref.Allowed(ctx, m.DB, false, workspaceID, v); err != nil {
@@ -59,6 +65,9 @@ func (m *Module) secretInputsAllowed(ctx context.Context, p payload, bindings ma
 	var workspace string
 	_ = m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM (SELECT workspace_id FROM actions WHERE id::text=$1 UNION ALL SELECT workspace_id FROM flows WHERE id::text=$1
  UNION ALL SELECT workspace_id FROM apps WHERE id::text=$1) w LIMIT 1`, p.ActionID).Scan(&workspace)
+	if p.InWorkspace != "" {
+		workspace = p.InWorkspace
+	}
 	refWorkspace := workspace
 	if refWorkspace == "" {
 		refWorkspace = workspaces.DefaultID

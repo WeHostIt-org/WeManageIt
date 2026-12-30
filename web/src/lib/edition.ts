@@ -112,6 +112,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Flows: "flows",
   Apps: "apps",
   Connections: "connresources",
+  "AI Sessions": "flows",
+  "Agent Library": "flows",
+  "Component Catalog": "components",
   Storage: "storage",
   "Data tables": "datatables",
   // Artificial Intelligence (docs/AI.md).
@@ -272,6 +275,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Network quality": "netquality",
   Errors: "errortracking",
   "Web analytics": "webanalytics",
+  "Advertising overview": "advertising",
+  "Advertising connections": "advertising",
   "Data sources": "observability",
   Ingestion: "observability",
   "Telemetry storage": "observability",

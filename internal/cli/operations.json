@@ -16,7 +16,7 @@
     "Method": "POST",
     "Path": "/api/webhooks",
     "Title": "Create a Git webhook trigger",
-    "Note": "Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.",
+    "Note": "Generate a secret separately. action action.run runs an Action once for each push, with its inputs named commit, branch and repository filled in. checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.",
     "Access": "admin",
     "Input": "WebhookInput",
     "Output": "Webhook",
@@ -571,6 +571,20 @@
     "Status": 200
   },
   {
+    "Name": "changePersonSUsername",
+    "Method": "PUT",
+    "Path": "/api/users/{id}/username",
+    "Title": "Change a person's username",
+    "Note": "Needs a sign-in within five minutes. 3–64 characters. The person signs in with the new name; sessions, linked sign-ins and API keys stay, and open terminals end. What they own, run and saved follows the new name, while the audit trail keeps the old one. 409 when another account holds the name in any case; when that account is deleted, takeFromDeleted gives it a -deleted name (released) instead. 409 for an account a SCIM connector names. Only super administrators rename another administrator.",
+    "Access": "admin",
+    "Input": "UsernameInput",
+    "Output": "UsernameChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readMailServer",
     "Method": "GET",
     "Path": "/api/authentication/mail",
@@ -920,11 +934,150 @@
     "Status": 200
   },
   {
+    "Name": "readTenantSHealth",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/health",
+    "Title": "Read a tenant's health",
+    "Note": "Needs tenants.manage. A score out of 100 and what took points off: owners, second factors, the tenant's own servers and their backups, limits, failed Flow runs, its status page, open incidents, domains and billing. Worked out every hour; now=1 works it out again. 409 for an archived tenant.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantHealth",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCopiesOfTenantSData",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/copies",
+    "Title": "List the copies of a tenant's data",
+    "Note": "Needs tenants.manage. Newest first, kept for 7 days.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantCopy[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "copyTenantSData",
+    "Method": "POST",
+    "Path": "/api/tenants/{id}/copies",
+    "Title": "Copy a tenant's data",
+    "Note": "Needs tenants.manage, a browser session and a recent sign-in. kind full copies everything but secret values, logs and metrics (format wemanageit.tenant/2); activity copies its Activity from the day from to the day to (YYYY-MM-DD, UTC). Both are zip files whose manifest is signed with Ed25519, made in the background: read the list until status is ready. Recorded in both trails.",
+    "Access": "admin",
+    "Input": "TenantCopyInput",
+    "Output": "TenantCopy",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deleteCopyOfTenantSData",
+    "Method": "DELETE",
+    "Path": "/api/tenants/{id}/copies/{copy}",
+    "Title": "Delete a copy of a tenant's data",
+    "Note": "Needs tenants.manage. Also stops one that is still being made.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "copy"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readWhatErasingTenantWouldDelete",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/erasure",
+    "Title": "Read what erasing a tenant would delete",
+    "Note": "Needs tenants.manage. Whether it can be erased now and why not, how many records it has, and once it was erased the report.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantErasure",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "eraseArchivedTenant",
+    "Method": "POST",
+    "Path": "/api/tenants/{id}/erasure",
+    "Title": "Erase an archived tenant",
+    "Note": "Needs tenants.manage, a browser session, a recent sign-in and confirm, the tenant's slug. Only an archived tenant whose retention ended. Cannot be undone. Deletes its records, files, logs and metrics and its encryption key, takes the words out of its Activity, counts again and signs a report. Runs in the background: read it until status is done.",
+    "Access": "admin",
+    "Input": "TenantEraseInput",
+    "Output": "TenantErasure",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "downloadSignedReportOfErasure",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/erasure/report",
+    "Title": "Download the signed report of an erasure",
+    "Note": "Needs tenants.manage. report is the text the Ed25519 signature covers.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantErasureReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkFullCopyOfTenant",
+    "Method": "POST",
+    "Path": "/api/tenancy/imports",
+    "Title": "Check a full copy of a tenant",
+    "Note": "Needs tenants.manage, a browser session and a recent sign-in. The body is the zip file, up to 4 GiB. Checks its signature and every file in it, and answers what an import would copy. The file is kept for 24 hours.",
+    "Access": "admin",
+    "Input": "TenantCopyFile",
+    "Output": "TenantImportCheck",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "makeTenantOfCheckedCopy",
+    "Method": "POST",
+    "Path": "/api/tenancy/imports/{upload}",
+    "Title": "Make a tenant of a checked copy",
+    "Note": "Needs tenants.manage, a browser session and a recent sign-in. Copies settings, Docs, Flows (turned off), Runbooks, On-Call and the status page (unpublished) under new IDs, all or nothing. Members join by email address or get an invitation link, returned this once.",
+    "Access": "admin",
+    "Input": "TenantImportInput",
+    "Output": "TenantImported",
+    "Params": [
+      "upload"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "deleteCheckedCopy",
+    "Method": "DELETE",
+    "Path": "/api/tenancy/imports/{upload}",
+    "Title": "Delete a checked copy",
+    "Note": "Needs tenants.manage. Deletes the kept file without importing it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "upload"
+    ],
+    "Status": 204
+  },
+  {
     "Name": "startSupportAccessToTenant",
     "Method": "POST",
     "Path": "/api/tenants/{id}/support",
     "Title": "Start support access to a tenant",
-    "Note": "Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.",
+    "Note": "Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant. waiting is true when the tenant's policy asks for its approval first: the switch is refused until then, and the request lapses after a day.",
     "Access": "admin",
     "Input": "TenantSupportInput",
     "Output": "TenantSupportGrant",
@@ -1089,7 +1242,7 @@
     "Method": "POST",
     "Path": "/api/tenancy/plans",
     "Title": "Create a plan",
-    "Note": "Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.",
+    "Note": "Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, flow_runs_at_once, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, log_ingest, metric_series, log_retention, metric_retention, api_requests, containers, container_memory, container_cpus, container_disk) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.",
     "Access": "admin",
     "Input": "TenantPlanInput",
     "Output": "TenantPlan",
@@ -1179,7 +1332,7 @@
     "Method": "PUT",
     "Path": "/api/tenancy/billing",
     "Title": "Change billing settings",
-    "Note": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
+    "Note": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). reviewDays (0 to 365, 0 for never) reminds platform staff that many days after a billing suspension to decide about the tenant; nothing is archived or deleted by itself. Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
     "Access": "admin",
     "Input": "TenantBillingSettingsInput",
     "Output": "TenantBillingSettings",
@@ -1283,6 +1436,105 @@
     "Access": "admin",
     "Input": "TenantBillingOverride",
     "Output": "TenantBilling",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginsTenantMayUse",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/plugins",
+    "Title": "List the plugins a tenant may use",
+    "Note": "Every installed plugin with how tenants use it (mode: empty for the platform only, instanced for connections of their own, scoped for parts of a shared one), whether it is on for this tenant and, for a scoped one, the scopes of its connections.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantPluginAccess[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "turnPluginOnOrOffForTenant",
+    "Method": "PUT",
+    "Path": "/api/tenants/{id}/plugins/{plugin}",
+    "Title": "Turn a plugin on or off for a tenant",
+    "Note": "Needs a recent sign-in. scopes are the ones the tenant has from now on; each belongs to one tenant or one workspace, 409 otherwise. Turning it off keeps the tenant's connections and storage, and nothing of them runs. Audited.",
+    "Access": "admin",
+    "Input": "TenantPluginInput",
+    "Output": "TenantPluginAccess[]",
+    "Params": [
+      "id",
+      "plugin"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTenantSResellerSettingsAndCustomers",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/reseller",
+    "Title": "Read a tenant's reseller settings and customers",
+    "Note": "Needs tenants.manage. A reseller's Owners and Admins create and look after tenants of their own, one level deep. parent names the reseller whose customer this tenant is.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantReseller",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeTenantSResellerSettings",
+    "Method": "PUT",
+    "Path": "/api/tenants/{id}/reseller",
+    "Title": "Change a tenant's reseller settings",
+    "Note": "Needs tenants.manage and a recent sign-in. most is 1 to 1000 customers, archived ones not counted; allPlans or plans says which plans it may give. 409 for a tenant that is a customer itself, or when turning off a reseller that has customers.",
+    "Access": "admin",
+    "Input": "TenantResellerInput",
+    "Output": "TenantReseller",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveTenantToResellerOrAwayFromOne",
+    "Method": "PUT",
+    "Path": "/api/tenants/{id}/parent",
+    "Title": "Move a tenant to a reseller or away from one",
+    "Note": "Needs tenants.manage and a recent sign-in. resellerId null puts the tenant on its own. Support access the former reseller's people had ends.",
+    "Access": "admin",
+    "Input": "TenantParentInput",
+    "Output": "TenantReseller",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatTenantMayReach",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/limits",
+    "Title": "Read what a tenant may reach",
+    "Note": "Needs tenants.manage. privateSignIn lets the tenant's own identity provider be on a private network; ownServers lets it connect servers of its own; pullRegistries are the image names Core may pull for it, such as docker.io/library/* or ghcr.io/acme/* (none by default); egressHosts are the only hosts Core connects to for its sign-in and chat connections, such as *.example.com (empty is every public address).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantLimits",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWhatTenantMayReach",
+    "Method": "PUT",
+    "Path": "/api/tenants/{id}/limits",
+    "Title": "Change what a tenant may reach",
+    "Note": "Needs tenants.manage and a recent sign-in. version must be the one read.",
+    "Access": "admin",
+    "Input": "TenantLimits",
+    "Output": "TenantLimits",
     "Params": [
       "id"
     ],
@@ -2877,7 +3129,7 @@
     "Method": "PUT",
     "Path": "/api/supply-chain/settings",
     "Title": "Save the supply chain's settings",
-    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these three stay as they are.",
+    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end. otherImages is allow, warn or block for images no rule covers. starts is allow, warn or stop for containers that start outside a deployment from images the rules do not accept. sbomLimitMib (1 to 64) and sbomPerHour (1 to 10000, per person) limit component lists taken in; left out, these four stay as they are.",
     "Access": "admin",
     "Input": "SupplyChainSettings",
     "Output": "SupplyChainSettings",
@@ -3033,6 +3285,45 @@
     "Status": 200
   },
   {
+    "Name": "readWhatMayStartOutsideDeployment",
+    "Method": "GET",
+    "Path": "/api/supply-chain/starts",
+    "Title": "Read what may start outside a deployment",
+    "Note": "The mode (allow, warn or stop), and per Server the caller may read: whether its agent holds the rules now (watching), the images its containers use that the rules do not accept, and those allowed all the same.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainStarts",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "allowImageToStartOnServer",
+    "Method": "POST",
+    "Path": "/api/supply-chain/starts/allowed",
+    "Title": "Allow an image to start on a Server",
+    "Note": "For an image a container on the Server uses, by its image ID, with a reason. Deployments still follow the rules. Audited.",
+    "Access": "admin",
+    "Input": "SupplyChainAllowInput",
+    "Output": "SupplyChainAllowedImage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stopAllowingImageToStartOnServer",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/starts/allowed/{environment}/{image}",
+    "Title": "Stop allowing an image to start on a Server",
+    "Note": "The rules hold for it again from its next start; running containers keep running. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "environment",
+      "image"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "reportOnLicences",
     "Method": "GET",
     "Path": "/api/supply-chain/licences",
@@ -3149,7 +3440,7 @@
     "Method": "PUT",
     "Path": "/api/update-bot/settings",
     "Title": "Save update proposals' settings",
-    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.",
+    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. releaseNotes lets Core read the release notes of new versions from GitHub, GitLab.com and Codeberg. enabled false stops scans and automatic updates.",
     "Access": "admin",
     "Input": "UpdateBotSettings",
     "Output": "UpdateBotSettings",
@@ -6861,6 +7152,220 @@
     "Status": 200
   },
   {
+    "Name": "readAdvertising",
+    "Method": "GET",
+    "Path": "/api/advertising",
+    "Title": "Read Advertising",
+    "Note": "The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdCampaigns",
+    "Method": "GET",
+    "Path": "/api/advertising/campaigns",
+    "Title": "List ad campaigns",
+    "Note": "Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingCampaigns",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdNetworkApps",
+    "Method": "GET",
+    "Path": "/api/advertising/networks",
+    "Title": "List ad network apps",
+    "Note": "Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingNetworks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAdNetworkApp",
+    "Method": "PUT",
+    "Path": "/api/advertising/networks/{network}",
+    "Title": "Save an ad network app",
+    "Note": "Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.",
+    "Access": "user",
+    "Input": "AdvertisingNetworkInput",
+    "Output": "AdvertisingNetworks",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdNetworkApp",
+    "Method": "DELETE",
+    "Path": "/api/advertising/networks/{network}",
+    "Title": "Remove an ad network app",
+    "Note": "Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startSigningInToAdNetwork",
+    "Method": "POST",
+    "Path": "/api/advertising/networks/{network}/sign-in",
+    "Title": "Start signing in to an ad network",
+    "Note": "Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSignIn",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdNetworkConnections",
+    "Method": "GET",
+    "Path": "/api/advertising/connections",
+    "Title": "List ad network connections",
+    "Note": "Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingConnections",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseAdAccountsToUse",
+    "Method": "PUT",
+    "Path": "/api/advertising/connections/{id}/accounts",
+    "Title": "Choose the ad accounts to use",
+    "Note": "Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.",
+    "Access": "user",
+    "Input": "AdvertisingAccountChoice",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdAccountsOfConnectionAgain",
+    "Method": "POST",
+    "Path": "/api/advertising/connections/{id}/refresh",
+    "Title": "List the ad accounts of a connection again",
+    "Note": "Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectAdNetwork",
+    "Method": "POST",
+    "Path": "/api/advertising/connections/{id}/disconnect",
+    "Title": "Disconnect an ad network",
+    "Note": "Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDisconnected",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdNetworkConnection",
+    "Method": "DELETE",
+    "Path": "/api/advertising/connections/{id}",
+    "Title": "Remove an ad network connection",
+    "Note": "Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDisconnected",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdAccounts",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts",
+    "Title": "List ad accounts",
+    "Note": "The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAccount[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAdAccountNow",
+    "Method": "POST",
+    "Path": "/api/advertising/accounts/{id}/sync",
+    "Title": "Read an ad account now",
+    "Note": "Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readWhoMayUseAdAccount",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/access",
+    "Title": "Read who may use an ad account",
+    "Note": "Needs admin access to the account.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseAdAccount",
+    "Method": "PUT",
+    "Path": "/api/advertising/accounts/{id}/access",
+    "Title": "Set who may use an ad account",
+    "Note": "Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.",
+    "Access": "user",
+    "Input": "AdvertisingAccessInput",
+    "Output": "AdvertisingAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "findPeopleToGiveAdAccountTo",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/people",
+    "Title": "Find people to give an ad account to",
+    "Note": "Needs admin access to the account. Active people and groups whose names contain q, up to 100.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPerson[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listWebAnalyticsSites",
     "Method": "GET",
     "Path": "/api/web-analytics/sites",
@@ -8730,7 +9235,7 @@
     "Method": "GET",
     "Path": "/api/proxmox/{id}/guests/{vmid}/onboarding",
     "Title": "Read a Proxmox guest's onboarding checklist",
-    "Note": "Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).",
+    "Note": "Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), how far its last bootstrap script got (bootstrap, as in the list of creations), and serverNote: why a Server with the guest's name is not linked to it.",
     "Access": "admin",
     "Input": "",
     "Output": "ProxmoxOnboarding",
@@ -8847,7 +9352,7 @@
     "Method": "POST",
     "Path": "/api/proxmox/{id}/guests/{vmid}/adopt",
     "Title": "Adopt a Proxmox guest",
-    "Note": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.",
+    "Note": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through its Server's agent (or, while it has none, the QEMU guest agent or, for a container, its node's agent), need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.",
     "Access": "admin",
     "Input": "ProxmoxAdoptInput",
     "Output": "ProxmoxAdoptResult",
@@ -10119,6 +10624,44 @@
     "Status": 200
   },
   {
+    "Name": "listSavedTrafficViews",
+    "Method": "GET",
+    "Path": "/api/firewall/traffic/views",
+    "Title": "List saved traffic views",
+    "Note": "The caller's own views and the shared ones. A shared view shows each person only Servers they may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallTrafficViews",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveTrafficView",
+    "Method": "POST",
+    "Path": "/api/firewall/traffic/views",
+    "Title": "Save a traffic view",
+    "Note": "Keeps the period (1, 24 or 168 hours), Server, direction, address, port and process under a name. At most 50 per person (409). shared needs the Firewall Investigations right (firewall.investigate) or administrator. Audited.",
+    "Access": "user",
+    "Input": "FirewallTrafficViewInput",
+    "Output": "FirewallTrafficView",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeSavedTrafficView",
+    "Method": "DELETE",
+    "Path": "/api/firewall/traffic/views/{id}",
+    "Title": "Remove a saved traffic view",
+    "Note": "One's own; an administrator also a shared one. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
     "Name": "chooseWhatIsCollectedOnServer",
     "Method": "PUT",
     "Path": "/api/environments/{id}/firewall/collect",
@@ -10485,7 +11028,7 @@
     "Method": "GET",
     "Path": "/api/firewall/rulesets",
     "Title": "List firewall rule sets",
-    "Note": "Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.",
+    "Note": "Declared rule sets, for WeManageIt's own nftables table or another engine, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.",
     "Access": "user",
     "Input": "",
     "Output": "FirewallRuleSet[]",
@@ -10545,6 +11088,58 @@
     "Status": 200
   },
   {
+    "Name": "listGroupsRuleSetCanBeBoundTo",
+    "Method": "GET",
+    "Path": "/api/firewall/rulesets/groups",
+    "Title": "List groups a rule set can be bound to",
+    "Note": "Groups of Servers with the Servers in each now, of which the caller may read every one.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallHostGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "compareRulesOfServers",
+    "Method": "GET",
+    "Path": "/api/firewall/rulesets/compare",
+    "Title": "Compare the rules of Servers",
+    "Note": "servers (2 to 100 IDs, comma-separated) or group: every rule any of them has, in the same words whatever the engine, and on which Servers it is. Only Servers the caller may read. Uses the last read; changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallRuleComparison",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewApplyingRuleSetToSeveralServers",
+    "Method": "POST",
+    "Path": "/api/firewall/rulesets/{id}/apply/preview",
+    "Title": "Preview applying a rule set to several Servers",
+    "Note": "One change preview per Server bound to the rule set (servers; empty is every one that differs), or why it cannot take it, and one digest over all. Changes nothing.",
+    "Access": "user",
+    "Input": "FirewallBatchInput",
+    "Output": "FirewallBatchPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyRuleSetToSeveralServers",
+    "Method": "POST",
+    "Path": "/api/firewall/rulesets/{id}/apply",
+    "Title": "Apply a rule set to several Servers",
+    "Note": "Starts a previewed batch: digest must match a fresh preview (409) and confirmRuleSet be the rule set's name. One Server after the other: each is confirmed before the next starts, and the first that fails or goes back stops the rest. The rights, checks, sign-in, change calendar and approval of a single change apply, with one approval for all. Audited.",
+    "Access": "user",
+    "Input": "FirewallBatchInput",
+    "Output": "FirewallChange[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
     "Name": "readServerSManagedFirewallRules",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall/managed",
@@ -10563,7 +11158,7 @@
     "Method": "POST",
     "Path": "/api/environments/{id}/firewall/changes/preview",
     "Title": "Preview a firewall change",
-    "Note": "Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).",
+    "Note": "Reads the Server's firewall again and answers what applying its rule set (kind apply) removing WeManageIt's rules (kind remove), cutting the Server off from everything but WeManageIt (isolate) or ending that (release) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).",
     "Access": "user",
     "Input": "FirewallChangeInput",
     "Output": "FirewallChangePreview",
@@ -10655,6 +11250,152 @@
     "Status": 200
   },
   {
+    "Name": "listFirewallDevices",
+    "Method": "GET",
+    "Path": "/api/firewall/devices",
+    "Title": "List firewall devices",
+    "Note": "Appliances and cloud firewalls (OPNsense, pfSense, MikroTik, OpenWrt, Hetzner Cloud, DigitalOcean, OVHcloud) with their rules as last read, drift, and the kinds that can be added. Secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallDevices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addFirewallDevice",
+    "Method": "POST",
+    "Path": "/api/firewall/devices",
+    "Title": "Add a firewall device",
+    "Note": "url is https://host[:port] of an appliance, or eu, ca or us for OVHcloud; user, secret and extra are what the kind asks for, sealed; ca is a PEM certificate of its own. target is its interface, zone or cloud firewall. It only reads until writes is on. Read at once. Audited without the secrets.",
+    "Access": "admin",
+    "Input": "FirewallDeviceInput",
+    "Output": "FirewallDevice",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listFirewallsOfCloudAccount",
+    "Method": "POST",
+    "Path": "/api/firewall/devices/targets",
+    "Title": "List the firewalls of a cloud account",
+    "Note": "For the token typed in (kind and secret), or a saved device's (id). 502 with the provider's answer when it refuses. Changes nothing.",
+    "Access": "admin",
+    "Input": "FirewallDeviceTargetsInput",
+    "Output": "FirewallDeviceTarget[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFirewallDevice",
+    "Method": "PUT",
+    "Path": "/api/firewall/devices/{id}",
+    "Title": "Change a firewall device",
+    "Note": "Current revision required (409). Empty secrets keep the saved ones, except that a new address asks for them again. ruleSetId binds a rule set; nothing is applied. Audited without the secrets.",
+    "Access": "admin",
+    "Input": "FirewallDeviceInput",
+    "Output": "FirewallDevice",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeFirewallDevice",
+    "Method": "DELETE",
+    "Path": "/api/firewall/devices/{id}",
+    "Title": "Remove a firewall device",
+    "Note": "Query revision is required (409). 409 while WeManageIt's rules are on it, unless leaveRules=true, which leaves them there. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readFirewallDeviceNow",
+    "Method": "POST",
+    "Path": "/api/firewall/devices/{id}/read",
+    "Title": "Read a firewall device now",
+    "Note": "Reads its rules and compares them with its rule set. Changes nothing on it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallDevice",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewChangeOnFirewallDevice",
+    "Method": "POST",
+    "Path": "/api/firewall/devices/{id}/changes/preview",
+    "Title": "Preview a change on a firewall device",
+    "Note": "What applying the bound rule set (kind apply) or removing WeManageIt's rules (kind remove) would do: the exact diff, how many rules of others stay, the management paths checked, warnings, the names to type back and a digest. Changes nothing. 409 while rule changes or the device's writes are off.",
+    "Access": "admin",
+    "Input": "FirewallDeviceChangeInput",
+    "Output": "FirewallDeviceChangePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyChangeOnFirewallDevice",
+    "Method": "POST",
+    "Path": "/api/firewall/devices/{id}/changes",
+    "Title": "Apply a change on a firewall device",
+    "Note": "Starts a previewed change: digest must match a fresh preview (409), confirmDevice and confirmRuleSet the names (remove for a removal). Needs a recent sign-in, the change calendar and, when the policy asks, an approval. Goes back unless confirmed within the window: by the device itself where takesBack is true, otherwise by Core. Audited.",
+    "Access": "admin",
+    "Input": "FirewallDeviceChangeInput",
+    "Output": "FirewallDeviceChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listChangesOnFirewallDevices",
+    "Method": "GET",
+    "Path": "/api/firewall/device-changes",
+    "Title": "List changes on firewall devices",
+    "Note": "The last 200, newest first; device (an ID) narrows them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallDeviceChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "keepChangeOnFirewallDevice",
+    "Method": "POST",
+    "Path": "/api/firewall/device-changes/{id}/keep",
+    "Title": "Keep a change on a firewall device",
+    "Note": "Confirms a change in its window. 409 when it is not waiting. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallDeviceChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackChangeOnFirewallDevice",
+    "Method": "POST",
+    "Path": "/api/firewall/device-changes/{id}/rollback",
+    "Title": "Roll back a change on a firewall device",
+    "Note": "Cancels a change that has not started, or puts the previous rules back within its window. 409 when it finished. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallDeviceChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readThreatIntel",
     "Method": "GET",
     "Path": "/api/firewall/threat-intel",
@@ -10679,11 +11420,23 @@
     "Status": 200
   },
   {
+    "Name": "readStandingOfNetworksAndCountries",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel/groups",
+    "Title": "Read the standing of networks and countries",
+    "Note": "Networks (AS numbers) and countries of the public addresses Servers the caller may read saw in the last hours (1 to 168, default 24): how many addresses, how many of them were refused, banned or listed by a feed, refused events and traffic, the feeds that list the whole network or country, and a standing (listed, poor, mixed or nothing). At most 50 of each, worst first; partial when only the busiest addresses were counted; empty without GeoIP. Nothing is blocked because of it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallThreatGroups",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "addThreatIntelFeed",
     "Method": "POST",
     "Path": "/api/firewall/threat-intel/feeds",
     "Title": "Add a threat intel feed",
-    "Note": "Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.",
+    "Note": "Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), Spamhaus ASN-DROP, a CrowdSec blocklist (url is the integration's own address, token its name:password), an HTTPS URL of your own (a token is sent as a bearer token), or your own list of up to 1,000 entries. Entries are addresses, ranges, networks (AS64500) or countries (country:NL). Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.",
     "Access": "admin",
     "Input": "FirewallFeedInput",
     "Output": "FirewallFeed",
@@ -11081,12 +11834,76 @@
     "Method": "GET",
     "Path": "/api/firewall/engines",
     "Title": "List firewall engines",
-    "Note": "Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.",
+    "Note": "Every engine with its support tier, whether this version reads it, how it is reached (server, device, logs or module), what it can do (detect, read_state, read_logs, stream, read_bans, diff, validate, apply, rollback, ban, unban) and how fresh its data is.",
     "Access": "user",
     "Input": "",
     "Output": "FirewallEngine[]",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "listLogInputs",
+    "Method": "GET",
+    "Path": "/api/firewall/log-inputs",
+    "Title": "List log inputs",
+    "Note": "Which lines in Observe come from firewalls that only send logs, how each is read, and how many lines and events they gave; the templates to choose from; whether the source is on and Observe is installed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallLogInputs",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addLogInput",
+    "Method": "POST",
+    "Path": "/api/firewall/log-inputs",
+    "Title": "Add a log input",
+    "Note": "labels name the lines (1 or more, all must match), template how to read them, mapping (empty: the template's) which fields hold what. environmentId ties the events to a Server; without one they are for administrators only. allowed keeps allowed traffic too. At most 50. Audited.",
+    "Access": "admin",
+    "Input": "FirewallLogInputWrite",
+    "Output": "FirewallLogInput",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "tryLogInput",
+    "Method": "POST",
+    "Path": "/api/firewall/log-inputs/preview",
+    "Title": "Try a log input",
+    "Note": "What pasted lines, or the newest lines with the labels, would be kept as, and why others are left out. Keeps nothing.",
+    "Access": "admin",
+    "Input": "FirewallLogPreviewInput",
+    "Output": "FirewallLogPreviewLine[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeLogInput",
+    "Method": "PUT",
+    "Path": "/api/firewall/log-inputs/{id}",
+    "Title": "Change a log input",
+    "Note": "Current revision required (409). Audited.",
+    "Access": "admin",
+    "Input": "FirewallLogInputWrite",
+    "Output": "FirewallLogInput",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeLogInput",
+    "Method": "DELETE",
+    "Path": "/api/firewall/log-inputs/{id}",
+    "Title": "Remove a log input",
+    "Note": "Events already kept stay, and so do the lines in Observe. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
   },
   {
     "Name": "readFirewallSettings",
@@ -11145,6 +11962,18 @@
     "Access": "user",
     "Input": "",
     "Output": "FirewallAddressInvestigation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTimelineOfAddressOrServer",
+    "Method": "GET",
+    "Path": "/api/firewall/investigate/timeline",
+    "Title": "Read the timeline of an address or a Server",
+    "Note": "Everything kept about address (one address or a range, as for investigating) or server (its ID), newest first, in one list: security events (the same source, action and rule within ten minutes are one entry with their count), intrusion detection alerts, detections, file changes, active response bans, rule changes, Cases and notes. hours 1 to 168 (24); kinds narrows it (event, alert, detection, file, ban, change, case, note, comma-separated); 200 entries a page, and before asks for older ones. Only what the caller may read. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallTimeline",
     "Params": [],
     "Status": 200
   },
@@ -11735,7 +12564,7 @@
     "Method": "GET",
     "Path": "/api/fim",
     "Title": "Read the File Integrity overview",
-    "Note": "Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.",
+    "Note": "Each Server the reader may read, with whether file integrity monitoring is on, the group whose choice it follows, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.",
     "Access": "user",
     "Input": "",
     "Output": "FIMOverview",
@@ -11747,12 +12576,78 @@
     "Method": "GET",
     "Path": "/api/fim/changes",
     "Title": "List file changes",
-    "Note": "Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.",
+    "Note": "Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. diff says that what changed inside the file was kept.",
     "Access": "user",
     "Input": "",
     "Output": "FIMChange[]",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "readWhatChangedInsideFile",
+    "Method": "GET",
+    "Path": "/api/fim/changes/{id}/diff",
+    "Title": "Read what changed inside a file",
+    "Note": "For a change with diff true. Needs write access to the Server. Passwords, keys and tokens were hidden by the agent before the text left the Server; onlyMasked says that only hidden values changed. 404 when none was kept.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMDiff",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFilesWhoseTextMayBeKept",
+    "Method": "GET",
+    "Path": "/api/fim/text-paths",
+    "Title": "List the files whose text may be kept",
+    "Note": "The fixed list of configuration files, as patterns.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatIsWatchedOnGroups",
+    "Method": "GET",
+    "Path": "/api/fim/groups",
+    "Title": "List what is watched on groups",
+    "Note": "Groups of Servers whose every Server the caller may change, with the group's choice (config is null without one) and how many of its Servers have a choice of their own. Empty without the File Integrity Collection right (fim.collect) or administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsWatchedOnGroup",
+    "Method": "PUT",
+    "Path": "/api/fim/groups/{id}",
+    "Title": "Choose what is watched on a group",
+    "Note": "Holds for its Servers without a choice of their own, also those that join later. A Server in several groups with a choice follows the one chosen first. Needs the right and write access to every Server in the group. Current version required (409; 0 the first time). Audited.",
+    "Access": "user",
+    "Input": "FIMConfig",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGroupSChoiceOfWhatIsWatched",
+    "Method": "DELETE",
+    "Path": "/api/fim/groups/{id}",
+    "Title": "Remove a group's choice of what is watched",
+    "Note": "Query version is required (409). Its Servers without a choice of their own are no longer watched. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
   },
   {
     "Name": "readFileIntegritySettings",
@@ -11771,7 +12666,7 @@
     "Method": "PUT",
     "Path": "/api/fim/settings",
     "Title": "Save the file integrity settings",
-    "Note": "Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.",
+    "Note": "Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. diffs allows Servers that ask for it to keep masked copies of listed files; turning it off deletes the copies. Audited.",
     "Access": "admin",
     "Input": "FIMSettings",
     "Output": "FIMSettings",
@@ -11797,9 +12692,23 @@
     "Method": "PUT",
     "Path": "/api/environments/{id}/fim",
     "Title": "Choose what is watched on a Server",
-    "Note": "Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.",
+    "Note": "Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. diffs keeps masked copies of listed files, once the settings allow it. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.",
     "Access": "user",
     "Input": "FIMConfig",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dropServerSOwnChoiceOfWhatIsWatched",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Drop a Server's own choice of what is watched",
+    "Note": "Query version is required (409). The Server follows its group again, or is no longer watched when no group of it has a choice. Same rights as choosing. Audited.",
+    "Access": "user",
+    "Input": "",
     "Output": "FIMConfig",
     "Params": [
       "id"
@@ -13198,9 +14107,23 @@
     "Method": "POST",
     "Path": "/api/cases/{id}/responses",
     "Title": "Record a response on a Case",
-    "Note": "Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).",
+    "Note": "Ties a request the reader made in the last hour to the Case, whose state then shows live: tool crowdsec or fail2ban (a ban), firewall (isolating a Server, or ending it) or secret (a rotation). Nothing is done here: each is asked for through its own module, with its rights, confirmation and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).",
     "Access": "user",
     "Input": "CaseResponseInput",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "closeAccountFromCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/accounts",
+    "Title": "Close an account from a Case",
+    "Note": "action suspend (signed out, no sign-in until made active again) or disable (its API keys are deleted too), a reason of 5 to 250 characters, and the account's name typed back in confirm. Needs a recent sign-in, Responses on, and another administrator's approval before anything happens; an administrator's account needs a super administrator, and nobody closes their own. The Case shows its state. Audited.",
+    "Access": "admin",
+    "Input": "CaseAccountInput",
     "Output": "Case",
     "Params": [
       "id"
@@ -13815,7 +14738,7 @@
     "Method": "GET",
     "Path": "/api/cloud/provider-kinds",
     "Title": "List cloud providers",
-    "Note": "Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.",
+    "Note": "Hetzner Cloud, DigitalOcean and OVHcloud Public Cloud, with each fixed API endpoint, currency, what it can do and the least-privilege token to create. Needs View Cloud.",
     "Access": "user",
     "Input": "",
     "Output": "CloudProviderKind[]",
@@ -13945,7 +14868,7 @@
     "Method": "POST",
     "Path": "/api/cloud/servers",
     "Title": "Create a cloud server",
-    "Note": "Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.",
+    "Note": "Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited. With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.",
     "Access": "user",
     "Input": "CloudCreateInput",
     "Output": "CloudOperation",
@@ -13957,7 +14880,7 @@
     "Method": "POST",
     "Path": "/api/cloud/servers/{id}/destroy",
     "Title": "Destroy a cloud server",
-    "Note": "Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.",
+    "Note": "Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited. With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.",
     "Access": "user",
     "Input": "CloudDestroyInput",
     "Output": "CloudOperation",
@@ -13967,11 +14890,11 @@
     "Status": 202
   },
   {
-    "Name": "resizeStopOrStartCloudServer",
+    "Name": "changeCloudServer",
     "Method": "POST",
     "Path": "/api/cloud/servers/{id}/change",
-    "Title": "Resize, stop or start a cloud server",
-    "Note": "kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).",
+    "Title": "Change a cloud server",
+    "Note": "kind stop (a clean shutdown), start, reboot, resize (type, the new size; only while the server is off, keeping its disk), snapshot (name), rescue and unrescue (restart into the provider's rescue system with sshKeys, and back), or rebuild (image or snapshotId; erases the server's disk and installs the agent again as the same Server; also needs Destroy Cloud Servers); a provider that lacks one answers 400. Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). All but start and snapshot need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start). With check set, answers what it would do (200, state checked, with label, monthly, currency and fingerprint): every check runs, nothing is saved and no sign-in is asked for.",
     "Access": "user",
     "Input": "CloudChangeInput",
     "Output": "CloudOperation",
@@ -14011,7 +14934,7 @@
     "Method": "GET",
     "Path": "/api/cloud/findings",
     "Title": "List cloud housekeeping findings",
-    "Note": "Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.",
+    "Note": "Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed), idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings), volume_unused and ip_unused (nothing used them for a day) and snapshot_old (older than 90 days). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.",
     "Access": "user",
     "Input": "",
     "Output": "CloudFindings",
@@ -15485,6 +16408,325 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "listCloudResources",
+    "Method": "GET",
+    "Path": "/api/cloud/resources",
+    "Title": "List cloud resources",
+    "Note": "Snapshots, volumes, addresses, firewalls, networks and SSH keys in the connected accounts (provider, kind, server), with their estimated monthly cost, what uses them, and whether WeManageIt created them. Holders of View Cloud see only those of servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudResourceList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudResource",
+    "Method": "POST",
+    "Path": "/api/cloud/resources",
+    "Title": "Add a cloud resource",
+    "Note": "kind ssh-key (publicKey), network (range, a private IPv4 range), volume (sizeGb, and serverId to attach it to a server WeManageIt created) or firewall (templateId). Needs Create Cloud Servers and a connection that allows changes; a volume counts towards the connection's monthly rail (409). Sent once: after a lost answer it is looked up, never sent again. Audited.",
+    "Access": "user",
+    "Input": "CloudResourceInput",
+    "Output": "CloudResourceOperation",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "deleteCloudResource",
+    "Method": "POST",
+    "Path": "/api/cloud/resources/{id}/delete",
+    "Title": "Delete a cloud resource",
+    "Note": "Needs Destroy Cloud Servers (cloud.destroy, separated), the resource's name typed, a recent sign-in and a connection that allows destroying; works for resources found in the account too, so it always waits in Approvals, whatever the settings say. Never one that is in use or that the provider protects, checked again at the provider just before; at most 20 an hour per connection. Audited.",
+    "Access": "user",
+    "Input": "CloudResourceDeleteInput",
+    "Output": "CloudResourceOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listResourceChanges",
+    "Method": "GET",
+    "Path": "/api/cloud/resource-operations",
+    "Title": "List resource changes",
+    "Note": "Resources added and deleted, newest first, with their state. Holders of View Cloud see only their own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudResourceOperation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "cancelResourceChange",
+    "Method": "POST",
+    "Path": "/api/cloud/resource-operations/{id}/cancel",
+    "Title": "Cancel a resource change",
+    "Note": "Only one still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudResourceOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudFirewallTemplates",
+    "Method": "GET",
+    "Path": "/api/cloud/firewall-templates",
+    "Title": "List cloud firewall templates",
+    "Note": "What cloud firewalls made from each template let in; everything else inbound is refused.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudFirewallTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudFirewallTemplate",
+    "Method": "POST",
+    "Path": "/api/cloud/firewall-templates",
+    "Title": "Add a cloud firewall template",
+    "Note": "1 to 50 inbound rules: protocol tcp, udp or icmp, ports (one, or first-last) and sources (networks or addresses; none means everyone). WeManageIt makes one firewall per connection and version, when a server first needs it. Audited.",
+    "Access": "admin",
+    "Input": "CloudFirewallTemplateInput",
+    "Output": "CloudFirewallTemplate",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCloudFirewallTemplate",
+    "Method": "PUT",
+    "Path": "/api/cloud/firewall-templates/{id}",
+    "Title": "Change a cloud firewall template",
+    "Note": "Current version required (409). Applies to servers created from now on: servers that exist keep the firewall they have. Audited.",
+    "Access": "admin",
+    "Input": "CloudFirewallTemplateInput",
+    "Output": "CloudFirewallTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCloudFirewallTemplate",
+    "Method": "POST",
+    "Path": "/api/cloud/firewall-templates/{id}/archive",
+    "Title": "Archive a cloud firewall template",
+    "Note": "Refused (409) while a pool uses it. Its firewalls stay in the accounts. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "changeCloudServerSDetails",
+    "Method": "PUT",
+    "Path": "/api/cloud/servers/{id}/details",
+    "Title": "Change a cloud server's details",
+    "Note": "Role, customer and game (kept in WeManageIt, never sent to the provider), its time to live and its snapshot schedule. ttlHours is counted from now; 0 ends it, -1 leaves it. A time to live destroys the server by itself, so setting one needs Destroy Cloud Servers and a recent sign-in. Current version required (409). Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "CloudDetailsInput",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportOnCloudServer",
+    "Method": "PUT",
+    "Path": "/api/cloud/servers/{id}/report",
+    "Title": "Report on a cloud server",
+    "Note": "How full a game panel or anything else that places guests says the server is (host), what the guests on it earn a month (revenue), or both. Pools weigh a report for 10 minutes. Usually sent by a Flow. Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "CloudReportInput",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runCloudServerSFlowAgain",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/setup",
+    "Title": "Run a cloud server's Flow again",
+    "Note": "Only after its run failed (409 otherwise). Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pauseCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/pause",
+    "Title": "Pause a cloud pool",
+    "Note": "Pausing takes effect at once and ends any drain; letting it go on (paused false) needs a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "CloudPauseInput",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "holdCloudPoolAtSize",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/hold",
+    "Title": "Hold a cloud pool at a size",
+    "Note": "The manual override: the pool goes to servers, at most its maximum, and stays there for hours (1 to 720) whatever it measures; hours 0 ends the hold. Every rail, cap and check still applies. Needs a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "CloudHoldInput",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportOrdersThatWaitForPool",
+    "Method": "PUT",
+    "Path": "/api/cloud/pools/{id}/queue",
+    "Title": "Report orders that wait for a pool",
+    "Note": "How many orders wait for room in the pool and the memory they ask for together; weighed for 10 minutes. Usually sent by a Flow. Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "CloudQueueInput",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPoolSScheduledCapacity",
+    "Method": "GET",
+    "Path": "/api/cloud/pools/{id}/windows",
+    "Title": "List a pool's scheduled capacity",
+    "Note": "Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudWindow[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scheduleCapacityForPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/windows",
+    "Title": "Schedule capacity for a pool",
+    "Note": "At least servers from startsAt to endsAt (15 minutes to 31 days), once, daily or weekly at the same local time in timezone. Answers the pool's whole list. Needs a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "CloudWindowInput",
+    "Output": "CloudWindow[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeScheduledCapacity",
+    "Method": "DELETE",
+    "Path": "/api/cloud/pools/{id}/windows/{window}",
+    "Title": "Remove scheduled capacity",
+    "Note": "Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "window"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readCloudSpend",
+    "Method": "GET",
+    "Path": "/api/cloud/spend",
+    "Title": "Read cloud spend",
+    "Note": "A month's estimated cost (month, such as 2026-01; the running one without it), by provider, pool, tag (with tag, its name), customer, game, role, kind or server, with the forecast to the month's end, the budget (a connection's monthly rail, a pool's monthly cap), and revenue and margin where a Flow reported revenue. Counted every ten minutes from list prices; import an invoice to compare. Holders of View Cloud see only servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudSpend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudAccountLimits",
+    "Method": "GET",
+    "Path": "/api/cloud/quotas",
+    "Title": "List cloud account limits",
+    "Note": "What each account may have and how much of it is used, where the provider tells it or an administrator entered it; an alert opens at 80 and at 100 percent. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudQuota[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listImportedCloudInvoices",
+    "Method": "GET",
+    "Path": "/api/cloud/invoices",
+    "Title": "List imported cloud invoices",
+    "Note": "Newest month first, each with what WeManageIt estimated for that month.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudInvoice[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importCloudInvoice",
+    "Method": "POST",
+    "Path": "/api/cloud/invoices",
+    "Title": "Import a cloud invoice",
+    "Note": "From a CSV file (csv, 8 MB and 20000 lines at most; columns names its amount, externalId, description and product columns, guessed when left out) or, without csv, from the provider's API where it has invoices (DigitalOcean). Replaces the month's earlier import. preview answers the header, the guessed columns and five lines and saves nothing. Audited without its lines.",
+    "Access": "admin",
+    "Input": "CloudInvoiceInput",
+    "Output": "CloudInvoice",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readCloudInvoice",
+    "Method": "GET",
+    "Path": "/api/cloud/invoices/{id}",
+    "Title": "Read a cloud invoice",
+    "Note": "Its lines with the server each one names, and the servers WeManageIt counted that no line names.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudInvoice",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCloudInvoice",
+    "Method": "DELETE",
+    "Path": "/api/cloud/invoices/{id}",
+    "Title": "Remove a cloud invoice",
+    "Note": "Removes the import only. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
   },
   {
     "Name": "resumeStoppedCloudPool",
@@ -17212,7 +18454,7 @@
     "Method": "POST",
     "Path": "/api/agent-keys",
     "Title": "Create an onboarding key",
-    "Note": "days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.",
+    "Note": "days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points; forTenant dedicates them to one tenant, for good. Key is returned once.",
     "Access": "admin",
     "Input": "AgentKeyInput",
     "Output": "NewKey",
@@ -18631,10 +19873,10 @@
     "Method": "GET",
     "Path": "/api/dashboards/preferences",
     "Title": "Read your dashboard preferences",
-    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.",
+    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the home page an administrator chose for them (home), else the instance's. ownHome is false when everyone keeps the administrator's choice.",
     "Access": "user",
     "Input": "",
-    "Output": "DashboardPreferences",
+    "Output": "DashboardPreferencesView",
     "Params": [],
     "Status": 200
   },
@@ -18643,11 +19885,49 @@
     "Method": "PUT",
     "Path": "/api/dashboards/preferences",
     "Title": "Update your dashboard preferences",
-    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.",
+    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start. 403 when everyone keeps the administrator's home page.",
     "Access": "user",
     "Input": "DashboardPreferences",
     "Output": "DashboardPreferences",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDefaultHomePages",
+    "Method": "GET",
+    "Path": "/api/dashboards/home",
+    "Title": "Read the default home pages",
+    "Note": "The dashboard people open after they sign in until they choose their own: everyone (empty when none is chosen), groups in order (someone in several gets the first) and ownPages, whether people may choose their own.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DashboardHomeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseDefaultHomePages",
+    "Method": "PUT",
+    "Path": "/api/dashboards/home",
+    "Title": "Choose the default home pages",
+    "Note": "Replaces the choice: everyone, groups ([{groupId, dashboardId}], up to 50) and ownPages. Each dashboard becomes viewable by the people it is chosen for. Names and members are ignored. Audited.",
+    "Access": "admin",
+    "Input": "DashboardHomeSettings",
+    "Output": "DashboardHomeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resetDashboardToDefaultHomePage",
+    "Method": "POST",
+    "Path": "/api/dashboards/{id}/reset",
+    "Title": "Reset a dashboard to the default home page",
+    "Note": "Only your own dashboard outside a folder. Its widgets and layout become the default home page's, or what Overview shows when none is chosen, without the widgets you may not add; saved as a new version, so the one before can be restored. 409 when it is the default itself.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Dashboard",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -19313,7 +20593,7 @@
     "Method": "POST",
     "Path": "/api/observe/provisioning/plan",
     "Title": "Plan a provisioning bundle",
-    "Note": "Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
+    "Note": "Reads a YAML or JSON bundle (data sources, folders, dashboards, alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
     "Access": "admin",
     "Input": "ObserveProvisionInput",
     "Output": "ObserveProvisionResult",
@@ -19325,7 +20605,7 @@
     "Method": "POST",
     "Path": "/api/observe/provisioning/apply",
     "Title": "Apply a provisioning bundle",
-    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.",
+    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes. Setting a data source's credentials, private network access or agent needs a recent sign-in, so an API key cannot.",
     "Access": "admin",
     "Input": "ObserveProvisionInput",
     "Output": "ObserveProvisionResult",
@@ -20026,7 +21306,7 @@
     "Method": "GET",
     "Path": "/api/observe/ingest-sources",
     "Title": "List ingest sources",
-    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
+    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, the Datadog agent, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveIngestSources",
@@ -20038,7 +21318,7 @@
     "Method": "POST",
     "Path": "/api/observe/ingest-sources",
     "Title": "Add an ingest source",
-    "Note": "protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
+    "Note": "protocol is loki, influx, elastic, datadog, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
     "Access": "admin",
     "Input": "ObserveIngestSourceInput",
     "Output": "ObserveIngestSourceCreated",
@@ -20304,7 +21584,7 @@
     "Method": "PUT",
     "Path": "/api/observe/agent-logs/{environmentId}",
     "Title": "Set a server's log collection",
-    "Note": "Needs write access to the server. File sources must be under allowed paths; secret files are never readable.",
+    "Note": "Needs write access to the server. File sources must be under allowed paths; secret files are never readable. A source's kind is containers, journald, file or eventlog (Windows Event Log, with channels; only administrators add channels other than System, Application and Setup).",
     "Access": "user",
     "Input": "ObserveAgentLogs",
     "Output": "OK",
@@ -20453,6 +21733,134 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listSubscriptions",
+    "Method": "GET",
+    "Path": "/api/observe/subscriptions",
+    "Title": "List subscriptions",
+    "Note": "Subscriptions to message brokers (MQTT, Kafka, NATS), with their state (off, connecting, connected, retrying), messages a minute, counts since they last started and the last 10 rejections. Secrets are never returned; auth says which are set.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveSubscription[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSubscription",
+    "Method": "POST",
+    "Path": "/api/observe/subscriptions",
+    "Title": "Add a subscription",
+    "Note": "broker names a saved Connection (workspaceId and connectionId; Kafka and MQTT), read as the person who saved the subscription last, or gives addresses and a sign-in. In MQTT topics and NATS subjects, {name} stands for a part that changes and becomes a label. config.mapping is an HTTP endpoint's mapping, with format auto (JSON, else text) as the default. New secrets and allowPrivate need a recent step-up sign-in. Audited.",
+    "Access": "admin",
+    "Input": "ObserveSubscriptionInput",
+    "Output": "ObserveSubscription",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateSubscription",
+    "Method": "PUT",
+    "Path": "/api/observe/subscriptions/{id}",
+    "Title": "Update a subscription",
+    "Note": "Current version required (409 otherwise). A secret left out keeps the stored one while the broker's address and user stay the same; an empty one removes it. Takes effect within a second or two. Audited.",
+    "Access": "admin",
+    "Input": "ObserveSubscriptionInput",
+    "Output": "ObserveSubscription",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSubscription",
+    "Method": "DELETE",
+    "Path": "/api/observe/subscriptions/{id}",
+    "Title": "Delete a subscription",
+    "Note": "Stops listening and ends its session at an MQTT broker; stored data stays until retention. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewSubscription",
+    "Method": "POST",
+    "Path": "/api/observe/subscriptions/preview",
+    "Title": "Preview a subscription",
+    "Note": "Listens for 10 seconds or 20 messages and shows what each would become, without storing anything or leaving a trace at the broker; Kafka starts with the last few messages. With messages, maps those again without listening. id is the subscription being edited, whose stored secrets are used. 502 when the broker cannot be reached.",
+    "Access": "admin",
+    "Input": "ObserveSubscriptionPreviewInput",
+    "Output": "ObserveSubscriptionPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSNMPDevices",
+    "Method": "GET",
+    "Path": "/api/observe/snmp-devices",
+    "Title": "List SNMP devices",
+    "Note": "Switches, routers, UPSs, printers and hosts read over SNMP, with their state (off, waiting, answering, failing, late), the failures in a row, when each was last read, its values and what it lacks. Secrets are never returned; auth says which are set.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveSNMPDevice[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSNMPDevice",
+    "Method": "POST",
+    "Path": "/api/observe/snmp-devices",
+    "Title": "Add an SNMP device",
+    "Note": "reader is core, or agent with agentServer, whose agent needs -uptime. signIn.version 1 or 2c needs community; 3 needs signIn.username, with authPassword and privacyPassword as the device asks. groups are system, interfaces, processor, ups and printer; oids are numbers of your own, a value or a table's column. intervalSeconds is 10 to 86400. A new secret, a private address or a new address behind an agent needs a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "ObserveSNMPDeviceInput",
+    "Output": "ObserveSNMPDevice",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateSNMPDevice",
+    "Method": "PUT",
+    "Path": "/api/observe/snmp-devices/{id}",
+    "Title": "Update an SNMP device",
+    "Note": "Current version required (409 otherwise). A secret left out keeps the stored one while the address, user and reader stay the same; an empty one removes it. Audited.",
+    "Access": "admin",
+    "Input": "ObserveSNMPDeviceInput",
+    "Output": "ObserveSNMPDevice",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSNMPDevice",
+    "Method": "DELETE",
+    "Path": "/api/observe/snmp-devices/{id}",
+    "Title": "Delete an SNMP device",
+    "Note": "It is no longer read; stored data stays until retention. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSNMPDeviceNow",
+    "Method": "POST",
+    "Path": "/api/observe/snmp-devices/read",
+    "Title": "Read an SNMP device now",
+    "Note": "Reads the device once, by Core or the chosen agent, and shows what it answers without storing it. id is the device being edited, whose stored secrets are used. 502 with the reason when it does not answer.",
+    "Access": "admin",
+    "Input": "ObserveSNMPReadInput",
+    "Output": "ObserveSNMPReadResult",
+    "Params": [],
     "Status": 200
   },
   {
@@ -22293,6 +23701,445 @@
     "Status": 200
   },
   {
+    "Name": "listAgentConfigurations",
+    "Method": "GET",
+    "Path": "/api/agent-library/configurations",
+    "Title": "List agent configurations",
+    "Note": "The workspace's (workspaceId) saved AI Agents: model Credential, parameters, tools, version, and usedBy: the Flows you may see whose agents use each. Members of the workspace.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentConfiguration[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAgentConfiguration",
+    "Method": "POST",
+    "Path": "/api/agent-library/configurations",
+    "Title": "Save an agent configuration",
+    "Note": "A name and config, or graph and node to take it, with its tools, from an AI Agent of a Flow. Developers of the workspace; 409 when the name is taken. Audited as agent.configuration.create.",
+    "Access": "admin",
+    "Input": "AgentConfigurationInput",
+    "Output": "AgentConfiguration",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readAgentConfiguration",
+    "Method": "GET",
+    "Path": "/api/agent-library/configurations/{id}",
+    "Title": "Read an agent configuration",
+    "Note": "Its newest version.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentConfiguration",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeAgentConfiguration",
+    "Method": "PUT",
+    "Path": "/api/agent-library/configurations/{id}",
+    "Title": "Change an agent configuration",
+    "Note": "Changed settings make a new version; Flows use it from their next run unless their agent stays on one. version is the one edited: 409 when someone saved meanwhile. Audited as agent.configuration.update.",
+    "Access": "admin",
+    "Input": "AgentConfigurationInput",
+    "Output": "AgentConfiguration",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAgentConfigurationSVersions",
+    "Method": "GET",
+    "Path": "/api/agent-library/configurations/{id}/versions",
+    "Title": "List an agent configuration's versions",
+    "Note": "The newest 100, newest first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentConfigurationVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveAgentConfiguration",
+    "Method": "POST",
+    "Path": "/api/agent-library/configurations/{id}/archive",
+    "Title": "Archive an agent configuration",
+    "Note": "Refused (409) while a Flow uses it. Audited as agent.configuration.archive.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listYourAISessions",
+    "Method": "GET",
+    "Path": "/api/ai-sessions",
+    "Title": "List your AI Sessions",
+    "Note": "Yours in the workspace (workspaceId) and its forks, the newest first; item keeps the ones on one Script, Flow or app. Developers of the workspace; 403 where its administrators turned AI Sessions off.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AISession[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startAISession",
+    "Method": "POST",
+    "Path": "/api/ai-sessions",
+    "Title": "Start an AI Session",
+    "Note": "On a new or existing (itemId) Script, Flow or app, with a first message and its attachments in base64, or none. fork names a new fork of the workspace to work in. Nothing is saved until you save it. Audited as ai.session.start.",
+    "Access": "admin",
+    "Input": "AISessionStart",
+    "Output": "AISessionDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readAISession",
+    "Method": "GET",
+    "Path": "/api/ai-sessions/{id}",
+    "Title": "Read an AI Session",
+    "Note": "Developers of the workspace, on their own sessions. Its draft, what changed, the conversation, preview jobs and an app's preview.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeAISession",
+    "Method": "PUT",
+    "Path": "/api/ai-sessions/{id}",
+    "Title": "Change an AI Session",
+    "Note": "Developers of the workspace, on their own sessions. Its title, model, skills or draft; what is left out stays. 409 while it works on the draft.",
+    "Access": "admin",
+    "Input": "AISessionUpdate",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAISession",
+    "Method": "DELETE",
+    "Path": "/api/ai-sessions/{id}",
+    "Title": "Delete an AI Session",
+    "Note": "Yours. What it saved stays. Audited as ai.session.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendMessageToAISession",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/{id}/messages",
+    "Title": "Send a message to an AI Session",
+    "Note": "Developers of the workspace, on their own sessions. The model works on the draft after the request ends; read the session, or listen to live updates, to follow it. draft replaces the session's first, as your editor has it. 409 while it works.",
+    "Access": "admin",
+    "Input": "AISessionMessage",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "stopAISession",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/{id}/stop",
+    "Title": "Stop an AI Session",
+    "Note": "Developers of the workspace, on their own sessions. The draft stays as it is.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "tryAISessionSDraft",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/{id}/runs",
+    "Title": "Try an AI Session's draft",
+    "Note": "Developers of the workspace, on their own sessions. Runs the draft as you in a preview job of at most five minutes; an app is built and becomes the preview, or runs one backend. Every node of a Flow runs.",
+    "Access": "admin",
+    "Input": "AISessionRun",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "discardAISessionSChanges",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/{id}/discard",
+    "Title": "Discard an AI Session's changes",
+    "Note": "Developers of the workspace, on their own sessions. The draft is again what the session began with, or last saved. Audited as ai.session.discard.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveAISessionSDraft",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/{id}/save",
+    "Title": "Save an AI Session's draft",
+    "Note": "Developers of the workspace, on their own sessions. Through the item's own API, as you: a new item, or a new version. 409 when someone saved it since the session began; replace saves over theirs. An app is saved, not deployed. Audited as ai.session.save.",
+    "Access": "admin",
+    "Input": "AISessionSave",
+    "Output": "AISessionDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAISessionSAttachment",
+    "Method": "GET",
+    "Path": "/api/ai-sessions/{id}/attachments/{attachment}",
+    "Title": "Read an AI Session's attachment",
+    "Note": "Developers of the workspace, on their own sessions. The image or text you attached.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id",
+      "attachment"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatAISessionsMayUseInWorkspace",
+    "Method": "GET",
+    "Path": "/api/ai-sessions/settings",
+    "Title": "Read what AI Sessions may use in a workspace",
+    "Note": "The workspace's (workspaceId), or its parent's when it is a fork, with the model Credentials you may start one with. Members who do not develop there learn only whether the page is shown.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AISessionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeWhatAISessionsMayUseInWorkspace",
+    "Method": "PUT",
+    "Path": "/api/ai-sessions/settings",
+    "Title": "Change what AI Sessions may use in a workspace",
+    "Note": "Whether they are shown, model Credentials, tokens per session, tools and MCP servers. Administrators of the workspace; 409 for a fork, and when someone saved meanwhile. Audited as ai.session.settings.",
+    "Access": "admin",
+    "Input": "AISessionSettingsInput",
+    "Output": "AISessionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listMCPServerSTools",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/settings/tools",
+    "Title": "List an MCP server's tools",
+    "Note": "To choose which ones sessions may call. Administrators of the workspace.",
+    "Access": "admin",
+    "Input": "AISessionServer",
+    "Output": "AISessionTool[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSkill",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/skills",
+    "Title": "Add a skill",
+    "Note": "Instructions AI Sessions read: always, for one kind, or when the model finds its description fits (asked). Administrators of the workspace. Audited as ai.skill.save.",
+    "Access": "admin",
+    "Input": "AISkillInput",
+    "Output": "AISkill",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeSkill",
+    "Method": "PUT",
+    "Path": "/api/ai-sessions/skills/{skill}",
+    "Title": "Change a skill",
+    "Note": "version is the one edited: 409 when someone saved meanwhile. Audited as ai.skill.save.",
+    "Access": "admin",
+    "Input": "AISkillInput",
+    "Output": "AISkill",
+    "Params": [
+      "skill"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSkill",
+    "Method": "POST",
+    "Path": "/api/ai-sessions/skills/{skill}/archive",
+    "Title": "Delete a skill",
+    "Note": "Administrators of the workspace. Audited as ai.skill.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "skill"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSandboxTemplates",
+    "Method": "GET",
+    "Path": "/api/agent-library/sandboxes",
+    "Title": "List sandbox templates",
+    "Note": "The workspace's (workspaceId) container sandboxes that scripts, Flow steps and Coding Agents choose by ID (settings.sandboxTemplate). Members of the workspace.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SandboxTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSandboxTemplate",
+    "Method": "POST",
+    "Path": "/api/agent-library/sandboxes",
+    "Title": "Add a sandbox template",
+    "Note": "image (empty keeps each runtime's own), environmentId (a Docker server; empty is the default one), timeoutSeconds and profile, a container sandbox. Developers of the workspace, on servers they may execute on; only instance administrators add host paths. Audited as agent.sandbox.create.",
+    "Access": "admin",
+    "Input": "SandboxTemplateInput",
+    "Output": "SandboxTemplate",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSandboxTemplate",
+    "Method": "PUT",
+    "Path": "/api/agent-library/sandboxes/{id}",
+    "Title": "Change a sandbox template",
+    "Note": "Reaches every run that starts after it. version is the one edited (409). Audited as agent.sandbox.update.",
+    "Access": "admin",
+    "Input": "SandboxTemplateInput",
+    "Output": "SandboxTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveSandboxTemplate",
+    "Method": "POST",
+    "Path": "/api/agent-library/sandboxes/{id}/archive",
+    "Title": "Archive a sandbox template",
+    "Note": "Refused (409) while a script uses it. A Flow step that still names it fails and says so. Audited as agent.sandbox.archive.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAgentVolumes",
+    "Method": "GET",
+    "Path": "/api/agent-library/volumes",
+    "Title": "List agent volumes",
+    "Note": "The workspace's (workspaceId) Docker volumes that keep files between container runs, with their size, limit, storage copy and the run that has each now. Members of the workspace.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentVolume[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAgentVolume",
+    "Method": "POST",
+    "Path": "/api/agent-library/volumes",
+    "Title": "Add an agent volume",
+    "Note": "name, environmentId (empty is the default Docker server), limitMb and copyTo, a storage folder it is copied to after each run. Developers of the workspace. Audited as agent.volume.create.",
+    "Access": "admin",
+    "Input": "AgentVolumeInput",
+    "Output": "AgentVolume",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeAgentVolume",
+    "Method": "PUT",
+    "Path": "/api/agent-library/volumes/{id}",
+    "Title": "Change an agent volume",
+    "Note": "Its description, limit and storage folder; the name and server stay. version is the one edited (409). Audited as agent.volume.update.",
+    "Access": "admin",
+    "Input": "AgentVolumeInput",
+    "Output": "AgentVolume",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAgentVolume",
+    "Method": "DELETE",
+    "Path": "/api/agent-library/volumes/{id}",
+    "Title": "Delete an agent volume",
+    "Note": "Deletes the volume and its files on its server, not copies in storage. 409 while a run uses it; force=1 forgets a volume whose server cannot be reached. Audited as agent.volume.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseAgentVolume",
+    "Method": "GET",
+    "Path": "/api/agent-library/volumes/{id}/files",
+    "Title": "Browse an agent volume",
+    "Note": "Up to 2,000 entries of the folder path. Developers of the workspace. Audited as agent.volume.browse.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentVolumeFiles",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFileOfAgentVolume",
+    "Method": "GET",
+    "Path": "/api/agent-library/volumes/{id}/file",
+    "Title": "Download a file of an agent volume",
+    "Note": "The file path, up to 16 MB (413). Audited as agent.volume.download.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readScriptIsolation",
     "Method": "GET",
     "Path": "/api/actions/isolation",
@@ -22520,6 +24367,18 @@
     "Status": 200
   },
   {
+    "Name": "runScriptWithoutSavingIt",
+    "Method": "POST",
+    "Path": "/api/actions/preview",
+    "Title": "Run a script without saving it",
+    "Note": "As you, for at most five minutes. It is nobody's saved script: secrets granted to one are not its. Developers of the workspace. Audited as action.preview.",
+    "Access": "admin",
+    "Input": "ActionPreview",
+    "Output": "Job",
+    "Params": [],
+    "Status": 202
+  },
+  {
     "Name": "readActionSInputsFromItsScript",
     "Method": "POST",
     "Path": "/api/actions/infer",
@@ -22659,7 +24518,7 @@
     "Method": "POST",
     "Path": "/api/apps",
     "Title": "Create an app",
-    "Note": "framework react, svelte or vanilla; path is where it is served (/apps/\u003cpath\u003e), unique. Without files, it starts from the framework's template.",
+    "Note": "framework visual (drag and drop: its screen is page.json), react, svelte or vanilla; path is where it is served (/apps/\u003cpath\u003e), unique. Without files, it starts from the framework's template.",
     "Access": "admin",
     "Input": "AppInput",
     "Output": "App",
@@ -23170,6 +25029,440 @@
     "Status": 200
   },
   {
+    "Name": "readComponentCatalog",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/components",
+    "Title": "Read the Component Catalog",
+    "Note": "Members. approved are the components administrators approved, community those of the sources, waiting the versions the caller shared or, for administrators, reviews. added says that this workspace has a copy, update that the catalog has another version, and changed that the copy was edited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComponentCatalog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "shareComponent",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/components",
+    "Title": "Share a component",
+    "Note": "Developers. Shares the workspace's script, flow, app or resource_type itemId for review, without its server, connections, credentials and environment values. The same item is the component's next version, and replaces one that waits. Refused (400) when it holds a key or token. Audited as component.share.",
+    "Access": "user",
+    "Input": "ComponentShareInput",
+    "Output": "Component",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readComponent",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/components/{component}",
+    "Title": "Read a component",
+    "Note": "Members. files are its code and settings as text; for a version that waits (?version=), previous are those of the approved one. A community component's ID is source.component.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComponentDetail",
+    "Params": [
+      "id",
+      "component"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeComponent",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/components/{component}",
+    "Title": "Remove a component",
+    "Note": "Administrators take it out of the catalog; with ?version=, whoever shared a version that waits or was sent back withdraws it. Copies in workspaces stay. Audited as component.remove or component.withdraw.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "component"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadComponent",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/components/{component}/export",
+    "Title": "Download a component",
+    "Note": "Members. An entry for a community source's index.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CommunityComponent",
+    "Params": [
+      "id",
+      "component"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addComponent",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/components/{component}/add",
+    "Title": "Add a component",
+    "Note": "Developers. Copies it into the workspace, or updates the copy, which keeps its name, server, connections and credentials. version is the one that was read (409 when the catalog has another). 409 when the copy was edited, unless replace. Audited as component.add.",
+    "Access": "user",
+    "Input": "ComponentAddInput",
+    "Output": "ComponentAddResult",
+    "Params": [
+      "id",
+      "component"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewComponent",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/components/{component}/review",
+    "Title": "Review a component",
+    "Note": "Administrators approve the version that waits, or send it back with a note. Audited as component.approve or component.send-back.",
+    "Access": "user",
+    "Input": "ComponentReviewInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "component"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCommunitySources",
+    "Method": "GET",
+    "Path": "/api/component-sources",
+    "Title": "List the community sources",
+    "Note": "The components that come with WeManageIt (builtin), and the sources administrators added.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ComponentSource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCommunitySource",
+    "Method": "POST",
+    "Path": "/api/component-sources",
+    "Title": "Add a community source",
+    "Note": "url is the public https address of an index: {\"components\": [...]}. It is read and checked at once. Audited as component.source.create.",
+    "Access": "admin",
+    "Input": "ComponentSourceInput",
+    "Output": "ComponentSource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeCommunitySource",
+    "Method": "PUT",
+    "Path": "/api/component-sources/{id}",
+    "Title": "Change a community source",
+    "Note": "Reads the index again. Audited as component.source.update.",
+    "Access": "admin",
+    "Input": "ComponentSourceInput",
+    "Output": "ComponentSource[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "refreshCommunitySource",
+    "Method": "POST",
+    "Path": "/api/component-sources/{id}/refresh",
+    "Title": "Refresh a community source",
+    "Note": "Reads the index again; when that fails (502) the components read before stay. Audited as component.source.refresh.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ComponentSource[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCommunitySource",
+    "Method": "DELETE",
+    "Path": "/api/component-sources/{id}",
+    "Title": "Remove a community source",
+    "Note": "Copies in workspaces stay. Audited as component.source.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ComponentSource[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDbtProjects",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/dbt-projects",
+    "Title": "List the dbt projects",
+    "Note": "Members. Each with its newest run, and how many models its graph has.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DbtProject[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importDbtProject",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/dbt-projects",
+    "Title": "Import a dbt project",
+    "Note": "Developers and workspace admins. url, branch and folder read a repository over HTTPS (gitUser and gitToken for a private one); without url, files holds the project's text files by path. connection names a postgresql resource of the workspace, and tag the workers runs use, or environmentId a Docker server. Reading the graph starts at once.",
+    "Access": "user",
+    "Input": "DbtProjectInput",
+    "Output": "DbtDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDbtProject",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}",
+    "Title": "Read a dbt project",
+    "Note": "Members. Its files, the graph of its models with their newest results, and its newest runs. graphStale says the files changed since the graph was read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DbtDetail",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateDbtProject",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}",
+    "Title": "Update a dbt project",
+    "Note": "Developers and workspace admins. Current version required. A new url needs the token again; gitToken - removes it. Scheduled builds then run as the caller.",
+    "Access": "user",
+    "Input": "DbtProjectInput",
+    "Output": "DbtDetail",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDbtProject",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}",
+    "Title": "Delete a dbt project",
+    "Note": "Developers and workspace admins. Its runs go too; the tables dbt built stay.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pullDbtProject",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/pull",
+    "Title": "Pull a dbt project",
+    "Note": "Developers and workspace admins. Reads the branch's newest files, then the graph. Files changed here keep their changes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DbtDetail",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDbtProjectSFile",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/file",
+    "Title": "Read a dbt project's file",
+    "Note": "Members. path names it. saved is what the last pull or upload had.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DbtFile",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDbtProjectSFile",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/file",
+    "Title": "Change a dbt project's file",
+    "Note": "Developers and workspace admins. body replaces its text, remove deletes it and discard undoes the change made here. Runs use the change at once; the repository keeps its own.",
+    "Access": "user",
+    "Input": "DbtFileInput",
+    "Output": "DbtFile",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runDbtOnProject",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/runs",
+    "Title": "Run dbt on a project",
+    "Note": "Operators, developers and workspace admins. command is build (the default), run, test, seed, snapshot or parse, which only reads the graph; select takes dbt's selection, such as stg_orders+. One run at a time (409).",
+    "Access": "user",
+    "Input": "DbtRunInput",
+    "Output": "DbtRun",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDbtRun",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/runs/{run}",
+    "Title": "Read a dbt run",
+    "Note": "Members. What it did with each model and test, and what dbt printed (log).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DbtRun",
+    "Params": [
+      "id",
+      "project",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopDbtRun",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/dbt-projects/{project}/runs/{run}/cancel",
+    "Title": "Stop a dbt run",
+    "Note": "Operators, developers and workspace admins. A run that has ended answers 409.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "project",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSDuckLake",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/ducklake",
+    "Title": "Read the workspace's DuckLake",
+    "Note": "Members. Where the workspace keeps DuckLake tables: the folder of its storage and the catalog's schema in its data tables database, with the tables, their rows, files and size as the catalog has them. ready is false until the workspace has storage and data tables.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DuckLake",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "turnOnDuckLakeTables",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/ducklake",
+    "Title": "Turn on DuckLake tables",
+    "Note": "Workspace admins. Creates the catalog's schema. A catalog that has tables keeps its folder (409).",
+    "Access": "user",
+    "Input": "DuckLakeInput",
+    "Output": "DuckLake",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "turnOffDuckLakeTables",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/ducklake",
+    "Title": "Turn off DuckLake tables",
+    "Note": "Workspace admins. The catalog and the files stay.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DuckLake",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDuckDBMacroLibraries",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/duckdb-macros",
+    "Title": "List the DuckDB macro libraries",
+    "Note": "Members. Libraries that DuckDB scripts and models use with -- @use name.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DuckDBLibrary[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createMacroLibrary",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/duckdb-macros",
+    "Title": "Create a macro library",
+    "Note": "Developers and workspace admins. script holds CREATE MACRO statements only.",
+    "Access": "user",
+    "Input": "DuckDBLibraryInput",
+    "Output": "DuckDBLibrary",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateMacroLibrary",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/duckdb-macros/{library}",
+    "Title": "Update a macro library",
+    "Note": "Developers and workspace admins. Current version required. Runs that start afterwards use it.",
+    "Access": "user",
+    "Input": "DuckDBLibraryInput",
+    "Output": "DuckDBLibrary",
+    "Params": [
+      "id",
+      "library"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteMacroLibrary",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/duckdb-macros/{library}",
+    "Title": "Delete a macro library",
+    "Note": "Developers and workspace admins. Scripts and models that use it fail until they no longer name it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "library"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceSObjectStorage",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/storage",
@@ -23564,6 +25857,42 @@
     "Status": 200
   },
   {
+    "Name": "listBuiltInComponents",
+    "Method": "GET",
+    "Path": "/api/apps/components",
+    "Title": "List the built-in components",
+    "Note": "The components of drag-and-drop apps, with their settings, outputs and events.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppComponents",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoReportsCanGoTo",
+    "Method": "GET",
+    "Path": "/api/apps/recipients",
+    "Title": "List who reports can go to",
+    "Note": "The enabled Alerters, without their settings.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppReportRecipient[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSDefaultApp",
+    "Method": "GET",
+    "Path": "/api/apps/default",
+    "Title": "Read a workspace's default app",
+    "Note": "workspace names it; for its members. null without a default app.",
+    "Access": "viewer",
+    "Input": "",
+    "Output": "AppDefault",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readApp",
     "Method": "GET",
     "Path": "/api/apps/{id}",
@@ -23644,6 +25973,107 @@
     "Output": "AppBuild[]",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSDefaultApp",
+    "Method": "PUT",
+    "Path": "/api/apps/{id}/default",
+    "Title": "Choose the workspace's default app",
+    "Note": "The workspace opens with this app for its members who do not edit. One app per workspace.",
+    "Access": "admin",
+    "Input": "AppDefaultInput",
+    "Output": "AppDefaultInput",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runQueryOfAppBeingEdited",
+    "Method": "POST",
+    "Path": "/api/apps/{id}/query",
+    "Title": "Run a query of an app being edited",
+    "Note": "Runs a script or Flow (kind script or flow, target its ID) of the app's workspace as you, and answers with its result.",
+    "Access": "admin",
+    "Input": "AppQueryInput",
+    "Output": "AppCallResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAppSReports",
+    "Method": "GET",
+    "Path": "/api/apps/{id}/reports",
+    "Title": "List an app's reports",
+    "Note": "Pictures or PDFs of the app, sent on a schedule.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppReport[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createAppReport",
+    "Method": "POST",
+    "Path": "/api/apps/{id}/reports",
+    "Title": "Create an app report",
+    "Note": "schedule is a five-field cron expression in timezone; recipients are Alerter IDs; query is the address's values. The app opens as you.",
+    "Access": "admin",
+    "Input": "AppReportInput",
+    "Output": "AppReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateAppReport",
+    "Method": "PUT",
+    "Path": "/api/apps/{id}/reports/{report}",
+    "Title": "Update an app report",
+    "Note": "Current version required. From then on the app opens as you.",
+    "Access": "admin",
+    "Input": "AppReportInput",
+    "Output": "AppReport",
+    "Params": [
+      "id",
+      "report"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAppReport",
+    "Method": "DELETE",
+    "Path": "/api/apps/{id}/reports/{report}",
+    "Title": "Delete an app report",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "report"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendAppReportNow",
+    "Method": "POST",
+    "Path": "/api/apps/{id}/reports/{report}/send",
+    "Title": "Send an app report now",
+    "Note": "Draws the deployed app with the Renderer add-on and sends it. 502 with why it could not.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "report"
     ],
     "Status": 200
   },
@@ -26004,6 +28434,34 @@
     "Status": 200
   },
   {
+    "Name": "readRegistrySVulnerabilityScans",
+    "Method": "GET",
+    "Path": "/api/registries/{id}/scans",
+    "Title": "Read a registry's vulnerability scans",
+    "Note": "Query repository=team/app. Per tag, what the registry's own scanner found: state waiting or scanned, the worst severity and the counts. supported is false for a registry that does not scan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RegistryScans",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listVulnerabilitiesInRegistryImage",
+    "Method": "GET",
+    "Path": "/api/registries/{id}/findings",
+    "Title": "List vulnerabilities in a registry image",
+    "Note": "Query repository and tag. At most 200, worst first, with the affected packages and the version that fixes each. 404 for a registry that does not scan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RegistryFindings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProcedures",
     "Method": "GET",
     "Path": "/api/procedures",
@@ -27296,7 +29754,7 @@
     "Method": "PUT",
     "Path": "/api/docs/spaces/{space}/site/route",
     "Title": "Choose how a public site's host name is routed",
-    "Note": "Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.",
+    "Note": "Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes. cache and protect (400 unless the router says caches or protects) have the provider keep copies of the site, which Core clears when what readers see changes (purgedAt, purgeError; docs.site.route.purge), and check for bots and limit requests; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.",
     "Access": "user",
     "Input": "DocsSiteRouteInput",
     "Output": "DocsSiteRouting",
@@ -27364,7 +29822,7 @@
     "Method": "PUT",
     "Path": "/api/work/settings",
     "Title": "Change the Work settings",
-    "Note": "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.",
+    "Note": "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms, customerContext), at most 50 each.",
     "Access": "user",
     "Input": "WorkSettingsInput",
     "Output": "WorkSettings",
@@ -27626,7 +30084,7 @@
     "Status": 200
   },
   {
-    "Name": "addComponent",
+    "Name": "addComponent2",
     "Method": "POST",
     "Path": "/api/work/projects/{project}/components",
     "Title": "Add a component",
@@ -28683,7 +31141,7 @@
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/refs",
     "Title": "List an issue's references",
-    "Note": "Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).",
+    "Note": "Browse permission. Assets, alerts, Runbooks, Actions and development items (branches, commits, merge requests, pipelines, deployments).",
     "Access": "user",
     "Input": "",
     "Output": "WorkRef[]",
@@ -28697,7 +31155,7 @@
     "Method": "POST",
     "Path": "/api/work/issues/{issue}/refs",
     "Title": "Add a reference",
-    "Note": "Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.",
+    "Note": "Edit permission. Assets, alerts, Runbooks and Actions are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.",
     "Access": "user",
     "Input": "WorkRefInput",
     "Output": "WorkRef[]",
@@ -30223,12 +32681,27 @@
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/customer",
     "Title": "Read a request's customer",
-    "Note": "Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.",
+    "Note": "Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project. plugins are those that may tell someone who may edit the request more.",
     "Access": "user",
     "Input": "",
     "Output": "WorkCustomerContext",
     "Params": [
       "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPluginSCustomerContext",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/customer/{plugin}",
+    "Title": "Read a plugin's customer context",
+    "Note": "Edit permission, service desk requests only. Runs the plugin's workCustomer read handler (plugin API 24) for the caller with the customer's name, email address and organisation and the request's summary; 409 unless an administrator granted the plugin customer context in Work Settings and the project shows plugin extensions, or when nobody but the customer vouches for the address. Limited per person and plugin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerView",
+    "Params": [
+      "issue",
+      "plugin"
     ],
     "Status": 200
   },
@@ -31129,6 +33602,62 @@
     "Status": 200
   },
   {
+    "Name": "listWhereProjectMakesBranches",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/branch-repositories",
+    "Title": "List where a project makes branches",
+    "Note": "Project administrators. The Git repositories Create Branch may make branches in; available lists those to choose from, for instance administrators only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBranchRepositories",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhereProjectMakesBranches",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/branch-repositories",
+    "Title": "Choose where a project makes branches",
+    "Note": "Instance administrators. At most 20 Git repositories with an account, at GitLab, GitHub, Gitea or Forgejo. Everyone who may edit the project's issues can then make branches there with the repository's account. Audited.",
+    "Access": "user",
+    "Input": "WorkBranchRepositoriesInput",
+    "Output": "WorkBranchRepositories",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhereIssueSBranchCanBeMade",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/branches",
+    "Title": "List where an issue's branch can be made",
+    "Note": "Edit permission. The project's repositories for Create Branch, with the branch new ones start from.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBranchRepository[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeBranchForIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/branches",
+    "Title": "Make a branch for an issue",
+    "Note": "Edit permission. Makes a branch at the head of the repository's own branch through the Git server's API, and links it to the issue. name holds the issue's key; 409 when the Git server refuses it or has the branch already. 10 a minute. Audited.",
+    "Access": "user",
+    "Input": "WorkBranchInput",
+    "Output": "WorkBranch",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
     "Name": "listGitConnectionsProjectCanUse",
     "Method": "GET",
     "Path": "/api/work/projects/{project}/git-sources",
@@ -31161,7 +33690,7 @@
     "Method": "GET",
     "Path": "/api/work/preferences",
     "Title": "Read how you like Work",
-    "Note": "The caller's own: list columns after Key and Summary, view (list or split), whether single-key shortcuts work and the details pinned to the top of an issue.",
+    "Note": "The caller's own: list columns after Key and Summary, view (list or split), whether an issue opens beside a project's page or in a popup (issueOpens: panel or popup), whether single-key shortcuts work and the details pinned to the top of an issue.",
     "Access": "user",
     "Input": "",
     "Output": "WorkPreferences",
@@ -31173,7 +33702,7 @@
     "Method": "PUT",
     "Path": "/api/work/preferences",
     "Title": "Change how you like Work",
-    "Note": "The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have.",
+    "Note": "The caller's own. At most 30 columns; a custom field is cf: and its ID. At most 30 pinnedFields, each a field's name or a custom field's ID; leave them out to keep the ones you have. Leave issueOpens out to keep it.",
     "Access": "user",
     "Input": "WorkPreferences",
     "Output": "WorkPreferences",
@@ -32058,6 +34587,36 @@
     "Status": 200
   },
   {
+    "Name": "readWebhookNodeSAddress",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/webhook",
+    "Title": "Read a Webhook node's address",
+    "Note": "The path below Core's own address that a saved Webhook node answers on, and whether it has a signing secret. Inside a tenant, for Operators and above.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowWebhook",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeWebhookNodeSSigningSecret",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/webhook/secret",
+    "Title": "Make a Webhook node's signing secret",
+    "Note": "Replaces the secret requests are signed with at once and returns the new one, which is shown only this time.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowWebhook",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWebhookTriggerNodeSAddress",
     "Method": "GET",
     "Path": "/api/flows/{id}/nodes/{node}/hook",
@@ -32239,7 +34798,7 @@
     "Method": "GET",
     "Path": "/api/flows/ai/prices",
     "Title": "List AI model prices",
-    "Note": "Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.",
+    "Note": "Dollars per million tokens. source says where each came from: custom (an instance administrator set it, which wins), list (fetched from the price list, for one provider's calls) or builtin (Claude models). updatedAt is when the price last changed. Calls of a model without a price count tokens only.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowAIPrice[]",
@@ -32255,6 +34814,42 @@
     "Access": "admin",
     "Input": "FlowAIPriceInput",
     "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhereAIModelPricesComeFrom",
+    "Method": "GET",
+    "Path": "/api/flows/ai/prices/source",
+    "Title": "Read where AI model prices come from",
+    "Note": "Instance administrators only. Whether Core fetches a price list daily, from where, and how the last fetch went. Off until it is turned on, since it asks an outside service.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIPriceSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeWhereAIModelPricesComeFrom",
+    "Method": "PUT",
+    "Path": "/api/flows/ai/prices/source",
+    "Title": "Change where AI model prices come from",
+    "Note": "Instance administrators only. url is an https address of a list in LiteLLM's format; empty is LiteLLM's own list. Turning it off keeps the prices fetched so far. Audited as ai.prices.source.",
+    "Access": "admin",
+    "Input": "FlowAIPriceSourceInput",
+    "Output": "FlowAIPriceSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateAIModelPricesNow",
+    "Method": "POST",
+    "Path": "/api/flows/ai/prices/fetch",
+    "Title": "Update AI model prices now",
+    "Note": "Instance administrators only; 409 while fetching is off and 502 when the list could not be read, which keeps the earlier prices. Custom prices and costs already counted do not change. Audited as ai.prices.fetch.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIPriceSource",
     "Params": [],
     "Status": 200
   },
@@ -32443,7 +35038,7 @@
     "Method": "POST",
     "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
     "Title": "Run an evaluation",
-    "Note": "Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.",
+    "Note": "Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation (configuration tries an agent configuration as edited, before it is saved; it takes the right to edit the Flow), 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.",
     "Access": "admin",
     "Input": "FlowEvalRunInput",
     "Output": "FlowEvalRun",
@@ -34702,7 +37297,7 @@
     "Method": "POST",
     "Path": "/api/mcp",
     "Title": "Model Context Protocol",
-    "Note": "JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
+    "Note": "JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces. An API key made inside a tenant gets that tenant's own tools only (servers, containers, Stacks, logs, metrics, errors, web analytics, network), by its role there.",
     "Access": "admin",
     "Input": "MCPMessage",
     "Output": "MCPMessage",
@@ -36335,7 +38930,7 @@
     "Method": "GET",
     "Path": "/api/recovery/catalog",
     "Title": "List what plan steps may refer to",
-    "Note": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).",
+    "Note": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only) and uptime monitors a check step may run, with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).",
     "Access": "admin",
     "Input": "",
     "Output": "RecoveryCatalog",
@@ -40823,6 +43418,18 @@
     "Status": 200
   },
   {
+    "Name": "listPagingProviderKinds",
+    "Method": "GET",
+    "Path": "/api/incident-providers/kinds",
+    "Title": "List paging provider kinds",
+    "Note": "SMTP (email) and the email and SMS services a paging provider can use, with their settings. The recipient is each page's own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AlerterKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "addPagingProvider",
     "Method": "POST",
     "Path": "/api/incident-providers",
@@ -40905,7 +43512,7 @@
     "Method": "POST",
     "Path": "/api/alerters",
     "Title": "Create an Alerter",
-    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/\u003ckey\u003e address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
+    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/\u003ckey\u003e address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors. technicalDetails puts errors, addresses, vantage points and links into uptime messages; left out or null, chat kinds except chatops get plain messages and the others keep the details.",
     "Access": "admin",
     "Input": "AlerterInput",
     "Output": "Alerter",
@@ -41343,6 +43950,18 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhichStacksUseWhichDatabase",
+    "Method": "GET",
+    "Path": "/api/inventory/database-use",
+    "Title": "Read which Stacks use which database",
+    "Note": "Each readable database with the Stacks it is part of (own) or whose services name it in depends_on or an address-like setting; only the variable's name and the host are kept. suggested says that only a container's name matched and nobody confirmed it. hidden counts Stacks the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryDatabaseUse[]",
+    "Params": [],
     "Status": 200
   },
   {

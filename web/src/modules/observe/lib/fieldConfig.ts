@@ -105,6 +105,20 @@ export const defaultThresholds = (): Thresholds => ({
   ],
 });
 
+// isDefaultThresholds says whether nobody chose these thresholds: every new
+// panel starts with green, and red from 80, here and in Grafana.
+export function isDefaultThresholds(t: Thresholds | undefined): boolean {
+  const s = t?.steps ?? [];
+  return (
+    t?.mode !== "percentage" &&
+    s.length === 2 &&
+    (s[0].value ?? null) === null &&
+    s[0].color === "green" &&
+    s[1].value === 80 &&
+    s[1].color === "red"
+  );
+}
+
 // stepName is a step's name, or by position: the first is "Base", the last
 // (of two or more) "Critical", the ones between "Warning".
 export function stepName(steps: ThresholdStep[], i: number): string {

@@ -30,6 +30,7 @@ import {
 } from "./model";
 import RulesPanel from "./RulesPanel";
 import SettingsPanel from "./SettingsPanel";
+import StartsPanel from "./StartsPanel";
 import VexPanel from "./VexPanel";
 
 type TabId =
@@ -105,7 +106,12 @@ export default function SupplyChain({
           <Images operator={operator} onChecked={reload} trusts={!!o?.roots} />
         )}
         {tab === "components" && <Components />}
-        {tab === "rules" && <RulesPanel admin={admin} onChanged={reload} />}
+        {tab === "rules" && (
+          <>
+            <RulesPanel admin={admin} onChanged={reload} />
+            <StartsPanel admin={admin} />
+          </>
+        )}
         {tab === "licences" && (
           <LicencesPanel admin={admin} onChanged={reload} />
         )}

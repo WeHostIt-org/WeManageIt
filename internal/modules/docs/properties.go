@@ -110,7 +110,7 @@ func (m *Module) putProperties(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The page was moved to the trash meanwhile")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.properties", p.ID, "success")
+	m.audit(r, "docs.page.properties", p.ID)
 	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")
@@ -348,7 +348,7 @@ func (m *Module) addAlias(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.alias.create", p.ID, "success")
+	m.audit(r, "docs.page.alias.create", p.ID)
 	platform.JSON(w, 201, Alias{Path: path})
 }
 
@@ -373,6 +373,6 @@ func (m *Module) removeAlias(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Alias not found")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.alias.delete", p.ID, "success")
+	m.audit(r, "docs.page.alias.delete", p.ID)
 	w.WriteHeader(204)
 }

@@ -30,6 +30,9 @@ type Seer struct {
 	Admin     bool
 	Service   func(s ServiceFacts) bool
 	Protector func(permKind, permID string) bool
+	// Write reports whether the person may change the object; nil means
+	// administrators only.
+	Write func(permKind, permID string) bool
 }
 
 // Module serves Recovery.
@@ -216,6 +219,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/recovery/plans/{id}/runs", noAI(m.startRun))
 	mux.HandleFunc("GET /api/recovery/runs", m.listRuns)
 	mux.HandleFunc("GET /api/recovery/runs/{id}", m.getRun)
+	mux.HandleFunc("GET /api/recovery/runs/{id}/pictures/{picture}", noAI(m.runPicture))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/pause", noAI(m.pauseRun))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/resume", noAI(m.resumeRun))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/cancel", noAI(m.cancelRun))

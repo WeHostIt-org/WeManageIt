@@ -65,58 +65,9 @@ func (m *Module) userStatus(w http.ResponseWriter, r *http.Request) {
 	if !m.guardAdministrators(w, r, id, false) {
 		return
 	}
-	if id == platform.CurrentUser(r).ID && in.Status != "active" {
-		platform.Error(w, 409, "You cannot disable your own account")
+	if code, err := m.SetUserStatus(r.Context(), platform.CurrentUser(r).ID, id, in.Status, in.Reason, in.Reactivate); err != nil {
+		platform.Error(w, code, err.Error())
 		return
-	}
-	tx, err := m.DB.Begin(r.Context())
-	if err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.users'))`); err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	var role, status string
-	var offboarded *time.Time
-	if err = tx.QueryRow(r.Context(), `SELECT role,status,offboarded_at FROM users WHERE id::text=$1 FOR UPDATE`, id).Scan(&role, &status, &offboarded); err != nil {
-		platform.Error(w, 404, "User not found")
-		return
-	}
-	if in.Status == "active" && (status == "deleted" || offboarded != nil) && !in.Reactivate {
-		platform.Error(w, 409, "This account was offboarded. Reactivate it explicitly (reactivate) if that is intended")
-		return
-	}
-	if role == "admin" && in.Status != "active" {
-		var others int
-		if err = tx.QueryRow(r.Context(), `SELECT count(*) FROM users WHERE role='admin' AND status='active' AND id::text<>$1`, id).Scan(&others); err != nil || others == 0 {
-			platform.Error(w, 409, "Keep at least one active administrator")
-			return
-		}
-	}
-	if _, err = tx.Exec(r.Context(), `UPDATE users SET status=$2,auth_epoch=auth_epoch+1,status_reason=$3,status_changed_at=now(),offboarded_at=CASE WHEN $2='active' THEN NULL ELSE offboarded_at END WHERE id::text=$1`, id, in.Status, strings.TrimSpace(in.Reason)); err == nil {
-		_, err = tx.Exec(r.Context(), `DELETE FROM sessions WHERE user_id::text=$1`, id)
-	}
-	if err == nil {
-		_, err = tx.Exec(r.Context(), `DELETE FROM auth_challenges WHERE user_id::text=$1`, id)
-	}
-	if err == nil && in.Status == "disabled" {
-		_, err = tx.Exec(r.Context(), `DELETE FROM auth_api_keys WHERE user_id::text=$1`, id)
-	}
-	if err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	var name string
-	_ = m.DB.QueryRow(r.Context(), `SELECT username FROM users WHERE id::text=$1`, id).Scan(&name)
-	if in.Status != "active" && m.Terminals != nil {
-		m.Terminals(name, true)
 	}
 	outcome := "success"
 	if in.Reason != "" {
@@ -124,6 +75,69 @@ func (m *Module) userStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "user."+in.Status, id, outcome)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// MayChangeAccount says whether a person may change an account's state:
+// an administrator with that role of their own, and another
+// administrator's only as a super administrator.
+func (m *Module) MayChangeAccount(ctx context.Context, actor platform.User, id string) bool {
+	var own, target string
+	if m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active'`, actor.ID).Scan(&own) != nil || own != "admin" ||
+		m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1`, id).Scan(&target) != nil {
+		return false
+	}
+	return target != "admin" || m.isSuperAdmin(ctx, actor.ID)
+}
+
+// SetUserStatus changes an account's state for actor, whose right to do so
+// the caller has checked, and signs the account out everywhere. It answers
+// the status of a refusal. The caller writes the audit entry.
+func (m *Module) SetUserStatus(ctx context.Context, actor, id, to, reason string, reactivate bool) (int, error) {
+	failed := errors.New("Could not update user")
+	if id == actor && to != "active" {
+		return 409, errors.New("You cannot disable your own account")
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return 500, failed
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.users'))`); err != nil {
+		return 500, failed
+	}
+	var name, role, status string
+	var offboarded *time.Time
+	if err = tx.QueryRow(ctx, `SELECT username,role,status,offboarded_at FROM users WHERE id::text=$1 FOR UPDATE`, id).Scan(&name, &role, &status, &offboarded); err != nil {
+		return 404, errors.New("User not found")
+	}
+	if to == "active" && (status == "deleted" || offboarded != nil) && !reactivate {
+		return 409, errors.New("This account was offboarded. Reactivate it explicitly (reactivate) if that is intended")
+	}
+	if role == "admin" && to != "active" {
+		var others int
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM users WHERE role='admin' AND status='active' AND id::text<>$1`, id).Scan(&others); err != nil || others == 0 {
+			return 409, errors.New("Keep at least one active administrator")
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE users SET status=$2,auth_epoch=auth_epoch+1,status_reason=$3,status_changed_at=now(),offboarded_at=CASE WHEN $2='active' THEN NULL ELSE offboarded_at END WHERE id::text=$1`, id, to, strings.TrimSpace(reason)); err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id::text=$1`, id)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM auth_challenges WHERE user_id::text=$1`, id)
+	}
+	if err == nil && to == "disabled" {
+		_, err = tx.Exec(ctx, `DELETE FROM auth_api_keys WHERE user_id::text=$1`, id)
+	}
+	if err == nil && to == "disabled" {
+		_, err = tx.Exec(ctx, `DELETE FROM auth_app_grants WHERE user_id::text=$1`, id)
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		return 500, failed
+	}
+	if to != "active" && m.Terminals != nil {
+		m.Terminals(name, true)
+	}
+	return 200, nil
 }
 
 // setOwner names the person accountable for an account: they see its
@@ -453,6 +467,7 @@ func (m *Module) offboardOne(ctx context.Context, tx pgx.Tx, id string, in Offbo
 		`UPDATE users SET status=CASE WHEN status='deleted' THEN status ELSE 'disabled' END,offboarded_at=now(),status_reason=$2,status_changed_at=now(),auth_epoch=auth_epoch+1 WHERE id::text=$1`,
 		`DELETE FROM sessions WHERE user_id::text=$1`,
 		`DELETE FROM auth_api_keys WHERE user_id::text=$1`,
+		`DELETE FROM auth_app_grants WHERE user_id::text=$1`,
 		`DELETE FROM auth_challenges WHERE user_id::text=$1`,
 		`DELETE FROM auth_grants WHERE user_id::text=$1`,
 		`UPDATE auth_invitations SET revoked_at=now() WHERE created_by=(SELECT username FROM users WHERE id::text=$1) AND accepted_at IS NULL AND revoked_at IS NULL`,

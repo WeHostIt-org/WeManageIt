@@ -42,11 +42,14 @@ type ServiceAccount struct {
 	LastUsed   *time.Time `json:"lastUsed"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	Keys       int        `json:"keys"`
+	// ManageAccess lets its keys change groups, permissions and role
+	// templates, within what the account holds (see accesskeys.go).
+	ManageAccess bool `json:"manageAccess"`
 }
 
 // ServiceAccountInput creates or changes a service account. Status is
 // active or suspended; suspending stops its keys and tokens at once
-// without removing them.
+// without removing them. ManageAccess is a super administrator's to set.
 type ServiceAccountInput struct {
 	Name      string     `json:"name"`
 	Purpose   string     `json:"purpose"`
@@ -54,6 +57,8 @@ type ServiceAccountInput struct {
 	OwnerID   string     `json:"ownerId"`
 	ExpiresAt *time.Time `json:"expiresAt"`
 	Status    string     `json:"status"`
+
+	ManageAccess bool `json:"manageAccess"`
 }
 
 // ServiceKey is a service account's API key.
@@ -94,11 +99,11 @@ type NewServiceKey struct {
 }
 
 const serviceColumns = `u.id,u.username,u.purpose,u.role,u.role_source,u.status,COALESCE(u.owner_id::text,''),COALESCE(o.username,''),u.expires_at,u.last_seen_at,u.created_at,
- (SELECT count(*) FROM auth_api_keys k WHERE k.user_id=u.id AND k.expires_at>now())`
+ (SELECT count(*) FROM auth_api_keys k WHERE k.user_id=u.id AND k.expires_at>now()),u.manage_access`
 
 func scanService(row pgx.Row) (ServiceAccount, error) {
 	var s ServiceAccount
-	err := row.Scan(&s.ID, &s.Name, &s.Purpose, &s.Role, &s.RoleSource, &s.Status, &s.OwnerID, &s.Owner, &s.ExpiresAt, &s.LastUsed, &s.CreatedAt, &s.Keys)
+	err := row.Scan(&s.ID, &s.Name, &s.Purpose, &s.Role, &s.RoleSource, &s.Status, &s.OwnerID, &s.Owner, &s.ExpiresAt, &s.LastUsed, &s.CreatedAt, &s.Keys, &s.ManageAccess)
 	return s, err
 }
 
@@ -171,10 +176,17 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id != "" {
-		if _, err := m.serviceAccount(ctx, m.DB, id); err != nil {
+		old, err := m.serviceAccount(ctx, m.DB, id)
+		if err != nil {
 			platform.Error(w, 404, "Service account not found")
 			return
 		}
+		if !m.guardAccessManager(w, r, old.ManageAccess) {
+			return
+		}
+	}
+	if !m.guardAccessManager(w, r, in.ManageAccess) {
+		return
 	}
 	if !m.guardAdministrators(w, r, id, in.Role == "admin") {
 		return
@@ -193,8 +205,8 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 	var before any
 	if id == "" {
 		id, action = platform.ID(), "iam.service.create"
-		_, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,kind,purpose,owner_id,expires_at,role_source,status_reason) VALUES($1,$2,'',$3,$4,'service',$5,$6,$7,'manual','')`,
-			id, in.Name, in.Role, in.Status, in.Purpose, in.OwnerID, in.ExpiresAt)
+		_, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,kind,purpose,owner_id,expires_at,role_source,status_reason,manage_access) VALUES($1,$2,'',$3,$4,'service',$5,$6,$7,'manual','',$8)`,
+			id, in.Name, in.Role, in.Status, in.Purpose, in.OwnerID, in.ExpiresAt, in.ManageAccess)
 		if err != nil {
 			platform.Error(w, 409, "That name is taken")
 			return
@@ -208,7 +220,7 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 			// issued under the old access.
 			bump := old.Status != in.Status || old.Role != in.Role
 			_, err = tx.Exec(ctx, `UPDATE users SET purpose=$2,role=$3,role_source='manual',status=$4,owner_id=$5,expires_at=$6,status_changed_at=CASE WHEN status<>$4 THEN now() ELSE status_changed_at END,
- privilege_epoch=privilege_epoch+CASE WHEN $7 THEN 1 ELSE 0 END WHERE id::text=$1`, id, in.Purpose, in.Role, in.Status, in.OwnerID, in.ExpiresAt, bump)
+ privilege_epoch=privilege_epoch+CASE WHEN $7 THEN 1 ELSE 0 END,manage_access=$8 WHERE id::text=$1`, id, in.Purpose, in.Role, in.Status, in.OwnerID, in.ExpiresAt, bump, in.ManageAccess)
 		}
 		if err == nil {
 			err = capKeys(ctx, tx, id, in.Role)
@@ -331,7 +343,7 @@ func (m *Module) createServiceKey(w http.ResponseWriter, r *http.Request) {
 	}
 	// A key acts as the account: minting one for an administrator account
 	// is changing an administrator.
-	if !m.guardAdministrators(w, r, s.ID, false) {
+	if !m.guardAdministrators(w, r, s.ID, false) || !m.guardAccessManager(w, r, s.ManageAccess) {
 		return
 	}
 	if err = m.accountWithin(ctx, r, s.ID, s.Role); err != nil {
@@ -409,7 +421,7 @@ func (m *Module) rotateServiceKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Service account not found")
 		return
 	}
-	if !m.guardAdministrators(w, r, s.ID, false) {
+	if !m.guardAdministrators(w, r, s.ID, false) || !m.guardAccessManager(w, r, s.ManageAccess) {
 		return
 	}
 	if err = m.accountWithin(ctx, r, s.ID, s.Role); err != nil {

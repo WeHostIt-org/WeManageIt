@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../components/DiagramViewer";
 import { Button } from "../../components/Button";
 import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -1005,9 +1006,10 @@ function ImageInput({
   return (
     <div className="image-input">
       {site && current ? (
-        <img
+        <Enlargeable
           src={imageSource(site, current.path, current.draft)}
           alt=""
+          name={current.path}
           width={104}
           height={65}
         />

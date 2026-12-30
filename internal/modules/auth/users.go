@@ -96,6 +96,10 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
+	if msg := m.tenantPasswordProblem(r.Context(), u.ID, in.Password); msg != "" {
+		platform.Error(w, 400, msg)
+		return
+	}
 	if scimManaged(r.Context(), m.DB, u.ID) {
 		platform.Error(w, 403, ErrSCIMManaged.Error())
 		return

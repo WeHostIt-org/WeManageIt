@@ -47,6 +47,8 @@ export type ChatMessage = {
   memories?: MemoryUse[];
   masked?: number;
   tokens?: number;
+  /** costUsd is missing when the model has no price. */
+  costUsd?: number;
   createdAt: string;
 };
 export type ConversationSummary = {

@@ -14,7 +14,7 @@ var types = map[string]map[string]any{
 	"codebase":        {"type": "string"},
 	"definition":      {"type": "object", "description": "OpenFlow definition: value.modules lists the steps", "required": []string{"value"}},
 	"path":            {"type": "string"},
-	"framework":       {"type": "string", "enum": []string{"react", "svelte", "vanilla"}},
+	"framework":       {"type": "string", "enum": []string{"visual", "react", "svelte", "vanilla"}},
 	"files":           {"type": "object"},
 	"access":          {"type": "string", "enum": []string{"members", "anonymous"}},
 	"runAs":           {"type": "string", "enum": []string{"publisher", "viewer"}},

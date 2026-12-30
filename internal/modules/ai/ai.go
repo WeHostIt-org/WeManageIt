@@ -187,6 +187,9 @@ type Module struct {
 	// AssistantRead reads Core's API as the person for a helper (AI4): GET
 	// or a read-only POST, secrets masked; it answers the JSON as text.
 	AssistantRead func(ctx context.Context, userID string, p platform.AIPrincipal, method, path string, body any) (string, error)
+	// TenantOpens says the person of r sees a section of their tenant and
+	// may open path in it.
+	TenantOpens func(r *http.Request, section, path string) bool
 	// DigestAlerters lists the enabled Alerters, with whether each is
 	// marked for digests; SendDigest sends a digest through one directly,
 	// with no row in the shared alerts list.

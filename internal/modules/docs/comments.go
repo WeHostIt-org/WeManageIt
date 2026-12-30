@@ -294,7 +294,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.wakeUp()
-	platform.Audit(m.DB, r, "docs.comment.create", commentResource(p.ID, c.ID), "success")
+	m.audit(r, "docs.comment.create", commentResource(p.ID, c.ID))
 	platform.JSON(w, 201, c)
 }
 
@@ -378,7 +378,7 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Body, c.Mine, c.CanDelete = body, true, true
-	platform.Audit(m.DB, r, "docs.comment.update", commentResource(p.ID, c.ID), "success")
+	m.audit(r, "docs.comment.update", commentResource(p.ID, c.ID))
 	platform.JSON(w, 200, c)
 }
 
@@ -398,7 +398,7 @@ func (m *Module) deleteComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.comment.delete", commentResource(p.ID, c.ID), "success")
+	m.audit(r, "docs.comment.delete", commentResource(p.ID, c.ID))
 	w.WriteHeader(204)
 }
 
@@ -418,7 +418,7 @@ func (m *Module) watchPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.watch", p.ID, "success")
+	m.audit(r, "docs.page.watch", p.ID)
 	w.WriteHeader(204)
 }
 
@@ -436,7 +436,7 @@ func (m *Module) unwatchPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.page.unwatch", id, "success")
+	m.audit(r, "docs.page.unwatch", id)
 	w.WriteHeader(204)
 }
 

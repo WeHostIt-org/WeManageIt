@@ -1,0 +1,5 @@
+kind: script
+name: Check Web Addresses
+description: Requests each address and reports its status and how long it took. Fails when one is down, so a Schedule tells you.
+version: "1.0"
+runtime: deno

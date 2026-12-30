@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"time"
 
 	"wemanageit/internal/modules/alerts"
@@ -341,6 +342,25 @@ func (m *Module) Blocked(ctx context.Context, ids []string) ([]Card, error) {
 				out = append(out, c)
 				break
 			}
+		}
+	}
+	return out, nil
+}
+
+// Cards are the scorecards of these services.
+func (m *Module) Cards(ctx context.Context, ids []string) ([]Card, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	s, err := m.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Card{}
+	now := m.now()
+	for _, f := range s.facts {
+		if slices.Contains(ids, f.ID) {
+			out = append(out, s.card(f, now))
 		}
 	}
 	return out, nil

@@ -28,14 +28,14 @@ var fullLeaderLoops = []string{
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
 	"flow-insights", "monitoring", "uptime", "automation", "terminals", "remote-recordings", "alerts", "incidents", "backups",
 	"backup-policies", "image-updates", "update-proposals", "supply-chain", "network-inventory", "devices", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
-	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
+	"plugins", "plugin-catalogs", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
 
 // fullLeaderModules is StartLeader's work in the full edition, in the order
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
-	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "push", "fail2ban",
-	"firewall", "runbooks", "docs", "work", "notify", "chatops", "appcatalog", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "connresources", "secrets", "settings", "costs", "rightsizing", "observability", "stepca", "databases", "netquality", "deliverymetrics", "webanalytics", "errortracking", "readiness", "recovery", "teleport",
+	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "dbt", "pipelines", "ai", "push", "fail2ban",
+	"firewall", "runbooks", "docs", "work", "notify", "chatops", "appcatalog", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "connresources", "secrets", "settings", "costs", "rightsizing", "app-reports", "observability", "stepca", "databases", "netquality", "deliverymetrics", "webanalytics", "advertising", "errortracking", "readiness", "recovery", "teleport",
 	"sampledata",
 }
 

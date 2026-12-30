@@ -88,7 +88,7 @@ func (m *Module) Run(ctx context.Context) {
 
 // Drain does batches until nothing is left (rescans: those due).
 func (m *Module) Drain(ctx context.Context) error {
-	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch, m.siteBatch, m.digestBatch, m.noticeBatch, m.routeBatch} {
+	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch, m.siteBatch, m.digestBatch, m.noticeBatch, m.routeBatch, m.purgeBatch} {
 		for {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -330,7 +330,7 @@ func (m *Module) progress(ctx context.Context) (JobProgress, error) {
 
 // rescan asks for the tenant's unscanned files to be checked again now.
 func (m *Module) rescan(w http.ResponseWriter, r *http.Request) {
-	if platform.CurrentUser(r).Role != "admin" {
+	if !administers(r.Context(), platform.CurrentUser(r)) {
 		platform.Error(w, 403, "Only administrators rescan files")
 		return
 	}
@@ -344,7 +344,7 @@ func (m *Module) rescan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.wakeUp()
-	platform.Audit(m.DB, r, "docs.attachment.rescan", "docs", "success")
+	m.audit(r, "docs.attachment.rescan", "docs")
 	p, err := m.progress(ctx)
 	if err != nil {
 		fail(w, err, "Rescan")

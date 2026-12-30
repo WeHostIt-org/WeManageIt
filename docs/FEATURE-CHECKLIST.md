@@ -245,6 +245,9 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3513 — Watch the affected Stacks after a merge, and propose a revert when one turns unhealthy.
 - [x] WMI-3514 — Numbers for images behind by size, age and severity, the backlog and the mean time to update.
 - [x] WMI-3515 — Alerts for opened, applied, held back and failed proposals, routed like every other alert.
+- [x] WMI-3519 — The text of release notes inside a proposal, not only the link.
+- [x] WMI-3520 — Reviewers chosen from who owns the affected Stacks.
+- [x] WMI-3521 — Deploy policy results and a service readiness level in a proposal, once WeManageIt has them.
 - [x] WMI-3516 — Only saved registries, and public ones on a list you control, are asked for versions.
 - [x] WMI-3517 — Update proposals through the API, `wmi updates` and a read-only MCP tool.
 - [x] WMI-3518 — Update proposals for Servers' containers in WeSecureIt.
@@ -454,7 +457,7 @@ Some items are [not planned](#not-planned).
 [App catalog](APP-CATALOG.md)
 
 - [x] WMI-3760 — A versioned YAML app format with a strict validator: unknown settings, YAML anchors, tags and repeated keys refused, values put into the parsed Compose file so they cannot add settings.
-- [x] WMI-3761 — An official catalog of twenty self-hosted apps, built in, every image pinned by version and digest, none asking for a risk to accept.
+- [x] WMI-3761 — An official catalog of twenty-two self-hosted apps, built in, every image pinned by version and digest, none asking for a risk to accept.
 - [x] WMI-3762 — Catalogs from a Git repository or an https address, read every six hours, with invalid apps left out and named, and the last good apps kept when a read fails.
 - [x] WMI-3763 — Optional Ed25519 signatures for catalogs: with a public key, an unsigned or changed catalog is refused.
 - [x] WMI-3764 — An install form with a review before anything runs: name, settings, ports in use, free memory and disk, governance policies, image pinning and required apps.
@@ -473,6 +476,8 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3777 — Apps for tenants: none, the official ones or a list, per tenant or for all, installed as the tenant's own Stacks inside its limits, never an app that needs a risk accepted.
 - [x] WMI-3778 — `wmi catalog` checks, indexes and signs a catalog and converts other formats without an instance, for a catalog's CI.
 - [x] WMI-3779 — App installs, updates, repairs and uninstalls follow the change calendar.
+- [x] WMI-3780 — Register an app with the identity provider automatically and fill in its single sign-on settings.
+- [x] WMI-3781 — One database server shared by several apps, with a user and database for each.
 - [x] WMI-3799 — An install or update runs only what was reviewed: the review's digests of the manifest and the plan go back with it, and a changed app is refused.
 - [x] WMI-3800 — Risks accepted with their content: every label, proxy host name and mount mode is listed, and a version that changes one asks again.
 - [x] WMI-3801 — Signed or not signed shown for every app, with a warning on the review, and unsigned apps kept from tenants unless the platform allows them.
@@ -678,13 +683,23 @@ Some items are [not planned](#not-planned).
 - [x] WMI-1307 — Inventory kind `database` (Postgres, Valkey, Redis) with engine, version, role, server, container, address and Stack, shown in Inventory, search and the service map.
 - [x] WMI-1321 — The database container's network traffic in and out from the agent's container metrics, labelled as container traffic.
 - [x] WMI-1334 — Samples written to Observe as `wmi_postgres_*` and `wmi_valkey_*` series with instance and environment labels, kept 30 days, with a storage cost estimate.
+- [x] WMI-1335 — An Observe tab on the database container page, with Open in Explore.
+- [x] WMI-1339 — Each database linked to the Stacks that use it, as a service map overlay (stretch).
 - [x] WMI-1341 — Databases guide with the monitoring login setup, what each panel means and the permission model.
+- [x] WMI-1340 — Sampler load measured at 1 s and 5 s with one and many viewers, recorded in the docs.
 
 #### Cloud provisioning and autoscaling
 
 [Cloud](CLOUD.md)
 
 - [x] WMI-1353 — Pools of servers with the same role and profile: minimum and maximum size, provider, location, type, image and bootstrap.
+- [x] WMI-1354 — A Flow that finishes each server of a pool, with a template for game nodes: it creates the Pterodactyl node and its allocations, installs Wings, and removes the node before the server goes. Tests: `internal/modules/cloud` TestServerFlow; the Pterodactyl plugin tests.
+- [x] WMI-1355 — Capacity signals: CPU and memory use, guests, memory and free allocations a game panel reports, orders that wait, and scheduled demand. Tests: `internal/modules/cloud` TestPoolRoom, TestReadSignal, TestPoolHoursHoldAndPause.
+- [x] WMI-1356 — Pool policy: thresholds, room kept free for guests of a given size, waits, spend caps per day and month, allowed hours and days, and mode (simulate, notify, propose, act). Tests: `internal/modules/cloud` TestPoolRoom, TestPoolHoursHoldAndPause, TestPoolSpendCap; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1358 — Scale-up: create, enrol, then the pool's Flow sets up the node and registers it with the panel, so that waiting orders have room. Tests: `internal/modules/cloud` TestAutoscaleOut, TestAutoscalePropose, TestServerFlow, TestPoolRoom.
+- [x] WMI-1359 — Scale-down only of drained, empty nodes: the Flow puts the node into maintenance, the pool waits for its servers to leave, takes a last snapshot when asked and destroys it once the Flow removed it from the panel; stops for new servers, players or a Change Calendar freeze. Tests: `internal/modules/cloud` TestScaleIn, TestScaleInNever, TestScaleInUndrain, TestScaleInRecheck, TestServerFlow, TestDestroyWithSnapshot, TestCalendarWhenRun.
+- [x] WMI-1360 — Guard rails: minimum hosts, minimum free allocations, no scale-down soon after a scale-up, an anomaly brake, a pause switch and manual override. Tests: `internal/modules/cloud` TestAutoscaleGuards, TestAutoscaleStops, TestPoolGuards, TestPoolHoursHoldAndPause, TestPoolRoom.
+- [x] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns. Tests: `internal/modules/cloud` TestWindowsAndHours, TestPoolHoursHoldAndPause; docs/CLOUD.md "More than one provider".
 - [x] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
 - [x] WMI-1361 — Every scaling decision audited, including decisions not to act.
 - [x] WMI-2608 — Proxmox provisioning Step Library: typed, custom shell, cloud-init and integration steps with parameters (secret ones sealed), a check that makes each idempotent, operating system and role limits, and blank templates; a step whose module is not configured is disabled with the reason.
@@ -734,8 +749,23 @@ Some items are [not planned](#not-planned).
 - [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
 - [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
 - [x] WMI-1344 — Existing cloud servers imported into Inventory with provider, location, type and price, linked to the agent host.
+- [x] WMI-1342 — Provider connections with their own credentials for Hetzner Cloud, DigitalOcean and OVHcloud (project, user, password and regions). Tests: `internal/modules/cloud` TestAdapters, TestOVHSignIn, TestEndpointsFixed.
+- [x] WMI-1343 — Common provider operations: servers (list, create, rebuild, resize, snapshot, delete), SSH keys, firewalls, networks, volumes, locations, server types with prices, images and IP addresses. Tests: `internal/modules/cloud` TestAdapters, TestResources, TestServerActions, TestStopResizeStart; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1346 — Cost model per server type, snapshot and volume, with costs by provider, tag, customer and game. Tests: `internal/modules/cloud` TestSpend, TestPoolRails, TestDestroyWithSnapshot; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1347 — Create Server on one page: provider, location, size, image, SSH keys, firewall template, network, tags, role and count, with a summary of cost and limits. Tests: `internal/modules/cloud` TestCreateSeveral, TestFirewallTemplates; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1348 — Generated cloud-init installs the agent with a single-use enrolment token, baseline hardening, time sync and firewall defaults, with a timeout and cleanup when enrolment fails. Tests: `internal/modules/cloud` TestUserData, TestBaseline, TestEnrolmentDeadline.
+- [x] WMI-1349 — Optional steps after a server is ready, run by a Flow with templates: a DNS record through the Cloudflare plugin, a Pangolin route, an Ansible or IaC step; the server is in the Inventory once its agent enrols. Tests: `internal/modules/cloud` TestServerFlow; `internal/modules/flows` TestFlowTemplates; the Cloudflare and Pangolin plugin tests.
+- [x] WMI-1350 — Lifecycle actions: power, reboot, rescue mode, rebuild, resize with a downtime warning, snapshot and backup schedule. Tests: `internal/modules/cloud` TestServerActions, TestStopResizeStart, TestSnapshotSchedule; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1351 — Destroy with a protection flag, deletion approvals and a cost-capped snapshot before delete. Tests: `internal/modules/cloud` TestDestroyWithSnapshot, TestDestroy, TestApprovals; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1352 — Flow nodes: Create Cloud Server, Wait For Agent, Destroy Cloud Server, Resize, Snapshot and Get Prices. Tests: `internal/modules/cloud` TestFlowSteps; `internal/modules/flows` TestCloudNodes; `internal/server` TestFlowCloud.
+- [x] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners. Tests: `internal/modules/cloud` TestTimeToLive, TestDrillTeardownExempt; `internal/server` TestFlowCloud.
 - [x] WMI-1345 — Unmanaged (no agent) and untagged cloud servers flagged.
 - [x] WMI-1362 — `wmi_pool_*` metrics, and alerts for failed scale actions and pools at their maximum.
+- [x] WMI-1363 — Spend by connection, provider, pool, tag, customer and game, month to date against its limit, with a forecast and the margin of each server from revenue a Flow reports. Tests: `internal/modules/cloud` TestSpend; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1364 — Orphan detection: billed resources not in Inventory or untagged, idle servers, snapshot and volume sprawl and unused IP addresses, with cleanup proposals through Approvals. Tests: `internal/modules/cloud` TestFindings, TestIdle, TestQuotasAndUnused, TestOneResourceDeletePath; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1365 — Provider quota monitoring and alerts. Tests: `internal/modules/cloud` TestQuotasAndUnused; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1366 — Invoice import (CSV or API) to reconcile cost estimates. Tests: `internal/modules/cloud` TestInvoices, TestBillAmount, TestGuessInvoiceColumns; `web/tests/cloud-screens.mjs`.
+- [x] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers. Tests: `internal/cli` TestCloudReadsOnly; `internal/modules/mcp` TestCloudToolsOnlyRead, TestCloudPropose.
 
 #### Traefik
 
@@ -940,6 +970,7 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3407 — Restart containers and run allowed Actions and Procedures with parameters from chat, after a confirmation in the app with a recent sign-in or, where the connection allows it, in the channel. Changes from Mattermost, which does not prove who asks, are always confirmed in the app.
 - [x] WMI-3408 — Approve or deny Approvals from chat, with a confirmation, under the same rules as in the app.
 - [x] WMI-3409 — Create Work issues from chat.
+- [x] WMI-3224 — Acknowledge, resolve and page on-call by chat command.
 - [x] WMI-3410 — Alert messages with buttons from the ChatOps Channel kind, updates in the message's thread, and the first message edited when the alert resolves.
 - [x] WMI-3411 — Every command recorded in the ChatOps activity, and every change in the audit log as the person's with the chat platform, channel and account.
 - [x] WMI-3412 — Rate limits per chat account, channel and connection, an optional list of source addresses, and secrets masked in everything sent to chat.
@@ -986,6 +1017,7 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0741 — Cache step results.
 - [x] WMI-0742 — Mock steps with pinned results during testing.
 - [x] WMI-0743 — Annotate workflows with Markdown sticky notes.
+- [x] WMI-4320 — The Flow builder in full screen, node categories that fold and stay folded, and Ctrl-drag to select several nodes
 - [x] WMI-0744 — Group and collapse related steps.
 - [x] WMI-0745 — Move, duplicate and delete multiple selected nodes.
 - [x] WMI-0746 — Represent workflows in the serializable OpenFlow format.
@@ -1103,6 +1135,19 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0808 — Publish applications with anonymous access when enabled.
 - [x] WMI-0809 — Isolate browser-side app code from the viewer's session.
 - [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
+- [x] WMI-0811 — Build internal interfaces by dragging 18 components onto a page, in a builder with the page, its settings and its data together. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0812 — Move, resize and nest components in cards, tabs, forms and dialogs, with what is in the way moving down. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0813 — Connect component inputs to other components' outputs with formulas, which follow a rename. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0814 — Bind components to scripts and Flows through queries; the page can start only what was deployed, by name. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0815 — Run background queries when the page opens, when inputs change or every few seconds, keeping only the newest answer. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0816 — Manage client-side state with steps and scripts that run in the browser. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0817 — Access user, workspace and URL context in apps. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0818 — Inspect component state, query results and context while building. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0819 — Style individual components, with settings and CSS of their own. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0820 — Apply global app CSS, with light, dark or the device's theme. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0821 — Import custom React components with their own settings, outputs and events. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
+- [x] WMI-0822 — Deliver scheduled PNG and PDF app reports through Alerters, opened with the rights of who saved them. Tests: `TestVisualApps`.
+- [x] WMI-0823 — Configure a workspace default app that viewers and operators start in. Tests: `TestVisualApps`, `engine.test.ts`, browser `app-builder`.
 
 #### Connection resources and secrets
 
@@ -1139,6 +1184,8 @@ Some items are [not planned](#not-planned).
 [Pipelines](AUTOMATION-PIPELINES.md)
 
 - [x] WMI-0876 — Pipelines built from a folder's SQL Actions annotated with `@model`, into the workspace's data tables, with scripts that are not models listed with the reason.
+- [x] WMI-0881 — Transform datasets with DuckDB: scripts and pipeline models over the workspace's storage, data tables and macro libraries. Tests: TestDuckLake, TestDuckDBWorkspace, TestDuckDBModels, pipelines.mjs.
+- [x] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior, tested and published in one transaction. Tests: TestDuckLake, TestLakeScripts, TestDuckDBWorkspace.
 - [x] WMI-0877 — Execution order inferred from the tables each model reads (`FROM`/`JOIN`), with tables no model builds as the pipeline's sources.
 - [x] WMI-0878 — Downstream models run when their inputs change: run with downstream, and runs started when a table a model reads is written through data tables.
 - [x] WMI-0879 — The pipeline graph: sources and models in dependency order, each with its materialization, rows and freshness, and an inspector with tests, contract, lineage and partitions.
@@ -1151,6 +1198,10 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0889 — Models partitioned by day, month or key, with the partition passed to the SQL as parameters.
 - [x] WMI-0890 — Backfills of up to 366 day or month partitions, with the downstream models.
 - [x] WMI-0892 — A semantic layer of canonical measures and dimensions, queried by name in a read-only transaction.
+- [x] WMI-0891 — Share reusable DuckDB macro libraries.
+- [x] WMI-0896 — Import existing dbt projects, from Git or a folder, for execution on workers or Docker servers, by hand or on a schedule. Tests: TestDbtProjects, web/tests/dbt-projects.mjs.
+- [x] WMI-0897 — Track dbt models and their lineage, with what the last build and its tests did. Tests: TestDbtProjects, web/tests/dbt-projects.mjs.
+- [x] WMI-0898 — Refresh a dbt project's model graph from the editor, after changing its SQL. Tests: TestDbtProjects, web/tests/dbt-projects.mjs.
 - [x] WMI-0893 — Freshness for each model (fresh, stale or not built yet) from `@freshness`.
 - [x] WMI-0894 — Stale models refreshed automatically, as the person who last saved the pipeline, with their access checked at each run.
 - [x] WMI-0895 — Publication in one transaction with staging, so a failing contract or data test keeps the previous version.
@@ -1166,6 +1217,10 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0907 — Google Cloud Storage buckets, with a service account key.
 - [x] WMI-0908 — File references (`{"s3": key}`) passed between runs, Flow steps and app backends, with `wmi.storage` read, write and list helpers and the API for other runtimes.
 - [x] WMI-0909 — Binary inputs and outputs: file inputs uploaded from run forms into the workspace's storage and passed as references, and file results shown as downloads.
+- [x] WMI-1041 — Discover reusable community scripts, flows, apps and connection types in the Component Catalog, from the set that comes with WeManageIt and from sources administrators add. Tests: TestComponentCatalog, component-catalog.mjs.
+- [x] WMI-1043 — Operate a private catalog of approved internal components, reviewed version by version. Tests: TestComponentCatalog, component-catalog.mjs.
+- [x] WMI-0901 — Stream native SQL results to the workspace's storage (S3, Azure Blob or Google Cloud) as JSON, JSON Lines or CSV, with a `-- s3` comment in the script. Tests: TestSQLFiles, TestRowFile, TestWarehouseResultFiles.
+- [x] WMI-0902 — Pass files in the workspace's storage into native SQL scripts, as inputs declared `(file)`. Tests: TestSQLFiles, TestFileText.
 - [x] WMI-0910 — Named volumes that persist a folder between runs of Deno Actions on Core: restored before each run and saved after a successful one, up to 1 GiB each.
 - [x] WMI-0911 — Stored files tracked as assets: who and which run last wrote each, how often and by which run it was read.
 
@@ -1249,9 +1304,19 @@ Some items are [not planned](#not-planned).
 [AI in Flows](FLOWS-AI.md)
 
 - [x] WMI-0825 — Generate and edit workflows with AI assistance.
+- [x] WMI-0824 — Generate and edit scripts with AI assistance, on the AI Sessions page and in a panel of the script editor that proposes a change to accept. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-0826 — Generate and edit full-code applications with AI assistance, on the AI Sessions page and in the app editor. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-0827 — Pair an AI session with live previews: the app runs beside the conversation, a Flow is drawn and a script is tried. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-0828 — Bind sessions to a workspace or workspace fork, also a fork made as the session starts. Test: `TestAISessions`.
+- [x] WMI-0829 — Maintain multiple sessions and switch between them while they work. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-0830 — Test generated work through background preview jobs of the unsaved draft. Tests: `TestAISessions`, browser `ai-sessions`.
 - [x] WMI-0831 — Review AI-created drafts before deployment.
+- [x] WMI-0832 — Attach images and text files to AI conversations. Tests: `TestAISessions`, browser `ai-sessions`.
 - [x] WMI-0833 — Configure AI model providers and credentials.
 - [x] WMI-0834 — Track AI usage and cost by user and model.
+- [x] WMI-0835 — Provide workspace-specific tools, integrations and skills to AI: preview jobs, reading the workspace, web search, MCP servers with chosen tools, and skills. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-0836 — Allow administrators to hide AI sessions for a workspace, with its page, editor panels and API. Tests: `TestAISessions`, browser `ai-sessions`.
+- [x] WMI-4321 — AI model prices updated daily from a price list when turned on, with the source and date of each price, and the cost of a single request
 
 #### AI agents
 
@@ -1263,13 +1328,27 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0840 — Configure system prompts and dynamic user messages.
 - [x] WMI-0841 — Adjust reasoning effort for models that support it.
 - [x] WMI-0842 — Expose inline and workspace scripts as agent tools.
+- [x] WMI-0843 — Use nested agents as tools, at most four agents deep and never in a circle; a nested agent takes a task and returns its reply. Tests: `TestAgentAsATool`, `TestAgentNesting`.
 - [x] WMI-0844 — Connect streamable HTTP MCP servers as tools.
+- [x] WMI-0845 — Filter an MCP server's tools by inclusion or exclusion. Test: `TestMCPToolFilters`.
+- [x] WMI-0846 — Choose an agent's enabled tools per run with an expression; tools not named are not offered. Test: `TestAgentEnabledTools`.
+- [x] WMI-0847 — Use the provider's own web search with Anthropic, OpenAI, Google and xAI models, limited to or without chosen sites, with its sources and cost in the output. Tests: `TestAgentWebSearch`, `TestOpenAIWebSearch`, `TestGeminiWebSearch`, `TestAnthropicWebSearchStreams`.
 - [x] WMI-0848 — Require structured output using JSON Schema.
 - [x] WMI-0849 — Maintain automatic or caller-supplied conversation memory.
 - [x] WMI-0850 — Stream tokens and tool execution events.
+- [x] WMI-0851 — Generate images with OpenAI, Google and xAI models, kept as the run's files or in an S3 bucket. Tests: `TestGenerateImageNode`, `TestGenerateImages`.
+- [x] WMI-0852 — Save reusable agent configurations: an agent's model, system prompt, limits and tools, with versions, for every Flow that chooses one. Tests: `TestAgentConfiguration`, `TestTryConfiguration`, `TestAgentLibrary`, `web/tests/agent-library.mjs`.
 - [x] WMI-0853 — Attach evaluation datasets to reusable agents.
 - [x] WMI-0854 — Maintain input cases and optional expected answers.
 - [x] WMI-0855 — Score agent runs with AI judges.
+- [x] WMI-0856 — Score agent runs with your own JavaScript, which returns a score and a reason. Tests: `TestScoreCode`, `TestAIBuildAndEvaluations`, `web/tests/ai-builder.mjs`.
+- [x] WMI-0857 — Evaluate a saved version or the editor's unsaved changes, for a whole Flow or one agent with its tools and nested agents. Tests: `TestAIBuildAndEvaluations`, `web/tests/ai-builder.mjs`.
+- [x] WMI-0861 — Execute filesystem-based coding agents inside isolated jobs: the Coding Agent step runs Claude Code or Codex CLI in a container that never holds the model's key. Tests: `TestAgentLibrary`, `TestCoderScriptCodex`, `TestAgentLogCodex`, `TestAgentMeter`.
+- [x] WMI-0862 — Use sandbox templates from script and flow editors. Tests: `TestAgentLibrary`, `web/tests/agent-library.mjs`.
+- [x] WMI-0863 — Mount persistent volumes for agent memory and sessions, one run at a time, with a size limit. Tests: `TestAgentLibrary`, `TestMountAndArtifactFolders`.
+- [x] WMI-0864 — Synchronize generated artifacts to object storage: a run's artifacts folder, and a volume after each run. Tests: `TestAgentLibrary`, `TestUnpackKeepsFilesInside`.
+- [x] WMI-0865 — Run agent SDKs, command-line tools or custom agent code, with the model reached through Core. Test: `TestAgentLibrary`.
+- [x] WMI-0866 — Reuse sandboxed agent steps within larger workflows: a Flow with one runs as a step or tool of others, from shared templates and volumes. Test: `TestAgentLibrary`.
 - [x] WMI-0858 — Retain evaluation run history.
 - [x] WMI-0859 — Compare evaluation runs after agent changes.
 - [x] WMI-0860 — Inspect per-case tool calls, errors, duration and token metrics.
@@ -1314,6 +1393,7 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0142 — Trigger Resource Sync apply for the exact reviewed commit and approved plan digest.
 - [x] WMI-0143 — Trigger Resource Sync plan refresh from the pushed commit.
 - [x] WMI-0144 — Trigger Procedures with their normal immutable target snapshots.
+- [x] WMI-0145 — Trigger Actions directly from Git webhooks, once for each push, with the push's commit, branch and repository as inputs.
 
 #### Resource syncs
 
@@ -1496,6 +1576,9 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#pterodactyl)
 - [x] WMI-1385 — Global search for servers by name, UUID, short ID, owner and external ID.
 - [x] WMI-1386 — Observe series for server CPU, memory, disk, network and uptime, node allocation and free allocations, sampling only running servers at adaptive intervals.
 - [x] WMI-1390 — Power (start, stop, restart, kill), console command, suspend and unsuspend, and reinstall with confirmation, each with rights, audit and optional Approvals.
+- [x] WMI-1389 — Alert rule templates an administrator can enable for a connection, each with a Runbook. Tests: `tests/pterodactyl_pt9_test.ts`.
+- [x] WMI-1393 — Transfer a server to another node with a downtime estimate (on Pelican; Pterodactyl's API has no transfer, so there it gives the estimate and a link), and delete a server with Approvals, step-up and the typed name. Tests: `tests/pterodactyl_pt9_test.ts`, `tests/pterodactyl_actions_test.ts`.
+- [x] WMI-1395 — Restart every running server on a node one at a time, with a health check after each, a stop on the first failure and Stop After This Server. Tests: `tests/pterodactyl_pt9_test.ts`.
 - [x] WMI-1391 — Change limits, allocation, startup variables and Docker image.
 - [x] WMI-1392 — Create, restore, delete and download backups, and run or enable schedules.
 - [x] WMI-1398 — Flow templates: provision a game server, safe restart with announce, nightly restart and backup, crash auto-recover with escalation, suspend overdue then notify, and decommission.
@@ -1510,8 +1593,12 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#pterodactyl)
 - [x] WMI-1408 — Tags and labels kept in WeManageIt, with optional sync to panel descriptions.
 - [x] WMI-1409 — Panel and Wings version drift detection with update guidance.
 - [x] WMI-1410 — Several Pterodactyl panels, each with its own credentials.
+- [x] WMI-1411 — A Pelican adapter behind the same API interface, chosen on the connection. Tests: `tests/pterodactyl_pt9_test.ts`.
+- [x] WMI-1903 — An AMP plugin for game servers on AMP instances: targets, instances, players, events, metrics, guarded power, console, update and backup actions, and a Flow Builder node. Built from AMP's published clients; not run against a live AMP. Tests: `tests/amp_test.ts`.
 - [x] WMI-1378 — `pterodactyl` credential type with the panel URL, Application API key, optional Client API key and Wings tokens, and a connection test that shows what each key allows.
+- [x] WMI-1379 — Calls through the outbound guard to the connection's hosts only, through a server's agent for panels on a private network, and a key table with each key's age, rotation reminder and last error. Tests: `tests/pterodactyl_pt9_test.ts`.
 - [x] WMI-1381 — Nodes list and detail: location, Wings version, heartbeat, maintenance mode, limits and over-allocation, servers and port allocation usage.
+- [x] WMI-1380 — Overview: servers by state, nodes online, allocation against capacity per node and across the fleet, players online from linked game monitors, recent events and API health. Tests: `tests/pterodactyl_pt9_test.ts`.
 - [x] WMI-1387 — Events: server crashed or offline unexpectedly, install failed, node offline, Wings outdated, disk or memory near limit, backup failed or missing, allocation pool low, API key expiring and unexpected suspension.
 - [x] WMI-1388 — Crash-loop detection: N restarts in M minutes raise one grouped alert with the last console lines.
 - [x] WMI-1394 — Live console relayed through Core from the panel's websocket, read-only by default with a send-command right and optional session recording; the Wings token never reaches the browser.
@@ -1526,21 +1613,35 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 - [x] WMI-1413 — Credential type with base URL, API token and webhook secret, and a connection test.
 - [x] WMI-1414 — Read-only Overview, Customers, Services and Invoices pages through the Paymenter API or a read-only adapter.
 - [x] WMI-1415 — Inventory: a service asset per active Paymenter service linked to its server, and customers as lightweight references.
+- [x] WMI-1416 — Search by customer email, service ID, domain and server name. Tests: `tests/hostingplatform_wp6_test.ts`.
 - [x] WMI-1417 — Separate billing and server visibility rights, customer personal data masked in lists without the billing right, and audited access to customer records.
 - [x] WMI-1418 — Signed webhook intake with HMAC signatures, timestamp tolerance, replay protection, idempotency keys and a deduplicated event store.
 - [x] WMI-1419 — Events for Alerts and Flows: order created, invoice overdue, service mismatch and provision failed.
+- [x] WMI-1420 — A small Paymenter extension that posts signed order, service, invoice, ticket and customer events, with install docs. Tests: `paymenter/tests/WeManageItEventsTest.php`.
 - [x] WMI-1422 — Idempotent provisioning, so a repeated order event never creates a second server.
+- [x] WMI-1423 — Flow template to provision a game server from an order: check the plan mapping, pick a node by capacity, create through the Pterodactyl plugin, set the external ID, take a baseline backup and notify through the billing site. Tests: `tests/hostingplatform_wp6_test.ts`.
+- [x] WMI-1424 — Flow templates for suspend on overdue after grace, unsuspend on payment, terminate after grace with backup and approval, and a capacity shortfall that holds the order and asks the Cloud pool for a node. Tests: `tests/hostingplatform_wp6_test.ts`, `tests/pterodactyl_flows_test.ts`.
+- [x] WMI-1425 — Plans and products page mapping each product to a versioned provisioning profile (egg, limits, node pool, location, backups, ports). Tests: `tests/hostingplatform_wp6_test.ts`.
 - [x] WMI-1412 — A discovery document of the Paymenter setup (version, customisations, APIs, webhooks, provisioning path and data model), with an adapter so the plugin never depends on private tables where an API exists.
 - [x] WMI-1421 — A versioned provisioning API for provision, suspend, unsuspend, terminate and status, with a narrow service credential, a rate limit and an OpenAPI contract.
 - [x] WMI-1426 — Orders and provisioning queue with state, retry, manual provision and Flow run logs.
+- [x] WMI-1427 — Dry-run mode and test orders that never reach the billing platform or a report. Tests: `tests/hostingplatform_wp6_test.ts`.
 - [x] WMI-1428 — Nightly reconciliation of Paymenter services, Pterodactyl servers and Inventory, flagging mismatches (paid but suspended, unpaid but running, terminated but still present) with one-click fixes through Approvals.
 - [x] WMI-1429 — Invoice board for overdue and unpaid services with grace timers and server actions; it never changes invoices or payments.
+- [x] WMI-1432 — Tenants' game server pages, now that tenants exist: the Pterodactyl plugin (4.9.0) gives a tenant panel users, and its people see those users' servers as cards with a page for each (state, address, memory, CPU, disk, backups). What else they may do is chosen per connection, nothing at first: Operators start, stop, restart, back up and watch the console without typing; Owners and Admins restore, with the backup's name typed and a recent sign-in. Kill, commands, files and limits are never offered. Players online are not shown. Tests: pterodactyl_tenants_test.ts (plugins repository), TestTenantConsoles, TestTenantPlugins, tenant-plugins.mjs.
+- [x] WMI-1430 — Reports: provisioning success rate and time, overdue outcomes, revenue per node and game, and churn indicators. Tests: `tests/hostingplatform_wp6_test.ts`, `tests/hostingplatform_reports_test.ts`.
+- [x] WMI-1431 — Cost per customer and per game from cloud cost data, by the tags on the servers. Tests: `tests/hostingplatform_wp6_test.ts`.
+- [x] WMI-1433 — The services a node's trouble affects, with a link to the status page. Tests: `tests/hostingplatform_wp6_test.ts`.
+- [x] WMI-1434 — Read tickets, link them to servers, post internal notes and attach recent server events to new tickets. Tests: `tests/hostingplatform_wp6_test.ts`.
+- [x] WMI-1435 — Send a ticket reply from an Action through the billing site's API, once. Tests: `tests/hostingplatform_wp6_test.ts`.
+- [x] WMI-1436 — Customer maintenance and incident notices from templates, sent once through the billing site's mail path, with unsubscribe handling. Standard Paymenter has no mail request, so there it needs an extension that adds one. Tests: `tests/hostingplatform_wp6_test.ts`.
 
 #### Vaultwarden plugin
 
 Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 - [x] WMI-1437 — Admin token stored sealed, with handlers that stay defensive against admin interface changes between versions.
+- [x] WMI-1438 — Overview: version and available update, admin page and SMTP status, user and organization counts, and the data volume's backup status through the inventory relation.
 - [x] WMI-1440 — User actions: invite, disable, enable, deauthorize sessions, remove two-step login (reviewed), and delete with typed confirmation and an Approval.
 - [x] WMI-1441 — Organizations with member counts, read only.
 - [x] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
@@ -1637,6 +1738,7 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 - [x] WMI-3243 — Provider tests over the plugin protocol and against a throwaway Core, and release files as the Terraform and OpenTofu registries expect them.
 - [x] WMI-3244 — GitLab CI components to deploy a stack, check policy, run a Flow, Action or Procedure, wait for a rollout, add a Change Calendar entry and run a restore test, signed in by token exchange.
 - [x] WMI-3245 — Ansible modules for the same resources with check mode, and an inventory plugin for Servers and environments grouped by tag and kind.
+- [x] WMI-3261 — Groups and roles changed from the provider and the Ansible modules, which needs a way to change access without a browser session.
 - [x] WMI-3246 — A pipeline check that fails when a documented resource drifts from the API contract, and a table of provider and Core versions that work together.
 
 ### Backup & recovery
@@ -1794,6 +1896,7 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 **Recovery: RO3**
 
 - [x] WMI-1479 — Resumable runs with per-step timeout, retry, abort, pauses for human steps and parallel branches.
+- [x] WMI-1480 — Evidence capture: probe screenshots. A Check step can run an uptime monitor's check once and keeps the picture of the page, sealed, with the run.
 - [x] WMI-1481 — Declare disaster: a gated action with Approvals, step-up and a reason that starts the plan, notifies channels and opens a timeline; only break-glass overrides a Change Calendar freeze.
 - [x] WMI-1482 — Every step audited, with a post-run timeline for incident reviews.
 - [x] WMI-1940 — Evidence on each step: log links and check results kept with the run, with secrets masked.
@@ -1926,6 +2029,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
 - [x] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
 - [x] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
+- [x] WMI-3524 — Deploy rules on the agent, for edge deployments it repeats while Core is away and for restarts of what exists already.
+- [x] WMI-3558 — Retention and scanning for the registry add-on.
 - [x] WMI-3525 — Deploy rules checked for Stacks, containers, Swarm and Kubernetes against the content that then runs, with a decision for images no rule covers.
 - [x] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
 
@@ -2042,27 +2147,37 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Firewall Management](FIREWALL.md)
 
 - [x] WMI-1512 — Firewall Management sidebar entry in Security, with a tab shell, Sections keys and an Overview skeleton.
+- [x] WMI-1513 — Engine adapter interface (detect, read state, read logs, stream, diff, validate, apply, rollback, ban and unban, capabilities), with the UI showing only what each engine supports.
 - [x] WMI-1514 — Read-only adapters for nftables, UFW, iptables, firewalld, Docker chains, Fail2ban and CrowdSec, with nftables showing the effective ruleset beneath the others.
 - [x] WMI-1515 — The active management stack detected per host, with conflict warnings (such as Docker published ports bypassing UFW) and one controlling engine per host.
 - [x] WMI-1516 — A normalised rule model, and a normalised security event schema in Observe with one writer per source, back-pressure and sampling.
+- [x] WMI-1517 — Live pipeline from agent to browser: pushed changes, counter snapshots at most 5 seconds apart, coalesced deltas, "updated N s ago" and a stale indicator with its reason.
 - [x] WMI-1518 — Live update controls: an interval of 1 to 5 seconds per tab, Pause and Resume, pausing in hidden tabs with catch-up, collector budgets per host and a kill switch.
 - [x] WMI-1519 — Blocks tab merging Fail2ban and CrowdSec bans per IP.
 - [x] WMI-1520 — GeoIP and ASN enrichment from a freely licensed, updatable database.
 - [x] WMI-1521 — `wmi firewall watch` streams the live feed.
 - [x] WMI-1523 — Cloudflare firewall, bot and rate-limit events mapped into the event schema, with zone health.
 - [x] WMI-1524 — Pangolin and proxy tab: access logs, denied requests, auth and SSO failures, top paths and user agents, per-resource rates and error spikes.
+- [x] WMI-1525 — Cloudflare tab (read only): WAF events, rate-limit hits, bot scores, security level, country blocks, zone rules and a DNS audit.
+- [x] WMI-1526 — Log input (syslog, CEF, JSON) with mapping templates for appliances that only send logs, such as Fortinet, Sophos and Palo Alto.
 - [x] WMI-1527 — Agent flow collector from conntrack or nflog counters and the per-process socket table, with optional eBPF or packet sampling; off by default, opt-in per host or group, with CPU and rate caps.
 - [x] WMI-1528 — Agent-side aggregation into 1-minute flow records with retention tiers and no payload capture.
+- [x] WMI-1529 — Traffic tab: top talkers, per-container egress, protocols, ports, bytes, DNS names, country and ASN, a time scrubber and saved views.
 - [x] WMI-1530 — New destination detection and a "what is this host talking to" page.
 - [x] WMI-1531 — `wmi_flow_*` metrics.
 - [x] WMI-1532 — Exposure map from listening sockets, published Docker ports, Traefik routers, Pangolin routes and Cloudflare DNS records, comparing declared with observed exposure.
 - [x] WMI-1533 — Optional external scan from a designated agent, of the fleet's own public IP addresses only (they must be in Inventory), with TLS expiry and banner checks, rate limits and approval for broad scans.
 - [x] WMI-1534 — Exposure findings: unexpected open port, service exposed outside Pangolin, certificate expiring and DNS bypassing Cloudflare, each with owner, status and an expiring suppression.
+- [x] WMI-1535 — Write support for nftables, UFW, firewalld, iptables, CSF and APF, and for appliances and cloud firewalls (OPNsense, pfSense, MikroTik, OpenWrt, Hetzner Cloud, DigitalOcean, OVHcloud).
+- [x] WMI-1536 — Rules tab: rules per host grouped and diffed across hosts, with engine-native rules flagged read-only.
+- [x] WMI-1537 — Declarative rule sets bound to groups of Servers, rendered per engine, with rules for the ports Docker publishes through `DOCKER-USER` or WeManageIt's own forward chain.
 - [x] WMI-1538 — Safety: dry run, diff preview, lockout check against the Core and administrator paths, and a commit-confirm timer with automatic rollback.
 - [x] WMI-1539 — Approvals for broad changes, Change Calendar windows, and full audit with before and after.
 - [x] WMI-1540 — Drift detection between observed and declared rules, with adopt observed or reapply declared.
 - [x] WMI-1541 — Rule templates: default deny inbound, SSH from admin ranges, game port ranges, and Pangolin or NetBird only.
 - [x] WMI-1542 — Game port ranges generated from Pterodactyl allocations.
+- [x] WMI-1543 — Threat-intel feeds (CrowdSec blocklists, AbuseIPDB, Spamhaus DROP and ASN-DROP, Tor exit list, own feeds and lists) with scheduled sync, expiry, confidence and action.
+- [x] WMI-1544 — Threat intel tab with IP, ASN and country reputation matched against traffic.
 - [x] WMI-1545 — Active response rules across sources, with a preview of who is affected, Never Ban respected, and undo.
 - [x] WMI-1546 — Cloudflare write actions (IP access rules, Under Attack mode) behind step-up and Approvals, with automatic expiry and tags on rules WeManageIt creates.
 - [x] WMI-1547 — Optional path to push CrowdSec decisions to Cloudflare.
@@ -2072,6 +2187,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1551 — Pcap snippets on alerts with strict size, time and retention caps.
 - [x] WMI-1552 — JA3 and JA4 fingerprints and DNS anomaly lists as enrichments.
 - [x] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
+- [x] WMI-1554 — IP pages: first and last seen, hosts and services touched, events, bans, reputation, ASN, geo, reverse DNS, notes, linked cases and guarded actions.
+- [x] WMI-1555 — Host pages: exposure, rules, flows, bans, IDS alerts and detections.
+- [x] WMI-1556 — Investigations tab with timeline, notes and saved hunts.
+- [x] WMI-1557 — Overview with posture score, blocked and allowed trends, top attackers and engine health; Alerts tab for `crowdsec_*`, `fail2ban_*` and `firewall_*`; Logs tab with unified search and saved queries.
 - [x] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
 - [x] WMI-2631 — Proxmox VE firewall as a read-only engine: pve-firewall or the nftables-based proxmox-firewall detected with its version, datacenter, node and guest levels as scopes with groups expanded, IP sets and aliases, its log read with a cursor, logging off shown, and UFW on a Proxmox host flagged as a conflict.
 - [x] WMI-2637 — Proxmox users, groups, permissions, realms and API tokens managed from WeManageIt, with tokens flagged for no expiry, expiry, root, full user rights and wide roles, a token secret shown once and never stored or audited, WeManageIt's own token protected from revocation, and a guarded rotation that copies its permissions, checks the new token and removes the old one, with a reminder to rotate.
@@ -2082,6 +2201,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2653 — Network Paths mesh ranges from plugins count only once an administrator approves the exact set, public or over-wide ranges are refused as a finding, and the host firewall state shows its report time and a stale mark.
 - [x] WMI-2650 — A Network Paths layer on the Service Map: path nodes joined to each Server with ports and findings, filtered by path class, Server, network and finding, also as a table.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
+- [x] WMI-1561 — Load test at realistic event rates, with retention and downsampling jobs.
 - [x] WMI-4160 — Threat feeds sync by themselves when their interval has passed, a failed one waiting for its next interval, without holding up the rest of the firewall's background work.
 - [x] WMI-1522 — Traefik and Pangolin access logs parsed into denied, auth-failed and rate-limited events and `wmi_proxy_*` metrics.
 
@@ -2167,6 +2287,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1567 — Agent file integrity monitoring with default paths, baseline hashes with owner and mode, before and after hashes, and exclusions.
 - [x] WMI-1568 — Changes from package updates suppressed, and rate caps.
 - [x] WMI-1569 — Optional host sensors: new users and groups, `authorized_keys`, cron and systemd unit changes, kernel module loads and container escape indicators.
+- [x] WMI-1570 — Opt-in per host or group with CPU and I/O budgets and a kill switch; file contents are never read beyond hashing, except opt-in diffs of allow-listed text paths with secrets masked.
 - [x] WMI-1571 — Cases with severity, status, assignee, timeline, linked alerts, events, IPs, hosts and users, evidence, notes, tasks, MITRE tags and closure reason.
 - [x] WMI-1575 — Configuration assessment packs as declarative YAML run by the agent (SSH, kernel sysctls, Docker daemon, sudoers, file permissions, time sync, auditd), extending the existing Compliance checks.
 - [x] WMI-1576 — Assessment score per host, trend, and exceptions with expiry.
@@ -2185,6 +2306,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2875 — Read-only Flow Replay in Hunt: who a Server talked to, slot by slot, over up to 7 days.
 - [x] WMI-2876 — Offline `wmi security hunt <path>` over network sensor, journal, syslog, DNS server and cloud audit log files, with TLS certificate, cloud audit and syslog detectors, as text, JSON, CSV or HTML.
 - [x] WMI-1572 — Cases created from alerts or IP and host pages, merged, with SLA timers and PDF export.
+- [x] WMI-1573 — Response actions from a case (ban an IP, isolate a host with commit-confirm, rotate a secret, disable a user) through Approvals and audit.
 - [x] WMI-1574 — Links to Docs postmortem templates and recovery plans.
 - [x] WMI-1577 — Host package vulnerabilities matched against OSV and distribution advisories from an offline feed, extending the existing Vulnerabilities features.
 - [x] WMI-1578 — Container image scanning with Trivy as an add-on container.
@@ -2272,6 +2394,23 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1183 — Preview regions map to content fields through `data-wmi-field="file#pointer"`, with the nearest containing field as a fallback; Find in Content opens a clicked region's field. Compare pages renders each listed route in two builds and compares visible text, images and links, ignoring content hashes and `data-wmi-ignore` regions, so extraction and other refactors can show they changed nothing visible. [Websites](WEBSITES.md#comparing-pages)
 - [x] WMI-1189 — Browser tests for the Websites UI flows. `web/tests/websites.mjs` covers connecting a site with the server's validation, preview settings, members, autosaved content edits, review, approval and publishing, deploying a release again, the editor's limits, and every page at phone width. `web/tests/websites-preview.mjs` covers previews, side by side, outlines, Find in Content and Compare pages. The API, permissions, publishing, releases and extraction stay covered by `TestWebsites` and unit tests. [Websites](WEBSITES.md#tests)
 
+### Advertising
+
+#### Advertising
+
+[Advertising](ADVERTISING.md)
+
+- [x] WMI-4400 — Advertising is a workspace of its own, hidden until an administrator shows it to everyone, a group or a person
+- [x] WMI-4401 — Sign in to Meta, Google Ads and TikTok with the installation's own app at each, bound to the browser and person that started it, with secrets and tokens encrypted and never shown
+- [x] WMI-4402 — Choose which of a sign-in's ad accounts are read; an account left out is never read, and one that is dropped keeps its past numbers
+- [x] WMI-4403 — A level per ad account for people and groups, from Viewer to Admin; accounts someone was not given do not exist for them
+- [x] WMI-4404 — Campaigns, budgets, spend, impressions, clicks and results read every hour, with each network's request limits respected and longer waits after failures
+- [x] WMI-4405 — An overview of spend per day and network beside the period before, one chart per currency, never adding currencies together
+- [x] WMI-4406 — Campaigns of every network in one list with state, budget, spend, results and cost per result, searched and filtered
+- [x] WMI-4407 — Needs You names sign-ins that ended or soon will, and accounts that cannot run ads, are no longer shared or could not be read
+- [x] WMI-4408 — Disconnect withdraws access at the network and says when the network did not confirm it; Remove deletes the accounts and their numbers
+- [x] WMI-4409 — MCP tools that read the overview and the campaigns, with names from the networks marked as data
+
 ### Web views
 
 #### Web views
@@ -2355,6 +2494,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3794 — Tiles in the global search.
 - [x] WMI-3795 — Links and announcements for a tenant's members, kept by its Owners and Admins.
 - [x] WMI-3796 — `wmi start` lists, shows, exports, imports and checks Start pages and makes wall links.
+- [x] WMI-3798 — Start page widgets for gauges, a calendar and what is new in this version.
 - [x] WMI-3806 — Limits on wall link requests and wrong links per address, link tokens kept out of the request log, and site icons fetched only for people who may change the page.
 
 ### Incidents
@@ -2413,6 +2553,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1621 — Panel freshness: "updated N s ago" and a clear stale state after a failed refresh.
 - [x] WMI-1622 — An instance minimum refresh interval, with per-dashboard refresh lists inside it.
 - [x] WMI-1623 — New points streamed to time series panels over SSE or WebSocket, falling back to polling (stretch).
+- [x] WMI-1624 — Load test of a 60-panel dashboard refreshing every 5 seconds with several viewers, limited to 2 processors and 4 GiB of memory, with the results in the docs.
 - [x] WMI-1625 — Storage threshold and VictoriaMetrics recommendation rechecked against the sample rate per collection interval.
 - [x] WMI-1626 — A common ingest source definition (name, token, signal, limits, relabelling) reusing ingest tokens, series caps and Ingestion Stats.
 - [x] WMI-1627 — A copy-ready client snippet and a Send test data button for each protocol.
@@ -2421,12 +2562,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1630 — Loki push API (`/loki/api/v1/push`) with protobuf and snappy, JSON and gzip.
 - [x] WMI-1631 — Stream labels and structured metadata kept, and level detection for lines without a level.
 - [x] WMI-1632 — Bearer and basic auth with ingest tokens; `X-Scope-OrgID` ignored or mapped safely.
+- [x] WMI-1633 — Compatibility with Promtail, Grafana Alloy, Fluent Bit, Vector and the Docker Loki logging driver.
 - [x] WMI-1634 — InfluxDB line protocol on `/api/v2/write` and the v1 `/write` endpoint, with precision, gzip and database or bucket parameters.
 - [x] WMI-1635 — Token and basic auth mapped to ingest tokens.
 - [x] WMI-1636 — Visible, testable mapping of measurement and field to metric name, and of tags to labels.
 - [x] WMI-1637 — Gauges by default with counter rules per source; string and boolean fields dropped with a counter.
+- [x] WMI-1638 — Per-line errors on partial writes, tested with Telegraf.
 - [x] WMI-1639 — StatsD, DogStatsD and Graphite plaintext listeners, each bound by token to one server or workspace and off by default, in Core or an add-on gateway.
+- [x] WMI-1640 — StatsD counters, gauges, timers, histograms and sets, with a flush interval and timer percentiles.
 - [x] WMI-1641 — DogStatsD tags as labels.
+- [x] WMI-1652 — Datadog agent API compatibility.
 - [x] WMI-1642 — Graphite dotted-name to label mapping templates, testable in the UI with a sample line.
 - [x] WMI-1643 — User-defined HTTP ingest endpoints with their own URL and token and a field-mapping editor (timestamp, metric name, value and labels, or log body, level and labels, with JSONPath).
 - [x] WMI-1644 — Preview of a pasted payload showing what would be stored and what would be rejected, and why.
@@ -2435,6 +2580,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1647 — A helper in Actions and a Flow node that write metrics and logs with the run's own token.
 - [x] WMI-1648 — Rate and size limits per endpoint.
 - [x] WMI-1649 — Elasticsearch `_bulk` compatibility for Beats, Logstash and Fluentd.
+- [x] WMI-1650 — MQTT, Kafka and NATS subscriptions mapped to metrics or logs.
+- [x] WMI-1651 — SNMP polling (versions 1, 2c and 3) of switches, routers, UPSs, printers and hosts by Core or an agent, and Windows Event Log collection by agents.
 - [x] WMI-1653 — Microsoft SQL Server data source with read-only transactions, timeout and row limit.
 - [x] WMI-1654 — Graphite data source (read).
 - [x] WMI-1655 — ClickHouse data source.
@@ -2463,9 +2610,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1678 — Per-dashboard and per-panel colour overrides within the contrast rules, custom palettes, transparency and backgrounds.
 - [x] WMI-1679 — Kiosk mode, playlists, controls hidden by URL parameter, custom quick ranges and a time zone per dashboard.
 - [x] WMI-1680 — Annotation region and tag filtering.
+- [x] WMI-1681 — Grafana comparison harness in CI: the same data and dashboards in both, numeric and screenshot comparison, and refresh behaviour at 5 seconds.
+- [x] WMI-1682 — A comparison report page in the docs generated by the harness at every release.
 - [x] WMI-1683 — UI for whole-instance Grafana migration and for fetching dashboards from grafana.com.
 - [x] WMI-1684 — Recurring active and mute timings, and notification-policy routing trees.
 - [x] WMI-1685 — Optional server-side PNG and PDF rendering container for scheduled reports, off by default.
+- [x] WMI-1686 — Provisioning as code from files, Git and YAML checked complete, including read-only provisioned items.
 - [x] WMI-1687 — In-place updates for the Alloy Gateway add-on.
 
 #### Network quality
@@ -2591,6 +2741,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4145 — Wiki links are underlined inside articles and on hover, not across cards, lists and outlines.
 - [x] WMI-4146 — Wiki pages show no HTML tags as text: banners and comments are left out, folded sections read as headings, diagrams are drawn, and tables without headings have no empty bar.
 - [x] WMI-4147 — A browser test of the Wiki that opens every section and page at 320 pixels and checks search, the keyboard, the drawer, links, copying code and closing.
+- [x] WMI-4322 — A diagram viewer: a diagram opens larger with zoom, moving by mouse, touch and keys, and full screen
+- [x] WMI-4323 — A question mark beside every page title that leads to the page's guide, larger than other help
+- [x] WMI-4324 — Show Data under a chart as a table to search, sort and narrow to a date and time range, in a box with a height people set, with CSV export (#47). Tests: `web/src/lib/datatable.test.ts`, `web/tests/chart-data.mjs`.
+- [x] WMI-4325 — A home page people arrange themselves, opened after sign-in, reset to a default administrators choose for everyone or a group, with widgets for AI use, costs, incidents, assigned work, Flow runs, schedules, backups and estate health (#54). Tests: `internal/modules/dashboards/homes_test.go`, `web/src/modules/dashboard/homefigures.test.ts`, `web/tests/home-page.mjs`
+- [x] WMI-4326 — A click on a picture anywhere (attached images, screenshots, images in texts, dashboards and Flow results) enlarges it in a popup in the center of the screen, with zoom, moving and full screen. Tests: `web/tests/picture-viewer.mjs`, `web/tests/diagram-viewer.mjs`.
 
 #### Deployment
 
@@ -2739,6 +2894,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4036 — A plugin may ship a tour of its own page (plugin API 21): words only, pointing at the page's title or tabs.
 - [x] WMI-4037 — Tours may carry translations by language and step, falling back to English.
 - [x] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox; it stays hidden on servers without the sandbox.
+- [x] WMI-4042 — Tour words in languages other than English: German, Spanish, French and Portuguese, by the browser's language.
 
 #### Docs workspace
 
@@ -2776,6 +2932,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2076 — Space and page exports hold only pages and files the person may read, leave scripts out of HTML, and import reports and redirect maps escape spreadsheet formulas.
 - [x] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
 - [x] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
+- [x] WMI-1769 — Public Docs sites cached at Cloudflare and cleared when what readers see changes, with a bot check and rate limits in front.
 - [x] WMI-1770 — Publish-time link audit so internal links never leak.
 - [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
 - [x] WMI-2301 — A site's own host name, used only after its DNS TXT record proves it; on that name only the site answers.
@@ -2812,6 +2969,32 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1713 — Tenancy capability switch, off by default.
 - [x] WMI-1714 — Tenants platform page: list, create, suspend, archive, and delete with export and retention, plus quotas, usage, activity and support access.
 - [x] WMI-1715 — Tenant signup by the operator, an invitation link or the API.
+- [x] WMI-1716 — Per-tenant SSO (OIDC or SAML) beside or instead of the platform's shared sign-in, domain-to-tenant login routing and email domain verification. Tests: internal/server TestTenantSignIn, TestTenantSignInSAML; web/tests/tenant-sign-in.mjs.
+- [x] WMI-1719 — Built-in tenant roles (Owner, Admin, Operator, Billing, Viewer) and custom roles from tenant-safe rights.
+- [x] WMI-1722 — Authorisation checks take tenant, user, right and resource; groups and Applies To belong to a tenant.
+- [x] WMI-1725 — API and MCP keys bound to a tenant, separate from clearly marked platform admin keys.
+- [x] WMI-1727 — Quota profiles (plans and own limits): servers, containers, Stacks, Flow runs, storage, retention and ingest rate, API rates, members, AI usage and sessions, with soft and hard limits. Backup storage warns only, so a limit never costs a backup; plugin instances are counted with WMI-1735. Tests: internal/server TestTenancyQuotas, TestTenantTelemetry; internal/tenancy TestQuotaKinds.
+- [x] WMI-1729 — Rate limiting and noisy-neighbour protection per tenant, with fair queueing for Flow runs.
+- [x] WMI-1733 — Observe logs and metrics labelled by tenant, queries forced to the tenant, and per-tenant retention, export, deletion and cardinality controls.
+- [x] WMI-1734 — Tenant-owned secrets with per-tenant data keys wrapped by the platform key, egress allow-lists and the SSRF guard.
+- [x] WMI-3225 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
+- [x] WMI-1724 — Search, Ctrl+K, Quick Access, notifications and activity feeds scoped to the tenant, with no cross-tenant autocomplete. Tests: TestTenantSearch, TestTenancyOpenModules.
+- [x] WMI-1738 — Caches, search indexes, live streams, file paths and object storage keys namespaced by tenant.
+- [x] WMI-1737 — Tenant-owned docs, runbooks, status pages and AI Knowledge.
+- [x] WMI-1742 — Tenant documentation space and branded status page.
+- [x] WMI-1743 — Notification emails and webhooks with the tenant's identity and sender options.
+- [x] WMI-1739 — Per-tenant branding: name, logo, colours with enforced contrast, sign-in text, email look and wording, and the browser icon. No white-label option, by the owner's decision: WeManageIt's own name stays. Tests: internal/server TestTenantMail; internal/modules/alerts TestSenderMail; web/tests/tenant-email.mjs.
+- [x] WMI-1736 — Flows run inside a tenant with the tenant's identity and limits: made by its Operators from an allow-list of nodes, acting as the member who last saved them, with their own Schedules and signed Webhooks, public addresses only and the tenant's Secrets. Container Actions and every other platform-only capability stay closed there; Code runs JavaScript in Core's sandbox. Tests: TestTenantFlows, TestTenantFlowWorkloads, TestTenantNodes, TestTenantSecretHeaders and web/tests/tenant-flows.mjs.
+- [x] WMI-1735 — Plugin tenancy modes (platform only, tenant-instanced, shared with scoping) and tenant context in every plugin API call: the manifest names the mode and each handler's least tenant role, an administrator turns a plugin on per tenant and gives scopes, and a run has the tenant's own connection, storage, secrets, schedules and token. Tests: internal/server TestTenantPlugins, TestTenancyOpenModules; internal/pluginkit TestTenancyManifest, TestTenancyRoles; web/tests/tenant-plugins.mjs.
+- [x] WMI-1744 — Reseller tenants with child tenants inside their own quota and allow-list, isolated from siblings and the parent: a Reseller tab for the platform, a Customers page for the reseller, shared limits, and support access. Tests: `TestTenantResellers`, `web/tests/tenant-resellers.mjs`.
+- [x] WMI-1747 — Tenant health score out of 100 with what takes points off, signed exports of a tenant's Activity and of all its data, and erasure of an archived tenant with a signed report that nothing is left. Tests: `TestTenantData`, `TestHealthScore`, `web/tests/tenant-data.mjs`.
+- [x] WMI-1748 — Tenant export and import for moving to a separate install: configuration as YAML, records and uploaded files in a signed zip, checked before anything is created. Data in volumes is not in it; it stays on the tenant's servers and in their backups. Tests: `TestTenantData`, `TestComposeWithoutSecrets`, `web/tests/tenant-data.mjs`.
+- [x] WMI-1745 — Tenant to billing customer link, signed overdue, paid and cancelled signals, automatic suspension (read only, no data loss, with grace and reminder timers; deletion stays a decision of the platform), reinstatement on payment and a usage export per invoice period, with a Paymenter extension that sends the signals. Tests: `TestBillingSignals`, `TestBillingSuspension`, `TestUsageExport`, `TestTenancyBilling`; plugins repository `paymenter/tests/WeManageItEventsTest.php`.
+- [x] WMI-1731 — Agent enrolment tokens and mTLS identities bound to a tenant.
+- [x] WMI-1741 — First-login onboarding wizard: connect a first host or pick a starter template, invite users and set the MFA policy.
+- [x] WMI-1900 — Image pulls in a tenant limited to the registries on the tenant's allow-list.
+- [x] WMI-3522 — Newer versions shown to tenants for their own Stacks, once tenants may pull images.
+- [x] WMI-1717 — Per-tenant security policy: MFA, session lifetime, IP allow-list, password rules and API key lifetime. Tests: `internal/server` TestTenantPolicyRules, TestTenancyIdentity; `web/tests/tenant-view.mjs`.
 - [x] WMI-1718 — Invitations, role assignment, offboarding, and a tenant switcher for people in several tenants.
 - [x] WMI-1721 — Every right flagged platform-only or tenant-safe and documented, with CI failing on a right without a flag.
 - [x] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
@@ -2843,6 +3026,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1732 — Shared nodes that expose containers or servers to tenants without host access, and dedicated-host tenants with full host views.
 - [x] WMI-1740 — Custom domains routed by Pangolin or Traefik with automatic TLS, DNS TXT ownership checks and strict Host handling.
 - [x] WMI-1902 — Outbound billing webhooks that send tenant usage and lifecycle events to the billing system.
+- [x] WMI-1746 — Support access with a reason, optional consent and a time limit, audited in both the platform and tenant logs. Tests: `internal/server` TestTenantPolicyRules, TestTenancyOpenModules; `web/tests/tenant-view.mjs`.
+- [x] WMI-1901 — A tenant Metrics page built on `GET /api/tenant/metrics`. Tests: `web/src/modules/tenancy/metrics.test.ts`; `web/tests/tenant-view.mjs`; `internal/server` TestTenantPolicyRules (no servers yet).
 
 #### Work management
 
@@ -2893,11 +3078,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
 - [x] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
 - [x] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
+- [x] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past requests), from a plugin such as Hosting Platform.
 - [x] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
 - [x] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
 - [x] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
 - [x] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
 - [x] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
+- [x] WMI-1881 — On-call schedules and escalation policies for service desks, reusing those of Incidents: new requests of chosen types and missed SLAs page a policy.
 - [x] WMI-2704 — Customer accounts that reach only the support portal and their own account, checked by a test that walks every API route as a customer.
 - [x] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
 - [x] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
@@ -2976,6 +3163,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3972 — Status names of their own for customers, on the portal and in notices
 - [x] WMI-3973 — Asset fields on request forms, offering only the assets the form lists
 - [x] WMI-3974 — Wording of a project's notices to staff and customers, with placeholders
+- [x] WMI-3975 — A desk's own sending address for customer email, set by instance administrators; a mail server that refuses it gets the message from WeManageIt's address with the desk's for replies.
 - [x] WMI-3976 — AI answers on the portal from the desk's published articles
 - [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
 - [x] WMI-3978 — Shared schemes: rights, notifications, workflows and screens applied to many projects at once
@@ -2991,7 +3179,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
 - [x] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
 - [x] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
+- [x] WMI-1829 — Issue view with live status of linked assets, recent alerts and last deploys, and a one-click run of allowed Runbooks and Actions with the viewer's own rights.
 - [x] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
+- [x] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area whose Advanced switch shows the sections few projects need.
 - [x] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, and every page registered with Sections. AI clients get no create, comment or transition tools, as AI principals read only.
 - [x] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
 - [x] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked (the alert's Server, as its inventory asset), assignment from on-call, and auto-resolve when the alert resolves.
@@ -2999,6 +3189,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
 - [x] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
 - [x] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
+- [x] WMI-3945 — Create Branch makes the branch on the forge through its API (GitLab, GitHub, Gitea or Forgejo), in the repositories an administrator chose for the project.
 - [x] WMI-3984 — Files pasted into a comment are read only by the people who may read the comment, and by nobody else before it is posted
 - [x] WMI-4300 — Move Freely: a project whose issues move to any status it uses and change to any of its types, without required fields or approvals, while rights still apply
 - [x] WMI-4301 — Columns a held card may not enter are greyed out, and a refused move says why
@@ -3343,147 +3534,21 @@ What is not built yet, by area. Items of WeManageIt Desktop are on hold.
 
 #### Databases
 
-**Databases: DB4**
-
-- [ ] WMI-1335 — An Observe tab on the database container page, with Open in Explore.
-- [ ] WMI-1339 — Each database linked to the Stacks that use it, as a service map overlay (stretch).
-- [ ] WMI-1340 — Sampler load measured at 1 s and 5 s with one and many viewers, recorded in the docs.
-
 #### Cloud provisioning and autoscaling
-
-**Cloud provisioning: CP1**
-
-- [ ] WMI-1342 — Provider plugins with credential types for Hetzner Cloud, OVHcloud and DigitalOcean, with Vultr, Linode and AWS EC2 later.
-- [ ] WMI-1343 — Common provider operations: servers (list, create, rebuild, resize, snapshot, delete), SSH keys, firewalls, networks, volumes, locations, server types with prices, images and IP addresses.
-- [ ] WMI-1346 — Cost model per server type, snapshot and volume, with costs by provider, tag, customer and game.
-
-**Cloud provisioning: CP2**
-
-- [ ] WMI-1347 — Create server wizard: provider, location, type, image, SSH keys, firewall template, tags, role and count.
-- [ ] WMI-1348 — Generated cloud-init installs the agent with a single-use enrolment token, baseline hardening, time sync and firewall defaults, with a timeout and cleanup when enrolment fails.
-- [ ] WMI-1349 — Optional DNS record through the Cloudflare plugin, Pangolin route, Inventory registration and an Ansible or IaC bootstrap step.
-- [ ] WMI-1350 — Lifecycle actions: power, reboot, rescue mode, rebuild, resize with a downtime warning, snapshot and backup schedule.
-- [ ] WMI-1351 — Destroy with a protection flag, deletion approvals and a cost-capped snapshot before delete.
-- [ ] WMI-1352 — Flow nodes: Create Cloud Server, Wait For Agent, Destroy Cloud Server, Resize, Snapshot and Get Prices.
-
-**Cloud provisioning: CP3**
-
-- [ ] WMI-1354 — Node registration hook for game-node pools: create the Pterodactyl node and allocations, install Wings and register.
-- [ ] WMI-1355 — Capacity signals from Pterodactyl allocation, Observe usage, orders queued by the platform billing plugin and scheduled demand.
-- [ ] WMI-1356 — Pool policy: scale-up threshold, headroom in servers of a given size, cooldowns, spend caps per day and month, allowed hours and approval mode (auto, approve to scale, notify only).
-
-**Cloud provisioning: CP4**
-
-- [ ] WMI-1358 — Scale-up: create, enrol, bootstrap, register the Pterodactyl node, leave maintenance mode and resume queued orders.
-- [ ] WMI-1359 — Scale-down only of drained, empty nodes: maintenance mode, wait or transfer servers, remove from the panel, optional snapshot, then destroy; aborts on new servers, active players or a Change Calendar freeze.
-- [ ] WMI-1360 — Guard rails: minimum hosts, minimum free allocations, no scale-down soon after a scale-up, an anomaly brake, a pause switch and manual override.
-
-**Cloud provisioning: CP5**
-
-- [ ] WMI-1363 — Spend dashboard by provider, pool, tag, customer and game, month to date against budget, with a forecast and per-server margin from platform billing revenue.
-- [ ] WMI-1364 — Orphan detection: billed resources not in Inventory or untagged, idle servers, snapshot and volume sprawl and unused IP addresses, with cleanup proposals through Approvals.
-- [ ] WMI-1365 — Provider quota monitoring and alerts.
-- [ ] WMI-1366 — Invoice import (CSV or API) to reconcile cost estimates.
-
-**Cloud provisioning: CP6**
-
-- [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
-- [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
-- [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
 
 #### Update proposals
 
-- [ ] WMI-3519 — The text of release notes inside a proposal, not only the link.
-- [ ] WMI-3520 — Reviewers chosen from who owns the affected Stacks.
-- [ ] WMI-3521 — Deploy policy results and a service readiness level in a proposal, once WeManageIt has them.
-- [ ] WMI-3522 — Newer versions shown to tenants for their own Stacks, once tenants may pull images.
 - [ ] WMI-3523 — A native Update Proposals page in the desktop app.
 
 #### App catalog
 
-- [ ] WMI-3780 — Register an app with the identity provider automatically and fill in its single sign-on settings.
-- [ ] WMI-3781 — One database server shared by several apps, with a user and database for each.
 - [ ] WMI-3782 — The App catalog in the desktop app.
 
 ### Automation
 
-#### Triggers
-
-- [ ] WMI-0145 — Trigger Actions directly from Git webhooks (Flows and Procedures can already be triggered).
-
-#### Low-code apps
-
-- [ ] WMI-0811 — Build internal interfaces with drag-and-drop components.
-- [ ] WMI-0812 — Move, resize and nest components in containers.
-- [ ] WMI-0813 — Connect component inputs to other component outputs.
-- [ ] WMI-0814 — Bind components to scripts and flows.
-- [ ] WMI-0815 — Run background queries on refresh or input changes.
-- [ ] WMI-0816 — Manage client-side state with frontend scripts.
-- [ ] WMI-0817 — Access user, workspace and URL context in apps.
-- [ ] WMI-0818 — Inspect component state and runnable outputs.
-- [ ] WMI-0819 — Style individual components.
-- [ ] WMI-0820 — Apply global app CSS.
-- [ ] WMI-0821 — Import custom React components.
-- [ ] WMI-0822 — Deliver scheduled PNG/PDF app reports.
-- [ ] WMI-0823 — Configure a workspace default app.
-
-#### AI-assisted development
-
-- [ ] WMI-0824 — Generate and edit scripts with AI assistance.
-- [ ] WMI-0826 — Generate and edit full-code applications with AI assistance.
-- [ ] WMI-0827 — Pair an AI session with live previews.
-- [ ] WMI-0828 — Bind sessions to a workspace or workspace fork.
-- [ ] WMI-0829 — Maintain multiple sessions and switch between them.
-- [ ] WMI-0830 — Test generated work through background preview jobs.
-- [ ] WMI-0832 — Attach images and text files to AI conversations.
-- [ ] WMI-0835 — Provide workspace-specific tools, integrations and skills to AI.
-- [ ] WMI-0836 — Allow administrators to hide AI sessions for a workspace.
-
 #### AI agents
 
-**AI agents and model tools**
-
-- [ ] WMI-0843 — Use nested agents as tools within the documented nesting limit.
-- [ ] WMI-0845 — Filter MCP tools by inclusion or exclusion.
-- [ ] WMI-0846 — Choose enabled tools dynamically per run.
-- [ ] WMI-0847 — Use provider-native web search where supported.
-- [ ] WMI-0851 — Generate images on supported providers with configured storage.
-- [ ] WMI-0852 — Save reusable agent configurations.
-
-**AI agent evaluations**
-
-- [ ] WMI-0856 — Score agent runs with custom code.
-- [ ] WMI-0857 — Evaluate deployed agents or current editor changes.
-
-**AI sandboxes and persistent agent state**
-
-- [ ] WMI-0861 — Execute filesystem-based coding agents inside isolated jobs.
-- [ ] WMI-0862 — Use sandbox templates from script and flow editors.
-- [ ] WMI-0863 — Mount persistent volumes for agent memory and sessions.
-- [ ] WMI-0864 — Synchronize generated artifacts to object storage.
-- [ ] WMI-0865 — Run agent SDKs, command-line tools or custom agent code.
-- [ ] WMI-0866 — Reuse sandboxed agent steps within larger workflows.
-
 #### Data tables and pipelines
-
-**Data pipelines and asset orchestration**
-
-- [ ] WMI-0881 — Transform datasets with DuckDB.
-- [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
-- [ ] WMI-0891 — Share reusable DuckDB macro libraries.
-
-**dbt and external data processing**
-
-- [ ] WMI-0896 — Import existing dbt projects for execution on workers.
-- [ ] WMI-0897 — Track dbt models and their lineage.
-- [ ] WMI-0898 — Refresh a dbt project's model graph from the editor.
-- [ ] WMI-0901 — Stream native SQL results to S3.
-- [ ] WMI-0902 — Pass S3 files into native SQL scripts.
-
-#### Component catalog
-
-- [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
-- [ ] WMI-1043 — Operate a private catalog of approved internal components.
 
 ### Git, GitOps and integrations
 
@@ -3491,80 +3556,21 @@ What is not built yet, by area. Items of WeManageIt Desktop are on hold.
 
 Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
-**Pterodactyl: PT1**
-
-- [ ] WMI-1379 — Calls through the outbound guard with a host allow-list and an agent relay for panels on a private network; a key hygiene page with age, rotation reminder and last error.
-- [ ] WMI-1380 — Overview: servers by state, nodes online, allocation against capacity per node and across the fleet, players online from linked game monitors, recent events and API health.
-
-**Pterodactyl: PT2**
-
-- [ ] WMI-1389 — Alert rule templates the administrator can enable, linked to runbooks.
-
-**Pterodactyl: PT3**
-
-- [ ] WMI-1393 — Transfer a server to another node with a downtime estimate, and delete a server with Approvals, step-up and the typed name.
-- [ ] WMI-1395 — Safe bulk actions such as restarting every server on a node, staggered with health checks and aborted on failure.
-
-**Pterodactyl: PT7**
-
-- [ ] WMI-1411 — A Pelican adapter behind the same API interface.
-- [ ] WMI-1903 — An AMP plugin for game servers on AMP instances, on the same plugin APIs as the Pterodactyl plugin.
-
 #### Platform billing plugin (Paymenter)
 
 Lives in the plugins repository, with a small Paymenter extension on the billing site.
-
-**Platform billing: WP1**
-
-- [ ] WMI-1416 — Search by customer email, service ID, domain and server name.
-
-**Platform billing: WP2**
-
-- [ ] WMI-1420 — A small Paymenter extension that posts order, service, invoice, ticket and customer events, with install docs.
-
-**Platform billing: WP3**
-
-- [ ] WMI-1423 — Flow template to provision a game server from an order: check the plan mapping, pick a node by capacity, create through the Pterodactyl plugin, set the external ID, take a baseline backup and notify through the billing site.
-- [ ] WMI-1424 — Flow templates for suspend on overdue after grace, unsuspend on payment, terminate after grace with backup and approval, and capacity shortfall that queues the order and triggers scale-up.
-- [ ] WMI-1425 — Plans and products page mapping each product to a versioned provisioning profile (egg, limits, node pool, location, backups, ports).
-- [ ] WMI-1427 — Dry-run mode and a sandbox product for testing without billing customers.
-
-**Platform billing: WP4**
-
-- [ ] WMI-1430 — Reports: provisioning success rate and time, overdue outcomes, revenue per node and game, and churn indicators.
-- [ ] WMI-1431 — Cost per customer or game, combined with cloud cost data.
-
-**Platform billing: WP5**
-
-- [ ] WMI-1432 — Customer portal pages for servers (status, restricted power actions, backups, read-only console), only once tenant isolation exists and exposure is decided.
-- [ ] WMI-1433 — Status page link showing which services a node incident affects.
-
-**Platform billing: WP6**
-
-- [ ] WMI-1434 — Read tickets, link them to servers, post internal notes and attach recent server events to new tickets.
-- [ ] WMI-1435 — Send a ticket reply from an Action through the billing site's API.
-- [ ] WMI-1436 — Customer maintenance and incident notification templates sent through the billing site's mail path, with unsubscribe handling.
 
 #### Vaultwarden plugin
 
 Lives in the plugins repository. Check first whether it already exists.
 
-**Vaultwarden: VW1**
-
-- [ ] WMI-1438 — Overview: version and available update, admin page and SMTP status, user and organization counts, and the data volume's backup status through the inventory relation.
-
 #### WeManageIt as a deployment target
 
-- [ ] WMI-3261 — Groups and roles changed from the provider and the Ansible modules, which needs a way to change access without a browser session.
 - [ ] WMI-3262 — The provider, the Ansible collection and the GitLab CI components published in their public registries and catalog.
 
 ### Backup & recovery
 
 #### Recovery orchestration
-
-**Recovery: RO3**
-
-- [ ] WMI-1480 — Evidence capture: probe screenshots.
 
 **Recovery: RO6**
 
@@ -3574,39 +3580,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Firewall Management
 
-**Firewall Management: FW1**
-
-- [ ] WMI-1513 — Engine adapter interface (detect, read state, read logs, stream, diff, validate, apply, rollback, ban and unban, capabilities), with the UI showing only what each engine supports.
-- [ ] WMI-1517 — Live pipeline from agent to browser: pushed changes, counter snapshots at most 5 seconds apart, coalesced deltas, "updated N s ago" and a stale indicator with its reason.
-
-**Firewall Management: FW2**
-
-- [ ] WMI-1525 — Cloudflare tab (read only): WAF events, rate-limit hits, bot scores, security level, country blocks, zone rules and a DNS audit.
-- [ ] WMI-1526 — Log input (syslog, CEF, JSON) with mapping templates for appliances that only send logs, such as Fortinet, Sophos and Palo Alto.
-
-**Firewall Management: FW3**
-
-- [ ] WMI-1529 — Traffic tab: top talkers, per-container egress, protocols, ports, bytes, DNS names, country and ASN, a time scrubber and saved views.
-
-**Firewall Management: FW5**
-
-- [ ] WMI-1535 — Write support for UFW and nftables first, then firewalld, iptables, CSF and APF; appliance and cloud firewall adapters (OPNsense, pfSense, MikroTik, OpenWrt, Hetzner, DigitalOcean, OVHcloud) follow as separate increments.
-- [ ] WMI-1536 — Rules tab: rules per host grouped and diffed across hosts, with engine-native rules flagged read-only.
-- [ ] WMI-1537 — Declarative rule sets bound to host groups, rendered per engine, Docker-aware through `DOCKER-USER`.
-
-**Firewall Management: FW6**
-
-- [ ] WMI-1543 — Threat-intel feeds (CrowdSec CTI, AbuseIPDB, Spamhaus DROP, Tor exit list, own lists) with scheduled sync, expiry, confidence and action.
-- [ ] WMI-1544 — Threat intel tab with IP, ASN and country reputation matched against traffic.
-
 **Firewall Management: FW8**
 
-- [ ] WMI-1554 — IP pages: first and last seen, hosts and services touched, events, bans, reputation, ASN, geo, reverse DNS, notes, linked cases and guarded actions.
-- [ ] WMI-1555 — Host pages: exposure, rules, flows, bans, IDS alerts and detections.
-- [ ] WMI-1556 — Investigations tab with timeline, notes and saved hunts.
-- [ ] WMI-1557 — Overview with posture score, blocked and allowed trends, top attackers and engine health; Alerts tab for `crowdsec_*`, `fail2ban_*` and `firewall_*`; Logs tab with unified search and saved queries.
 - [ ] WMI-1560 — `wmi firewall` CLI, the desktop app and MCP read tools, with no rule-writing MCP tool unless the AI permission engine allows it.
-- [ ] WMI-1561 — Load test at realistic event rates, with retention and downsampling jobs.
 
 #### Secrets management
 
@@ -3615,14 +3591,6 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3144 — The Secrets page in the desktop client.
 
 #### Security analytics
-
-**Security analytics: SA2**
-
-- [ ] WMI-1570 — Opt-in per host or group with CPU and I/O budgets and a kill switch; file contents are never read beyond hashing, except opt-in diffs of allow-listed text paths with secrets masked.
-
-**Security analytics: SA3**
-
-- [ ] WMI-1573 — Response actions from a case (ban an IP, isolate a host with commit-confirm, rotate a secret, disable a user) through Approvals and audit.
 
 **Security analytics: SA6**
 
@@ -3642,8 +3610,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Supply chain: SC4**
 
-- [ ] WMI-3524 — Deploy rules on the agent, for edge deployments it repeats while Core is away and for restarts of what exists already.
-- [ ] WMI-3558 — Retention and scanning for the registry add-on.
 - [ ] WMI-3560 — A native Supply Chain page in the desktop app.
 
 ### Incidents
@@ -3652,8 +3618,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 [Plan and status](INCIDENTS.md#paging)
 
-- [ ] WMI-3224 — Acknowledge, resolve and page on-call by chat command.
-- [ ] WMI-3225 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
 - [ ] WMI-3226 — Push notifications, unavailable, swaps and the policy editor in the desktop client.
 
 ### Dashboard
@@ -3661,39 +3625,10 @@ Lives in the plugins repository. Check first whether it already exists.
 #### Start page
 
 - [ ] WMI-3797 — The Start page, wall links and its landing choice in the desktop app.
-- [ ] WMI-3798 — Start page widgets for gauges, a calendar and what is new in this version.
 
 ### Observe
 
 #### Live data, ingestion and querying
-
-**Observe: O15**
-
-- [ ] WMI-1624 — Load test of a 60-panel dashboard refreshing every 5 seconds with several viewers on a 2 vCPU, 4 GiB VM, with the results in the docs.
-
-**Observe: O16a**
-
-- [ ] WMI-1633 — Compatibility with Promtail, Grafana Alloy, Fluent Bit, Vector and the Docker Loki logging driver.
-
-**Observe: O16b**
-
-- [ ] WMI-1638 — Per-line errors on partial writes, tested with Telegraf.
-
-**Observe: O16c**
-
-- [ ] WMI-1640 — StatsD counters, gauges, timers, histograms and sets, with a flush interval and timer percentiles.
-
-**Observe: O16e**
-
-- [ ] WMI-1650 — MQTT, Kafka and NATS subscriptions mapped to metrics or logs.
-- [ ] WMI-1651 — SNMP polling and Windows Event Log collection.
-- [ ] WMI-1652 — Datadog agent API compatibility.
-
-**Observe: O20**
-
-- [ ] WMI-1681 — Grafana comparison harness in CI: the same data and dashboards in both, numeric and screenshot comparison, and refresh behaviour at 5 seconds.
-- [ ] WMI-1682 — A comparison report page in the docs generated by the harness at every release.
-- [ ] WMI-1686 — Provisioning as code from files, Git and YAML checked complete, including read-only provisioned items.
 
 ### Platform
 
@@ -3710,53 +3645,8 @@ Lives in the plugins repository. Check first whether it already exists.
 #### Welcome page and tours
 
 - [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
-- [ ] WMI-4042 — Tour words in languages other than English.
 
 #### Tenancy
-
-**Tenancy: TN2**
-
-- [ ] WMI-1716 — Per-tenant SSO (OIDC or SAML) or a shared login realm, domain-to-tenant login routing and email domain verification.
-- [ ] WMI-1717 — Per-tenant security policy: MFA, session lifetime, IP allow-list, password rules and API key lifetime.
-- [ ] WMI-1719 — Built-in tenant roles (Owner, Admin, Operator, Billing, Viewer) and custom roles from tenant-safe rights.
-
-**Tenancy: TN3**
-
-- [ ] WMI-1722 — Authorisation checks take tenant, user, right and resource; groups and Applies To belong to a tenant.
-- [ ] WMI-1724 — Search, Ctrl+K, Quick Access, notifications and activity feeds scoped to the tenant, with no cross-tenant autocomplete.
-- [ ] WMI-1725 — API and MCP keys bound to a tenant, separate from clearly marked platform admin keys.
-
-**Tenancy: TN4**
-
-- [ ] WMI-1727 — Quota profiles: hosts, containers, stacks, Flow runs, storage, retention and ingest rate, API rates, users, plugin instances, AI usage and sessions, with soft and hard limits.
-- [ ] WMI-1729 — Rate limiting and noisy-neighbour protection per tenant, with fair queueing for Flow runs.
-
-**Tenancy: TN5**
-
-- [ ] WMI-1731 — Agent enrolment tokens and mTLS identities bound to a tenant.
-- [ ] WMI-1733 — Observe logs and metrics labelled by tenant, queries forced to the tenant, and per-tenant retention, export, deletion and cardinality controls.
-- [ ] WMI-1734 — Tenant-owned secrets with per-tenant data keys wrapped by the platform key, egress allow-lists and the SSRF guard.
-- [ ] WMI-1735 — Plugin tenancy modes (platform only, tenant-instanced, shared with scoping) and tenant context in every plugin API call.
-- [ ] WMI-1736 — Flows and Actions run with the tenant's identity and limits, without platform-only capabilities.
-- [ ] WMI-1737 — Tenant-owned docs, runbooks, status pages and AI Knowledge.
-- [ ] WMI-1738 — Caches, search indexes, live streams, file paths and object storage keys namespaced by tenant.
-
-**Tenancy: TN6**
-
-- [ ] WMI-1739 — Per-tenant branding (name, logo, colours with enforced contrast, login text, email templates, favicon), and a white-label option for resellers.
-- [ ] WMI-1741 — First-login onboarding wizard: connect a first host or pick a starter template, invite users and set the MFA policy.
-- [ ] WMI-1742 — Tenant documentation space and branded status page.
-- [ ] WMI-1743 — Notification emails and webhooks with the tenant's identity and sender options.
-
-**Tenancy: TN7**
-
-- [ ] WMI-1744 — Reseller tenants with child tenants inside their own quota and allow-list, isolated from siblings and the parent.
-- [ ] WMI-1745 — Tenant to Paymenter customer mapping, suspension when overdue (read only, no data loss, grace and deletion timers), reinstatement on payment and usage export per invoice period, through the platform billing plugin.
-- [ ] WMI-1746 — Support access with a reason, optional consent and a time limit, audited in both the platform and tenant logs.
-- [ ] WMI-1747 — Tenant health score, per-tenant audit export, and tenant data export and verifiable erasure.
-- [ ] WMI-1748 — Tenant export and import (configuration as YAML, backups as files) for moving to a separate install.
-- [ ] WMI-1900 — Image pulls in a tenant limited to the registries on the tenant's allow-list.
-- [ ] WMI-1901 — A tenant Metrics page built on `GET /api/tenant/metrics`.
 
 #### Desktop client
 
@@ -3765,27 +3655,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Docs workspace
 
-**Docs: DW5**
-
-- [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
-
 #### Work management
-
-**Work management: WK1**
-
-- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights. Assets, alerts, deployments and Start Run on linked Runbooks are done; Actions cannot be linked yet.
-- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch. The rights, groups, tenant scope and the project's Manage area are done; the Advanced switch is still to come.
-
-**Work management: WK6**
-
-- [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
-- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present. The service desk reuses Alerts' on-call through Alert Intake (documented); desk-specific schedules are still to come.
 
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
-- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
-- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
 
 #### App icons
 

@@ -2,6 +2,7 @@ schemaVersion: 1
 id: bookstack
 name: BookStack
 version: "26.12.1"
+revision: 2
 summary: Wiki organised in books, chapters and pages
 categories: [wiki, documents]
 icon: book
@@ -27,6 +28,7 @@ sso:
   note: Set the OIDC settings in the .env file in its config volume, then restart it.
 notes: |
   Sign in as admin@admin.com with the password "password", then change both at once.
+database: {engine: mariadb, service: db, name: bookstack, user: bookstack, password: DB_PASSWORD}
 compose: |
   services:
     app:
@@ -40,11 +42,11 @@ compose: |
         PGID: "1000"
         APP_URL: ${APP_URL}
         APP_KEY: ${APP_KEY}
-        DB_HOST: db
+        DB_HOST: ${DB_HOST}
         DB_PORT: "3306"
-        DB_USERNAME: bookstack
+        DB_USERNAME: ${DB_USER}
         DB_PASSWORD: ${DB_PASSWORD}
-        DB_DATABASE: bookstack
+        DB_DATABASE: ${DB_NAME}
       volumes: ["config:/config"]
     db:
       image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8

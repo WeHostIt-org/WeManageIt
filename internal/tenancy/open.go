@@ -3,7 +3,9 @@ package tenancy
 import (
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 )
 
 // Opened is a module served to the members of a tenant other than the
@@ -41,6 +43,16 @@ type Opened struct {
 	// nothing else (AppGrants).
 	Uses   map[string]string
 	Routes []Route
+	// Closed are routes that stay closed although a pattern of Routes would
+	// match them ("GET /api/runbooks/suggest" beside
+	// "GET /api/runbooks/{id}"). TestClosedRoutesStayClosed finds a missing
+	// one.
+	Closed []string
+	// Scoped are the path prefixes of a module whose queries do not all
+	// name a tenant. On the platform its requests see the platform's rows
+	// only (tenant.Scope), and its background work runs for each tenant in
+	// turn (platform.EachTenant).
+	Scoped []string
 }
 
 // confinedBase is what every confined request needs, whatever its module:
@@ -52,7 +64,7 @@ type Opened struct {
 // UPDATE requires. Tenant-owned tables among them are filtered to the
 // tenant by their policies.
 var confinedBase = map[string]string{
-	"users":                "SELECT(id,username,status,role,section_prefs),UPDATE(last_seen_at)",
+	"users":                "SELECT(id,username,status,role,kind,expires_at,section_prefs),UPDATE(last_seen_at)",
 	"sessions":             "SELECT",
 	"auth_challenges":      "SELECT,DELETE",
 	"auth_settings":        "SELECT",
@@ -63,6 +75,9 @@ var confinedBase = map[string]string{
 	"iam_roles":            "SELECT",
 	"iam_role_assignments": "SELECT",
 	"section_policies":     "SELECT",
+	// What is done in a tenant goes to its trail, with the change it
+	// records. The row's tenant is the session's, whatever is written.
+	"audit": "INSERT",
 }
 
 // AppGrants are the application role's privileges, by table: the opened
@@ -76,11 +91,15 @@ func AppGrants() map[string]string {
 		out[t] = p
 	}
 	for _, o := range opened {
+		if o.Confined {
+			maps.Copy(out, o.Uses)
+		}
+	}
+	// A module that only reads another's table never narrows what its owner
+	// may do.
+	for _, o := range opened {
 		if !o.Confined {
 			continue
-		}
-		for t, p := range o.Uses {
-			out[t] = p
 		}
 		for _, t := range o.Tables {
 			out[t] = "SELECT,INSERT,UPDATE,DELETE"
@@ -111,10 +130,40 @@ var opened = []Opened{
 			{"GET /api/tenant/invitations", "viewer"},
 			{"POST /api/tenant/invitations", "viewer"},
 			{"DELETE /api/tenant/invitations/{invitation}", "viewer"},
+			{"GET /api/tenant/roles", "admin"},
+			{"POST /api/tenant/roles", "admin"},
+			{"PUT /api/tenant/roles/{role}", "admin"},
+			{"DELETE /api/tenant/roles/{role}", "admin"},
+			{"GET /api/tenant/groups", "admin"},
+			{"POST /api/tenant/groups", "admin"},
+			{"PUT /api/tenant/groups/{group}", "admin"},
+			{"DELETE /api/tenant/groups/{group}", "admin"},
 			{"GET /api/tenant/activity", "viewer"},
+			{"GET /api/tenant/copies", "admin"},
+			{"POST /api/tenant/copies", "admin"},
+			{"GET /api/tenant/copies/{copy}/file", "admin"},
+			{"DELETE /api/tenant/copies/{copy}", "admin"},
 			{"GET /api/tenant/policy", "viewer"},
 			{"PUT /api/tenant/policy", "viewer"},
+			{"GET /api/tenant/support", "admin"},
+			{"POST /api/tenant/support/{id}/approve", "admin"},
+			{"POST /api/tenant/support/{id}/end", "admin"},
+			{"GET /api/tenant/sign-in", "admin"},
+			{"PUT /api/tenant/sign-in/provider", "owner"},
+			{"DELETE /api/tenant/sign-in/provider", "owner"},
+			{"PUT /api/tenant/sign-in/required", "owner"},
+			{"POST /api/tenant/sign-in/test", "owner"},
+			{"PUT /api/tenant/sign-in/mappings", "owner"},
+			{"DELETE /api/tenant/sign-in/mappings/{id}", "owner"},
+			{"POST /api/tenant/sign-in/domains", "owner"},
+			{"POST /api/tenant/sign-in/domains/{id}/check", "owner"},
+			{"DELETE /api/tenant/sign-in/domains/{id}", "owner"},
 			{"GET /api/tenant/sections", "viewer"},
+			// Search This Tenant asks the lists below as the person, and each
+			// member keeps their own Quick Access (search.go).
+			{"GET /api/tenant/search", "viewer"},
+			{"GET /api/tenant/quick-access", "viewer"},
+			{"PUT /api/tenant/quick-access", "viewer"},
 			{"GET /api/tenant/start", "viewer"},
 			{"PUT /api/tenant/start", "admin"},
 			{"PUT /api/tenant/sections", "admin"},
@@ -122,12 +171,31 @@ var opened = []Opened{
 			// and Billing members (roleAllows), as the handlers check again.
 			{"GET /api/tenant/usage", "billing"},
 			{"GET /api/tenant/billing", "billing"},
+			// A reseller's customers (resellers.go); 404 for other tenants.
+			{"GET /api/tenant/customers", "admin"},
+			{"POST /api/tenant/customers", "admin"},
+			{"GET /api/tenant/customers/{id}", "admin"},
+			{"PUT /api/tenant/customers/{id}", "admin"},
+			{"GET /api/tenant/customers/{id}/members", "admin"},
+			{"POST /api/tenant/customers/{id}/invitation", "admin"},
+			{"POST /api/tenant/customers/{id}/suspend", "admin"},
+			{"POST /api/tenant/customers/{id}/resume", "admin"},
+			{"POST /api/tenant/customers/{id}/archive", "admin"},
+			{"POST /api/tenant/customers/{id}/support", "admin"},
 			// TN5 part three: the servers offered to the tenant, its own
 			// containers on them, and their logs and metrics.
 			{"GET /api/tenant/servers", "viewer"},
+			{"GET /api/tenant/servers/enrolment", "admin"},
+			{"POST /api/tenant/servers/enrolment", "admin"},
+			{"DELETE /api/tenant/servers/enrolment/{id}", "admin"},
+			{"POST /api/tenant/servers/{id}/remove", "admin"},
 			{"GET /api/tenant/servers/{id}/containers", "viewer"},
 			{"GET /api/tenant/logs", "viewer"},
 			{"GET /api/tenant/metrics", "viewer"},
+			{"GET /api/tenant/telemetry", "billing"},
+			{"PUT /api/tenant/telemetry", "admin"},
+			{"POST /api/tenant/telemetry/delete", "admin"},
+			{"GET /api/tenant/telemetry/export", "viewer"},
 			// TN5 part four: the tenant's own inline Compose Stacks, and
 			// writes on its own containers and Stacks, through the workload
 			// policy (workloads.go). Writes need a Tenant Operator.
@@ -139,6 +207,8 @@ var opened = []Opened{
 			{"POST /api/tenant/apps/{source}/{app}/install", "operator"},
 			{"POST /api/tenant/stacks", "operator"},
 			{"GET /api/tenant/stacks/{id}", "viewer"},
+			{"GET /api/tenant/stacks/{id}/versions", "viewer"},
+			{"GET /api/tenant/registries", "viewer"},
 			{"PUT /api/tenant/stacks/{id}", "operator"},
 			{"POST /api/tenant/stacks/{id}/{action}", "operator"},
 			{"DELETE /api/tenant/stacks/{id}", "operator"},
@@ -158,6 +228,10 @@ var opened = []Opened{
 			{"GET /api/tenant/branding/{asset}", "viewer"},
 			{"PUT /api/tenant/branding/{asset}", "admin"},
 			{"DELETE /api/tenant/branding/{asset}", "admin"},
+			{"GET /api/tenant/email", "admin"},
+			{"PUT /api/tenant/email", "admin"},
+			{"POST /api/tenant/email/test", "admin"},
+			{"POST /api/tenant/email/signing-key", "admin"},
 			{"GET /api/tenant/domains", "admin"},
 			{"POST /api/tenant/domains", "admin"},
 			{"POST /api/tenant/domains/{id}/verify", "admin"},
@@ -215,6 +289,13 @@ var opened = []Opened{
 			{"POST /api/me/api-keys", "viewer"},
 			{"DELETE /api/me/api-keys/{id}", "viewer"},
 		},
+	},
+	{
+		// AI tools (MCP) with a key made here get the tenant's tools
+		// (mcp/tenant.go). Each tool calls a route of this list in process,
+		// which passes the gate again, so the endpoint itself reads nothing.
+		Key: "mcp", Section: "tenant/api-keys", Confined: true, Stateless: true,
+		Routes: []Route{{"POST /api/mcp", "viewer"}},
 	},
 	{
 		// Web Analytics: the tenant's own sites. What visitors' browsers and
@@ -329,6 +410,329 @@ var opened = []Opened{
 			{"POST /api/ipam/import", "operator"},
 		},
 	},
+	{
+		// Docs: the tenant's own spaces (docs/DOCS-WORKSPACE.md). Rights
+		// on spaces and pages decide who reads and writes, so the routes
+		// need only a member; Owners and Admins administer every space.
+		// Live blocks, linked assets, Runbooks, imports, Git sync and
+		// Route Through read the platform's modules and stay closed.
+		Key: "docs", Section: "tenant/docs", Confined: true,
+		Tables: []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests", "docs_import_chunks", "docs_comment_edits", "docs_notices", "docs_limits"},
+		// Rights name the tenant's groups and people. These tables have no
+		// policy of their own, so every query names the tenant and only
+		// the columns that say who belongs where are open.
+		Uses: map[string]string{
+			"tenant_groups":        "SELECT(id,tenant_id,name)",
+			"tenant_group_members": "SELECT",
+			"tenant_members":       "SELECT(tenant_id,user_id,role,removed_at)",
+		},
+		Routes: []Route{
+			{"GET /api/docs/settings", "viewer"},
+			{"PUT /api/docs/settings", "admin"},
+			{"GET /api/docs/principals", "viewer"},
+			{"GET /api/docs/search", "viewer"},
+			{"GET /api/docs/recent-searches", "viewer"},
+			{"DELETE /api/docs/recent-searches", "viewer"},
+			{"GET /api/docs/trash", "viewer"},
+			{"GET /api/docs/templates", "viewer"},
+			{"GET /api/docs/spaces", "viewer"},
+			{"POST /api/docs/spaces", "viewer"},
+			{"GET /api/docs/spaces/{space}", "viewer"},
+			{"PUT /api/docs/spaces/{space}", "viewer"},
+			{"DELETE /api/docs/spaces/{space}", "viewer"},
+			{"POST /api/docs/spaces/{space}/restore", "viewer"},
+			{"GET /api/docs/spaces/{space}/tree", "viewer"},
+			{"GET /api/docs/spaces/{space}/resolve", "viewer"},
+			{"GET /api/docs/spaces/{space}/links", "viewer"},
+			{"GET /api/docs/spaces/{space}/tags", "viewer"},
+			{"GET /api/docs/spaces/{space}/health", "viewer"},
+			{"GET /api/docs/spaces/{space}/export", "viewer"},
+			{"GET /api/docs/spaces/{space}/permissions", "viewer"},
+			{"PUT /api/docs/spaces/{space}/permissions", "viewer"},
+			{"GET /api/docs/spaces/{space}/site", "viewer"},
+			{"PUT /api/docs/spaces/{space}/site", "admin"},
+			{"POST /api/docs/spaces/{space}/site/verify", "admin"},
+			{"GET /api/docs/spaces/{space}/site/pages", "viewer"},
+			{"GET /api/docs/sites/{slug}/sign-in", "viewer"},
+			{"POST /api/docs/pages", "viewer"},
+			{"GET /api/docs/pages/{id}", "viewer"},
+			{"PUT /api/docs/pages/{id}", "viewer"},
+			{"DELETE /api/docs/pages/{id}", "viewer"},
+			{"POST /api/docs/pages/{id}/restore", "viewer"},
+			{"POST /api/docs/pages/{id}/move", "viewer"},
+			{"POST /api/docs/pages/{id}/publish", "viewer"},
+			{"POST /api/docs/pages/{id}/unpublish", "viewer"},
+			{"GET /api/docs/pages/{id}/export", "viewer"},
+			{"GET /api/docs/pages/{id}/versions", "viewer"},
+			{"GET /api/docs/pages/{id}/versions/{revision}", "viewer"},
+			{"POST /api/docs/pages/{id}/versions/{revision}/restore", "viewer"},
+			{"GET /api/docs/pages/{id}/draft", "viewer"},
+			{"PUT /api/docs/pages/{id}/draft", "viewer"},
+			{"DELETE /api/docs/pages/{id}/draft", "viewer"},
+			{"GET /api/docs/pages/{id}/permissions", "viewer"},
+			{"PUT /api/docs/pages/{id}/permissions", "viewer"},
+			{"PUT /api/docs/pages/{id}/properties", "viewer"},
+			{"GET /api/docs/pages/{id}/backlinks", "viewer"},
+			{"GET /api/docs/pages/{id}/aliases", "viewer"},
+			{"POST /api/docs/pages/{id}/aliases", "viewer"},
+			{"DELETE /api/docs/pages/{id}/aliases", "viewer"},
+			{"GET /api/docs/pages/{id}/attachments", "viewer"},
+			{"POST /api/docs/pages/{id}/attachments", "viewer"},
+			{"GET /api/docs/attachments/{id}", "viewer"},
+			{"GET /api/docs/pages/{id}/comments", "viewer"},
+			{"POST /api/docs/pages/{id}/comments", "viewer"},
+			{"PUT /api/docs/comments/{id}", "viewer"},
+			{"DELETE /api/docs/comments/{id}", "viewer"},
+			{"PUT /api/docs/pages/{id}/watch", "viewer"},
+			{"DELETE /api/docs/pages/{id}/watch", "viewer"},
+			{"POST /api/docs/attachments/rescan", "admin"},
+		},
+	},
+	{
+		// Runbooks: the tenant's own guides, with instructions, checks and
+		// inputs (docs/RUNBOOKS.md, "Inside a Tenant"). Their queries name
+		// no tenant, so on the platform they see the platform's rows only.
+		Key: "runbooks", Section: "tenant/runbooks", Confined: true,
+		Closed: []string{"GET /api/runbooks/suggest"},
+		Scoped: []string{"/api/runbooks", "/api/runbook-runs"},
+		Tables: []string{"runbooks", "runbook_versions", "runbook_links", "runbook_runs", "runbook_run_steps", "runbook_run_attempts"},
+		Uses:   map[string]string{"tenant_members": "SELECT(tenant_id,user_id,role,removed_at)"},
+		Routes: []Route{
+			{"GET /api/runbooks", "viewer"},
+			{"POST /api/runbooks", "operator"},
+			{"GET /api/runbooks/{id}", "viewer"},
+			{"PUT /api/runbooks/{id}", "operator"},
+			{"DELETE /api/runbooks/{id}", "operator"},
+			{"POST /api/runbooks/{id}/restore", "operator"},
+			{"DELETE /api/runbooks/{id}/draft", "operator"},
+			{"POST /api/runbooks/{id}/publish", "operator"},
+			{"GET /api/runbooks/{id}/versions", "viewer"},
+			{"GET /api/runbooks/{id}/versions/{version}", "viewer"},
+			{"POST /api/runbooks/{id}/runs", "operator"},
+			{"GET /api/runbook-runs", "viewer"},
+			{"GET /api/runbook-runs/{id}", "viewer"},
+			{"POST /api/runbook-runs/{id}/steps/{step}/{action}", "operator"},
+			{"POST /api/runbook-runs/{id}/finish", "operator"},
+			{"POST /api/runbook-runs/{id}/abandon", "operator"},
+		},
+	},
+	{
+		// Flows: the tenant's own automation, made of the nodes on
+		// flows.tenantNodes (docs/FLOWS.md, "Inside a Tenant"). A request is
+		// confined; a run is Core's own work as the tenant and passes the gate
+		// with every call it makes (flowgate.go). Starting and cancelling a run
+		// writes the platform's queue, which the confined role only reads.
+		Key: "flows", Section: "tenant/flows", Confined: true,
+		Scoped: []string{"/api/flows", "/api/flow-runs", "/api/schedules", "/api/http-routes"},
+		Closed: []string{"GET /api/flows/languages", "GET /api/flows/work-rules", "GET /api/flows/insights", "GET /api/flows/settings", "PUT /api/flows/settings"},
+		Tables: []string{"flows", "flow_versions", "flow_runs", "flow_node_runs", "flow_waits", "flow_responses", "flow_plugin_hooks", "flow_unattended_grants", "schedules", "http_routes"},
+		Uses:   map[string]string{"jobs": "SELECT"},
+		Routes: []Route{
+			{"GET /api/flows", "viewer"},
+			{"POST /api/flows", "operator"},
+			{"POST /api/flows/check", "operator"},
+			{"POST /api/flows/test", "operator"},
+			{"GET /api/flows/node-types", "viewer"},
+			{"GET /api/flows/expressions/helpers", "viewer"},
+			{"GET /api/flows/{id}", "viewer"},
+			{"PUT /api/flows/{id}", "operator"},
+			{"DELETE /api/flows/{id}", "operator"},
+			{"POST /api/flows/{id}/run", "operator"},
+			{"GET /api/flows/{id}/runs", "viewer"},
+			{"GET /api/flows/{id}/graph", "viewer"},
+			{"GET /api/flows/{id}/versions", "viewer"},
+			{"GET /api/flows/{id}/versions/{version}", "viewer"},
+			{"POST /api/flows/{id}/versions/{version}/restore", "operator"},
+			{"GET /api/flows/{id}/expressions/context", "viewer"},
+			{"POST /api/flows/{id}/expressions/evaluate", "operator"},
+			{"GET /api/flows/{id}/nodes/{node}/webhook", "operator"},
+			{"POST /api/flows/{id}/nodes/{node}/webhook/secret", "operator"},
+			{"POST /api/schedules/preview", "viewer"},
+			{"GET /api/flow-runs/{job}", "viewer"},
+			{"GET /api/flow-runs/{job}/nodes/{path}", "viewer"},
+			{"POST /api/flow-runs/{job}/cancel", "operator"},
+			{"POST /api/flow-runs/{job}/restart", "operator"},
+			{"POST /api/flow-runs/{job}/cancel-retry", "operator"},
+		},
+	},
+	{
+		// Plugins: the ones an administrator turned on for the tenant, with
+		// the tenant's own connections or the scopes it was given
+		// (docs/PLUGINS.md, "Plugins inside tenants"). What is installed is
+		// read as Core's own work, and a handler runs as that too, held to
+		// its tenant by plugins/tenants.go; its token comes back through
+		// the gate as the person.
+		Key: "plugins", Section: "tenant/plugins", Confined: true,
+		Tables: []string{"plugin_tenants", "plugin_tenant_connections", "plugin_tenant_scopes"},
+		Routes: []Route{
+			{"GET /api/tenant/plugins", "viewer"},
+			{"GET /api/tenant/plugins/{id}", "viewer"},
+			{"GET /api/tenant/plugins/{id}/icons/{path...}", "viewer"},
+			{"GET /api/tenant/plugins/{id}/connections", "viewer"},
+			{"POST /api/tenant/plugins/{id}/connections", "admin"},
+			{"PUT /api/tenant/plugins/{id}/connections/{conn}", "admin"},
+			{"DELETE /api/tenant/plugins/{id}/connections/{conn}", "admin"},
+			{"POST /api/tenant/plugins/{id}/connections/{conn}/test", "admin"},
+			{"POST /api/tenant/plugins/{id}/call/{handler}", "viewer"},
+			{"POST /api/tenant/plugins/{id}/consoles/{console}/tickets", "viewer"},
+			{"GET /api/tenant/plugins/{id}/consoles/{console}/socket/{ticket}", "viewer"},
+		},
+	},
+	{
+		// AI Knowledge: the tenant's Docs, Runbooks and incidents searched
+		// by meaning, with the built-in embedder only
+		// (docs/AI-ASSISTANT.md, "Inside a Tenant"). The rest of the AI
+		// area stays closed. Items are read to compare them with what was
+		// indexed, and each is opened as the person before it is shown.
+		Key: "knowledge", Section: "tenant/knowledge", Confined: true,
+		Tables: []string{"ai_knowledge", "ai_knowledge_state", "ai_knowledge_searches"},
+		Uses: map[string]string{
+			"ai_policy":        "SELECT,INSERT,UPDATE(knowledge)",
+			"docs_pages":       "SELECT",
+			"docs_spaces":      "SELECT",
+			"runbooks":         "SELECT",
+			"runbook_versions": "SELECT",
+			"incidents":        "SELECT",
+		},
+		Routes: []Route{
+			{"GET /api/tenant/knowledge", "viewer"},
+			{"PUT /api/tenant/knowledge", "admin"},
+			{"POST /api/tenant/knowledge/index", "admin"},
+			{"GET /api/tenant/knowledge/search", "viewer"},
+		},
+	},
+	{
+		// Status Page: the tenant's one public page, its services, updates
+		// and domains (docs/STATUS-PAGES.md, "Inside a Tenant"). Only these routes
+		// exist there; the platform's Status pages see the platform's rows.
+		Key: "status-page", Section: "tenant/status-page", Confined: true,
+		Scoped: []string{"/api/uptime"},
+		Tables: []string{"uptime_monitors", "uptime_monitor_tags", "uptime_state", "uptime_beats", "uptime_stats", "uptime_pages", "uptime_page_groups", "uptime_page_monitors", "uptime_assets", "uptime_domains", "uptime_incidents", "uptime_incident_updates"},
+		Uses:   map[string]string{"uptime_tags": "SELECT"},
+		Routes: []Route{
+			{"GET /api/tenant/status-page", "viewer"},
+			{"PUT /api/tenant/status-page", "admin"},
+			{"POST /api/tenant/status-page/services", "operator"},
+			{"PUT /api/tenant/status-page/services/{id}", "operator"},
+			{"DELETE /api/tenant/status-page/services/{id}", "operator"},
+			{"POST /api/tenant/status-page/updates", "operator"},
+			{"PUT /api/tenant/status-page/updates/{id}", "operator"},
+			{"DELETE /api/tenant/status-page/updates/{id}", "operator"},
+			{"POST /api/tenant/status-page/domains", "admin"},
+			{"POST /api/tenant/status-page/domains/{id}/check", "admin"},
+			{"DELETE /api/tenant/status-page/domains/{id}", "admin"},
+		},
+	},
+	{
+		// Incidents and on-call: the tenant's own incidents, schedules,
+		// escalation policies, integrations and paging providers
+		// (docs/INCIDENTS.md, "Inside a Tenant"). What a responder may do on
+		// an incident is decided there, so those routes are open to every
+		// member. A person's contact methods are theirs in every tenant and
+		// are read as the platform's (incidents/tenants.go); confined work
+		// sees which they have, never an address.
+		Key: "incidents", Section: "tenant/oncall", Confined: true,
+		Scoped: []string{"/api/incidents", "/api/incident-pages", "/api/incident-rules", "/api/incident-integrations", "/api/incident-providers", "/api/incident-assets",
+			"/api/action-items", "/api/oncall", "/api/me/oncall", "/api/escalation-policies"},
+		Tables: []string{"incident_settings", "incidents", "incident_resources", "incident_signals", "incident_responders", "incident_events", "incident_signal_queue", "incident_rules", "incident_paging_providers", "incident_pages", "incident_contact_tests", "incident_integrations", "incident_inbound", "incident_reviews", "incident_action_items", "oncall_schedules", "oncall_layers", "oncall_overrides", "oncall_unavailable", "oncall_swaps", "oncall_notes", "escalation_policies", "escalation_steps"},
+		Uses: map[string]string{
+			"contact_methods":         "SELECT(id,user_id,kind,hint,verified_at,created_at)",
+			"notification_rules":      "SELECT",
+			"alerters":                "SELECT(id,name,kind,enabled)",
+			"workspaces":              "SELECT(id,name)",
+			"incident_asset_settings": "SELECT(asset_id,escalation_policy_id)",
+			"tenant_groups":           "SELECT(id,tenant_id,name)",
+			"tenant_group_members":    "SELECT",
+			"tenant_members":          "SELECT(tenant_id,user_id,role,removed_at)",
+		},
+		Routes: []Route{
+			{"GET /api/incidents", "viewer"},
+			{"POST /api/incidents", "operator"},
+			{"GET /api/incidents/settings", "admin"},
+			{"PUT /api/incidents/settings", "admin"},
+			{"GET /api/incidents/reports", "viewer"},
+			{"GET /api/incidents/{id}", "viewer"},
+			{"PATCH /api/incidents/{id}", "viewer"},
+			{"POST /api/incidents/{id}/acknowledge", "viewer"},
+			{"POST /api/incidents/{id}/investigate", "viewer"},
+			{"POST /api/incidents/{id}/mitigate", "viewer"},
+			{"POST /api/incidents/{id}/resolve", "viewer"},
+			{"POST /api/incidents/{id}/reopen", "viewer"},
+			{"POST /api/incidents/{id}/responders", "viewer"},
+			{"DELETE /api/incidents/{id}/responders/{user}", "viewer"},
+			{"POST /api/incidents/{id}/notes", "viewer"},
+			{"PATCH /api/incidents/{id}/notes/{event}", "viewer"},
+			{"DELETE /api/incidents/{id}/notes/{event}", "viewer"},
+			{"POST /api/incidents/{id}/events/{event}/pin", "viewer"},
+			{"GET /api/incidents/{id}/timeline", "viewer"},
+			{"POST /api/incidents/{id}/merge", "operator"},
+			{"GET /api/incidents/{id}/pages", "viewer"},
+			{"POST /api/incident-pages/{id}/retry", "admin"},
+			{"GET /api/incidents/{id}/review", "viewer"},
+			{"PUT /api/incidents/{id}/review", "viewer"},
+			{"POST /api/incidents/{id}/review/publish", "viewer"},
+			{"POST /api/incidents/{id}/review/reopen", "viewer"},
+			{"GET /api/incidents/{id}/action-items", "viewer"},
+			{"POST /api/incidents/{id}/action-items", "viewer"},
+			{"PATCH /api/incidents/{id}/action-items/{item}", "viewer"},
+			{"DELETE /api/incidents/{id}/action-items/{item}", "viewer"},
+			{"GET /api/action-items", "viewer"},
+			{"GET /api/incident-rules", "admin"},
+			{"POST /api/incident-rules", "admin"},
+			{"PUT /api/incident-rules/{id}", "admin"},
+			{"DELETE /api/incident-rules/{id}", "admin"},
+			{"POST /api/incident-rules/reorder", "admin"},
+			{"POST /api/incident-rules/test", "admin"},
+			{"GET /api/incident-integrations", "admin"},
+			{"POST /api/incident-integrations", "admin"},
+			{"PUT /api/incident-integrations/{id}", "admin"},
+			{"DELETE /api/incident-integrations/{id}", "admin"},
+			{"POST /api/incident-integrations/{id}/token", "admin"},
+			{"GET /api/incident-providers", "admin"},
+			{"GET /api/incident-providers/kinds", "admin"},
+			{"POST /api/incident-providers", "admin"},
+			{"PUT /api/incident-providers/{id}", "admin"},
+			{"DELETE /api/incident-providers/{id}", "admin"},
+			{"POST /api/incident-providers/{id}/test", "admin"},
+			{"GET /api/oncall/schedules", "viewer"},
+			{"POST /api/oncall/schedules", "admin"},
+			{"GET /api/oncall/schedules/{id}", "viewer"},
+			{"PUT /api/oncall/schedules/{id}", "admin"},
+			{"DELETE /api/oncall/schedules/{id}", "admin"},
+			{"GET /api/oncall/schedules/{id}/shifts", "viewer"},
+			{"GET /api/oncall/schedules/{id}/overrides", "viewer"},
+			{"POST /api/oncall/schedules/{id}/overrides", "viewer"},
+			{"DELETE /api/oncall/schedules/{id}/overrides/{override}", "viewer"},
+			{"POST /api/oncall/schedules/{id}/ics", "admin"},
+			{"DELETE /api/oncall/schedules/{id}/ics", "admin"},
+			{"GET /api/oncall/schedules/{id}/notes", "viewer"},
+			{"POST /api/oncall/schedules/{id}/notes", "viewer"},
+			{"DELETE /api/oncall/schedules/{id}/notes/{note}", "viewer"},
+			{"POST /api/oncall/schedules/{id}/swaps", "viewer"},
+			{"POST /api/oncall/swaps/{id}/{answer}", "viewer"},
+			{"GET /api/oncall/now", "viewer"},
+			{"POST /api/oncall/page", "operator"},
+			{"GET /api/me/oncall", "viewer"},
+			{"GET /api/me/oncall/unavailable", "viewer"},
+			{"POST /api/me/oncall/unavailable", "viewer"},
+			{"DELETE /api/me/oncall/unavailable/{id}", "viewer"},
+			{"GET /api/me/oncall/swaps", "viewer"},
+			{"GET /api/me/contact-methods", "viewer"},
+			{"POST /api/me/contact-methods", "viewer"},
+			{"PUT /api/me/contact-methods/{id}", "viewer"},
+			{"DELETE /api/me/contact-methods/{id}", "viewer"},
+			{"POST /api/me/contact-methods/{id}/verify", "viewer"},
+			{"POST /api/me/contact-methods/{id}/test", "viewer"},
+			{"GET /api/me/notification-rules", "viewer"},
+			{"PUT /api/me/notification-rules", "viewer"},
+			{"GET /api/escalation-policies", "viewer"},
+			{"POST /api/escalation-policies", "admin"},
+			{"GET /api/escalation-policies/{id}", "viewer"},
+			{"PUT /api/escalation-policies/{id}", "admin"},
+			{"DELETE /api/escalation-policies/{id}", "admin"},
+			{"POST /api/escalation-policies/{id}/test", "admin"},
+		},
+	},
 }
 
 // tenantSections maps the tenancy module's own routes to the section
@@ -341,14 +745,39 @@ var tenantSections = map[string]string{
 	"POST /api/tenant/invitations":                                  "tenant/invitations",
 	"DELETE /api/tenant/invitations/{invitation}":                   "tenant/invitations",
 	"GET /api/tenant/activity":                                      "tenant/activity",
+	"GET /api/tenant/copies":                                        "tenant/activity",
+	"POST /api/tenant/copies":                                       "tenant/activity",
+	"GET /api/tenant/copies/{copy}/file":                            "tenant/activity",
+	"DELETE /api/tenant/copies/{copy}":                              "tenant/activity",
 	"GET /api/tenant/policy":                                        "tenant/policy",
+	"GET /api/tenant/support":                                       "tenant/policy",
+	"POST /api/tenant/support/{id}/approve":                         "tenant/policy",
+	"POST /api/tenant/support/{id}/end":                             "tenant/policy",
 	"PUT /api/tenant/policy":                                        "tenant/policy",
 	"GET /api/tenant/usage":                                         "tenant/usage",
 	"GET /api/tenant/billing":                                       "tenant/billing",
+	"GET /api/tenant/customers":                                     resellerSection,
+	"POST /api/tenant/customers":                                    resellerSection,
+	"GET /api/tenant/customers/{id}":                                resellerSection,
+	"PUT /api/tenant/customers/{id}":                                resellerSection,
+	"GET /api/tenant/customers/{id}/members":                        resellerSection,
+	"POST /api/tenant/customers/{id}/invitation":                    resellerSection,
+	"POST /api/tenant/customers/{id}/suspend":                       resellerSection,
+	"POST /api/tenant/customers/{id}/resume":                        resellerSection,
+	"POST /api/tenant/customers/{id}/archive":                       resellerSection,
+	"POST /api/tenant/customers/{id}/support":                       resellerSection,
 	"GET /api/tenant/servers":                                       "tenant/servers",
+	"GET /api/tenant/servers/enrolment":                             "tenant/servers",
+	"POST /api/tenant/servers/enrolment":                            "tenant/servers",
+	"DELETE /api/tenant/servers/enrolment/{id}":                     "tenant/servers",
+	"POST /api/tenant/servers/{id}/remove":                          "tenant/servers",
 	"GET /api/tenant/servers/{id}/containers":                       "tenant/servers",
 	"GET /api/tenant/logs":                                          "tenant/logs",
 	"GET /api/tenant/metrics":                                       "tenant/logs",
+	"GET /api/tenant/telemetry":                                     "tenant/usage",
+	"PUT /api/tenant/telemetry":                                     "tenant/usage",
+	"POST /api/tenant/telemetry/delete":                             "tenant/usage",
+	"GET /api/tenant/telemetry/export":                              "tenant/logs",
 	"POST /api/tenant/servers/{id}/containers":                      "tenant/servers",
 	"POST /api/tenant/servers/{id}/containers/{container}/{action}": "tenant/servers",
 	"DELETE /api/tenant/servers/{id}/containers/{container}":        "tenant/servers",
@@ -357,6 +786,8 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/stacks":                                        "tenant/stacks",
 	"POST /api/tenant/stacks":                                       "tenant/stacks",
 	"GET /api/tenant/stacks/{id}":                                   "tenant/stacks",
+	"GET /api/tenant/stacks/{id}/versions":                          "tenant/stacks",
+	"GET /api/tenant/registries":                                    "tenant/stacks",
 	"PUT /api/tenant/stacks/{id}":                                   "tenant/stacks",
 	"POST /api/tenant/stacks/{id}/{action}":                         "tenant/stacks",
 	"DELETE /api/tenant/stacks/{id}":                                "tenant/stacks",
@@ -372,6 +803,28 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/branding/{asset}":                              "tenant/branding",
 	"PUT /api/tenant/branding/{asset}":                              "tenant/branding",
 	"DELETE /api/tenant/branding/{asset}":                           "tenant/branding",
+	"GET /api/tenant/email":                                         "tenant/email",
+	"PUT /api/tenant/email":                                         "tenant/email",
+	"POST /api/tenant/email/test":                                   "tenant/email",
+	"POST /api/tenant/email/signing-key":                            "tenant/email",
+	"GET /api/tenant/sign-in":                                       "tenant/sign-in",
+	"PUT /api/tenant/sign-in/provider":                              "tenant/sign-in",
+	"DELETE /api/tenant/sign-in/provider":                           "tenant/sign-in",
+	"PUT /api/tenant/sign-in/required":                              "tenant/sign-in",
+	"POST /api/tenant/sign-in/test":                                 "tenant/sign-in",
+	"PUT /api/tenant/sign-in/mappings":                              "tenant/sign-in",
+	"DELETE /api/tenant/sign-in/mappings/{id}":                      "tenant/sign-in",
+	"POST /api/tenant/sign-in/domains":                              "tenant/sign-in",
+	"POST /api/tenant/sign-in/domains/{id}/check":                   "tenant/sign-in",
+	"DELETE /api/tenant/sign-in/domains/{id}":                       "tenant/sign-in",
+	"GET /api/tenant/roles":                                         "tenant/roles",
+	"POST /api/tenant/roles":                                        "tenant/roles",
+	"PUT /api/tenant/roles/{role}":                                  "tenant/roles",
+	"DELETE /api/tenant/roles/{role}":                               "tenant/roles",
+	"GET /api/tenant/groups":                                        "tenant/groups",
+	"POST /api/tenant/groups":                                       "tenant/groups",
+	"PUT /api/tenant/groups/{group}":                                "tenant/groups",
+	"DELETE /api/tenant/groups/{group}":                             "tenant/groups",
 	"GET /api/tenant/domains":                                       "tenant/domains",
 	"POST /api/tenant/domains":                                      "tenant/domains",
 	"POST /api/tenant/domains/{id}/verify":                          "tenant/domains",
@@ -424,7 +877,28 @@ type served struct {
 	confined bool
 }
 
+// closes reports whether a closed pattern matches, each segment compared as
+// the router reads it, so an escaped letter does not get past.
+func closes(pattern string, r *http.Request) bool {
+	parts := strings.Split(r.URL.EscapedPath(), "/")
+	for i, p := range parts {
+		plain, err := url.PathUnescape(p)
+		if err != nil || strings.Contains(plain, "/") {
+			plain = "x"
+		}
+		parts[i] = plain
+	}
+	return matchRoute(pattern, r.Method, strings.Join(parts, "/"))
+}
+
 func openRoute(r *http.Request) (served, bool) {
+	for _, o := range opened {
+		for _, p := range o.Closed {
+			if closes(p, r) {
+				return served{}, false
+			}
+		}
+	}
 	for _, o := range opened {
 		for _, rt := range o.Routes {
 			if matchRoute(rt.Pattern, r.Method, r.URL.EscapedPath()) {
@@ -437,6 +911,19 @@ func openRoute(r *http.Request) (served, bool) {
 		}
 	}
 	return served{}, false
+}
+
+// scopedPath reports whether a path belongs to a module whose platform
+// pages show the platform's rows only (Opened.Scoped).
+func scopedPath(path string) bool {
+	for _, o := range opened {
+		for _, p := range o.Scoped {
+			if path == p || strings.HasPrefix(path, p+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // roleAllows reports whether a tenant role may use a route whose Min is

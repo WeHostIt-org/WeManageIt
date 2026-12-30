@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -66,6 +67,14 @@ func Generate(end time.Time) ingest.Batch {
 		})
 	}
 	return b
+}
+
+// Sent is one sample of parity_sent_ms: its value is its own time.
+func Sent(now time.Time) ingest.Batch {
+	return ingest.Batch{Series: []model.Series{{
+		Labels:  model.FromMap(map[string]string{"__name__": "parity_sent_ms", "job": "parity"}),
+		Samples: []model.Sample{{T: now.UnixMilli(), V: float64(now.UnixMilli())}},
+	}}}
 }
 
 // Target is a Prometheus-compatible query API.
@@ -259,6 +268,9 @@ func QueryRange(ctx context.Context, t Target, query string, start, end time.Tim
 	}
 	out := matrix{}
 	for _, s := range r.Data.Result {
+		// WeManageIt labels where a series came from; the samples' own
+		// labels are what must agree.
+		maps.DeleteFunc(s.Metric, func(k, _ string) bool { return strings.HasPrefix(k, "wmi_") })
 		k := model.FromMap(s.Metric).String()
 		vals := map[int64]float64{}
 		for _, p := range s.Values {

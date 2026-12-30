@@ -43,7 +43,7 @@ func (m *Module) RequestDrillServer(ctx context.Context, u platform.User, spec D
 		return "", errors.New("A drill on an ephemeral cloud server needs the Create Cloud Servers and Destroy Cloud Servers rights, so it can remove the server again")
 	}
 	in := CreateInput{Connection: spec.Connection, Name: spec.Name, Type: spec.Type, Location: spec.Location, Image: spec.Image}
-	o, code, msg := m.requestCreate(ctx, u, in, func() bool { return true }, func(serverID string, details map[string]any) platform.AuditEntry {
+	o, code, msg := m.requestCreate(ctx, u, in, nil, func(serverID string, details map[string]any) platform.AuditEntry {
 		details["recoveryDrill"] = spec.RunID
 		return platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "cloud.server.create", Resource: serverID, Outcome: "success", Category: "change", Details: details}
 	})
@@ -156,7 +156,7 @@ func (m *Module) RemoveDrillServer(ctx context.Context, u platform.User, id, run
 	// The drill's own server (named for its run) is torn down with the
 	// automatic exemption; any other server keeps every check.
 	teardown := runID != "" && sv.Name == drillServerName(runID)
-	_, code, msg := m.requestDestroy(ctx, u, sv, sv.Name, teardown, func() bool { return true }, func(details map[string]any) platform.AuditEntry {
+	_, code, msg := m.requestDestroy(ctx, u, sv, sv.Name, destroyOptions{Teardown: teardown}, nil, func(details map[string]any) platform.AuditEntry {
 		details["recoveryDrill"] = runID
 		return platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "cloud.server.destroy", Resource: sv.ID, Outcome: "success", Category: "change", Details: details}
 	})

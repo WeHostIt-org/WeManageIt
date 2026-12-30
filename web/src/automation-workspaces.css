@@ -651,6 +651,7 @@ pre.code-view {
 }
 .apps-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
   padding: 20px;
@@ -755,6 +756,9 @@ pre.code-view {
   min-height: 0;
   border: 0;
 }
+.app-host.bare .app-host-frame {
+  background: #fff;
+}
 @media (max-width: 800px) {
   .apps-code {
     grid-template-columns: minmax(0, 1fr);
@@ -763,8 +767,9 @@ pre.code-view {
 
 /* Delivery, triggers, workers and run history. */
 .diff-view {
-  background: var(--surface-152b29);
-  color: var(--text-c8ddcc);
+  background: var(--canvas);
+  color: var(--text);
+  border: 1px solid var(--divider);
   padding: 14px 18px;
   border-radius: var(--radius-control);
   overflow: auto;
@@ -777,12 +782,10 @@ pre.code-view {
   white-space: pre;
 }
 .diff-view .diff-add {
-  background: var(--surface-e7f2e9);
-  color: var(--text-3b8652);
+  background: color-mix(in srgb, var(--status-good) 18%, transparent);
 }
 .diff-view .diff-remove {
-  background: var(--surface-fbece8);
-  color: var(--text-a55143);
+  background: color-mix(in srgb, var(--status-bad) 18%, transparent);
 }
 .diff-view .diff-skip {
   color: var(--muted);
@@ -1022,4 +1025,48 @@ pre.code-view {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.ai-price-updates {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+}
+.ai-price-updates .check small {
+  display: block;
+}
+.ai-price-updates form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+}
+.ai-price-updates .field {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.ai-price-updates p {
+  margin: 0;
+}
+.ai-price-search {
+  max-width: 360px;
+}
+
+/* App reports and the app a workspace opens with. */
+.apps-reports-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.apps-report-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.apps-start :is(h3, p) {
+  margin: 0 0 8px;
+}
+.apps-tables > button {
+  justify-self: start;
 }

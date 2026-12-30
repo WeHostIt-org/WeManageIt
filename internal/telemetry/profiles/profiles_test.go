@@ -190,7 +190,7 @@ func TestScopeRestrict(t *testing.T) {
 		t.Fatal(got)
 	}
 	none := Scope{Scope: promql.Scope{}}
-	if got := none.Restrict(base).String(); !strings.Contains(got, `wmi_environment="\x00none"`) {
+	if got := none.Restrict(base).String(); !strings.Contains(got, `wmi_environment="\x01none"`) {
 		t.Fatal(got)
 	}
 	// The scope is added, so a person's own matcher can't widen it.

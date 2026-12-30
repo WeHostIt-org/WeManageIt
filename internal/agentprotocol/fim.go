@@ -12,7 +12,10 @@ import (
 // read-only: for each file below the paths Core sends, its kind, size,
 // mode, owner, times and SHA-256, and with Sensors the host's users,
 // groups, loaded kernel modules and containers with host access. The agent
-// never sends a file's contents. Files that may hold secrets (FIMSecret)
+// sends no file's contents, with one exception a person turns on: with
+// Texts, the text of the few configuration files FIMTextPath names, with
+// everything that looks like a secret masked before it leaves the Server.
+// Files that may hold secrets (FIMSecret)
 // are never opened: only their metadata is sent. Paths are resolved
 // through symlinks below the host root and refused when they end outside
 // FIMAllowedRoots; symlinks met while walking are recorded, never
@@ -32,6 +35,10 @@ const (
 	FIMMaxExcludes   = 64
 	FIMMaxSensors    = 5000
 	FIMMaxContainers = 200
+	// Texts are kept small: configuration, not data.
+	FIMMaxTexts     = 200
+	FIMMaxTextBytes = 64 << 10
+	FIMMaxTextsMB   = 4
 )
 
 // Defaults for a Server whose settings leave a budget out.
@@ -103,6 +110,46 @@ func FIMSecret(p string) bool {
 			if !slices.Contains(fimSSHFiles, base) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// fimTextPaths are the only files whose text a scan may send, each a
+// pattern over the whole path where a "*" stays within one segment: plain
+// configuration that decides who gets in and what runs. A file FIMSecret
+// names is never among them.
+var fimTextPaths = []string{
+	"/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/*.conf", "/etc/ssh/ssh_config", "/etc/ssh/ssh_config.d/*.conf",
+	"/etc/sudoers", "/etc/sudoers.d/*", "/etc/pam.d/*", "/etc/login.defs", "/etc/security/*.conf",
+	"/etc/crontab", "/etc/anacrontab", "/etc/cron.d/*", "/etc/cron.hourly/*", "/etc/cron.daily/*", "/etc/cron.weekly/*", "/etc/cron.monthly/*",
+	"/etc/systemd/*.conf", "/etc/systemd/system/*.service", "/etc/systemd/system/*.timer", "/etc/systemd/system/*.socket",
+	"/etc/systemd/system/*.d/*.conf", "/etc/systemd/network/*", "/etc/systemd/resolved.conf.d/*.conf",
+	"/etc/hosts", "/etc/hosts.allow", "/etc/hosts.deny", "/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/fstab", "/etc/exports",
+	"/etc/sysctl.conf", "/etc/sysctl.d/*.conf", "/etc/modules", "/etc/modules-load.d/*.conf", "/etc/modprobe.d/*.conf", "/etc/ld.so.conf",
+	"/etc/ld.so.conf.d/*.conf", "/etc/ld.so.preload", "/etc/profile", "/etc/profile.d/*.sh", "/etc/rc.local",
+	"/etc/nftables.conf", "/etc/nftables.d/*.nft", "/etc/iptables/rules.v4", "/etc/iptables/rules.v6", "/etc/default/ufw", "/etc/ufw/*.conf", "/etc/ufw/*.rules",
+	"/etc/firewalld/firewalld.conf", "/etc/firewalld/zones/*.xml", "/etc/fail2ban/*.conf", "/etc/fail2ban/*.local", "/etc/fail2ban/jail.d/*",
+	"/etc/nginx/*.conf", "/etc/nginx/conf.d/*.conf", "/etc/nginx/sites-available/*", "/etc/nginx/snippets/*.conf",
+	"/etc/apache2/*.conf", "/etc/apache2/conf-available/*.conf", "/etc/apache2/sites-available/*.conf", "/etc/httpd/conf/*.conf", "/etc/httpd/conf.d/*.conf",
+	"/etc/haproxy/haproxy.cfg", "/etc/caddy/Caddyfile", "/etc/docker/daemon.json",
+	"/etc/apt/sources.list", "/etc/apt/sources.list.d/*", "/etc/yum.repos.d/*.repo",
+	"/opt/*/compose.y*ml", "/opt/*/docker-compose.y*ml", "/opt/*/*/compose.y*ml", "/opt/*/*/docker-compose.y*ml",
+	"/srv/*/compose.y*ml", "/srv/*/docker-compose.y*ml", "/srv/*/*/compose.y*ml", "/srv/*/*/docker-compose.y*ml",
+}
+
+// FIMTextPaths lists the patterns, for people to read.
+func FIMTextPaths() []string { return slices.Clone(fimTextPaths) }
+
+// FIMTextPath reports whether a scan with Texts may send a file's masked
+// text.
+func FIMTextPath(p string) bool {
+	if path.Clean(p) != p || FIMSecret(p) {
+		return false
+	}
+	for _, pat := range fimTextPaths {
+		if ok, _ := path.Match(pat, p); ok {
+			return true
 		}
 	}
 	return false
@@ -205,6 +252,8 @@ type FIMScanRequest struct {
 	// it pauses to stay below it.
 	CPUPercent int  `json:"cpuPercent,omitempty"`
 	Sensors    bool `json:"sensors,omitempty"`
+	// Texts asks for the masked text of the files FIMTextPath names.
+	Texts bool `json:"texts,omitempty"`
 }
 
 // Clamp applies the defaults and the hard caps.
@@ -279,6 +328,14 @@ type FIMSensor struct {
 	Detail string `json:"detail"`
 }
 
+// FIMText is a configuration file's text with its secrets masked. SHA256
+// is the hash of the file as it is, so Core knows which state it shows.
+type FIMText struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+	Text   string `json:"text"`
+}
+
 // FIMRefused is a path the scan did not read, and why.
 type FIMRefused struct {
 	Path   string `json:"path"`
@@ -293,6 +350,7 @@ type FIMScan struct {
 	Entries []FIMEntry   `json:"entries"`
 	Sensors []FIMSensor  `json:"sensors"`
 	Refused []FIMRefused `json:"refused"`
+	Texts   []FIMText    `json:"texts,omitempty"`
 	// Complete is set when every path was read to the end, so a file missing
 	// from Entries was removed.
 	Complete bool `json:"complete"`

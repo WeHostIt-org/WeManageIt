@@ -162,17 +162,24 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	// A JWT from a trusted issuer acts as its service account.
 	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
-	if !runToken && !pluginToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
+	appToken := bearer && strings.HasPrefix(token, appTokenPrefix)
+	if !runToken && !pluginToken && !jwtToken && !appToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
-	// API keys cannot mint credentials, modify identity settings or bypass MFA.
-	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") || strings.HasPrefix(r.URL.Path, "/api/iam/") {
+	// API keys cannot mint credentials, modify identity settings or bypass
+	// MFA. Groups and roles are open to the keys asAccessKey lets through.
+	access := !runToken && !pluginToken && !jwtToken && accessKeyRoute(r)
+	if !access && (strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") || strings.HasPrefix(r.URL.Path, "/api/iam/")) {
 		platform.Error(w, 403, "Use a browser session for account security")
 		return
 	}
 	if jwtToken {
 		m.protectJWT(next, w, r, token)
+		return
+	}
+	if appToken {
+		m.protectApp(next, w, r, token)
 		return
 	}
 	if runToken {
@@ -201,19 +208,24 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 			platform.Error(w, status, message)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		ctx := platform.WithUser(r.Context(), u)
+		if m.PluginContext != nil && u.ID != "" {
+			ctx = m.PluginContext(ctx, token)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 		return
 	}
 	var u platform.User
 	var keyRole, id, keyAssurance, source string
 	var scopes []string
 	var keyTenant int64
+	var keyCreated time.Time
 	// The key is found by its digest as Core's own role, whatever tenant
 	// made it; its tenant (auth_api_keys.tenant_id, read through to_jsonb so
 	// a schema without tenancy reads the platform) goes to the tenancy gate,
 	// which lets the key act in that tenant only.
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source,k.scopes,COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)
- FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes, &keyTenant)
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source,k.scopes,k.created_at,COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)
+ FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes, &keyCreated, &keyTenant)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
@@ -241,7 +253,7 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
 	ctx := platform.WithUser(r.Context(), u)
-	ctx = tenant.WithKey(ctx, tenant.Key{Tenant: tenant.ID(keyTenant), Role: keyRole, SecondFactor: keyAssurance != "workload" && assuranceRank[keyAssurance] >= assuranceRank["mfa"]})
+	ctx = tenant.WithKey(ctx, tenant.Key{Tenant: tenant.ID(keyTenant), Role: keyRole, SecondFactor: keyAssurance != "workload" && assuranceRank[keyAssurance] >= assuranceRank["mfa"], Created: keyCreated})
 	if capped {
 		// A key below its account's role stays there: permissions do not
 		// raise it.
@@ -250,7 +262,14 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	if len(scopes) > 0 {
 		ctx = platform.WithScopes(ctx, scopes)
 	}
-	next.ServeHTTP(w, r.WithContext(ctx))
+	r = r.WithContext(ctx)
+	if access {
+		var ok bool
+		if r, ok = m.asAccessKey(w, r, u, keyTenant, !capped && source == ""); !ok {
+			return
+		}
+	}
+	next.ServeHTTP(w, r)
 }
 
 type keyCapped struct{}
@@ -311,6 +330,10 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a name, expiry of 1–365 days and a role no higher than your own")
 		return
 	}
+	if most := m.tenantKeyDays(r.Context()); most > 0 && in.Days > most {
+		platform.Error(w, 400, "This tenant's security policy allows API keys of at most "+strconv.Itoa(most)+" days")
+		return
+	}
 	scopes, ok := m.cleanScopes(in.Scopes)
 	if !ok {
 		platform.Error(w, 400, "Scopes are group:verb entries the API uses (see GET /api/auth/scopes), group:* or *:read; at most 50")
@@ -361,7 +384,8 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 
 // revokeKeysSQL deletes a user's personal API keys: the keys they made
 // themselves, not service-account or federated keys (audit 2026-11 M-7).
-const revokeKeysSQL = `DELETE FROM auth_api_keys WHERE user_id::text=$1 AND source=''`
+// Their logins with connected apps are made the same way and end with them.
+const revokeKeysSQL = `WITH apps AS (DELETE FROM auth_app_grants WHERE user_id::text=$1) DELETE FROM auth_api_keys WHERE user_id::text=$1 AND source=''`
 
 // revokePersonalKeys ends a user's personal API keys when their password
 // is changed or reset, so a key minted from a stolen session does not

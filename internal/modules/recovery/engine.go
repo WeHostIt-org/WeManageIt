@@ -147,6 +147,14 @@ type Evidence struct {
 	Kind string    `json:"kind"`
 	Text string    `json:"text"`
 	Link string    `json:"link,omitempty"`
+	// Picture is the ID of a picture kept with the run (runPicture).
+	Picture string `json:"picture,omitempty"`
+	// Image is a JPEG an executor hands over; the engine keeps it sealed
+	// and sets Picture. Monitor is the uptime monitor that took it, and
+	// Private says that only people who may change the monitor see it.
+	Image   []byte `json:"-"`
+	Monitor string `json:"-"`
+	Private bool   `json:"-"`
 }
 
 // Step states of a run.
@@ -1352,7 +1360,7 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		m.notify(ctx, t, Notice{Type: "recovery.step.waiting", Title: "A recovery step waits for you", Body: "Open the run to complete it", RunID: run.ID, Owner: owner})
 		return
 	case StepCheck:
-		if w.Server == "" {
+		if w.Server == "" && s.Monitor == "" {
 			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "Nothing to check: the step names no Server, and no service with a Server"}, stStarting)
 			return
 		}
@@ -1422,7 +1430,7 @@ func (m *Module) toDecision(ctx context.Context, t int64, run runRow, s Step, fe
 func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence int64, attempt int, out Outcome, from string) {
 	now := m.now()
 	msg := clip(out.Message, 2000)
-	ev, _ := json.Marshal(cleanEvidence(out.Evidence, now))
+	ev, _ := json.Marshal(cleanEvidence(m.keepPictures(ctx, t, run.ID, out.Evidence), now))
 	applied := false
 	switch out.State {
 	case stRunning:
@@ -1559,7 +1567,7 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	if err != nil {
 		return // read again next pass
 	}
-	ev, _ := json.Marshal(cleanEvidence(out.Evidence, now))
+	ev, _ := json.Marshal(cleanEvidence(m.keepPictures(ctx, t, run.ID, out.Evidence), now))
 	switch out.State {
 	case stRunning:
 		if out.Ref != "" && out.Ref != r.Ref || out.Message != "" && clip(out.Message, 2000) != r.Message {

@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -61,6 +62,12 @@ type Desk struct {
 	// OnCallSchedule assigns new portal requests to whoever is on call on
 	// it, when they may be assigned in the project (WK10).
 	OnCallSchedule string `json:"onCallSchedule"`
+	// EscalationPolicy is paged, through an incident, for a new request of
+	// one of PageTypes (request type IDs) and, with PageOnBreach, when a
+	// request misses an SLA.
+	EscalationPolicy string   `json:"escalationPolicy"`
+	PageTypes        []string `json:"pageTypes"`
+	PageOnBreach     bool     `json:"pageOnBreach"`
 	// Accent and Footer brand the portal for this desk: the accent is one
 	// of the theme's tones (default, calm, warm or plain), so contrast
 	// follows each person's theme; the footer is plain text.
@@ -82,6 +89,10 @@ type Desk struct {
 	// rights it uses.
 	Answers   bool   `json:"answers"`
 	AnswersAs string `json:"answersAs,omitempty"`
+	// MailFrom is the address email to the desk's customers comes from,
+	// under the desk's name; empty is WeManageIt's own. Only instance
+	// administrators set it.
+	MailFrom string `json:"mailFrom"`
 	// OnCallNow names who is on call now (read only).
 	OnCallNow string `json:"onCallNow,omitempty"`
 }
@@ -106,6 +117,9 @@ func (d Desk) withDefaults() Desk {
 	}
 	if d.AnnouncementLevel == "" {
 		d.AnnouncementLevel = "info"
+	}
+	if d.PageTypes == nil {
+		d.PageTypes = []string{}
 	}
 	if d.StatusNames == nil {
 		d.StatusNames = map[string]string{}
@@ -269,6 +283,18 @@ func (m *Module) deskOf(ctx context.Context, q querier, projectID string) Desk {
 	return d.withDefaults()
 }
 
+// pageDesk pages a desk's escalation policy about a request. Incidents have
+// their own readers, so the page names the request and leaves out what the
+// customer wrote.
+func (m *Module) pageDesk(ctx context.Context, projectID string, d Desk, key, title string) {
+	if !d.Enabled || d.EscalationPolicy == "" || m.PagePolicy == nil {
+		return
+	}
+	if err := m.PagePolicy(ctx, d.EscalationPolicy, "desk:"+projectID, key, Cut(title, 200), "Open the request in Work: #work/"+key); err != nil {
+		slog.Warn("work: on-call not paged for a request", "request", key, "error", err)
+	}
+}
+
 func (m *Module) getDesk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
@@ -322,6 +348,15 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	was := m.deskOf(ctx, m.DB, p.ID)
+	if err == nil && in.EscalationPolicy != "" && in.EscalationPolicy != was.EscalationPolicy {
+		// As for the schedule.
+		if !uuidPattern.MatchString(in.EscalationPolicy) || m.PolicyExists == nil || m.viewer(r).Limited || !m.PolicyExists(ctx, in.EscalationPolicy) {
+			err = refuse(400, "Choose an escalation policy")
+		}
+	}
+	if err == nil && (len(in.PageTypes) > 200 || slices.ContainsFunc(in.PageTypes, func(id string) bool { return !uuidPattern.MatchString(id) })) {
+		err = refuse(400, "pageTypes names up to 200 request types by their IDs")
+	}
 	if err == nil {
 		in, err = m.checkDeskExtras(ctx, m.viewer(r), platform.CurrentUser(r), p, in, was)
 	}

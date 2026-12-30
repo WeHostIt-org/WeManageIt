@@ -51,7 +51,7 @@ var reviewed = map[string]string{
 }
 
 // outside are separate programs that are never a demo, and test helpers.
-var outside = []string{"internal/agent/", "internal/cli/", "internal/modules/kubernetes/kubefake/", "internal/s3/s3test/", "internal/teleport/teleporttest/", "internal/secretref/baotest/", "internal/secretref/cloudtest/", "internal/netguard/"}
+var outside = []string{"internal/agent/", "internal/cli/", "internal/modules/kubernetes/kubefake/", "internal/s3/s3test/", "internal/teleport/teleporttest/", "internal/secretref/baotest/", "internal/secretref/cloudtest/", "internal/snmp/snmptest/", "internal/netguard/"}
 
 // libraries dial by themselves: package name and function.
 var libraries = map[string][]string{

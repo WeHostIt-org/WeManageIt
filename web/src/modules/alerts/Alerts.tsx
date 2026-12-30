@@ -65,6 +65,8 @@ type Alerter = {
   sendResolved: boolean;
   uptimeDefault: boolean;
   aiDigests: boolean;
+  /** null on a new Channel: its kind decides. */
+  technicalDetails: boolean | null;
   version: number;
   lastSent: string | null;
   lastError: string;
@@ -115,6 +117,7 @@ export const alertTypes: [string, string][] = [
   ["observability_rule", "Observe alert rule"],
   ["observability_datasource", "Observe data source failing"],
   ["observability_report", "Scheduled dashboard report"],
+  ["app_report", "Scheduled app report"],
   ["secret_backend", "Secrets backend needs attention"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
   ["crowdsec_decision_spike", "CrowdSec decision spike"],
@@ -317,6 +320,7 @@ export function Channels({
       sendResolved: true,
       uptimeDefault: false,
       aiDigests: false,
+      technicalDetails: null,
       version: 0,
       lastSent: null,
       lastError: "",
@@ -674,6 +678,12 @@ function AlerterEditor({
         fields: [],
         builtin: true,
       }));
+  // Until someone chooses, chat channels go without (alerts.detailed).
+  const technicalDetails =
+    a.technicalDetails ??
+    (a.kind === "chatops" ||
+      (!["slack", "discord", "telegram"].includes(a.kind) &&
+        kindList.find((k) => k.name === a.kind)?.group !== "chat"));
   const set = (patch: Partial<Destination>) =>
     setA({ ...a, destination: { ...d, ...patch } });
   // Saved secrets are not sent back; leaving the field empty keeps them.
@@ -1024,6 +1034,24 @@ function AlerterEditor({
                   }
                 />
                 Tick on new uptime monitors
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={technicalDetails}
+                  onChange={(e) =>
+                    setA({ ...a, technicalDetails: e.target.checked })
+                  }
+                />
+                <span>
+                  Include technical details in uptime messages
+                  <br />
+                  <small className="muted">
+                    {technicalDetails
+                      ? "Sends errors, addresses and server names. Best for your team."
+                      : "Sends plain messages that customers can safely read."}
+                  </small>
+                </span>
               </label>
               <label className="check">
                 <input

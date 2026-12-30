@@ -188,6 +188,9 @@ type AddressInvestigation struct {
 	Alerts     []IPAlert          `json:"alerts"`
 	Flows      []IPFlow           `json:"flows"`
 	Notes      []IPNote           `json:"notes"`
+	// Cases name the address; Detections are hits with it in 30 days.
+	Cases      []LinkedCase      `json:"cases"`
+	Detections []LinkedDetection `json:"detections"`
 	// Protected is whether Never Ban or another guard protects it; only
 	// administrators are told, so nobody can probe for protected
 	// addresses.
@@ -266,7 +269,7 @@ func (m *Module) investigate(ctx context.Context, u platform.User, p netip.Prefi
 	cidr := p.String()
 	// Totals of whole addresses; truncated rows are counted apart, since a
 	// /24 cannot say which of its addresses was seen.
-	where := `(s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND s.src_ip <<= $3::cidr`
+	where := `(s.environment_id = ANY($1::uuid[]) OR ($2 AND s.environment_id IS NULL)) AND s.src_ip <<= $3::cidr`
 	if err := m.DB.QueryRow(ctx, `SELECT min(s.at),max(s.at),COALESCE(sum(s.weight),0) FROM sec_events s WHERE `+where+` AND NOT s.ip_truncated`,
 		sc.envs, sc.all, cidr).Scan(&v.FirstSeen, &v.LastSeen, &v.Events); err != nil {
 		return v, err
@@ -375,6 +378,8 @@ func (m *Module) investigate(ctx context.Context, u platform.User, p netip.Prefi
 			v.FeedHits = hits
 		}
 	}
+	l := m.linked(ctx, u, LinkedQuery{Address: p, Since: m.now().AddDate(0, 0, -30), Until: m.now().Add(time.Minute), Limit: investigateRows})
+	v.Cases, v.Detections = l.Cases, l.Detections
 	if matches, err := m.threatMatches(ctx, u, "", cidr, investigateRows); err == nil {
 		v.Matches = matches
 	}
@@ -392,7 +397,7 @@ func (m *Module) investigate(ctx context.Context, u platform.User, p netip.Prefi
 	}
 	rows, err = m.DB.Query(ctx, `SELECT f.environment_id::text,e.name,array_agg(DISTINCT f.port) FILTER (WHERE f.port>0),sum(f.bytes_in),sum(f.bytes_out),sum(f.connections),max(f.at)
  FROM sec_flows_hourly f JOIN environments e ON e.id=f.environment_id
- WHERE f.environment_id::text=ANY($1) AND NOT f.ip_truncated AND f.remote <<= $2::cidr GROUP BY 1,2 ORDER BY sum(f.bytes_in)+sum(f.bytes_out) DESC LIMIT 50`, sc.envs, cidr)
+ WHERE f.environment_id=ANY($1::uuid[]) AND NOT f.ip_truncated AND f.remote <<= $2::cidr GROUP BY 1,2 ORDER BY sum(f.bytes_in)+sum(f.bytes_out) DESC LIMIT 50`, sc.envs, cidr)
 	if err == nil {
 		for rows.Next() {
 			var x IPFlow
@@ -766,9 +771,9 @@ type Attacker struct {
 // topAttackers ranks addresses by blocked and banned events over hours,
 // on the caller's Servers.
 func (m *Module) topAttackers(ctx context.Context, sc scope, hours, limit int) ([]Attacker, error) {
-	rows, err := m.DB.Query(ctx, `SELECT CASE WHEN s.ip_truncated THEN s.src_ip::text ELSE host(s.src_ip) END,s.ip_truncated,sum(s.weight),count(DISTINCT s.environment_id),array_agg(DISTINCT s.source),max(s.at)
- FROM sec_events s WHERE (s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND s.at >= $3 AND s.src_ip IS NOT NULL AND s.action IN ('block','ban','denied','rate_limited','challenge')
- GROUP BY 1,2 ORDER BY 3 DESC,1 LIMIT $4`, sc.envs, sc.all, m.now().Add(-time.Duration(hours)*time.Hour), limit)
+	rows, err := m.DB.Query(ctx, `SELECT CASE WHEN x.ip_truncated THEN x.src_ip::text ELSE host(x.src_ip) END,x.ip_truncated,sum(x.n)::bigint,count(DISTINCT x.environment_id),array_agg(DISTINCT x.source),max(x.at)
+ FROM (SELECT s.src_ip,s.ip_truncated,s.environment_id,s.source,sum(s.weight) n,max(s.at) at FROM sec_events s WHERE (s.environment_id = ANY($1::uuid[]) OR ($2 AND s.environment_id IS NULL)) AND s.at >= $3 AND s.src_ip IS NOT NULL AND s.action IN ('block','ban','denied','rate_limited','challenge') GROUP BY 1,2,3,4) x
+ GROUP BY x.src_ip,x.ip_truncated ORDER BY 3 DESC,x.src_ip LIMIT $4`, sc.envs, sc.all, m.now().Add(-time.Duration(hours)*time.Hour), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -839,9 +844,16 @@ type HostInvestigation struct {
 		Connections int64 `json:"connections"`
 		Remotes     int64 `json:"remotes"`
 	} `json:"flows24h"`
-	Responses   int64        `json:"responses"`
-	Changes     []HostChange `json:"changes"`
-	GeneratedAt time.Time    `json:"generatedAt"`
+	Responses int64        `json:"responses"`
+	Changes   []HostChange `json:"changes"`
+	// Cases are tied to the Server; Detections and FileChanges (File
+	// Integrity) are from the last 7 days.
+	Cases       []LinkedCase       `json:"cases"`
+	Detections  []LinkedDetection  `json:"detections"`
+	FileChanges []LinkedFileChange `json:"fileChanges"`
+	// Posture is null when the firewall was never read.
+	Posture     *ServerPosture `json:"posture"`
+	GeneratedAt time.Time      `json:"generatedAt"`
 }
 
 // HostFinding is an open exposure finding.
@@ -933,6 +945,11 @@ func (m *Module) investigateHost(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		rows.Close()
+	}
+	l := m.linked(ctx, u, LinkedQuery{EnvironmentID: id, Since: m.now().AddDate(0, 0, -7), Until: m.now().Add(time.Minute), Limit: investigateRows})
+	v.Cases, v.Detections, v.FileChanges = l.Cases, l.Detections, l.FileChanges
+	if p, err := m.posture(ctx, []string{id}); err == nil && len(p.Servers) == 1 {
+		v.Posture = &p.Servers[0]
 	}
 	platform.JSON(w, 200, v)
 }

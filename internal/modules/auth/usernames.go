@@ -445,6 +445,7 @@ func (m *Module) renamePreview(w http.ResponseWriter, r *http.Request) {
 // sign-in's claims, in one transaction. Each rename is audited with the
 // old name; an empty email or display name is filled from the claims too.
 func (m *Module) applyRenames(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -479,6 +480,9 @@ func (m *Module) renameAccounts(ctx context.Context, p Provider, actor platform.
 	plan.Skipped = skipped
 	for _, t := range targets {
 		if _, err = tx.Exec(ctx, `UPDATE users SET username=$2 WHERE id::text=$1 AND username=$3`, t.UserID, t.To, t.From); err != nil {
+			return plan, err
+		}
+		if err = carryUsername(ctx, tx, t.From, t.To); err != nil {
 			return plan, err
 		}
 		if t.display == "" && t.prof.DisplayName != "" {

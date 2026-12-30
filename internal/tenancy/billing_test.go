@@ -637,6 +637,44 @@ func TestBillingSuspensionBrakes(t *testing.T) {
 	if n := suspended(); n != 2*defaultBrake {
 		t.Fatalf("a day later %d suspended, want %d", n, 2*defaultBrake)
 	}
+	// The reminder to decide comes review_days after each suspension, once,
+	// and changes nothing itself.
+	alerts = nil
+	exec(`UPDATE tenant_billing_settings SET auto_suspend=false`)
+	day := 24 * time.Hour
+	once(later.Add(40 * day))
+	reviews := func() (n int) {
+		for _, a := range alerts {
+			if strings.HasPrefix(a, "tenant-billing-review:") {
+				n++
+			}
+		}
+		return n
+	}
+	if reviews() != 0 {
+		t.Fatalf("reminded while the reminder is off: %v", alerts)
+	}
+	exec(`UPDATE tenant_billing_settings SET review_days=30`)
+	if l, err := m.linkOf(ctx, db, 2); err != nil || l.ReviewAt == nil || l.ReviewAt.Sub(later.Add(30*day)).Abs() > time.Second {
+		t.Fatalf("reviewAt %v (%v), want 30 days after the suspension", l.ReviewAt, err)
+	}
+	before := suspended()
+	once(later.Add(29 * day))
+	if reviews() != 0 {
+		t.Fatal("reminded a day early")
+	}
+	exec(`UPDATE tenants SET status='active' WHERE id=3`)
+	exec(`UPDATE tenant_billing_links SET billing_suspended=false WHERE tenant_id=3`)
+	once(later.Add(30*day + time.Hour))
+	once(later.Add(30*day + 2*time.Hour))
+	if n := reviews(); n != defaultBrake-1 {
+		t.Fatalf("%d reminders, want one for each of the %d still suspended", n, defaultBrake-1)
+	}
+	if n := count(t, db, `SELECT count(*) FROM tenants WHERE status='archived'`); n != 0 || before == 0 {
+		t.Fatal("a reminder archived a tenant")
+	}
+	exec(`UPDATE tenants SET status='suspended' WHERE id=3`)
+	exec(`UPDATE tenant_billing_links SET billing_suspended=true,acted_for=overdue_since`)
 	// Turned off: nothing more, however long.
 	exec(`UPDATE tenant_billing_settings SET auto_suspend=false`)
 	once(later.Add(60 * 24 * time.Hour))

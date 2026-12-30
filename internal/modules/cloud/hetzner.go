@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -30,12 +31,13 @@ type hzServer struct {
 		Memory float64 `json:"memory"`
 		Disk   int     `json:"disk"`
 	} `json:"server_type"`
-	Datacenter struct {
-		Location struct {
-			Name string `json:"name"`
-		} `json:"location"`
-	} `json:"datacenter"`
-	Image *struct {
+	// Hetzner removed datacenter from servers on 2026-07-01; the location
+	// stands on its own.
+	Location struct {
+		Name string `json:"name"`
+	} `json:"location"`
+	Rescue bool `json:"rescue_enabled"`
+	Image  *struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	} `json:"image"`
@@ -56,9 +58,9 @@ type hzServer struct {
 
 func (s hzServer) machine() Machine {
 	m := Machine{ID: strconv.FormatInt(s.ID, 10), Name: clip(s.Name, maxNameText), Status: normalStatus(s.Status),
-		Type: clip(s.ServerType.Name, 64), Location: clip(s.Datacenter.Location.Name, 64), VCPUs: s.ServerType.Cores,
+		Type: clip(s.ServerType.Name, 64), Location: clip(s.Location.Name, 64), VCPUs: s.ServerType.Cores,
 		MemoryMB: int(s.ServerType.Memory * 1024), DiskGB: s.ServerType.Disk, Tags: cleanTags(s.Labels),
-		Protected: s.Protection.Delete, Volumes: len(s.Volumes)}
+		Protected: s.Protection.Delete, Volumes: len(s.Volumes), Rescue: s.Rescue}
 	if s.Image != nil {
 		m.Image = clip(firstNonEmpty(s.Image.Name, s.Image.Description), 64)
 	}
@@ -131,13 +133,23 @@ func (h *hetzner) Get(ctx context.Context, id string) (Machine, bool, error) {
 }
 
 func (h *hetzner) Create(ctx context.Context, in CreateRequest) (Machine, error) {
-	body := map[string]any{"name": in.Name, "server_type": in.Type, "location": in.Location, "image": in.Image,
+	body := map[string]any{"name": in.Name, "server_type": in.Type, "location": in.Location, "image": imageRef(in.Image),
 		"labels": in.Tags, "start_after_create": true, "public_net": map[string]bool{"enable_ipv4": true, "enable_ipv6": true}}
 	if in.UserData != "" {
 		body["user_data"] = in.UserData
 	}
 	if len(in.SSHKeys) > 0 {
-		body["ssh_keys"] = in.SSHKeys
+		body["ssh_keys"] = numbers(in.SSHKeys)
+	}
+	if in.Firewall != "" {
+		id, err := strconv.ParseInt(in.Firewall, 10, 64)
+		if err != nil {
+			return Machine{}, &ProviderError{Status: 400, Message: "Not a Hetzner firewall ID", Definite: true}
+		}
+		body["firewalls"] = []map[string]int64{{"firewall": id}}
+	}
+	if in.Network != "" {
+		body["networks"] = numbers([]string{in.Network})
 	}
 	var res struct {
 		Server hzServer `json:"server"`
@@ -191,13 +203,19 @@ func (h *hetzner) Catalog(ctx context.Context) (Catalog, error) {
 	var types struct {
 		hzPage
 		ServerTypes []struct {
-			ID         int64   `json:"id"`
-			Name       string  `json:"name"`
-			Cores      int     `json:"cores"`
-			Memory     float64 `json:"memory"`
-			Disk       int     `json:"disk"`
-			Deprecated bool    `json:"deprecated"`
-			Prices     []struct {
+			ID     int64   `json:"id"`
+			Name   string  `json:"name"`
+			Cores  int     `json:"cores"`
+			Memory float64 `json:"memory"`
+			Disk   int     `json:"disk"`
+			// Deprecation and what can be ordered are told per location
+			// since 2025-09-24 (the plain deprecated field is gone).
+			Locations []struct {
+				Name        string           `json:"name"`
+				Available   *bool            `json:"available"`
+				Deprecation *json.RawMessage `json:"deprecation"`
+			} `json:"locations"`
+			Prices []struct {
 				Location     string  `json:"location"`
 				PriceHourly  hzMoney `json:"price_hourly"`
 				PriceMonthly hzMoney `json:"price_monthly"`
@@ -209,8 +227,20 @@ func (h *hetzner) Catalog(ctx context.Context) (Catalog, error) {
 	}
 	for _, t := range types.ServerTypes {
 		st := ServerType{ID: clip(t.Name, 64), Name: clip(strings.ToUpper(t.Name), 64), VCPUs: t.Cores, MemoryMB: int(t.Memory * 1024),
-			DiskGB: t.Disk, Deprecated: t.Deprecated, Locations: map[string]int64{}}
+			DiskGB: t.Disk, Locations: map[string]int64{}}
+		closed, old := map[string]bool{}, 0
+		for _, l := range t.Locations {
+			if l.Deprecation != nil && string(*l.Deprecation) != "null" {
+				old++
+			}
+			closed[l.Name] = l.Available != nil && !*l.Available
+		}
+		st.Deprecated = len(t.Locations) > 0 && old == len(t.Locations)
 		for _, p := range t.Prices {
+			if closed[p.Location] {
+				// Not sold there now: no price, so nothing is created there.
+				continue
+			}
 			if m, err := parseMicros(p.PriceMonthly.Net); err == nil && m > 0 {
 				st.Locations[clip(p.Location, 64)] = m
 				if st.Monthly == 0 || m > st.Monthly {
@@ -255,7 +285,50 @@ func (h *hetzner) Catalog(ctx context.Context) (Catalog, error) {
 			c.Images = append(c.Images, Place{ID: clip(i.Name, 64), Name: clip(firstNonEmpty(i.Description, i.Name), 100)})
 		}
 	}
+	var pricing struct {
+		Pricing struct {
+			Image struct {
+				PerGB hzMoney `json:"price_per_gb_month"`
+			} `json:"image"`
+			Volume struct {
+				PerGB hzMoney `json:"price_per_gb_month"`
+			} `json:"volume"`
+			PrimaryIPs []struct {
+				Type   string `json:"type"`
+				Prices []struct {
+					Monthly hzMoney `json:"price_monthly"`
+				} `json:"prices"`
+			} `json:"primary_ips"`
+		} `json:"pricing"`
+	}
+	if _, err := h.do(ctx, "GET", "/pricing", nil, &pricing); err != nil {
+		return c, err
+	}
+	c.Prices = map[string]int64{}
+	keep := func(name string, m hzMoney) {
+		if v, err := parseMicros(m.Net); err == nil && v > c.Prices[name] {
+			c.Prices[name] = v
+		}
+	}
+	keep(priceSnapshotGB, pricing.Pricing.Image.PerGB)
+	keep(priceVolumeGB, pricing.Pricing.Volume.PerGB)
+	for _, p := range pricing.Pricing.PrimaryIPs {
+		for _, x := range p.Prices {
+			keep(priceIP, x.Monthly)
+		}
+	}
 	return c, nil
+}
+
+// numbers are IDs as Hetzner takes them; anything else is left out.
+func numbers(ids []string) []int64 {
+	out := []int64{}
+	for _, id := range ids {
+		if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // hzMoney is a price as Hetzner writes it: a decimal string, net and gross.

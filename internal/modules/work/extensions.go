@@ -28,6 +28,9 @@ type PluginGrants struct {
 	CardBadges   []string `json:"cardBadges"`
 	Gadgets      []string `json:"gadgets"`
 	RequestForms []string `json:"requestForms"`
+	// CustomerContext may read who a service desk's customers are (plugin
+	// API 24, customercontext.go).
+	CustomerContext []string `json:"customerContext"`
 }
 
 // clean checks and deduplicates the grants.
@@ -36,7 +39,7 @@ func (g PluginGrants) clean() (PluginGrants, error) {
 	for _, l := range []struct {
 		in  []string
 		out *[]string
-	}{{g.FieldTypes, &out.FieldTypes}, {g.CardBadges, &out.CardBadges}, {g.Gadgets, &out.Gadgets}, {g.RequestForms, &out.RequestForms}} {
+	}{{g.FieldTypes, &out.FieldTypes}, {g.CardBadges, &out.CardBadges}, {g.Gadgets, &out.Gadgets}, {g.RequestForms, &out.RequestForms}, {g.CustomerContext, &out.CustomerContext}} {
 		*l.out = []string{}
 		for _, id := range l.in {
 			if !pluginIDPattern.MatchString(id) {
@@ -54,7 +57,7 @@ func (g PluginGrants) clean() (PluginGrants, error) {
 }
 
 // granted names the plugins granted kind (fieldTypes, cardBadges,
-// gadgets, requestForms).
+// gadgets, requestForms, customerContext).
 func (g PluginGrants) granted(kind string) []string {
 	switch kind {
 	case "fieldTypes":
@@ -65,6 +68,8 @@ func (g PluginGrants) granted(kind string) []string {
 		return g.Gadgets
 	case "requestForms":
 		return g.RequestForms
+	case "customerContext":
+		return g.CustomerContext
 	}
 	return nil
 }

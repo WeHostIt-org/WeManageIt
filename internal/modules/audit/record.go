@@ -192,12 +192,15 @@ func templateMatch(template, path string) bool {
 
 // unrecorded are operations whose bodies carry values that must not be
 // stored even redacted, because their keys are the person's own names:
-// Kubernetes Secret data and manifests that may contain Secrets. Their
+// Kubernetes Secret data and manifests that may contain Secrets, and bills. Their
 // handlers record what changed without the values.
 var unrecorded = map[string]bool{
 	"POST /api/environments/{id}/kubernetes/apply":                           true,
 	"POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets":         true,
 	"PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}": true,
+	// A provider's bill, line by line, is not a change to record; the
+	// handler notes its month and size.
+	"POST /api/cloud/invoices": true,
 }
 
 // unaudited are operations that are not recorded at all, because they are

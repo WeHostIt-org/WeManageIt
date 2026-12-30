@@ -86,6 +86,8 @@ const ids = {
   app: "aaaaaaaa-0000-4000-8000-000000000001",
   db: "aaaaaaaa-0000-4000-8000-000000000002",
   policy: "bbbbbbbb-0000-4000-8000-000000000001",
+  picture: "dddddddd-0000-4000-8000-000000000001",
+  hidden: "dddddddd-0000-4000-8000-000000000002",
 };
 const definition = {
   variables: [],
@@ -263,6 +265,20 @@ const runNow = () => {
             text: "Restore over the original location queued",
             link: "#Executions?job=11111111-0000-4000-8000-000000000001",
           },
+          {
+            at: iso(17),
+            kind: "monitor",
+            text: "Storefront is up (420 ms)",
+            link: "#monitor/cccccccc-0000-4000-8000-000000000001",
+            picture: ids.picture,
+          },
+          {
+            at: iso(17),
+            kind: "monitor",
+            text: "Checkout is up (1800 ms)",
+            link: "#monitor/cccccccc-0000-4000-8000-000000000002",
+            picture: ids.hidden,
+          },
         ],
       }),
       step({
@@ -377,6 +393,7 @@ const json = (route, body, status = 200) =>
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+let picture;
 const unknown = [];
 
 async function recoveryAPI(route) {
@@ -471,6 +488,10 @@ async function recoveryAPI(route) {
     });
   }
   if (p === `/runs/${ids.run}` && m === "GET") return json(route, runNow());
+  if (p === `/runs/${ids.run}/pictures/${ids.picture}`)
+    return route.fulfill({ contentType: "image/jpeg", body: picture });
+  if (p === `/runs/${ids.run}/pictures/${ids.hidden}`)
+    return json(route, { error: "You need write permission" }, 403);
   if (p === `/runs/${ids.run}/steps/app/complete` && m === "POST") {
     assert.equal(body.outcome, "done");
     assert.equal(body.note, "storefront answers");
@@ -490,6 +511,7 @@ const noSideways = async (p, name) => {
 
 try {
   await page.goto(base);
+  picture = await page.screenshot({ type: "jpeg" });
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("recovery-admin");
   await page
@@ -527,6 +549,14 @@ try {
   await expect(
     page.getByText("Restores Nightly files, 16 December 02:00"),
   ).toBeVisible();
+  // A check step's picture shows with its evidence; one that needs a right
+  // the person lacks says so instead.
+  const seen = page.getByRole("img", { name: "Page seen by Restore orders" });
+  await seen.first().scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => seen.evaluateAll((l) => l.map((i) => i.naturalWidth > 0)))
+    .toEqual([true]);
+  await expect(page.getByText("You cannot see this picture.")).toHaveCount(1);
   await expect(
     page.getByRole("list", { name: "Run record" }).getByRole("listitem"),
   ).toHaveCount(3);

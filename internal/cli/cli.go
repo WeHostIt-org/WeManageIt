@@ -245,13 +245,22 @@ Firewall (read-only):
   firewall findings [--server NAME] [--status S] [--json]
                               Exposure findings (active by default)
 
-Cloud (read-only; see docs/CLOUD.md):
+Cloud (reads, and the kill switch; see docs/CLOUD.md):
   cloud overview [--json]     Kill switch, connections with their rails, server counts
   cloud servers [--kind K] [--connection NAME] [--json]
                               Servers in the connected accounts
   cloud pools [--json]        Pools with their size, mode and state
   cloud activity [--json]     Creates, destroys, resizes, stops and starts
-  cloud findings [--json]     Billed servers that may not be needed
+  cloud findings [--json]     Billed servers and resources that may not be needed
+  cloud resources [--kind K] [--connection NAME] [--json]
+                              Snapshots, volumes, addresses, firewalls, networks and keys
+  cloud spend [--by GROUP] [--tag NAME] [--month YYYY-MM] [--json]
+                              Estimated spend, the month's end, budgets and revenue
+  cloud prices [--connection NAME] [--location L] [--json]
+                              Sizes with their price, cheapest first
+  cloud limits [--json]       How much of each account's limits is used
+  cloud stop-all --reason TEXT
+                              Turn the kill switch on (only a person turns it off)
 
 AI (see docs/AI-EVALUATIONS.md and docs/AI-LOCAL-MODELS.md):
   ai evals [--json]           Assistant and helper evaluations with their last run

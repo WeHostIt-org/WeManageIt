@@ -208,6 +208,7 @@ export default function CandlestickPanel(props: PanelProps) {
           "obs-chart-with-legend" +
           (legendOpts.placement === "right" ? " right" : "")
         }
+        style={{ maxHeight: height }}
       >
         <div className="obs-chart" style={{ width: chartW, height: chartH }}>
           {showCandles && (

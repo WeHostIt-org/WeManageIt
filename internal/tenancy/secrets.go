@@ -287,6 +287,11 @@ func (m *Module) CreateSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	ctx := tenant.AsPlatform(r.Context())
+	sealed, err := m.SealFor(ctx, a.Tenant, tenantSecretSeal, id, in.Value)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the secret")
+		return
+	}
 	var full, taken bool
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// One at a time per tenant, so that the limit holds.
@@ -297,7 +302,7 @@ func (m *Module) CreateSecret(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO tenant_secrets(id,tenant_id,name,value,purpose,changed_by) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,name) DO NOTHING`,
-			id, int64(a.Tenant), in.Name, m.SealFor(tenantSecretSeal, id, in.Value), in.Purpose, platform.CurrentUser(r).Username)
+			id, int64(a.Tenant), in.Name, sealed, in.Purpose, platform.CurrentUser(r).Username)
 		taken = err == nil && tag.RowsAffected() == 0
 		return err
 	})
@@ -361,7 +366,11 @@ func (m *Module) UpdateSecret(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 503, "Secrets are unavailable")
 			return
 		}
-		sealed = m.SealFor(tenantSecretSeal, id, in.Value)
+		var err error
+		if sealed, err = m.SealFor(r.Context(), a.Tenant, tenantSecretSeal, id, in.Value); err != nil {
+			platform.Error(w, 500, "Could not save the secret")
+			return
+		}
 	}
 	tag, err := m.DB.Exec(tenant.AsPlatform(r.Context()), `UPDATE tenant_secrets SET purpose=$3,value=CASE WHEN $4='' THEN value ELSE $4 END,
  changed_at=CASE WHEN $4='' THEN changed_at ELSE now() END,changed_by=$5,version=version+1 WHERE id::text=$1 AND tenant_id=$2 AND version=$6`, id, int64(a.Tenant), in.Purpose, sealed, platform.CurrentUser(r).Username, in.Version)
@@ -472,7 +481,7 @@ func (m *Module) showSecret(w http.ResponseWriter, r *http.Request, t tenant.ID,
 		platform.Error(w, 500, "Could not record the reveal")
 		return
 	}
-	value, err := m.openSecret(id, sealed)
+	value, err := m.openSecret(r.Context(), t, id, sealed)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the secret")
 		return
@@ -480,11 +489,12 @@ func (m *Module) showSecret(w http.ResponseWriter, r *http.Request, t tenant.ID,
 	platform.JSON(w, 200, SecretReveal{State: "revealed", Value: value, HideSeconds: tenantSecretHidden})
 }
 
-func (m *Module) openSecret(id, sealed string) (string, error) {
-	if m.OpenFor == nil {
+func (m *Module) openSecret(ctx context.Context, t tenant.ID, id, sealed string) (string, error) {
+	// A value that is not bound to a row was not written here.
+	if m.OpenFor == nil || !strings.HasPrefix(sealed, "v2:") {
 		return "", errors.New("Secrets are unavailable")
 	}
-	return m.OpenFor(tenantSecretSeal, id, sealed)
+	return m.OpenFor(ctx, t, tenantSecretSeal, id, sealed)
 }
 
 func secretReason(w http.ResponseWriter, text string) (string, bool) {
@@ -698,7 +708,7 @@ func (m *Module) withSecrets(ctx context.Context, t tenant.ID, definition string
 			return "", &secretMissing{name}
 		}
 		if err == nil {
-			sealed, err = m.openSecret(id, sealed)
+			sealed, err = m.openSecret(ctx, t, id, sealed)
 		}
 		if err != nil {
 			return "", errors.New("The secret " + name + " could not be read")

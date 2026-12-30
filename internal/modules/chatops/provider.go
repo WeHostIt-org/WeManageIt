@@ -170,6 +170,9 @@ func (m *Module) call(ctx context.Context, c Connection, method, address string,
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	if err := m.allowed(ctx, c, req.URL.Hostname()); err != nil {
+		return err
+	}
 	res, err := m.client(c).Do(req)
 	if err != nil {
 		var u *url.Error

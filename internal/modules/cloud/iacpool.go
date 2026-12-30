@@ -150,22 +150,12 @@ func (m *Module) iacMembers(ctx context.Context, p Pool) ([]member, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership,
- NULL::timestamptz FROM cloud_servers s WHERE provider_id::text=$1 AND external_id=ANY($2) AND state = ANY($3) AND tags->>'`+labelEnvironment+`'=$4 ORDER BY created_at DESC,id`,
+	rows, err := m.DB.Query(ctx, `SELECT `+memberColumns+` FROM cloud_servers s WHERE provider_id::text=$1 AND external_id=ANY($2) AND state = ANY($3) AND tags->>'`+labelEnvironment+`'=$4 ORDER BY created_at DESC,id`,
 		p.ProviderID, ids, liveStates, p.IacEnvironmentID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []member
-	for rows.Next() {
-		var x member
-		if err := rows.Scan(&x.id, &x.name, &x.state, &x.env, &x.bound, &x.ext, &x.drainAt, &x.protected, &x.volumes, &x.createdAt, &x.origin, &x.ownership, &x.askedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return scanMembers(rows)
 }
 
 // fillIac counts an IaC pool's members, which have no pool record, and

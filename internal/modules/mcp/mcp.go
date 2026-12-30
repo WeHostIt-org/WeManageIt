@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +26,7 @@ import (
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretscan"
 	"wemanageit/internal/version"
 )
@@ -151,11 +153,12 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	// again as them (see api), so the tools reach only what they may.
 	// Workspace members and AI clients reach it raised by the authorization
 	// layer, and are checked again as themselves the same way.
-	if _, fromRun := platform.FlowRun(r.Context()); !fromRun && !platform.RequireRole(w, r, "admin") {
+	if _, fromRun := platform.FlowRun(r.Context()); !fromRun && !insideTenant(r) && !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	if m.Stopped != nil {
-		if err := m.Stopped(r.Context()); err != nil {
+		// The switch is the platform's, also for a request inside a tenant.
+		if err := m.Stopped(tenant.AsPlatform(r.Context())); err != nil {
 			rpcFail(w, http.StatusServiceUnavailable, -32001, err.Error(), nil)
 			return
 		}
@@ -269,6 +272,10 @@ func (m *Module) handle(r *http.Request, req request) (response, bool) {
 		}
 		return v
 	}
+	instructions := instructions
+	if insideTenant(r) {
+		instructions = tenantInstructions
+	}
 	switch req.Method {
 	case "initialize":
 		var p struct {
@@ -337,6 +344,9 @@ func (m *Module) handle(r *http.Request, req request) (response, bool) {
 
 // list is the caller's tools.
 func (m *Module) list(r *http.Request) ([]Tool, error) {
+	if insideTenant(r) {
+		return m.tenantList(r)
+	}
 	if p, ok := principal(r); ok {
 		if m.AI == nil {
 			return []Tool{}, nil
@@ -366,6 +376,9 @@ func (m *Module) list(r *http.Request) ([]Tool, error) {
 func (m *Module) invoke(r *http.Request, name string, a map[string]any) (any, bool, error) {
 	if a == nil {
 		a = map[string]any{}
+	}
+	if insideTenant(r) {
+		return m.tenantCall(r, name, a)
 	}
 	max := 100
 	if m.AI != nil {
@@ -479,7 +492,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// A read tool's calls only read: GET, and the POST routes that only
 	// read.
 	if ro, _ := r.Context().Value(readOnlyKey{}).(bool); ro && method != "GET" {
-		if p, _, _ := strings.Cut(path, "?"); !readOnlyPost(p) || method != "POST" {
+		if p, _, _ := strings.Cut(path, "?"); !readOnlyPost(p) && !cloudCheckOnly(p, body) || method != "POST" {
 			return errors.New("a read tool cannot change anything")
 		}
 	}
@@ -508,9 +521,17 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// own role: a raise that let them reach MCP does not carry over.
 	// A change a freeze refuses says why, as it does to a person.
 	ctx := platform.WithChangeHolder(personalCtx(r))
+	if insideTenant(r) {
+		// The gate confines each call again as its own route needs.
+		ctx = tenant.With(tenant.AsPlatform(ctx), tenant.Of(ctx))
+	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://core"+path, reader)
 	if err != nil {
 		return err
+	}
+	if insideTenant(r) {
+		// Its security policy may name the addresses it is used from.
+		req.RemoteAddr = net.JoinHostPort(platform.ClientIP(r), "0")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

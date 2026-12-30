@@ -359,6 +359,7 @@ func (m *Module) WatchDigests(ctx context.Context) {
 			// and changed space visibility every five minutes.
 			if i%5 == 0 {
 				m.syncKnowledge(ctx)
+				m.syncTenants(ctx)
 			}
 		}
 	}
@@ -575,7 +576,7 @@ func (m *Module) writeDigest(ctx context.Context, userID string, d Digest) (stri
 	if err != nil {
 		return "", scrub(err, key.Key)
 	}
-	price, priced := m.priceOf(ctx, d.Model)
+	price, priced := m.priceOf(ctx, d.Provider, d.Model)
 	release, err := m.Charge(ctx, userID, d.Provider, priced)
 	if err != nil {
 		return "", err

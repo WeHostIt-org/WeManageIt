@@ -76,12 +76,51 @@ export type Settings = {
   releases: Release[];
   // What happens to an image no rule covers.
   otherImages: "allow" | "warn" | "block";
+  // What agents do about containers that start outside a deployment from
+  // images the rules do not accept.
+  starts: StartsMode;
   // The largest component list taken in, and how many a person or key may
   // hand in per hour.
   sbomLimitMib: number;
   sbomPerHour: number;
   version: number;
 };
+
+export type StartsMode = "allow" | "warn" | "stop";
+
+export type RefusedImage = {
+  imageId: string;
+  references: string[];
+  outcome: Decision["outcome"];
+  reasons: string[];
+};
+export type AllowedImage = {
+  environmentId: string;
+  imageId: string;
+  reference: string;
+  reason: string;
+  createdAt: string;
+  createdBy: string;
+};
+export type StartServer = {
+  environmentId: string;
+  name: string;
+  watching: boolean;
+  sentAt: string | null;
+  error: string;
+  images: RefusedImage[];
+  allowed: AllowedImage[];
+};
+export type Starts = { mode: StartsMode; servers: StartServer[] };
+
+/** startsText is what happens to such a container. */
+export function startsText(mode: StartsMode): string {
+  return {
+    allow: "Containers that start outside a deployment are not checked.",
+    warn: "A container from an image the rules do not accept is reported and keeps running.",
+    stop: "A container from an image the rules do not accept is stopped, also while WeManageIt cannot be reached.",
+  }[mode];
+}
 
 export type Overview = {
   settings: Settings;

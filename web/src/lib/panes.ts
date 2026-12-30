@@ -17,6 +17,7 @@ export const paneNames = [
   "stacks/list",
   "terminals/sessions",
   "website-code/files",
+  "work/issue",
 ] as const;
 export type PaneName = (typeof paneNames)[number];
 

@@ -84,7 +84,7 @@ try {
       host: pg.hostname,
       port: Number(pg.port || 5432),
       user: decodeURIComponent(pg.username),
-      password: "unused",
+      password: decodeURIComponent(pg.password) || "unused",
       dbname: pg.pathname.slice(1),
       sslmode: "disable",
     },
@@ -113,12 +113,15 @@ try {
   const folder = await post(`/api/workspaces/${workspace}/folders`, {
     name: "models",
   });
-  const model = async (name, script) => {
+  const model = async (name, script, runtime = "sql") => {
     const a = await post("/api/actions", {
       workspaceId: workspace,
       name,
-      runtime: "sql",
-      settings: { dialect: "postgresql", connection: "$res:warehouse" },
+      runtime,
+      settings:
+        runtime === "sql"
+          ? { dialect: "postgresql", connection: "$res:warehouse" }
+          : {},
       script,
     });
     await post(
@@ -144,11 +147,13 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
 
   // Creating the pipeline from the page, with a measure.
   await page.goto(base + "/#Pipelines");
-  await expect(page.getByText("No pipelines yet")).toBeVisible();
-  await page.getByRole("button", { name: "New pipeline" }).first().click();
+  await expect(page.getByText("No Pipelines Yet")).toBeVisible();
+  await page.getByRole("button", { name: "New Pipeline" }).first().click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Sales");
-  await dialog.getByLabel("Models folder").selectOption({ label: "models" });
+  await dialog
+    .getByLabel(fieldLabel("Models folder"))
+    .selectOption({ label: "models" });
   await dialog.getByLabel(/^Semantic layer/).fill(
     JSON.stringify({
       measures: [
@@ -163,7 +168,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
       ],
     }),
   );
-  await dialog.getByRole("button", { name: "Create pipeline" }).first().click();
+  await dialog.getByRole("button", { name: "Create Pipeline" }).first().click();
   const graph = page.getByRole("group", { name: "Pipeline graph" });
   await expect(
     graph.getByRole("button", { name: /region_totals/ }),
@@ -172,8 +177,8 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   await expect(graph).toContainText("Not built yet");
 
   // Running it builds both models in order.
-  await page.getByRole("button", { name: "Run pipeline" }).first().click();
-  await expect(page.getByRole("status")).toContainText("The run succeeded", {
+  await page.getByRole("button", { name: "Run Pipeline" }).first().click();
+  await expect(page.getByText("The run succeeded")).toBeVisible({
     timeout: 60000,
   });
   await expect(
@@ -189,11 +194,11 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   await shot(page, "pipelines-inspector");
 
   // Versions: a second run makes v2; rolling back to v1 publishes v3.
-  await page.getByRole("button", { name: "Run with downstream" }).click();
+  await page.getByRole("button", { name: "Run With Downstream" }).click();
   await expect(
     page.getByRole("table", { name: "Runs" }).getByRole("row"),
   ).toHaveCount(3, { timeout: 60000 });
-  await expect(page.getByRole("status")).toContainText("The run succeeded", {
+  await expect(page.getByText("The run succeeded")).toBeVisible({
     timeout: 60000,
   });
   await page
@@ -205,14 +210,14 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   await expect(versions).toContainText("v2");
   await versions
     .getByRole("row", { name: /v1/ })
-    .getByRole("button", { name: "View rows" })
+    .getByRole("button", { name: "View Rows" })
     .click();
   await expect(
     dialog.getByRole("table", { name: "Rows of version 1" }),
   ).toContainText("eu");
   await versions
     .getByRole("row", { name: /v1/ })
-    .getByRole("button", { name: "Roll back" })
+    .getByRole("button", { name: "Roll Back" })
     .click();
   await expect(versions).toContainText("v3");
   await shot(page, "pipelines-versions");
@@ -221,7 +226,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   // Measures by dimension.
   await page.getByLabel(/^revenue/).check();
   await page.getByLabel(fieldLabel("region")).check();
-  await page.getByRole("button", { name: "Show measures" }).click();
+  await page.getByRole("button", { name: "Show Measures" }).click();
   const measures = page.getByRole("table", { name: "Measures" });
   await expect(measures).toContainText("20");
   await expect(measures).toContainText("5");
@@ -235,6 +240,19 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   );
   await shot(page, "pipelines-run");
   await dialog.getByRole("button", { name: "Close" }).click();
+
+  // A DuckDB script in the folder is a model too, and says so.
+  await model(
+    "region_ranks",
+    `-- @model region_ranks
+-- @materialize append
+SELECT region, row_number() OVER (ORDER BY total DESC) AS place FROM region_totals`,
+    "duckdb",
+  );
+  await page.reload();
+  await expect(
+    graph.getByRole("button", { name: /region_ranks/ }),
+  ).toContainText("DuckDB, append");
 
   // Phone width: no sideways scrolling of the page.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -251,6 +269,10 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   console.log(
     "Pipelines browser checks passed: creating a pipeline, the graph, runs, the inspector with tests and lineage, versions and rollback, measures, run steps, phone layout.",
   );
+} catch (e) {
+  if (process.env.WMI_FAILURE_SCREENSHOT)
+    await page.screenshot({ path: process.env.WMI_FAILURE_SCREENSHOT });
+  throw e;
 } finally {
   await page.request
     .post(base + `/api/workspaces/${workspace}/datatables/query`, {

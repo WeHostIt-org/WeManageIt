@@ -107,7 +107,7 @@ func (s readinessSources) startFlow(ctx context.Context, userID, flowID string, 
 }
 
 func (s readinessSources) flowAnswer(ctx context.Context, run string) (bool, json.RawMessage, error) {
-	r, err := s.flows.Run(ctx, run)
+	r, err := s.flows.Started(ctx, run)
 	if err != nil {
 		return true, nil, errors.New("The Flow's run is gone")
 	}
@@ -305,7 +305,7 @@ func (s readinessSources) lookups(ctx context.Context) (readinessLookups, error)
 		// A monitor without alerters of its own follows the alerters' own
 		// choice of types.
 		{"uptime", `SELECT m.id::text,m.active,CASE WHEN cardinality(m.alerters)>0 THEN EXISTS(SELECT 1 FROM alerters a WHERE a.enabled AND a.id=ANY(m.alerters))
- ELSE EXISTS(SELECT 1 FROM alerters a WHERE a.enabled AND (a.uptime_default OR cardinality(a.types)=0 OR '` + alerts.UptimeMonitor + `'=ANY(a.types))) END FROM uptime_monitors m`, func(row func(...any) error) error {
+ ELSE EXISTS(SELECT 1 FROM alerters a WHERE a.enabled AND (a.uptime_default OR cardinality(a.types)=0 OR '` + alerts.UptimeMonitor + `'=ANY(a.types))) END FROM uptime_monitors m WHERE m.tenant_id=1`, func(row func(...any) error) error {
 			var id string
 			var active, routed bool
 			err := row(&id, &active, &routed)

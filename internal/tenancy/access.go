@@ -33,6 +33,9 @@ func validRole(role string) bool {
 	return false
 }
 
+// asViewer is what support access acts as.
+func asViewer(string) string { return "viewer" }
+
 // manages reports whether a tenant role may manage members, invitations
 // and the security policy.
 func manages(role string) bool { return role == "owner" || role == "admin" }
@@ -49,11 +52,26 @@ type Access struct {
 	// Support is set when the person is platform staff acting through a
 	// support access grant rather than as a member.
 	Support *SupportGrant `json:"support,omitempty"`
-	policy  Policy
+	// Reseller says the tenant has customers of its own (resellers.go).
+	Reseller bool `json:"reseller,omitempty"`
+	// RoleName names the person's role when it is one of the tenant's own.
+	RoleName string `json:"roleName,omitempty"`
+	// grants are the person's own role and their groups' (roles.go). Role is
+	// the strongest one for the route a request is for.
+	grants []grant
+	policy Policy
 	// withheld are the sections the platform withheld from the tenant.
 	withheld []string
 	// apiLimit is the tenant's API requests a minute, -1 for no limit.
 	apiLimit int64
+	// parent is the reseller whose customer the tenant is, 0 for none, and
+	// parentRate its API requests a minute, which they share.
+	parent     tenant.ID
+	parentRate int64
+	// passwordMeets is the tenant's password minimum the person's password
+	// was last checked against: 0 when it was not checked since the rule
+	// was set, -1 when it is shorter (passwords.go).
+	passwordMeets int
 }
 
 // SupportGrant is an open support access grant (support.go).
@@ -61,6 +79,8 @@ type SupportGrant struct {
 	ID        string    `json:"id"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Reason    string    `json:"reason"`
+	// Waiting is a request the tenant has not approved yet.
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 func platformAccess() Access {
@@ -97,7 +117,8 @@ func Readable(ctx context.Context, path string) bool {
 			return false
 		}
 		if route, open := openRoute(r); open {
-			return (route.section == "" || !slices.Contains(a.withheld, route.section)) && roleAllows(a.Role, route.min)
+			_, _, ok := a.decide(route.section, route.min)
+			return ok && !slices.Contains(a.withheld, route.section)
 		}
 	}
 	return false
@@ -144,15 +165,15 @@ func (m *Module) StreamCheck(r *http.Request) func(context.Context) error {
 			if st.bound != now.Tenant {
 				return errStreamEnded
 			}
-			now.Role = "viewer"
+			now.lower(asViewer)
 		}
 		if token {
 			if !keyed || key.Tenant != was.Tenant {
 				return errStreamEnded
 			}
-			now.Role = keyTenantRole(now.Role, key.Role)
+			now.lower(func(role string) string { return keyTenantRole(role, key.Role) })
 		}
-		if now.Role != was.Role || !slices.Equal(slices.Sorted(slices.Values(now.withheld)), withheld) {
+		if !now.sameGrants(was) || !slices.Equal(slices.Sorted(slices.Values(now.withheld)), withheld) {
 			return errStreamEnded
 		}
 		return nil
@@ -173,6 +194,11 @@ type standing struct {
 	// signedIn and amr are the session's sign-in time and methods.
 	signedIn time.Time
 	amr      []string
+	// local reports a session begun with an account of WeManageIt's own,
+	// not through an identity provider.
+	local bool
+	// via is the tenant whose own identity provider the session began at.
+	via tenant.ID
 	// options are the tenants other than the platform the person may act
 	// in, as a member or through support access, active or suspended.
 	options []Access
@@ -228,10 +254,13 @@ func (m *Module) load(ctx context.Context, userID, sessionID, host string) (stan
 	})
 	b.Queue(`SELECT t.id,t.slug,t.name,t.status,x.role,x.support_id,x.expires_at,x.reason,
  COALESCE(p.mfa_required,false),COALESCE(p.session_hours,0),COALESCE(p.ip_allow::text[],'{}'),
- COALESCE(wmi_quota_limit(t.id,'api_requests','hard'),-1)
+ COALESCE(p.sso_required,false),COALESCE(p.password_min,0),COALESCE(p.key_days,0),COALESCE((SELECT c.meets FROM tenant_password_checks c WHERE c.tenant_id=t.id AND c.user_id=$1::uuid),0),
+ COALESCE(wmi_quota_limit(t.id,'api_requests','hard'),-1),COALESCE(t.parent_tenant_id,0),
+ CASE WHEN t.parent_tenant_id IS NULL THEN -1 ELSE COALESCE(wmi_quota_limit(t.parent_tenant_id,'api_requests','hard'),-1) END,
+ COALESCE((SELECT r.enabled FROM tenant_resellers r WHERE r.tenant_id=t.id),false)
  FROM (SELECT m.tenant_id,m.role,''::text support_id,NULL::timestamptz expires_at,''::text reason FROM tenant_members m WHERE m.user_id=$1::uuid AND m.removed_at IS NULL
   UNION ALL
-  SELECT s.tenant_id,s.role,s.id::text,s.expires_at,s.reason FROM tenant_support_access s WHERE s.user_id=$1::uuid AND s.ended_at IS NULL AND s.expires_at>now()) x
+  SELECT s.tenant_id,s.role,s.id::text,s.expires_at,s.reason FROM tenant_support_access s WHERE s.user_id=$1::uuid AND `+supportOpen+`) x
  JOIN tenants t ON t.id=x.tenant_id LEFT JOIN tenant_policies p ON p.tenant_id=t.id
  WHERE t.id<>1 AND t.status IN ('active','suspended')`, userID).Query(func(rows pgx.Rows) error {
 		for rows.Next() {
@@ -239,7 +268,7 @@ func (m *Module) load(ctx context.Context, userID, sessionID, host string) (stan
 			var supportID, reason string
 			var expires *time.Time
 			var ips []string
-			if err := rows.Scan(&a.Tenant, &a.Slug, &a.Name, &a.Status, &a.Role, &supportID, &expires, &reason, &a.policy.MFARequired, &a.policy.SessionHours, &ips, &a.apiLimit); err != nil {
+			if err := rows.Scan(&a.Tenant, &a.Slug, &a.Name, &a.Status, &a.Role, &supportID, &expires, &reason, &a.policy.MFARequired, &a.policy.SessionHours, &ips, &a.policy.SSORequired, &a.policy.PasswordMin, &a.policy.KeyDays, &a.passwordMeets, &a.apiLimit, &a.parent, &a.parentRate, &a.Reseller); err != nil {
 				return err
 			}
 			a.policy.IPAllow = ips
@@ -253,9 +282,9 @@ func (m *Module) load(ctx context.Context, userID, sessionID, host string) (stan
 	// The sections the platform withheld from the person's tenants
 	// (sections.go); their routes answer 404 there.
 	withheld := map[tenant.ID][]string{}
-	b.Queue(`SELECT s.tenant_id,s.section FROM tenant_sections s WHERE s.audience='tenant' AND s.hidden AND s.tenant_id IN (
+	b.Queue(`SELECT t.id,s.section FROM tenants t JOIN tenant_sections s ON s.tenant_id IN (t.id,t.parent_tenant_id) WHERE s.audience='tenant' AND s.hidden AND t.id IN (
  SELECT tenant_id FROM tenant_members WHERE user_id=$1::uuid AND removed_at IS NULL
- UNION SELECT tenant_id FROM tenant_support_access WHERE user_id=$1::uuid AND ended_at IS NULL AND expires_at>now())`, userID).Query(func(rows pgx.Rows) error {
+ UNION SELECT tenant_id FROM tenant_support_access WHERE user_id=$1::uuid AND `+supportOpen+`)`, userID).Query(func(rows pgx.Rows) error {
 		for rows.Next() {
 			var id tenant.ID
 			var section string
@@ -267,19 +296,22 @@ func (m *Module) load(ctx context.Context, userID, sessionID, host string) (stan
 		return rows.Err()
 	})
 	if uuidShape.MatchString(sessionID) {
-		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr,
+		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr,provider_id IS NULL,
+ COALESCE((SELECT p.tenant_id FROM tenant_identity_providers p WHERE p.id=sessions.provider_id),0),
  COALESCE((SELECT tenant_id FROM tenant_domain_sessions WHERE session_id=$1::uuid),0) FROM sessions WHERE id=$1::uuid`, sessionID).Query(func(rows pgx.Rows) error {
 			for rows.Next() {
-				if err := rows.Scan(&st.bound, &st.signedIn, &st.amr, &st.domainSession); err != nil {
+				if err := rows.Scan(&st.bound, &st.signedIn, &st.amr, &st.local, &st.via, &st.domainSession); err != nil {
 					return err
 				}
 			}
 			return rows.Err()
 		})
 	}
+	settle := readRoles(b, userID)
 	if err := m.DB.SendBatch(ctx, b).Close(); err != nil {
 		return st, err
 	}
+	settle(st.options)
 	for i := range st.options {
 		st.options[i].withheld = withheld[st.options[i].Tenant]
 	}
@@ -526,7 +558,7 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		// Support access sees what a viewer sees, whatever role an older
 		// grant names.
 		if acc.Support != nil {
-			acc.Role = "viewer"
+			acc.lower(asViewer)
 		}
 		// A key acts in the tenant with no more than its own role: an
 		// owner's viewer key is a viewer there, for the route minimums, the
@@ -534,9 +566,9 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		// sections) and the rights the tenant role brings, as well as for
 		// the instance role below.
 		if token {
-			acc.Role = keyTenantRole(acc.Role, key.Role)
+			acc.lower(func(role string) string { return keyTenantRole(role, key.Role) })
 		}
-		if acc.Support == nil {
+		if acc.Support == nil && !isRun(ctx) {
 			// Reading one's tenants and switching away stay possible from an
 			// address the list refuses, so a session chosen for this tenant
 			// (platform staff who are also members, people of several
@@ -551,12 +583,28 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 				platform.Error(w, 401, "This tenant's session lifetime has ended. Please sign in.")
 				return r, false
 			}
+			if acc.policy.SSORequired && acc.Role != "owner" && !own && !token && st.via != acc.Tenant {
+				platform.JSON(w, 403, map[string]any{"error": "This tenant signs in with its own identity provider. Connect your account to it under Your Account, then sign in with it.", "providerRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
 			secondFactor := m.SecondFactor != nil && m.SecondFactor(st.amr)
 			if token {
 				secondFactor = key.SecondFactor
 			}
 			if acc.policy.MFARequired && !own && !secondFactor {
 				platform.JSON(w, 403, map[string]any{"error": "This tenant requires a second factor. Set one up under Settings, Your Account, then sign in again.", "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
+			if token && acc.policy.KeyDays > 0 && !key.Created.IsZero() && time.Since(key.Created) > time.Duration(acc.policy.KeyDays)*24*time.Hour {
+				platform.Error(w, 403, "This API key is older than this tenant's security policy allows ("+strconv.Itoa(acc.policy.KeyDays)+" days). Create a new one.")
+				return r, false
+			}
+			if min := acc.policy.PasswordMin; min > 0 && !own && !token && st.local && slices.Contains(st.amr, "pwd") && acc.passwordMeets < min {
+				said := "This tenant now has a rule about password length. Sign out and in again so yours can be checked."
+				if acc.passwordMeets < 0 {
+					said = "This tenant asks for a password of at least " + strconv.Itoa(min) + " characters. Change yours under Your Account, then sign in again."
+				}
+				platform.JSON(w, 403, map[string]any{"error": said, "passwordRequired": true, "signInAgain": acc.passwordMeets >= 0, "request_id": w.Header().Get(platform.RequestIDHeader)})
 				return r, false
 			}
 		}
@@ -568,9 +616,18 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			platform.Error(w, 404, "Not found")
 			return r, false
 		}
-		if open && !own && !roleAllows(acc.Role, route.min) {
-			platform.Error(w, 403, "Your role in this tenant does not allow this")
-			return r, false
+		if open && !own {
+			role, servers, ok := acc.decide(route.section, route.min)
+			if !ok {
+				platform.Error(w, 403, "Your role in this tenant does not allow this")
+				return r, false
+			}
+			// The handler sees the role that opened the route, and only the
+			// servers it holds for.
+			acc.Role = role
+			if servers != nil {
+				ctx = tenant.WithServers(ctx, servers)
+			}
 		}
 		// Support access only looks: what it could write (an API key, a
 		// read mark) would be the support person's own, inside the tenant,
@@ -579,7 +636,7 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			platform.Error(w, 403, "Support access is read-only")
 			return r, false
 		}
-		if acc.Status == "suspended" && !safeMethod(r.Method) && !own {
+		if acc.Status == "suspended" && !safeMethod(r.Method) && !own && !matchAny(suspendedWrites, r) {
 			platform.JSON(w, 403, map[string]any{"error": suspendedNotice, "suspended": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
 			return r, false
 		}
@@ -590,8 +647,17 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		// tenant's minute with requests it would refuse anyway; the person's
 		// own account, the choice of tenant and the platform's support
 		// access (read-only) neither count nor are refused.
-		if acc.apiLimit >= 0 && !own && acc.Support == nil {
-			if within, wait := m.rates.take(acc.Tenant, acc.apiLimit, time.Now()); !within {
+		// A customer's requests count towards its reseller's minute too.
+		if acc.apiLimit >= 0 && !own && acc.Support == nil && !partOfSearch(ctx) {
+			now := time.Now()
+			within, wait := true, 0
+			if acc.parent != 0 && acc.parentRate >= 0 {
+				within, wait = m.rates.take(acc.parent, acc.parentRate, now)
+			}
+			if within && acc.apiLimit >= 0 {
+				within, wait = m.rates.take(acc.Tenant, acc.apiLimit, now)
+			}
+			if !within {
 				w.Header().Set("Retry-After", strconv.Itoa(wait))
 				platform.JSON(w, 429, map[string]any{"error": "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute. Try again shortly.",
 					"quota": platform.QuotaHit{Kind: "api_requests", Limit: acc.apiLimit, Message: "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute."}, "request_id": w.Header().Get(platform.RequestIDHeader)})
@@ -618,6 +684,8 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 	ctx = tenant.WithStaff(ctx, st.staff)
 	if confined {
 		ctx = tenant.Confine(ctx)
+	} else if acc.Tenant == tenant.Platform && scopedPath(r.URL.Path) {
+		ctx = tenant.Scope(ctx)
 	}
 	ctx = context.WithValue(ctx, accessKey{}, acc)
 	return r.WithContext(ctx), true
@@ -680,7 +748,17 @@ type Policy struct {
 	MFARequired  bool     `json:"mfaRequired"`
 	SessionHours int      `json:"sessionHours"`
 	IPAllow      []string `json:"ipAllow"`
-	Version      int      `json:"version"`
+	// PasswordMin is the shortest password in characters (0 keeps the
+	// platform's 12), KeyDays the oldest an API key may be (0 keeps the
+	// platform's) and SupportApproval holds back the platform's support
+	// access until an Owner or Admin approves it (support.go).
+	PasswordMin     int  `json:"passwordMin"`
+	KeyDays         int  `json:"keyDays"`
+	SupportApproval bool `json:"supportApproval"`
+	// SSORequired holds members other than Owners to the tenant's own
+	// identity provider; it is set on the Sign-In page (identity.go).
+	SSORequired bool `json:"-"`
+	Version     int  `json:"version"`
 }
 
 // allows reports whether a client address passes the IP allow-list; an

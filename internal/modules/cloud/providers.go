@@ -51,6 +51,15 @@ type Connection struct {
 	CreatedMonthly string `json:"createdMonthly"`
 	Revision       int    `json:"revision"`
 	CreatedBy      string `json:"createdBy"`
+	// Options are the provider's own settings that are not secret.
+	Options Options `json:"options"`
+	// ServerLimit is the account's limit of servers, typed by an
+	// administrator where the provider does not report it; 0 is unknown.
+	ServerLimit int `json:"serverLimit"`
+	// ResourcesAt is when snapshots, volumes and the rest were last read,
+	// and ResourcesMessage why the last read of them failed.
+	ResourcesAt      *time.Time `json:"resourcesAt"`
+	ResourcesMessage string     `json:"resourcesMessage"`
 }
 
 // ConnectionInput adds or changes a connection. Token is write-only: empty
@@ -67,6 +76,48 @@ type ConnectionInput struct {
 	MaxMemoryGB int    `json:"maxMemoryGb"`
 	MaxMonthly  string `json:"maxMonthly"`
 	Revision    int    `json:"revision"`
+	// Options and ServerLimit left out keep what is saved.
+	Options     *Options `json:"options,omitempty"`
+	ServerLimit *int     `json:"serverLimit,omitempty"`
+}
+
+var projectRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var openstackUserRE = regexp.MustCompile(`^[\x21-\x7e]{1,64}$`)
+
+// checkOptions checks a provider's own settings; only OVHcloud has any.
+func checkOptions(provider string, o *Options) error {
+	if provider != OVH {
+		if o != nil && (o.Project != "" || o.User != "" || len(o.Regions) > 0) {
+			return errors.New("This provider needs only its API token")
+		}
+		return nil
+	}
+	if o == nil {
+		return errors.New("OVHcloud needs the project's ID, its OpenStack user and the regions to read")
+	}
+	o.Project, o.User = strings.ToLower(strings.TrimSpace(o.Project)), strings.TrimSpace(o.User)
+	if !projectRE.MatchString(o.Project) {
+		return errors.New("The project ID is 32 letters and digits, as OVHcloud shows it under the project's name")
+	}
+	if !openstackUserRE.MatchString(o.User) {
+		return errors.New("Type the OpenStack user's name, such as user-AbC123")
+	}
+	seen, regions := map[string]bool{}, []string{}
+	for _, r := range o.Regions {
+		r = strings.ToUpper(strings.TrimSpace(r))
+		if !regionPattern.MatchString(r) {
+			return errors.New("A region is a name such as GRA11 or DE1")
+		}
+		if !seen[r] {
+			seen[r] = true
+			regions = append(regions, r)
+		}
+	}
+	if len(regions) < 1 || len(regions) > 10 {
+		return errors.New("Choose 1 to 10 regions")
+	}
+	o.Regions = regions
+	return nil
 }
 
 var nameRE = regexp.MustCompile(`^[\pL\pN][\pL\pN _.,:()+&/-]*$`)
@@ -80,7 +131,10 @@ func (in *ConnectionInput) check(adding bool) (int64, error) {
 	}
 	if adding {
 		if _, ok := providerInfo(in.Provider); !ok {
-			return 0, errors.New("Choose Hetzner Cloud or DigitalOcean")
+			return 0, errors.New("Choose Hetzner Cloud, DigitalOcean or OVHcloud")
+		}
+		if err := checkOptions(in.Provider, in.Options); err != nil {
+			return 0, err
 		}
 		if in.Token == "" {
 			return 0, errors.New("Paste the provider's API token")
@@ -91,6 +145,9 @@ func (in *ConnectionInput) check(adding bool) (int64, error) {
 	}
 	if in.MaxServers < 0 || in.MaxServers > 500 || in.MaxVCPUs < 0 || in.MaxVCPUs > 512 || in.MaxMemoryGB < 0 || in.MaxMemoryGB > 4096 {
 		return 0, errors.New("Keep the rails within 500 servers, 512 vCPUs and 4096 GB of memory")
+	}
+	if in.ServerLimit != nil && (*in.ServerLimit < 0 || *in.ServerLimit > 100000) {
+		return 0, errors.New("The account's server limit is 0 (unknown) to 100000")
 	}
 	monthly := int64(0)
 	if strings.TrimSpace(in.MaxMonthly) != "" {
@@ -109,7 +166,7 @@ func (in *ConnectionInput) check(adding bool) (int64, error) {
 }
 
 const connectionColumns = `p.id::text,p.name,p.provider,p.currency,p.sync,p.actions,p.destroy,p.max_servers,p.max_vcpus,p.max_memory_gb,p.max_monthly,
- p.state,p.message,p.checked_at,p.ok_at,p.revision,p.created_by,
+ p.state,p.message,p.checked_at,p.ok_at,p.revision,p.created_by,p.options,p.server_limit,p.resources_at,p.resources_message,
  (SELECT count(*) FROM cloud_servers s WHERE s.provider_id=p.id AND s.state<>'gone'),
  (SELECT count(*) FROM cloud_servers s WHERE s.provider_id=p.id AND s.origin='created' AND s.state NOT IN ('gone','destroyed','failed')),
  (SELECT COALESCE(sum(s.monthly),0) FROM cloud_servers s WHERE s.provider_id=p.id AND s.origin='created' AND s.state NOT IN ('gone','destroyed','failed'))`
@@ -117,8 +174,14 @@ const connectionColumns = `p.id::text,p.name,p.provider,p.currency,p.sync,p.acti
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var max, created int64
+	var options []byte
 	err := row.Scan(&c.ID, &c.Name, &c.Provider, &c.Currency, &c.Sync, &c.Actions, &c.Destroy, &c.MaxServers, &c.MaxVCPUs, &c.MaxMemoryGB, &max,
-		&c.State, &c.Message, &c.CheckedAt, &c.OKAt, &c.Revision, &c.CreatedBy, &c.Servers, &c.Created, &created)
+		&c.State, &c.Message, &c.CheckedAt, &c.OKAt, &c.Revision, &c.CreatedBy, &options, &c.ServerLimit, &c.ResourcesAt, &c.ResourcesMessage,
+		&c.Servers, &c.Created, &created)
+	_ = json.Unmarshal(options, &c.Options)
+	if c.Options.Regions == nil {
+		c.Options.Regions = []string{}
+	}
 	c.MaxMonthly, c.CreatedMonthly = formatMicros(max), formatMicros(created)
 	return c, err
 }
@@ -194,10 +257,10 @@ func (m *Module) addProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO cloud_providers(id,name,provider,token,currency,sync,actions,destroy,max_servers,max_vcpus,max_memory_gb,max_monthly,created_by)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+	if _, err = tx.Exec(ctx, `INSERT INTO cloud_providers(id,name,provider,token,currency,sync,actions,destroy,max_servers,max_vcpus,max_memory_gb,max_monthly,created_by,options,server_limit)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 		id, in.Name, in.Provider, m.Vault.SealFor(tokenPurpose, id, in.Token), info.Currency, in.Sync, in.Actions, in.Destroy,
-		in.MaxServers, in.MaxVCPUs, in.MaxMemoryGB, monthly, u.Username); err != nil {
+		in.MaxServers, in.MaxVCPUs, in.MaxMemoryGB, monthly, u.Username, optionsJSON(in.Options), limitOf(in.ServerLimit)); err != nil {
 		if strings.Contains(err.Error(), "cloud_providers_name") {
 			platform.Error(w, 409, "Another connection has this name")
 			return
@@ -219,9 +282,25 @@ func (m *Module) addProvider(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 201, c)
 }
 
+func optionsJSON(o *Options) []byte {
+	if o == nil {
+		return []byte("{}")
+	}
+	b, _ := json.Marshal(o)
+	return b
+}
+
+func limitOf(n *int) int {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
 func auditConnection(in ConnectionInput, monthly int64) map[string]any {
 	return map[string]any{"name": in.Name, "provider": in.Provider, "sync": in.Sync, "actions": in.Actions, "destroy": in.Destroy,
-		"maxServers": in.MaxServers, "maxVcpus": in.MaxVCPUs, "maxMemoryGb": in.MaxMemoryGB, "maxMonthly": formatMicros(monthly), "tokenChanged": in.Token != ""}
+		"maxServers": in.MaxServers, "maxVcpus": in.MaxVCPUs, "maxMemoryGb": in.MaxMemoryGB, "maxMonthly": formatMicros(monthly), "tokenChanged": in.Token != "",
+		"options": in.Options, "serverLimit": in.ServerLimit}
 }
 
 func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
@@ -249,6 +328,38 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Provider = before.Provider
+	if in.Options == nil {
+		in.Options = &before.Options
+	}
+	if in.ServerLimit == nil {
+		in.ServerLimit = &before.ServerLimit
+	}
+	if in.Provider != OVH {
+		in.Options = &Options{}
+	}
+	if err = checkOptions(in.Provider, in.Options); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.Options.Project != before.Options.Project {
+		platform.Error(w, 409, "A connection keeps its project; add another connection for another project")
+		return
+	}
+	if in.Options.User != before.Options.User && in.Token == "" {
+		platform.Error(w, 400, "Type the new OpenStack user's password as well")
+		return
+	}
+	// A region that is no longer read would make its servers look gone.
+	for _, r := range before.Options.Regions {
+		var left int
+		if !slicesContains(in.Options.Regions, r) {
+			_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM cloud_servers WHERE provider_id::text=$1 AND origin='created' AND location=$2 AND state = ANY($3)`, id, r, liveStates).Scan(&left)
+		}
+		if left > 0 {
+			platform.Error(w, 409, "WeManageIt still has servers it created in "+r+"; keep the region until they are gone")
+			return
+		}
+	}
 	beforeMax, _ := parseMicros(before.MaxMonthly)
 	loosens := (in.Actions && !before.Actions) || (in.Destroy && !before.Destroy) || in.MaxServers > before.MaxServers || in.MaxVCPUs > before.MaxVCPUs ||
 		in.MaxMemoryGB > before.MaxMemoryGB || monthly > beforeMax || in.Token != ""
@@ -261,10 +372,10 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	q := `UPDATE cloud_providers SET name=$2,sync=$3,actions=$4,destroy=$5,max_servers=$6,max_vcpus=$7,max_memory_gb=$8,max_monthly=$9,revision=revision+1 WHERE id::text=$1 AND revision=$10 AND archived_at IS NULL`
-	args := []any{id, in.Name, in.Sync, in.Actions, in.Destroy, in.MaxServers, in.MaxVCPUs, in.MaxMemoryGB, monthly, in.Revision}
+	q := `UPDATE cloud_providers SET name=$2,sync=$3,actions=$4,destroy=$5,max_servers=$6,max_vcpus=$7,max_memory_gb=$8,max_monthly=$9,options=$11,server_limit=$12,revision=revision+1 WHERE id::text=$1 AND revision=$10 AND archived_at IS NULL`
+	args := []any{id, in.Name, in.Sync, in.Actions, in.Destroy, in.MaxServers, in.MaxVCPUs, in.MaxMemoryGB, monthly, in.Revision, optionsJSON(in.Options), *in.ServerLimit}
 	if in.Token != "" {
-		q = `UPDATE cloud_providers SET name=$2,sync=$3,actions=$4,destroy=$5,max_servers=$6,max_vcpus=$7,max_memory_gb=$8,max_monthly=$9,revision=revision+1,token=$11,state='unknown',message='' WHERE id::text=$1 AND revision=$10 AND archived_at IS NULL`
+		q = `UPDATE cloud_providers SET name=$2,sync=$3,actions=$4,destroy=$5,max_servers=$6,max_vcpus=$7,max_memory_gb=$8,max_monthly=$9,options=$11,server_limit=$12,revision=revision+1,token=$13,state='unknown',message='' WHERE id::text=$1 AND revision=$10 AND archived_at IS NULL`
 		args = append(args, m.Vault.SealFor(tokenPurpose, id, in.Token))
 	}
 	tag, err := tx.Exec(ctx, q, args...)
@@ -281,7 +392,7 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	beforeIn := ConnectionInput{Name: before.Name, Provider: before.Provider, Sync: before.Sync, Actions: before.Actions, Destroy: before.Destroy,
-		MaxServers: before.MaxServers, MaxVCPUs: before.MaxVCPUs, MaxMemoryGB: before.MaxMemoryGB}
+		MaxServers: before.MaxServers, MaxVCPUs: before.MaxVCPUs, MaxMemoryGB: before.MaxMemoryGB, Options: &before.Options, ServerLimit: &before.ServerLimit}
 	if err = platform.AuditTx(ctx, tx, r, "cloud.provider.change", id, "success", auditConnection(beforeIn, beforeMax), auditConnection(in, monthly)); err != nil {
 		platform.Error(w, 500, "Could not save the connection")
 		return
@@ -354,6 +465,8 @@ func (m *Module) refreshProvider(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	err := m.syncConnection(c, id, true)
 	platform.Audit(m.DB, r, "cloud.provider.refresh", id, outcome(err))
+	// What waits for the provider's answer goes on now, not at the next tick.
+	m.syncSoon("")
 	conn, _ := m.connection(ctx, id)
 	platform.JSON(w, 200, conn)
 }
@@ -368,7 +481,9 @@ func outcome(err error) string {
 // provider opens a connection's token and returns its API.
 func (m *Module) provider(ctx context.Context, id string) (Provider, string, error) {
 	var kind, sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT provider,token FROM cloud_providers WHERE id::text=$1 AND archived_at IS NULL`, id).Scan(&kind, &sealed); err != nil {
+	var raw []byte
+	var opts Options
+	if err := m.DB.QueryRow(ctx, `SELECT provider,token,options FROM cloud_providers WHERE id::text=$1 AND archived_at IS NULL`, id).Scan(&kind, &sealed, &raw); err != nil {
 		return nil, "", errors.New("There is no such provider connection")
 	}
 	if m.Vault == nil {
@@ -378,7 +493,8 @@ func (m *Module) provider(ctx context.Context, id string) (Provider, string, err
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the provider token")
 	}
-	p, err := newProvider(kind, token, m.client(), cacheFor{m.Perf, id, tokenVersion(sealed)})
+	_ = json.Unmarshal(raw, &opts)
+	p, err := newProvider(kind, token, opts, m.client(), cacheFor{m.Perf, id, tokenVersion(sealed)})
 	return p, kind, err
 }
 
@@ -388,7 +504,10 @@ type CatalogView struct {
 	Locations []Place       `json:"locations"`
 	Images    []Place       `json:"images"`
 	Currency  string        `json:"currency"`
-	ReadAt    *time.Time    `json:"readAt"`
+	// Prices are a month's price of a gigabyte of snapshot (snapshot-gb)
+	// and of volume (volume-gb), and of an unused address (ip).
+	Prices map[string]string `json:"prices"`
+	ReadAt *time.Time        `json:"readAt"`
 }
 
 // CatalogType is a server type with its price as text.
@@ -411,7 +530,7 @@ func (m *Module) catalogOf(ctx context.Context, id string) (CatalogView, error) 
 	if err != nil {
 		return CatalogView{}, err
 	}
-	v := CatalogView{Types: []CatalogType{}, Locations: []Place{}, Images: []Place{}, Currency: c.Currency}
+	v := CatalogView{Types: []CatalogType{}, Locations: []Place{}, Images: []Place{}, Prices: map[string]string{}, Currency: c.Currency}
 	rows, err := m.DB.Query(ctx, `SELECT kind,item,name,vcpus,memory_mb,disk_gb,monthly,hourly,prices,deprecated,read_at FROM cloud_catalog_cache WHERE provider_id::text=$1 ORDER BY kind,vcpus,memory_mb,item`, id)
 	if err != nil {
 		return v, err
@@ -445,6 +564,9 @@ func (m *Module) catalogOf(ctx context.Context, id string) (CatalogView, error) 
 			v.Locations = append(v.Locations, Place{ID: item, Name: name})
 		case "image":
 			v.Images = append(v.Images, Place{ID: item, Name: name})
+		case "price":
+			// Small prices keep their fourth decimal.
+			v.Prices[item] = formatSmall(monthly)
 		}
 	}
 	return v, rows.Err()
@@ -497,7 +619,24 @@ func (m *Module) storeCatalog(ctx context.Context, id string, c Catalog) error {
 			}
 		}
 	}
+	for name, p := range c.Prices {
+		if p <= 0 {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO cloud_catalog_cache(provider_id,kind,item,name,monthly,read_at) VALUES($1::uuid,'price',$2,$2,$3,$4) ON CONFLICT DO NOTHING`, id, name, p, now); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
+}
+
+// unitPrice is one of Catalog.Prices from the stored catalog; 0 is unknown.
+func (m *Module) unitPrice(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, provider, name string) int64 {
+	var p int64
+	_ = q.QueryRow(ctx, `SELECT monthly FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind='price' AND item=$2`, provider, name).Scan(&p)
+	return p
 }
 
 // priceOf is a type's monthly price at a location from the stored

@@ -17,28 +17,29 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 func (m *Module) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/flows", m.list)
-	mux.HandleFunc("POST /api/flows", m.save)
+	mux.HandleFunc("GET /api/flows", m.opened(m.list))
+	mux.HandleFunc("POST /api/flows", m.opened(m.save))
 	mux.HandleFunc("GET /api/flows/languages", m.languages)
 	mux.HandleFunc("GET /api/flows/insights", m.insights)
 	mux.HandleFunc("PUT /api/flows/{id}/insights", m.setSaved)
-	mux.HandleFunc("POST /api/flows/check", m.checkDefinition)
-	mux.HandleFunc("POST /api/flows/test", m.test)
+	mux.HandleFunc("POST /api/flows/check", m.opened(m.checkDefinition))
+	mux.HandleFunc("POST /api/flows/test", m.opened(m.test))
 	mux.HandleFunc("POST /api/flows/openflow", m.parse)
-	mux.HandleFunc("GET /api/flows/{id}", m.get)
-	mux.HandleFunc("PUT /api/flows/{id}", m.save)
-	mux.HandleFunc("DELETE /api/flows/{id}", m.remove)
+	mux.HandleFunc("GET /api/flows/{id}", m.opened(m.get))
+	mux.HandleFunc("PUT /api/flows/{id}", m.opened(m.save))
+	mux.HandleFunc("DELETE /api/flows/{id}", m.opened(m.remove))
 	mux.HandleFunc("GET /api/flows/{id}/openflow", m.export)
-	mux.HandleFunc("POST /api/flows/{id}/run", m.run)
+	mux.HandleFunc("POST /api/flows/{id}/run", m.opened(m.run))
 	mux.HandleFunc("POST /api/flows/{id}/call", m.call)
-	mux.HandleFunc("GET /api/flows/{id}/runs", m.runs)
-	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
-	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
-	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
-	mux.HandleFunc("POST /api/flow-runs/{job}/cancel-retry", m.cancelRetry)
+	mux.HandleFunc("GET /api/flows/{id}/runs", m.opened(m.runs))
+	mux.HandleFunc("GET /api/flow-runs/{job}", m.opened(m.runDetail))
+	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.opened(m.cancelRun))
+	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.opened(m.restart))
+	mux.HandleFunc("POST /api/flow-runs/{job}/cancel-retry", m.opened(m.cancelRetry))
 	m.registerGraph(mux)
 	m.registerExpressions(mux)
 	m.registerAI(mux)
@@ -46,7 +47,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/work-rules", m.workRules)
 	m.registerBinary(mux)
 	m.registerEvals(mux)
+	m.registerAgentConfigs(mux)
 	m.registerBuild(mux)
+	m.registerDev(mux)
 	m.registerRAG(mux)
 }
 
@@ -303,6 +306,8 @@ func (m *Module) saveFlow(ctx context.Context, in Input, id string, u platform.U
 			return Flow{}, &SaveError{404, "Flow not found"}
 		}
 		workspace = current.WorkspaceID
+	} else if inTenant(ctx) {
+		workspace = tenantWorkspace(tenant.Of(ctx))
 	} else if workspace == "" {
 		workspace = workspaces.DefaultID
 	} else if !workspaces.Exists(ctx, m.DB, workspace) {
@@ -410,7 +415,8 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Schedules run this flow; delete them first")
 		return
 	}
-	if m.Trash != nil {
+	// A tenant has no trash: the page asks before it deletes.
+	if m.Trash != nil && !inTenant(r.Context()) {
 		if err = m.Trash(r.Context(), tx, "flow", r.PathValue("id"), user); err != nil {
 			platform.Error(w, 500, "Could not move the flow to the trash")
 			return
@@ -449,7 +455,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 // enqueue queues a run of a plan.
 func (m *Module) enqueue(r *http.Request, p plan, resource, label string) (jobs.Job, error) {
 	p.Caps = append(p.Caps, platform.RunCapsFrom(r.Context())...)
-	return m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "flow.run", resource, label, p)
+	return m.Jobs.Enqueue(asTenantsWork(r.Context()), platform.CurrentUser(r), "flow.run", resource, label, p)
 }
 
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
@@ -689,6 +695,7 @@ func (m *Module) Run(ctx context.Context, job string) (Run, error) {
 	_ = json.Unmarshal(steps, &out.Steps)
 	if out.Kind == KindGraph {
 		if g, err := m.openGraph(sealed); err == nil {
+			g = g.asDrawn()
 			out.Graph = &g
 		}
 		out.Nodes = m.nodeRuns(ctx, out.JobID)
@@ -815,6 +822,18 @@ func toString(v any) string {
 // what keeps a developer in one workspace out of another's steps.
 func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, workspace *string, flowID string) bool {
 	ctx := r.Context()
+	if inTenant(ctx) {
+		// The gate let only those who may change Flows here.
+		*workspace = tenantWorkspace(tenant.Of(ctx))
+		if flowID == "" {
+			return true
+		}
+		if _, err := m.load(ctx, "", flowID); err != nil {
+			platform.Error(w, 404, "Flow not found")
+			return false
+		}
+		return true
+	}
 	if flowID == "" {
 		if *workspace == "" {
 			*workspace = workspaces.DefaultID

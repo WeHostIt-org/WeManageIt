@@ -345,9 +345,17 @@
 }
 
 /* Pipelines: the graph lays sources and models out in columns by depth. */
-.pl-picker {
-  max-width: 24rem;
+.pl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-12);
   margin-bottom: var(--gap);
+}
+.pl-bar .field {
+  flex: 0 1 24rem;
+  margin: 0;
 }
 .pl-graph {
   position: relative;
@@ -372,7 +380,7 @@
   gap: var(--space-2);
   line-height: 1.3;
   width: 200px;
-  height: 64px;
+  height: 72px;
   padding: var(--space-6) var(--space-10);
   text-align: left;
   font-size: var(--text-detail);
@@ -581,4 +589,47 @@
 }
 .sr-field code {
   overflow-wrap: anywhere;
+}
+
+/* dbt projects and macro libraries, on the Pipelines page. */
+.pl-under {
+  display: block;
+  font-weight: 400;
+}
+.pl-editor {
+  height: 20rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-tag);
+  overflow: hidden;
+}
+.pl-editor .code-editor-host {
+  height: 100%;
+  border: 0;
+}
+.pl-editor.tall {
+  height: min(60vh, 36rem);
+}
+.pl-note {
+  margin: 0;
+  padding: var(--space-10) var(--space-16);
+  border-bottom: 1px solid var(--divider);
+}
+.pl-run-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.pl-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pl-node-actions {
+  flex-wrap: wrap;
+}
+.pl-actions {
+  flex-wrap: wrap;
+}
+.pl-run-line ~ .table-wrap {
+  margin-bottom: var(--space-16);
 }

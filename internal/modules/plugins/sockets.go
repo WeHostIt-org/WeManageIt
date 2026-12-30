@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // WebSockets to pinned hosts (API 6, item 26; storage S1). TrueNAS's API
@@ -46,9 +47,10 @@ func (m *Module) socket(w http.ResponseWriter, r *http.Request) {
 	var raw []byte
 	var plugin, conn string
 	var login bool
+	var forTenant tenant.ID
 	var expires time.Time
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,expires_at FROM plugin_tokens WHERE digest=$1 AND expires_at>now() AND NOT tool`, tokenDigest(token)).
-		Scan(&raw, &plugin, &conn, &login, &expires); err != nil {
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,expires_at,for_tenant FROM plugin_tokens WHERE digest=$1 AND expires_at>now() AND NOT tool`, tokenDigest(token)).
+		Scan(&raw, &plugin, &conn, &login, &expires, &forTenant); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
 	}
@@ -78,12 +80,12 @@ func (m *Module) socket(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "A pinned host is reached over wss")
 		return
 	}
-	e, err := m.egressContext(r.Context(), plugin, conn, login)
+	e, err := m.egressContext(r.Context(), plugin, conn, login, forTenant)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	client, err := egressClient(pin, e.Private && e.named(target.Host), target.Host)
+	client, err := e.client(pin, target.Host)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

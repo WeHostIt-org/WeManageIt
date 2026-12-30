@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Register adds the module's routes.
@@ -48,6 +49,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 
 // Run processes signals and escalations, and prunes old incidents.
 func (m *Module) Run(ctx context.Context) {
+	// The platform's own rows; tenants' work runs beside it (tenants.go).
+	ctx = own(ctx)
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	prune := time.NewTicker(time.Hour)
@@ -66,11 +69,13 @@ func (m *Module) Run(ctx context.Context) {
 			slog.ErrorContext(ctx, "Incidents: processing signals failed", "error", err)
 		}
 		m.background(ctx)
+		m.startTenants(ctx)
 	}
 }
 
 func (m *Module) prune(ctx context.Context) {
-	_, _ = m.DB.Exec(ctx, `DELETE FROM incidents WHERE state='resolved' AND resolved_at < now() - make_interval(days=>(SELECT retention_days FROM incident_settings WHERE id=1))`)
+	// Every tenant's, each by its own setting.
+	_, _ = m.DB.Exec(tenant.AsPlatform(ctx), `DELETE FROM incidents WHERE state='resolved' AND resolved_at < now() - make_interval(days=>COALESCE((SELECT retention_days FROM incident_settings s WHERE s.tenant_id=incidents.tenant_id),730))`)
 }
 
 // IncidentPage is a page of incidents.
@@ -220,6 +225,10 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "An incident needs a title of up to 200 characters and a severity of 1–4")
 		return
 	}
+	if inTenant(r.Context()) && len(in.Resources)+len(in.AssetIDs) > 0 {
+		platform.Error(w, 400, "An incident in a tenant is described in words, without resources")
+		return
+	}
 	reach := platform.Reaching(r, "read")
 	for _, res := range in.Resources {
 		if res.Kind == "" || res.ID == "" || (res.Kind != "asset" && !reach(res.Kind, res.ID)) {
@@ -229,6 +238,10 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, a := range in.AssetIDs {
 		in.Resources = append(in.Resources, Resource{Kind: "asset", ID: a, AssetID: a})
+	}
+	if in.EscalationPolicyID != "" && !m.policyKnown(r.Context(), m.DB, in.EscalationPolicyID) {
+		platform.Error(w, 400, "Unknown escalation policy")
+		return
 	}
 	u := platform.CurrentUser(r)
 	ctx, p := withPending(r.Context())
@@ -322,6 +335,14 @@ func (m *Module) patch(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.EscalationPolicyID != nil {
 		after.EscalationPolicyID = *in.EscalationPolicyID
+	}
+	if inTenant(r.Context()) && len(in.AssetIDs) > 0 {
+		platform.Error(w, 400, "An incident in a tenant is described in words, without resources")
+		return
+	}
+	if after.EscalationPolicyID != i.EscalationPolicyID && after.EscalationPolicyID != "" && !m.policyKnown(r.Context(), m.DB, after.EscalationPolicyID) {
+		platform.Error(w, 400, "Unknown escalation policy")
+		return
 	}
 	u := platform.CurrentUser(r)
 	ctx, p := withPending(r.Context())

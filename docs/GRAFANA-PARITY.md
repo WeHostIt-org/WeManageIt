@@ -14,9 +14,9 @@ How WeManageIt Observe covers what Grafana does, feature by feature, and the que
 | [Annotations, Explore, correlations](#annotations-explore-correlations) | 9 | 8 | 1 |  |  |  |  |  |  |
 | [Data sources](#data-sources) | 23 | 14 | 7 |  |  | 1 | 1 |  |  |
 | [Alerting](#alerting) | 11 | 9 | 2 |  |  |  |  |  |  |
-| [Organization, sharing and lifecycle](#organization-sharing-and-lifecycle) | 13 | 9 | 3 |  |  |  |  |  | 1 |
+| [Organization, sharing and lifecycle](#organization-sharing-and-lifecycle) | 13 | 10 | 2 |  |  |  |  |  | 1 |
 | [The wider Grafana stack](#the-wider-grafana-stack) | 10 | 3 | 1 | 3 | 1 | 1 |  | 1 |  |
-| **All** | **103** | **76** | **16** | **3** | **1** | **3** | **2** | **1** | **1** |
+| **All** | **103** | **77** | **15** | **3** | **1** | **3** | **2** | **1** | **1** |
 
 ## Query Checks
 
@@ -160,7 +160,7 @@ Each check writes the same generated series to Prometheus and to WeManageIt, run
 | Reporting / PDF | **Partial** | Print stylesheet and scheduled snapshot-link reports with CSV (O13). Server-side PNG and PDF through the optional Renderer add-on (headless Chromium that reaches only Core). Scheduled reports with a PDF attached are not built yet | O13, O20 |
 | Dashboard JSON import (Grafana model, schema v16+) | **Match** | §12 | O10 |
 | Grafana.com dashboards by ID | **Match** | Fetched by Core through the guard when external fetches are on and `grafana.com` is allowlisted (dashboard design decision 6) | O10 |
-| Provisioning as code | **Partial** | Observe provisioning bundles (YAML or JSON, `apiVersion: observe.wemanageit/v1`) declare alert rules, time intervals and the notification policy tree under a source name. Core applies them from `OBSERVE_PROVISIONING_DIR` every five minutes, and through `POST /api/observe/provisioning/plan` and `/apply` for Git pipelines. Provisioned items are read-only in the UI and API with "Provisioned from …"; applying again changes nothing; items a bundle drops are removed. Dashboards, folders and data sources are not in bundles yet | O13, O20 |
+| Provisioning as code | **Match** | Observe provisioning bundles (YAML or JSON, `apiVersion: observe.wemanageit/v1`) declare data sources, folders and their permissions, dashboards (its own or Grafana's JSON), alert rules, time intervals and the notification policy tree under a source name. Core applies them from `OBSERVE_PROVISIONING_DIR` every five minutes, and through `POST /api/observe/provisioning/plan` and `/apply` for Git pipelines. Provisioned items are read-only in the UI and API with "Provisioned from …"; applying again changes nothing; items a bundle drops are removed. | O13, O20 |
 | Dashboard versions and diff, restore | **Match** | `dashboard_versions`, 50 kept per dashboard; JSON diff view | O3 |
 | Grafana HTTP API compatibility | **Partial** | Only Prometheus/Loki-compatible **query** APIs (§9.3), so an existing Grafana can use WeManageIt as a data source during migration. The Grafana management API is **Skip** | O2/O4 |
 | Teams, orgs, LDAP/OAuth | **n/a** | WeManageIt's own IAM groups and SSO | - |

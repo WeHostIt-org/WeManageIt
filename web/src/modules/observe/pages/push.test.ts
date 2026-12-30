@@ -33,6 +33,10 @@ test("snippets point at the protocol's endpoint", () => {
   assert.match(snippets("influx", core)[0].text, /\/ingest\/influx"/);
   assert.match(snippets("elastic", core)[0].text, /Path\s+\/ingest\/elastic/);
   assert.match(
+    snippets("datadog", core)[0].text,
+    /dd_url: https:\/\/wmi\.example\.com\/ingest\/datadog\n/,
+  );
+  assert.match(
     snippets("http", core, { slug: "builds" })[0].text,
     /\/ingest\/v1\/http\/builds/,
   );

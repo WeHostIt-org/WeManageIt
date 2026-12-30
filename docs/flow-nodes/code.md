@@ -15,6 +15,7 @@ Code runs a script, and what the script returns becomes the node's items. It has
 | Runtime (`runtime`) | Runtime: an Action runtime the language does not name. | none |
 | Code (`code`) | Required. The script. | a JavaScript example |
 | Timeout (seconds) (`timeout`) | JavaScript: how long the script may run, 1 to 60. | `10` |
+| Sandbox Template (`sandbox`) | Runtime: a container [sandbox template](../AGENT-LIBRARY.md#sandbox-templates) of the Agent Library to run in. | none |
 | Runtime settings (`settings`) | Runtime: the runtime's settings, as for an Action, such as its server or image. | none |
 | Inputs (`inputs`) | Runtime: named values for the script's `main` function. Each can be an expression. | none |
 

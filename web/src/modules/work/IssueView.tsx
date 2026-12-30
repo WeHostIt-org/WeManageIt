@@ -1,3 +1,4 @@
+import { PictureViewer } from "../../components/DiagramViewer";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownUp, Eye, EyeOff, Maximize2, Pencil, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -58,7 +59,7 @@ import {
   type ProjectParts,
 } from "./FieldPickers";
 import { joinable, parentTypes, typeChoices } from "./issueFields";
-import { useKept, usePreferences } from "./store";
+import { savePreferences, useKept, usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import { CustomInput, customText, IssueRows, usePeople } from "./ui";
@@ -241,7 +242,8 @@ export default function IssueView({
   /** onClose closes the pane, where it can be closed. */
   onClose?: () => void;
 }) {
-  usePreferences(); // the working day durations are written in
+  const prefs = usePreferences(); // and the working day durations are written in
+  const popup = prefs.issueOpens === "popup";
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -466,7 +468,8 @@ export default function IssueView({
         pane={pane}
         editable={editable}
         onSave={(summary) => save({ summary })}
-        onClose={onClose}
+        // A popup has its own button to close it.
+        onClose={popup ? undefined : onClose}
         actions={
           <div className="work-issue-actions">
             <button
@@ -512,6 +515,23 @@ export default function IssueView({
               ]}
               more={[
                 ...(pane && editable ? [edit] : []),
+                // Only a project's page has both ways to open an issue.
+                ...(onClose
+                  ? [
+                      {
+                        label: popup
+                          ? "Open Issues in the Side Panel"
+                          : "Open Issues in a Popup",
+                        onSelect: () =>
+                          act(() =>
+                            savePreferences({
+                              ...prefs,
+                              issueOpens: popup ? "panel" : "popup",
+                            }),
+                          ),
+                      },
+                    ]
+                  : []),
                 {
                   label: "Show Watchers",
                   onSelect: () => setShownPeople("watchers"),
@@ -1545,6 +1565,7 @@ const fieldNames: Record<string, string> = {
   asset: "Asset",
   alert: "Alert",
   runbook: "Runbook",
+  action: "Action",
 };
 
 /** inOrder is a list that Core gives oldest first, as the person reads it. */
@@ -1969,13 +1990,11 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
         </ul>
       )}
       {viewing && (
-        <Modal title={viewing.name} onClose={() => setViewing(null)} wide>
-          <img
-            className="work-picture"
-            src={inline(viewing)}
-            alt={viewing.name}
-          />
-          <div className="form-actions">
+        <PictureViewer
+          src={inline(viewing)}
+          alt={viewing.name}
+          onClose={() => setViewing(null)}
+          action={
             <a
               className="button"
               href={`/api/work/attachments/${viewing.id}`}
@@ -1983,11 +2002,8 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
             >
               Download
             </a>
-            <button type="button" onClick={() => setViewing(null)}>
-              Close
-            </button>
-          </div>
-        </Modal>
+          }
+        />
       )}
       {list && list.length > 0 ? (
         <ul className="work-list">

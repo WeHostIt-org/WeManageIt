@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // mutation is an API route that changes an item.
@@ -90,7 +91,8 @@ func (m *Module) Guard(next http.Handler) http.Handler {
 				}
 			}
 		}
-		if mu == nil {
+		// What a tenant writes is in no workspace: none of this applies.
+		if mu == nil || tenant.Of(r.Context()) != tenant.Platform {
 			next.ServeHTTP(w, r)
 			return
 		}
