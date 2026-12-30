@@ -113,6 +113,10 @@ func TestWK5Review(t *testing.T) {
 	h.mu.Lock()
 	h.notice = nil
 	h.mu.Unlock()
+	// The cap counts by the clock's minute: do not let one turn mid-burst.
+	if left := time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)); left < 15*time.Second {
+		time.Sleep(left + time.Second)
+	}
 	for i := range intakePerMinute + 3 {
 		id := strconv.Itoa(100 + i)
 		readable[lead.id+":"+id] = true

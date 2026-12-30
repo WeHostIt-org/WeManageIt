@@ -10,9 +10,11 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -109,6 +111,10 @@ func TestAISessions(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
+	// Without Deno (as in the pipeline), Scripts and backends are still asked
+	// to run, but give no result.
+	_, err := exec.LookPath(os.Getenv("DENO_BIN"))
+	hasDeno := err == nil
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	model := newScriptedModel(t)
@@ -132,8 +138,8 @@ func TestAISessions(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": in.ID, "result": out})
 	}))
 	defer mcp.Close()
-	posted := 0
-	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { posted++ }))
+	var posted atomic.Int32
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { posted.Add(1) }))
 	defer hook.Close()
 
 	// People who are no administrators run scripts in a process sandbox
@@ -230,7 +236,7 @@ func TestAISessions(t *testing.T) {
 	s = settle(dev, id)
 	want(s, "ready")
 	runs := s["runs"].([]any)
-	if s["title"] != "Refund Total" || len(runs) != 1 || text(runs[0].(map[string]any)["result"]) != `{"total":42}` || runs[0].(map[string]any)["byAi"] != true {
+	if s["title"] != "Refund Total" || len(runs) != 1 || hasDeno && text(runs[0].(map[string]any)["result"]) != `{"total":42}` || runs[0].(map[string]any)["byAi"] != true {
 		t.Fatalf("session: %v\n%s", s["title"], text(runs))
 	}
 	log := text(s["messages"])
@@ -240,7 +246,11 @@ func TestAISessions(t *testing.T) {
 		}
 	}
 	asked := model.last()
-	for _, part := range []string{"Amounts are in euros", "Refunds need a reason", "called find_order", "refund-notes", `"media_type":"image/png"`, "0 times", `Result: {\"total\":42}`, "web_search"} {
+	given := []string{"Amounts are in euros", "Refunds need a reason", "called find_order", "refund-notes", `"media_type":"image/png"`, "0 times", "web_search"}
+	if hasDeno {
+		given = append(given, `Result: {\"total\":42}`)
+	}
+	for _, part := range given {
 		if !strings.Contains(asked, part) {
 			t.Fatalf("the model was not given %q: %.6000s", part, asked)
 		}
@@ -352,8 +362,10 @@ func TestAISessions(t *testing.T) {
 	path, build, _ := strings.Cut(strings.TrimPrefix(preview, "/apps/"), "?preview=")
 	call(dev, "GET", "/app-api/"+path+"/info?preview="+build, nil, 200)
 	call(viewer, "GET", "/app-api/"+path+"/info?preview="+build, nil, 404)
-	if out := string(call(dev, "POST", "/app-api/"+path+"/backends/orders", map[string]any{"args": map[string]any{}, "preview": build}, 200)); !strings.Contains(out, "[1,2,3]") {
-		t.Fatalf("backend: %s", out)
+	if hasDeno {
+		if out := string(call(dev, "POST", "/app-api/"+path+"/backends/orders", map[string]any{"args": map[string]any{}, "preview": build}, 200)); !strings.Contains(out, "[1,2,3]") {
+			t.Fatalf("backend: %s", out)
+		}
 	}
 	for _, where := range []string{"/api/apps?workspace=" + ws, "/api/workspaces/" + ws + "/items"} {
 		if list := string(call(root, "GET", where, nil, 200)); strings.Contains(list, "draft-") {
@@ -379,11 +391,11 @@ func TestAISessions(t *testing.T) {
 	if r := text(s["runs"]); !strings.Contains(r, `"state":"succeeded"`) || !strings.Contains(model.last(), "Tell: ") {
 		t.Fatalf("the model's preview: %s", r)
 	}
-	if posted != 0 {
-		t.Fatalf("the model's preview posted %d times", posted)
+	if posted.Load() != 0 {
+		t.Fatalf("the model's preview posted %d times", posted.Load())
 	}
 	call(dev, "POST", "/api/ai-sessions/"+fl+"/runs", map[string]any{}, 202)
-	for i := 0; posted == 0; i++ {
+	for i := 0; posted.Load() == 0; i++ {
 		if i > 100 {
 			t.Fatalf("the person's preview posted nothing: %s", text(get(dev, fl)["runs"]))
 		}
