@@ -53301,6 +53301,8 @@ pub struct HostDetails {
     pub driver_status: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<::std::string::String>>>>,
     #[serde(rename = "engine")]
     pub engine: ::std::string::String,
+    #[serde(rename = "engineError")]
+    pub engine_error: ::std::string::String,
     #[serde(rename = "engineVersion")]
     pub engine_version: ::std::string::String,
     #[serde(rename = "hostname")]

@@ -59,7 +59,11 @@ func TestHostManagement(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	noEngine := false
 	env := &environments.Module{DB: db, Vault: vault, AgentTransport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if noEngine {
+			return reply(502, `{"message":"dial unix /var/run/docker.sock: no such file or directory"}`), nil
+		}
 		switch strings.TrimPrefix(r.URL.Path, "/v1.47") {
 		case "/version":
 			return reply(200, `{"ApiVersion":"1.47","Version":"27.3.1","Platform":{"Name":"Docker Engine - Community"},"Components":[{"Name":"Engine"}]}`), nil
@@ -127,6 +131,13 @@ func TestHostManagement(t *testing.T) {
 	if runtimes := details["runtimes"].([]any); len(runtimes) != 2 || runtimes[0] != "io.containerd.runc.v2" {
 		t.Fatalf("runtimes must be sorted: %v", runtimes)
 	}
+	// A Server without a container engine still shows its host settings.
+	noEngine = true
+	details = call("admin", "GET", base, "", 200)
+	if reason, _ := details["engineError"].(string); !strings.Contains(reason, "docker.sock") || details["management"].(map[string]any)["available"] != true || details["runtimes"] == nil {
+		t.Fatalf("details without an engine: %v", details)
+	}
+	noEngine = false
 	call("admin", "GET", base+"/files?path=/etc", "", 403)
 	call("operator", "PUT", base+"/settings", `{"enabled":true}`, 403)
 	call("admin", "PUT", "/api/environments/"+directID+"/host/settings", `{"enabled":true}`, 400)
