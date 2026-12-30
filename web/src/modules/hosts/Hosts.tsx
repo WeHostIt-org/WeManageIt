@@ -139,26 +139,30 @@ export default function Hosts({
   }
   const facts: [string, string][] = details
     ? [
-        ["Hostname", details.hostname],
-        ["Operating System", details.operatingSystem],
-        ["Kernel", details.kernel],
-        ["Architecture", details.architecture],
-        ["CPUs", String(details.cpus)],
-        ["Memory", bytes(details.memory)],
-        ["Engine", details.engine + " " + details.engineVersion],
-        ["API Version", details.apiVersion],
-        ["Storage Driver", details.storageDriver],
-        ["Logging Driver", details.loggingDriver],
-        [
-          "Cgroup",
-          [
-            details.cgroupDriver,
-            details.cgroupVersion && "v" + details.cgroupVersion,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ],
-        ["Root Directory", details.rootDir],
+        ...((details.engineError
+          ? []
+          : [
+              ["Hostname", details.hostname],
+              ["Operating System", details.operatingSystem],
+              ["Kernel", details.kernel],
+              ["Architecture", details.architecture],
+              ["CPUs", String(details.cpus)],
+              ["Memory", bytes(details.memory)],
+              ["Engine", details.engine + " " + details.engineVersion],
+              ["API Version", details.apiVersion],
+              ["Storage Driver", details.storageDriver],
+              ["Logging Driver", details.loggingDriver],
+              [
+                "Cgroup",
+                [
+                  details.cgroupDriver,
+                  details.cgroupVersion && "v" + details.cgroupVersion,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ],
+              ["Root Directory", details.rootDir],
+            ]) as [string, string][]),
         ...(details.status
           ? ([
               [
@@ -238,18 +242,30 @@ export default function Hosts({
           />
           {details && (
             <>
-              <section className="panel host-facts" aria-label="Host details">
-                <dl>
-                  {facts.map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd className={label === "Root Directory" ? "mono" : ""}>
-                        {value || "—"}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
+              {details.engineError && (
+                <div className="notice" role="note">
+                  No container engine answered on this Server, so there are no
+                  engine details. That is expected without Docker; the
+                  host&rsquo;s own settings still work.
+                  <div className="help-text">{details.engineError}</div>
+                </div>
+              )}
+              {facts.length > 0 && (
+                <section className="panel host-facts" aria-label="Host details">
+                  <dl>
+                    {facts.map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd
+                          className={label === "Root Directory" ? "mono" : ""}
+                        >
+                          {value || "—"}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
               {details.status?.rebootRequired && (
                 <div
                   className="notice restart-notice"
@@ -292,85 +308,88 @@ export default function Hosts({
                 <PackageUpdates environment={selected} />
               )}
               {admin && selected && <ServerTeleport serverId={selected} />}
-              <div className="host-columns">
-                <section className="panel">
-                  <div className="panel-heading">
-                    <h2>Plugins</h2>
-                  </div>
-                  <dl className="host-list">
-                    <dt>Volume</dt>
-                    <dd>
-                      <List items={details.plugins.volume} />
-                    </dd>
-                    <dt>Network</dt>
-                    <dd>
-                      <List items={details.plugins.network} />
-                    </dd>
-                    <dt>Logging</dt>
-                    <dd>
-                      <List items={details.plugins.log} />
-                    </dd>
-                    <dt>Authorization</dt>
-                    <dd>
-                      <List items={details.plugins.authorization} />
-                    </dd>
-                    <dt>Installed</dt>
-                    <dd>
-                      {details.plugins.managed.length ? (
-                        details.plugins.managed.map((p) => (
-                          <div className="host-plugin" key={p.name}>
-                            <strong className="mono">{p.name}</strong>
-                            <Badge tone={p.enabled ? "good" : "neutral"}>
-                              {p.enabled ? "Enabled" : "Disabled"}
-                            </Badge>
-                            <small>{p.types.join(", ")}</small>
-                          </div>
-                        ))
-                      ) : (
-                        <span className="muted">No managed plugins</span>
-                      )}
-                    </dd>
-                  </dl>
-                </section>
-                <section className="panel">
-                  <div className="panel-heading">
-                    <h2>Engine</h2>
-                  </div>
-                  <dl className="host-list">
-                    <dt>Runtimes</dt>
-                    <dd>
-                      <List items={details.runtimes} />
-                      {details.defaultRuntime && (
-                        <small>Default: {details.defaultRuntime}</small>
-                      )}
-                    </dd>
-                    <dt>Storage</dt>
-                    <dd>
-                      {details.driverStatus.length ? (
-                        details.driverStatus.map(([k, v]) => (
-                          <small key={k}>
-                            {k}: <span className="mono">{v}</span>
-                          </small>
-                        ))
-                      ) : (
-                        <span className="muted">No driver status</span>
-                      )}
-                    </dd>
-                    <dt>Security</dt>
-                    <dd>
-                      <List
-                        items={details.securityOptions.map((s) =>
-                          s.replace(/^name=/, ""),
+              {!details.engineError && (
+                <div className="host-columns">
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <h2>Plugins</h2>
+                    </div>
+                    <dl className="host-list">
+                      <dt>Volume</dt>
+                      <dd>
+                        <List items={details.plugins.volume} />
+                      </dd>
+                      <dt>Network</dt>
+                      <dd>
+                        <List items={details.plugins.network} />
+                      </dd>
+                      <dt>Logging</dt>
+                      <dd>
+                        <List items={details.plugins.log} />
+                      </dd>
+                      <dt>Authorization</dt>
+                      <dd>
+                        <List items={details.plugins.authorization} />
+                      </dd>
+                      <dt>Installed</dt>
+                      <dd>
+                        {details.plugins.managed.length ? (
+                          details.plugins.managed.map((p) => (
+                            <div className="host-plugin" key={p.name}>
+                              <strong className="mono">{p.name}</strong>
+                              <Badge tone={p.enabled ? "good" : "neutral"}>
+                                {p.enabled ? "Enabled" : "Disabled"}
+                              </Badge>
+                              <small>{p.types.join(", ")}</small>
+                            </div>
+                          ))
+                        ) : (
+                          <span className="muted">No managed plugins</span>
                         )}
-                      />
-                    </dd>
-                    <dt>Inventory</dt>
-                    <dd>
-                      {details.containers} containers · {details.images} images
-                    </dd>
-                  </dl>
-                </section>
-              </div>
+                      </dd>
+                    </dl>
+                  </section>
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <h2>Engine</h2>
+                    </div>
+                    <dl className="host-list">
+                      <dt>Runtimes</dt>
+                      <dd>
+                        <List items={details.runtimes} />
+                        {details.defaultRuntime && (
+                          <small>Default: {details.defaultRuntime}</small>
+                        )}
+                      </dd>
+                      <dt>Storage</dt>
+                      <dd>
+                        {details.driverStatus.length ? (
+                          details.driverStatus.map(([k, v]) => (
+                            <small key={k}>
+                              {k}: <span className="mono">{v}</span>
+                            </small>
+                          ))
+                        ) : (
+                          <span className="muted">No driver status</span>
+                        )}
+                      </dd>
+                      <dt>Security</dt>
+                      <dd>
+                        <List
+                          items={details.securityOptions.map((s) =>
+                            s.replace(/^name=/, ""),
+                          )}
+                        />
+                      </dd>
+                      <dt>Inventory</dt>
+                      <dd>
+                        {details.containers} containers · {details.images}{" "}
+                        images
+                      </dd>
+                    </dl>
+                  </section>
+                </div>
+              )}
               {admin && (
                 <section className="panel host-management">
                   <div className="panel-heading">

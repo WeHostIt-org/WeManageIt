@@ -186,17 +186,21 @@ agent-build:
     paths: [dist/agents/]
     expire_in: 1 week
 
+# One job per operating system, so no job's artifacts grow past the size limit.
 cli-build:
   extends: .go-modules
   stage: build
+  parallel:
+    matrix:
+      - TARGET_OS: [linux, darwin, windows]
   image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     - sh scripts/go-mod-download.sh
     - mkdir -p dist/cli
     - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
     - |
-      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-        os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+      os=$TARGET_OS; ext=""; [ "$os" = windows ] && ext=.exe
+      for arch in amd64 arm64; do
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o dist/cli/wmi-$os-$arch$ext ./cmd/wmi
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o dist/cli/wmi-worker-$os-$arch$ext ./cmd/worker
       done

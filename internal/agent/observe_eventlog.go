@@ -162,7 +162,7 @@ func eventArgs(channel, query string, count int, newest bool) []string {
 func eventQuery(last int64, mode string) string {
 	q := fmt.Sprintf("EventRecordID>%d", last)
 	if mode == "errors" {
-		q += fmt.Sprintf(" and (Level=1 or Level=2 or Level=3 or band(Keywords,%d))", auditFailure)
+		q += fmt.Sprintf(" and (Level=1 or Level=2 or Level=3 or band(Keywords,%d))", int64(auditFailure))
 	}
 	return "*[System[" + q + "]]"
 }

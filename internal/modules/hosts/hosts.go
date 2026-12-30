@@ -86,6 +86,10 @@ type Details struct {
 	Images          int        `json:"images"`
 	Plugins         Plugins    `json:"plugins"`
 	Management      Management `json:"management"`
+	// EngineError says why the container engine did not answer, and then no
+	// engine detail is given: an agent also runs on Servers without Docker,
+	// whose host can be managed all the same.
+	EngineError string `json:"engineError"`
 	// Status is the host's uptime and whether it needs a restart, read
 	// through the agent for administrators while host management is on; nil
 	// otherwise.
@@ -172,37 +176,8 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load host settings")
 		return
 	}
-	var call func(path string) ([]byte, error)
-	if m.HostState != nil && env.Kind != "kubernetes" {
-		bundle, res, err := m.HostState(r.Context(), env.ID)
-		if errors.Is(err, statecache.ErrPending) {
-			w.Header().Set("Retry-After", "2")
-			platform.Error(w, 503, env.Name+" has not answered yet. Its data appears here once it does; try again in a moment.")
-			return
-		}
-		if err != nil {
-			platform.Error(w, 502, err.Error())
-			return
-		}
-		res.Headers(w)
-		call = func(path string) ([]byte, error) {
-			if b, ok := bundle[path]; ok {
-				return b, nil
-			}
-			return nil, errors.New("not reported")
-		}
-	} else {
-		engine, err := containers.NewEngine(r.Context(), env, credentials, m.Environments.AgentTransport)
-		if err != nil {
-			platform.Error(w, 502, err.Error())
-			return
-		}
-		defer engine.Close()
-		call = func(path string) ([]byte, error) { return engine.Call(r.Context(), "GET", path, nil) }
-	}
-	details, err := read(call)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
+	details, ok := m.engineDetails(w, r, env, credentials, management.Available)
+	if !ok {
 		return
 	}
 	details.Management = management
@@ -220,6 +195,51 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	platform.JSON(w, 200, details)
+}
+
+// engineDetails reads what the engine reports; false when it wrote an
+// error. An engine that fails on an agent's Server is reported in the
+// details instead, so the host's own settings stay within reach.
+func (m *Module) engineDetails(w http.ResponseWriter, r *http.Request, env environments.Environment, credentials *environments.TLSCredentials, agent bool) (*Details, bool) {
+	failed := func(err error) (*Details, bool) {
+		if !agent {
+			platform.Error(w, 502, err.Error())
+			return nil, false
+		}
+		return &Details{DriverStatus: [][]string{}, Runtimes: []string{}, SecurityOptions: []string{}, EngineError: err.Error(),
+			Plugins: Plugins{Volume: []string{}, Network: []string{}, Log: []string{}, Authorization: []string{}, Managed: []ManagedPlugin{}}}, true
+	}
+	var call func(path string) ([]byte, error)
+	if m.HostState != nil && env.Kind != "kubernetes" {
+		bundle, res, err := m.HostState(r.Context(), env.ID)
+		if errors.Is(err, statecache.ErrPending) {
+			w.Header().Set("Retry-After", "2")
+			platform.Error(w, 503, env.Name+" has not answered yet. Its data appears here once it does; try again in a moment.")
+			return nil, false
+		}
+		if err != nil {
+			return failed(err)
+		}
+		res.Headers(w)
+		call = func(path string) ([]byte, error) {
+			if b, ok := bundle[path]; ok {
+				return b, nil
+			}
+			return nil, errors.New("not reported")
+		}
+	} else {
+		engine, err := containers.NewEngine(r.Context(), env, credentials, m.Environments.AgentTransport)
+		if err != nil {
+			return failed(err)
+		}
+		defer engine.Close()
+		call = func(path string) ([]byte, error) { return engine.Call(r.Context(), "GET", path, nil) }
+	}
+	details, err := read(call)
+	if err != nil {
+		return failed(err)
+	}
+	return details, true
 }
 
 func read(call func(path string) ([]byte, error)) (*Details, error) {
