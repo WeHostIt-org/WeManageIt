@@ -732,6 +732,81 @@ await check("The header's menus reach everything", async () => {
   await button(p, "Add Environment").first().waitFor();
 });
 
+for (const theme of ["light", "dark"])
+  for (const width of [1440, 375])
+    await check(
+      `Accessibility in both menus, ${theme}, ${width}px`,
+      async () => {
+        const p = await open(core(), { width, theme });
+        const panel = p.getByRole("dialog", { name: "Accessibility" });
+        const inside = async () => {
+          await panel.waitFor();
+          await p.waitForTimeout(300);
+          const box = await panel.boundingBox(),
+            size = p.viewportSize();
+          assert.ok(
+            box.x >= 0 &&
+              box.y >= 0 &&
+              box.x + box.width <= size.width &&
+              box.y + box.height <= size.height,
+            JSON.stringify(box),
+          );
+        };
+        const d = await openSwitcher(p);
+        const opener = button(d.locator(".area-foot"), "Accessibility");
+        await opener.click();
+        await inside();
+        assert.equal(await focused(p), "Close");
+        await shot(p, `accessibility-switcher-${theme}-${width}`);
+        // A setting applies at once.
+        await button(panel, "Largest").click();
+        assert.equal(
+          await button(panel, "Largest").getAttribute("aria-pressed"),
+          "true",
+        );
+        await inside();
+        await button(panel, "Reset").click();
+        // Escape closes the panel only; the switcher stays.
+        await p.keyboard.press("Escape");
+        await panel.waitFor({ state: "detached" });
+        assert.ok(await d.isVisible());
+        assert.equal(await focused(p), "Accessibility");
+        // The button closes what it opened.
+        if (width > 800) {
+          await opener.click();
+          await panel.waitFor();
+          await opener.click();
+          await panel.waitFor({ state: "detached" });
+        }
+        // Closing the switcher closes it too.
+        await opener.click();
+        await panel.waitFor();
+        await p.keyboard.press("Control+k");
+        await d.waitFor({ state: "hidden" });
+        await panel.waitFor({ state: "detached" });
+        await openSwitcher(p);
+        assert.equal(await panel.count(), 0);
+        await opener.click();
+        await button(panel, "Open Account Settings").click();
+        await d.waitFor({ state: "hidden" });
+        await p
+          .getByRole("heading", { name: "Appearance & Reading" })
+          .waitFor();
+        // And from the account menu.
+        await button(p, "Account: Ada Park").click();
+        await p
+          .getByRole("group", { name: "Account: Ada Park" })
+          .getByText("Accessibility")
+          .click();
+        await inside();
+        await shot(p, `accessibility-account-${theme}-${width}`);
+        if (width > 800) {
+          await p.mouse.click(200, 500);
+          await panel.waitFor({ state: "detached" });
+        }
+      },
+    );
+
 // ---- The sidebar's map, the menu of pages, the Compose file notice
 
 await check("The sidebar maps every workspace", async () => {
