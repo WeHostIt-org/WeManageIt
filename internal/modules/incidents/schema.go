@@ -1,5 +1,7 @@
 package incidents
 
+import "wemanageit/internal/modules/alerts"
+
 // migrations are the module's schema versions, applied in order and
 // recorded in module_migrations as ('incidents', n). See
 // docs/design/incidents-oncall.md §3.
@@ -248,6 +250,9 @@ CREATE TABLE oncall_notes(id uuid PRIMARY KEY, schedule_id uuid NOT NULL REFEREN
  body text NOT NULL CHECK(length(body) BETWEEN 1 AND 4000), created_by uuid REFERENCES users(id) ON DELETE SET NULL,
  created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX oncall_notes_schedule ON oncall_notes(schedule_id, created_at DESC);`,
+	// The usage alerts have a type each for CPU, memory and disk; rules and
+	// runbooks about them together are about all three.
+	alerts.SplitUsageTypes("incident_rules", "conditions", "") + `UPDATE asset_runbooks SET alert_types=array_remove(alert_types,'server_usage')||ARRAY['server_usage_cpu','server_usage_memory','server_usage_disk'] WHERE 'server_usage'=ANY(alert_types);`,
 }
 
 // tenantKeys make names, open incidents and settings unique in each tenant

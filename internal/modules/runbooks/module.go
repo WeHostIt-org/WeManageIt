@@ -49,6 +49,13 @@ SELECT setval('runbook_run_number',COALESCE(max(number),0)+1,false) FROM runbook
 ALTER TABLE runbook_runs ALTER COLUMN number DROP IDENTITY,ALTER COLUMN number SET DEFAULT nextval('runbook_run_number');
 INSERT INTO module_migrations VALUES('runbooks',2);`
 
+// splitUsage (version 3) links Runbooks for the usage alerts to each of their
+// types, CPU, memory and disk.
+const splitUsage = `INSERT INTO runbook_links(runbook_id,kind,ref) SELECT l.runbook_id,l.kind,t FROM runbook_links l,unnest(ARRAY['server_usage_cpu','server_usage_memory','server_usage_disk']) t
+ WHERE l.kind='alert-type' AND l.ref='server_usage' ON CONFLICT DO NOTHING;
+DELETE FROM runbook_links WHERE kind='alert-type' AND ref='server_usage';
+INSERT INTO module_migrations VALUES('runbooks',3);`
+
 // Starter starts a prepared run of an item inside a transaction, as u,
 // and returns its execution and the reference to follow it by.
 type Starter func(ctx context.Context, tx pgx.Tx, u platform.User) (job, ref string, err error)
@@ -155,6 +162,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, numbering); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='runbooks' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, splitUsage); err != nil {
 			return nil, err
 		}
 	}
