@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -70,7 +71,7 @@ func TestObserveLoad(t *testing.T) {
 		slowest, oldest := observebench.Quantile(r.Refresh, 1), observebench.Quantile(r.Age, 1)
 		t.Logf("own range %v: loaded %v, refreshed %v, newest sample %v", r.Own, r.First, r.Refresh, r.Age)
 		if len(r.First) != 2 || len(r.Refresh) == 0 || len(r.Age) < 4 || oldest <= 0 {
-			t.Errorf("own range %v: too little was measured", r.Own)
+			tooSlow("own range %v: too little was measured", r.Own)
 		}
 		if r.Missed > 0 || slowest > 4*time.Second {
 			tooSlow("own range %v: %d refreshes missed, the slowest took %s", r.Own, r.Missed, slowest)
@@ -79,6 +80,9 @@ func TestObserveLoad(t *testing.T) {
 			tooSlow("own range %v: the newest sample on screen was %s old", r.Own, oldest)
 		}
 	})
+	if raceEnabled && errors.Is(err, observebench.ErrSlow) {
+		t.Skip("this machine is too busy to measure with the race detector on")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

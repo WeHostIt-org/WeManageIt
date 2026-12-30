@@ -607,7 +607,7 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose,uptime,for_tenant FROM agent_keys ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose,uptime,COALESCE(for_tenant,0) FROM agent_keys ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load keys")
 		return
@@ -620,7 +620,7 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 		var expiry time.Time
 		var max, uses int
 		var revoked, autoApprove, uptime bool
-		var forTenant *int64
+		var forTenant int64
 		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose, &uptime, &forTenant) != nil {
 			platform.Error(w, 500, "Could not read keys")
 			return
