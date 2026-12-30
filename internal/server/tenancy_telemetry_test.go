@@ -226,8 +226,14 @@ func TestTenantFairQueue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// This Core's own dispatcher stays out of it.
-	f.expect(f.admin, "PUT", "/api/jobs/settings", map[string]any{"concurrency": 3, "timeoutMinutes": 30, "paused": true}, nil, 200, "")
+	// This Core's own dispatcher stays out of it. Pausing would not do: a
+	// poll that read the settings before still claims what is added after.
+	// Core's scheduled work stops too, as it queues executions of its own.
+	f.stopJobs()
+	f.app.stopLeader()
+	if _, err := db.Exec(f.ctx, `UPDATE jobs SET state='cancelled',finished_at=now() WHERE state IN ('pending','running')`); err != nil {
+		t.Fatal(err)
+	}
 	add(a, 20, 5)
 	add(b, 2, 0)
 	add(1, 1, 0)
@@ -257,7 +263,6 @@ func TestTenantFairQueue(t *testing.T) {
 	if err := db.QueryRow(f.ctx, `SELECT id::text FROM jobs WHERE tenant_id=$1 AND state='pending' LIMIT 1`, a).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	f.expect(f.admin, "PUT", "/api/jobs/settings", map[string]any{"concurrency": 3, "timeoutMinutes": 30, "paused": false}, nil, 200, "")
 	if w := f.app.Jobs.Why(f.ctx, jobs.Job{ID: id, Kind: "flow.run"}); !strings.Contains(w.Reason, "may run 3 Flows at once") {
 		t.Fatalf("why it waits: %+v", w)
 	}
