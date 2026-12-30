@@ -11,10 +11,21 @@ A step is one thing a guest needs: a package, a file, a service, a user, a cloud
 - **Typed** and **Custom Shell** steps have an **Apply** script and a **Check** script, both POSIX shell, run as root on the guest. Check exits 0 when the step is already in place; Apply runs only when it is not, so running a profile twice changes nothing the second time.
 - **Cloud-Init** steps are cloud-config merged into a virtual machine's user-data.
 - **Integration** steps run in WeManageIt (**Runs On** WeManageIt) through a hook another module offers, such as installing the WeManageIt agent with a one-time enrolment. A step whose module is not configured shows **Disabled** with the reason, and is skipped.
-- **Parameters** are what a step asks for, each with a label, a type (text, number, secret, or a list of options), a default and a hint. A secret parameter's value is sealed in the vault and never shown again.
+- **Parameters** are what a step asks for, each with a label, a type (`text`, `number`, `list`, `select`, `checkbox`, `multiselect` or `secret`), a default and a hint. A `checkbox` gives `yes` or `no`; a `multiselect` gives the ticked `options`, separated by spaces. A secret parameter's value is sealed in the vault and never shown again.
 - **Operating Systems** and **Roles** limit where a step runs; empty means everywhere.
 
 **Start From a Template** fills a new step from a blank pattern with placeholders and nothing filled in: SSH hardening, firewall (nftables), packages, DNS, time zone, unattended upgrades, QEMU guest agent, users and keys, break-glass password, the WeManageIt agent, NetBird, Tailscale, the CrowdSec agent, Fail2ban, custom shell, cloud-init and an Ansible playbook.
+
+### Built-in steps: updates and packages
+
+Two steps are always in the library. Pick them in a profile's **Choose a step**; there is nothing to add first. They are marked **Built In**, cannot be edited or removed, and a new version of WeManageIt updates them in every profile. They work on Debian and Ubuntu.
+
+- **Update packages during setup** brings every installed package up to date once, and notes that on the guest (`/var/lib/wemanageit/updated-during-setup`), so running the profile again does not update it again. It never turns on automatic updates; use the **Unattended upgrades** template for those. New kernels are installed, and no package is removed. With **Restart Afterwards If an Update Needs It** (on by default), a guest that WeManageIt is creating restarts a minute after its last step when an update needs it. A guest that already exists, or one set up with a command from the **Bootstrap** tab, is never restarted: the step's result says when a restart is due.
+- **Install packages** installs what you tick, and any other Debian package named under **More Packages**. **Docker Engine and Compose** comes from Docker's own repository (`download.docker.com`), so the guest must reach it. A guest that already has a `docker` command keeps the one it has, and the step stops rather than remove a package that is in the way. **QEMU Guest Agent** is left out of LXC containers.
+
+Steps run in the order of the profile. Put **DNS**, and whatever else the guest needs to reach the internet, before these two, and the updates before the packages.
+
+Both show as missing on a guest that was set up before they were in its profile. **Apply Profile** then runs them there once, which updates that guest's packages.
 
 ### The CrowdSec agent step
 

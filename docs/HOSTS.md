@@ -11,6 +11,8 @@ Every signed-in role can open Hosts and choose an environment. Core reads the en
 - Storage driver and driver status, logging driver, cgroup driver/version and the engine root directory.
 - Available volume, network, logging and authorization plugins, installed managed plugins with enabled state and interface types, runtimes, security options, and container/image counts.
 
+A Server whose agent runs without Docker, or whose engine does not answer, shows a note with the reason instead of these details. Host Health, package updates and Host Management stay available.
+
 Managed-plugin listing is optional; engines that do not implement `/plugins` still return the other details.
 
 ## Host health

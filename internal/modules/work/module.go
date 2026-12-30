@@ -1341,6 +1341,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV62 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=62)`).Scan(&appliedV62); err != nil {
+		return nil, err
+	}
+	if !appliedV62 {
+		if _, err = tx.Exec(ctx, schemaV62); err != nil {
+			return nil, err
+		}
+	}
 
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {

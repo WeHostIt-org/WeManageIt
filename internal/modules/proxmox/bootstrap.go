@@ -106,6 +106,9 @@ type bootstrapOptions struct {
 	Token       string
 	ChecksOnly  bool
 	Only        []int
+	// Adopt: the script is not for a guest WeManageIt is creating, so no
+	// step may restart it.
+	Adopt bool
 }
 
 // script renders a resolved profile into its bootstrap script. With mask,
@@ -160,8 +163,12 @@ wmi_step() {
 	if o.ChecksOnly {
 		b.WriteString("WMI_CHECKS_ONLY=1\n")
 	}
+	if o.Adopt {
+		b.WriteString("WMI_ADOPT=1\n")
+	}
 	steps := []DryRunStep{}
 	missingAll := []string{}
+	restarts := false
 	for _, rs := range res.Steps {
 		d := DryRunStep{Index: rs.Index, Name: rs.Step.Name, Kind: rs.Step.Kind, RunsOn: rs.Step.RunsOn, Skip: rs.Skip}
 		if len(o.Only) > 0 && !containsInt(o.Only, rs.Index) {
@@ -184,6 +191,7 @@ wmi_step() {
 					fmt.Fprintf(&b, "step_%d_check() {\n%s\n}\n", rs.Index, strings.TrimRight(check, "\n"))
 					hasCheck = "yes"
 				}
+				restarts = restarts || strings.Contains(apply, restartFlag)
 				fmt.Fprintf(&b, "wmi_step %d %s %s\n", rs.Index, shellQuote(rs.Step.Name), hasCheck)
 			}
 		}
@@ -196,6 +204,10 @@ wmi_step() {
 		steps = append(steps, d)
 	}
 	b.WriteString("\nWMI_END=$(mktemp); wmi_report 0 finished \"$( [ \"$WMI_FAILED\" = 1 ] && echo failed || echo pass )\" \"$WMI_END\"; rm -f \"$WMI_END\"\n")
+	if restarts {
+		// A minute lets this script and what runs it, such as cloud-init, end.
+		fmt.Fprintf(&b, "if [ -f %s ]; then rm -f %s; echo 'Restarting in a minute to finish the updates.'; shutdown -r +1 || echo 'The guest could not be restarted: restart it by hand.'; fi\n", restartFlag, restartFlag)
+	}
 	b.WriteString("if [ \"$WMI_FAILED\" = 1 ]; then echo 'Some steps failed.'; exit 1; fi\necho 'All steps done.'\n")
 	return b.String(), steps, missingAll
 }
@@ -579,7 +591,7 @@ func (m *Module) scriptFor(ctx context.Context, t bootToken, token string) (stri
 	if err := m.runHooks(ctx, t, &res); err != nil {
 		return "", err
 	}
-	script, steps, missing := m.script(res, bootstrapOptions{CoreURL: settings.CoreURL, CoreAddress: settings.CoreAddress, Token: token, ChecksOnly: t.ChecksOnly, Only: t.Only}, false)
+	script, steps, missing := m.script(res, bootstrapOptions{CoreURL: settings.CoreURL, CoreAddress: settings.CoreAddress, Token: token, ChecksOnly: t.ChecksOnly, Only: t.Only, Adopt: t.Source != "create"}, false)
 	// A hand-made token skips Core-side steps, so steps needing their
 	// values are skipped too rather than failing the script.
 	if len(missing) > 0 && !t.ChecksOnly && t.Source != "manual" {
@@ -1005,7 +1017,7 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, err.Error())
 			return
 		}
-		script, _, _ := m.script(res, bootstrapOptions{CoreURL: "https://core.example.org", Token: "DRY-RUN", ChecksOnly: !in.Apply, Only: in.Only}, true)
+		script, _, _ := m.script(res, bootstrapOptions{CoreURL: "https://core.example.org", Token: "DRY-RUN", ChecksOnly: !in.Apply, Only: in.Only, Adopt: true}, true)
 		platform.JSON(w, 200, AdoptResult{Script: script, Checks: []Check{}})
 		return
 	}
@@ -1057,7 +1069,12 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	exit, output, err := run(ctx, b.Command, 900)
+	// An apply may update every package: as long as a creation's bootstrap.
+	limit := 900
+	if in.Apply {
+		limit = 1800
+	}
+	exit, output, err := run(ctx, b.Command, limit)
 	outcome := "success"
 	if err != nil {
 		outcome = "failure: " + err.Error()

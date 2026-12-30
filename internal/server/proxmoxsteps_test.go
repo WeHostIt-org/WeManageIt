@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -63,4 +64,40 @@ func TestProxmoxStepEditorBodies(t *testing.T) {
 	bad := fresh(map[string]any{"name": "strict", "apply": "true"})
 	bad["surprise"] = 1
 	f.call(admin, "POST", "/api/proxmox-provisioning/steps", bad, 400)
+}
+
+// TestProxmoxBuiltinSteps: the built-in steps are in the library without
+// being added, cannot be changed or removed, check their ticked values, and
+// go through an export and import by their ID.
+func TestProxmoxBuiltinSteps(t *testing.T) {
+	f := newIncidentFixture(t)
+	admin := f.admin
+	const base = "/api/proxmox-provisioning"
+	const install = "builtin:install-packages"
+	var steps []map[string]any
+	f.decode(f.call(admin, "GET", base+"/steps", nil, 200), &steps)
+	if len(steps) != 2 || steps[1]["id"] != install || steps[1]["builtIn"] != true || steps[1]["available"] != true {
+		t.Fatalf("steps %+v", steps)
+	}
+	delete(steps[1], "reason")
+	f.call(admin, "PUT", base+"/steps/"+install, steps[1], 400)
+	f.call(admin, "DELETE", base+"/steps/"+install, nil, 400)
+
+	profile := func(name, option, value string) map[string]any {
+		return map[string]any{"name": name, "steps": []map[string]any{{"step": "builtin:setup-update"},
+			{"step": install, "values": []map[string]any{{"name": option, "value": value}}}}}
+	}
+	f.call(admin, "POST", base+"/profiles", profile("bad", "essentials", "sudo surprise"), 400)
+	f.call(admin, "POST", base+"/profiles", profile("bad", "docker", "maybe"), 400)
+	id := idFrom(f.call(admin, "POST", base+"/profiles", profile("debian", "essentials", "sudo git"), 200))
+	text := string(f.call(admin, "GET", base+"/profiles/"+id+"/export", nil, 200))
+	if !strings.Contains(text, "step: "+install) || strings.Contains(text, "apt-get") {
+		t.Fatalf("export:\n%s", text)
+	}
+	text = strings.Replace(text, "name: debian", "name: copy", 1)
+	copied := idFrom(f.call(admin, "POST", base+"/import", map[string]any{"yaml": text}, 200))
+	dry := string(f.call(admin, "POST", base+"/profiles/"+copied+"/dry-run", map[string]any{"guest": map[string]any{"name": "web-1", "vmid": 101, "role": "qemu"}}, 200))
+	if !strings.Contains(dry, "sudo git") || !strings.Contains(dry, "upgrade --with-new-pkgs") {
+		t.Fatalf("dry run: %s", dry)
+	}
 }

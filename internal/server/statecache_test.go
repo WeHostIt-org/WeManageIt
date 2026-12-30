@@ -58,7 +58,9 @@ func (e *changingEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Server.
 func TestStateCache(t *testing.T) {
 	engine := &changingEngine{speedEngine: newSpeedEngine(20, 5, 5, 3)}
-	f := newInfraFixture(t, "statecache", engine)
+	// The cache refreshes nothing on its own here: how old an entry is when
+	// the test reads it again depends on how busy the machine is.
+	f := newInfraFixture(t, "statecache", engine, func(a *App) { a.State.Fresh, a.State.Every = time.Hour, time.Hour })
 	base := "/api/environments/" + f.env
 
 	get := func(c *http.Client, path string) (*http.Response, []byte) {
@@ -72,7 +74,9 @@ func TestStateCache(t *testing.T) {
 		return res, b
 	}
 
-	// Miss, then hit.
+	// Miss, then hit. Core's own background work reads the state too, such
+	// as while the fixture was still being set up.
+	f.app.State.Invalidate(f.ctx, f.env)
 	res, _ := get(f.admin, base+"/containers/page?limit=50")
 	if res.StatusCode != 200 || res.Header.Get("X-WMI-State-Source") != "live" {
 		t.Fatalf("first read %d source %q", res.StatusCode, res.Header.Get("X-WMI-State-Source"))

@@ -10,6 +10,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -46,6 +47,7 @@ import {
 } from "../../modules/resources/useSearch";
 import { NeedsList, type NeedsYou } from "../header/needs";
 import { initials } from "../header/initials";
+import { AccessibilityPanel } from "../AccessibilityPanel";
 import { PanelRow } from "../PanelRow";
 import { Status } from "../workspace";
 import { areaIcons } from "../WorkspaceSwitcher";
@@ -73,6 +75,7 @@ export type WorkspaceDialogProps = {
   needs: NeedsYou;
   onPage: (p: Page) => void;
   onAccount: () => void;
+  // The full account settings, at Appearance & Reading.
   onAccessibility: () => void;
   onLogout: () => void;
   open: boolean;
@@ -453,70 +456,97 @@ function Foot({
   onAccount,
   onAccessibility,
   onLogout,
+  open,
   id,
 }: WorkspaceDialogProps & { leave: (go: () => void) => void; id: string }) {
   const { theme } = useTheme();
   const name = user.displayName || user.username;
   const dark = theme === "dark";
+  const button = useRef<HTMLButtonElement>(null);
+  const [reading, setReading] = useState(false);
+  // Closing the switcher closes the settings with it.
+  useEffect(() => {
+    if (!open) setReading(false);
+  }, [open]);
   return (
-    <footer className="area-foot">
-      <button
-        type="button"
-        className="area-me"
-        title="Account Settings"
-        onClick={() => leave(onAccount)}
-      >
-        <span className="area-avatar" aria-hidden="true">
-          {initials(name)}
-        </span>
-        <span>
-          <strong>{name}</strong>
-          <small>
-            {[titleCase(user.role), place].filter(Boolean).join(" · ")}
-          </small>
-        </span>
-      </button>
-      <button type="button" onClick={() => leave(onAccount)}>
-        <UserRound size={18} aria-hidden="true" />
-        <span>Account</span>
-      </button>
-      <button type="button" onClick={() => leave(onAccessibility)}>
-        <PersonStanding size={18} aria-hidden="true" />
-        <span>Accessibility</span>
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          saveAppearance({ ...appearance(), theme: dark ? "light" : "dark" })
-        }
-      >
-        {dark ? (
-          <Sun size={18} aria-hidden="true" />
-        ) : (
-          <Moon size={18} aria-hidden="true" />
-        )}
-        <span>{dark ? "Use Light Theme" : "Use Dark Theme"}</span>
-      </button>
-      <button type="button" onClick={() => leave(() => onPage("Settings"))}>
-        <Settings size={18} aria-hidden="true" />
-        <span>Settings</span>
-      </button>
-      <p className="area-hints" id={id + "-hints"}>
-        <span>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> Move
-        </span>
-        <span>
-          <kbd>Enter</kbd> Open
-        </span>
-        <span>
-          <kbd>Esc</kbd> Close
-        </span>
-      </p>
-      <button type="button" onClick={() => leave(onLogout)}>
-        <LogOut size={18} aria-hidden="true" />
-        <span>Sign Out</span>
-      </button>
-    </footer>
+    <>
+      <footer className="area-foot">
+        <button
+          type="button"
+          className="area-me"
+          title="Account Settings"
+          onClick={() => leave(onAccount)}
+        >
+          <span className="area-avatar" aria-hidden="true">
+            {initials(name)}
+          </span>
+          <span>
+            <strong>{name}</strong>
+            <small>
+              {[titleCase(user.role), place].filter(Boolean).join(" · ")}
+            </small>
+          </span>
+        </button>
+        <button type="button" onClick={() => leave(onAccount)}>
+          <UserRound size={18} aria-hidden="true" />
+          <span>Account</span>
+        </button>
+        <button
+          ref={button}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={reading}
+          onClick={() => setReading(!reading)}
+        >
+          <PersonStanding size={18} aria-hidden="true" />
+          <span>Accessibility</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            saveAppearance({ ...appearance(), theme: dark ? "light" : "dark" })
+          }
+        >
+          {dark ? (
+            <Sun size={18} aria-hidden="true" />
+          ) : (
+            <Moon size={18} aria-hidden="true" />
+          )}
+          <span>{dark ? "Use Light Theme" : "Use Dark Theme"}</span>
+        </button>
+        <button type="button" onClick={() => leave(() => onPage("Settings"))}>
+          <Settings size={18} aria-hidden="true" />
+          <span>Settings</span>
+        </button>
+        <p className="area-hints" id={id + "-hints"}>
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> Move
+          </span>
+          <span>
+            <kbd>Enter</kbd> Open
+          </span>
+          <span>
+            <kbd>Esc</kbd> Close
+          </span>
+        </p>
+        <button type="button" onClick={() => leave(onLogout)}>
+          <LogOut size={18} aria-hidden="true" />
+          <span>Sign Out</span>
+        </button>
+      </footer>
+      {reading && (
+        <AccessibilityPanel
+          floating
+          toggles
+          anchor={button}
+          onClose={(back) => {
+            setReading(false);
+            if (back) button.current?.focus();
+          }}
+          onMore={() => leave(onAccessibility)}
+        />
+      )}
+    </>
   );
 }

@@ -73,7 +73,9 @@ type Alerter = {
 };
 
 export const alertTypes: [string, string][] = [
-  ["server_usage", "Server resource usage"],
+  ["server_usage_cpu", "Server CPU usage"],
+  ["server_usage_memory", "Server memory usage"],
+  ["server_usage_disk", "Server disk usage"],
   ["server_unreachable", "Server offline or unreachable"],
   ["container_state", "Container stopped or unhealthy"],
   ["stack_state", "Stack unhealthy or down"],

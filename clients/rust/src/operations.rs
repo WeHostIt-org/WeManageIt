@@ -4334,7 +4334,7 @@ impl Client {
 
     /// Read engine host details.
     ///
-    /// Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
+    /// Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. When the engine of an agent's Server does not answer, such as a Server without Docker, engineError says why and the engine details are empty. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/host` · requires any role.
     pub async fn read_engine_host_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -6399,7 +6399,7 @@ impl Client {
 
     /// Update a provisioning step.
     ///
-    /// Current version required and a recent sign-in. An empty secret keeps the saved one.
+    /// Current version required and a recent sign-in. An empty secret keeps the saved one. A built-in step is refused.
     ///
     /// `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
     ///
@@ -6410,7 +6410,7 @@ impl Client {
 
     /// Remove a provisioning step.
     ///
-    /// 409 while a profile uses it.
+    /// 409 while a profile uses it. A built-in step is refused.
     ///
     /// `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
     pub async fn remove_provisioning_step(&self, step: &str) -> Result<Value> {

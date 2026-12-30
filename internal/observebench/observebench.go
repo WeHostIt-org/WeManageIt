@@ -336,6 +336,9 @@ type seen struct {
 	failed  string
 }
 
+// ErrSlow says a viewer's dashboard had not loaded when the phase ended.
+var ErrSlow = errors.New("the dashboard did not load in time")
+
 // watch opens the dashboard as one viewer until ctx ends.
 func (b *bench) watch(ctx context.Context, c *http.Client, from string) (seen, error) {
 	var out seen
@@ -485,7 +488,7 @@ func (b *bench) measure(ctx context.Context, people []*http.Client, own bool, le
 	var sent int64
 	for _, r := range results {
 		if r.first == 0 {
-			return out, errors.New("the dashboard did not load in time")
+			return out, ErrSlow
 		}
 		out.First, out.Refresh, out.Age = append(out.First, r.first), append(out.Refresh, r.refresh...), append(out.Age, r.age...)
 		out.Missed += r.missed

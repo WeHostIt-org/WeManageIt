@@ -201,6 +201,10 @@ func TestInfrastructureAnsibleSealsVariables(t *testing.T) {
 	if env := iactest.Env(last.Copied); env["ANSIBLE_CONFIG"] != "/wmi/ansible.cfg" || env["WMI_MODE"] != "plan" || strings.Contains(string(last.Copied["wmi/env"]), vaultPassword) {
 		t.Fatalf("environment %v", env)
 	}
+	// The last lines of the log may be stored just after the run's state.
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(c1.Output, "web-3") && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		c1, raw = read(c1.ID)
+	}
 	if !strings.Contains(c1.Output, "web-3") || strings.Contains(string(raw), "fake-ssh-key") {
 		t.Fatalf("log %s", c1.Output)
 	}

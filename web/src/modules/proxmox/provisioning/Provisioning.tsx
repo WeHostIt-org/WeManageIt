@@ -29,9 +29,11 @@ import {
   lines,
   moveStep,
   networkProblem,
+  paramBlocks,
   previewName,
   statusTone,
   stepKinds,
+  toggleWord,
   undefinedVariables,
   words,
   type AddressList,
@@ -46,11 +48,13 @@ import {
   type Provision,
   type Settings,
   type Step,
+  type StepParam,
   type Template,
   type TemplateInput,
   type UnmanagedGuest,
   type Variable,
 } from "./model";
+import "../proxmox.css";
 import { SettingScope } from "../../../components/SettingsSection";
 
 const base = "/proxmox-provisioning";
@@ -1160,51 +1164,15 @@ function ProfileEditor({
                     <Trash2 size={16} />
                   </button>
                 </div>
-                {(step?.params ?? []).length > 0 && (
-                  <div className="form-grid">
-                    {(step?.params ?? []).map((param) => {
-                      const v = (ps.values ?? []).find(
-                        (x) => x.name === param.name,
-                      );
-                      const secret = param.type === "secret";
-                      return (
-                        <Field
-                          key={param.name}
-                          label={param.label || param.name}
-                          hint={
-                            secret && v?.set && !v.value
-                              ? "Saved. Empty keeps it."
-                              : param.hint
-                          }
-                          required={param.required}
-                        >
-                          {param.options?.length ? (
-                            <select
-                              value={v?.value ?? param.default ?? ""}
-                              onChange={(e) =>
-                                setValue(i, param.name, e.target.value, false)
-                              }
-                            >
-                              {param.options.map((o) => (
-                                <option key={o}>{o}</option>
-                              ))}
-                            </select>
-                          ) : (
-                            <input
-                              type={secret ? "password" : "text"}
-                              autoComplete="off"
-                              placeholder={param.default}
-                              value={v?.value ?? ""}
-                              onChange={(e) =>
-                                setValue(i, param.name, e.target.value, secret)
-                              }
-                            />
-                          )}
-                        </Field>
-                      );
-                    })}
-                  </div>
-                )}
+                {step?.builtIn && <p className="muted">{step.description}</p>}
+                <StepValues
+                  name={step?.name ?? "Missing step"}
+                  params={step?.params ?? []}
+                  values={ps.values ?? []}
+                  onChange={(name, value, secret) =>
+                    setValue(i, name, value, secret)
+                  }
+                />
               </li>
             );
           })}
@@ -1268,6 +1236,119 @@ function ProfileEditor({
       </div>
     </Modal>
   );
+}
+
+// StepValues asks for a profile step's parameters.
+function StepValues({
+  name,
+  params,
+  values,
+  onChange,
+}: {
+  name: string;
+  params: StepParam[];
+  values: Variable[];
+  onChange: (name: string, value: string, secret: boolean) => void;
+}) {
+  const given = (p: StepParam) => values.find((v) => v.name === p.name);
+  const valueOf = (p: StepParam) => given(p)?.value ?? p.default ?? "";
+  return paramBlocks(params).map((block) => {
+    if (block.kind === "fields")
+      return (
+        <div className="form-grid" key={block.params[0].name}>
+          {block.params.map((param) => {
+            const v = given(param);
+            const secret = param.type === "secret";
+            return (
+              <Field
+                key={param.name}
+                label={param.label || param.name}
+                hint={
+                  secret && v?.set && !v.value
+                    ? "Saved. Empty keeps it."
+                    : param.hint
+                }
+                required={param.required}
+              >
+                {param.options?.length ? (
+                  <select
+                    value={valueOf(param)}
+                    onChange={(e) =>
+                      onChange(param.name, e.target.value, false)
+                    }
+                  >
+                    {param.options.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={secret ? "password" : "text"}
+                    autoComplete="off"
+                    placeholder={param.default}
+                    value={v?.value ?? ""}
+                    onChange={(e) =>
+                      onChange(param.name, e.target.value, secret)
+                    }
+                  />
+                )}
+              </Field>
+            );
+          })}
+        </div>
+      );
+    if (block.kind === "checks")
+      return (
+        <fieldset className="px-choices" key={block.params[0].name}>
+          <legend className={block.title ? undefined : "sr-only"}>
+            {block.title || name}
+          </legend>
+          <div className="px-choice-row">
+            {block.params.map((p) => (
+              <label key={p.name} className="check">
+                <input
+                  type="checkbox"
+                  checked={valueOf(p) === "yes"}
+                  onChange={(e) =>
+                    onChange(p.name, e.target.checked ? "yes" : "no", false)
+                  }
+                />
+                {p.label || p.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      );
+    const { param } = block;
+    return (
+      <fieldset className="px-choices" key={param.name}>
+        <legend>{block.title}</legend>
+        <div className="px-choice-grid">
+          {(param.options ?? []).map((o) => (
+            <label key={o} className="check">
+              <input
+                type="checkbox"
+                checked={words(valueOf(param)).includes(o)}
+                onChange={(e) =>
+                  onChange(
+                    param.name,
+                    toggleWord(
+                      valueOf(param),
+                      o,
+                      e.target.checked,
+                      param.options ?? [],
+                    ),
+                    false,
+                  )
+                }
+              />
+              {o}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  });
 }
 
 type ImportChange = { step: string; version: number; diff: DiffLine[] };
@@ -1462,31 +1543,37 @@ function StepLibrary({
                       </>
                     )}
                   </td>
-                  <td className="toolbar">
-                    <button onClick={() => setEditing(s)}>Edit</button>
-                    <button
-                      className="icon-button"
-                      aria-label={`Remove ${s.name}`}
-                      onClick={async () => {
-                        if (
-                          !(await confirmAction({
-                            title: `Remove Step “${s.name}”?`,
-                            body: "Profiles that use it must drop it first.",
-                            confirmLabel: "Remove Step",
-                            danger: true,
-                          }))
-                        )
-                          return;
-                        if (
-                          await act(() =>
-                            api(`${base}/steps/${s.id}`, "DELETE"),
-                          )
-                        )
-                          await onChange();
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                  <td className={s.builtIn ? undefined : "toolbar"}>
+                    {s.builtIn ? (
+                      <Badge>Built In</Badge>
+                    ) : (
+                      <>
+                        <button onClick={() => setEditing(s)}>Edit</button>
+                        <button
+                          className="icon-button"
+                          aria-label={`Remove ${s.name}`}
+                          onClick={async () => {
+                            if (
+                              !(await confirmAction({
+                                title: `Remove Step “${s.name}”?`,
+                                body: "Profiles that use it must drop it first.",
+                                confirmLabel: "Remove Step",
+                                danger: true,
+                              }))
+                            )
+                              return;
+                            if (
+                              await act(() =>
+                                api(`${base}/steps/${s.id}`, "DELETE"),
+                              )
+                            )
+                              await onChange();
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -98,6 +98,8 @@ export type HostDetails = {
     managed: { name: string; enabled: boolean; types: string[] }[];
   };
   management: { enabled: boolean; available: boolean; reason: string };
+  // engineError says why the engine gave no details (no Docker, say).
+  engineError?: string;
   // status is read from the host while host management is on.
   status: {
     uptimeSeconds: number;

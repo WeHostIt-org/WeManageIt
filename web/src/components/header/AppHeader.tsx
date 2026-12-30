@@ -10,6 +10,7 @@ import {
   lazy,
   Suspense,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
   type Ref,
@@ -79,7 +80,7 @@ import {
   composeTitle,
   useUpdateNotice,
 } from "../../modules/settings/Versions";
-import { useAppearance } from "../AccessibilityPanel";
+import { AccessibilityPanel, useAppearance } from "../AccessibilityPanel";
 import ErrorBoundary from "../ErrorBoundary";
 import NotificationInbox from "../NotificationInbox";
 import { Brand } from "../ui";
@@ -645,8 +646,10 @@ function AccountMenu(props: MenuProps) {
   const name = user.displayName || user.username;
   const [error, setError] = useState("");
   const started = useOnboarding();
+  const host = useRef<HTMLDivElement>(null);
+  const [reading, setReading] = useState(false);
   return (
-    <div data-tour="account">
+    <div data-tour="account" ref={host}>
       <HeaderMenu
         label={`Account: ${name}`}
         className="head-account"
@@ -713,7 +716,7 @@ function AccountMenu(props: MenuProps) {
               <Item
                 icon={PersonStanding}
                 label="Accessibility"
-                onClick={then(() => props.onSettings("account", "reading"))}
+                onClick={then(() => setReading(true))}
               />
               <Item
                 icon={dark ? Sun : Moon}
@@ -754,6 +757,17 @@ function AccountMenu(props: MenuProps) {
           );
         }}
       </HeaderMenu>
+      {reading && (
+        <AccessibilityPanel
+          floating
+          anchor={host}
+          onClose={(back) => {
+            setReading(false);
+            if (back) host.current?.querySelector("button")?.focus();
+          }}
+          onMore={() => props.onSettings("account", "reading")}
+        />
+      )}
     </div>
   );
 }

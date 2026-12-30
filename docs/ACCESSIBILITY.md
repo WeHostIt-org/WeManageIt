@@ -1,6 +1,6 @@
 # Help and accessibility
 
-Two controls in the header, on every page, decide how much the app explains and how it looks and moves: **Help** and **Accessibility**. In the [new header](WORKSPACE-SWITCHER.md) they are **Help → Show Explanations** and **Accessibility** in your account menu; the rest of this page describes the classic header's two buttons, which do the same. When the header has no room for their names they show as icons; hover over one to see its name.
+Two controls in the header, on every page, decide how much the app explains and how it looks and moves: **Help** and **Accessibility**. In the [new header](WORKSPACE-SWITCHER.md) they are **Help → Show Explanations** and **Accessibility** in your account menu, which is also at the foot of the workspace switcher; the rest of this page describes the classic header's two buttons, which do the same. When the header has no room for their names they show as icons; hover over one to see its name.
 
 ## The header
 
@@ -53,7 +53,7 @@ Your time zone, date format, clock and first day of the week are in **Settings �
 
 The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
-Choose **Accessibility** in the header to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view, also after you resize or turn the screen or enlarge the text. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
+Choose **Accessibility** in the header, in your account menu or at the foot of the workspace switcher to open the panel. It scrolls inside the window, with its Close button and **Reset** always in view, also after you resize or turn the screen or enlarge the text. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **Open Account Settings** opens **Settings → Your Account → Appearance & Reading**, which also has a text size slider with eight steps.
 
 | Section | Setting                 | Choices                                                                                                                                |
 | ------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |

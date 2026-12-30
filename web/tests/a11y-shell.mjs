@@ -285,12 +285,53 @@ await page.waitForFunction(() =>
   window.said.some((x) => /Policy saved/.test(x)),
 );
 
+// The Accessibility panel is inside the window, with Close, Reset and the
+// way to the account settings always in view.
+async function bounded(panel, name) {
+  await panel.waitFor();
+  // After its opening movement.
+  await panel.evaluate((e) =>
+    Promise.all(e.getAnimations().map((a) => a.finished)),
+  );
+  for (const where of ["top", "bottom"]) {
+    await panel.evaluate((e, w) => {
+      e.scrollTop = w === "top" ? 0 : e.scrollHeight;
+    }, where);
+    const m = await panel.evaluate((e) => {
+      const seen = (b) => {
+        const r = b.getBoundingClientRect();
+        const at = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return b === at || b.contains(at);
+      };
+      const r = e.getBoundingClientRect();
+      return {
+        scrolls: e.scrollHeight > e.clientHeight,
+        inside:
+          r.top >= 0 &&
+          r.left >= 0 &&
+          r.bottom <= innerHeight + 1 &&
+          r.right <= innerWidth + 1,
+        close: seen(e.querySelector("header button")),
+        foot: [...e.querySelectorAll("footer button")].map(seen),
+      };
+    });
+    assert.deepEqual(
+      m,
+      { scrolls: true, inside: true, close: true, foot: [true, true] },
+      `${name}, scrolled to the ${where}`,
+    );
+  }
+}
 const sizes = [
   [1440, 560],
   [390, 640],
 ];
 // The new header: Accessibility is in the account menu, which stays in the
-// window, gives the focus back, and opens Appearance & Reading.
+// window and gives the focus back. It opens the Accessibility panel, whose
+// last button opens Appearance & Reading.
 for (const [width, height] of sizes) {
   await page.setViewportSize({ width, height });
   await open(page, errors, "#Access%20policies", "Access Policies");
@@ -311,6 +352,26 @@ for (const [width, height] of sizes) {
   await shot(page, `a11y-account-${width}.png`);
   await item.focus();
   await page.keyboard.press("Enter");
+  const menu = page.getByRole("dialog", { name: "Accessibility" });
+  await bounded(menu, `the account menu's panel at ${width}×${height}`);
+  assert.deepEqual(
+    await unnamed(),
+    [],
+    "every control in the panel has a name",
+  );
+  await shot(page, `a11y-account-panel-${width}.png`);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+  assert.ok(
+    await page
+      .getByLabel(/^Account:/)
+      .evaluate((e) => e === document.activeElement),
+    "the focus returns to the account button from the panel",
+  );
+  await page.keyboard.press("Enter");
+  await item.click();
+  await menu.getByRole("button", { name: "Open Account Settings" }).click();
+  await menu.waitFor({ state: "detached" });
   const title = page.getByRole("heading", { name: "Appearance & Reading" });
   await title.waitFor();
   await page.waitForFunction(() => {
@@ -362,34 +423,7 @@ for (const [width, height] of sizes) {
   }
   await button.click();
   const panel = page.getByRole("dialog", { name: "Accessibility" });
-  await panel.waitFor();
-  for (const where of ["top", "bottom"]) {
-    await panel.evaluate((e, w) => {
-      e.scrollTop = w === "top" ? 0 : e.scrollHeight;
-    }, where);
-    const m = await panel.evaluate((e) => {
-      const seen = (b) => {
-        const r = b.getBoundingClientRect();
-        const at = document.elementFromPoint(
-          r.left + r.width / 2,
-          r.top + r.height / 2,
-        );
-        return b === at || b.contains(at);
-      };
-      const r = e.getBoundingClientRect();
-      return {
-        scrolls: e.scrollHeight > e.clientHeight,
-        inside: r.top >= 0 && r.bottom <= innerHeight + 1,
-        close: seen(e.querySelector("header button")),
-        reset: seen(e.querySelector("footer button:last-child")),
-      };
-    });
-    assert.deepEqual(
-      m,
-      { scrolls: true, inside: true, close: true, reset: true },
-      `the panel at ${width}×${height}, scrolled to the ${where}`,
-    );
-  }
+  await bounded(panel, `the classic panel at ${width}×${height}`);
   await shot(page, `a11y-panel-${width}.png`);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });

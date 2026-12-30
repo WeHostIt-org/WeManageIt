@@ -26,8 +26,10 @@ const KINDS: [(&str, &str); 8] = [
 ];
 
 /// Core's alert types, as the web's alertTypes.
-pub const ALERT_TYPES: [(&str, &str); 26] = [
-    ("server_usage", "Server resource usage"),
+pub const ALERT_TYPES: [(&str, &str); 28] = [
+    ("server_usage_cpu", "Server CPU usage"),
+    ("server_usage_memory", "Server memory usage"),
+    ("server_usage_disk", "Server disk usage"),
     ("server_unreachable", "Server offline or unreachable"),
     ("container_state", "Container stopped or unhealthy"),
     ("stack_state", "Stack unhealthy or down"),

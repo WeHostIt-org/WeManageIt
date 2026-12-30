@@ -563,6 +563,7 @@ func (m *Module) saveInboxSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Types == nil {
 		in.Types = []string{}
 	}
+	in.Types = CurrentTypes("", in.Types)
 	for _, t := range in.Types {
 		if !slices.Contains(Types, t) {
 			platform.Error(w, 400, "Unknown alert type "+t)

@@ -53301,6 +53301,8 @@ pub struct HostDetails {
     pub driver_status: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<::std::string::String>>>>,
     #[serde(rename = "engine")]
     pub engine: ::std::string::String,
+    #[serde(rename = "engineError")]
+    pub engine_error: ::std::string::String,
     #[serde(rename = "engineVersion")]
     pub engine_version: ::std::string::String,
     #[serde(rename = "hostname")]
@@ -92864,6 +92866,8 @@ pub struct ProxmoxStep {
     pub apply: ::std::option::Option<::std::string::String>,
     #[serde(rename = "available", skip_serializing_if = "::std::option::Option::is_none")]
     pub available: ::std::option::Option<bool>,
+    #[serde(rename = "builtIn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub built_in: ::std::option::Option<bool>,
     #[serde(rename = "check", skip_serializing_if = "::std::option::Option::is_none")]
     pub check: ::std::option::Option<::std::string::String>,
     #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
@@ -92901,6 +92905,8 @@ pub struct ProxmoxStep {
 pub struct ProxmoxStepParamsItem {
     #[serde(rename = "default", skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "group", skip_serializing_if = "::std::option::Option::is_none")]
+    pub group: ::std::option::Option<::std::string::String>,
     #[serde(rename = "hint", skip_serializing_if = "::std::option::Option::is_none")]
     pub hint: ::std::option::Option<::std::string::String>,
     #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]

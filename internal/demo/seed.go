@@ -153,10 +153,10 @@ func (s *seeder) usage() error {
 		title, message  string
 		from, to        time.Duration
 	}{
-		{"server:" + db.ID + ":disk", "server_usage", "warning", db, "environment", db.ID, db.Name, "Disk usage on db-01 is high", "The disk at / is 81% full; the warning limit is 80%.", 9 * time.Hour, 0},
+		{"server:" + db.ID + ":disk", "server_usage_disk", "warning", db, "environment", db.ID, db.Name, "Disk usage on db-01 is high", "The disk at / is 81% full; the warning limit is 80%.", 9 * time.Hour, 0},
 		{"container:" + app2.ID + "/shop-staging-api-1", "container_state", "critical", app2, "container", "shop-staging-api-1", "shop-staging-api-1", "shop-staging-api-1 is unhealthy", "Its health check has failed 12 times in a row.", 95 * time.Minute, 0},
 		{"stack:" + demoID("stack", "wiki"), "stack_state", "warning", app2, "stack", demoID("stack", "wiki"), "wiki", "Stack wiki is stopped", "No service of the Stack is running.", 26 * time.Hour, 0},
-		{"server:" + serverNamed("app-01").ID + ":cpu", "server_usage", "critical", serverNamed("app-01"), "environment", serverNamed("app-01").ID, "app-01", "CPU usage on app-01 was very high", "CPU usage was 96%; the critical limit is 95%.", 52 * time.Hour, 51 * time.Hour},
+		{"server:" + serverNamed("app-01").ID + ":cpu", "server_usage_cpu", "critical", serverNamed("app-01"), "environment", serverNamed("app-01").ID, "app-01", "CPU usage on app-01 was very high", "CPU usage was 96%; the critical limit is 95%.", 52 * time.Hour, 51 * time.Hour},
 		{"container:" + serverNamed("edge-01").ID + "/proxy-traefik-1", "container_state", "critical", serverNamed("edge-01"), "container", "proxy-traefik-1", "proxy-traefik-1", "proxy-traefik-1 restarted", "It stopped and started again after 14 seconds.", 5 * 24 * time.Hour, 5*24*time.Hour - time.Minute},
 	} {
 		var end *time.Time
