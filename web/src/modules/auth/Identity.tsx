@@ -39,6 +39,7 @@ import {
 } from "./IdentityConnection";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
+import { ConnectedApps } from "./ConnectedApps";
 import { ServiceAccounts } from "./IdentityServices";
 import { ScimConnectors } from "./IdentitySCIM";
 import { SectionPolicies } from "../settings/Sections";
@@ -291,6 +292,7 @@ export default function Identity() {
           { id: "users", label: "Users", group: "People" },
           { id: "access", label: "Groups & Permissions", group: "People" },
           { id: "services", label: "Service Accounts", group: "People" },
+          { id: "connected-apps", label: "Connected Apps", group: "People" },
           { id: "invitations", label: "Invitations", group: "People" },
           {
             id: "providers",
@@ -355,6 +357,7 @@ export default function Identity() {
             }))}
           />
         )}
+        {tab === "connected-apps" && <ConnectedApps />}
         {tab === "scim" && <ScimConnectors providers={providers} />}
         {tab === "mappings" && (
           <Mappings

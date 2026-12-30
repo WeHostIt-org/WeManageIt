@@ -105,6 +105,9 @@ func (m *Module) userStatus(w http.ResponseWriter, r *http.Request) {
 	if err == nil && in.Status == "disabled" {
 		_, err = tx.Exec(r.Context(), `DELETE FROM auth_api_keys WHERE user_id::text=$1`, id)
 	}
+	if err == nil && in.Status == "disabled" {
+		_, err = tx.Exec(r.Context(), `DELETE FROM auth_app_grants WHERE user_id::text=$1`, id)
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not update user")
 		return
@@ -453,6 +456,7 @@ func (m *Module) offboardOne(ctx context.Context, tx pgx.Tx, id string, in Offbo
 		`UPDATE users SET status=CASE WHEN status='deleted' THEN status ELSE 'disabled' END,offboarded_at=now(),status_reason=$2,status_changed_at=now(),auth_epoch=auth_epoch+1 WHERE id::text=$1`,
 		`DELETE FROM sessions WHERE user_id::text=$1`,
 		`DELETE FROM auth_api_keys WHERE user_id::text=$1`,
+		`DELETE FROM auth_app_grants WHERE user_id::text=$1`,
 		`DELETE FROM auth_challenges WHERE user_id::text=$1`,
 		`DELETE FROM auth_grants WHERE user_id::text=$1`,
 		`UPDATE auth_invitations SET revoked_at=now() WHERE created_by=(SELECT username FROM users WHERE id::text=$1) AND accepted_at IS NULL AND revoked_at IS NULL`,

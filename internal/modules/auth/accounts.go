@@ -162,7 +162,8 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	// A JWT from a trusted issuer acts as its service account.
 	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
-	if !runToken && !pluginToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
+	appToken := bearer && strings.HasPrefix(token, appTokenPrefix)
+	if !runToken && !pluginToken && !jwtToken && !appToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
@@ -173,6 +174,10 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	if jwtToken {
 		m.protectJWT(next, w, r, token)
+		return
+	}
+	if appToken {
+		m.protectApp(next, w, r, token)
 		return
 	}
 	if runToken {
@@ -361,7 +366,8 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 
 // revokeKeysSQL deletes a user's personal API keys: the keys they made
 // themselves, not service-account or federated keys (audit 2026-11 M-7).
-const revokeKeysSQL = `DELETE FROM auth_api_keys WHERE user_id::text=$1 AND source=''`
+// Their logins with connected apps are made the same way and end with them.
+const revokeKeysSQL = `WITH apps AS (DELETE FROM auth_app_grants WHERE user_id::text=$1) DELETE FROM auth_api_keys WHERE user_id::text=$1 AND source=''`
 
 // revokePersonalKeys ends a user's personal API keys when their password
 // is changed or reset, so a key minted from a stolen session does not

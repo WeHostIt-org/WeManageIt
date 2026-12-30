@@ -289,6 +289,7 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/compliance` | [Compliance and drift](COMPLIANCE.md) |
 | `/api/search`, `/api/attention` | [Search everything](SEARCH.md) and what needs attention |
 | `/api/iam` | [Groups, permissions and service accounts](PERMISSIONS.md) |
+| `/api/iam/connected-apps`, `/api/me/connected-apps`; tokens under `/oauth/apps` | [Connected apps](CONNECTED-APPS.md) |
 | `/api/authentication`, `/api/auth` | [Authentication](AUTHENTICATION.md) |
 | `/api/addons` | [Core add-ons](ADDONS.md) |
 | `/api/plugins`, `/api/marketplace` | [Plugins](PLUGINS.md) |

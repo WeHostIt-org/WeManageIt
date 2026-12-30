@@ -68,7 +68,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema+limitsSchema+usernameSchema+scopesSchema+desktopSchema+shareSchema+sections.Schema+quickaccess.Schema+onboarding.Schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema+limitsSchema+usernameSchema+scopesSchema+desktopSchema+connectedAppsSchema+shareSchema+sections.Schema+quickaccess.Schema+onboarding.Schema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -248,6 +248,7 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request, u platform.Use
 }
 func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	m.registerDesktop(private, public)
+	m.registerConnectedApps(private, public)
 	public.HandleFunc("POST /api/auth/register", m.registerUser)
 	public.HandleFunc("POST /api/auth/password-reset", m.requestReset)
 	public.HandleFunc("POST /api/auth/password-reset/confirm", m.confirmReset)
