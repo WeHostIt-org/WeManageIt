@@ -13,7 +13,10 @@ import {
   VariableFields,
 } from "./fields";
 import {
+  askedFor,
   noOptions,
+  registrable,
+  servers as databaseServers,
   stackName,
   type AppDetail,
   type Card,
@@ -89,7 +92,12 @@ export default function InstallDialog({
       (w) => {
         if (!live) return;
         setWiring(w);
-        setOptions((o) => ({ ...o, address: w.address }));
+        // A database server runs on the server chosen before.
+        setOptions((o) => ({
+          ...o,
+          address: w.address,
+          database: noOptions().database,
+        }));
       },
       (e) => live && setError(message(e)),
     );
@@ -130,6 +138,9 @@ export default function InstallDialog({
     }
   }
   const m = app?.manifest;
+  const asked = m
+    ? askedFor(m, options.sso.provider, options.database.install)
+    : [];
   return (
     <Modal title={"Install " + card.name} onClose={onClose} wide>
       {review.step && (
@@ -196,11 +207,11 @@ export default function InstallDialog({
               />
             </Field>
           </div>
-          {m.variables.length > 0 && (
+          {asked.length > 0 && (
             <fieldset className="fleet-rules">
               <legend>Settings</legend>
               <VariableFields
-                list={m.variables}
+                list={asked}
                 values={values}
                 onChange={setValues}
               />
@@ -246,6 +257,7 @@ function WiringFields({
   const repositories = useList<{ id: string; name: string }[]>(
     wiring?.backups && hasData ? "/backup-repositories" : null,
   );
+  const databases = databaseServers(m, wiring);
   const check = (label: string, on: boolean, change: (on: boolean) => void) => (
     <label className="check">
       <input
@@ -345,6 +357,57 @@ function WiringFields({
               </Field>
             </>
           )}
+        </div>
+      )}
+      {registrable(m) && (wiring?.providers ?? []).length > 0 && (
+        <div className="form-grid">
+          <Field
+            label="Single Sign-On"
+            hint={
+              m.sso?.fills
+                ? "The identity provider makes a client for the app, and the app starts with it."
+                : "The identity provider makes a client for the app. You enter it in the app afterwards."
+            }
+            helpDoc="appcatalog"
+          >
+            <select
+              value={options.sso.provider}
+              onChange={(e) => set({ sso: { provider: e.target.value } })}
+            >
+              <option value="">Set It Up Yourself</option>
+              {wiring?.providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.label && ` (${p.label})`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
+      {databases.length > 0 && (
+        <div className="form-grid">
+          <Field
+            label="Database"
+            hint="On a shared server the app gets a database and a user of its own, and cannot reach the others."
+            helpDoc="appcatalog"
+          >
+            <select
+              value={options.database.install}
+              onChange={(e) =>
+                set({
+                  database: { ...options.database, install: e.target.value },
+                })
+              }
+            >
+              <option value="">Its Own</option>
+              {databases.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.app})
+                </option>
+              ))}
+            </select>
+          </Field>
         </div>
       )}
       {wiring?.backups && hasData && (

@@ -24,7 +24,7 @@ func (m *Module) responder(ctx context.Context, tx pgx.Tx, id string, in Respond
 		return httpError{400, "role must be commander, responder or subscriber"}
 	}
 	var username, role, status string
-	if err := tx.QueryRow(ctx, `SELECT username,role,status FROM users WHERE id::text=$1`, in.UserID).Scan(&username, &role, &status); err != nil || status != "active" {
+	if err := tx.QueryRow(ctx, `SELECT username,role,status FROM users WHERE id::text=$1`+member(ctx, "users.id"), in.UserID).Scan(&username, &role, &status); err != nil || status != "active" {
 		return httpError{422, "No active person with that ID"}
 	}
 	if role != "admin" && m.CanRead != nil {

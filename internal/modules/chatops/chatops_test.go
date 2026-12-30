@@ -142,7 +142,10 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if _, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS module_migrations(module text NOT NULL,version integer NOT NULL,PRIMARY KEY(module,version))`); err != nil {
+	if _, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS module_migrations(module text NOT NULL,version integer NOT NULL,PRIMARY KEY(module,version));
+ CREATE TABLE IF NOT EXISTS tenants(id bigint PRIMARY KEY,status text NOT NULL DEFAULT 'active');
+ CREATE TABLE IF NOT EXISTS tenant_data_keys(tenant_id bigint PRIMARY KEY,wrapped text NOT NULL);
+ INSERT INTO tenants SELECT generate_series(1,20) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{7}, 32))
@@ -961,6 +964,18 @@ func TestCommands(t *testing.T) {
 	has(t, r.say(c, "status shop"), "State: down", "HTTP 502")
 	r.core.reply["GET /api/oncall/schedules"] = []map[string]any{{"name": "Primary", "onCall": map[string]any{"name": "Ann"}}, {"name": "Backup"}}
 	has(t, r.say(c, "oncall"), "Primary: Ann", "Backup: nobody")
+	policy, schedule := platform.ID(), platform.ID()
+	r.core.reply["GET /api/escalation-policies"] = []map[string]any{{"id": policy, "name": "Shop"}}
+	r.core.reply["GET /api/oncall/schedules"] = []map[string]any{{"id": platform.ID(), "name": "Shop"}, {"id": schedule, "name": "Night Shift"}}
+	r.core.reply["POST /api/oncall/page"] = map[string]any{"incident": map[string]any{"id": platform.ID(), "number": 7}}
+	has(t, r.say(c, "page Shop"), "Use page")
+	has(t, r.say(c, "page nobody The shop is down"), "No escalation policy or schedule")
+	has(t, r.say(c, "page shop The shop is down"), "Page Shop: The shop is down", "Confirm in WeManageIt")
+	if len(r.core.made("POST /api/oncall/page")) != 0 {
+		t.Fatal("Mattermost alone paged someone")
+	}
+	has(t, r.confirm(admin), "Paged Shop")
+	has(t, r.core.made("POST /api/oncall/page")[0].body, `"escalationPolicyId":"`+policy, "The shop is down")
 	r.core.reply["POST /api/observe/query"] = map[string]any{"results": map[string]any{"A": map[string]any{"frames": []map[string]any{{"fields": []map[string]any{{"type": "time", "values": []int{1, 2, 3}}, {"type": "number", "values": []float64{0, 50, 100}}}}}}}}
 	has(t, r.say(c, "chart web-1 cpu 6h"), "web-1 CPU, Last 6h", "▁▅█", "High 100.0%")
 	has(t, r.say(c, "chart web-1 cpu 90d"), "The time is from")
@@ -1361,4 +1376,20 @@ func TestRulesAreCheckedAgain(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestPage pages on-call at once where the platform proves who asks, and
+// only in a channel that allows it.
+func TestPage(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	in := r.input("telegram")
+	c := r.connect(admin, in)
+	r.link(c, admin)
+	schedule := platform.ID()
+	r.core.reply["GET /api/escalation-policies"] = []map[string]any{}
+	r.core.reply["GET /api/oncall/schedules"] = []map[string]any{{"id": schedule, "name": "Night Shift"}}
+	r.core.reply["POST /api/oncall/page"] = map[string]any{"incident": map[string]any{"id": platform.ID(), "number": 7}}
+	has(t, r.say(c, `page "Night Shift" The shop is down`), "Paged Night Shift", "The shop is down", "INC-7")
+	has(t, r.core.made("POST /api/oncall/page")[0].body, `"scheduleId":"`+schedule, "Paged from chat by root")
 }

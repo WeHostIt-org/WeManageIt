@@ -39,6 +39,35 @@ func TestScoreChecks(t *testing.T) {
 	}
 }
 
+// A Custom Code check scores with its own script.
+func TestScoreCode(t *testing.T) {
+	res := EvalResult{State: "done", Output: map[string]any{"text": "Restarted web", "steps": []any{1, 2, 3}}, DurationMs: 1500}
+	c := EvalCase{Input: map[string]any{"service": "web"}, Expected: map[string]any{"max": 4}}
+	for _, x := range []struct {
+		code   string
+		score  float64
+		detail string
+	}{
+		{`return output.text.includes(input.service)`, 1, "passed"},
+		{`return output.steps.length > expected.max`, 0, "failed"},
+		{`return 0.25`, 0.25, "0.25"},
+		{`return {score: output.steps.length / 4, reason: "used " + output.steps.length + " steps"}`, 0.75, "used 3 steps"},
+		{`return {score: 7}`, 1, "1.00"},
+		{`return seconds < 2 && state === "done"`, 1, "passed"},
+		{`throw new Error("no text")`, 0, "no text"},
+		{`return "good"`, 0, "return true, false"},
+		{`const x = 1;`, 0, "return true, false"},
+	} {
+		got := scoreCode(context.Background(), EvalCheck{Kind: "code", Value: x.code}, c, res)
+		if got.Score != x.score || !strings.Contains(got.Detail, x.detail) {
+			t.Errorf("%s: %+v, want %v %q", x.code, got, x.score, x.detail)
+		}
+	}
+	if p := checkEvalConfig(&EvalConfig{Checks: []EvalCheck{{Kind: "code", Value: "return ("}}}, "flow", nil); len(p) != 1 || !strings.Contains(p[0], "does not compile") {
+		t.Fatalf("a broken script: %v", p)
+	}
+}
+
 func TestChangesThings(t *testing.T) {
 	for _, c := range []struct {
 		n    Node

@@ -83,7 +83,7 @@ type TemplateInput struct {
 
 // infrastructureNodes run on Servers, Stacks and clusters: with the permissions of
 // whoever the run acts as, and an Approval when they make changes.
-var infrastructureNodes = []string{"wmi.action", "wmi.procedure", "wmi.stack", "wmi.server.command", "wmi.proxmox.guest", "wmi.crowdsec.ban"}
+var infrastructureNodes = []string{"wmi.action", "wmi.procedure", "wmi.stack", "wmi.server.command", "wmi.proxmox.guest", "wmi.crowdsec.ban", "wmi.cloud.create", "wmi.cloud.destroy", "wmi.cloud.resize"}
 
 const (
 	maxTemplateName        = 80

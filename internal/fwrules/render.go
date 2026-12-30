@@ -19,7 +19,10 @@ const (
 	commentLoopback    = "wmi:loopback"
 	commentEstablished = "wmi:established"
 	commentPrefix      = "wmi:"
-	chainPriority      = 10
+	// publishedStatus marks a rule about published ports: only connections
+	// whose destination was rewritten (Docker's port publishing) match.
+	publishedStatus = "ct status dnat "
+	chainPriority   = 10
 )
 
 // Render returns the nftables script that replaces WeManageIt's table with
@@ -30,18 +33,25 @@ func Render(rs Ruleset) string {
 	b.WriteString("add table inet " + Table + "\n")
 	b.WriteString("delete table inet " + Table + "\n")
 	b.WriteString("table inet " + Table + " {\n")
-	for _, dir := range []string{In, Out} {
-		chain, hook, policy, iface := "input", "input", rs.InputPolicy, "iif"
-		if dir == Out {
-			chain, hook, policy, iface = "output", "output", Accept, "oif"
+	for _, dir := range chainDirs(rs) {
+		chain, policy, iface := "input", rs.InputPolicy, "iif"
+		switch dir {
+		case Out:
+			chain, policy, iface = "output", Accept, "oif"
+		case Container:
+			chain, policy = "forward", rs.ForwardPolicy
 		}
 		if policy != Drop {
 			policy = Accept
 		}
 		b.WriteString("\tchain " + chain + " {\n")
-		b.WriteString("\t\ttype filter hook " + hook + " priority " + strconv.Itoa(chainPriority) + "; policy " + policy + ";\n")
-		b.WriteString("\t\t" + iface + " \"lo\" accept comment \"" + commentLoopback + "\"\n")
-		b.WriteString("\t\tct state established,related accept comment \"" + commentEstablished + "\"\n")
+		b.WriteString("\t\ttype filter hook " + chain + " priority " + strconv.Itoa(chainPriority) + "; policy " + policy + ";\n")
+		if dir == Container {
+			b.WriteString("\t\tct state established,related accept comment \"" + commentEstablished + "\"\n")
+		} else {
+			b.WriteString("\t\t" + iface + " \"lo\" accept comment \"" + commentLoopback + "\"\n")
+			b.WriteString("\t\tct state established,related accept comment \"" + commentEstablished + "\"\n")
+		}
 		for _, r := range rs.Rules {
 			if r.Direction != dir {
 				continue
@@ -56,6 +66,20 @@ func Render(rs Ruleset) string {
 	return b.String()
 }
 
+// chainDirs are the directions a rule set has a chain for: the forward
+// chain is there only when a rule or its default needs it.
+func chainDirs(rs Ruleset) []string {
+	if rs.ForwardPolicy == Drop {
+		return []string{In, Out, Container}
+	}
+	for _, r := range rs.Rules {
+		if r.Direction == Container {
+			return []string{In, Out, Container}
+		}
+	}
+	return []string{In, Out}
+}
+
 // RenderRemove returns the script that removes WeManageIt's table, and
 // nothing else. Removing it can only let through what it dropped.
 func RenderRemove() string {
@@ -68,13 +92,20 @@ func Listing(rs *Ruleset) string {
 	if rs == nil {
 		return ""
 	}
+	if rs.Engine != "" {
+		return renderNative(*rs)
+	}
 	return strings.TrimPrefix(Render(*rs), RenderRemove())
 }
 
-// RenderTarget renders rs, or the removal script when rs is nil.
+// RenderTarget renders rs, or the removal script when rs is nil. For
+// another engine it is what the agent writes there, file by file.
 func RenderTarget(rs *Ruleset) string {
 	if rs == nil {
 		return RenderRemove()
+	}
+	if rs.Engine != "" {
+		return renderNative(*rs)
 	}
 	return Render(*rs)
 }
@@ -99,7 +130,9 @@ func ruleLines(r Rule) []string {
 	}
 	tail := func() string {
 		var t []string
-		if r.Proto != "" && len(r.Ports) > 0 {
+		if r.Direction == Container && len(r.Ports) > 0 {
+			t = append(t, "meta l4proto "+l4Name(r.Proto)+" ct original proto-dst "+portSet(r.Ports))
+		} else if r.Proto != "" && len(r.Ports) > 0 {
 			t = append(t, r.Proto+" dport "+portSet(r.Ports))
 		} else if r.Proto != "" {
 			t = append(t, "meta l4proto "+l4Name(r.Proto))
@@ -119,6 +152,9 @@ func ruleLines(r Rule) []string {
 	head := ""
 	if r.Interface != "" {
 		head = ifaceKey + " \"" + r.Interface + "\" "
+	}
+	if r.Direction == Container {
+		head += publishedStatus
 	}
 	var out []string
 	if len(v4) > 0 {
@@ -163,15 +199,21 @@ func portSet(ports []PortRange) string {
 func Describe(r Rule) string {
 	var b strings.Builder
 	b.WriteString(map[string]string{Accept: "Allow", Drop: "Drop", Reject: "Reject"}[r.Action])
-	if r.Direction == Out {
+	switch r.Direction {
+	case Out:
 		b.WriteString(" outgoing")
-	} else {
+	case Container:
+		b.WriteString(" incoming (to containers)")
+	default:
 		b.WriteString(" incoming")
 	}
 	if r.Proto != "" {
 		b.WriteString(" " + r.Proto)
 	}
 	if len(r.Ports) > 0 {
+		if r.Direction == Container {
+			b.WriteString(" published")
+		}
 		b.WriteString(" port " + strings.Trim(portSet(r.Ports), "{ }"))
 	}
 	if len(r.Remote) > 0 {
@@ -182,10 +224,22 @@ func Describe(r Rule) string {
 		}
 		b.WriteString(strings.Join(r.Remote, ", "))
 	}
+	if len(r.Local) > 0 {
+		b.WriteString(" for " + strings.Join(r.Local, ", "))
+	}
 	if r.Interface != "" {
 		b.WriteString(" on " + r.Interface)
 	}
 	return b.String()
+}
+
+// DescribeFor is Describe in the words of the rule set's engine.
+func DescribeFor(engine string, r Rule) string {
+	s := Describe(r)
+	if DeviceName(engine) != "" && r.Direction == Container {
+		s = strings.Replace(strings.Replace(s, "incoming (to containers)", "traffic passed on,", 1), " published port", " port", 1)
+	}
+	return s
 }
 
 // anyAddress reports whether a rule matches every remote address.
@@ -204,5 +258,5 @@ func anyAddress(r Rule) bool {
 // Broad reports whether a rule drops or rejects incoming traffic from
 // every address (on any port it names).
 func Broad(r Rule) bool {
-	return r.Direction == In && r.Action != Accept && anyAddress(r)
+	return r.Direction != Out && r.Action != Accept && anyAddress(r)
 }

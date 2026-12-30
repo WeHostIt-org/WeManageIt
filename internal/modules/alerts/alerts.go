@@ -135,6 +135,9 @@ const (
 	// ObservabilityReport is a scheduled dashboard report (info, one-time):
 	// a snapshot link, with panel CSVs attached to emails.
 	ObservabilityReport = "observability_report"
+	// AppReport is a scheduled report of an app (info, one-time): a PNG or
+	// PDF attached to emails, with a link to the app.
+	AppReport = "app_report"
 	// SecretBackend is the OpenBao add-on sealed or unreachable for five
 	// minutes (critical), open until it is unsealed again.
 	SecretBackend = "secret_backend"
@@ -304,7 +307,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -713,7 +716,7 @@ func (a Alerter) matches(e Event) bool {
 	if len(e.Route) > 0 && !e.Must {
 		// A scheduled report goes to the Alerters it names whatever their
 		// minimum level: it is info, and choosing them was the point.
-		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)
+		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport || e.Type == AppReport)
 	}
 	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
 		return false

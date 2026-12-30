@@ -204,6 +204,9 @@ type Module struct {
 	// Client and Hosts replace the guarded client and the hosted platforms'
 	// addresses in tests; Now replaces the clock.
 	Client *http.Client
+	// Egress are the only hosts a tenant's connections may reach; empty is
+	// every public one.
+	Egress func(ctx context.Context, t tenant.ID) ([]string, error)
 	Hosts  map[string]string
 	Now    func() time.Time
 
@@ -253,7 +256,7 @@ type openedSecrets struct {
 // open returns a connection's secrets, kept in memory for a moment so that
 // a burst of requests does not open them each time. Changed ones are opened
 // at once, because what is stored no longer matches.
-func (m *Module) open(id, sealed string) (map[string]string, error) {
+func (m *Module) open(ctx context.Context, owner int64, id, sealed string) (map[string]string, error) {
 	now := m.now()
 	m.openMu.Lock()
 	x, ok := m.opened[id]
@@ -261,7 +264,7 @@ func (m *Module) open(id, sealed string) (map[string]string, error) {
 	if ok && x.sealed == sealed && now.Before(x.until) {
 		return maps.Clone(x.values), nil
 	}
-	plain, _, err := m.Vault.OpenFor(sealPurpose, id, sealed)
+	plain, err := m.keys().Open(ctx, owner, sealPurpose, id, sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -405,6 +408,8 @@ type Connection struct {
 
 	secrets map[string]string
 	tenant  tenant.ID
+	// sealed are the secrets as stored.
+	sealed string
 }
 
 // Channel is a channel commands may come from.
@@ -422,7 +427,7 @@ type Channel struct {
 
 // Groups are the command groups a channel allows, in the order the form
 // lists them.
-var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "containers", "run", "approvals", "issues"}
+var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "page", "containers", "run", "approvals", "issues"}
 
 func (m *Module) connections(ctx context.Context, where string, args ...any) ([]Connection, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,addresses,version,last_event_at,last_refused_at,created_at,tenant_id
@@ -444,8 +449,17 @@ func (m *Module) connections(ctx context.Context, where string, args ...any) ([]
 		if c.appOnly() {
 			c.ConfirmIn = "app"
 		}
-		if sealed != "" && m.Vault != nil {
-			if values, err := m.open(c.ID, sealed); err != nil {
+		c.sealed = sealed
+		c.Endpoint = "/hooks/chatops/" + c.ID
+		return c, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		c := &list[i]
+		if c.sealed != "" && m.Vault != nil {
+			if values, err := m.open(ctx, int64(c.tenant), c.ID, c.sealed); err != nil {
 				slog.WarnContext(ctx, "ChatOps: a connection's secrets could not be opened", "connection", c.ID)
 			} else {
 				c.secrets = values
@@ -457,13 +471,6 @@ func (m *Module) connections(ctx context.Context, where string, args ...any) ([]
 			}
 		}
 		slices.Sort(c.Configured)
-		c.Endpoint = "/hooks/chatops/" + c.ID
-		return c, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for i := range list {
 		if list[i].Channels, err = m.channels(ctx, list[i].ID, int64(list[i].tenant)); err != nil {
 			return nil, err
 		}
@@ -534,6 +541,21 @@ func (m *Module) allow(ctx context.Context, key string, perMinute int) bool {
  ON CONFLICT(tenant_id,key) DO UPDATE SET count=CASE WHEN chatops_rate.window_start=$4 THEN chatops_rate.count+1 ELSE 1 END,window_start=$4
  RETURNING count`, tenantOf(ctx), platform.ID(), key, start).Scan(&n)
 	return err == nil && n <= perMinute
+}
+
+// keys seal a connection's secrets, a tenant's with its own key.
+func (m *Module) keys() platform.TenantKeys { return platform.TenantKeys{DB: m.DB, Vault: m.Vault} }
+
+// allowed holds a tenant's connection to the hosts the platform allows it.
+func (m *Module) allowed(ctx context.Context, c Connection, host string) error {
+	if m.Egress == nil || c.tenant == tenant.Platform {
+		return nil
+	}
+	list, err := m.Egress(ctx, c.tenant)
+	if err == nil && !netguard.HostAllowed(list, host) {
+		err = errors.New("the chat server's address is not among the outgoing addresses your provider allows")
+	}
+	return err
 }
 
 // client reaches chat platforms: public addresses only, unless the

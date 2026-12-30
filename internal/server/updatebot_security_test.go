@@ -227,6 +227,9 @@ func TestUpdateBotSecurity(t *testing.T) {
 		t.Fatalf("merged swapped content: %+v", got)
 	}
 	apply(p.ID, 409)
+	// The file says the same again, so within one second the commit would
+	// be the same one.
+	time.Sleep(1100 * time.Millisecond)
 	scan(repo.ID)
 	if got := only(repo.ID); got.ID != p.ID || got.Updates[0].Digest != d("9") || got.Commit == p.Commit {
 		t.Fatalf("not proposed again: %+v", got)

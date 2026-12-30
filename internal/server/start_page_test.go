@@ -114,7 +114,7 @@ func TestStartPage(t *testing.T) {
 	tile := everyone.Definition.Groups[0].Tiles[0].ID
 	f.decode(f.call(f.admin, "PUT", "/api/start/pages/"+everyone.ID, page("Everyone", true, func(b map[string]any) {
 		b["version"] = everyone.Version
-		b["definition"] = map[string]any{"auto": true, "widgets": []any{map[string]any{"kind": "services"}, map[string]any{"kind": "alerts"}, map[string]any{"kind": "changes"}, map[string]any{"kind": "backups"}, map[string]any{"kind": "announcement", "text": "Hello"}},
+		b["definition"] = map[string]any{"auto": true, "widgets": []any{map[string]any{"kind": "services"}, map[string]any{"kind": "alerts"}, map[string]any{"kind": "changes"}, map[string]any{"kind": "backups"}, map[string]any{"kind": "announcement", "text": "Hello"}, map[string]any{"kind": "gauges"}, map[string]any{"kind": "calendar"}, map[string]any{"kind": "news"}},
 			"groups": []any{map[string]any{"name": "Team", "tiles": []any{map[string]any{"id": tile, "title": "Shop", "url": "https://shop.example.com/start", "monitorId": monitor.ID}}}}}
 	}), 200), &everyone)
 	see := func(c *http.Client) startpage.Live {
@@ -123,14 +123,27 @@ func TestStartPage(t *testing.T) {
 		f.decode(f.call(c, "GET", "/api/start/pages/"+everyone.ID+"/live", nil, 200), &l)
 		return l
 	}
+	if _, err := db.Exec(f.ctx, `INSERT INTO host_metrics(environment_id,at,cpu,memory_used,memory_total,disk_used,disk_total) VALUES($1,now(),41,50,100,92,100)`, env); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.admin, "POST", "/api/changes/freezes", map[string]any{"title": "Year end", "mode": "block", "schedule": map[string]any{"strategy": "single", "active": true, "starts": time.Now().Add(-time.Hour), "ends": time.Now().Add(time.Hour)}, "scope": map[string]any{"everything": true}}, 201)
 	l := see(f.admin)
-	if l.Statuses[tile].State != "down" || len(l.Auto) != 1 || l.Auto[0].Title != "Notes" || len(l.Widgets) != 5 || l.Widgets[0].Summary != "0 up, 1 down" || l.Widgets[4].Summary != "Hello" {
+	if l.Statuses[tile].State != "down" || len(l.Auto) != 1 || l.Auto[0].Title != "Notes" || len(l.Widgets) != 8 || l.Widgets[0].Summary != "0 up, 1 down" || l.Widgets[4].Summary != "Hello" {
 		t.Fatalf("%+v", l)
 	}
 	for _, w := range l.Widgets {
 		if w.State != "ok" {
 			t.Errorf("%s is %s for an administrator", w.Kind, w.State)
 		}
+	}
+	if s := l.Widgets[5].Servers; len(s) != 1 || len(s[0].Meters) != 3 || s[0].Meters[2] != (startpage.Meter{Label: "Disk", Value: 92, Warning: 80, Critical: 90}) || l.Widgets[5].Tone != "bad" {
+		t.Errorf("gauges %+v", l.Widgets[5])
+	}
+	if e := l.Widgets[6].Events; len(e) != 1 || !e[0].Freeze || e[0].Label != "Year end" {
+		t.Errorf("calendar %+v", l.Widgets[6])
+	}
+	if len(l.Widgets[7].Items) == 0 {
+		t.Errorf("what's new %+v", l.Widgets[7])
 	}
 	var hits []startpage.Hit
 	f.decode(f.call(f.viewer, "GET", "/api/start/search?q=shop", nil, 200), &hits)
@@ -142,7 +155,7 @@ func TestStartPage(t *testing.T) {
 	settings["mode"] = "resources"
 	f.call(f.admin, "PUT", "/api/iam/settings", settings, 200)
 	l = see(f.viewer)
-	if l.Statuses[tile].State != "unknown" || l.Statuses[tile].LatencyMs != nil || len(l.Auto) != 0 || len(l.Widgets[0].Items) != 0 {
+	if l.Statuses[tile].State != "unknown" || l.Statuses[tile].LatencyMs != nil || len(l.Auto) != 0 || len(l.Widgets[0].Items) != 0 || len(l.Widgets[5].Servers) != 0 {
 		t.Errorf("a viewer without rights sees %+v", l)
 	}
 	found := string(f.call(f.viewer, "GET", "/api/start/discover", nil, 200))
@@ -307,7 +320,7 @@ func TestStartPage(t *testing.T) {
 	f.call(f.viewer, "POST", "/api/start/import", map[string]any{"text": text, "shared": true}, 403)
 	var imported startpage.Page
 	f.decode(f.call(f.admin, "POST", "/api/start/import", map[string]any{"text": text, "shared": true}, 201), &imported)
-	if imported.Everyone || len(imported.Definition.Widgets) != 5 {
+	if imported.Everyone || len(imported.Definition.Widgets) != 8 {
 		t.Errorf("imported %+v", imported)
 	}
 	f.call(f.viewer, "GET", "/api/start/pages/"+imported.ID, nil, 404)

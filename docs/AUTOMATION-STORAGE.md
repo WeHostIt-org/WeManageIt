@@ -56,6 +56,8 @@ A step that returns a reference hands it to the next step of a [Flow](FLOWS.md) 
 - **Inputs**: an Action input of type `object` with the format `file` (**Shown as → File** in the inputs editor) is a file picker in run forms. The file is uploaded into the workspace's storage under `uploads/`, and the run receives its reference. Runs started through the API pass `{"s3": key}`; any other value is refused before the run is queued.
 - **Results**: a result that is a file reference (`{s3, size, contentType}`) shows as a download link in the run's results.
 
+SQL scripts write large results to files and read files as inputs: see [SQL](ACTIONS.md#results-and-inputs-as-files). [DuckDB](DUCKDB.md) scripts read and write files, Parquet included, as `'storage://path'`.
+
 ## Named volumes
 
 A volume is a named folder that persists between runs of TypeScript (Deno) Actions on Core: caches, state files, models.
@@ -105,6 +107,7 @@ Core records each file's history when it is written or read through WeManageIt:
   - file inputs: refused on non-object inputs and when a run passes something other than a reference;
   - a named volume counting across runs, unchanged by a failed run, and stored in the bucket.
 - `web/tests/storage.mjs` drives the real server with a stand-in bucket. It chooses the storage, uploads, browses folders, downloads and deletes. It runs an Action whose file input is uploaded from the run form and whose file result shows as a download link, and checks the phone layout.
+- `internal/server` `TestSQLFiles` writes SQL results to files and reads them as inputs.
 
 ## Desktop app
 

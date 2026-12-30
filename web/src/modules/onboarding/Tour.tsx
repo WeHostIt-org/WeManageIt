@@ -20,6 +20,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { keepTabWithin } from "../../components/ConfirmDialog";
 import type { Page } from "../../lib/workspaces";
+import { english, fill } from "./languages";
 import { targetsOf, type Tour, type TourStep } from "./tours";
 
 export type TourEnd = "completed" | "skipped";
@@ -338,9 +339,10 @@ export default function TourPlayer({
   }, []);
 
   if (!wanted) return null;
-  const count = `Step ${place + 1} of ${steps.length}`;
+  const { code, card: say } = tour.language ?? english;
+  const count = fill(say.count, { step: place + 1, steps: steps.length });
   return createPortal(
-    <div className="tour">
+    <div className="tour" lang={code}>
       {ready && box ? (
         <div className="tour-spot" style={box as CSSProperties} />
       ) : (
@@ -366,8 +368,8 @@ export default function TourPlayer({
             <button
               type="button"
               className="icon-button tour-close"
-              aria-label="Close tour"
-              title="Close"
+              aria-label={say.close}
+              title={say.close}
               onClick={() => onEnd("skipped")}
             >
               <X size={20} aria-hidden="true" />
@@ -393,7 +395,7 @@ export default function TourPlayer({
           <div
             className="tour-progress"
             role="progressbar"
-            aria-label="Tour progress"
+            aria-label={say.progress}
             aria-valuemin={1}
             aria-valuemax={steps.length}
             aria-valuenow={place + 1}
@@ -408,12 +410,12 @@ export default function TourPlayer({
                 className="tour-skip"
                 onClick={() => onEnd("skipped")}
               >
-                Skip Tour
+                {say.skip}
               </button>
             )}
             {place > 0 && (
               <button type="button" onClick={() => move(-1)}>
-                Back
+                {say.back}
               </button>
             )}
             <button
@@ -422,13 +424,10 @@ export default function TourPlayer({
               className="primary"
               onClick={() => move(1)}
             >
-              {last ? "Done" : "Next"}
+              {last ? say.done : say.next}
             </button>
           </div>
-          <footer>
-            Arrow keys move between steps. Esc closes the tour; replay it any
-            time from Help.
-          </footer>
+          <footer>{say.keys}</footer>
         </div>
       )}
     </div>,

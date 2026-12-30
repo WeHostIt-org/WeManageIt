@@ -36,7 +36,7 @@ const (
 const others = `CREATE TABLE change_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),at timestamptz NOT NULL,kind text NOT NULL,class text NOT NULL,label text NOT NULL,resource text NOT NULL DEFAULT '',
  servers uuid[] NOT NULL DEFAULT '{}',stacks uuid[] NOT NULL DEFAULT '{}',actor text NOT NULL DEFAULT 'someone',decision text NOT NULL DEFAULT 'allowed',job_id uuid,state text NOT NULL,finished_at timestamptz);
 CREATE TABLE incidents(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),number bigint NOT NULL,title text NOT NULL,severity smallint NOT NULL DEFAULT 2,triggered_at timestamptz NOT NULL,mitigated_at timestamptz,resolved_at timestamptz,
- resolve_reason text NOT NULL DEFAULT '',suppressed text NOT NULL DEFAULT '',merged_into uuid);
+ resolve_reason text NOT NULL DEFAULT '',suppressed text NOT NULL DEFAULT '',merged_into uuid,tenant_id bigint NOT NULL DEFAULT 1);
 CREATE TABLE incident_resources(incident_id uuid NOT NULL,kind text NOT NULL,resource_id text NOT NULL,environment_id uuid);
 CREATE TABLE alerts(resource_kind text,resource_id text,type text,level text,started_at timestamptz);`
 

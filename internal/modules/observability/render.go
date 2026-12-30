@@ -287,6 +287,56 @@ func (m *Module) render(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
+// PageDrawing is a page of Core another module has drawn: Path, with a
+// credential in Header that only that page's requests carry.
+type PageDrawing struct {
+	Path                string
+	Header, HeaderValue string
+	Format              string
+	Width, Height       int
+	// Ready is evaluated until it is true; HeightExpression then says how
+	// high the page is.
+	Ready, HeightExpression string
+}
+
+// DrawPage draws a page of Core with the Renderer add-on, under the same
+// setting and limits as dashboards. It waits its turn.
+func (m *Module) DrawPage(ctx context.Context, d PageDrawing) ([]byte, error) {
+	if !m.Current().sharing().Rendering {
+		return nil, errors.New("Drawing is turned off; an administrator can turn on PNG and PDF rendering in Settings, Observability")
+	}
+	browser, ok := m.renderer(ctx)
+	if !ok {
+		return nil, errors.New("Drawing needs the Renderer add-on, installed and running on an address only Core reaches")
+	}
+	core := ""
+	if m.CoreURL != nil {
+		core = m.CoreURL(ctx)
+	}
+	cu, err := url.Parse(core)
+	if err != nil || cu.Host == "" {
+		return nil, errors.New("Core's public address is not set (Settings, General), so the Renderer cannot reach it")
+	}
+	sem := m.renders.slots()
+	select {
+	case sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(time.Minute):
+		return nil, errors.New("Other drawings took too long; try again in a moment")
+	}
+	defer func() { <-sem }()
+	ctx, cancel := context.WithTimeout(ctx, renderTimeout)
+	defer cancel()
+	origin := cu.Scheme + "://" + cu.Host
+	return probe.Render(ctx, &probe.Env{}, probe.RenderOptions{Browser: browser, PageURL: origin + d.Path, CoreOrigin: origin,
+		Header: d.Header, HeaderValue: d.HeaderValue, Format: d.Format, Width: d.Width, Height: d.Height, MaxBytes: maxPageBytes,
+		ReadyExpression: d.Ready, HeightExpression: d.HeightExpression})
+}
+
+// maxPageBytes is as much as one notification may carry in a file.
+const maxPageBytes = 5 << 20
+
 // RenderPage serves the render job's page (the public dashboard page) to
 // the Renderer's browser, with the job's credential only.
 func (m *Module) RenderPage(file string) http.HandlerFunc {

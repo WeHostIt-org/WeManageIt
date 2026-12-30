@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS gitops_syncs(id uuid,name text,path text);
 CREATE TABLE IF NOT EXISTS gitops_automations(id uuid,target_kind text,target_id uuid);
 CREATE TABLE IF NOT EXISTS procedures(id uuid,name text,description text);
 CREATE TABLE IF NOT EXISTS actions(id uuid,name text,description text);
-CREATE TABLE IF NOT EXISTS flows(id uuid,name text,description text);
-CREATE TABLE IF NOT EXISTS schedules(id uuid,name text,expression text);
+CREATE TABLE IF NOT EXISTS flows(id uuid,name text,description text,tenant_id bigint NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS schedules(id uuid,name text,expression text,tenant_id bigint NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS registries(id uuid,name text,address text);
 CREATE TABLE IF NOT EXISTS webhook_triggers(id uuid,name text,action text);`); err != nil {
 		t.Fatal(err)

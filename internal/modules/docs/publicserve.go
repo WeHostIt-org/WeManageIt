@@ -179,10 +179,20 @@ func (m *Module) loadSite(ctx context.Context, byHost bool, val string) (siteRow
 	}
 	var s siteRow
 	err := m.DB.QueryRow(ctx, `SELECT s.tenant_id,s.space_id::text,s.enabled,s.slug,s.title,s.accent,s.footer,s.noindex,s.hostname,s.host_token,s.host_state,s.gate,s.password_hash,s.gate_secret,s.version,
- sp.visibility,sp.deleted_at IS NOT NULL,COALESCE(sp.home_page_id::text,''),sp.name,sp.key
+ sp.visibility,sp.deleted_at IS NOT NULL,COALESCE(sp.home_page_id::text,''),sp.name,sp.key,
+ s.route_state='made' AND s.route_host=s.hostname AND s.route_made_options LIKE '%cache%'
  FROM docs_public_sites s JOIN docs_spaces sp ON sp.id=s.space_id AND sp.tenant_id=s.tenant_id WHERE `+where, val).Scan(
 		&s.t, &s.space, &s.Enabled, &s.Slug, &s.Title, &s.Accent, &s.Footer, &s.NoIndex, &s.Hostname, &s.HostToken, &s.HostState, &s.Gate, &s.passwordHash, &s.gateSecret, &s.Version,
-		&s.visibility, &s.spaceDeleted, &s.homePageID, &s.spaceName, &s.key)
+		&s.visibility, &s.spaceDeleted, &s.homePageID, &s.spaceName, &s.key, &s.cached)
+	if err != nil || s.t == int64(tenant.Platform) {
+		return s, err
+	}
+	if m.SiteBrand == nil {
+		return s, pgx.ErrNoRows
+	}
+	if s.brand, err = m.SiteBrand(ctx, tenant.ID(s.t)); err == nil && !s.brand.Open {
+		err = pgx.ErrNoRows
+	}
 	return s, err
 }
 
@@ -310,6 +320,10 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 		return
 	}
 	ctx := tenant.With(platform.WithoutDelegation(r.Context()), tenant.ID(s.t))
+	if strings.HasPrefix(path, brandPrefix) {
+		m.siteImage(ctx, w, s, path)
+		return
+	}
 	gated := s.Gate == "password" || s.Gate == "signin"
 	if gated && !m.gateOpen(r, s) {
 		switch {
@@ -377,10 +391,11 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 			fmt.Fprintf(&b, "<url><loc>%s</loc><lastmod>%s</lastmod></url>\n", html.EscapeString(origin+escapePath(p.path)), p.at.UTC().Format("2006-01-02"))
 		}
 		b.WriteString("</urlset>\n")
+		edge(w, s, base)
 		_, _ = w.Write([]byte(b.String()))
 		return
 	case strings.HasPrefix(path, "_files/"):
-		m.siteFile(ctx, w, s, files, strings.TrimPrefix(path, "_files/"))
+		m.siteFile(ctx, w, s, base, files, strings.TrimPrefix(path, "_files/"))
 		return
 	case path == "_search":
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -409,6 +424,7 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 			}
 		}
 		if !ok {
+			edge(w, s, base)
 			writeSitePage(w, r, s, base, list, s.Title, indexBody(base, list), 200, "", true)
 			return
 		}
@@ -424,14 +440,16 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 	}
 	// The ETag holds the page and everything around it that shows: the
 	// pages served (navigation, links) and the files served.
-	etag := fmt.Sprintf(`"%d-%s-%d-%s"`, s.Version, page.page[:8], page.revision, siteSum(list, paths, files))
+	etag := fmt.Sprintf(`"%d-%s-%d-%s%s"`, s.Version, page.page[:8], page.revision, siteSum(list, paths, files), s.look())
 	if match := r.Header.Get("If-None-Match"); match == etag {
 		w.Header().Set("ETag", etag)
+		edge(w, s, base)
 		w.WriteHeader(304)
 		return
 	}
 	body := m.renderPublished(s, base, page, paths, files)
 	w.Header().Set("ETag", etag)
+	edge(w, s, base)
 	canonical := ""
 	if s.HostState == "verified" && s.Hostname != "" {
 		canonical = "https://" + s.Hostname + "/" + escapePath(page.path)
@@ -574,7 +592,7 @@ func hostOnlyKeepPort(h string) string {
 
 // siteFile serves a file that a served page's published revision shows,
 // when the scanner found it clean (files, from publicFiles).
-func (m *Module) siteFile(ctx context.Context, w http.ResponseWriter, s siteRow, files map[string]string, rest string) {
+func (m *Module) siteFile(ctx context.Context, w http.ResponseWriter, s siteRow, base string, files map[string]string, rest string) {
 	id, _, _ := strings.Cut(rest, "/")
 	if _, ok := files[id]; !ok || !uuidPattern.MatchString(id) {
 		siteNotFound(w)
@@ -617,8 +635,26 @@ func (m *Module) siteFile(ctx context.Context, w http.ResponseWriter, s siteRow,
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
+		edge(w, s, base)
 	}
 	_, _ = w.Write(data)
+}
+
+// siteImage serves the tenant's logo or icon, which the site's password
+// and sign-in pages show too.
+func (m *Module) siteImage(ctx context.Context, w http.ResponseWriter, s siteRow, path string) {
+	kind, _, _ := strings.Cut(strings.TrimPrefix(path, brandPrefix), "-")
+	var img []byte
+	if (kind == "logo" || kind == "icon") && path == s.image(kind) && m.BrandImage != nil {
+		img, _ = m.BrandImage(ctx, tenant.ID(s.t), kind)
+	}
+	if len(img) == 0 {
+		siteNotFound(w)
+		return
+	}
+	siteHeaders(w, "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(img)
 }
 
 // gateOpen says the request carries a valid gate cookie.
@@ -758,14 +794,14 @@ func siteCSS(accent string) string {
 a{color:` + accent + `}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid ` + accent + `;outline-offset:2px}
 .skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:#fff;padding:.5rem}
 header{border-bottom:4px solid ` + accent + `;padding:1rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between}
-header .brand{font-weight:700;font-size:1.25rem;color:#1b1f24;text-decoration:none}
+header .brand{display:flex;align-items:center;gap:.75rem;font-weight:700;font-size:1.25rem;color:#1b1f24;text-decoration:none}
 form.search{display:flex;gap:.5rem}input,button{font:inherit;padding:.4rem .6rem;border:1px solid #6b7280;border-radius:4px}
 button{background:` + accent + `;color:#fff;border-color:` + accent + `;cursor:pointer}
 .layout{display:flex;flex-wrap:wrap;max-width:72rem;margin:0 auto}nav.pages{flex:1 1 14rem;padding:1rem}nav.pages ul{list-style:none;padding:0;margin:0}
 nav.pages li{padding:.15rem 0}[data-depth="1"]{padding-left:1rem}[data-depth="2"]{padding-left:2rem}[data-depth="3"]{padding-left:3rem}[data-depth="4"],[data-depth="5"],[data-depth="6"]{padding-left:4rem}
 [aria-current="page"]{font-weight:700}main{flex:3 1 20rem;padding:1rem;min-width:0}pre{overflow:auto;background:#f3f4f6;padding:.75rem;border-radius:4px}
 code{font-family:ui-monospace,monospace}table{border-collapse:collapse;display:block;overflow:auto}td,th{border:1px solid #c9ced6;padding:.25rem .5rem}
-img{max-width:100%;height:auto}.updated,footer{color:#4b5563;font-size:.875rem}footer{border-top:1px solid #d1d5db;padding:1rem;text-align:center}
+img{max-width:100%;height:auto}header .brand img{max-height:2.5rem;max-width:12rem;width:auto}.updated,footer{color:#4b5563;font-size:.875rem}footer{border-top:1px solid #d1d5db;padding:1rem;text-align:center}
 .error{color:#a01818;font-weight:600}.error::before{content:"Error: "}label{font-weight:600}`
 }
 
@@ -773,7 +809,7 @@ img{max-width:100%;height:auto}.updated,footer{color:#4b5563;font-size:.875rem}f
 // their hash only, images from the site only. Pages that are not index
 // (search results, the gate) are never indexed and carry no description.
 func writeSitePage(w http.ResponseWriter, r *http.Request, s siteRow, base string, list []servedPage, title, content string, status int, canonical string, index bool) {
-	css := siteCSS(accents[s.Accent])
+	css := siteCSS(s.accent())
 	sum := sha256.Sum256([]byte(css))
 	siteHeaders(w, "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -805,8 +841,15 @@ func writeSitePage(w http.ResponseWriter, r *http.Request, s siteRow, base strin
 	if canonical != "" {
 		b.WriteString(`<link rel="canonical" href="` + html.EscapeString(canonical) + `">`)
 	}
+	if icon := s.image("icon"); icon != "" {
+		b.WriteString(`<link rel="icon" type="image/png" href="` + html.EscapeString(base+icon) + `">`)
+	}
 	b.WriteString("<style>" + css + "</style></head><body><a class=\"skip\" href=\"#main\">Skip to Content</a>")
-	b.WriteString(`<header><a class="brand" href="` + html.EscapeString(base) + `">` + html.EscapeString(s.Title) + `</a>`)
+	b.WriteString(`<header><a class="brand" href="` + html.EscapeString(base) + `">`)
+	if logo := s.image("logo"); logo != "" {
+		b.WriteString(`<img src="` + html.EscapeString(base+logo) + `" alt="">`)
+	}
+	b.WriteString(html.EscapeString(s.Title) + `</a>`)
 	if list != nil {
 		b.WriteString(`<form class="search" role="search" method="get" action="` + html.EscapeString(base) + `_search"><label for="q" class="skip">Search This Site</label><input id="q" name="q" type="search" maxlength="100" placeholder="Search"><button type="submit">Search</button></form>`)
 	}

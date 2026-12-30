@@ -47,12 +47,21 @@ type fakeCloud struct {
 	// without changing anything, "ignore" accepts and changes nothing (a
 	// system that ignores the shutdown).
 	actionMode string
+	// things are the accounts' other resources; thingMode "refuse" and
+	// "drop" make the next creates of them misbehave as createMode does.
+	things    map[string][]*fakeThing
+	thingMode string
+	// slowSnapshots leaves new snapshots unfinished.
+	slowSnapshots bool
+	// bill are the lines of DigitalOcean's invoice of November 2026.
+	bill []map[string]any
+	ovh  *ovhFake
 }
 
 // action makes a power or resize action on a server, as the providers do:
 // a resize of a running server is refused. It answers false when it has
 // already written the answer.
-func (f *fakeCloud) action(w http.ResponseWriter, s *fakeServer, kind, typ string, refused func(code int, id, msg string)) bool {
+func (f *fakeCloud) action(w http.ResponseWriter, provider string, s *fakeServer, kind, typ string, in map[string]any, refused func(code int, id, msg string)) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch f.actionMode {
@@ -74,8 +83,10 @@ func (f *fakeCloud) action(w http.ResponseWriter, s *fakeServer, kind, typ strin
 		}
 		s.Type = typ
 	default:
-		refused(422, "invalid_input", "unknown action")
-		return false
+		if !f.extra(provider, s, kind, in) {
+			refused(422, "invalid_input", "unknown action")
+			return false
+		}
 	}
 	if f.actionMode == "drop" {
 		w.WriteHeader(504)
@@ -111,6 +122,10 @@ type fakeServer struct {
 	Status    string
 	// Created is when the provider says it created the server.
 	Created time.Time
+	// Boots and Rebuilt count restarts and rebuilds; Rescued says it runs
+	// the rescue system.
+	Boots, Rebuilt      int
+	RescueNext, Rescued bool
 }
 
 func newFake(t *testing.T) *fakeCloud {
@@ -124,6 +139,11 @@ func newFake(t *testing.T) *fakeCloud {
 	}
 	endpoints[Hetzner] = f.srv.URL + "/hetzner/v1"
 	endpoints[DigitalOcean] = f.srv.URL + "/do/v2"
+	endpoints[OVH] = f.srv.URL + "/ovh/v3"
+	f.ovh = &ovhFake{servers: map[string]map[string]any{}, things: map[string]map[string]any{}}
+	prices, poll := ovhPrices, pollEvery
+	ovhPrices, pollEvery = f.srv.URL+"/ovh/prices", time.Millisecond
+	t.Cleanup(func() { ovhPrices, pollEvery = prices, poll })
 	t.Cleanup(func() {
 		for k, v := range before {
 			endpoints[k] = v
@@ -213,6 +233,8 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 		f.hetzner(w, r, strings.TrimPrefix(r.URL.Path, "/hetzner/v1"), body)
 	case strings.HasPrefix(r.URL.Path, "/do/v2/"):
 		f.digitalocean(w, r, strings.TrimPrefix(r.URL.Path, "/do/v2"), body)
+	case strings.HasPrefix(r.URL.Path, "/ovh/"):
+		f.openstack(w, r, strings.TrimPrefix(r.URL.Path, "/ovh"), body)
 	default:
 		w.WriteHeader(404)
 	}
@@ -251,6 +273,9 @@ func (f *fakeCloud) create(provider string, w http.ResponseWriter, s *fakeServer
 }
 
 func (f *fakeCloud) hetzner(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+	if f.hetznerMore(w, r, path, body) {
+		return
+	}
 	enc := json.NewEncoder(w)
 	switch {
 	case r.Method == "GET" && path == "/server_types":
@@ -323,12 +348,14 @@ func (f *fakeCloud) hetzner(w http.ResponseWriter, r *http.Request, path string,
 			UpgradeDisk *bool  `json:"upgrade_disk"`
 		}
 		_ = json.Unmarshal(body, &in)
-		kind := map[string]string{"shutdown": "stop", "poweron": "start", "change_type": "resize"}[verb]
+		kind := firstNonEmpty(map[string]string{"shutdown": "stop", "poweron": "start", "change_type": "resize"}[verb], verb)
+		var rest map[string]any
+		_ = json.Unmarshal(body, &rest)
 		if kind == "resize" && (in.UpgradeDisk == nil || *in.UpgradeDisk) {
 			refused(422, "invalid_input", "upgrade_disk must be given")
 			return
 		}
-		if !f.action(w, s, kind, in.ServerType, refused) {
+		if !f.action(w, Hetzner, s, kind, in.ServerType, rest, refused) {
 			return
 		}
 		w.WriteHeader(201)
@@ -357,13 +384,16 @@ func (f *fakeCloud) hetzner(w http.ResponseWriter, r *http.Request, path string,
 func hzJSON(s *fakeServer) map[string]any {
 	return map[string]any{"id": s.ID, "name": s.Name, "status": s.Status, "created": createdOf(s),
 		"server_type": map[string]any{"name": s.Type, "cores": 2, "memory": 4.0, "disk": 40},
-		"datacenter":  map[string]any{"location": map[string]any{"name": s.Location}},
-		"image":       map[string]any{"name": s.Image, "description": "Ubuntu 24.04"},
-		"public_net":  map[string]any{"ipv4": map[string]any{"ip": "203.0.113." + strconv.FormatInt(s.ID%250, 10)}, "ipv6": map[string]any{"ip": "2001:db8::/64"}},
-		"labels":      s.Labels, "protection": map[string]any{"delete": s.Protected, "rebuild": s.Protected}, "volumes": make([]int64, s.Volumes)}
+		"location":    map[string]any{"name": s.Location}, "rescue_enabled": s.RescueNext,
+		"image":      map[string]any{"name": s.Image, "description": "Ubuntu 24.04"},
+		"public_net": map[string]any{"ipv4": map[string]any{"ip": "203.0.113." + strconv.FormatInt(s.ID%250, 10)}, "ipv6": map[string]any{"ip": "2001:db8::/64"}},
+		"labels":     s.Labels, "protection": map[string]any{"delete": s.Protected, "rebuild": s.Protected}, "volumes": make([]int64, s.Volumes)}
 }
 
 func (f *fakeCloud) digitalocean(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+	if f.doMore(w, r, path, body) {
+		return
+	}
 	enc := json.NewEncoder(w)
 	switch {
 	case r.Method == "GET" && path == "/sizes":
@@ -430,12 +460,14 @@ func (f *fakeCloud) digitalocean(w http.ResponseWriter, r *http.Request, path st
 			Disk *bool  `json:"disk"`
 		}
 		_ = json.Unmarshal(body, &in)
-		kind := map[string]string{"shutdown": "stop", "power_on": "start", "resize": "resize"}[in.Type]
+		kind := firstNonEmpty(map[string]string{"shutdown": "stop", "power_on": "start"}[in.Type], in.Type)
+		var rest map[string]any
+		_ = json.Unmarshal(body, &rest)
 		if kind == "resize" && (in.Disk == nil || *in.Disk) {
 			refused(422, "unprocessable_entity", "disk must be false")
 			return
 		}
-		if !f.action(w, s, kind, in.Size, refused) {
+		if !f.action(w, DigitalOcean, s, kind, in.Size, rest, refused) {
 			return
 		}
 		w.WriteHeader(201)

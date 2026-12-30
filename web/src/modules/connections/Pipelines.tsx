@@ -4,7 +4,7 @@
 // contract, column lineage and versions (queried and rolled back), its
 // runs step by step, backfills of partitioned models, and the measures
 // and dimensions of its semantic layer.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { History, Play, Plus, RotateCcw, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
@@ -13,11 +13,16 @@ import {
   Facts,
   Panel,
   Status,
+  Tabs,
   type Tone,
 } from "../../components/workspace";
 import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Folder, Workspace } from "../workspaces/shared";
 import { ResultTable, type Result } from "./DataTables";
+import { DbtProjects } from "./pipelines/DbtProjects";
+import { DuckLakePanel } from "./pipelines/DuckLakePanel";
+import { MacroLibraries } from "./pipelines/MacroLibraries";
+import { ModelGraph, type GraphNode } from "./pipelines/ModelGraph";
 import "./connections.css";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -32,6 +37,9 @@ type ModelState = {
   actionId: string;
   action: string;
   name: string;
+  engine: "postgresql" | "duckdb";
+  lake: boolean;
+  uses: string[];
   materialize: string;
   key: string[];
   partition: { grain: string; column: string } | null;
@@ -141,6 +149,7 @@ function normalize(d: Detail): Detail {
     })),
     models: (d.models ?? []).map((m) => ({
       ...m,
+      uses: m.uses ?? [],
       key: m.key ?? [],
       tests: m.tests ?? [],
       contract: m.contract ?? [],
@@ -154,91 +163,46 @@ function normalize(d: Detail): Detail {
   };
 }
 
-// Graph lays out sources and models by depth: each column is one step
-// further from the sources.
-function Graph({
-  detail,
-  selected,
-  onSelect,
-}: {
-  detail: Detail;
-  selected: string;
-  onSelect: (name: string) => void;
-}) {
-  const layout = useMemo(() => {
-    const depth: Record<string, number> = {};
-    for (const s of detail.sources) depth[s] = 0;
-    for (const m of detail.models)
-      depth[m.name] = 1 + Math.max(0, ...m.upstream.map((u) => depth[u] ?? 0));
-    const columns: string[][] = [];
-    for (const [name, d] of Object.entries(depth))
-      (columns[d] ??= []).push(name);
-    const pos: Record<string, { x: number; y: number }> = {};
-    columns.forEach((col, i) =>
-      col
-        .sort()
-        .forEach(
-          (name, j) => (pos[name] = { x: 16 + i * 236, y: 16 + j * 76 }),
-        ),
-    );
-    const height = Math.max(...columns.map((c) => c?.length ?? 0), 1) * 76 + 16;
-    return { pos, width: columns.length * 236 + 16, height };
-  }, [detail]);
-  const model = (name: string) => detail.models.find((m) => m.name === name);
-  const edges: [string, string][] = [];
-  for (const m of detail.models)
-    for (const r of m.reads) if (layout.pos[r]) edges.push([r, m.name]);
-  return (
-    <div className="pl-graph" role="group" aria-label="Pipeline graph">
-      <svg width={layout.width} height={layout.height} aria-hidden="true">
-        {edges.map(([a, b]) => {
-          const p = layout.pos[a],
-            q = layout.pos[b];
-          return (
-            <path
-              key={a + b}
-              className="pl-edge"
-              d={`M${p.x + 200},${p.y + 28} C${p.x + 218},${p.y + 28} ${q.x - 18},${q.y + 28} ${q.x},${q.y + 28}`}
-            />
-          );
-        })}
-      </svg>
-      {Object.entries(layout.pos).map(([name, p]) => {
-        const m = model(name);
-        return (
-          <button
-            key={name}
-            type="button"
-            className={
-              "pl-node" +
-              (m ? "" : " source") +
-              (selected === name ? " selected" : "")
-            }
-            style={{ left: p.x, top: p.y }}
-            onClick={() => m && onSelect(name)}
-            disabled={!m}
-            aria-pressed={m ? selected === name : undefined}
-          >
-            <span className="pl-node-name">{short(name)}</span>
-            <span className="pl-node-meta">
-              {m ? (
-                <>
-                  {m.materialize}
-                  {m.partition ? ` · by ${m.partition.grain}` : ""} ·{" "}
-                  {m.lastRows ?? "—"} rows
-                </>
-              ) : (
-                "Source"
-              )}
-            </span>
-            {m && (
-              <Status tone={stateTone(m.fresh)}>{freshLabel[m.fresh]}</Status>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
+// describe says what a model's box holds: where it is built, how, and when
+// it was built last.
+function describe(m: ModelState) {
+  const where = m.lake
+    ? "DuckLake"
+    : m.engine === "duckdb"
+      ? "DuckDB"
+      : "PostgreSQL";
+  return `${where}, ${m.materialize}${m.partition ? ` by ${m.partition.grain}` : ""}`;
+}
+
+// source names a source for people: a file in storage, or a table.
+const isFile = (name: string) => name.startsWith("storage://");
+const sourceName = (name: string) =>
+  isFile(name) ? name.slice("storage://".length) : short(name);
+
+function nodes(detail: Detail): GraphNode[] {
+  return [
+    ...detail.sources.map((name) => ({
+      id: name,
+      name: sourceName(name),
+      reads: [],
+      meta: isFile(name) ? "Files in storage" : "Data table",
+    })),
+    ...detail.models.map((m) => ({
+      id: m.name,
+      name: m.lake ? m.name : short(m.name),
+      reads: m.reads,
+      meta: describe(m),
+      status: (
+        <Status tone={stateTone(m.fresh)}>
+          {freshLabel[m.fresh]}
+          {m.lastRows === null
+            ? ""
+            : `, ${m.lastRows.toLocaleString()} row${m.lastRows === 1 ? "" : "s"}`}
+        </Status>
+      ),
+      open: true,
+    })),
+  ];
 }
 
 function Versions({
@@ -431,7 +395,7 @@ function Settings({
           <Field
             helpDoc="connections"
             label="Models folder"
-            hint="Its SQL Actions with an @model header are the pipeline's models."
+            hint="Its SQL and DuckDB scripts with an @model header are the pipeline's models."
           >
             <select
               value={folder}
@@ -468,7 +432,7 @@ function Settings({
             checked={sources}
             onChange={(e) => setSources(e.target.checked)}
           />
-          Run models when a table they read is written through Data tables
+          Run models when a table they read is written through Data Tables
         </label>
         <p className="muted small">
           Automatic runs act as you, the last person to save the pipeline.
@@ -498,7 +462,37 @@ function Settings({
   );
 }
 
+// The page's tabs: pipelines of scripts, dbt projects and the macro
+// libraries DuckDB models use.
 export default function Pipelines({ workspace }: { workspace: Workspace }) {
+  const [tab, setTab] = useState("pipelines");
+  return (
+    <>
+      <WorkspaceTitle
+        workspace={workspace}
+        title="Pipelines"
+        description="Models built from this workspace's tables and files, in dependency order, tested and versioned."
+        action={<></>}
+      />
+      <Tabs
+        label="Pipelines"
+        tabs={[
+          { id: "pipelines", label: "Pipelines" },
+          { id: "dbt", label: "dbt Projects" },
+          { id: "macros", label: "Macro Libraries" },
+        ]}
+        active={tab}
+        onChange={setTab}
+      >
+        {tab === "pipelines" && <ScriptPipelines workspace={workspace} />}
+        {tab === "dbt" && <DbtProjects workspace={workspace} />}
+        {tab === "macros" && <MacroLibraries workspace={workspace} />}
+      </Tabs>
+    </>
+  );
+}
+
+function ScriptPipelines({ workspace }: { workspace: Workspace }) {
   const [list, setList] = useState<Pipeline[] | null>(null),
     [current, setCurrent] = useState<string>(""),
     [detail, setDetail] = useState<Detail | null>(null),
@@ -558,18 +552,6 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
   const canRun = detail?.access === "run" || detail?.access === "edit";
   return (
     <>
-      <WorkspaceTitle
-        workspace={workspace}
-        title="Pipelines"
-        description="Data models built from SQL Actions into the workspace's data tables, in dependency order, tested and versioned."
-        action={
-          develop && (
-            <button onClick={() => setModal("new")}>
-              <Plus size={18} /> New Pipeline
-            </button>
-          )
-        }
-      />
       <ErrorBox error={error} />
       {list?.length === 0 && (
         <Empty
@@ -584,8 +566,8 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
         >
           {develop ? (
             <HelpTip as="span" doc="connections">
-              Put SQL Actions with an @model header in a folder, then create a
-              pipeline for that folder.
+              Put SQL or DuckDB scripts with an @model header in a folder, then
+              create a pipeline for that folder.
             </HelpTip>
           ) : (
             "Developers create pipelines from folders of SQL models."
@@ -593,7 +575,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
         </Empty>
       )}
       {list && list.length > 0 && (
-        <div className="pl-picker">
+        <div className="pl-bar">
           <label className="field">
             <span className="field-label">Pipeline</span>
             <select
@@ -611,6 +593,11 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
+          {develop && (
+            <button onClick={() => setModal("new")}>
+              <Plus size={18} /> New Pipeline
+            </button>
+          )}
         </div>
       )}
       {detail && (
@@ -650,7 +637,10 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
             <Facts
               items={[
                 ["Models", String(detail.models.length)],
-                ["Sources", detail.sources.map(short).join(", ") || "None"],
+                [
+                  "Sources",
+                  detail.sources.map(sourceName).join(", ") || "None",
+                ],
                 [
                   "Refreshes",
                   [
@@ -699,10 +689,16 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
             <Panel title="Graph" flush>
               {detail.models.length === 0 ? (
                 <Empty title="No Models in This Folder">
-                  Add SQL Actions that start with -- @model schema.table.
+                  Add SQL or DuckDB scripts that start with -- @model
+                  schema.table.
                 </Empty>
               ) : (
-                <Graph detail={detail} selected={model} onSelect={setModel} />
+                <ModelGraph
+                  label="Pipeline graph"
+                  nodes={nodes(detail)}
+                  selected={model}
+                  onSelect={setModel}
+                />
               )}
             </Panel>
             {selected && (
@@ -720,7 +716,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                         })
                       }
                     >
-                      <Play size={16} /> Run with Downstream
+                      <Play size={16} /> Run With Downstream
                     </button>
                   )
                 }
@@ -728,6 +724,18 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                 <Facts
                   items={[
                     ["Builds", selected.name],
+                    [
+                      "Built with",
+                      selected.engine === "duckdb"
+                        ? "DuckDB, on a Docker server"
+                        : "PostgreSQL, in the data tables",
+                    ],
+                    ...(selected.uses.length
+                      ? ([["Macros", selected.uses.join(", ")]] as [
+                          string,
+                          string,
+                        ][])
+                      : []),
                     [
                       "Freshness",
                       <Status key="f" tone={stateTone(selected.fresh)}>
@@ -756,7 +764,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                         ? `by ${selected.partition.grain} of ${selected.partition.column}`
                         : "No",
                     ],
-                    ["Action", selected.action],
+                    ["Script", selected.action],
                   ]}
                 />
                 <h3>Tests</h3>
@@ -851,7 +859,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                     )}
                   </>
                 )}
-                {selected.materialize !== "view" && (
+                {selected.materialize !== "view" && !selected.lake && (
                   <div className="form-actions">
                     <button onClick={() => setModal("versions")}>
                       <History size={16} /> Versions
@@ -997,6 +1005,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           </Panel>
         </>
       )}
+      {list && <DuckLakePanel workspace={workspace} />}
       {(modal === "new" || modal === "settings") && (
         <Settings
           workspace={workspace}

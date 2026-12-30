@@ -49,3 +49,49 @@ func TestMachineInstall(t *testing.T) {
 	}
 	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: in.Token, Name: "web-1", CSR: csr}, "", 401)
 }
+
+// TestMachineReinstall: a server Core rebuilt enrols again as the Server it
+// was, with a key made for it alone; its earlier identity stops working at
+// once, and a revoked Server never comes back this way.
+func TestMachineReinstall(t *testing.T) {
+	m, mux := fixture(t)
+	ctx := context.Background()
+	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS auth_settings(public_url text NOT NULL DEFAULT '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `DELETE FROM auth_settings`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO auth_settings(public_url) VALUES('https://manage.example.org/')`); err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.IssueMachineInstall(ctx, "Cloud: web-1", "web-1", 20*time.Minute, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, firstKey := enroll(t, mux, in.Token, "web-1")
+	signed(t, mux, first, firstKey, "trust", map[string]string{}, 200)
+	again, err := m.IssueMachineReinstall(ctx, "Cloud: web-1", first.ID, 20*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, secondKey := enroll(t, mux, again.Token, "web-1")
+	if second.ID != first.ID {
+		t.Fatalf("the rebuilt server enrolled as %s, not %s", second.ID, first.ID)
+	}
+	signed(t, mux, second, secondKey, "trust", map[string]string{}, 200)
+	signed(t, mux, first, firstKey, "trust", map[string]string{}, 401)
+	csr, _ := newCSR(t)
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: again.Token, Name: "web-1", CSR: csr}, "", 401)
+	third, err := m.IssueMachineReinstall(ctx, "Cloud: web-1", first.ID, 20*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE agents SET revoked=true WHERE id::text=$1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: third.Token, Name: "web-1", CSR: csr}, "", 409)
+	if _, err := m.IssueMachineReinstall(ctx, "Cloud: web-1", first.ID, 20*time.Minute); err == nil {
+		t.Fatal("a revoked Server got a key")
+	}
+}

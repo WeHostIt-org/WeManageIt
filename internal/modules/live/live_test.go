@@ -527,7 +527,9 @@ ALTER TABLE jobs ADD COLUMN tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
 		t.Fatal(err)
 	}
 	m := core(t, db)
-	m.CanReadPath = func(*http.Request, string) bool { return true }
+	// Plans are an administrator's on the platform; inside a tenant the
+	// tenant role the route asks for decides instead.
+	m.CanReadPath = func(r *http.Request, _ string) bool { return platform.CurrentUser(r).Role == "admin" }
 	m.Recheck = func(*http.Request) func(context.Context) error { return func(context.Context) error { return nil } }
 	// Inside tenants only plans are open, in this test's allow-list.
 	m.Readable = func(_ context.Context, path string) bool {

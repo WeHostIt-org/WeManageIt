@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useContext, useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
 import { api, message } from "../../lib/api";
+import { InTenant } from "../../lib/in-tenant";
+import { usePeople, type Named } from "./people";
 import type { Policy, Schedule, Step, StepMethod, Target } from "./model";
 
 export const targetWord: Record<Target["kind"], string> = {
@@ -48,8 +50,6 @@ export function moveStep(steps: Step[], index: number, by: -1 | 1) {
   return out;
 }
 
-type Named = { id: string; name: string };
-
 const blank = (schedule = ""): Policy => ({
   id: "",
   name: "",
@@ -77,22 +77,20 @@ export function PolicyEditor({
   onSaved: (p: Policy) => void;
 }) {
   const [p, setP] = useState<Policy>(policy ?? blank(schedules[0]?.id));
-  const [users, setUsers] = useState<Named[]>([]);
+  const users = usePeople();
+  const tenant = useContext(InTenant);
   const [groups, setGroups] = useState<Named[]>([]);
   const [alerters, setAlerters] = useState<Named[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    api<{ id: string; username: string }[]>("/users")
-      .then((l) => setUsers(l.map((u) => ({ id: u.id, name: u.username }))))
-      .catch(() => {});
-    api<Named[]>("/iam/groups")
+    api<Named[]>(tenant ? "/tenant/groups" : "/iam/groups")
       .then(setGroups)
       .catch(() => {});
-    if (admin)
+    if (admin && !tenant)
       api<Named[]>("/alerters")
         .then(setAlerters)
         .catch(() => {});
-  }, [admin]);
+  }, [admin, tenant]);
   const setStep = (n: number, s: Step) =>
     setP({ ...p, steps: p.steps.map((x, i) => (i === n ? s : x)) });
   async function save(e: FormEvent) {
@@ -157,13 +155,13 @@ export function PolicyEditor({
                         })
                       }
                     >
-                      {(Object.keys(targetWord) as Target["kind"][]).map(
-                        (k) => (
+                      {(Object.keys(targetWord) as Target["kind"][])
+                        .filter((k) => !tenant || k !== "managers")
+                        .map((k) => (
                           <option key={k} value={k}>
                             {targetWord[k]}
                           </option>
-                        ),
-                      )}
+                        ))}
                     </select>
                     <select
                       required
@@ -375,7 +373,9 @@ export function PolicyEditor({
               setP({ ...p, fallback: e.target.value as Policy["fallback"] })
             }
           >
-            <option value="admins">Alert administrators</option>
+            <option value="admins">
+              {tenant ? "Tell Owners and Admins" : "Alert administrators"}
+            </option>
             <option value="none">Leave the incident triggered</option>
           </select>
         </Field>

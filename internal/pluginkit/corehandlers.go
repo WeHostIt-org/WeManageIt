@@ -46,11 +46,16 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 	if m.API >= 17 && c.SiteRoute != nil {
 		add(c.SiteRoute.Apply)
 		add(c.SiteRoute.Remove)
+		add(c.SiteRoute.Purge)
 	}
 	if m.API >= 22 && c.Network != nil {
 		add(c.Network.Leases)
 		add(c.Network.Records)
 		add(c.Network.Apply)
+	}
+	if x := m.SignOn(); x != nil {
+		add(x.Apply)
+		add(x.Remove)
 	}
 	for _, r := range m.SecretRotators() {
 		add(r.Check)
@@ -59,6 +64,9 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)
+	}
+	if x := m.WorkCustomer(); x != nil {
+		add(x.Source)
 	}
 	for _, f := range c.WorkFieldTypes {
 		add(f.Validate)

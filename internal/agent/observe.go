@@ -15,12 +15,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/snmp"
 )
 
 // Observability collection (docs/design/observability-workspace.md §5):
@@ -55,6 +57,7 @@ type observeConfig struct {
 	AllowPaths       []string        `json:"allowPaths"`
 	Redact           bool            `json:"redact"`
 	Scrapes          []observeScrape `json:"scrapes"`
+	SNMP             []snmp.Device   `json:"snmp"`
 	// Host are the host collectors to run (hostcollect.go), HostCPUPercent
 	// the share of one CPU they may use, and CertPaths the folders the
 	// certificates collector looks in.
@@ -64,12 +67,14 @@ type observeConfig struct {
 }
 
 type observeSource struct {
-	Kind    string   `json:"kind"` // journald, file, containers
-	Units   []string `json:"units,omitempty"`
-	Paths   []string `json:"paths,omitempty"`
-	Labels  []string `json:"labels,omitempty"`
-	Mode    string   `json:"mode,omitempty"`
-	Pattern string   `json:"multilineStart,omitempty"`
+	Kind  string   `json:"kind"` // journald, file, containers, eventlog
+	Units []string `json:"units,omitempty"`
+	// Channels are the Windows Event Log's; none is System and Application.
+	Channels []string `json:"channels,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
+	Labels   []string `json:"labels,omitempty"`
+	Mode     string   `json:"mode,omitempty"`
+	Pattern  string   `json:"multilineStart,omitempty"`
 }
 
 type observeScrape struct {
@@ -109,8 +114,16 @@ func parseObserveConfig(body []byte) (observeConfig, error) {
 		if s.Mode != "" && !valid(s.Mode) {
 			return cfg, fmt.Errorf("Unknown log mode %q", s.Mode)
 		}
-		if s.Kind != "journald" && s.Kind != "file" && s.Kind != "containers" {
+		if s.Kind != "journald" && s.Kind != "file" && s.Kind != "containers" && s.Kind != "eventlog" {
 			return cfg, fmt.Errorf("Unknown log source %q", s.Kind)
+		}
+		if len(s.Channels) > 64 {
+			return cfg, errors.New("Too many Windows Event Log channels")
+		}
+		for _, ch := range s.Channels {
+			if !eventChannelRe.MatchString(ch) {
+				return cfg, fmt.Errorf("Invalid Windows Event Log channel %q", ch)
+			}
 		}
 		if s.Pattern != "" {
 			if _, err := regexp.Compile(s.Pattern); err != nil {
@@ -129,6 +142,14 @@ func parseObserveConfig(body []byte) (observeConfig, error) {
 			return cfg, errors.New("Too many scrape targets")
 		}
 	}
+	if len(cfg.SNMP) > maxSNMPDevices {
+		return cfg, errors.New("Too many SNMP devices")
+	}
+	for i := range cfg.SNMP {
+		if err := cfg.SNMP[i].Check(); err != nil {
+			return cfg, fmt.Errorf("SNMP device %s: %w", cfg.SNMP[i].Address, err)
+		}
+	}
 	if err := checkHostConfig(&cfg); err != nil {
 		return cfg, err
 	}
@@ -137,7 +158,7 @@ func parseObserveConfig(body []byte) (observeConfig, error) {
 
 // active reports whether the settings collect anything.
 func (cfg observeConfig) active() bool {
-	if cfg.MetricsIntervalS > 0 || len(cfg.Scrapes) > 0 || len(cfg.Host) > 0 {
+	if cfg.MetricsIntervalS > 0 || len(cfg.Scrapes) > 0 || len(cfg.SNMP) > 0 || len(cfg.Host) > 0 {
 		return true
 	}
 	for _, s := range cfg.Sources {
@@ -258,7 +279,15 @@ func (o *observer) apply(body []byte) (string, error) {
 		}
 		switch s.Kind {
 		case "journald":
+			if runtime.GOOS == "windows" {
+				// A server without settings of its own is sent the journal;
+				// this is what Windows has.
+				run(func(ctx context.Context) { o.eventLogs(ctx, s, cfg.Redact) })
+				continue
+			}
 			run(func(ctx context.Context) { o.journal(ctx, s, cfg.Redact) })
+		case "eventlog":
+			run(func(ctx context.Context) { o.eventLogs(ctx, s, cfg.Redact) })
 		case "file":
 			run(func(ctx context.Context) { o.files(ctx, s, cfg.AllowPaths, cfg.Redact) })
 		case "containers":
@@ -269,6 +298,9 @@ func (o *observer) apply(body []byte) (string, error) {
 	}
 	for _, job := range cfg.Scrapes {
 		run(func(ctx context.Context) { o.scrapeLoop(ctx, job) })
+	}
+	for _, d := range cfg.SNMP {
+		run(func(ctx context.Context) { o.snmpLoop(ctx, d) })
 	}
 	if !o.started {
 		o.started = true
@@ -292,6 +324,9 @@ func (o *observer) flushEvery() time.Duration {
 		if j.Interval > 0 {
 			every = min(every, time.Duration(j.Interval)*time.Second)
 		}
+	}
+	for _, d := range o.cfg.SNMP {
+		every = min(every, time.Duration(d.Interval)*time.Second)
 	}
 	return max(every, 5*time.Second)
 }
@@ -652,6 +687,8 @@ type positions struct {
 	Journal    string             `json:"journal,omitempty"`
 	Files      map[string]filePos `json:"files,omitempty"`
 	Containers map[string]int64   `json:"containers,omitempty"`
+	// Events is the last record read of each Windows Event Log channel.
+	Events map[string]int64 `json:"events,omitempty"`
 }
 
 type filePos struct {

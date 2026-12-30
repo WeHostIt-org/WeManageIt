@@ -206,6 +206,23 @@ func (m *Module) kinds(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	out := Kinds()
+	for _, k := range dynamic() {
+		if strings.HasPrefix(k.Name, "plugin:") {
+			c := *k
+			if c.Fields == nil {
+				c.Fields = []KindField{}
+			}
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b Kind) int { return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)) })
+	platform.JSON(w, 200, out)
+}
+
+// Kinds lists the destination kinds this release has, by label, without
+// plugins' own.
+func Kinds() []Kind {
 	out := []Kind{}
 	for _, name := range builtinKinds {
 		out = append(out, Kind{Name: name, Label: builtinLabels[name], Group: builtinGroups[name], Fields: []KindField{}, Builtin: true})
@@ -219,17 +236,8 @@ func (m *Module) kinds(w http.ResponseWriter, r *http.Request) {
 		out = append(out, c)
 	}
 	kindsMu.RUnlock()
-	for _, k := range dynamic() {
-		if strings.HasPrefix(k.Name, "plugin:") {
-			c := *k
-			if c.Fields == nil {
-				c.Fields = []KindField{}
-			}
-			out = append(out, c)
-		}
-	}
 	slices.SortFunc(out, func(a, b Kind) int { return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)) })
-	platform.JSON(w, 200, out)
+	return out
 }
 
 var builtinLabels = map[string]string{"slack": "Slack or Mattermost", "discord": "Discord", "telegram": "Telegram", "ntfy": "ntfy", "gotify": "Gotify",

@@ -27,7 +27,7 @@ type Param struct {
 var inferring = map[string]func(string) ([]Param, bool){
 	"deno": inferTypeScript, "bun": inferTypeScript, "node": inferTypeScript,
 	"python": inferPython, "browser": inferPython, "php": inferPHP, "ruby": inferRuby,
-	"bash": inferBash, "sh": inferBash, "powershell": inferPowerShell, "nushell": inferNushell, "sql": inferSQL,
+	"bash": inferBash, "sh": inferBash, "powershell": inferPowerShell, "nushell": inferNushell, "sql": inferSQL, "duckdb": inferSQL,
 }
 
 // Infers reports whether a runtime reads parameters from the script.
@@ -521,7 +521,7 @@ func inferNushell(script string) ([]Param, bool) {
 	return out, true
 }
 
-var sqlParam = regexp.MustCompile(`(?m)^\s*--\s*\$(\d+)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(([A-Za-z ]+)\))?(?:\s*=\s*(.+?))?\s*$`)
+var sqlParam = regexp.MustCompile(`(?m)^\s*--\s*\$(\d+)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(([A-Za-z0-9 ]+)\))?(?:\s*=\s*(.+?))?\s*$`)
 
 func inferSQL(script string) ([]Param, bool) {
 	matches := sqlParam.FindAllStringSubmatch(script, -1)
@@ -543,6 +543,8 @@ func inferSQL(script string) ([]Param, bool) {
 			p.Type = "number"
 		case t == "bool" || t == "boolean":
 			p.Type = "boolean"
+		case t == "file" || t == "s3object":
+			p.Type, p.Format = "object", "file"
 		case t == "date":
 			p.Format = "date"
 		case strings.HasPrefix(t, "timestamp") || t == "datetime":

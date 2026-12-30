@@ -10,7 +10,7 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// Work extensions (plugin API 16). Work checks the person may use the
+// Work extensions (plugin API 16, and customer context of API 24). Work checks the person may use the
 // project, that an administrator granted the plugin the kind and that the
 // project shows plugin extensions, and gives the arguments; these
 // adapters find the handler and run it. A plugin with several
@@ -20,7 +20,7 @@ import (
 var ErrNoWorkExtension = errors.New("This plugin does not add that Work extension")
 
 // workSource finds the handler of a plugin's Work extension of kind
-// (fieldType, cardBadges, gadget, requestForm) and id, with the
+// (fieldType, cardBadges, gadget, requestForm, customer) and id, with the
 // connection it runs on.
 func (m *Module) workSource(ctx context.Context, plugin, kind, id string) (*Installed, string, string, error) {
 	list, _, err := m.extended(ctx)
@@ -50,6 +50,10 @@ func (m *Module) workSource(ctx context.Context, plugin, kind, id string) (*Inst
 				if g.ID == id {
 					source = g.Source
 				}
+			}
+		case "customer":
+			if x := p.Manifest.WorkCustomer(); x != nil {
+				source = x.Source
 			}
 		case "requestForm":
 			for _, f := range c.WorkRequestForms {
@@ -121,7 +125,7 @@ func (m *Module) WorkCall(ctx context.Context, r *http.Request, plugin, kind, id
 	return res.Result, nil
 }
 
-// WorkView draws a Work gadget for the person of r, as panels are drawn.
+// WorkView draws a Work gadget or customer context for the person of r, as panels are drawn.
 func (m *Module) WorkView(w http.ResponseWriter, r *http.Request, plugin, kind, id string, args map[string]any) {
 	p, source, conn, err := m.workSource(r.Context(), plugin, kind, id)
 	if err != nil {

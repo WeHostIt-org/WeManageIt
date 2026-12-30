@@ -45,7 +45,7 @@ func (m *Module) Run(ctx context.Context) {
 	var daily, minute, paths time.Time
 	// A slow feed must not hold up the rest, so feeds sync beside this loop,
 	// one round at a time.
-	var syncing atomic.Bool
+	var syncing, devices atomic.Bool
 	for {
 		m.readDue(ctx)
 		m.readProxyDue(ctx)
@@ -63,11 +63,22 @@ func (m *Module) Run(ctx context.Context) {
 				m.syncFeedsDue(ctx)
 			}()
 		}
+		// So must a firewall that does not answer.
+		if devices.CompareAndSwap(false, true) {
+			go func() {
+				defer devices.Store(false)
+				m.settleDevices(ctx)
+				m.readDevicesDue(ctx)
+			}()
+		}
 		m.matchThreats(ctx)
 		m.runResponses(ctx, false)
 		m.expireCloudflare(ctx)
 		m.syncCloudflare(ctx, false)
 		if m.now().Sub(minute) >= time.Minute {
+			if err := m.syncGroups(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "Firewall: following the groups of rule sets failed", "error", err)
+			}
 			m.resolveThreats(ctx)
 			m.resolveIDS(ctx)
 			if err := m.rollup(ctx); err != nil && ctx.Err() == nil {
@@ -228,7 +239,8 @@ func (m *Module) read(ctx context.Context, t target) error {
 	_ = m.DB.QueryRow(ctx, `SELECT log_cursor FROM fw_hosts WHERE environment_id::text=$1`, t.ID).Scan(&cursor)
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	logs := s.ReadLogs && s.SourceOn("host_fw")
+	// While the Server is followed its log lines come that way.
+	logs := s.ReadLogs && s.SourceOn("host_fw") && !m.followed(ctx, t.ID)
 	st, err := m.State(ctx, t.Agent, agentprotocol.FirewallStateRequest{LogCursor: cursor, Logs: logs, MaxEvents: 500})
 	if err != nil {
 		st = agentprotocol.FirewallState{State: agentprotocol.FirewallError, Message: err.Error(), CheckedAt: m.now()}

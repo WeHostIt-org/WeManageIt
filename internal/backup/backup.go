@@ -41,6 +41,7 @@ type Summary struct {
 type column struct {
 	name, kind, def string
 	notNull         bool
+	generated       bool
 }
 
 type table struct {
@@ -59,12 +60,14 @@ func ident(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// recreated are the functions and triggers Core installs again on every
+// recreated are the functions, triggers and views Core installs again on every
 // start (the auth module's case-insensitive usernames, the approvals
 // module's record of administrators who stop being one, and the live
 // module's change notifications). Snapshots leave them out; Core puts them
 // back when it starts after a restore.
 var recreated = map[string]bool{
+	// The Owners and Admins of resellers (internal/tenancy).
+	"view tenant_reseller_managers": true,
 	"function wmi_username_unique":  true,
 	"trigger users_username_unique": true,
 	"function wmi_admin_changed":    true,
@@ -134,7 +137,7 @@ func unsupported(ctx context.Context, tx pgx.Tx) error {
  UNION ALL SELECT 'type',t.typname::text FROM pg_type t WHERE t.typnamespace=current_schema()::regnamespace AND t.typtype IN ('e','d','c') AND t.typrelid=0
   AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_type'::regclass AND d.objid=t.oid AND d.deptype='e')
  UNION ALL SELECT 'generated column',c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
-  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR a.attgenerated<>'')
+  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR a.attgenerated NOT IN ('','s'))
 ) o ORDER BY 1,2`)
 	if err != nil {
 		return err
@@ -188,7 +191,7 @@ func policies(ctx context.Context, tx pgx.Tx) error {
 }
 
 func tables(ctx context.Context, tx pgx.Tx) ([]table, error) {
-	rows, err := tx.Query(ctx, `SELECT c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,COALESCE(pg_get_expr(d.adbin,d.adrelid),'')
+	rows, err := tx.Query(ctx, `SELECT c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,COALESCE(pg_get_expr(d.adbin,d.adrelid),''),a.attgenerated='s'
  FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
  LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' ORDER BY c.relname,a.attnum`)
@@ -200,7 +203,7 @@ func tables(ctx context.Context, tx pgx.Tx) ([]table, error) {
 	for rows.Next() {
 		var name string
 		var c column
-		if err = rows.Scan(&name, &c.name, &c.kind, &c.notNull, &c.def); err != nil {
+		if err = rows.Scan(&name, &c.name, &c.kind, &c.notNull, &c.def, &c.generated); err != nil {
 			return nil, err
 		}
 		if derived[name] {
@@ -317,7 +320,9 @@ func Dump(ctx context.Context, conn *pgx.Conn, w io.Writer, version string) (Sum
 		cols := make([]string, len(t.columns))
 		for i, c := range t.columns {
 			cols[i] = "    " + ident(c.name) + " " + c.kind
-			if c.def != "" {
+			if c.generated {
+				cols[i] += " GENERATED ALWAYS AS (" + c.def + ") STORED"
+			} else if c.def != "" {
 				cols[i] += " DEFAULT " + c.def
 			}
 			if c.notNull {
@@ -327,9 +332,11 @@ func Dump(ctx context.Context, conn *pgx.Conn, w io.Writer, version string) (Sum
 		fmt.Fprintf(out, "\nCREATE TABLE %s (\n%s\n);\n", ident(t.name), strings.Join(cols, ",\n"))
 	}
 	for _, t := range list {
-		names := make([]string, len(t.columns))
-		for i, c := range t.columns {
-			names[i] = ident(c.name)
+		names := make([]string, 0, len(t.columns))
+		for _, c := range t.columns {
+			if !c.generated {
+				names = append(names, ident(c.name))
+			}
 		}
 		copy := fmt.Sprintf("COPY %s (%s)", ident(t.name), strings.Join(names, ", "))
 		fmt.Fprintf(out, "\n%s FROM stdin;\n", copy)

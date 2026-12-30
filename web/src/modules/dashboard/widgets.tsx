@@ -34,7 +34,26 @@ import {
   type Card as ReadinessCard,
 } from "../readiness/model";
 import type { AttentionItem } from "../resources/Overview";
-import type { Data, Result, Widget } from "./model";
+import type { Widget } from "./model";
+import {
+  list,
+  num,
+  open,
+  plural,
+  read,
+  State,
+  type Context,
+} from "./widgetkit";
+import {
+  AIUsage,
+  Backups,
+  Costs,
+  EstateHealth,
+  FlowRuns,
+  Incidents,
+  MyWork,
+  Upcoming,
+} from "./homewidgets";
 import { poll } from "../../lib/poll";
 import {
   deliveryItems,
@@ -56,73 +75,7 @@ import { formatDateTime, formatFields } from "../../lib/datetime";
 import { oldestRead } from "../../components/ScoreBasis";
 import { visible, type SectionView } from "../../lib/sections";
 
-// Context is what a widget is given: its own settings, the reads it
-// uses, and ways to act.
-export type Context = {
-  widget: Widget;
-  config: Record<string, unknown>;
-  data: Data | null;
-  user: User;
-  editing: boolean;
-  canEdit: boolean;
-  // setConfig saves new settings straight away (Notes).
-  setConfig: (config: Record<string, unknown>) => Promise<void>;
-  // render draws another widget (Group).
-  render: (w: Widget) => ReactNode;
-};
-
-type Read<T> = { data?: T; error?: string; loading: boolean };
-
-// read finds a widget's read by its path.
-function read<T>(ctx: Context, path: string): Read<T> {
-  // A group's widgets share the group's reads.
-  const key = (
-    ctx.data?.widgets[ctx.widget.id] ?? Object.keys(ctx.data?.keys ?? {})
-  ).find((k) => k === path || k.startsWith(path + "?"));
-  const r: Result | undefined = key ? ctx.data?.keys[key] : undefined;
-  if (!r) return { loading: !ctx.data };
-  if (r.status >= 400 || r.error)
-    return {
-      loading: false,
-      error:
-        r.status === 403
-          ? "Not available to you"
-          : r.error || "Could not be read",
-    };
-  return { loading: false, data: r.data as T };
-}
-
-const num = (v: unknown, fallback: number) =>
-  typeof v === "number" && Number.isFinite(v) ? v : fallback;
-const list = (v: unknown) =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-const plural = (n: number, one: string, many = one + "s") =>
-  `${n} ${n === 1 ? one : many}`;
-
-// State shows loading, errors and empty lists in words.
-function State({
-  r,
-  empty,
-  children,
-}: {
-  r: Read<unknown>;
-  empty?: boolean;
-  children: ReactNode;
-}) {
-  if (r.error)
-    return (
-      <p className="dg-note">
-        <Status tone="unknown">{r.error}</Status>
-      </p>
-    );
-  if (r.loading) return <p className="dg-note">Loading…</p>;
-  if (empty === true) return null;
-  return <>{children}</>;
-}
-
-const open = (hash: string) => {
-  location.hash = hash;
-};
+export type { Context } from "./widgetkit";
 
 function EstateSummary(ctx: Context) {
   const s = read<Summary>(ctx, "/api/summary");
@@ -1044,6 +997,14 @@ export const views: Record<
   delivery: { view: DeliveryNumbers },
   webanalytics: { view: WebVisits },
   errors: { view: ErrorIssues },
+  "ai-usage": { view: AIUsage },
+  costs: { view: Costs },
+  incidents: { view: Incidents },
+  work: { view: MyWork },
+  "flow-runs": { view: FlowRuns },
+  schedules: { view: Upcoming },
+  backups: { view: Backups },
+  "estate-health": { view: EstateHealth },
   servers: { view: Servers },
   alerts: { view: Alerts },
   monitors: { view: Monitors },
@@ -1071,6 +1032,13 @@ export const widgetModules: Record<string, string[]> = {
   webanalytics: ["webanalytics"],
   errors: ["errortracking"],
   servers: ["environments", "monitoring", "agents"],
+  "ai-usage": ["ai"],
+  costs: ["costs"],
+  incidents: ["incidents"],
+  work: ["work"],
+  "flow-runs": ["flows"],
+  backups: ["backuppolicies"],
+  "estate-health": ["environments", "containers"],
 };
 
 /** widgetServed reports whether the edition shows a widget type. */
@@ -1089,6 +1057,14 @@ export const widgetSections: Record<string, string> = {
   webanalytics: "observe/web-analytics",
   errors: "observe/errors",
   servers: "infrastructure/environments",
+  "ai-usage": "ai/my-ai",
+  costs: "overview/cost",
+  incidents: "incidents/incidents",
+  work: "work/your-work",
+  "flow-runs": "automation/flows",
+  schedules: "automation/schedules",
+  backups: "backup-recovery/backups",
+  "estate-health": "infrastructure/environments",
 };
 
 /** widgetHidden reports whether the person hid a widget type's section. */

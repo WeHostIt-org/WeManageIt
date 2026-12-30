@@ -28,6 +28,8 @@ export type Policy = {
   message: string;
   labels: string[];
   reviewers: string[];
+  /** Asked too when their team owns something the update restarts. */
+  ownerReviewers: { groupId: string; reviewers: string[] }[];
   autoRebase: boolean;
   auto: boolean;
   autoReach: Change;
@@ -62,6 +64,8 @@ export type Settings = {
   publicHosts: string[];
   notify: boolean;
   refreshMinutes: number;
+  /** Release notes are read from the public code hosts. */
+  releaseNotes: boolean;
   version: number;
 };
 export type Overview = {
@@ -163,6 +167,7 @@ export type Proposal = {
       after: Counts | null;
       source: string;
       policy: string;
+      notes?: { version: string; url: string; text: string; cut: boolean };
     }[];
     affected: {
       kind: string;
@@ -170,6 +175,10 @@ export type Proposal = {
       name: string;
       environmentId: string;
       alerts: number;
+      owner?: string;
+      /** What deploy policies find, strictest first. */
+      rules?: { mode: "block" | "approve" | "warn"; message: string }[];
+      readiness?: { service: string; level: string; score: number }[];
     }[];
     monitors: { kind: string; id: string; name: string }[];
     downtimeSeconds: number;
@@ -354,6 +363,8 @@ export function canApply(p: Proposal): { ok: boolean; why?: string } {
   if (p.state !== "open") return { ok: false, why: stateLabels[p.state] };
   if (p.evidence.findings.some((f) => f.policy))
     return { ok: false, why: "A policy refuses an image" };
+  if (p.evidence.affected.some((a) => a.rules?.some((r) => r.mode === "block")))
+    return { ok: false, why: "A deploy policy refuses it" };
   if (p.kind !== "repository") return { ok: true };
   if (!p.number) return { ok: false, why: "Its request is not open" };
   if (p.tampered)
@@ -388,6 +399,7 @@ export const defaultPolicy = (): Policy => ({
   message: "{title}",
   labels: [],
   reviewers: [],
+  ownerReviewers: [],
   autoRebase: true,
   auto: false,
   autoReach: "patch",

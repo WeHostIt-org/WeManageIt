@@ -33,6 +33,12 @@ type Record struct {
 	UpdatedAt       time.Time  `json:"updatedAt"`
 	CreatedBy       string     `json:"createdBy"`
 	Usage           Usage      `json:"usage"`
+	// Reseller names the reseller whose customer this tenant is, and
+	// Resells says it is a reseller itself (resellers.go).
+	Reseller string `json:"reseller"`
+	Resells  bool   `json:"resells"`
+	// ErasedAt is when its data was erased (erase.go).
+	ErasedAt *time.Time `json:"erasedAt,omitempty"`
 }
 
 // Usage counts what a tenant has today. Quotas come with phase TN4.
@@ -47,13 +53,14 @@ const tenantColumns = `t.id,t.slug,t.name,t.status,t.status_reason,t.status_chan
  t.archived_at,t.retain_until,t.version,t.created_at,t.updated_at,t.created_by,
  (SELECT count(*) FROM tenant_members x WHERE x.tenant_id=t.id AND x.removed_at IS NULL),
  (SELECT count(*) FROM tenant_invitations i WHERE i.tenant_id=t.id AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now()),
- (SELECT count(*) FROM tenant_support_access s WHERE s.tenant_id=t.id AND s.ended_at IS NULL AND s.expires_at>now()),
- (SELECT count(*) FROM sessions z JOIN tenant_members x ON x.user_id=z.user_id WHERE x.tenant_id=t.id AND x.removed_at IS NULL AND z.expires_at>now())`
+ (SELECT count(*) FROM tenant_support_access s WHERE s.tenant_id=t.id AND ` + supportOpen + `),
+ (SELECT count(*) FROM sessions z JOIN tenant_members x ON x.user_id=z.user_id WHERE x.tenant_id=t.id AND x.removed_at IS NULL AND z.expires_at>now()),
+ COALESCE((SELECT p.name FROM tenants p WHERE p.id=t.parent_tenant_id),''),COALESCE((SELECT r.enabled FROM tenant_resellers r WHERE r.tenant_id=t.id),false),t.erased_at`
 
 func scanTenant(row pgx.Row, t *Record) error {
 	return row.Scan(&t.ID, &t.Slug, &t.Name, &t.Status, &t.StatusReason, &t.StatusChangedAt, &t.StatusChangedBy, &t.OwnerContact, &t.ExternalRef,
 		&t.ArchivedAt, &t.RetainUntil, &t.Version, &t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
-		&t.Usage.Members, &t.Usage.PendingInvitations, &t.Usage.OpenSupport, &t.Usage.ActiveSessions)
+		&t.Usage.Members, &t.Usage.PendingInvitations, &t.Usage.OpenSupport, &t.Usage.ActiveSessions, &t.Reseller, &t.Resells, &t.ErasedAt)
 }
 
 // platformStaff answers 404 unless the request acts in the platform tenant
@@ -399,10 +406,18 @@ func (m *Module) conflict(w http.ResponseWriter, r *http.Request, id tenant.ID) 
 // transition moves a tenant between statuses with the audit entry in both
 // trails, inside one transaction; extra runs in it before the commit.
 func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID, from, to, reason, action string, details map[string]any, extra func(tx pgx.Tx) error) {
+	if t, ok := m.move(w, r, id, from, to, reason, action, details, extra); ok {
+		platform.JSON(w, 200, t)
+	}
+}
+
+// move is transition without the answer when it worked. A refusal extra
+// returns is the answer.
+func (m *Module) move(w http.ResponseWriter, r *http.Request, id tenant.ID, from, to, reason, action string, details map[string]any, extra func(tx pgx.Tx) error) (Record, bool) {
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Database unavailable")
-		return
+		return Record{}, false
 	}
 	defer tx.Rollback(r.Context())
 	actor := platform.CurrentUser(r).Username
@@ -411,21 +426,21 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
  WHERE id=$1 AND id<>1 AND status=ANY(string_to_array($2,','))`, int64(id), from, to, reason, actor)
 	if err != nil {
 		platform.Error(w, 500, "Could not change the tenant")
-		return
+		return Record{}, false
 	}
 	if tag.RowsAffected() != 1 {
 		t, err := m.tenantByID(r.Context(), m.DB, id)
 		if err != nil {
 			platform.Error(w, 404, "Tenant not found")
-			return
+			return Record{}, false
 		}
 		platform.Error(w, 409, "This tenant is "+t.Status)
-		return
+		return Record{}, false
 	}
 	if extra != nil {
 		if err := extra(tx); err != nil {
-			platform.Error(w, 500, "Could not change the tenant")
-			return
+			answer(w, err, "Could not change the tenant")
+			return Record{}, false
 		}
 	}
 	if details == nil {
@@ -436,17 +451,17 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 	}
 	if err := both(r.Context(), tx, id, platform.Entry(r, action, strconv.FormatInt(int64(id), 10), "success", details)); err != nil {
 		platform.Error(w, 500, "Could not change the tenant")
-		return
+		return Record{}, false
 	}
 	// A linked tenant's billing system hears of it (webhooks.go).
 	if err := queueStatus(r.Context(), tx, id, "staff"); err != nil {
 		platform.Error(w, 500, "Could not change the tenant")
-		return
+		return Record{}, false
 	}
 	t, err := m.tenantByID(r.Context(), tx, id)
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not change the tenant")
-		return
+		return Record{}, false
 	}
 	// An archived tenant's domains stop mapping (domains.go), and its
 	// containers are stopped (archive.go; its Flows no longer start).
@@ -455,7 +470,7 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 		m.stopArchivedSoon(r.Context(), id)
 	}
 	m.deliverSoon(r.Context())
-	platform.JSON(w, 200, t)
+	return t, true
 }
 
 // suspendTenant makes a tenant read-only at once: every open session and
@@ -499,6 +514,9 @@ func (m *Module) ResumeTenant(w http.ResponseWriter, r *http.Request) {
 	// Resuming a tenant that billing suspended is a manual override: the
 	// overdue period that led to it is not acted on again (billing.go).
 	m.transition(w, r, id, "suspended,pending", "active", "", "tenancy.tenant.resume", nil, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `UPDATE tenants SET held_by_reseller=false WHERE id=$1`, int64(id)); err != nil {
+			return err
+		}
 		return clearBillingSuspension(r.Context(), tx, id)
 	})
 }
@@ -547,19 +565,31 @@ func (m *Module) ArchiveTenant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a reason of up to 500 characters on one line")
 		return
 	}
-	by := platform.CurrentUser(r).Username + " (archive)"
 	m.transition(w, r, id, "active,suspended,pending", "archived", reason, "tenancy.tenant.archive", map[string]any{"retentionDays": in.RetentionDays}, func(tx pgx.Tx) error {
-		ctx := r.Context()
-		if _, err := tx.Exec(ctx, `UPDATE tenants SET retain_until=now()+make_interval(days=>$2) WHERE id=$1`, int64(id), in.RetentionDays); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE tenant_invitations SET revoked_at=now(),revoked_by=$2 WHERE tenant_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL`, int64(id), by); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE tenant_support_access SET ended_at=now(),ended_by=$2 WHERE tenant_id=$1 AND ended_at IS NULL`, int64(id), by); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `DELETE FROM tenant_sessions WHERE tenant_id=$1`, int64(id))
-		return err
+		return closeTenant(r.Context(), tx, id, in.RetentionDays, platform.CurrentUser(r).Username)
 	})
+}
+
+// closeTenant is what archiving a tenant ends and records. A reseller with
+// customers is not archived: nobody would look after them.
+func closeTenant(ctx context.Context, tx pgx.Tx, id tenant.ID, days int, by string) error {
+	by += " (archive)"
+	var customers int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM tenants WHERE parent_tenant_id=$1 AND status<>'archived'`, int64(id)).Scan(&customers); err != nil {
+		return err
+	}
+	if customers > 0 {
+		return refusal{409, "This reseller has customers. Archive them or move them out first"}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tenants SET retain_until=now()+make_interval(days=>$2) WHERE id=$1`, int64(id), days); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tenant_invitations SET revoked_at=now(),revoked_by=$2 WHERE tenant_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL`, int64(id), by); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tenant_support_access SET ended_at=now(),ended_by=$2 WHERE tenant_id=$1 AND ended_at IS NULL`, int64(id), by); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM tenant_sessions WHERE tenant_id=$1`, int64(id))
+	return err
 }

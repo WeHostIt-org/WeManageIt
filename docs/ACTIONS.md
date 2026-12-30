@@ -16,6 +16,8 @@ Actions are edited in **Automation → Scripts** (administrators only), a Windmi
 
 **New Script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in Another Language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare Languages** shows them all. The dialog opens at once: while the runtimes are still being read it says so, and if they cannot be read it shows why with **Retry**. What you typed stays, and **Create Script** waits for the runtimes.
 
+**AI** beside the tabs changes the script by conversation and proposes the result as a change to accept; see [AI Sessions](AI-SESSIONS.md#the-ai-panel-in-the-editors).
+
 ## Importing from Windmill
 
 **Import From Windmill** reads the folder that `wmill sync pull` writes, or single script files, and creates the scripts it finds:
@@ -195,6 +197,7 @@ The API: `GET /api/actions/{id}/workflow-runs`, `GET /api/workflow-runs/{id}` (t
 
 - **From Procedures:** the **Run an Action** step runs the deployed version, with **Action inputs** given as JSON and checked against the schema when the Procedure runs. See [PROCEDURES.md](PROCEDURES.md).
 - **From Schedules and HTTP routes:** [Schedules](SCHEDULES.md) run the deployed version with their own arguments, and [HTTP routes](HTTP-ROUTES.md) and the webhook endpoint `POST /hooks/actions/{id}` run it from requests.
+- **From a Git push:** a [Git webhook](WEBHOOKS.md) runs it for each push to a branch. Inputs named `commit`, `branch` and `repository` get the push's.
 - **From app backends and other API clients:** `POST /api/actions/{id}/call` runs the deployed version and waits for it, up to `timeoutSeconds` (default 60, at most 300). It returns 200 with `state`, `result` and `output`, or 202 with the `jobId` when the run is still going. Pass `version` to get 409 instead of running a newer version than the one you expect.
 
 ## Dependencies
@@ -472,7 +475,31 @@ SQL Actions run on Core. **Connection secret** names a Shared configuration valu
 
 Results print as tables in the log, up to 1000 rows each, and statements without rows report the rows affected. The last statement with rows becomes the run's result table. Inputs declared with `-- $1 name (type)` comments are bound in order. Otherwise `{"params": [...]}` in the arguments binds positional parameters to a single statement (`$1` in PostgreSQL, `?` in MySQL and BigQuery, `@p1` in SQL Server, `:1` in Oracle, `?` in Snowflake).
 
-DuckDB is a container runtime instead: its SQL runs in an in-memory DuckDB that can read files and URLs directly.
+#### Results and inputs as files
+
+A comment in the script writes the last query's result to a file in the [workspace's storage](AUTOMATION-STORAGE.md) instead, while the rows arrive, so it is not limited to 1,000 rows:
+
+```sql
+-- s3 prefix=exports format=csv name=orders-{date}
+SELECT * FROM orders WHERE created_at >= current_date
+```
+
+- `format` is `json` (one array, the default), `jsonl` or `csv`. `prefix` is the folder (`results` by default). `name` is the file's name, which may hold `{run}` (the default), `{date}` and `{time}` in UTC. A file with the same name is replaced.
+- Numbers, booleans and JSON columns keep their type in JSON files. In CSV files an empty cell stands for `NULL`.
+- The run's result is a file reference: `{"s3": "exports/orders-2026-03-04.csv", "rows": 2500, "size": 48210, "contentType": "text/csv; charset=utf-8"}`. The next Flow step or Action can take it as a file input. The log shows the first 20 rows.
+- A file holds at most 512 MiB. The run must be by an operator, developer or workspace admin. BigQuery and Snowflake results are fetched page by page.
+
+An input declared as a file reads one from the storage. A CSV, TSV, JSON or JSON Lines file arrives as JSON text, and any other text file as it is:
+
+```sql
+-- $1 orders (file)
+INSERT INTO orders
+SELECT * FROM jsonb_to_recordset($1::jsonb) AS o(id integer, region text, total numeric)
+```
+
+Other databases have their own function for this: `JSON_TABLE` in MySQL and Oracle, `OPENJSON` in SQL Server, `JSON_QUERY_ARRAY` in BigQuery and `PARSE_JSON` with `FLATTEN` in Snowflake. CSV values arrive as text, and empty ones as null. A file is at most 64 MiB; read larger ones, and Parquet, with [DuckDB](DUCKDB.md).
+
+DuckDB is a container runtime instead: its SQL runs in an in-memory DuckDB that can read files and URLs directly. It also reaches the workspace's storage, data tables, DuckLake tables and macro libraries: see [DuckDB](DUCKDB.md).
 
 ### SSH
 
@@ -535,7 +562,6 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 
 ## Not included
 
-- Running Actions from Git webhooks (WMI-0145); [Schedules](SCHEDULES.md) and [HTTP routes](HTTP-ROUTES.md) run Actions.
 - Dependencies for Java, Bash, POSIX Shell, Perl, Lua, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Calling saved Actions by name from an [App](APPS.md): App backends are scripts of their own, and can use the call endpoint.

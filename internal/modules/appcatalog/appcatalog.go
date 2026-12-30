@@ -51,6 +51,9 @@ type Router struct {
 	Label string `json:"label"`
 }
 
+// Provider is an identity provider connection that can register apps.
+type Provider Router
+
 // Finding is a governance policy's objection to a Compose file.
 type Finding struct{ Resource, Message string }
 
@@ -79,6 +82,13 @@ type Module struct {
 	Routers func(ctx context.Context) ([]Router, error)
 	Route   func(ctx context.Context, router, key, host, target string) (id, note string, err error)
 	Unroute func(ctx context.Context, router, key, host, id string) error
+	// Providers, SignOn and SignOff reach the identity provider plugins.
+	Providers func(ctx context.Context) ([]Provider, error)
+	SignOn    func(ctx context.Context, provider string, in SignOnRequest) (Client, error)
+	SignOff   func(ctx context.Context, provider, key, id string) error
+	// RunIn runs a command in the running container of a Compose project's
+	// service, with extra environment settings.
+	RunIn func(ctx context.Context, environmentID, project, service string, command, env []string, out io.Writer) error
 	// HostUsed says what else Core knows of answers to a host name, or "".
 	// fresh is an environment whose containers were read already.
 	HostUsed func(ctx context.Context, host, fresh string) (string, error)
@@ -363,6 +373,10 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 // Wiring is what an app can be wired to.
 type Wiring struct {
 	Routers []Router `json:"routers"`
+	// Providers are identity providers that can register an app.
+	Providers []Provider `json:"providers"`
+	// Databases are installed servers an app's database can be on.
+	Databases []DatabaseServer `json:"databases"`
 	// Address is where browsers reach the server's ports, when known.
 	Address  string `json:"address"`
 	Monitors bool   `json:"monitors"`
@@ -370,14 +384,24 @@ type Wiring struct {
 }
 
 func (m *Module) options(w http.ResponseWriter, r *http.Request) {
-	out := Wiring{Routers: []Router{}, Monitors: m.serves("uptime"), Backups: m.serves("backuppolicies")}
+	out := Wiring{Routers: []Router{}, Providers: []Provider{}, Databases: []DatabaseServer{}, Monitors: m.serves("uptime"), Backups: m.serves("backuppolicies")}
 	if m.Routers != nil {
 		if l, err := m.Routers(r.Context()); err == nil && l != nil {
 			out.Routers = l
 		}
 	}
-	if id := r.URL.Query().Get("environmentId"); uuidPattern.MatchString(id) && m.Address != nil {
-		out.Address = m.Address(r.Context(), r, id)
+	if m.Providers != nil {
+		if l, err := m.Providers(r.Context()); err == nil && l != nil {
+			out.Providers = l
+		}
+	}
+	if id := r.URL.Query().Get("environmentId"); uuidPattern.MatchString(id) {
+		if m.Address != nil {
+			out.Address = m.Address(r.Context(), r, id)
+		}
+		if l, err := m.databaseServers(r.Context(), id); err == nil {
+			out.Databases = l
+		}
 	}
 	platform.JSON(w, 200, out)
 }

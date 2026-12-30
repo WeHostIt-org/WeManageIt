@@ -208,7 +208,7 @@ func (m *Module) Help(ctx context.Context, c HelperCall) (HelperResult, error) {
 	if err != nil {
 		return HelperResult{}, scrub(err, key.Key)
 	}
-	price, priced := m.priceOf(ctx, model)
+	price, priced := m.priceOf(ctx, provider, model)
 	release, err := m.Charge(ctx, c.User.ID, provider, priced)
 	if err != nil {
 		return HelperResult{}, err

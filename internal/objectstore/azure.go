@@ -151,6 +151,25 @@ func (a Azure) Get(ctx context.Context, key string) (io.ReadCloser, Object, erro
 	return res.Body, o, nil
 }
 
+func (a Azure) Range(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	res, err := a.do(ctx, "GET", key, url.Values{}, nil, 0, "", map[string]string{"x-ms-range": byteRange(offset, length)})
+	if err != nil {
+		return nil, err
+	}
+	return partial(res, offset, length)
+}
+
+func (a Azure) Stat(ctx context.Context, key string) (Object, error) {
+	res, err := a.do(ctx, "HEAD", key, url.Values{}, nil, 0, "", nil)
+	if err != nil {
+		return Object{}, err
+	}
+	res.Body.Close()
+	o := Object{Key: key, Size: res.ContentLength, ContentType: res.Header.Get("Content-Type")}
+	o.Modified, _ = http.ParseTime(res.Header.Get("Last-Modified"))
+	return o, nil
+}
+
 func (a Azure) Delete(ctx context.Context, key string) error {
 	res, err := a.do(ctx, "DELETE", key, url.Values{}, nil, 0, "", nil)
 	if errors.Is(err, ErrNotFound) {

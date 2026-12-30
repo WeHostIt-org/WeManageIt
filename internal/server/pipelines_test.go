@@ -62,7 +62,7 @@ func TestPipelines(t *testing.T) {
 		json.Unmarshal([]byte(p), &port)
 	}
 	resource := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "warehouse", "type": "postgresql", "value": map[string]any{
-		"host": pg.Hostname(), "port": port, "user": pg.User.Username(), "password": "unused", "dbname": strings.TrimPrefix(pg.Path, "/"), "sslmode": "disable"}}, 200))
+		"host": pg.Hostname(), "port": port, "user": pg.User.Username(), "password": databasePassword(pg), "dbname": strings.TrimPrefix(pg.Path, "/"), "sslmode": "disable"}}, 200))
 	call(root, "PUT", "/api/workspaces/"+ws+"/datatables", map[string]any{"resourceId": resource, "searchPath": []string{data}}, 200)
 	folder := idOf(call(root, "POST", "/api/workspaces/"+ws+"/folders", map[string]any{"name": "models"}, 200))
 

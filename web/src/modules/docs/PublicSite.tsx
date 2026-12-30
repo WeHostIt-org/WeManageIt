@@ -1,13 +1,14 @@
 // DW5: a public space's site. Only pages published one by one are served,
 // as the revision that was published; later edits stay drafts until they
 // are published again. The link audit names what the site leaves out.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import type { Space } from "./model";
 import { SiteRoutePanel } from "./SiteRoute";
+import { InTenant } from "../../lib/in-tenant";
 
 export type PublicSite = {
   configured: boolean;
@@ -79,13 +80,14 @@ export function PublicSiteDialog({
   space: Space;
   onClose: () => void;
 }) {
+  const inTenant = useContext(InTenant);
   const [site, setSite] = useState<PublicSite | null>(null);
   const [pages, setPages] = useState<PublicPage[]>([]);
   const [form, setForm] = useState({
     enabled: false,
     slug: slugOf(space.key),
     title: space.name,
-    accent: "teal",
+    accent: inTenant ? "brand" : "teal",
     footer: "",
     noIndex: false,
     hostname: "",
@@ -229,6 +231,7 @@ export function PublicSiteDialog({
           value={form.accent}
           onChange={(e) => set("accent", e.target.value)}
         >
+          {inTenant && <option value="brand">From Your Branding</option>}
           {accents.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
@@ -286,7 +289,7 @@ export function PublicSiteDialog({
             <Button onClick={() => verify()}>Verify Host Name</Button>
           </div>
         )}
-        {site.configured && site.hostname && (
+        {!inTenant && site.configured && site.hostname && (
           <SiteRoutePanel
             base={base}
             hostVerified={site.hostState === "verified"}

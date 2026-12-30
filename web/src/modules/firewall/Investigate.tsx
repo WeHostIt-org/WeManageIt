@@ -52,6 +52,8 @@ import {
   type Schedule,
 } from "./fw8";
 import { titleCase } from "../../lib/workspaces";
+import { LinkedPanels, TimelinePanel } from "./Timeline";
+import { scoreTone } from "./insight";
 
 /** download fetches a file from the API and saves it. */
 async function download(path: string, name: string) {
@@ -279,11 +281,13 @@ function NoteDialog({
 
 function AddressPage({
   data,
+  version,
   admin,
   onReload,
   onLogs,
 }: {
   data: AddressInvestigation;
+  version: string;
   admin: boolean;
   onReload: () => void;
   onLogs: (address: string) => void;
@@ -418,6 +422,12 @@ function AddressPage({
           </p>
         )}
       </Panel>
+      <TimelinePanel about="address" value={data.query} version={version} />
+      <LinkedPanels
+        cases={data.cases}
+        detections={data.detections}
+        detectionDays={30}
+      />
       <div className="panel-grid">
         <Panel title="By Source">
           <Counts
@@ -692,6 +702,21 @@ function HostPage({ data }: { data: HostInvestigation }) {
               ? `${data.ruleSet}${data.drift ? ` (${data.drift.replace("_", " ")})` : ""}`
               : "None"}
           </dd>
+          {data.posture && (
+            <>
+              <dt>Posture Score</dt>
+              <dd>
+                <Status tone={scoreTone(data.posture.score)}>
+                  {data.posture.score} of 100
+                </Status>
+                {data.posture.reasons.map((r) => (
+                  <div className="muted" key={r.kind}>
+                    -{r.points}: {r.text}
+                  </div>
+                ))}
+              </dd>
+            </>
+          )}
           <dt>Traffic</dt>
           <dd>
             {bytesText(data.flows24h.bytesIn)} in,{" "}
@@ -700,6 +725,17 @@ function HostPage({ data }: { data: HostInvestigation }) {
           </dd>
         </dl>
       </Panel>
+      <TimelinePanel
+        about="server"
+        value={data.environmentId}
+        version={data.generatedAt}
+      />
+      <LinkedPanels
+        cases={data.cases}
+        detections={data.detections}
+        files={data.fileChanges}
+        detectionDays={7}
+      />
       <div className="panel-grid">
         <Panel title="Open Exposure Findings">
           {data.findings.length === 0 ? (
@@ -873,6 +909,8 @@ export function InvestigateTab({
     [attackers, setAttackers] = useState<Attacker[] | null>(null),
     [servers, setServers] = useState<Overview["servers"]>([]),
     [hours, setHours] = useState(24),
+    // reads counts the reads of an address, so its timeline follows.
+    [reads, setReads] = useState(0),
     [error, setError] = useState("");
   const load = useCallback(async () => {
     setError("");
@@ -888,6 +926,7 @@ export function InvestigateTab({
               encodeURIComponent(target.value),
           ),
         );
+        setReads((n) => n + 1);
       } else if (target.kind === "server") {
         setHost(
           await api<HostInvestigation>(
@@ -1037,6 +1076,7 @@ export function InvestigateTab({
         (address ? (
           <AddressPage
             data={address}
+            version={String(reads)}
             admin={admin}
             onReload={() => void load()}
             onLogs={onLogs}

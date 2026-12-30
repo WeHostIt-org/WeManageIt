@@ -36,14 +36,29 @@ const (
 	FirewallError        = "error"
 )
 
-// Adapter capabilities, which the web shows per engine. Changing rules
-// (CapApply, firewall_manage.go) is nftables' only, in WeManageIt's own
-// table.
+// Adapter capabilities, which the web shows per engine and which decide
+// what it offers there. The catalog in internal/modules/firewall/engines.go
+// says what each engine can do in this version; an agent reports what it can
+// do on its server now.
 const (
 	CapDetect    = "detect"
 	CapReadState = "read_state"
 	CapReadLogs  = "read_logs"
-	CapReadBans  = "read_bans"
+	// CapStream: a change shows while somebody watches, without waiting for
+	// the next read.
+	CapStream   = "stream"
+	CapReadBans = "read_bans"
+	// CapDiff: a rule set is compared with what the engine has before it is
+	// written, and drift is found afterwards. CapValidate: the engine itself
+	// checks it first, without loading it. CapApply writes it, and
+	// CapRollback takes it back unless it is confirmed.
+	CapDiff     = "diff"
+	CapValidate = "validate"
+	CapApply    = "apply"
+	CapRollback = "rollback"
+	// CapBan and CapUnban: addresses are blocked and released through it.
+	CapBan   = "ban"
+	CapUnban = "unban"
 )
 
 // FirewallStateRequest is the body of a FirewallStateTask. LogCursor is
@@ -91,6 +106,54 @@ type FirewallState struct {
 	// Managed is WeManageIt's own table (FW5); agents before FW5 leave it
 	// out, and Core then refuses changes with a message to upgrade.
 	Managed *ManagedState `json:"managed,omitempty"`
+}
+
+// FirewallWatchTask keeps reading a server's host firewall while someone
+// looks at it (body FirewallWatchRequest) and answers FirewallFrame, one
+// JSON object a line, when something changes: at once for a changed
+// ruleset, at most once a second for log lines and once every
+// FirewallCounterSeconds for counters, and then also when nothing changed.
+// It reads what a FirewallStateTask reads and holds no operation slot. An
+// agent runs one at a time.
+const FirewallWatchTask = "firewall-watch"
+
+const (
+	// FirewallCounterSeconds is the time between two readings of counters.
+	FirewallCounterSeconds = 4
+	// FirewallWatchSeconds is the longest one watch lasts; Core starts
+	// another while someone still looks.
+	FirewallWatchSeconds = 300
+)
+
+// FirewallWatchRequest is the body of a FirewallWatchTask.
+type FirewallWatchRequest struct {
+	FirewallStateRequest
+	Seconds int `json:"seconds,omitempty"`
+}
+
+// FirewallCounter is the counters of the rule at Rule in the last State.
+type FirewallCounter struct {
+	Rule    int    `json:"r"`
+	Packets uint64 `json:"p"`
+	Bytes   uint64 `json:"b"`
+}
+
+// FirewallFrame is one answer of a watch. State is set in the first and
+// whenever the ruleset, an engine or WeManageIt's own table changed;
+// otherwise Counters has the counters that changed since the last frame.
+type FirewallFrame struct {
+	At        time.Time         `json:"at"`
+	State     *FirewallState    `json:"state,omitempty"`
+	Counters  []FirewallCounter `json:"counters,omitempty"`
+	Events    []FirewallEvent   `json:"events,omitempty"`
+	LogCursor string            `json:"logCursor,omitempty"`
+	LogSource string            `json:"logSource,omitempty"`
+	Dropped   int               `json:"dropped,omitempty"`
+	// Took is how long the last read took on the agent, in milliseconds;
+	// Every how many seconds pass between reads, more than
+	// FirewallCounterSeconds when reads are slow.
+	Took  int64 `json:"took,omitempty"`
+	Every int   `json:"every"`
 }
 
 // MaxFirewallRules is the most rules one answer carries.

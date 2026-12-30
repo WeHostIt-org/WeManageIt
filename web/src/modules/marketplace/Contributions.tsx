@@ -184,6 +184,40 @@ export function IssuePanels({ issueKey }: { issueKey: string }) {
   );
 }
 
+// CustomerPanels draws what each plugin granted customer context knows about
+// whoever raised a service desk request (plugin API 24). They only show
+// information.
+export function CustomerPanels({
+  issueKey,
+  plugins,
+  load,
+}: {
+  issueKey: string;
+  plugins: string[];
+  load: (plugin: string) => Promise<unknown>;
+}) {
+  const { list } = useContributions("workCustomer");
+  const shown = (list ?? []).filter((c) => plugins.includes(c.plugin));
+  if (shown.length === 0) return null;
+  return (
+    <div className="plugin-contributed">
+      {shown.map((c) => (
+        <ViewBlocks
+          key={c.plugin}
+          title={c.label}
+          load={() => load(c.plugin)}
+          run={() =>
+            Promise.reject(
+              new Error("Customer context only shows information."),
+            )
+          }
+          deps={[issueKey, c.plugin]}
+        />
+      ))}
+    </div>
+  );
+}
+
 // IdentityTab draws a plugin's Identity & access tab for one of its
 // connections.
 export function IdentityTab({

@@ -195,6 +195,40 @@ func TestAIBuildAndEvaluations(t *testing.T) {
 	if len(runs) != 1 {
 		t.Fatalf("runs: %v", runs)
 	}
+	// The editor's unsaved graph runs the same way, scored by the
+	// evaluation's own script; the saved Flow stays as it was.
+	call(root, "PUT", base+"/"+evID, map[string]any{"name": "Greetings", "checks": []any{map[string]any{"kind": "code", "value": "return {"}}}, 400)
+	call(root, "PUT", base+"/"+evID, map[string]any{"name": "Greetings", "checks": []any{
+		map[string]any{"kind": "code", "value": `return {score: output.reply === "Howdy " + input.name ? 1 : 0, reason: output.reply}`},
+	}}, 200)
+	for _, n := range nodes {
+		if n := n.(map[string]any); n["id"] == "greet" {
+			n["type"], n["parameters"] = "core.code", map[string]any{"code": `return {reply: "Howdy " + $json.name};`}
+		}
+	}
+	draft := decodeMap(call(root, "POST", base+"/"+evID+"/runs", map[string]any{"graph": graph}, 202))
+	if draft["unsaved"] != true || draft["version"] != 1.0 {
+		t.Fatalf("draft run: %v", draft)
+	}
+	for i := 0; ; i++ {
+		got = decodeMap(call(root, "GET", "/api/flows/"+flow+"/evaluation-runs/"+draft["id"].(string), nil, 200))
+		if got["state"] != "running" {
+			break
+		}
+		if i > 150 {
+			t.Fatalf("still running: %v", got)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if got["state"] != "done" || got["passed"] != 2.0 {
+		t.Fatalf("draft run: %v", got)
+	}
+	if d := got["results"].([]any)[0].(map[string]any)["checks"].([]any)[0].(map[string]any)["detail"]; d != "Howdy Ada" {
+		t.Fatalf("the script's reason: %v", d)
+	}
+	if f := decodeMap(call(root, "GET", "/api/flows/"+flow, nil, 200)); f["version"] != 1.0 {
+		t.Fatalf("the Flow changed: %v", f["version"])
+	}
 	call(root, "POST", base+"/"+evID+"/archive", nil, 200)
 	var list []map[string]any
 	_ = json.Unmarshal(call(root, "GET", base, nil, 200), &list)

@@ -374,8 +374,15 @@ type Settings struct {
 	Sandbox *sandbox.Profile `json:"sandbox,omitempty"`
 	// Volumes are named folders of the workspace's storage that persist
 	// between runs: copied into the run's directory before it starts and
-	// saved back after it succeeds (Deno on Core).
+	// saved back after it succeeds (Deno on Core). In a container they are
+	// the Agent Library's volumes.
 	Volumes []Volume `json:"volumes,omitempty"`
+	// Template is the Agent Library's sandbox template the run gets as it
+	// is when the run starts: a container on its server, with its image,
+	// limits and network. It takes the place of Sandbox and EnvironmentID.
+	Template string `json:"sandboxTemplate,omitempty"`
+	// Artifacts copies the run's files to storage when it ends.
+	Artifacts *Artifacts `json:"artifacts,omitempty"`
 	// Host are the settings of a script placed on Server hosts.
 	Host *HostSettings `json:"host,omitempty"`
 }
@@ -411,7 +418,7 @@ func (s *Settings) normalize() {
 	s.EnvironmentID, s.Image, s.Command = strings.TrimSpace(s.EnvironmentID), strings.TrimSpace(s.Image), strings.TrimSpace(s.Command)
 	s.Connection, s.Dialect = strings.TrimSpace(s.Connection), strings.TrimSpace(s.Dialect)
 	s.Tag, s.SSH = strings.TrimSpace(s.Tag), strings.TrimSpace(s.SSH)
-	s.Placement = strings.TrimSpace(s.Placement)
+	s.Placement, s.Template = strings.TrimSpace(s.Placement), strings.TrimSpace(s.Template)
 }
 
 // checkControls validates the routing settings every runtime shares.

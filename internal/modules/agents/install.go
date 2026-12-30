@@ -207,6 +207,8 @@ type installInput struct {
 	// through Docker (-docker-restricted, Security 18). New installs
 	// get it unless it is false, which adds --no-docker-restricted.
 	DockerRestricted *bool
+	// ForTenant dedicates the server to one tenant, for good.
+	ForTenant int64
 	// Profile is server (when empty) or workstation, Shares what a
 	// workstation shows Core beyond the basics, and RemoteAssistance
 	// lets Core ask the person at it to share their screen
@@ -311,6 +313,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if err := m.keyTenant(r.Context(), in.ForTenant); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	image := agentImage()
 	if in.Method == "docker" && image == "" {
 		platform.Error(w, 409, "Core does not know which agent image to install. Set WMI_AGENT_IMAGE on Core to your registry's agent image, or choose the system service.")
@@ -337,8 +343,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	if in.Method == "recovery" {
 		purpose = "recovery"
 	}
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10,$11)`,
-		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery", in.Profile); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile,for_tenant) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10,$11,NULLIF($12::bigint,0))`,
+		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery", in.Profile, in.ForTenant); err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
 	}

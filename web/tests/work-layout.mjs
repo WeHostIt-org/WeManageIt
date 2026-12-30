@@ -488,6 +488,7 @@ try {
   await expect(page.getByRole("button", { name: "Add Rule" })).toBeVisible();
   assert.equal(hash(), `#work-project/${ops}/settings/access`);
   await shot("project-settings");
+  await sections.getByRole("switch", { name: "Advanced" }).check();
   await sections.getByRole("link", { name: "Automation" }).click();
   await expect(
     page.getByRole("heading", { name: "Automation Rules" }),

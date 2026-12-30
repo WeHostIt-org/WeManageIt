@@ -64,6 +64,7 @@ var alertLabels = map[string]string{
 	alerts.ObservabilityRule:         "Observe Alert Rule",
 	alerts.ObservabilityDatasource:   "Observe Data Source Failing",
 	alerts.ObservabilityReport:       "Scheduled Dashboard Report",
+	alerts.AppReport:                 "Scheduled App Report",
 	alerts.SecretBackend:             "OpenBao Sealed or Unreachable",
 	alerts.Fail2ban:                  "Fail2ban Ban Spike or Stopped",
 	alerts.CrowdSecDecisionSpike:     "CrowdSec Decision Spike",

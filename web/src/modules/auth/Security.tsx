@@ -35,6 +35,11 @@ type LinkConflict = {
   autoCreated: boolean;
   ownerId?: string;
 };
+const keyRoles: Record<string, string> = {
+  viewer: "Viewer",
+  operator: "Operator",
+  admin: "Administrator",
+};
 const heldWords: Record<string, string> = {
   deleted: "was deleted",
   offboarded: "was offboarded",
@@ -72,6 +77,10 @@ const linkMessages: Record<string, [ok: boolean, text: string]> = {
   "link-tenant": [
     false,
     "Your organization at {p} is not allowed to sign in here. Ask an administrator which provider to use.",
+  ],
+  "link-email": [
+    false,
+    "{p} did not give an email address in one of this tenant's verified domains, so nothing was linked. Ask a Tenant Owner.",
   ],
   "link-failed": [
     false,
@@ -600,9 +609,15 @@ export default function Security({
                 {keys.map((k) => (
                   <div className="security-row" key={k.id}>
                     <span>
-                      <strong>{k.name}</strong>
+                      <strong>
+                        {k.name}{" "}
+                        {k.role === "admin" && (
+                          <Badge tone="warn">Platform Admin</Badge>
+                        )}
+                      </strong>
                       <small>
-                        {k.role} · expires {formatDate(k.expiresAt)}
+                        {keyRoles[k.role] ?? k.role} · expires{" "}
+                        {formatDate(k.expiresAt)}
                       </small>
                     </span>
                     <button
@@ -633,6 +648,13 @@ export default function Security({
                       )}
                     </select>
                   </Field>
+                  {user.role === "admin" && (
+                    <p className="muted">
+                      Keys made here work on the platform. For a key that
+                      belongs to a tenant, enter the tenant and make it on its
+                      API Keys page.
+                    </p>
+                  )}
                   <Field label="API key lifetime (days)">
                     <input
                       name="days"

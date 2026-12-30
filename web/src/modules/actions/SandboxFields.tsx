@@ -32,55 +32,60 @@ export function SandboxFields({
   onChange,
   kind,
   inherit,
+  template = false,
 }: {
   value: Sandbox;
   onChange: (s: Sandbox) => void;
   kind?: "deno" | "container";
   // inherit labels the empty choice: the default, or no sandbox.
   inherit: string;
+  // template edits a sandbox template, which is always a container.
+  template?: boolean;
 }) {
   const set = (patch: Partial<Sandbox>) => onChange({ ...value, ...patch });
   const [hosts, setHosts] = useState((value.hosts ?? []).join(", ")),
     [read, setRead] = useState((value.readPaths ?? []).join("\n")),
     [write, setWrite] = useState((value.writePaths ?? []).join("\n"));
-  const mode = value.mode ?? "";
-  const allowlist = mode === "process" && kind !== "container";
+  const mode = template ? "container" : (value.mode ?? "");
+  const allowlist = !template && mode === "process" && kind !== "container";
   return (
     <div className="sandbox-fields">
       <div className="form-grid">
-        <Field
-          helpDoc="actions"
-          label="Sandbox"
-          hint={
-            mode === "process"
-              ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker."
-              : mode === "container"
-                ? "A container with no capabilities and no privilege escalation, on a Docker Server" +
-                  (kind === "deno"
-                    ? ": Deno runs in the denoland/deno image."
-                    : ".")
-                : undefined
-          }
-        >
-          <select
-            value={mode}
-            onChange={(e) =>
-              onChange(
-                e.target.value
-                  ? {
-                      ...value,
-                      mode: e.target.value as Sandbox["mode"],
-                      network: value.network ?? "full",
-                    }
-                  : {},
-              )
+        {!template && (
+          <Field
+            helpDoc="actions"
+            label="Sandbox"
+            hint={
+              mode === "process"
+                ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker."
+                : mode === "container"
+                  ? "A container with no capabilities and no privilege escalation, on a Docker Server" +
+                    (kind === "deno"
+                      ? ": Deno runs in the denoland/deno image."
+                      : ".")
+                  : undefined
             }
           >
-            <option value="">{inherit}</option>
-            <option value="process">Process sandbox</option>
-            <option value="container">Container sandbox</option>
-          </select>
-        </Field>
+            <select
+              value={mode}
+              onChange={(e) =>
+                onChange(
+                  e.target.value
+                    ? {
+                        ...value,
+                        mode: e.target.value as Sandbox["mode"],
+                        network: value.network ?? "full",
+                      }
+                    : {},
+                )
+              }
+            >
+              <option value="">{inherit}</option>
+              <option value="process">Process sandbox</option>
+              <option value="container">Container sandbox</option>
+            </select>
+          </Field>
+        )}
         {mode && (
           <Field
             helpDoc="actions"

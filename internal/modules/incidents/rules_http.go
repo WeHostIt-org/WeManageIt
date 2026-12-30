@@ -10,10 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 func (m *Module) listRules(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	list, err := m.rules(r.Context(), m.DB)
@@ -25,7 +26,7 @@ func (m *Module) listRules(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) saveRule(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in Rule
@@ -34,6 +35,10 @@ func (m *Module) saveRule(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if inTenant(r.Context()) && (in.Source != "event" || in.AssetID != "") {
+		platform.Error(w, 400, "Rules in a tenant are about events from its integrations")
 		return
 	}
 	id := r.PathValue("id")
@@ -99,7 +104,7 @@ func nullSeverity(n int) any {
 }
 
 func (m *Module) deleteRule(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in struct {
@@ -134,7 +139,7 @@ type IDList struct {
 }
 
 func (m *Module) reorderRules(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in IDList
@@ -191,7 +196,7 @@ type RuleTestResult struct {
 }
 
 func (m *Module) testRules(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in RuleTest
@@ -248,7 +253,7 @@ func (m *Module) testRules(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	s, err := m.settings(r.Context(), m.DB)
@@ -260,7 +265,7 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in Settings
@@ -277,6 +282,13 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := in.checkOffice(); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.PrivateHosts == nil {
+		in.PrivateHosts = []string{}
+	}
+	if inTenant(r.Context()) && len(in.PrivateHosts) > 0 {
+		platform.Error(w, 400, "Pages from a tenant go to public addresses only")
 		return
 	}
 	if in.PrivateHosts == nil {
@@ -303,10 +315,12 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if before.Version != in.Version {
 			return httpError{409, "The settings changed since you loaded them"}
 		}
-		if _, err = tx.Exec(ctx, `UPDATE incident_settings SET group_minutes=$1,reopen_minutes=$2,link_hours=$3,retention_days=$4,timeline_audit_details=$5,private_hosts=$6,push_confirm_seconds=$7,hold_low_urgency=$8,
- office_start=$9,office_end=$10,office_timezone=$11,office_weekends=$12,version=version+1,updated_at=now() WHERE id=1`,
+		if _, err = tx.Exec(ctx, `INSERT INTO incident_settings(id,group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,push_confirm_seconds,hold_low_urgency,
+ office_start,office_end,office_timezone,office_weekends,version,tenant_id) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1,$13)
+ ON CONFLICT(tenant_id) DO UPDATE SET group_minutes=$1,reopen_minutes=$2,link_hours=$3,retention_days=$4,timeline_audit_details=$5,private_hosts=$6,push_confirm_seconds=$7,hold_low_urgency=$8,
+ office_start=$9,office_end=$10,office_timezone=$11,office_weekends=$12,version=incident_settings.version+1,updated_at=now()`,
 			in.GroupMinutes, in.ReopenMinutes, in.LinkHours, in.RetentionDays, in.TimelineAuditDetails, in.PrivateHosts,
-			in.PushConfirmSeconds, in.HoldLowUrgency, in.OfficeStart, in.OfficeEnd, in.OfficeTimezone, in.OfficeWeekends); err != nil {
+			in.PushConfirmSeconds, in.HoldLowUrgency, in.OfficeStart, in.OfficeEnd, in.OfficeTimezone, in.OfficeWeekends, int64(tenant.Of(ctx))); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "incident.settings", "", "success", before, in)

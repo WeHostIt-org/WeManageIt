@@ -174,7 +174,7 @@ func (m *Module) incidents(ctx context.Context, d Definitions, from time.Time, s
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.number,i.title,i.severity,i.triggered_at,`+restored+`,
  COALESCE(array_agg(DISTINCT r.resource_id) FILTER (WHERE r.kind='stack'),'{}'),COALESCE(array_agg(DISTINCT COALESCE(r.environment_id::text,r.resource_id)) FILTER (WHERE r.environment_id IS NOT NULL OR r.kind IN ('environment','server')),'{}')
  FROM incidents i LEFT JOIN incident_resources r ON r.incident_id=i.id
- WHERE i.merged_into IS NULL AND i.resolve_reason<>'merged' AND i.suppressed='' AND (i.resolved_at IS NULL OR i.resolved_at>=$1) GROUP BY i.id`, from.Add(-lookback))
+ WHERE i.merged_into IS NULL AND i.resolve_reason<>'merged' AND i.suppressed='' AND i.tenant_id=1 AND (i.resolved_at IS NULL OR i.resolved_at>=$1) GROUP BY i.id`, from.Add(-lookback))
 	if err != nil {
 		return nil, err
 	}

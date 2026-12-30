@@ -69,6 +69,8 @@ func TestReviewFixes(t *testing.T) {
 		switch {
 		case r.URL.Path == "/api/inventory/assets/a1" && platform.CurrentUser(r).Username == "ada":
 			w.Write([]byte(`{"id":"a1","name":"db1 secret name"}`))
+		case r.URL.Path == "/api/actions/restart" && platform.CurrentUser(r).Username == "ada":
+			w.Write([]byte(`{"id":"restart","name":"Restart the shop","script":"secret"}`))
 		case r.URL.Path == "/api/alerts":
 			w.Write([]byte(`[]`))
 		default:
@@ -110,6 +112,17 @@ func TestReviewFixes(t *testing.T) {
 
 	// 1. Reference names are read for each reader, never stored.
 	h.call(admin, "POST", "/api/work/issues/"+bug.Key+"/refs", RefInput{Kind: "asset", Ref: "a1"}, 201)
+	// An Action links the same way (WMI-1829): only who may read it links
+	// it and reads its name.
+	h.call(op, "POST", "/api/work/issues/"+bug.Key+"/refs", RefInput{Kind: "action", Ref: "restart"}, 404)
+	h.call(admin, "POST", "/api/work/issues/"+bug.Key+"/refs", RefInput{Kind: "action", Ref: "restart"}, 201)
+	for p, want := range map[person]Ref{admin: {Title: "Restart the shop", Available: true}, op: {}} {
+		in := decode[Infrastructure](t, h.call(p, "GET", "/api/work/issues/"+bug.Key+"/infrastructure", nil, 200))
+		if len(in.Actions) != 1 || in.Actions[0].Title != want.Title || in.Actions[0].Available != want.Available {
+			t.Errorf("Actions %+v", in.Actions)
+		}
+	}
+	h.call(admin, "DELETE", "/api/work/issues/"+bug.Key+"/refs?kind=action&ref=restart", nil, 204)
 	for _, c := range []struct {
 		p     person
 		title string

@@ -45,7 +45,7 @@ test("status tones never rely on colour alone for suspended", () => {
 
 test("activity names read as sentences, unknown ones pass through", () => {
   for (const [k, v] of Object.entries(actionLabels)) {
-    assert.ok(k.startsWith("tenancy."), k);
+    assert.ok(k.startsWith("tenancy.") || k === "audit.erase", k);
     assert.ok(/^[A-Z]/.test(v), v);
     assert.ok(!v.includes("—"), v);
   }

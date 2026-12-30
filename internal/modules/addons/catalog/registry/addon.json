@@ -1,0 +1,48 @@
+{
+  "id": "registry",
+  "name": "Registry",
+  "category": "images",
+  "summary": "zot, a small private container registry on your own Server, that cleans up old images and scans what it holds for known vulnerabilities.",
+  "improves": "A place of your own to push image builds to and pull them from, saved under Registries by itself, with rules for which tags stay and scan results beside each tag.",
+  "upstream": "https://zotregistry.dev/",
+  "source": "https://github.com/project-zot/zot",
+  "license": "Apache-2.0",
+  "version": "2.1.24",
+  "footprint": {
+    "cpu": "0.1 vCPU, 1 vCPU while scanning",
+    "memory": "100–300 MB, up to 2 GB while scanning",
+    "disk": "Your images, plus about 1 GB of vulnerability data with scanning on",
+    "note": "Docker pushes and pulls over https only: publish it through your reverse proxy at the address you enter, and let the proxy accept large uploads."
+  },
+  "limits": {"memory": "2g", "cpus": "2", "pids": 512},
+  "integration": {
+    "state": "available",
+    "summary": "Installing it saves the registry with its account under Integrations › Registries, so pulls, Stacks and image builds use it. Browsing it there shows what its scans found.",
+    "usedBy": [
+      {"feature": "Registries: repositories, tags and scan results, and the account Servers pull with", "state": "available"},
+      {"feature": "Builds: images pushed after a build", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Route ${BASE_URL} to port ${PORT} on this Server with your reverse proxy, without a limit on the size of uploads",
+    "Integrations › Registries › Registry: Test Connection",
+    "To push from your own machine: docker login with the user wemanageit and the password in the Stack's definition"
+  ],
+  "note": "Nobody can pull or push without signing in. Try the clean-up rules with Preview first: the container's log then says which tags would go, and nothing is deleted.",
+  "secrets": {"PASSWORD": 24},
+  "provided": ["REGISTRY_CONFIG", "REGISTRY_USERS"],
+  "parameters": [
+    {"name": "BASE_URL", "label": "Address", "description": "The https address Docker uses, such as https://registry.example.com. Route it to the port below with your reverse proxy.", "required": true},
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Keep 127.0.0.1 behind a reverse proxy on the same Server.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "5000", "required": true},
+    {"name": "PASSWORD", "label": "Password", "type": "password", "description": "Of the user wemanageit. Leave it empty to generate one."},
+    {"name": "CLEANUP", "label": "Clean up old images", "type": "select", "description": "Preview writes what would be deleted to the container's log and deletes nothing.", "default": "off", "required": true, "options": [{"label": "Off: Keep Everything", "value": "off"}, {"label": "Preview: Delete Nothing", "value": "preview"}, {"label": "On: Delete Hourly", "value": "on"}]},
+    {"name": "KEEP_NEWEST", "label": "Newest tags kept", "type": "number", "description": "In each repository, this many of the tags pushed last always stay.", "default": "10", "required": true},
+    {"name": "KEEP_DAYS", "label": "Days a tag is kept", "type": "number", "description": "A tag pushed or pulled within this many days stays too.", "default": "90", "required": true},
+    {"name": "KEEP_TAGS", "label": "Tags always kept", "description": "Separated by commas; * stands for anything. These are never deleted.", "default": "latest, stable, v*"},
+    {"name": "UNTAGGED_DAYS", "label": "Days an untagged image is kept", "type": "number", "description": "Images whose tag moved on to a newer one.", "default": "7", "required": true},
+    {"name": "SCAN", "label": "Scan for vulnerabilities", "type": "select", "description": "Downloads the public Trivy database once a day; nothing about your images leaves the Server.", "default": "on", "required": true, "options": [{"label": "On", "value": "on"}, {"label": "Off", "value": "off"}]},
+    {"name": "REGISTRY_CONFIG", "label": "Configuration", "maxLength": 16384},
+    {"name": "REGISTRY_USERS", "label": "Accounts", "type": "password"}
+  ]
+}

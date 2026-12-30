@@ -57,13 +57,15 @@ type InstallationDetail struct {
 	StackID string `json:"stackId"`
 	Notes   string `json:"notes"`
 	// Values are the settings; secrets are left out and named in Secrets.
-	Values     map[string]string         `json:"values"`
-	Secrets    []string                  `json:"secrets"`
-	Options    Options                   `json:"options"`
-	Manifest   *appmanifest.Manifest     `json:"manifest"`
-	Inspection appmanifest.Inspection    `json:"inspection"`
-	Drift      []Drift                   `json:"drift"`
-	NextNotes  []appmanifest.UpgradeNote `json:"nextNotes"`
+	Values     map[string]string      `json:"values"`
+	Secrets    []string               `json:"secrets"`
+	Options    Options                `json:"options"`
+	Manifest   *appmanifest.Manifest  `json:"manifest"`
+	Inspection appmanifest.Inspection `json:"inspection"`
+	Drift      []Drift                `json:"drift"`
+	// SignOn is the client an identity provider made, without its secret.
+	SignOn    *SignOnView               `json:"signOn"`
+	NextNotes []appmanifest.UpgradeNote `json:"nextNotes"`
 }
 
 func view(i *install, h Health, latest *appmanifest.Manifest) Installation {
@@ -175,6 +177,9 @@ func (m *Module) getInstall(w http.ResponseWriter, r *http.Request) {
 	if out.Latest != "" {
 		out.NextNotes = latest.Passed(i.manifest.Version)
 	}
+	if c := i.sealed.SSO; c != nil {
+		out.SignOn = &SignOnView{c.Provider, c.Issuer, c.Discovery, c.ClientID}
+	}
 	out.Inspection, _ = i.manifest.Preview()
 	out.StackID, _ = m.Stacks.Lookup(ctx, i.env, i.name)
 	out.Drift = m.drift(ctx, i, out.Health)
@@ -236,6 +241,17 @@ func (m *Module) drift(ctx context.Context, i *install, h Health) []Drift {
 			if l, err := m.Routers(ctx); err == nil && !slices.ContainsFunc(l, func(r Router) bool { return r.ID == i.options.Domain.Router }) {
 				add(s.Key, "The proxy connection that served "+i.options.Domain.Host+" is gone", false)
 			}
+		case "database":
+			if _, err := m.databaseServer(ctx, i); err != nil {
+				add(s.Key, err.Error(), false)
+			}
+		case "sso":
+			if i.options.SSO.Provider == "" {
+				continue
+			}
+			if _, there, err := m.provider(ctx, i.options.SSO.Provider); err == nil && !there {
+				add(s.Key, "The identity provider connection that registered the app is gone", false)
+			}
 		}
 	}
 	return out
@@ -272,7 +288,7 @@ func (m *Module) repair(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if i.state != "active" {
-			in.Steps = []string{"deploy", "domain", "monitor", "backup", "tile"}
+			in.Steps = []string{"database", "sso", "deploy", "domain", "monitor", "backup", "tile"}
 		}
 		if len(in.Steps) == 0 {
 			platform.Error(w, 409, "Nothing needs a repair")
@@ -292,7 +308,21 @@ func (m *Module) runRepair(ctx context.Context, x *run) error {
 	if err := m.owns(ctx, i); err != nil {
 		return errors.Join(err, m.save(ctx, i))
 	}
-	if i.state != "active" || slices.Contains(x.in.Steps, "deploy") {
+	deploy := i.state != "active" || slices.Contains(x.in.Steps, "deploy")
+	if i.options.Database.Install != "" && ((deploy && i.step("database").State != "done") || slices.Contains(x.in.Steps, "database")) {
+		if err := m.provideDatabase(ctx, x); err != nil && i.state != "active" {
+			return err
+		}
+	}
+	if i.options.SSO.Provider != "" && ((deploy && i.step("sso").State != "done") || (i.state == "active" && slices.Contains(x.in.Steps, "sso"))) {
+		before := i.sealed.Rendered
+		err := m.signOn(ctx, x)
+		if err != nil && i.state != "active" && i.manifest.SSO != nil && i.manifest.SSO.Fills != nil {
+			return err
+		}
+		deploy = deploy || i.sealed.Rendered != before
+	}
+	if deploy {
 		if err := m.up(ctx, x, i.sealed.Rendered); err != nil {
 			i.state, i.message = "failed", "The app did not start: "+err.Error()
 			i.mark("deploy", "failed", err.Error(), "")
@@ -409,6 +439,11 @@ func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (fo
 		v.Check("Backup", platform.CheckWarning, "No backup is taken first")
 	}
 	v.Effect("The app is unavailable while its containers are replaced.")
+	if i.manifest.Serves != nil {
+		if users, err := m.databaseUsers(ctx, i.id); err == nil && len(users) > 0 {
+			v.Effect("So are the apps that use its databases: " + strings.Join(users, ", ") + ".")
+		}
+	}
 	v.Effect("When it is not healthy afterwards, the version before is deployed again. Changes the new version made to its data are not undone; a backup is what restores those.")
 	return f, b, v
 }
@@ -465,7 +500,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 	if len(fresh) > 0 && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
-	pending := m.seal(next{Manifest: f.raw, Sealed: sealed{b.values, append(slices.Clone(i.sealed.Generated), b.generated...), b.rendered}, URL: b.url, Target: b.target})
+	pending := m.seal(next{Manifest: f.raw, Sealed: sealed{Values: b.values, Generated: append(slices.Clone(i.sealed.Generated), b.generated...), Rendered: b.rendered, SSO: i.sealed.SSO}, URL: b.url, Target: b.target})
 	tag, err := m.DB.Exec(ctx, `UPDATE appcat_installs SET state='updating',next=$2,message='',updated_at=now() WHERE id=$1 AND state='active' AND updated_at=$3`, i.id, pending, i.updated)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "This app changed since you opened it")
@@ -503,24 +538,42 @@ func (m *Module) runUpdate(ctx context.Context, x *run) error {
 	if err != nil {
 		return stop(err)
 	}
+	to = i.options.shared(to)
 	if err := m.owns(ctx, i); err != nil {
 		return stop(err)
 	}
 	if x.in.BackupFirst {
-		policy := m.policyOf(i)
-		if policy == "" || m.Backup == nil {
+		policies := []string{m.policyOf(i)}
+		if policies[0] == "" || m.Backup == nil {
 			return stop(errors.New("The app has no backup policy to run first"))
 		}
-		p, err := m.Backup(ctx, policy)
-		if err == nil {
-			if err = m.Jobs.Lease(ctx, p.Resource); err == nil {
-				fmt.Fprintln(x.out, "Backing the app up first.")
-				err = m.Jobs.RunNow(ctx, p, x.out)
-				m.Jobs.Release(ctx, p.Resource)
+		if i.options.Database.Install != "" {
+			// Its database is in the shared server's backup, not in its own.
+			if s, err := m.databaseServer(ctx, i); err == nil && m.policyOf(s) != "" {
+				policies = append(policies, m.policyOf(s))
 			}
 		}
-		if err != nil {
+		fmt.Fprintln(x.out, "Backing the app up first.")
+		for _, policy := range policies {
+			p, err := m.Backup(ctx, policy)
+			if err == nil {
+				if err = m.Jobs.Lease(ctx, p.Resource); err == nil {
+					err = m.Jobs.RunNow(ctx, p, x.out)
+					m.Jobs.Release(ctx, p.Resource)
+				}
+			}
+			if err == nil {
+				continue
+			}
 			return stop(fmt.Errorf("The backup before the update failed, so nothing was changed: %w", err))
+		}
+	}
+	// Another database password has to work before the app uses it, and the
+	// old one again when the update goes back.
+	repassword := i.options.Database.Install != "" && to.Database != nil && n.Sealed.Values[to.Database.Password] != i.sealed.Values[i.manifest.Database.Password]
+	if repassword {
+		if err := m.provide(ctx, i, n.Sealed.Values); err != nil {
+			return stop(fmt.Errorf("The new database password was not set, so nothing was changed: %w", err))
 		}
 	}
 	if err = m.up(ctx, x, n.Sealed.Rendered); err == nil {
@@ -530,6 +583,11 @@ func (m *Module) runUpdate(ctx context.Context, x *run) error {
 		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
 		defer cancel()
 		fmt.Fprintf(x.out, "The update did not work (%s). Deploying version %s again.\n", err, i.manifest.Version)
+		if repassword {
+			if e := m.provide(back, i, i.sealed.Values); e != nil {
+				fmt.Fprintln(x.out, "The database password before could not be set again:", e)
+			}
+		}
 		if e := m.up(back, x, i.sealed.Rendered); e != nil {
 			i.state, i.next, i.message = "failed", nil, "The update failed ("+err.Error()+") and so did going back ("+e.Error()+")"
 			i.mark("deploy", "failed", e.Error(), "")
@@ -545,7 +603,11 @@ func (m *Module) runUpdate(ctx context.Context, x *run) error {
 		return err
 	}
 	if moved {
-		// A new port or address: what points at the old one follows.
+		// A new port or address: what points at the old one follows. The
+		// client stays the same, so the app need not start again for it.
+		if i.sealed.SSO != nil {
+			_ = m.signOn(ctx, x)
+		}
 		for _, k := range []string{"domain", "monitor"} {
 			if n := slices.IndexFunc(i.steps, func(s Step) bool { return s.Key == k && s.State == "done" }); n >= 0 {
 				if k == "monitor" {
@@ -583,6 +645,13 @@ func (m *Module) planRemove(ctx context.Context, i *install, in Remove) platform
 	} else if err != nil {
 		v.Check("Stack", platform.CheckUnmet, err.Error())
 	}
+	if i.manifest.Serves != nil {
+		if users, err := m.databaseUsers(ctx, i.id); err != nil {
+			v.Check("Databases", platform.CheckUnmet, "The apps that use this server could not be read")
+		} else if len(users) > 0 {
+			v.Check("Databases", platform.CheckUnmet, strings.Join(users, ", ")+" use this server. Uninstall them first")
+		}
+	}
 	v.Change(platform.ReviewChange{Name: i.name, Kind: "Stack", Effect: "remove", Detail: fmt.Sprintf("%d services", len(serviceNames(i))), Where: i.server})
 	in2, _ := i.manifest.Preview()
 	for _, x := range in2.Volumes {
@@ -605,6 +674,16 @@ func (m *Module) planRemove(ctx context.Context, i *install, in Remove) platform
 			if !in.Monitor {
 				c.Effect = "skip"
 			}
+		case "database":
+			c.Name, c.Detail = i.options.Database.Name, "Deleted with everything in it"
+			if !in.Volumes {
+				c.Effect, c.Detail = "skip", "Kept, with its user locked"
+			}
+		case "sso":
+			if i.options.SSO.Provider == "" {
+				continue
+			}
+			c.Name, c.Detail = monitorName(i.manifest, i.name), "Its client stops working"
 		case "backup":
 			c.Name, c.Detail = policyName(i.name), "Snapshots already taken stay in the repository"
 			if !in.Backup {
@@ -698,12 +777,18 @@ func (m *Module) runRemove(ctx context.Context, x *run) error {
 			return fail(err)
 		}
 	}
+	if err := m.signOff(ctx, x); err != nil {
+		return fail(err)
+	}
 	for key, chosen := range map[string]bool{"monitor": in.Monitor, "backup": in.Backup} {
 		if chosen {
 			if err := m.unmake(ctx, x, key); err != nil {
 				return fail(err)
 			}
 		}
+	}
+	if err := m.dropDatabase(ctx, x, in.Volumes); err != nil {
+		return fail(err)
 	}
 	if in.Volumes {
 		preview, err := i.manifest.Preview()
@@ -773,5 +858,9 @@ func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "appcatalog.secrets.reveal", i.id, "success")
 	w.Header().Set("Cache-Control", "no-store")
-	platform.JSON(w, 200, map[string]any{"values": out})
+	client := ""
+	if i.sealed.SSO != nil {
+		client = i.sealed.SSO.ClientSecret
+	}
+	platform.JSON(w, 200, map[string]any{"values": out, "clientSecret": client})
 }

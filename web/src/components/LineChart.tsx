@@ -6,6 +6,8 @@ import {
 } from "react";
 import { formatDate, formatDateTime, formatTime } from "../lib/datetime";
 import ChartHeight, { useCompactCharts } from "./ChartHeight";
+import DataTable, { ChartData } from "./DataTable";
+import type { DataColumn } from "../lib/datatable";
 
 // LineChart draws time series with labelled axes and units. The second
 // series is dashed so colour is never the only difference; a text summary
@@ -36,6 +38,31 @@ function stats(points: Point[]) {
     average: values.reduce((a, b) => a + b, 0) / values.length,
     peak: Math.max(...values),
   };
+}
+
+// dataColumns is the chart as a table: a row per sample of the first series.
+function dataColumns(
+  series: Series[],
+  unit: string,
+  utc?: boolean,
+): DataColumn[] {
+  const points = series[0]?.points ?? [];
+  return [
+    {
+      label: "Time",
+      time: true,
+      value: (r) => new Date(points[r].at).getTime(),
+      text: (r) =>
+        utc
+          ? formatDate(points[r].at, { timeZone: "UTC" })
+          : formatDateTime(points[r].at),
+    },
+    ...series.map((s) => ({
+      label: s.label + (unit && ` (${unit})`),
+      value: (r: number) => s.points[r]?.value,
+      text: (r: number) => s.points[r]?.value?.toFixed(1) ?? "No sample",
+    })),
+  ];
 }
 
 /** sampleAt is a series' value at a time: the nearest sample, when it is no
@@ -522,40 +549,16 @@ export default function LineChart({
           </span>
           {compact === undefined && <ChartHeight />}
         </p>
-        <details className="chart-data">
-          <summary>Show Data</summary>
-          <div className="table-scroll">
-            <table>
-              <caption className="sr-only">{label}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Time</th>
-                  {series.map((s) => (
-                    <th scope="col" key={s.label}>
-                      {s.label}
-                      {unit.trim() && ` (${unit.trim()})`}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {shown[0]?.points.map((p, i) => (
-                  <tr key={i}>
-                    <th scope="row">{pointLabel(time(p.at))}</th>
-                    {shown.map((s) => (
-                      <td key={s.label}>
-                        {s.points[i]?.value === null ||
-                        s.points[i] === undefined
-                          ? "No sample"
-                          : s.points[i].value!.toFixed(1)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        <ChartData>
+          {() => (
+            <DataTable
+              label={label}
+              count={shown[0]?.points.length ?? 0}
+              timeZone={utc ? "UTC" : undefined}
+              columns={dataColumns(shown, unit.trim(), utc)}
+            />
+          )}
+        </ChartData>
       </figcaption>
     </figure>
   );

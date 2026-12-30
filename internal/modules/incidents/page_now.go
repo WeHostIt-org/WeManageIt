@@ -13,6 +13,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // PolicyTestInput picks the step to test; 0 is the first.
@@ -95,7 +96,8 @@ func (m *Module) testPolicy(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			var kind, sealed string
-			if err := m.DB.QueryRow(ctx, `SELECT kind,destination FROM contact_methods WHERE id::text=$1`, x.contact).Scan(&kind, &sealed); err != nil {
+			// The destination is the person's, not the tenant's to read.
+			if err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT kind,destination FROM contact_methods WHERE id::text=$1`, x.contact).Scan(&kind, &sealed); err != nil {
 				continue
 			}
 			jobs = append(jobs, job{PolicyTestPage{Username: person.Name, Kind: kind}, func(ctx context.Context) error {
@@ -107,7 +109,7 @@ func (m *Module) testPolicy(w http.ResponseWriter, r *http.Request) {
 			}})
 		}
 	}
-	if m.Alerts != nil {
+	if m.Alerts != nil && !inTenant(ctx) {
 		for _, id := range s.AlerterIDs {
 			a, ok := m.Alerts.AlerterByID(ctx, id)
 			if !ok {
@@ -141,7 +143,7 @@ func (m *Module) testPolicy(w http.ResponseWriter, r *http.Request) {
 			sent++
 		}
 	}
-	platform.Audit(m.DB, r, "incident.policy.test", p.ID, map[bool]string{true: "success", false: "failed"}[sent == len(jobs) && sent > 0])
+	m.audit(r, "incident.policy.test", p.ID, map[bool]string{true: "success", false: "failed"}[sent == len(jobs) && sent > 0])
 	platform.JSON(w, 200, out)
 }
 
@@ -203,6 +205,10 @@ func (m *Module) pageOnCall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Page exactly one of an escalation policy, a schedule and a person")
 		return
 	}
+	if inTenant(r.Context()) && len(in.Resources) > 0 {
+		platform.Error(w, 400, "An incident in a tenant is described in words, without resources")
+		return
+	}
 	reach := platform.Reaching(r, "read")
 	for _, res := range in.Resources {
 		if res.Kind == "" || res.ID == "" || (res.Kind != "asset" && !reach(res.Kind, res.ID)) {
@@ -241,7 +247,12 @@ func (m *Module) pageOnCall(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var recent int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='oncall.page' AND outcome='success' AND actor_id=$1 AND created_at>now()-make_interval(secs=>$2)`, u.ID, pageWindow.Seconds()).Scan(&recent); err != nil {
+		count := `SELECT count(*) FROM audit WHERE action='oncall.page' AND outcome='success' AND actor_id=$1 AND created_at>now()-make_interval(secs=>$2)`
+		if inTenant(ctx) {
+			// The trail cannot be read there; the incidents themselves can.
+			count = `SELECT count(*) FROM incidents WHERE created_by::text=$1 AND triggered_at>now()-make_interval(secs=>$2)`
+		}
+		if err := tx.QueryRow(ctx, count, u.ID, pageWindow.Seconds()).Scan(&recent); err != nil {
 			return err
 		}
 		if recent >= maxPages {
@@ -282,6 +293,49 @@ func (m *Module) pageOnCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	platform.JSON(w, map[bool]int{true: 200, false: 201}[joined], out)
+}
+
+// PolicyExists says whether an escalation policy exists.
+func (m *Module) PolicyExists(ctx context.Context, id string) bool {
+	return m.policyKnown(own(ctx), m.DB, id)
+}
+
+// PagePolicy opens a SEV2 incident that pages a policy, for another part of
+// WeManageIt (a service desk). While an incident with the same group and key
+// is open it does nothing, and a group opens at most maxPages in pageWindow.
+func (m *Module) PagePolicy(ctx context.Context, policyID, group, key, title, summary string) error {
+	ctx, p := withPending(own(ctx))
+	err := m.tx(ctx, func(tx pgx.Tx) error {
+		// One lock for the group, so its limit holds on every Core.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.incidents:' || $1))`, group); err != nil {
+			return err
+		}
+		q := Request{Title: title, Summary: summary, Severity: 2, Source: "event", DedupKey: group + ":" + key, EscalationPolicyID: policyID, Actor: system}
+		var open, exists bool
+		var recent int
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM incidents WHERE dedup_key=$1 AND state<>'resolved' AND merged_into IS NULL),
+ EXISTS(SELECT 1 FROM escalation_policies WHERE id::text=$2),
+ (SELECT count(*) FROM incidents WHERE starts_with(dedup_key,$3) AND triggered_at>$4)`, q.DedupKey, policyID, group+":", m.now().Add(-pageWindow)).Scan(&open, &exists, &recent); err != nil {
+			return err
+		}
+		switch {
+		case open:
+			return nil
+		case !exists:
+			return errors.New("the escalation policy no longer exists")
+		case recent >= maxPages:
+			return errors.New("at most 20 new pages in 10 minutes")
+		}
+		_, err := m.insert(ctx, tx, q, Rule{}, "", "")
+		return err
+	})
+	if err != nil {
+		p.reset()
+		return err
+	}
+	m.fire(context.WithoutCancel(ctx), p)
+	m.signal()
+	return nil
 }
 
 // checkOffice validates the office hours reports use, filling in what is

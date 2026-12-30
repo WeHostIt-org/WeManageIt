@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 func (m *Module) registerOnCall(private, public *http.ServeMux) {
@@ -88,7 +89,7 @@ func (m *Module) loadSchedule(ctx context.Context, q rowsQuerier, id string) (Sc
 	}
 	rows.Close()
 	// Disabled and removed people drop out of the rotation.
-	rows, err = q.Query(ctx, `SELECT id::text FROM users WHERE status='active' AND (expires_at IS NULL OR expires_at>now()) AND id::text IN (
+	rows, err = q.Query(ctx, `SELECT id::text FROM users WHERE status='active' AND (expires_at IS NULL OR expires_at>now())`+member(ctx, "users.id")+` AND id::text IN (
  SELECT unnest(participants)::text FROM oncall_layers WHERE schedule_id::text=$1 UNION SELECT user_id::text FROM oncall_overrides WHERE schedule_id::text=$1)`, id)
 	if err != nil {
 		return s, roster{}, err
@@ -266,6 +267,10 @@ func (m *Module) saveSchedule(w http.ResponseWriter, r *http.Request) {
 		}
 		before = &old
 	}
+	if inTenant(ctx) && in.TeamID != "" {
+		platform.Error(w, 400, "A tenant's schedules belong to the tenant, not to a team")
+		return
+	}
 	if !v.mayManage(in.TeamID) {
 		platform.Error(w, 403, "You may only give schedules to teams you manage")
 		return
@@ -276,7 +281,7 @@ func (m *Module) saveSchedule(w http.ResponseWriter, r *http.Request) {
 			participants = append(participants, l.Participants...)
 		}
 		var known int
-		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT id) FROM users WHERE id::text=ANY($1)`, participants).Scan(&known); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT id) FROM users WHERE id::text=ANY($1)`+member(ctx, "users.id"), participants).Scan(&known); err != nil {
 			return err
 		}
 		if known != len(uniq(participants)) {
@@ -487,7 +492,7 @@ func (m *Module) addOverride(w http.ResponseWriter, r *http.Request) {
 	id := newID()
 	err = m.tx(ctx, func(tx pgx.Tx) error {
 		var active bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND status='active')`, in.UserID).Scan(&active); err != nil || !active {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND status='active'`+member(ctx, "users.id")+`)`, in.UserID).Scan(&active); err != nil || !active {
 			return httpError{400, "No active person with that ID"}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO oncall_overrides(id,schedule_id,user_id,starts,ends,replaces,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -611,12 +616,18 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSuffix(r.PathValue("file"), ".ics")
 	ctx := r.Context()
 	var digest []byte
-	if err := m.DB.QueryRow(ctx, `SELECT ics_token_digest FROM oncall_schedules WHERE id::text=$1`, id).Scan(&digest); err != nil || len(digest) == 0 {
+	var of int64
+	if err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT ics_token_digest,tenant_id FROM oncall_schedules WHERE id::text=$1`, id).Scan(&digest, &of); err != nil || len(digest) == 0 {
 		http.NotFound(w, r)
 		return
 	}
 	sum := sha256.Sum256([]byte(r.URL.Query().Get("token")))
 	if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, live := m.ofHook(ctx, of)
+	if !live {
 		http.NotFound(w, r)
 		return
 	}

@@ -747,7 +747,7 @@ func (m *Module) incidentSource() *TextSource {
 			if !s.All {
 				scope = s.idsIn(b, "status-page", "i.page_ids::text[]") + ` AND ` + s.idsIn(b, "uptime-monitor", "i.monitor_ids::text[]")
 			}
-			rows, err := m.read.Query(ctx, `SELECT i.id::text,i.started_at,i.state,i.title FROM uptime_incidents i WHERE `+cond+` AND `+scope+
+			rows, err := m.read.Query(ctx, `SELECT i.id::text,i.started_at,i.state,i.title FROM uptime_incidents i WHERE i.tenant_id=1 AND `+cond+` AND `+scope+
 				` AND i.started_at>=`+b.arg(q.From)+` AND i.started_at<=`+b.arg(q.To)+` AND `+after(b, "i.started_at", "i.id::text", q.After)+` ORDER BY i.started_at DESC,i.id DESC LIMIT `+strconv.Itoa(q.Limit), b.args...)
 			if err != nil {
 				return nil, err

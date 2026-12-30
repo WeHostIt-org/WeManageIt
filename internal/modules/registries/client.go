@@ -426,9 +426,8 @@ func (m *Module) tags(w http.ResponseWriter, r *http.Request) {
 	if c == nil {
 		return
 	}
-	repo := strings.Trim(strings.ToLower(r.URL.Query().Get("repository")), "/")
-	if len(repo) > 255 || !repositoryName.MatchString(repo) {
-		platform.Error(w, 400, "Enter a repository name such as team/app")
+	repo, ok := repository(w, r)
+	if !ok {
 		return
 	}
 	image := c.Address + "/" + repo
@@ -479,6 +478,9 @@ func splitReference(image string) (host, repository, tag string, err error) {
 // credentialFor picks the registry credential an environment uses for a
 // registry host, or anonymous access when none applies.
 func (m *Module) credentialFor(ctx context.Context, environmentID, host string) (*credential, error) {
+	if inTenant(ctx) {
+		return &credential{Registry: Registry{Address: host, Name: host}}, nil
+	}
 	groups, err := m.groupsOf(ctx, environmentID)
 	if err != nil {
 		return nil, err

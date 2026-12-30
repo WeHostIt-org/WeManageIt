@@ -124,6 +124,24 @@ func (m *Module) RemoveManaged(ctx context.Context, tx pgx.Tx, flowID string) er
 	return err
 }
 
+// Managed is the address of a Flow node's route below Core's own, and
+// whether requests to it can be signed.
+func (m *Module) Managed(ctx context.Context, flowID, nodeID string) (path string, secret bool, err error) {
+	err = m.DB.QueryRow(ctx, `SELECT '/'||surface||path,secret<>'' FROM http_routes WHERE flow_id::text=$1 AND node_id=$2 AND node_id<>''`, flowID, nodeID).Scan(&path, &secret)
+	return
+}
+
+// RotateManaged replaces the signing secret of a Flow node's route and
+// returns it once.
+func (m *Module) RotateManaged(ctx context.Context, flowID, nodeID string) (string, error) {
+	s := secret("whsec_")
+	tag, err := m.DB.Exec(ctx, `UPDATE http_routes SET secret=$3,updated_at=now() WHERE flow_id::text=$1 AND node_id=$2 AND node_id<>''`, flowID, nodeID, m.Vault.Seal(s))
+	if err == nil && tag.RowsAffected() == 0 {
+		err = pgx.ErrNoRows
+	}
+	return s, err
+}
+
 // managed refuses changes to a route a Flow owns.
 func (m *Module) managed(w http.ResponseWriter, r *http.Request, id string) bool {
 	var node, flow string

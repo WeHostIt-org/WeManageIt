@@ -20,6 +20,7 @@ import {
   Radio,
   type LucideIcon,
 } from "lucide-react";
+import DataTable, { ChartData } from "../../components/DataTable";
 import { ErrorBox } from "../../components/ui";
 import { message } from "../../lib/api";
 import {
@@ -613,30 +614,28 @@ function HistogramChart({
         )}
       </svg>
       <figcaption>
-        <details className="chart-data">
-          <summary>Show Data</summary>
-          <div className="table-scroll">
-            <table aria-describedby={id}>
-              <caption className="sr-only" id={id}>
-                Matches per interval
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">From</th>
-                  <th scope="col">Matches</th>
-                </tr>
-              </thead>
-              <tbody>
-                {counts.map((c, i) => (
-                  <tr key={i}>
-                    <th scope="row">{formatDateTime(at(i))}</th>
-                    <td>{c.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        <ChartData>
+          {() => (
+            <DataTable
+              label="Matches per interval"
+              noun="interval"
+              count={counts.length}
+              columns={[
+                {
+                  label: "From",
+                  time: true,
+                  value: (r) => at(r).getTime(),
+                  text: (r) => formatDateTime(at(r)),
+                },
+                {
+                  label: "Matches",
+                  value: (r) => counts[r],
+                  text: (r) => counts[r].toLocaleString(),
+                },
+              ]}
+            />
+          )}
+        </ChartData>
       </figcaption>
     </figure>
   );

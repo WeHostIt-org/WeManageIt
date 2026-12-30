@@ -27,14 +27,25 @@ import (
 var endpoints = map[string]string{
 	Hetzner:      "https://api.hetzner.cloud/v1",
 	DigitalOcean: "https://api.digitalocean.com/v2",
+	OVH:          "https://auth.cloud.ovh.net/v3",
 }
 
-// Providers WeManageIt speaks to. OVHcloud, the plan's third, is not built
-// yet (docs/CLOUD.md, "Not yet").
+// Providers WeManageIt speaks to.
 const (
 	Hetzner      = "hetzner"
 	DigitalOcean = "digitalocean"
+	// OVH is OVHcloud Public Cloud, through its OpenStack API (ovh.go).
+	OVH = "ovh"
 )
+
+// Options are the parts of a connection that are not secret and that some
+// providers need: OVHcloud's project, its OpenStack user and the regions to
+// read.
+type Options struct {
+	Project string   `json:"project,omitempty"`
+	User    string   `json:"user,omitempty"`
+	Regions []string `json:"regions,omitempty"`
+}
 
 // ProviderInfo describes a provider for the connection dialog.
 type ProviderInfo struct {
@@ -47,15 +58,31 @@ type ProviderInfo struct {
 	Scope string `json:"scope"`
 	// Protection says whether the provider has its own delete protection.
 	Protection bool `json:"protection"`
+	// Abilities are what a server can be asked beyond being created,
+	// resized, stopped, started and destroyed: reboot, rescue, rebuild and
+	// snapshot. reinstall says a rebuilt server gets new user data, so the
+	// agent installs itself again.
+	Abilities []string `json:"abilities"`
+	// Quotas says whether the provider reports the account's limits.
+	Quotas bool `json:"quotas"`
+	// Invoices says whether invoices can be read through its API.
+	Invoices bool `json:"invoices"`
+	// Options says the connection also needs a project, a user and regions.
+	Options bool `json:"options"`
 }
 
 // ProviderList is every provider, in a stable order.
 func ProviderList() []ProviderInfo {
 	return []ProviderInfo{
 		{ID: Hetzner, Label: "Hetzner Cloud", Currency: "EUR", Endpoint: endpoints[Hetzner], Protection: true,
-			Scope: "A project API token: Read to list servers and prices, Read & Write to create and delete servers. One token per project."},
+			Abilities: []string{"reboot", "rescue", "rebuild", "reinstall", "snapshot"},
+			Scope:     "A project API token: Read to list servers and prices, Read & Write to create and delete servers. One token per project."},
 		{ID: DigitalOcean, Label: "DigitalOcean", Currency: "USD", Endpoint: endpoints[DigitalOcean],
-			Scope: "A custom-scoped personal access token: droplet read, create and delete, regions, sizes and image read, tag create and read. Nothing else."},
+			Abilities: []string{"reboot", "rebuild", "snapshot"}, Quotas: true, Invoices: true,
+			Scope: "A custom-scoped personal access token: read for droplet, regions, sizes, image, snapshot, block_storage, reserved_ip, firewall, vpc, ssh_key, tag and account; create, update and delete for droplet, and for the resources WeManageIt may add or remove. Add billing read to import invoices."},
+		{ID: OVH, Label: "OVHcloud", Currency: "EUR", Endpoint: endpoints[OVH],
+			Abilities: []string{"reboot", "rescue", "rebuild", "snapshot"}, Quotas: true, Options: true,
+			Scope: "An OpenStack user of one Public Cloud project (Project Management, Users & Roles) with the Compute, Image, Network and Volume Operator roles: its name and password, and the project's ID."},
 	}
 }
 
@@ -84,8 +111,12 @@ type Machine struct {
 	IPv6      string            `json:"ipv6"`
 	Tags      map[string]string `json:"tags"`
 	Protected bool              `json:"protected"`
-	Volumes   int               `json:"volumes"`
-	Created   *time.Time        `json:"created"`
+	// Rescue says the server runs, or will next boot, its rescue system.
+	Rescue  bool `json:"rescue"`
+	Volumes int  `json:"volumes"`
+	// Confirm says a resize waits for a last word (OpenStack).
+	Confirm bool       `json:"-"`
+	Created *time.Time `json:"created"`
 	// Monthly is the provider's own price for this server in micros, when
 	// it reports one with the server; the catalog fills it in otherwise.
 	Monthly int64 `json:"monthly"`
@@ -128,7 +159,17 @@ type Catalog struct {
 	Types     []ServerType `json:"types"`
 	Locations []Place      `json:"locations"`
 	Images    []Place      `json:"images"`
+	// Prices are a month's price in micros of a gigabyte of snapshot and
+	// of volume, and of one address kept unused; missing is unknown.
+	Prices map[string]int64 `json:"prices"`
 }
+
+// The names of Catalog.Prices.
+const (
+	priceSnapshotGB = "snapshot-gb"
+	priceVolumeGB   = "volume-gb"
+	priceIP         = "ip"
+)
 
 // CreateRequest is one server to create. Tags carry WeManageIt's ownership
 // (wmi-install, wmi-server, wmi-op and, for pools, wmi-pool).
@@ -142,6 +183,63 @@ type CreateRequest struct {
 	// and is never logged, audited or stored.
 	UserData string
 	SSHKeys  []string
+	// Firewall and Network are the provider's own IDs; empty is none.
+	Firewall string
+	Network  string
+}
+
+// ActInput is what an action on a server needs: the image of a rebuild
+// (with its user data, where the provider takes new ones), the SSH keys
+// that may sign in to the rescue system, or a snapshot's name and tags.
+type ActInput struct {
+	Image    string
+	UserData string
+	SSHKeys  []string
+	Name     string
+	Tags     map[string]string
+}
+
+// Resource is something else in the account: a snapshot, a volume, an
+// address, a firewall, a network or an SSH key.
+type Resource struct {
+	Kind     string
+	ID       string
+	Name     string
+	Location string
+	// Detail is one line about it: an address, a range, a fingerprint.
+	Detail string
+	SizeGB float64
+	// Attached is the provider's ID of the server it belongs to (a
+	// snapshot's source, a volume's or address's holder), and InUse says
+	// something uses it now.
+	Attached  string
+	InUse     bool
+	Status    string
+	Tags      map[string]string
+	Protected bool
+	Created   *time.Time
+}
+
+// ResourceRequest is a resource to create. Rules are a firewall's,
+// PublicKey an SSH key's, Range a network's, and SizeGB, Location and
+// Server a volume's.
+type ResourceRequest struct {
+	Kind      string
+	Name      string
+	Location  string
+	SizeGB    int
+	Server    string
+	PublicKey string
+	Range     string
+	Rules     []FirewallRule
+	Tags      map[string]string
+}
+
+// Quota is one of the account's limits, and how much of it is used.
+type Quota struct {
+	Name string
+	Used int
+	Most int
 }
 
 // Provider is a provider's API through one connection's token.
@@ -163,6 +261,28 @@ type Provider interface {
 	// Resize changes a stopped server's type, keeping its disk as it is
 	// (so it can be resized back).
 	Resize(ctx context.Context, id, typ string) error
+	// Act reboots, rescues, unrescues, rebuilds or snapshots a server.
+	Act(ctx context.Context, id, action string, in ActInput) error
+	// Resources lists the account's snapshots, volumes, addresses,
+	// firewalls, networks and SSH keys.
+	Resources(ctx context.Context) ([]Resource, error)
+	CreateResource(ctx context.Context, in ResourceRequest) (Resource, error)
+	// DeleteResource deletes one; one already gone is not an error.
+	DeleteResource(ctx context.Context, kind, id string) error
+	// Quotas reads the account's limits; none when the provider has no
+	// call for them.
+	Quotas(ctx context.Context) ([]Quota, error)
+}
+
+// confirmer is a provider whose resizes wait for a last word.
+type confirmer interface {
+	Confirm(ctx context.Context, id string) error
+}
+
+// unknownAction is the answer to an action a provider does not have:
+// nothing was sent.
+func unknownAction(provider string) error {
+	return &ProviderError{Status: 400, Message: provider + " has no such action", Definite: true}
 }
 
 // ProviderError is a provider's answer to a request it refused. Status is
@@ -198,7 +318,7 @@ const (
 // newProvider is a provider for a kind and token; with a cache, pages'
 // reads of the connection named scope are kept for a while
 // (docs/PERFORMANCE.md).
-func newProvider(kind, token string, client *http.Client, cached ...cacheFor) (Provider, error) {
+func newProvider(kind, token string, opts Options, client *http.Client, cached ...cacheFor) (Provider, error) {
 	base, ok := endpoints[kind]
 	if !ok {
 		return nil, fmt.Errorf("Unknown provider %q", kind)
@@ -212,6 +332,8 @@ func newProvider(kind, token string, client *http.Client, cached ...cacheFor) (P
 		return &hetzner{a}, nil
 	case DigitalOcean:
 		return &digitalocean{a}, nil
+	case OVH:
+		return newOVH(a, opts), nil
 	}
 	return nil, fmt.Errorf("Unknown provider %q", kind)
 }
@@ -241,6 +363,8 @@ type api struct {
 	scope  string
 	// version names the token answers were read with.
 	version string
+	// header carries the token; empty is Authorization: Bearer.
+	header string
 }
 
 // cacheFor names the cache and the connection a provider's answers are
@@ -321,7 +445,11 @@ func (a *api) send(ctx context.Context, method, path string, body any, out any) 
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.token)
+	if a.header != "" {
+		req.Header.Set(a.header, a.token)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+a.token)
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "WeManageIt")
 	if body != nil {
@@ -356,6 +484,18 @@ func (a *api) send(ctx context.Context, method, path string, body any, out any) 
 				pe.Code, pe.Message = clip(e.Error.Code, 64), clip(e.Error.Message, 300)
 			case e.Message != "":
 				pe.Code, pe.Message = clip(e.ID, 64), clip(e.Message, 300)
+			}
+		}
+		// OpenStack wraps its refusal in a name of its own, such as
+		// {"badRequest":{"message":"..."}}.
+		var wrapped map[string]struct {
+			Message string `json:"message"`
+		}
+		if a.header != "" && json.Unmarshal(raw, &wrapped) == nil {
+			for _, w := range wrapped {
+				if w.Message != "" {
+					pe.Message = clip(w.Message, 300)
+				}
 			}
 		}
 		pe.Message = redact(pe.Message, a.token)
@@ -431,16 +571,31 @@ func cleanAddress(s string) string {
 // statuses maps providers' server states to WeManageIt's.
 func normalStatus(s string) string {
 	switch strings.ToLower(s) {
-	case "running", "active":
+	case "running", "active", "rescue", "password":
 		return "running"
-	case "initializing", "starting", "new", "rebuilding", "migrating":
+	case "initializing", "starting", "new", "rebuilding", "migrating", "build", "rebuild", "reboot", "hard_reboot", "resize", "revert_resize", "verify_resize":
 		return "starting"
-	case "stopping", "off", "archive":
+	case "stopping", "off", "archive", "shutoff", "suspended", "paused", "stopped":
 		return "off"
 	case "deleting":
 		return "deleting"
 	}
 	return "unknown"
+}
+
+// snapshotName ends a snapshot's name with its operation, for providers
+// whose snapshots take no tags; opOfName reads it back.
+func snapshotName(name, op string) string {
+	return clip(name, 80) + " (" + op + ")"
+}
+
+var opInName = regexp.MustCompile(`\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)$`)
+
+func opOfName(name string) string {
+	if m := opInName.FindStringSubmatch(name); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // Tag keys WeManageIt writes on what it creates.

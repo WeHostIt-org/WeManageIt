@@ -1,12 +1,14 @@
 // A tenant's Compose Stacks (docs/TENANTS.md "Stacks"): inline Compose
 // files only, on the servers offered to the tenant. The server checks every
 // file against the workload policy before anything is saved or run.
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { VersionsDialog } from "./versions";
 import { AppDialog, type TenantApp } from "./apps";
 import {
   RemoveDialog,
@@ -38,6 +40,7 @@ type Dialog =
   | { kind: "app" }
   | { kind: "open"; stack: TenantStack }
   | { kind: "remove"; stack: TenantStack }
+  | { kind: "versions"; stack: TenantStack }
   | null;
 
 /** StacksPanel lists the tenant's Stacks. canWrite shows the actions
@@ -46,6 +49,7 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
   const [stacks, setStacks] = useState<TenantStack[] | null>(null),
     [servers, setServers] = useState<TenantServer[]>([]),
     [apps, setApps] = useState<TenantApp[]>([]),
+    [registries, setRegistries] = useState<string[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -66,6 +70,9 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
     api<TenantServer[]>("/tenant/servers")
       .then(setServers)
       .catch(() => setServers([]));
+    api<{ registries: string[] }>("/tenant/registries")
+      .then((r) => setRegistries(r.registries))
+      .catch(() => setRegistries([]));
     api<TenantApp[]>("/tenant/apps")
       .then(setApps)
       .catch(() => setApps([]));
@@ -86,11 +93,14 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
       setBusy(false);
     }
   }
-  const ready = servers.filter((s) => s.ready);
+  const ready = servers.filter((s) => s.ready && s.canChange);
+  // Someone whose group opens some servers changes Stacks there only.
+  const may = (s: TenantStack) =>
+    canWrite && !!servers.find((x) => x.id === s.serverId)?.canChange;
   return (
     <section className="panel tenancy-panel" aria-labelledby="stacks-title">
       <div className="tenancy-panel-head">
-        <h2 id="stacks-title">Stacks</h2>
+        <PanelTitle id="stacks-title">Stacks</PanelTitle>
         <div className="tenancy-row-actions">
           {canWrite && (
             <button
@@ -118,9 +128,15 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
       </div>
       <p className="help-text">
         Compose Stacks your tenant runs on the servers offered to it. Every
-        service needs memory, CPU and process limits and an image already on the
-        server.
+        service needs memory, CPU and process limits, and an image that is on
+        the server or that your provider lets you pull.
       </p>
+      {registries.length > 0 && (
+        <p className="muted">
+          Images are pulled for you from:{" "}
+          <span className="mono">{registries.join(", ")}</span>
+        </p>
+      )}
       <ErrorBox error={error} />
       {notice && (
         <p className="help-text" role="status">
@@ -162,10 +178,18 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
                         type="button"
                         onClick={() => setDialog({ kind: "open", stack: s })}
                       >
-                        {canWrite ? "Edit" : "View"}
+                        {may(s) ? "Edit" : "View"}
                         <span className="sr-only"> {s.name}</span>
                       </button>
-                      {canWrite &&
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDialog({ kind: "versions", stack: s })
+                        }
+                      >
+                        Versions<span className="sr-only"> of {s.name}</span>
+                      </button>
+                      {may(s) &&
                         (
                           Object.keys(
                             stackActions,
@@ -181,7 +205,7 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
                             <span className="sr-only"> {s.name}</span>
                           </button>
                         ))}
-                      {canWrite && (
+                      {may(s) && (
                         <button
                           type="button"
                           className="danger"
@@ -200,6 +224,18 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
             </tbody>
           </table>
         </TableWrap>
+      )}
+      {dialog?.kind === "versions" && (
+        <VersionsDialog
+          stack={dialog.stack}
+          canWrite={may(dialog.stack)}
+          onClose={() => setDialog(null)}
+          onDone={(text) => {
+            setDialog(null);
+            setNotice(text);
+            void load();
+          }}
+        />
       )}
       {dialog?.kind === "new" && (
         <StackDialog
@@ -229,7 +265,7 @@ export function StacksPanel({ canWrite = false }: { canWrite?: boolean }) {
         <StackDialog
           stack={dialog.stack}
           servers={servers}
-          canWrite={canWrite}
+          canWrite={may(dialog.stack)}
           onClose={() => setDialog(null)}
           onDone={(text) => {
             setDialog(null);

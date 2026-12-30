@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../components/DiagramViewer";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { PageStar } from "../../components/QuickAccessStar";
 import { useMemo, useRef, useState } from "react";
@@ -116,12 +117,20 @@ function AssetPreview({ src, name }: { src: string; name: string }) {
   const image = useImageLoad(src);
   return (
     <>
-      <LoadedImage
-        image={image}
-        className="asset-preview"
-        decoding="async"
-        alt={`${name} as the draft has it`}
-      />
+      {image.state === "loaded" ? (
+        <Enlargeable
+          className="asset-preview"
+          src={image.src}
+          alt={`${name} as the draft has it`}
+        />
+      ) : (
+        <LoadedImage
+          image={image}
+          className="asset-preview"
+          decoding="async"
+          alt={`${name} as the draft has it`}
+        />
+      )}
       {image.state === "failed" && (
         <p className="button-row">
           <button type="button" onClick={image.retry}>

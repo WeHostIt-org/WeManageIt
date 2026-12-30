@@ -121,6 +121,100 @@ a.start-tile:focus-visible {
   padding: var(--space-6) var(--space-10);
 }
 
+/* The widgets with a picture. */
+.start-gauges {
+  display: grid;
+  gap: var(--space-14);
+  margin: var(--space-10) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.start-gauges b {
+  overflow-wrap: anywhere;
+}
+.start-gauges li > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-14);
+  margin-top: var(--space-4);
+}
+.start-month {
+  width: 100%;
+  margin-top: var(--space-10);
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+}
+.start-month caption {
+  padding-bottom: var(--space-6);
+  font-weight: 600;
+  text-align: start;
+}
+.start-month th {
+  padding: var(--space-4) 0;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+  text-align: center;
+}
+.start-month td {
+  position: relative;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.start-month td.other {
+  color: var(--secondary);
+}
+.start-month td.today > span:first-child {
+  display: inline-block;
+  min-width: 1.75rem;
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--action);
+  font-weight: 600;
+}
+.start-month td.freeze,
+.start-month-key i.freeze {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--divider) 0 3px,
+    transparent 3px 7px
+  );
+}
+.start-month td > i,
+.start-month-key i.change {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warn);
+}
+.start-month td > i {
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 3px);
+}
+.start-month-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-14);
+}
+.start-widget .start-month-key {
+  margin-top: var(--space-6);
+}
+.start-month-key i {
+  display: inline-block;
+  margin-inline-end: var(--space-4);
+}
+.start-month-key i.freeze {
+  width: 14px;
+  height: 10px;
+  border: 1px solid var(--divider);
+}
+
 /* The editor: one panel for each group, one row for each tile. */
 .start-editor .rpanel > header .field {
   flex: 1 1 12rem;

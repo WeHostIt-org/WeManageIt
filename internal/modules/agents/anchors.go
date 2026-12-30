@@ -451,7 +451,7 @@ type issued struct {
 // issue signs an agent's certificate request: with step-ca when it is in
 // use and every Core trusts it, otherwise (or when step-ca fails) with the
 // built-in authority while that is still trusted.
-func (m *Module) issue(ctx context.Context, id, csr string) (issued, error) {
+func (m *Module) issue(ctx context.Context, id string, owner int64, csr string) (issued, error) {
 	der, err := base64.StdEncoding.DecodeString(csr)
 	if err != nil {
 		return issued{}, err
@@ -483,7 +483,7 @@ func (m *Module) issue(ctx context.Context, id, csr string) (issued, error) {
 	if !set.builtIn {
 		return issued{}, ErrIssuerUnavailable
 	}
-	cert, serial, expiry, err := m.issueBuiltIn(id, der)
+	cert, serial, expiry, err := m.issueBuiltIn(id, owner, der)
 	return issued{cert: cert, serial: serial, expiry: expiry, issuer: "built-in", anchors: []string{certFingerprint(m.ca)}}, err
 }
 

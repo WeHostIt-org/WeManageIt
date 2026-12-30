@@ -10,7 +10,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
-import { formatDate } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 
 // AI usage (docs/FLOWS-AI.md): what Flows' AI nodes used this month in a
@@ -60,12 +60,28 @@ type Usage = {
 };
 type Price = {
   model: string;
+  // provider is set for a fetched price, which holds for its calls only.
+  provider?: string;
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
   builtIn: boolean;
   custom: boolean;
+  source: "custom" | "list" | "builtin";
+  from?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+type PriceSource = {
+  enabled: boolean;
+  url: string;
+  defaultUrl: string;
+  checkedAt: string | null;
+  updatedAt: string | null;
+  models: number;
+  changed: number;
+  error: string;
 };
 
 const usd = (v: number) =>
@@ -231,7 +247,7 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
               </TableWrap>
             </>
           )}
-          {usage.canSetInstance && <Prices />}
+          {usage.canSetInstance && <Prices usage={usage} />}
         </>
       )}
       {limits && usage && (
@@ -432,15 +448,34 @@ function LimitsDialog({
   );
 }
 
-// Prices lists what models cost; instance administrators set or reset
-// them.
-function Prices() {
+// perMillion shows a price: list prices go below a cent.
+const perMillion = (v: number) =>
+  "$" +
+  v.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+
+// SHOWN is how many prices the list shows before a search narrows it.
+const SHOWN = 25;
+
+// Prices lists what models cost and where each price came from; instance
+// administrators set or reset them, and may have Core fetch them daily.
+function Prices({ usage }: { usage: Usage }) {
   const [prices, setPrices] = useState<Price[] | null>(null);
+  const [source, setSource] = useState<PriceSource | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Price | null>(null);
+  const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
   const load = useCallback(async () => {
     try {
-      setPrices(await api<Price[]>("/flows/ai/prices"));
+      const [p, s] = await Promise.all([
+        api<Price[]>("/flows/ai/prices"),
+        api<PriceSource>("/flows/ai/prices/source"),
+      ]);
+      setPrices(p);
+      setSource(s);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -448,6 +483,22 @@ function Prices() {
   }, []);
   useEffect(() => void load(), [load]);
   useLive(["api:/flows/ai/prices"], load);
+  const titleOf = (provider?: string) =>
+    usage.providers.find((p) => p.provider === provider)?.title ?? "";
+  // Without a search, the prices people set and the models in use come
+  // first: a fetched list has hundreds.
+  const used = new Set(usage.models.map((m) => m.model));
+  const rank = (p: Price) => (p.custom ? 0 : used.has(p.model) ? 1 : 2);
+  const find = q.trim().toLowerCase();
+  const found = (prices ?? [])
+    .filter(
+      (p) =>
+        !find ||
+        p.model.toLowerCase().includes(find) ||
+        titleOf(p.provider).toLowerCase().includes(find),
+    )
+    .sort((a, b) => rank(a) - rank(b));
+  const shown = all ? found : found.slice(0, SHOWN);
   return (
     <>
       <div className="ai-prices-head">
@@ -463,6 +514,7 @@ function Prices() {
               cacheWrite: 0,
               builtIn: false,
               custom: false,
+              source: "custom",
             })
           }
         >
@@ -474,9 +526,25 @@ function Prices() {
         other models for their calls to count against spending caps.
       </HelpTip>
       <ErrorBox error={error} />
-      {prices && (
+      {source && <PriceUpdates source={source} onChanged={load} />}
+      {prices && prices.length > SHOWN && (
+        <div className="field ai-price-search">
+          <label htmlFor="ai-price-search">Search prices</label>
+          <input
+            id="ai-price-search"
+            type="search"
+            value={q}
+            placeholder="A model or provider"
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+      )}
+      {prices && !found.length && (
+        <p className="muted">No price matches "{q.trim()}".</p>
+      )}
+      {found.length > 0 && (
         <TableWrap>
-          <table>
+          <table aria-label="Model prices">
             <thead>
               <tr>
                 <th>Model</th>
@@ -484,26 +552,43 @@ function Prices() {
                 <th>Output</th>
                 <th>Cache Read</th>
                 <th>Cache Write</th>
+                <th>Source</th>
+                <th>Updated</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {prices.map((p) => (
-                <tr key={p.model}>
+              {shown.map((p) => (
+                <tr key={(p.provider ?? "") + " " + p.model}>
                   <td>
                     <span className="mono">{p.model}</span>{" "}
-                    <small className="muted">
-                      {p.custom ? "Custom" : "Built in"}
-                    </small>
+                    <small className="muted">{titleOf(p.provider)}</small>
                   </td>
-                  <td>{usd(p.input)}</td>
-                  <td>{usd(p.output)}</td>
-                  <td>{usd(p.cacheRead)}</td>
-                  <td>{usd(p.cacheWrite)}</td>
+                  <td>{perMillion(p.input)}</td>
+                  <td>{perMillion(p.output)}</td>
+                  <td>{perMillion(p.cacheRead)}</td>
+                  <td>{perMillion(p.cacheWrite)}</td>
+                  <td>
+                    {p.source === "custom"
+                      ? p.updatedBy
+                        ? `Custom, by ${p.updatedBy}`
+                        : "Custom"
+                      : p.source === "list"
+                        ? p.from || "Price list"
+                        : "Built in"}
+                  </td>
+                  <td>
+                    {p.updatedAt ? (
+                      formatDate(p.updatedAt)
+                    ) : (
+                      <span className="muted">With WeManageIt</span>
+                    )}
+                  </td>
                   <td>
                     <button
                       type="button"
                       className="nd-link"
+                      aria-label={`Edit the price of ${p.model}`}
                       onClick={() => setEditing(p)}
                     >
                       Edit
@@ -515,6 +600,11 @@ function Prices() {
           </table>
         </TableWrap>
       )}
+      {found.length > SHOWN && (
+        <button type="button" onClick={() => setAll(!all)}>
+          {all ? "Show Fewer" : `Show All ${found.length} Prices`}
+        </button>
+      )}
       {editing && (
         <PriceDialog
           price={editing}
@@ -523,6 +613,119 @@ function Prices() {
         />
       )}
     </>
+  );
+}
+
+// PriceUpdates turns daily price updates on, from LiteLLM's public list or
+// a copy of it, and says how the last one went.
+function PriceUpdates({
+  source,
+  onChanged,
+}: {
+  source: PriceSource;
+  onChanged: () => unknown;
+}) {
+  const [url, setUrl] = useState(source.url);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  // The box follows the click; the answer from Core has the last word.
+  const [on, setOn] = useState(source.enabled);
+  useEffect(() => setUrl(source.url), [source.url]);
+  useEffect(() => setOn(source.enabled), [source]);
+  async function run(what: string, work: () => Promise<unknown>) {
+    setBusy(what);
+    setError("");
+    try {
+      await work();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      await onChanged();
+      setBusy("");
+    }
+  }
+  const fetchNow = () => api("/flows/ai/prices/fetch", "POST");
+  return (
+    <div className="panel ai-price-updates">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!!busy}
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            setOn(enabled);
+            void run("save", async () => {
+              await api("/flows/ai/prices/source", "PUT", { enabled, url });
+              if (enabled) await fetchNow();
+            });
+          }}
+        />
+        <span>
+          <strong>Update Prices Automatically</strong>
+          <small className="muted">
+            Once a day Core downloads a public price list. Nothing about this
+            instance is sent. Your own prices stay, and past costs do not
+            change.
+          </small>
+        </span>
+      </label>
+      <ErrorBox error={error} />
+      {source.enabled && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run("save", async () => {
+              await api("/flows/ai/prices/source", "PUT", {
+                enabled: true,
+                url,
+              });
+              await fetchNow();
+            });
+          }}
+        >
+          <div className="field">
+            <label htmlFor="ai-price-url">Price list</label>
+            <input
+              id="ai-price-url"
+              type="url"
+              value={url}
+              placeholder={source.defaultUrl}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <small>
+              Leave empty for LiteLLM's list, or give the https address of a
+              copy in the same format.
+            </small>
+          </div>
+          <button type="submit" disabled={!!busy || url === source.url}>
+            Save Price List
+          </button>
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => void run("fetch", fetchNow)}
+          >
+            {busy ? "Updating…" : "Update Now"}
+          </button>
+        </form>
+      )}
+      {source.updatedAt && (
+        <p className="muted small" role="status">
+          Last updated {formatDateTime(source.updatedAt)}: {source.models}{" "}
+          prices, {source.changed} new or changed.
+        </p>
+      )}
+      {source.enabled && source.error && !error && (
+        <p className="error small">
+          The last try
+          {source.checkedAt &&
+            `, ${formatDateTime(source.checkedAt)},`} failed: {source.error}.
+          The earlier prices are still used, and Core tries again within the
+          hour.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -539,7 +742,16 @@ function PriceDialog({
   const [error, setError] = useState("");
   async function save(reset: boolean) {
     try {
-      await api("/flows/ai/prices", "PUT", { ...p, reset });
+      // Only what a price is: Core refuses fields it does not know.
+      const { model, input, output, cacheRead, cacheWrite } = p;
+      await api("/flows/ai/prices", "PUT", {
+        model,
+        input,
+        output,
+        cacheRead,
+        cacheWrite,
+        reset,
+      });
       await onSaved();
       onClose();
     } catch (e) {
@@ -556,7 +768,7 @@ function PriceDialog({
         id={"ai-price-" + k}
         type="number"
         min={0}
-        step="0.01"
+        step="any"
         value={p[k]}
         onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })}
       />
@@ -593,7 +805,7 @@ function PriceDialog({
         <div className="form-actions">
           {price.custom && (
             <button type="button" onClick={() => void save(true)}>
-              {price.builtIn ? "Use Built-in Price" : "Remove Price"}
+              {price.builtIn ? "Use Standard Price" : "Remove Price"}
             </button>
           )}
           <button type="button" onClick={onClose}>

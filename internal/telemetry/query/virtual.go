@@ -161,7 +161,7 @@ func Families(db *pgxpool.Pool) []Family {
 				period = "h"
 			}
 			rows, err := db.Query(ctx, `SELECT s.monitor_id::text, m.name, m.type, s.bucket, s.up, s.down, s.latency_sum, s.latency_n, s.latency_min, s.latency_max
-				FROM uptime_stats s JOIN uptime_monitors m ON m.id=s.monitor_id WHERE s.period=$3 AND s.bucket BETWEEN $1 AND $2 ORDER BY s.bucket LIMIT 2000000`,
+				FROM uptime_stats s JOIN uptime_monitors m ON m.id=s.monitor_id WHERE m.tenant_id=1 AND s.period=$3 AND s.bucket BETWEEN $1 AND $2 ORDER BY s.bucket LIMIT 2000000`,
 				time.UnixMilli(mint), time.UnixMilli(maxt), period)
 			if err != nil {
 				return nil, err

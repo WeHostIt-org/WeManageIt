@@ -376,6 +376,7 @@ export function OwnCollector() {
             <option value="">Off</option>
             <option value="rfc5424">RFC 5424</option>
             <option value="rfc3164">RFC 3164 (BSD)</option>
+            <option value="raw">Any Line (No Standard Header)</option>
           </select>
         </Field>
       </div>

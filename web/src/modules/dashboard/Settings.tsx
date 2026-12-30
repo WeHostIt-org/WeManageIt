@@ -446,6 +446,70 @@ function form(
           </Field>
         </>
       );
+    case "ai-usage":
+    case "costs":
+    case "work":
+    case "incidents":
+    case "flow-runs":
+    case "schedules":
+    case "backups":
+    case "estate-health":
+      return (
+        <>
+          <NumberField
+            label={
+              type === "ai-usage"
+                ? "Models"
+                : type === "costs"
+                  ? "Servers"
+                  : "Rows"
+            }
+            value={c.limit}
+            min={1}
+            max={
+              type === "ai-usage" || type === "costs"
+                ? 10
+                : type === "estate-health"
+                  ? 100
+                  : 50
+            }
+            onChange={(v) => set("limit", v)}
+          />
+          {type === "schedules" && (
+            <NumberField
+              label="Hours ahead"
+              value={c.hours}
+              min={1}
+              max={168}
+              onChange={(v) => set("hours", v)}
+            />
+          )}
+          {type === "incidents" && (
+            <Check
+              label="Who is on call"
+              value={c.onCall}
+              fallback={true}
+              onChange={(v) => set("onCall", v)}
+            />
+          )}
+          {type === "flow-runs" && (
+            <Check
+              label="Only failed runs"
+              value={c.failed}
+              fallback={false}
+              onChange={(v) => set("failed", v)}
+            />
+          )}
+          {(type === "backups" || type === "estate-health") && (
+            <Check
+              label="Only those with a problem"
+              value={c.problems}
+              fallback={false}
+              onChange={(v) => set("problems", v)}
+            />
+          )}
+        </>
+      );
     case "delivery":
       return (
         <NumberField

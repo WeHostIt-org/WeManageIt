@@ -1,0 +1,588 @@
+/* The builder of drag-and-drop apps (Builder.tsx): a palette, the app's own
+   page, the chosen component's settings, and the data below. */
+.va-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  min-width: 0;
+}
+.va-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+.va-title > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.va-title :is(h1, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.va-frame {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  overflow: hidden;
+  min-width: 0;
+}
+.va-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-14);
+  border-bottom: 1px solid var(--divider);
+}
+.va-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.va-gap {
+  flex: 1;
+}
+.va-tools button[aria-pressed="true"],
+.va-value .va-icon[aria-pressed="true"] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+button.va-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+}
+.va-tools button.va-icon:not([aria-pressed="true"]),
+.va-head button.va-icon {
+  border-color: transparent;
+  background: none;
+}
+.va-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: max(32rem, calc(100vh - 27rem));
+  min-height: 0;
+}
+.va-frame[data-mode="build"] .va-panes {
+  grid-template-columns: 13.25rem minmax(0, 1fr) 20rem;
+}
+.va-frame[data-mode="styles"] .va-panes {
+  grid-template-columns: minmax(18rem, 1fr) minmax(0, 1.6fr);
+}
+.va-frame[data-mode] .va-panes[data-ai] {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+.va-frame[data-mode="build"] .va-panes[data-ai] {
+  grid-template-columns: 13.25rem minmax(0, 1fr) 24rem;
+}
+.va-frame:is([data-mode="components"], [data-mode="code"]) .va-panes {
+  height: max(36rem, calc(100vh - 16rem));
+}
+.va-palette,
+.va-side,
+.va-css {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.va-palette {
+  padding: var(--space-12);
+  border-right: 1px solid var(--divider);
+}
+.va-palette > input {
+  width: 100%;
+}
+.va-palette h3,
+.va-fields h4,
+.va-queries h4 {
+  margin: var(--space-14) 0 var(--space-6);
+  font-size: var(--text-detail);
+  font-weight: 500;
+  color: var(--secondary);
+}
+.va-palette section > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.va-palette section button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-4);
+  min-height: 4rem;
+  padding: var(--space-6) var(--space-4);
+  border-color: var(--divider);
+  background: none;
+  font-size: var(--text-detail);
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  touch-action: none;
+  user-select: none;
+}
+.va-palette section button:not(:disabled) {
+  cursor: grab;
+}
+.va-palette section button:hover:not(:disabled) {
+  border-color: var(--edge);
+  background: var(--panel-raised);
+}
+.va-palette section button[data-dragging] {
+  border-color: var(--cyan);
+  cursor: grabbing;
+}
+.va-canvas {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-16);
+  background: var(--canvas);
+}
+.va-canvas[hidden] {
+  display: none;
+}
+.va-canvas iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  border: 0;
+  border-radius: var(--radius-inset);
+  background: #fff;
+}
+.va-canvas[data-phone] iframe {
+  max-width: 390px;
+}
+.va-side {
+  border-left: 1px solid var(--divider);
+}
+.va-tabs {
+  display: flex;
+  gap: var(--space-20);
+  padding: 0 var(--space-14);
+  border-bottom: 1px solid var(--divider);
+}
+.va-tabs button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+}
+.va-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--cyan);
+  color: var(--cyan);
+}
+.va-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 3.25rem;
+  padding: var(--space-6) var(--space-14);
+  border-bottom: 1px solid var(--divider);
+}
+.va-head :is(h3, .va-name) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.va-name input {
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  padding-inline: var(--space-6);
+  margin-inline-start: calc(-1 * var(--space-6));
+}
+.va-name input:is(:hover, :focus) {
+  border-color: var(--edge);
+}
+.va-type {
+  margin: 0;
+  padding: var(--space-8) var(--space-14) 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.va-fields {
+  display: grid;
+  gap: var(--space-14);
+  padding: var(--space-14);
+}
+.va-fields > *,
+.va-edit > * {
+  min-width: 0;
+  margin: 0;
+}
+.va-value {
+  display: grid;
+  gap: var(--space-6);
+}
+.va-label {
+  font-size: var(--text-detail);
+}
+.va-value small,
+.va-name small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.va-page .va-problem {
+  color: var(--status-bad);
+  font-size: var(--text-detail);
+  margin: 0;
+}
+.va-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.va-row > :is(input, select, textarea, .va-formula, .va-grow, .check) {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.va-row:has(> .check) {
+  align-items: center;
+}
+.va-row textarea,
+.va-fields textarea,
+.va-edit textarea {
+  width: 100%;
+  resize: vertical;
+}
+.va-formula {
+  position: relative;
+  display: block;
+}
+.va-formula input {
+  width: 100%;
+}
+.va-names {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--space-4));
+  left: 0;
+  right: 0;
+  display: grid;
+  max-height: 15rem;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+  background: var(--panel-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+}
+.va-names > span {
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-tag);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.va-names > span:is(:hover, [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--cyan) 18%, var(--panel));
+}
+.va-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+.va-pair > .va-value {
+  flex: 1;
+  min-width: 0;
+}
+.va-place {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-10);
+  margin: 0;
+  padding: var(--space-12) 0 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+.va-place legend {
+  float: left;
+  grid-column: 1 / -1;
+  width: 100%;
+  padding: 0;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.va-place input {
+  width: 100%;
+}
+.va-steps {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}
+.va-steps h4 {
+  margin: 0;
+}
+.va-step {
+  display: grid;
+  gap: var(--space-8);
+  width: 100%;
+  padding: var(--space-10);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+}
+.va-step > * {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+.va-outline {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.va-outline button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  width: 100%;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.va-outline button:hover {
+  background: var(--panel-raised);
+}
+.va-outline small {
+  color: var(--secondary);
+}
+.va-tree,
+.va-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.va-tree ul {
+  padding-inline-start: var(--space-16);
+}
+.va-tree li {
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.va-tree b {
+  font-weight: 500;
+  color: var(--cyan);
+}
+.va-tree span {
+  color: var(--secondary);
+}
+.va-tree summary {
+  cursor: pointer;
+}
+.va-dock {
+  display: grid;
+  grid-template-columns: 14.25rem minmax(0, 1.05fr) minmax(0, 1fr);
+  height: 22rem;
+  border-top: 1px solid var(--divider);
+}
+.va-dock > * {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.va-queries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-10);
+  border-right: 1px solid var(--divider);
+  overflow-y: auto;
+}
+.va-queries > button:first-child {
+  justify-content: center;
+  margin-bottom: var(--space-6);
+}
+button.va-query {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-8);
+  width: 100%;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.va-query > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.va-query:hover {
+  background: var(--panel-raised);
+}
+button.va-query[aria-current] {
+  background: color-mix(in srgb, var(--cyan) 18%, var(--panel));
+  color: var(--cyan);
+}
+.va-edit {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  padding: var(--space-6) var(--space-14) var(--space-14);
+}
+.va-edit > .va-head {
+  padding-inline: 0;
+}
+.va-edit summary {
+  cursor: pointer;
+  color: var(--secondary);
+}
+.va-edit details[open] > :not(summary) {
+  margin-top: var(--space-10);
+}
+.va-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.va-two :is(select, input) {
+  width: 100%;
+}
+.va-dock > .va-result {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--divider);
+  background: var(--canvas);
+  overflow: hidden;
+}
+.va-result pre {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-12) var(--space-14);
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-detail);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.va-none {
+  align-self: center;
+  justify-self: center;
+  max-width: 34rem;
+  padding: var(--space-24);
+  text-align: center;
+}
+.va-css {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-14);
+  border-right: 1px solid var(--divider);
+}
+.va-css :is(h3, p) {
+  margin: 0;
+}
+.va-css .code-editor-host {
+  flex: 1;
+  min-height: 16rem;
+}
+.va-own {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  min-height: 0;
+}
+.va-queries section {
+  display: grid;
+  gap: var(--space-6);
+}
+.va-source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.va-source > p {
+  margin: var(--space-8) var(--space-14);
+}
+.va-source .code-editor-host {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+.va-code {
+  min-height: 0;
+  padding: var(--space-14);
+}
+.va-code .apps-files {
+  overflow-y: auto;
+}
+.va-code :is(.apps-source, .code-editor-host) {
+  height: 100%;
+}
+.va-proposal {
+  min-width: 0;
+  padding: var(--space-14);
+  overflow-y: auto;
+}
+.apps-reports {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .va-panes,
+  .va-frame[data-mode] .va-panes,
+  .va-frame[data-mode] .va-panes[data-ai] {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .va-palette {
+    max-height: 16rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .va-palette section > div {
+    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  }
+  .va-canvas {
+    height: 32rem;
+  }
+  .va-side {
+    border-left: 0;
+    border-top: 1px solid var(--divider);
+  }
+  .va-dock,
+  .va-own {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .va-queries,
+  .va-dock > .va-result {
+    border: 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .va-result {
+    height: 16rem;
+  }
+  .va-source {
+    height: 30rem;
+  }
+}

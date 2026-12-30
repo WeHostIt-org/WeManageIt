@@ -156,6 +156,7 @@ export type DashboardSummary = Pick<
   columns?: number;
   access?: string;
   ownerId?: string;
+  provisionedFrom?: string;
 };
 
 export type Folder = {
@@ -230,6 +231,27 @@ export type Preferences = {
   startPage: "overview" | "dashboard" | "start";
 };
 
+/** PreferencesView adds the home page an administrator chose for the person,
+ * if any, and whether they may have one of their own. */
+export type PreferencesView = Preferences & {
+  home?: { dashboardId: string; name: string };
+  ownHome: boolean;
+};
+
+export type HomeSettings = {
+  /** The dashboard for everyone; empty leaves the start page as it is. */
+  everyone: string;
+  everyoneName?: string;
+  groups: {
+    groupId: string;
+    group?: string;
+    dashboardId: string;
+    dashboard?: string;
+    members?: number;
+  }[];
+  ownPages: boolean;
+};
+
 // A read one or more widgets use, made by Core as the viewer.
 export type Result = { status: number; data?: unknown; error?: string };
 export type Data = {
@@ -244,9 +266,26 @@ export const loadDashboard = (ref: string) =>
 export const loadCatalog = () => api<Catalog>("/dashboards/widgets");
 export const loadTemplates = () => api<Template[]>("/dashboards/templates");
 export const loadPreferences = () =>
-  api<Preferences>("/dashboards/preferences");
+  api<PreferencesView>("/dashboards/preferences");
 export const savePreferences = (p: Preferences) =>
-  api<Preferences>("/dashboards/preferences", "PUT", p);
+  api<Preferences>("/dashboards/preferences", "PUT", {
+    defaultDashboardId: p.defaultDashboardId,
+    startPage: p.startPage,
+  });
+export const loadHomes = () => api<HomeSettings>("/dashboards/home");
+export const saveHomes = (h: HomeSettings) =>
+  api<HomeSettings>("/dashboards/home", "PUT", {
+    everyone: h.everyone,
+    groups: h.groups.map(({ groupId, dashboardId }) => ({
+      groupId,
+      dashboardId,
+    })),
+    ownPages: h.ownPages,
+  });
+/** resetDashboard puts one of the caller's dashboards back to the default
+ * home page, as a new version. */
+export const resetDashboard = (id: string) =>
+  api<Dashboard>("/dashboards/" + id + "/reset", "POST");
 
 // saveDashboard saves a dashboard, with its observability settings when
 // it has them (left out, the server keeps what it saved).

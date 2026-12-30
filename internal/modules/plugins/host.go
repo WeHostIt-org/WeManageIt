@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/secretref"
 )
@@ -124,6 +125,15 @@ type invocation struct {
 	// requests all go through Core, which lets only GET and HEAD through,
 	// and it calls only the host functions in toolReads.
 	Tool bool
+	// Tenant is the tenant the run is for, 0 for the platform (API 24,
+	// tenants.go); WorkspaceRole is then the caller's role in it.
+	// TenantOwned says the connection is the tenant's own and TenantInfo is
+	// ctx.tenant, both set by Run. ServesAll marks Core signing in to a
+	// platform connection the tenant has a scope of.
+	Tenant      tenant.ID
+	TenantOwned bool
+	TenantInfo  map[string]string
+	ServesAll   bool
 }
 
 type invocationKey struct{}
@@ -228,6 +238,9 @@ type Host struct {
 	// BackupState reads backup coverage for the given servers (all when
 	// none), for host backups.read (API 17).
 	BackupState func(ctx context.Context, servers []string) (any, error)
+	// AppBackups reads the backup state of the containers that run the
+	// given apps, with their volumes (API 24, contributes.apps).
+	AppBackups func(ctx context.Context, apps []pluginkit.App) (any, error)
 	// Files reads and writes the folders a connection names on a server,
 	// for host files (API 20, folders.go).
 	Files ServerFiles
@@ -276,7 +289,7 @@ var (
 // toolReads are the host functions a tool's run may call (API 20): reads of
 // the plugin's own data and of what it may know. A server's files are not
 // among them, since a tool's answer may go to an AI client.
-var toolReads = map[string]bool{"log": true, "store.get": true, "store.list": true, "secrets.get": true, "session.baseUrl": true, "backupState.read": true}
+var toolReads = map[string]bool{"log": true, "store.get": true, "store.list": true, "secrets.get": true, "session.baseUrl": true, "backupState.read": true, "backupState.apps": true}
 
 // hookGroup is the pluginkit.HookHost group a hook must ask for to call
 // fn, or "".
@@ -291,6 +304,9 @@ func hookGroup(fn string) string {
 // allowed says whether this run may call fn at all, before the manifest's
 // own host list is checked.
 func (inv invocation) allowed(fn string) error {
+	if inv.Tenant > tenant.Platform && !tenantHost[fn] {
+		return fmt.Errorf("%s is not available in a tenant", fn)
+	}
 	if inv.Contribution == rotatorRun && !rotatorReads[fn] {
 		return fmt.Errorf("%s is not for a rotation: it was given a secret, and may only answer with it", fn)
 	}
@@ -329,6 +345,14 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 	if c.Fn != "log" {
 		if err := inv.allowed(c.Fn); err != nil {
 			return nil, err
+		}
+	}
+	if inv.Tenant > tenant.Platform {
+		if out, done, err := m.tenantHostCall(ctx, inv, c); done {
+			return out, err
+		}
+		if c.Fn == "audit" {
+			ctx = tenant.With(ctx, inv.Tenant)
 		}
 	}
 	need := func(fn string) error {
@@ -565,7 +589,7 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			return m.Host.RunRestore(ctx, c.str(0), c.str(1), c.str(2), w)
 		}
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
-	case "backupState.read":
+	case "backupState.read", "backupState.apps":
 		return m.backupState(ctx, inv, c, need)
 	case "files.list", "files.read", "files.write":
 		return m.folderFiles(ctx, inv, c, need)
@@ -1008,6 +1032,9 @@ func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manife
 			// Core adds it to requests itself (credentials.go).
 			continue
 		}
+		if inv.TenantOwned && platformValue(v) {
+			return nil, "", fmt.Errorf("%s: a tenant's connection cannot use the platform's references", f.Label)
+		}
 		switch f.Type {
 		case "sharedValue", "secret":
 			// A secret field may hold a bao:// reference, read from
@@ -1042,6 +1069,15 @@ func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manife
 
 // hostInput is what API 3 handlers learn about their call.
 func (m *Module) hostInput(ctx context.Context, inv invocation) map[string]any {
+	if inv.Tenant > tenant.Platform {
+		// Nothing of the platform's: no hook or webhook addresses, no
+		// connection details, no workspace (tenants.go).
+		c := inv.Caller
+		if c != nil {
+			c = &Caller{ID: c.ID, Username: c.Username, Role: c.Role}
+		}
+		return map[string]any{"connectionId": inv.Connection, "caller": c, "hooks": map[string]string{}, "webhooks": map[string]string{}, "scope": inv.Scope, "tenant": inv.TenantInfo}
+	}
 	hooks := map[string]string{}
 	if len(inv.Plugin.Hooks) > 0 && m.Host.PublicURL != nil {
 		base := strings.TrimRight(m.Host.PublicURL(ctx), "/")

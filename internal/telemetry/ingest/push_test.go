@@ -274,8 +274,8 @@ func TestStatsDAndGraphite(t *testing.T) {
 	if lines[1].Metric != "servers_web1_mem" || lines[2].Labels["dc"] != "eu" {
 		t.Fatalf("unmapped %+v %+v", lines[1], lines[2])
 	}
-	sl, rep := PreviewStatsD("servers.a.cpu.1:3|c|@0.5|#env:prod,wmi_environment:x\nreq.time:320|ms\nusers:42|s\nq:5|g", ts, DefaultQuantiles)
-	if rep.Accepted != 3 || rep.Rejected != 1 || !strings.Contains(rep.Rejections[0].Reason, "sets") {
+	sl, rep := PreviewStatsD("servers.a.cpu.1:3|c|@0.5|#env:prod,wmi_environment:x\nreq.time:320|ms\nusers:kim|s\nq:5|g\nx:1|z", ts, DefaultQuantiles)
+	if rep.Accepted != 4 || rep.Rejected != 1 || !strings.Contains(rep.Rejections[0].Reason, "unknown type") {
 		t.Fatalf("statsd %+v", rep)
 	}
 	if sl[0].Labels["env"] != "prod" || sl[0].Labels["wmi_environment"] != "" || sl[0].Type != "counter" {
@@ -283,6 +283,9 @@ func TestStatsDAndGraphite(t *testing.T) {
 	}
 	if sl[1].Type != "timer" || len(sl[1].Stored) != 5 {
 		t.Fatalf("timer %+v", sl[1])
+	}
+	if sl[2].Type != "set" || sl[2].Value != 1 || sl[2].Metric != "users" {
+		t.Fatalf("set %+v", sl[2])
 	}
 	y := MappingYAML(ts, DefaultQuantiles, true)
 	for _, want := range []string{"observer_type: summary", `match: "servers.*.cpu.*"`, `core: "$2"`, "quantile: 0.99"} {
@@ -292,6 +295,20 @@ func TestStatsDAndGraphite(t *testing.T) {
 	}
 	if MappingYAML(nil, nil, false) != "mappings: []\n" {
 		t.Fatal("empty mapping")
+	}
+}
+
+// The set counter's configuration keeps a template's text inside its script
+// and leaves no $ for Vector to expand.
+func TestSetsConfig(t *testing.T) {
+	c := SetsConfig([]Template{{Match: "app-1.*.users", Name: "users_$1", Labels: map[string]string{"app": "${1}x", "note": "a\"'''$b]]"}}}, 10, "0.0.0.0:9125", "0.0.0.0:9598")
+	for _, want := range []string{`"^app%-1%.([^.]*)%.users\036"`, `{"users_", 1}`, `["app"] = {1, "x"}`, `"a\034\039\039\039\036b]]"`, "interval_seconds = 10", "flush_period_secs = 20", "sanitize = false"} {
+		if !strings.Contains(c, want) {
+			t.Fatalf("lacks %s:\n%s", want, c)
+		}
+	}
+	if strings.Contains(strings.ReplaceAll(c, "$$", ""), "$") || strings.Count(c, "'''") != 2 {
+		t.Fatalf("bad escaping:\n%s", c)
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"context"
 	"strconv"
 	"sync/atomic"
+	"time"
 )
 
 // ID identifies a tenant. 0 is no tenant.
@@ -112,13 +113,32 @@ func Confined(ctx context.Context) bool {
 	return ok && id != Platform
 }
 
+type scopedKey struct{}
+
+// Scope marks ctx's database work as seeing only the rows of the tenant it
+// acts for, the platform included: every pooled connection it takes runs
+// as the scoped role, which may do anything Core may to rows but is
+// filtered by row-level security. It is for a module whose queries do not
+// all name a tenant: its pages on the platform, and its background work,
+// done once for each tenant (platform.EachTenant). Requests inside a tenant
+// are confined instead (Confine), which allows less (docs/TENANCY.md,
+// "Scoped work").
+func Scope(ctx context.Context) context.Context {
+	return context.WithValue(ctx, scopedKey{}, true)
+}
+
+// Scoped reports whether ctx's work sees only its own tenant's rows.
+func Scoped(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(scopedKey{}) == true
+}
+
 // AsPlatform returns ctx acting for the platform and not confined, keeping
 // its deadline and values otherwise. Work a tenant's request causes but
 // that belongs to the platform uses it: filling a process-wide cache from
 // platform tables, queueing a search document whose tenant the indexer
 // reads from the row, publishing a live event that names its tenant.
 func AsPlatform(ctx context.Context) context.Context {
-	return context.WithValue(context.WithValue(ctx, key{}, Platform), confinedKey{}, false)
+	return context.WithValue(context.WithValue(context.WithValue(ctx, key{}, Platform), confinedKey{}, false), scopedKey{}, false)
 }
 
 type roleKey struct{}
@@ -140,6 +160,32 @@ func Role(ctx context.Context) string {
 	return r
 }
 
+// Manages reports whether a person with this instance role runs a module's
+// settings where the request acts: an administrator on the platform, an
+// Owner or Admin inside a tenant.
+func Manages(ctx context.Context, instanceRole string) bool {
+	if Of(ctx) == Platform {
+		return instanceRole == "admin"
+	}
+	r := Role(ctx)
+	return r == "owner" || r == "admin"
+}
+
+// WithServers limits the request to some of the tenant's servers: what the
+// person's groups give holds on those only.
+func WithServers(ctx context.Context, ids []string) context.Context {
+	return context.WithValue(ctx, serversKey{}, ids)
+}
+
+// Servers are the servers the request is limited to; ok is false when it
+// is not limited.
+func Servers(ctx context.Context) (ids []string, ok bool) {
+	ids, ok = ctx.Value(serversKey{}).([]string)
+	return ids, ok
+}
+
+type serversKey struct{}
+
 // Key is what a personal API key brings to the tenancy gate: the tenant it
 // was made in (it acts there and nowhere else), its role and whether the
 // session that made it had a second factor.
@@ -147,6 +193,8 @@ type Key struct {
 	Tenant       ID
 	Role         string
 	SecondFactor bool
+	// Created is when the key was made.
+	Created time.Time
 }
 
 type keyKey struct{}

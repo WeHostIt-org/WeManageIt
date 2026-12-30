@@ -18,6 +18,12 @@ func (m *Module) SendInstanceMail(ctx context.Context, to, subject, body string)
 	return m.SendMail(ctx, s, to, subject, body)
 }
 
+// HasMail says the instance's mail settings can send.
+func (m *Module) HasMail(ctx context.Context) bool {
+	s, err := m.mailServer(ctx)
+	return err == nil && s.Configured && m.SendMail != nil
+}
+
 // HasRight reports whether a person holds a right, through their groups
 // and role templates; administrators hold every right.
 func (m *Module) HasRight(ctx context.Context, userID, right string) bool {

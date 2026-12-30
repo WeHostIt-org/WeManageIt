@@ -444,6 +444,9 @@ type gate struct {
 	// quiet leaves out a decision that repeats the last one: a repository
 	// that is applied again and again would fill the list.
 	quiet bool
+	// again leaves out one that was not passed either, for an hour, and soft
+	// makes every refusal a warning.
+	again, soft bool
 }
 
 // Enforced reports whether deployments to a Server or cluster are checked at
@@ -475,11 +478,15 @@ func (m *Module) judge(ctx context.Context, env environments.Environment, subjec
 	}
 	if m.Bypassed != nil && m.Bypassed(ctx) {
 		fmt.Fprintln(out, "Supply chain rules: skipped for a rollback to the images that ran before.")
+		m.allowRestored(ctx, env, refs, g)
 		return nil, nil
 	}
 	reasons, verified := []string{}, Contents{}
 	blocked, warned := false, false
 	refuse := func(mode, text string) {
+		if g.soft {
+			mode = "warn"
+		}
 		reasons = append(reasons, text)
 		blocked, warned = blocked || mode == "block", true
 	}
@@ -554,7 +561,10 @@ func (m *Module) judge(ctx context.Context, env environments.Environment, subjec
 		if err = m.DB.QueryRow(keep, `SELECT COALESCE((SELECT outcome=$3 AND reasons=$4 AND at>$5 FROM supply_decisions WHERE environment=$1 AND subject=$2 ORDER BY at DESC LIMIT 1),false)`, env.Name, subject, outcome, reasons, m.now().Add(-time.Hour)).Scan(&same); err != nil {
 			return nil, errors.New("the supply chain decision could not be recorded")
 		}
-		if same && outcome == "passed" {
+		if same && outcome == "blocked" && g.again {
+			return nil, fmt.Errorf("%w: %s", ErrBlocked, strings.Join(reasons[:min(3, len(reasons))], "; "))
+		}
+		if same && (outcome == "passed" || g.again) {
 			return verified, nil
 		}
 	}
@@ -619,28 +629,34 @@ var imageID = regexp.MustCompile(`^(?:sha256:)?[0-9a-f]{12,64}$`)
 // on the Server, or the content's own ID) is judged by the names it was
 // pulled under, so that renaming an image does not dodge a rule.
 func (m *Module) onServer(ctx context.Context, env environments.Environment, c Candidate) ([]source, string, error) {
-	own := source{repository: repositoryOf(c.Reference)}
 	at := c.ID
 	if at == "" {
 		at = c.Reference
 	}
 	image, err := m.Inspect(ctx, env, at)
 	if err != nil {
-		return []source{own}, "", errors.New("it is not on the Server")
+		return []source{{repository: repositoryOf(c.Reference)}}, "", errors.New("it is not on the Server")
 	}
-	if own.digest = digestIn(image.Digests, own.repository); own.digest != "" {
-		return []source{own}, image.ID, nil
+	return sourcesOf(c.Reference, image.ID, image.Digests), image.ID, nil
+}
+
+// sourcesOf are the places an image on a Server came from, by the name it is
+// run under.
+func sourcesOf(reference, id string, digests []string) []source {
+	own := source{repository: repositoryOf(reference)}
+	if own.digest = digestIn(digests, own.repository); own.digest != "" {
+		return []source{own}
 	}
 	list := []source{}
-	if !imageID.MatchString(c.Reference) || !strings.HasPrefix(strings.TrimPrefix(image.ID, "sha256:"), strings.TrimPrefix(c.Reference, "sha256:")) {
+	if !imageID.MatchString(reference) || !strings.HasPrefix(strings.TrimPrefix(id, "sha256:"), strings.TrimPrefix(reference, "sha256:")) {
 		list = append(list, own)
 	}
-	for _, d := range image.Digests {
+	for _, d := range digests {
 		if _, _, digest := imageref.Split(d); imageref.ValidDigest(digest) {
 			list = append(list, source{repositoryOf(d), digest})
 		}
 	}
-	return list, image.ID, nil
+	return list
 }
 
 // inRegistry finds what a registry serves for an image now.

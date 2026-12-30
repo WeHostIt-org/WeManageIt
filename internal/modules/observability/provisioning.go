@@ -1,8 +1,9 @@
 package observability
 
 // Provisioning as code (docs/OBSERVABILITY.md#provisioning-as-code): a
-// bundle, in YAML or JSON, declares alert rules, time intervals and the
-// notification policy tree. Each bundle has a source name; what a bundle
+// bundle, in YAML or JSON, declares data sources, dashboard folders,
+// dashboards, alert rules, time intervals and the notification policy
+// tree. Each bundle has a source name; what a bundle
 // made is marked "Provisioned from <source>" and is read-only on pages and
 // in the API until the bundle drops it. Applying the same bundle again
 // changes nothing; an item left out of the bundle is removed.
@@ -18,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -31,12 +33,16 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/telemetry/bundle"
 	"wemanageit/internal/telemetry/grafana"
 )
 
 // ProvisionBundle is one bundle.
 type ProvisionBundle struct {
 	APIVersion    string              `json:"apiVersion"`
+	Datasources   []ProvisionSource   `json:"datasources"`
+	Folders       []bundle.Folder     `json:"folders"`
+	Dashboards    []bundle.Dashboard  `json:"dashboards"`
 	TimeIntervals []ProvisionInterval `json:"timeIntervals"`
 	Policies      *Policy             `json:"policies"`
 	Rules         []ProvisionRuleFile `json:"rules"`
@@ -51,9 +57,14 @@ type ProvisionInterval struct {
 // ProvisionRuleFile is a Prometheus rule file or Grafana alerting
 // provisioning file, with the folder its groups go in.
 type ProvisionRuleFile struct {
-	Format      string            `json:"format"` // prometheus (default) or grafana
-	FolderID    string            `json:"folderId"`
-	Content     string            `json:"content"`
+	Format   string `json:"format"` // prometheus (default) or grafana
+	FolderID string `json:"folderId"`
+	// Folder is the folder's uid, in place of its ID.
+	Folder  string `json:"folder"`
+	Content string `json:"content"`
+	// File is the path of the rule file beside the bundle, for a bundle
+	// that is itself a file.
+	File        string            `json:"file"`
 	Datasources map[string]string `json:"datasources"`
 }
 
@@ -63,13 +74,13 @@ type ProvisionInput struct {
 	Content string `json:"content"`
 }
 
-// ProvisionChange is one change a bundle makes.
-type ProvisionChange struct {
-	Kind   string `json:"kind"`   // time_interval, policies, rule
-	Name   string `json:"name"`   // its name, or group / title for rules
-	Action string `json:"action"` // create, update, delete, unchanged
-	Error  string `json:"error,omitempty"`
-}
+// ProvisionChange is one change a bundle makes. Its kind is datasource,
+// folder, dashboard, time_interval, policies or rule; a rule's name is its
+// group and title.
+type ProvisionChange = bundle.Change
+
+// ProvisionDashboardsFunc is dashboards.Module.Provision.
+type ProvisionDashboardsFunc = func(ctx context.Context, u platform.User, source string, folders []bundle.Folder, dashboards []bundle.Dashboard, dry bool) ([]ProvisionChange, map[string]string, error)
 
 // ProvisionResult is a plan or what an apply did.
 type ProvisionResult struct {
@@ -77,6 +88,10 @@ type ProvisionResult struct {
 	Applied bool              `json:"applied"`
 	Changes []ProvisionChange `json:"changes"`
 	Errors  []string          `json:"errors"`
+
+	// sensitive says that the plan sets what needs a recent sign-in:
+	// credentials, private network access or a route through an agent.
+	sensitive bool
 }
 
 var provisionSource = regexp.MustCompile(`^[a-z]+:[^\x00-\x1f]{1,200}$`)
@@ -114,6 +129,30 @@ func (m *Module) provision(r *http.Request, source string, b ProvisionBundle, dr
 	fail := func(kind, name, msg string) {
 		res.Changes = append(res.Changes, ProvisionChange{Kind: kind, Name: name, Action: "error", Error: msg})
 		res.Errors = append(res.Errors, kind+" "+name+": "+msg)
+	}
+
+	// Data sources, folders and dashboards.
+	srcs, err := m.planSources(ctx, source, b.Datasources)
+	if err != nil {
+		return res, err
+	}
+	folderIDs := map[string]string{}
+	var dashChanges []ProvisionChange
+	switch {
+	case m.ProvisionDashboards != nil:
+		if dashChanges, folderIDs, err = m.ProvisionDashboards(ctx, user(r), source, b.Folders, b.Dashboards, true); err != nil {
+			return res, err
+		}
+	case len(b.Folders)+len(b.Dashboards) > 0:
+		fail("dashboard", "all", "dashboards are not part of this server")
+	}
+	res.sensitive = srcs.sensitive
+	for _, c := range append(srcs.changes, dashChanges...) {
+		if c.Error != "" {
+			fail(c.Kind, c.Name, c.Error)
+		} else {
+			res.Changes = append(res.Changes, c)
+		}
 	}
 
 	// Time intervals.
@@ -231,6 +270,18 @@ func (m *Module) provision(r *http.Request, source string, b ProvisionBundle, dr
 	wantRule := map[string]bool{}
 	for i, f := range b.Rules {
 		var list []RuleInput
+		if f.Folder != "" {
+			id, ok := folderIDs[f.Folder]
+			if f.FolderID != "" || !ok {
+				msg := "there is no folder with the uid " + f.Folder
+				if f.FolderID != "" {
+					msg = "name the folder by folder or by folderId, not both"
+				}
+				fail("rule", fmt.Sprintf("file %d", i+1), msg)
+				continue
+			}
+			f.FolderID = id
+		}
 		switch f.Format {
 		case "", "prometheus":
 			groups, err := grafana.ParseRuleFile([]byte(f.Content))
@@ -261,7 +312,10 @@ func (m *Module) provision(r *http.Request, source string, b ProvisionBundle, dr
 			cp := in
 			qs, err := checkRule(&cp)
 			if err == nil {
-				_, err = m.scopeForSave(r, cp, qs)
+				// Sources this bundle adds are not there yet to look up.
+				if qs, err = srcs.known(qs); err == nil {
+					_, err = m.scopeForSave(r, cp, qs)
+				}
 			}
 			if err != nil {
 				fail("rule", name, err.Error())
@@ -298,8 +352,25 @@ func (m *Module) provision(r *http.Request, source string, b ProvisionBundle, dr
 		return res, nil
 	}
 
-	// Apply: intervals first, then the tree that names them, then rules,
-	// then what the bundle dropped.
+	// Apply: data sources, folders and dashboards, then intervals, the tree
+	// that names them and rules, then what the bundle dropped.
+	if err := m.applySources(r, source, srcs); err != nil {
+		return res, err
+	}
+	if m.ProvisionDashboards != nil {
+		done, _, err := m.ProvisionDashboards(ctx, user(r), source, b.Folders, b.Dashboards, false)
+		if err != nil {
+			return res, err
+		}
+		for _, c := range done {
+			if c.Error != "" {
+				fail(c.Kind, c.Name, c.Error)
+			}
+		}
+		if len(res.Errors) > 0 {
+			return res, nil
+		}
+	}
 	for _, iv := range b.TimeIntervals {
 		specs, _ := json.Marshal(iv.TimeIntervals)
 		if h, ok := existing[iv.Name]; ok {
@@ -337,6 +408,9 @@ func (m *Module) provision(r *http.Request, source string, b ProvisionBundle, dr
 	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_rule_groups g WHERE NOT EXISTS (SELECT 1 FROM obs_rules r WHERE r.group_id=g.id)`)
 	for _, n := range staleIv {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM obs_time_intervals WHERE name=$1 AND provisioned_from=$2`, n, source)
+	}
+	if err := m.dropSources(r, srcs); err != nil {
+		return res, err
 	}
 	m.forgetPolicies()
 	m.publishNow("/observe/time-intervals")
@@ -386,6 +460,26 @@ func (m *Module) provisionHTTP(dry bool) http.HandlerFunc {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+		if err := readFiles(&b, nil); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if !dry && len(b.Datasources) > 0 {
+			plan, err := m.provision(r, in.Source, b, true)
+			if err != nil {
+				platform.Error(w, 500, "The bundle could not be applied")
+				return
+			}
+			if plan.sensitive && len(plan.Errors) == 0 {
+				if r.Header.Get("Authorization") != "" {
+					platform.Error(w, 403, "An API key cannot set a data source's credentials, private network access or agent; declare that data source in a bundle in OBSERVE_PROVISIONING_DIR")
+					return
+				}
+				if !m.stepUp(w, r) {
+					return
+				}
+			}
+		}
 		res, err := m.provision(r, in.Source, b, dry)
 		if err != nil {
 			platform.Error(w, 500, "The bundle could not be applied")
@@ -397,6 +491,64 @@ func (m *Module) provisionHTTP(dry bool) http.HandlerFunc {
 		}
 		platform.JSON(w, status, res)
 	}
+}
+
+// readFiles fills in what a bundle keeps in other files. read is nil for a
+// bundle that did not come from a file.
+func readFiles(b *ProvisionBundle, read func(path string) ([]byte, error)) error {
+	get := func(path string, given bool) ([]byte, error) {
+		if given {
+			return nil, fmt.Errorf("file %s: give the content or a file, not both", path)
+		}
+		if read == nil {
+			return nil, fmt.Errorf("file %s: only bundles in OBSERVE_PROVISIONING_DIR can name files; put the content in the bundle", path)
+		}
+		text, err := read(path)
+		if err != nil {
+			return nil, fmt.Errorf("file %s cannot be read: %v", path, err)
+		}
+		return text, nil
+	}
+	for i := range b.Rules {
+		if f := &b.Rules[i]; f.File != "" {
+			text, err := get(f.File, f.Content != "")
+			if err != nil {
+				return err
+			}
+			f.Content = string(text)
+		}
+	}
+	for i := range b.Dashboards {
+		if d := &b.Dashboards[i]; d.File != "" {
+			text, err := get(d.File, len(d.Dashboard) > 0)
+			if err != nil {
+				return err
+			}
+			if d.Dashboard, err = json.Marshal(string(text)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// readBeside reads a file under dir. A path or a link cannot lead out of it.
+func readBeside(dir, path string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(filepath.FromSlash(path))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	text, err := io.ReadAll(io.LimitReader(f, 8<<20+1))
+	if err == nil && len(text) > 8<<20 {
+		return nil, errors.New("it is larger than 8 MiB")
+	}
+	return text, err
 }
 
 // provisionFiles applies every bundle in dir, as an administrator named
@@ -416,6 +568,10 @@ func (m *Module) provisionFiles(ctx context.Context, dir string) {
 		source := "file:" + filepath.Base(f)
 		b, err := ParseBundle(string(text))
 		if err != nil {
+			slog.Warn("Observe provisioning: bad bundle", "file", filepath.Base(f), "error", err)
+			continue
+		}
+		if err := readFiles(&b, func(path string) ([]byte, error) { return readBeside(dir, path) }); err != nil {
 			slog.Warn("Observe provisioning: bad bundle", "file", filepath.Base(f), "error", err)
 			continue
 		}

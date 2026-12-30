@@ -41,7 +41,8 @@ import (
 // within the window (fwmanage.go on the agent). One change at a time per
 // Server. Everything is off until an administrator turns Rule Changes on.
 //
-// Only WeManageIt's own nftables table is ever written; bans and unbans
+// Only WeManageIt's own nftables table, or its own part of another engine's
+// rules (fwrules/native.go), is ever written; bans and unbans
 // stay with the Fail2ban and CrowdSec modules and their own guards.
 
 // schemaRules is FW5's tables.
@@ -90,19 +91,22 @@ var openStates = []string{"approval", "queued", "applying", "confirming"}
 // RuleSet is a declared rule set and the Servers it is bound to (those the
 // caller may read).
 type RuleSet struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description"`
-	Ruleset     fwrules.Ruleset  `json:"ruleset"`
-	Digest      string           `json:"digest"`
-	Template    string           `json:"template"`
-	Version     int              `json:"version"`
-	Servers     []RuleSetServer  `json:"servers"`
-	Rules       []RuleSetRuleRow `json:"rules"`
-	CreatedBy   string           `json:"createdBy"`
-	UpdatedBy   string           `json:"updatedBy"`
-	UpdatedAt   time.Time        `json:"updatedAt"`
-	Archived    bool             `json:"archived"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Ruleset     fwrules.Ruleset `json:"ruleset"`
+	Digest      string          `json:"digest"`
+	Template    string          `json:"template"`
+	Version     int             `json:"version"`
+	Servers     []RuleSetServer `json:"servers"`
+	Groups      []RuleSetGroup  `json:"groups"`
+	// Devices are the firewall devices it is for (administrators only).
+	Devices   []RuleSetDevice  `json:"devices"`
+	Rules     []RuleSetRuleRow `json:"rules"`
+	CreatedBy string           `json:"createdBy"`
+	UpdatedBy string           `json:"updatedBy"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	Archived  bool             `json:"archived"`
 }
 
 // RuleSetRuleRow is a rule in words.
@@ -117,6 +121,8 @@ type RuleSetServer struct {
 	Name           string `json:"name"`
 	Drift          string `json:"drift"`
 	AppliedVersion int    `json:"appliedVersion"`
+	// GroupID is the group the Server has the rule set through.
+	GroupID string `json:"groupId,omitempty"`
 }
 
 // RuleSetInput creates or changes a rule set.
@@ -125,13 +131,17 @@ type RuleSetInput struct {
 	Description string          `json:"description"`
 	Ruleset     fwrules.Ruleset `json:"ruleset"`
 	Template    string          `json:"template"`
-	Servers     []string        `json:"servers"`
-	Version     int             `json:"version"`
+	// Servers are those bound by hand, Groups the groups whose Servers all
+	// have the rule set. Leaving Groups out keeps the ones it has.
+	Servers []string  `json:"servers"`
+	Groups  *[]string `json:"groups"`
+	Version int       `json:"version"`
 }
 
 // ChangeInput previews or requests a change to one Server.
 type ChangeInput struct {
-	// Kind is apply (the bound rule set) or remove (WeManageIt's table).
+	// Kind is apply (the bound rule set), remove (WeManageIt's table),
+	// isolate (cut the Server off) or release (end that).
 	Kind string `json:"kind"`
 	// ConfirmMode is auto (Core confirms once the agent reaches it after
 	// the change) or manual (a person presses Keep Rules in the window).
@@ -157,6 +167,7 @@ type ChangePreview struct {
 	EnvironmentID  string             `json:"environmentId"`
 	Server         string             `json:"server"`
 	Kind           string             `json:"kind"`
+	Engine         string             `json:"engine"`
 	RuleSetID      string             `json:"ruleSetId"`
 	RuleSetName    string             `json:"ruleSetName"`
 	RuleSetVersion int                `json:"ruleSetVersion"`
@@ -212,16 +223,18 @@ type Change struct {
 	AppliedAt       *time.Time         `json:"appliedAt"`
 	Until           *time.Time         `json:"until"`
 	FinishedAt      *time.Time         `json:"finishedAt"`
+	// Batch ties the changes of one apply to several Servers together.
+	Batch string `json:"batch,omitempty"`
 }
 
 const changeColumns = `id::text,environment_id::text,server_name,COALESCE(ruleset_id::text,''),ruleset_name,ruleset_version,kind,state,previous_digest,next_digest,diff,checks,
- window_seconds,confirm_mode,broad,approval_id,message,requested_by,requested_by_name,answered_by,created_at,applied_at,until,finished_at`
+ window_seconds,confirm_mode,broad,approval_id,message,requested_by,requested_by_name,answered_by,created_at,applied_at,until,finished_at,COALESCE(batch::text,'')`
 
 func scanChange(row pgx.Row) (Change, error) {
 	var c Change
 	var diff, checks []byte
 	err := row.Scan(&c.ID, &c.EnvironmentID, &c.Server, &c.RuleSetID, &c.RuleSetName, &c.RuleSetVersion, &c.Kind, &c.State, &c.PreviousDigest, &c.NextDigest, &diff, &checks,
-		&c.WindowSeconds, &c.ConfirmMode, &c.Broad, &c.ApprovalID, &c.Message, &c.RequestedBy, &c.RequestedByName, &c.AnsweredBy, &c.CreatedAt, &c.AppliedAt, &c.Until, &c.FinishedAt)
+		&c.WindowSeconds, &c.ConfirmMode, &c.Broad, &c.ApprovalID, &c.Message, &c.RequestedBy, &c.RequestedByName, &c.AnsweredBy, &c.CreatedAt, &c.AppliedAt, &c.Until, &c.FinishedAt, &c.Batch)
 	_ = json.Unmarshal(diff, &c.Diff)
 	_ = json.Unmarshal(checks, &c.Checks)
 	if c.Diff == nil {
@@ -268,13 +281,24 @@ func (in *RuleSetInput) clean() error {
 			return errors.New("Unknown Server")
 		}
 	}
+	if in.Groups != nil {
+		*in.Groups = uniq(*in.Groups)
+		if len(*in.Groups) > 50 {
+			return errors.New("A rule set is bound to at most 50 groups")
+		}
+		for _, g := range *in.Groups {
+			if !uuidLike(g) {
+				return errors.New("Unknown group")
+			}
+		}
+	}
 	return nil
 }
 
 func describeRules(rs fwrules.Ruleset) []RuleSetRuleRow {
 	out := []RuleSetRuleRow{}
 	for _, r := range rs.Rules {
-		t := fwrules.Describe(r)
+		t := fwrules.DescribeFor(rs.Engine, r)
 		if r.Comment != "" {
 			t += " (" + r.Comment + ")"
 		}
@@ -313,7 +337,7 @@ func (m *Module) ruleSets(ctx context.Context, u platform.User, id string, archi
 		if s.Ruleset.Rules == nil {
 			s.Ruleset.Rules = []fwrules.Rule{}
 		}
-		s.Servers = []RuleSetServer{}
+		s.Servers, s.Groups, s.Devices = []RuleSetServer{}, []RuleSetGroup{}, []RuleSetDevice{}
 		s.Rules = describeRules(s.Ruleset)
 		byID[s.ID] = len(out)
 		out = append(out, s)
@@ -325,7 +349,7 @@ func (m *Module) ruleSets(ctx context.Context, u platform.User, id string, archi
 	// Bound Servers, only those the caller may read: filtered here, before
 	// anything is returned.
 	visible := m.visibleTo(ctx, u)
-	brows, err := m.DB.Query(ctx, `SELECT b.ruleset_id::text,b.environment_id::text,e.name,b.drift,b.applied_version FROM fw_ruleset_servers b JOIN environments e ON e.id=b.environment_id ORDER BY e.name`)
+	brows, err := m.DB.Query(ctx, `SELECT b.ruleset_id::text,b.environment_id::text,e.name,b.drift,b.applied_version,COALESCE(b.group_id::text,'') FROM fw_ruleset_servers b JOIN environments e ON e.id=b.environment_id ORDER BY e.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -333,14 +357,23 @@ func (m *Module) ruleSets(ctx context.Context, u platform.User, id string, archi
 	for brows.Next() {
 		var set string
 		var s RuleSetServer
-		if brows.Scan(&set, &s.EnvironmentID, &s.Name, &s.Drift, &s.AppliedVersion) != nil {
+		if brows.Scan(&set, &s.EnvironmentID, &s.Name, &s.Drift, &s.AppliedVersion, &s.GroupID) != nil {
 			continue
 		}
 		if i, ok := byID[set]; ok && visible(s.EnvironmentID) {
 			out[i].Servers = append(out[i].Servers, s)
 		}
 	}
-	return out, brows.Err()
+	brows.Close()
+	if err := brows.Err(); err != nil {
+		return nil, err
+	}
+	if u.Role == "admin" {
+		if err := m.addDevices(ctx, out, byID); err != nil {
+			return nil, err
+		}
+	}
+	return out, m.addGroups(ctx, u, out, byID)
 }
 
 // checkServers refuses Servers that are not eligible or that the caller may
@@ -375,6 +408,12 @@ func (m *Module) createRuleSet(w http.ResponseWriter, r *http.Request) {
 	if code, err := m.checkServers(ctx, u, in.Servers); err != nil {
 		platform.Error(w, code, err.Error())
 		return
+	}
+	if in.Groups != nil {
+		if code, err := m.checkGroups(ctx, u, *in.Groups); err != nil {
+			platform.Error(w, code, err.Error())
+			return
+		}
 	}
 	id := platform.ID()
 	if code, err := m.writeRuleSet(ctx, r, u, id, in, nil); err != nil {
@@ -413,6 +452,17 @@ func (m *Module) saveRuleSet(w http.ResponseWriter, r *http.Request) {
 	all := append([]string{}, in.Servers...)
 	for _, s := range before[0].Servers {
 		all = append(all, s.EnvironmentID)
+	}
+	if in.Groups != nil {
+		// Those it leaves too: their Servers lose the rule set.
+		groups := append([]string{}, *in.Groups...)
+		for _, g := range before[0].Groups {
+			groups = append(groups, g.ID)
+		}
+		if code, err := m.checkGroups(ctx, u, uniq(groups)); err != nil {
+			platform.Error(w, code, err.Error())
+			return
+		}
 	}
 	if code, err := m.checkServers(ctx, u, uniq(all)); err != nil {
 		platform.Error(w, code, err.Error())
@@ -466,18 +516,37 @@ func (m *Module) writeRuleSet(ctx context.Context, r *http.Request, u platform.U
 			return 409, errors.New("The rule set changed since you opened it; reload and try again")
 		}
 	}
+	if fwrules.DeviceName(in.Ruleset.Engine) != "" && (len(in.Servers) > 0 || in.Groups != nil && len(*in.Groups) > 0) {
+		return 400, errors.New("A rule set for " + fwrules.EngineName(in.Ruleset.Engine) + " is chosen on the firewall's connection, not bound to Servers")
+	}
+	if before != nil {
+		if err = devicesTake(ctx, tx, id, in.Ruleset); err != nil {
+			return 409, err
+		}
+	}
 	// Bindings: a Server has one rule set; binding it here moves it.
-	if _, err = tx.Exec(ctx, `DELETE FROM fw_ruleset_servers WHERE ruleset_id::text=$1 AND NOT (environment_id::text = ANY($2))`, id, in.Servers); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM fw_ruleset_servers WHERE ruleset_id::text=$1 AND group_id IS NULL AND NOT (environment_id::text = ANY($2))`, id, in.Servers); err != nil {
 		return 500, errors.New("Could not save the rule set")
 	}
 	for _, env := range in.Servers {
 		if _, err = tx.Exec(ctx, `INSERT INTO fw_ruleset_servers(environment_id,ruleset_id,bound_by,bound_at) VALUES($1::uuid,$2::uuid,$3,$4)
- ON CONFLICT(environment_id) DO UPDATE SET ruleset_id=EXCLUDED.ruleset_id,bound_by=EXCLUDED.bound_by,bound_at=EXCLUDED.bound_at WHERE fw_ruleset_servers.ruleset_id<>EXCLUDED.ruleset_id`,
+ ON CONFLICT(environment_id) DO UPDATE SET ruleset_id=EXCLUDED.ruleset_id,group_id=NULL,bound_by=EXCLUDED.bound_by,bound_at=EXCLUDED.bound_at WHERE fw_ruleset_servers.ruleset_id<>EXCLUDED.ruleset_id OR fw_ruleset_servers.group_id IS NOT NULL`,
 			env, id, u.Username, now); err != nil {
 			return 500, errors.New("Could not save the rule set")
 		}
 	}
-	after := map[string]any{"name": in.Name, "rules": describeRules(in.Ruleset), "inputPolicy": in.Ruleset.InputPolicy, "digest": digest, "servers": in.Servers}
+	if in.Groups != nil {
+		if _, err = tx.Exec(ctx, `DELETE FROM fw_ruleset_groups WHERE ruleset_id::text=$1 AND NOT (group_id::text = ANY($2))`, id, *in.Groups); err != nil {
+			return 500, errors.New("Could not save the rule set")
+		}
+		for _, g := range *in.Groups {
+			if _, err = tx.Exec(ctx, `INSERT INTO fw_ruleset_groups(group_id,ruleset_id,bound_by,bound_at) VALUES($1::uuid,$2::uuid,$3,$4)
+ ON CONFLICT(group_id) DO UPDATE SET ruleset_id=EXCLUDED.ruleset_id,bound_by=EXCLUDED.bound_by,bound_at=EXCLUDED.bound_at WHERE fw_ruleset_groups.ruleset_id<>EXCLUDED.ruleset_id`, g, id, u.Username, now); err != nil {
+				return 500, errors.New("Could not save the rule set")
+			}
+		}
+	}
+	after := map[string]any{"engine": in.Ruleset.Engine, "groups": in.Groups, "name": in.Name, "rules": describeRules(in.Ruleset), "inputPolicy": in.Ruleset.InputPolicy, "digest": digest, "servers": in.Servers}
 	var prev any
 	if before != nil {
 		servers := []string{}
@@ -491,6 +560,9 @@ func (m *Module) writeRuleSet(ctx context.Context, r *http.Request, u platform.U
 	}
 	if err = live.Publish(ctx, tx, "/firewall/rules"); err != nil || tx.Commit(ctx) != nil {
 		return 500, errors.New("Could not save the rule set")
+	}
+	if err := m.syncGroups(context.WithoutCancel(ctx)); err != nil {
+		slog.WarnContext(ctx, "Firewall: could not follow the groups; trying again within a minute", "error", err)
 	}
 	for _, env := range in.Servers {
 		m.evaluateDrift(context.WithoutCancel(ctx), env)
@@ -511,9 +583,9 @@ func (m *Module) archiveRuleSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var bound int
-	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_ruleset_servers WHERE ruleset_id::text=$1`, id).Scan(&bound)
+	_ = m.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM fw_ruleset_servers WHERE ruleset_id::text=$1)+(SELECT count(*) FROM fw_ruleset_groups WHERE ruleset_id::text=$1)+(SELECT count(*) FROM fw_devices WHERE ruleset_id::text=$1)`, id).Scan(&bound)
 	if bound > 0 {
-		platform.Error(w, 409, "Unbind this rule set from its Servers first")
+		platform.Error(w, 409, "Unbind this rule set from its Servers, groups and firewall devices first")
 		return
 	}
 	tag, err := m.DB.Exec(ctx, `UPDATE fw_rulesets SET archived_at=$2,updated_by=$3,updated_at=$2 WHERE id::text=$1 AND archived_at IS NULL`, id, m.now().UTC(), u.Username)
@@ -610,6 +682,14 @@ func cleanManaged(st *agentprotocol.ManagedState) *agentprotocol.ManagedState {
 		return nil
 	}
 	out := &agentprotocol.ManagedState{Writable: st.Writable, Message: printable(st.Message, 300), Present: st.Present, Readable: st.Readable}
+	if fwrules.KnownEngine(st.Engine) {
+		out.Engine = st.Engine
+	}
+	for _, e := range st.Engines {
+		if fwrules.KnownEngine(e) && !contains(out.Engines, e) {
+			out.Engines = append(out.Engines, e)
+		}
+	}
 	switch {
 	case st.Digest == fwrules.DigestAbsent:
 		out.Digest, out.Present, out.Readable = fwrules.DigestAbsent, false, true
@@ -630,6 +710,12 @@ func cleanManaged(st *agentprotocol.ManagedState) *agentprotocol.ManagedState {
 	if uuidLike(st.Confirmed) {
 		out.Confirmed = st.Confirmed
 	}
+	if fwrules.ValidateProbes(st.Keep) == nil {
+		for _, p := range st.Keep {
+			p.Name = printable(p.Name, 120)
+			out.Keep = append(out.Keep, p)
+		}
+	}
 	if rb := st.LastRollback; rb != nil && (uuidLike(rb.ChangeID) || rb.ChangeID == "") {
 		out.LastRollback = &agentprotocol.ManagedRollback{ChangeID: rb.ChangeID, At: rb.At.UTC(), Reason: printable(rb.Reason, 300), OK: rb.OK}
 	}
@@ -646,9 +732,11 @@ const (
 	DriftNone       = "none"        // no rule set and no table
 	DriftUnknown    = "unknown"     // the agent cannot say (old agent, read failed)
 	DriftChanging   = "changing"    // a change is under way
+	DriftIsolated   = "isolated"    // cut off on purpose (isolate.go)
 )
 
 // driftOf compares declared, applied and observed.
+// An isolated Server is compared with its isolation (isolate.go) instead.
 func driftOf(b *binding, st *agentprotocol.ManagedState, busy bool) string {
 	switch {
 	case st == nil || st.Digest == "":
@@ -684,6 +772,9 @@ func (m *Module) evaluateDrift(ctx context.Context, env string) {
 		return
 	}
 	st, _, _ := m.managedOf(ctx, env)
+	if m.evaluateIsolation(ctx, env, st) {
+		return
+	}
 	d := driftOf(b, st, m.busy(ctx, env))
 	if b != nil && d != b.Drift {
 		_, _ = m.DB.Exec(ctx, `UPDATE fw_ruleset_servers SET drift=$2,drift_since=$3 WHERE environment_id::text=$1`, env, d, m.now().UTC())
@@ -695,16 +786,16 @@ func (m *Module) evaluateDrift(ctx context.Context, env string) {
 		if m.Raise != nil && (b == nil || b.Drift != d) {
 			var server string
 			_ = m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1`, env).Scan(&server)
-			msg := "WeManageIt's firewall table on " + server + " differs from what was last applied. Adopt what is there, or apply the rule set again."
+			msg := "WeManageIt's firewall rules on " + server + " differ from what was last applied. Adopt what is there, or apply the rule set again."
 			if d == DriftMissing {
-				msg = "WeManageIt's firewall table is gone from " + server + " (a restart, or another tool flushed the ruleset). Apply the rule set again."
+				msg = "WeManageIt's firewall rules are gone from " + server + " (a restart, or another tool flushed the ruleset). Apply the rule set again."
 			}
 			_ = m.Raise(ctx, alerts.Event{Key: key, Type: alerts.FirewallDrift, Level: "warning", EnvironmentID: env, ResourceKind: "environment", ResourceID: env, ResourceName: server,
 				Title: "Firewall rules drifted on " + server, Message: msg, Details: map[string]string{"drift": d}})
 		}
 	case DriftInSync, DriftNotApplied, DriftNone:
 		if m.Resolve != nil && b != nil && (b.Drift == DriftDrifted || b.Drift == DriftMissing) {
-			_ = m.Resolve(ctx, key, "WeManageIt's firewall table matches what was applied")
+			_ = m.Resolve(ctx, key, "WeManageIt's firewall rules match what was applied")
 		}
 	}
 }
@@ -728,7 +819,9 @@ type ManagedView struct {
 	CheckedAt     *time.Time                  `json:"checkedAt"`
 	Open          *Change                     `json:"open"`
 	History       []Change                    `json:"history"`
-	MayChange     bool                        `json:"mayChange"`
+	// Isolation is set while the Server is cut off on purpose.
+	Isolation *Isolation `json:"isolation"`
+	MayChange bool       `json:"mayChange"`
 }
 
 func (m *Module) managedView(w http.ResponseWriter, r *http.Request) {
@@ -765,6 +858,9 @@ func (m *Module) managedView(w http.ResponseWriter, r *http.Request) {
 		v.Message = ErrAgentPredatesChanges.Error()
 	}
 	v.Drift = driftOf(b, st, m.busy(ctx, env))
+	if v.Isolation = m.isolationOf(ctx, env); v.Isolation != nil {
+		v.Drift = v.Isolation.drift(st, m.busy(ctx, env))
+	}
 	rows, err := m.DB.Query(ctx, `SELECT `+changeColumns+` FROM fw_rule_applications WHERE environment_id::text=$1 ORDER BY created_at DESC LIMIT 20`, env)
 	if err == nil {
 		for rows.Next() {
@@ -877,8 +973,8 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	if in.Kind == "" {
 		in.Kind, p.Kind = "apply", "apply"
 	}
-	if in.Kind != "apply" && in.Kind != "remove" {
-		return p, refuse(400, "A change applies the rule set or removes WeManageIt's table")
+	if in.Kind != "apply" && in.Kind != "remove" && in.Kind != "isolate" && in.Kind != "release" {
+		return p, refuse(400, "A change applies the rule set, removes WeManageIt's rules, or isolates or releases the Server")
 	}
 	p.ConfirmMode = firstNonEmpty(in.ConfirmMode, "auto")
 	if p.ConfirmMode != "auto" && p.ConfirmMode != "manual" {
@@ -918,7 +1014,7 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	case st.Pending != nil:
 		return p, refuse(409, "A change waits for confirmation on this Server")
 	case st.Digest == "":
-		return p, refuse(409, "WeManageIt's table could not be read on this Server; try again")
+		return p, refuse(409, "WeManageIt's rules could not be read on this Server; try again")
 	}
 	p.PreviousDigest = st.Digest
 	if st.Readable && st.Ruleset != nil {
@@ -928,7 +1024,22 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	if err != nil {
 		return p, refuse(500, "Could not read the rule set")
 	}
-	if in.Kind == "apply" {
+	isolated := m.isolationOf(ctx, env)
+	switch {
+	case isolated != nil && in.Kind != "release":
+		return p, refuse(409, "This Server is isolated; release it first")
+	case isolated == nil && in.Kind == "release":
+		return p, refuse(409, "This Server is not isolated")
+	}
+	p.probes = m.managementProbes(ctx, r, env, s)
+	switch in.Kind {
+	case "isolate":
+		if err := m.prepareIsolation(ctx, &p, st, env); err != nil {
+			return p, err
+		}
+	case "release":
+		p.next, p.RuleSetName, p.ConfirmRuleSet = isolated.previous, "Isolation", "release"
+	case "apply":
 		if b == nil {
 			return p, refuse(409, "No rule set is bound to this Server")
 		}
@@ -937,11 +1048,17 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 			return p, refuse(409, "The rule set is not valid: "+err.Error())
 		}
 		p.next = &rs
+		if engines := writableEngines(st); !contains(engines, rs.Engine) {
+			return p, refuse(409, fwrules.EngineName(rs.Engine)+" is not in use on this Server, or its agent cannot change it. It can write to "+engineNames(engines)+".")
+		}
+		if st.Present && st.Engine != rs.Engine {
+			return p, refuse(409, "WeManageIt's rules on this Server are in "+fwrules.EngineName(st.Engine)+". Remove them first, then apply this rule set to "+fwrules.EngineName(rs.Engine)+".")
+		}
 		p.RuleSetID, p.RuleSetName, p.RuleSetVersion = b.RuleSetID, b.Name, b.Version
 		p.ConfirmRuleSet = b.Name
-	} else {
+	default:
 		if !st.Present {
-			return p, refuse(409, "WeManageIt has no table on this Server")
+			return p, refuse(409, "WeManageIt has no rules on this Server")
 		}
 		p.ConfirmRuleSet = "remove"
 		if b != nil {
@@ -952,15 +1069,20 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	p.NextDigest = fwrules.Digest(p.next)
 	script := fwrules.RenderTarget(p.next)
 	p.Script, p.ScriptDigest = script, fwrules.ScriptDigest(script)
+	p.Engine = st.Engine
+	if p.next != nil {
+		p.Engine = p.next.Engine
+	} else if p.Engine != "" {
+		p.Script = removalText(p.Engine)
+	}
 	before := fwrules.Listing(p.previous)
 	if st.Digest == fwrules.DigestForeign {
-		before = "# WeManageIt's table was changed outside WeManageIt; it is replaced whole, and a rollback removes it"
-		p.Warnings = append(p.Warnings, "WeManageIt's table on this Server was changed outside WeManageIt. The change replaces it whole, and a rollback removes the table rather than restore those changes.")
+		before = "# WeManageIt's rules were changed outside WeManageIt; they are replaced whole, and a rollback removes them"
+		p.Warnings = append(p.Warnings, "WeManageIt's rules on this Server were changed outside WeManageIt. The change replaces them whole, and a rollback removes them rather than restore those changes.")
 	}
 	p.Diff = fwrules.Diff(before, fwrules.Listing(p.next))
 	p.Added, p.Removed = fwrules.Changed(p.Diff)
 	p.Unchanged = p.PreviousDigest == p.NextDigest
-	p.probes = m.managementProbes(ctx, r, env, s)
 	if len(p.probes) > fwrules.MaxProbes {
 		return p, refuse(409, errTooManyPaths.Error())
 	}
@@ -975,6 +1097,21 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 			why, bad := blocked[i]
 			p.Checks = append(p.Checks, ProbeCheck{Name: pr.Name, OK: !bad, Rule: why})
 			p.Blocked = p.Blocked || bad
+		}
+	}
+	// A management path that only one of the replaced rules kept open: what
+	// decides now is the engine's own rules, which the checks above do not
+	// read. A person who still gets in confirms such a change.
+	if p.previous != nil && p.previous.Engine != "" {
+		var closing []string
+		for _, pr := range p.probes {
+			if fwrules.Opened(p.previous, pr) != "" && fwrules.Opened(p.next, pr) == "" {
+				closing = append(closing, pr.Name)
+			}
+		}
+		if len(closing) > 0 {
+			p.ConfirmMode, p.Broad = "manual", true
+			p.Warnings = append(p.Warnings, "The rule that allowed "+strings.Join(closing, ", ")+" goes away. "+fwrules.EngineName(p.previous.Engine)+"'s own rules then decide, so check that you can still sign in before you keep the change.")
 		}
 	}
 	// Broad: removing the table, a new default for incoming traffic, a drop
@@ -1000,7 +1137,7 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 			}
 		}
 	}
-	p.Broad = p.Broad || in.Kind == "remove" || prevPolicy != nextPolicy || p.Added+p.Removed > broadLines || st.Digest == fwrules.DigestForeign
+	p.Broad = p.Broad || in.Kind != "apply" || prevPolicy != nextPolicy || p.Added+p.Removed > broadLines || st.Digest == fwrules.DigestForeign
 	switch s.RuleApproval {
 	case "always":
 		p.NeedsApproval = true
@@ -1011,30 +1148,95 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	}
 	// Warnings that always show.
 	docker := containerHost(ctx, m, env)
-	if p.next != nil && p.next.InputPolicy == fwrules.Drop {
+	if in.Kind == "isolate" {
+		p.Warnings = append(p.Warnings, isolationWarnings(*p.next, docker)...)
+	} else if p.next != nil && p.next.InputPolicy == fwrules.Drop {
 		if docker && !allowsContainers(*p.next) {
 			p.Warnings = append(p.Warnings, "Docker runs on this Server: with incoming traffic dropped by default, containers cannot reach services on the host unless a rule allows docker0 and br-* (the templates do).")
 		}
 		p.Warnings = append(p.Warnings, "Incoming traffic no rule allows is dropped.")
 	}
-	if p.next != nil && docker {
+	if p.next != nil && docker && in.Kind != "isolate" && !filtersContainers(*p.next) {
 		// Published ports are DNAT-ed in prerouting and forwarded to the
 		// container: they never pass the input chain, so neither a default
-		// drop nor a drop rule here filters them.
-		p.Warnings = append(p.Warnings, "Docker runs on this Server: ports it publishes are forwarded to containers and do not pass these rules, so they stay reachable whatever the rules say. Bind them to 127.0.0.1 or filter them in Docker's DOCKER-USER chain.")
+		// drop nor an incoming rule here filters them.
+		p.Warnings = append(p.Warnings, "Docker runs on this Server: ports it publishes are forwarded to containers and do not pass the incoming rules, so they stay reachable. "+containerAdvice(p.next.Engine))
 	}
-	if controlling == agentprotocol.EngineUFW || controlling == agentprotocol.EngineFirewalld {
-		p.Warnings = append(p.Warnings, "This table works beside "+engineName(controlling)+": it can only narrow what "+engineName(controlling)+" allows.")
+	if p.next != nil && in.Kind != "isolate" && p.next.Engine == "" && fwrules.KnownEngine(controlling) && controlling != "" {
+		p.Warnings = append(p.Warnings, "This table works beside "+fwrules.EngineName(controlling)+": it can only narrow what "+fwrules.EngineName(controlling)+" allows. To open ports too, write the rule set for "+fwrules.EngineName(controlling)+".")
+	}
+	if p.Engine == fwrules.Firewalld {
+		p.Warnings = append(p.Warnings, "firewalld loads its configuration again for this: rules that were only added at run time, without --permanent, are lost.")
 	}
 	if in.Kind == "remove" {
-		p.Warnings = append(p.Warnings, "Removing WeManageIt's table lets through everything it dropped.")
+		if p.Engine == "" {
+			p.Warnings = append(p.Warnings, "Removing WeManageIt's table lets through everything it dropped.")
+		} else {
+			p.Warnings = append(p.Warnings, "Removing WeManageIt's rules leaves "+fwrules.EngineName(p.Engine)+"'s own rules to decide.")
+		}
+	}
+	if in.Kind == "release" && p.next == nil {
+		p.Warnings = append(p.Warnings, "WeManageIt had no rules on this Server before, so it goes back to the Server's own firewall.")
 	}
 	p.Digest = previewDigest(p)
 	return p, nil
 }
 
-func engineName(id string) string {
-	return map[string]string{agentprotocol.EngineUFW: "UFW", agentprotocol.EngineFirewalld: "firewalld"}[id]
+// writableEngines are the engines an agent can write now; one that names
+// none knows only WeManageIt's own table.
+func writableEngines(st *agentprotocol.ManagedState) []string {
+	if st == nil || !st.Writable {
+		return []string{}
+	}
+	if len(st.Engines) == 0 {
+		return []string{""}
+	}
+	return st.Engines
+}
+
+func engineNames(ids []string) string {
+	names := []string{}
+	for _, id := range ids {
+		names = append(names, fwrules.EngineName(id))
+	}
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, ", ")
+}
+
+// removalText says what removing WeManageIt's rules from an engine does.
+func removalText(engine string) string {
+	switch {
+	case fwrules.UsesChains(engine):
+		t := "# Remove the chains " + fwrules.ChainIn + ", " + fwrules.ChainOut + " and " + fwrules.ChainDocker + " and the jumps to them\n"
+		if engine != fwrules.IPTables {
+			t += "# Remove WeManageIt's lines from " + fwrules.EngineName(engine) + "'s hook, and " + fwrules.ChainRulesDir + "\n"
+		}
+		return t
+	case engine == fwrules.UFW:
+		return "# Remove WeManageIt's lines from " + fwrules.UFWBefore + " and " + fwrules.UFWBefore6 + ", and reload UFW\n"
+	}
+	return "# Remove " + fwrules.FirewalldIn + " and " + fwrules.FirewalldOut + ", and reload firewalld\n"
+}
+
+func filtersContainers(rs fwrules.Ruleset) bool {
+	if rs.ForwardPolicy == fwrules.Drop {
+		return true
+	}
+	for _, r := range rs.Rules {
+		if r.Direction == fwrules.Container {
+			return true
+		}
+	}
+	return false
+}
+
+func containerAdvice(engine string) string {
+	if engine == "" || fwrules.UsesChains(engine) {
+		return "Add a rule for published ports to filter them."
+	}
+	return "Bind them to 127.0.0.1, or filter them with WeManageIt's own table or iptables."
 }
 
 func containerHost(ctx context.Context, m *Module, env string) bool {
@@ -1145,7 +1347,8 @@ func (m *Module) requestChange(w http.ResponseWriter, r *http.Request) {
 	if m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
-	if m.ChangeGate != nil {
+	// Containing an attack does not wait for the end of a change freeze.
+	if m.ChangeGate != nil && p.Kind != "isolate" && p.Kind != "release" {
 		label := "Firewall rules " + p.RuleSetName + " on " + p.Server
 		if p.Kind == "remove" {
 			label = "Remove WeManageIt's firewall rules on " + p.Server
@@ -1167,29 +1370,11 @@ func (m *Module) requestChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.firewall.change:' || $1))`, env); err != nil {
-		platform.Error(w, 500, "Could not start the change")
+	if err = lockChange(ctx, tx, env); err != nil {
+		writeChangeError(w, err)
 		return
 	}
-	var open int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM fw_rule_applications WHERE environment_id::text=$1 AND state = ANY($2)`, env, openStates).Scan(&open); err != nil || open > 0 {
-		platform.Error(w, 409, "Another change to this Server's firewall is waiting or under way; one runs at a time")
-		return
-	}
-	prev, _ := json.Marshal(p.previous)
-	next, _ := json.Marshal(p.next)
-	diff, _ := json.Marshal(p.Diff)
-	checks, _ := json.Marshal(p.Checks)
-	probes, _ := json.Marshal(p.probes)
-	var setID any
-	if p.RuleSetID != "" {
-		setID = p.RuleSetID
-	}
-	if _, err = tx.Exec(ctx, `INSERT INTO fw_rule_applications(id,environment_id,server_name,ruleset_id,ruleset_name,ruleset_version,kind,state,previous,next,previous_digest,next_digest,script_digest,
- diff,checks,probes,digest,window_seconds,confirm_mode,broad,requested_by,requested_by_name,created_at)
- VALUES($1,$2::uuid,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
-		id, env, p.Server, setID, p.RuleSetName, p.RuleSetVersion, p.Kind, state, nullJSON(prev), nullJSON(next), p.PreviousDigest, p.NextDigest, p.ScriptDigest,
-		diff, checks, probes, p.Digest, p.WindowSeconds, p.ConfirmMode, p.Broad, u.ID, u.Username, m.now().UTC()); err != nil {
+	if err = m.insertChange(ctx, tx, id, p, u, state, "", 0); err != nil {
 		platform.Error(w, 500, "Could not start the change")
 		return
 	}
@@ -1200,8 +1385,13 @@ func (m *Module) requestChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		what := "apply the rule set " + p.RuleSetName + " (version " + strconv.Itoa(p.RuleSetVersion) + ")"
-		if p.Kind == "remove" {
-			what = "remove WeManageIt's firewall table"
+		switch p.Kind {
+		case "remove":
+			what = "remove WeManageIt's firewall rules"
+		case "isolate":
+			what = "isolate the Server: only the management addresses, the agent and DNS stay reachable,"
+		case "release":
+			what = "end the isolation and bring back the rules from before it"
 		}
 		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: RulesApprovalKind, RunID: id, Key: "change", SourceID: id, SourceName: "Firewall Rules",
 			Title:       "Firewall change on " + p.Server,
@@ -1232,6 +1422,42 @@ func (m *Module) requestChange(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 202, c)
 }
 
+// lockChange lets one request at a time start a change on a Server, and
+// refuses when one is open there.
+func lockChange(ctx context.Context, tx pgx.Tx, env string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.firewall.change:' || $1))`, env); err != nil {
+		return refuse(500, "Could not start the change")
+	}
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM fw_rule_applications WHERE environment_id::text=$1 AND state = ANY($2)`, env, openStates).Scan(&open); err != nil || open > 0 {
+		return refuse(409, "Another change to this Server's firewall is waiting or under way; one runs at a time")
+	}
+	return nil
+}
+
+// insertChange writes a previewed change down, on its own or as one of a
+// batch.
+func (m *Module) insertChange(ctx context.Context, tx pgx.Tx, id string, p ChangePreview, u platform.User, state, batch string, pos int) error {
+	prev, _ := json.Marshal(p.previous)
+	next, _ := json.Marshal(p.next)
+	diff, _ := json.Marshal(p.Diff)
+	checks, _ := json.Marshal(p.Checks)
+	probes, _ := json.Marshal(p.probes)
+	var setID, batchID any
+	if p.RuleSetID != "" {
+		setID = p.RuleSetID
+	}
+	if batch != "" {
+		batchID = batch
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO fw_rule_applications(id,environment_id,server_name,ruleset_id,ruleset_name,ruleset_version,kind,state,previous,next,previous_digest,next_digest,script_digest,
+ diff,checks,probes,digest,window_seconds,confirm_mode,broad,requested_by,requested_by_name,created_at,batch,batch_pos)
+ VALUES($1,$2::uuid,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::uuid,$25)`,
+		id, p.EnvironmentID, p.Server, setID, p.RuleSetName, p.RuleSetVersion, p.Kind, state, nullJSON(prev), nullJSON(next), p.PreviousDigest, p.NextDigest, p.ScriptDigest,
+		diff, checks, probes, p.Digest, p.WindowSeconds, p.ConfirmMode, p.Broad, u.ID, u.Username, m.now().UTC(), batchID, pos)
+	return err
+}
+
 func nullJSON(b []byte) any {
 	if string(b) == "null" {
 		return nil
@@ -1246,8 +1472,16 @@ func (m *Module) ChangeApprovalPermit(ctx context.Context, a approvals.Approval,
 	if err != nil {
 		return false, "The change is not found"
 	}
-	if !m.mayRules(ctx, u) || !m.canExecute(ctx, u, c.EnvironmentID) {
-		return false, "Answering needs the Firewall Rule Changes right and execute access to the Server"
+	envs := []string{c.EnvironmentID}
+	if c.Batch != "" {
+		if err := m.DB.QueryRow(ctx, `SELECT array_agg(environment_id::text) FROM fw_rule_applications WHERE batch::text=$1`, c.Batch).Scan(&envs); err != nil {
+			return false, "The change is not found"
+		}
+	}
+	for _, env := range envs {
+		if !m.mayRules(ctx, u) || !m.canExecute(ctx, u, env) {
+			return false, "Answering needs the Firewall Rule Changes right and execute access to every Server it changes"
+		}
 	}
 	return true, ""
 }
@@ -1255,19 +1489,23 @@ func (m *Module) ChangeApprovalPermit(ctx context.Context, a approvals.Approval,
 // ChangeApprovalResolved runs an approved change, or closes a rejected one.
 func (m *Module) ChangeApprovalResolved(ctx context.Context, a approvals.Approval) {
 	if a.State != "approved" {
-		tag, err := m.DB.Exec(ctx, `UPDATE fw_rule_applications SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE id::text=$1 AND state='approval'`, a.RunID, a.Failure(), a.Responder, m.now().UTC())
+		tag, err := m.DB.Exec(ctx, `UPDATE fw_rule_applications SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE (id::text=$1 OR batch=(SELECT batch FROM fw_rule_applications WHERE id::text=$1)) AND state='approval'`, a.RunID, a.Failure(), a.Responder, m.now().UTC())
 		if err == nil && tag.RowsAffected() > 0 {
 			_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: a.Responder, Action: "firewall.rules.change.rejected", Resource: a.RunID, Outcome: "success", Details: map[string]any{"approval": a.ID, "state": a.State}})
 			_ = live.Publish(ctx, m.DB, "/firewall/rules")
 		}
 		return
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE fw_rule_applications SET state='queued',answered_by=$2 WHERE id::text=$1 AND state='approval'`, a.RunID, a.Responder)
+	tag, err := m.DB.Exec(ctx, `UPDATE fw_rule_applications SET state='queued',answered_by=$2 WHERE (id::text=$1 OR batch=(SELECT batch FROM fw_rule_applications WHERE id::text=$1)) AND state='approval'`, a.RunID, a.Responder)
 	if err != nil || tag.RowsAffected() == 0 {
 		return
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: a.Responder, Action: "firewall.rules.change.approved", Resource: a.RunID, Outcome: "success", Details: map[string]any{"approval": a.ID}})
 	_ = live.Publish(ctx, m.DB, "/firewall/rules")
+	if batch := m.batchOf(ctx, a.RunID); batch != "" {
+		m.advanceBatch(ctx, batch)
+		return
+	}
 	m.launchChange(a.RunID)
 }
 
@@ -1354,6 +1592,11 @@ func (m *Module) changeAudit(ctx context.Context, c changeRow, action, outcome s
 func (m *Module) finishChange(ctx context.Context, id, from, state, msg string) bool {
 	tag, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE fw_rule_applications SET state=$3,message=$4,finished_at=$5 WHERE id::text=$1 AND state=$2`, id, from, state, clip(msg, 500), m.now().UTC())
 	ok := err == nil && tag.RowsAffected() > 0
+	if ok {
+		if batch := m.batchOf(context.WithoutCancel(ctx), id); batch != "" {
+			m.advanceBatch(ctx, batch)
+		}
+	}
 	_ = live.Publish(context.WithoutCancel(ctx), m.DB, "/firewall/rules")
 	return ok
 }
@@ -1361,6 +1604,7 @@ func (m *Module) finishChange(ctx context.Context, id, from, state, msg string) 
 // noteApplied records that a Server now has what a change applied.
 func (m *Module) noteApplied(ctx context.Context, c changeRow) {
 	ctx = context.WithoutCancel(ctx)
+	m.noteIsolation(ctx, c)
 	if c.Kind == "remove" {
 		_, _ = m.DB.Exec(ctx, `UPDATE fw_ruleset_servers SET applied_digest=$2,applied_version=0,applied_at=$3 WHERE environment_id::text=$1`, c.EnvironmentID, fwrules.DigestAbsent, m.now().UTC())
 	} else {
@@ -1408,7 +1652,8 @@ func (m *Module) runChange(ctx context.Context, id string) error {
 	if st, _, _ := m.managedOf(ctx, c.EnvironmentID); st == nil || st.Digest != c.PreviousDigest {
 		return fail("WeManageIt's table on this Server changed since the preview; preview the change again")
 	}
-	res, err := m.Apply(ctx, t.Agent, agentprotocol.FirewallApplyRequest{ChangeID: id, Ruleset: c.next, ScriptDigest: c.scriptDigest, PreviousDigest: c.PreviousDigest, WindowSeconds: c.WindowSeconds, Probes: c.probes})
+	res, err := m.Apply(ctx, t.Agent, agentprotocol.FirewallApplyRequest{ChangeID: id, Ruleset: c.next, ScriptDigest: c.scriptDigest, PreviousDigest: c.PreviousDigest, WindowSeconds: c.WindowSeconds, Probes: c.probes,
+		Cut: c.Kind == "isolate"})
 	if err != nil {
 		return fail("The agent did not answer (" + printable(err.Error(), 200) + "). If it applied the change, it restores the previous rules by itself when the window ends.")
 	}
@@ -1437,7 +1682,7 @@ func (m *Module) runChange(ctx context.Context, id string) error {
 	if res.Until != nil && res.Until.Before(until.Add(time.Minute)) {
 		until = res.Until.UTC()
 	}
-	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE fw_rule_applications SET state='confirming',applied_at=$2,until=$3 WHERE id::text=$1 AND state='applying'`, id, m.now().UTC(), until); err != nil {
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE fw_rule_applications SET state='confirming',applied_at=$2,until=$3,message=$4 WHERE id::text=$1 AND state='applying'`, id, m.now().UTC(), until, res.Message); err != nil {
 		return err
 	}
 	m.changeAudit(ctx, c, "firewall.rules.change.apply", "success", map[string]any{"result": "applied", "until": until})
@@ -1508,7 +1753,7 @@ func (m *Module) confirmChange(ctx context.Context, id, by string) (bool, error)
 	details := map[string]any{"by": firstNonEmpty(by, "Core, once the agent reached it after the change")}
 	switch res.State {
 	case agentprotocol.ChangeConfirmed:
-		if m.finishChange(ctx, id, "confirming", "confirmed", "") {
+		if m.finishChange(ctx, id, "confirming", "confirmed", c.Message) {
 			m.changeAudit(ctx, c, "firewall.rules.change.confirm", "success", details)
 			m.noteApplied(ctx, c)
 		}
@@ -1586,7 +1831,12 @@ func (m *Module) undo(ctx context.Context, id, why, by string) error {
 			return errors.New("The change already moved on; reload")
 		}
 		if m.CloseApproval != nil && c.State == "approval" {
-			m.CloseApproval(ctx, RulesApprovalKind, id)
+			// A batch has one approval, on its first change.
+			asked := id
+			if c.Batch != "" {
+				_ = m.DB.QueryRow(ctx, `SELECT id::text FROM fw_rule_applications WHERE batch::text=$1 AND batch_pos=0`, c.Batch).Scan(&asked)
+			}
+			m.CloseApproval(ctx, RulesApprovalKind, asked)
 		}
 		m.changeAudit(ctx, c, "firewall.rules.change.cancel", "success", map[string]any{"by": by})
 		return nil
@@ -1708,7 +1958,7 @@ func (m *Module) adoptObserved(w http.ResponseWriter, r *http.Request) {
 	}
 	var shared int
 	if b != nil {
-		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_ruleset_servers WHERE ruleset_id::text=$1`, b.RuleSetID).Scan(&shared)
+		_ = m.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM fw_ruleset_servers WHERE ruleset_id::text=$1)+(SELECT count(*) FROM fw_ruleset_groups WHERE ruleset_id::text=$1)`, b.RuleSetID).Scan(&shared)
 	}
 	var in RuleSetInput
 	var before *RuleSet
@@ -1781,7 +2031,7 @@ func (m *Module) settleChanges(ctx context.Context) {
 				m.changeAudit(ctx, c, "firewall.rules.change.rollback", "success", map[string]any{"by": "the agent", "reason": st.LastRollback.Reason, "restored": st.LastRollback.OK})
 			}
 		case st != nil && st.Confirmed == d.id:
-			if m.finishChange(ctx, d.id, "confirming", "confirmed", "") {
+			if m.finishChange(ctx, d.id, "confirming", "confirmed", c.Message) {
 				m.changeAudit(ctx, c, "firewall.rules.change.confirm", "success", map[string]any{"by": "found confirmed on the agent"})
 				m.noteApplied(ctx, c)
 			}
@@ -1792,6 +2042,7 @@ func (m *Module) settleChanges(ctx context.Context) {
 		}
 		m.evaluateDrift(ctx, d.env)
 	}
+	defer m.resumeBatches(ctx)
 	// Changes whose Core stopped while applying them. (A queued change left
 	// by a stopped Core is cancelled with Roll Back, or by the kill switch.)
 	if tag, err := m.DB.Exec(ctx, `UPDATE fw_rule_applications SET state='failed',message='Interrupted: Core stopped while applying; the agent restores the previous rules unless confirmed',finished_at=$2
@@ -1803,6 +2054,7 @@ func (m *Module) settleChanges(ctx context.Context) {
 // stopAllChanges is the kill switch: waiting changes are cancelled and
 // changes in their window rolled back.
 func (m *Module) stopAllChanges(ctx context.Context, by string) {
+	m.stopDeviceChanges(ctx, by)
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM fw_rule_applications WHERE state IN ('approval','queued','confirming')`)
 	if err != nil {
 		return

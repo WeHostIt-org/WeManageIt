@@ -503,6 +503,14 @@ func (m *Module) Exists(ctx context.Context, workspace, name string) bool {
 	return ok
 }
 
+// TypeOf is the type of a workspace's resource, or "" when it has none of
+// that name.
+func (m *Module) TypeOf(ctx context.Context, workspace, name string) string {
+	var kind string
+	_ = m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE workspace_id::text=$1 AND name=$2`, workspace, name).Scan(&kind)
+	return kind
+}
+
 // databaseTypes are the types that can borrow a short-lived account.
 var databaseTypes = []string{"postgresql", "mysql", "mssql"}
 

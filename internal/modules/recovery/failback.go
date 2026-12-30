@@ -163,7 +163,7 @@ func failbackStep(s Step, saved CutoverState) (Step, string) {
 	case StepManual, StepApproval, StepNotify, StepCheck:
 		n.Type, n.Instructions = s.Type, s.Instructions
 		if s.Type == StepCheck {
-			n.Retries = s.Retries
+			n.Retries, n.Monitor = s.Retries, s.Monitor
 		}
 	default:
 		manual("Undo: ", "Undo this step by hand.")

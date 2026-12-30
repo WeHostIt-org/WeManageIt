@@ -7,6 +7,7 @@ package query
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -89,6 +90,7 @@ func ScopeOf(ctx context.Context, db *pgxpool.Pool, reach platform.Reach, u plat
 // client sends, and every selector of a query gets its matchers.
 func TenantScope(ctx context.Context, db *pgxpool.Pool, t tenant.ID) (promql.Scope, error) {
 	sc := promql.Scope{Owner: t.String(), Environments: []string{}}
+	only, limited := tenant.Servers(ctx)
 	rows, err := db.Query(tenant.AsPlatform(ctx), `SELECT environment_id::text FROM tenant_nodes WHERE mode='shared' OR (mode='dedicated' AND tenant_id=$1) ORDER BY 1`, int64(t))
 	if err != nil {
 		return sc, err
@@ -98,6 +100,10 @@ func TenantScope(ctx context.Context, db *pgxpool.Pool, t tenant.ID) (promql.Sco
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			return sc, err
+		}
+		// A person whose groups open some servers only reads those.
+		if limited && !slices.Contains(only, id) {
+			continue
 		}
 		sc.Environments = append(sc.Environments, id)
 	}

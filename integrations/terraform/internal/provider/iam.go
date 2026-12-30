@@ -2,14 +2,16 @@ package provider
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// Groups and roles are data sources only: Core changes them in a browser
-// session with a recent sign-in, never with an API key.
+// Data sources to look IDs up by name. Core answers them, as it does the
+// resources for groups and roles, only for the key of a service account
+// that manages access.
 
 type iamDataSource struct {
 	client      *client
@@ -19,11 +21,11 @@ type iamDataSource struct {
 }
 
 func newGroupsDataSource() datasource.DataSource {
-	return &iamDataSource{name: "groups", path: "/api/iam/groups", description: "Every group, to look IDs up by name. Groups are changed in WeManageIt only."}
+	return &iamDataSource{name: "groups", path: "/api/iam/groups", description: "Every group, to look IDs up by name."}
 }
 
 func newRolesDataSource() datasource.DataSource {
-	return &iamDataSource{name: "roles", path: "/api/iam/roles", description: "Every role template, to look IDs up by name. Roles are changed in WeManageIt only."}
+	return &iamDataSource{name: "roles", path: "/api/iam/roles", description: "Every role template, to look IDs up by name."}
 }
 
 type iamItem struct {
@@ -65,4 +67,47 @@ func (d *iamDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp
 		out.Items = append(out.Items, iamItem{types.StringValue(x.ID), types.StringValue(x.Name), types.StringValue(x.Description)})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, out)...)
+}
+
+// accountDataSource finds one person or service account by name.
+type accountDataSource struct{ client *client }
+
+func newAccountDataSource() datasource.DataSource { return &accountDataSource{} }
+
+func (d *accountDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_account"
+}
+
+func (d *accountDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{Description: "A person or service account, by its exact name in any letter case.", Attributes: map[string]schema.Attribute{
+		"name":      schema.StringAttribute{Required: true, Description: "The username, or the service account's name."},
+		"id":        schema.StringAttribute{Computed: true},
+		"kind":      schema.StringAttribute{Computed: true, Description: "person or service."},
+		"principal": schema.StringAttribute{Computed: true, Description: "user:<ID>, as permissions and role assignments name it."},
+	}}
+}
+
+func (d *accountDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, _ *datasource.ConfigureResponse) {
+	if req.ProviderData != nil {
+		d.client = req.ProviderData.(*client)
+	}
+}
+
+func (d *accountDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var it struct {
+		Name      types.String `tfsdk:"name"`
+		ID        types.String `tfsdk:"id"`
+		Kind      types.String `tfsdk:"kind"`
+		Principal types.String `tfsdk:"principal"`
+	}
+	if resp.Diagnostics.Append(req.Config.Get(ctx, &it)...); resp.Diagnostics.HasError() {
+		return
+	}
+	var found struct{ ID, Kind, Principal string }
+	if err := d.client.do(ctx, "GET", "/api/iam/principals?name="+url.QueryEscape(it.Name.ValueString()), nil, &found); err != nil {
+		resp.Diagnostics.AddError("Could not find "+it.Name.ValueString(), err.Error())
+		return
+	}
+	it.ID, it.Kind, it.Principal = types.StringValue(found.ID), types.StringValue(found.Kind), types.StringValue(found.Principal)
+	resp.Diagnostics.Append(resp.State.Set(ctx, it)...)
 }

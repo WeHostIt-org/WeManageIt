@@ -494,6 +494,10 @@ func (m *Module) startShifts(ctx context.Context) {
 		return
 	}
 	m.shiftsAt = now
+	m.shiftsStarted(ctx, now)
+}
+
+func (m *Module) shiftsStarted(ctx context.Context, now time.Time) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM oncall_schedules ORDER BY id`)
 	if err != nil {
 		return

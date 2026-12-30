@@ -16,6 +16,7 @@ import (
 // ReadIncident reads one incident the person making r may read, with the
 // types of its signals.
 func (m *Module) ReadIncident(r *http.Request, ref string) (*Incident, []string, bool) {
+	r = r.WithContext(own(r.Context()))
 	i, err := m.byRef(r.Context(), m.DB, ref)
 	if err != nil {
 		return nil, nil, false
@@ -30,6 +31,7 @@ func (m *Module) ReadIncident(r *http.Request, ref string) (*Incident, []string,
 // IncidentByID reads one incident without a permission check, for
 // notifications.
 func (m *Module) IncidentByID(ctx context.Context, id string) (*Incident, []string, bool) {
+	ctx = own(ctx)
 	i, err := m.byRef(ctx, m.DB, id)
 	if err != nil {
 		return nil, nil, false

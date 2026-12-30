@@ -3,6 +3,7 @@
 // through each Server's agent, and the Cloudflare tab, which reads zones and
 // security events through Cloudflare's API. Both are read-only: nothing is
 // changed in a proxy, a firewall or Cloudflare.
+import { CloudflareAuditPanels } from "./CloudflareAudit";
 import { CloudflareChangesPanel } from "./CloudflareChanges";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
@@ -919,6 +920,7 @@ export function CloudflareTab() {
             })}
           </Panel>
           <CloudflareChangesPanel connections={view.connections} />
+          <CloudflareAuditPanels connections={view.connections} />
           <Panel title="Security Events" meta="Last 24 hours">
             {view.hourly.some((h) => h.blocked + h.challenged + h.other > 0) ? (
               <BarChart

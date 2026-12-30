@@ -186,6 +186,8 @@ func smtpServer(t *testing.T) (string, int, func() []string) {
 					case strings.HasPrefix(cmd, "AUTH PLAIN"):
 						message.WriteString("AUTH " + strings.TrimSpace(line[len("AUTH PLAIN"):]) + "\r\n")
 						say("235 ok")
+					case strings.HasPrefix(cmd, "MAIL FROM:<REFUSED@"):
+						say("553 not your address")
 					case strings.HasPrefix(cmd, "MAIL"), strings.HasPrefix(cmd, "RCPT"):
 						message.WriteString(strings.TrimSpace(line) + "\r\n")
 						say("250 ok")
@@ -511,5 +513,37 @@ func TestPoll(t *testing.T) {
 	m.UsageChange(ctx, agent, "disk", "", 40, 0)
 	if o := open(); o["usage:"+agent+":disk"] != "" {
 		t.Fatalf("usage resolved %v", o)
+	}
+}
+
+// TestFromAddress sends email from an address of its own, and from the mail
+// settings' address when the server refuses that one.
+func TestFromAddress(t *testing.T) {
+	host, port, mails := smtpServer(t)
+	m := &Module{}
+	d := Destination{Host: host, Port: port, Security: "none", From: "WeManageIt <wmi@example.com>", To: []string{"ann@example.com"}}
+	ctx := WithFromName(context.Background(), "Help Desk")
+	for _, from := range []string{"support@example.com", "refused@example.com", ""} {
+		if err := m.email(WithFromAddress(ctx, from), d, "Hello", "Text"); err != nil {
+			t.Fatal(from, err)
+		}
+	}
+	got := mails()
+	if len(got) != 3 {
+		t.Fatalf("%d messages", len(got))
+	}
+	for i, want := range [][]string{
+		{"MAIL FROM:<support@example.com>", `From: "Help Desk" <support@example.com>`},
+		{"MAIL FROM:<wmi@example.com>", `From: "Help Desk" <wmi@example.com>`, "Reply-To: <refused@example.com>"},
+		{"MAIL FROM:<wmi@example.com>", `From: "Help Desk" <wmi@example.com>`},
+	} {
+		for _, w := range want {
+			if !strings.Contains(got[i], w) {
+				t.Errorf("message %d lacks %s:\n%s", i, w, got[i])
+			}
+		}
+		if strings.Contains(got[i], "Reply-To") != (i == 1) {
+			t.Errorf("message %d: Reply-To\n%s", i, got[i])
+		}
 	}
 }

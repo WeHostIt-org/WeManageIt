@@ -42,6 +42,21 @@ func TestStores(t *testing.T) {
 			if _, _, err = store.Get(ctx, "missing"); !errors.Is(err, objectstore.ErrNotFound) {
 				t.Fatalf("missing %v", err)
 			}
+			if o, err = store.Stat(ctx, "reports/2026/a b.csv"); err != nil || o.Size != int64(len(data)) || o.ContentType != "text/plain" {
+				t.Fatalf("stat %+v %v", o, err)
+			}
+			if _, err = store.Stat(ctx, "missing"); !errors.Is(err, objectstore.ErrNotFound) {
+				t.Fatalf("stat of a missing object %v", err)
+			}
+			part, err := store.Range(ctx, "reports/2026/a b.csv", 5, 7)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ = io.ReadAll(part)
+			part.Close()
+			if string(data) != "reports" {
+				t.Fatalf("range %q", data)
+			}
 			page, next, err := store.List(ctx, "reports/", "", 2)
 			if err != nil || len(page) != 2 || next == "" || page[0].Key != "reports/2026/a b.csv" || page[0].Size != int64(len("data:reports/2026/a b.csv")) {
 				t.Fatalf("first page %+v %q %v", page, next, err)

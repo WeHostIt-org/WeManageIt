@@ -23,6 +23,8 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy"
 )
 
 // States, in order.
@@ -106,6 +108,11 @@ type Module struct {
 	// SendMail sends email through the instance's mail settings, for email
 	// pages when no paging provider applies.
 	SendMail func(ctx context.Context, to, subject, body string) error
+	// AsTenant has what is sent under ctx go out as ctx's tenant, and
+	// TenantMail sends an email as it, through its own mail server when it
+	// has one (docs/TENANTS.md, "Email").
+	AsTenant   func(ctx context.Context) context.Context
+	TenantMail func(ctx context.Context, to, subject, body string) error
 	// Push sends to a person's browser (the push module) for contact
 	// methods of kind webpush.
 	Push func(ctx context.Context, userID, deviceID string, n alerts.Notification) error
@@ -116,6 +123,13 @@ type Module struct {
 	QuietUntil func(ctx context.Context, userID string, now time.Time) (time.Time, bool)
 	hooks
 
+	// Refresh tells a tenant's open pages that its incidents changed.
+	Refresh func(ctx context.Context)
+	// Egress are the only hosts a tenant's paging may reach; empty is any
+	// public one.
+	Egress func(ctx context.Context, t tenant.ID) ([]string, error)
+
+	runs tenantRuns
 	wake chan struct{}
 	// shiftsAt is when this Core last looked for shifts that started.
 	shiftsAt time.Time
@@ -191,6 +205,20 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	var keyed bool
+	if err = tx.QueryRow(ctx, `SELECT to_regclass('incident_settings_tenant') IS NOT NULL`).Scan(&keyed); err != nil {
+		return nil, err
+	}
+	if !keyed {
+		for _, t := range []string{"incident_settings", "incident_rules", "oncall_schedules", "escalation_policies", "incident_integrations", "incidents", "incident_paging_providers"} {
+			if err = tenancy.Own(ctx, tx, t); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, tenantKeys); err != nil {
+			return nil, fmt.Errorf("incidents tenant keys: %w", err)
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -229,9 +257,15 @@ func (m *Module) URL(ctx context.Context, number int64) string {
 
 func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 	var s Settings
-	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,push_confirm_seconds,hold_low_urgency,office_start,office_end,office_timezone,office_weekends,version,updated_at FROM incident_settings WHERE id=1`).
+	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,push_confirm_seconds,hold_low_urgency,office_start,office_end,office_timezone,office_weekends,version,updated_at FROM incident_settings WHERE tenant_id=$1`, int64(tenant.Of(ctx))).
 		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.PrivateHosts,
 			&s.PushConfirmSeconds, &s.HoldLowUrgency, &s.OfficeStart, &s.OfficeEnd, &s.OfficeTimezone, &s.OfficeWeekends, &s.Version, &s.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) && inTenant(ctx) {
+		// A tenant that saved none has the defaults.
+		s = Settings{GroupMinutes: 5, ReopenMinutes: 30, LinkHours: 24, RetentionDays: 730, PushConfirmSeconds: 60,
+			OfficeStart: "08:00", OfficeEnd: "20:00", OfficeTimezone: "UTC", OfficeWeekends: true}
+		err = nil
+	}
 	if s.PrivateHosts == nil {
 		s.PrivateHosts = []string{}
 	}

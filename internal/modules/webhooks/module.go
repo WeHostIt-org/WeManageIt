@@ -29,6 +29,15 @@ type Guard struct {
 	Table, ID, Digest string
 	Version           int
 }
+
+// Push is what an Action a push starts can learn about it.
+type Push struct {
+	Repository, Branch, Commit string
+}
+
+// Start queues a prepared run in the delivery's own transaction and returns
+// its execution.
+type Start func(ctx context.Context, tx pgx.Tx, u platform.User) (job string, err error)
 type Prepare func(context.Context, Trigger, string, platform.User) (jobs.Prepared, []Guard, error)
 type Module struct {
 	DB    *pgxpool.Pool
@@ -45,7 +54,9 @@ type Module struct {
 	BuildTarget func(ctx context.Context, buildID, repositoryID string) bool
 	// CheckoutTarget reports whether a checkout reads from the repository.
 	CheckoutTarget func(ctx context.Context, checkoutID, repositoryID string) bool
-	slots          chan struct{}
+	// PrepareAction prepares a run of an Action for a push.
+	PrepareAction func(ctx context.Context, actionID string, p Push) (Start, []Guard, error)
+	slots         chan struct{}
 }
 
 const columns = `id,name,repository_id,action,target_id,plan_digest,enabled,version,secret<>''`
@@ -163,6 +174,11 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM flows WHERE id::text=$1)`, t.TargetID).Scan(&exists) != nil || !exists {
 			return errors.New("Choose an existing Flow")
 		}
+	case "action.run":
+		var exists bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM actions WHERE id::text=$1)`, t.TargetID).Scan(&exists) != nil || !exists {
+			return errors.New("Choose an existing Action")
+		}
 	case "build.run":
 		if m.BuildTarget == nil || !m.BuildTarget(ctx, t.TargetID, r.ID) {
 			return errors.New("Choose a build of this repository")
@@ -180,7 +196,7 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 			return errors.New("Review the current Resource Sync plan and use its exact digest")
 		}
 	default:
-		return errors.New("Choose a supported action; scripting Actions are not implemented")
+		return errors.New("Choose a supported action")
 	}
 	return nil
 }

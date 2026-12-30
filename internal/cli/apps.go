@@ -78,7 +78,7 @@ func (c *CLI) apps(ctx context.Context, args []string) error {
 	var deploy, asJSON bool
 	port := 5173
 	set := flag.NewFlagSet("apps", flag.ContinueOnError)
-	set.StringVar(&framework, "framework", "react", "react, svelte or vanilla")
+	set.StringVar(&framework, "framework", "react", "react, svelte, vanilla or visual (drag and drop)")
 	set.StringVar(&name, "name", "", "app name (default: the directory name)")
 	set.StringVar(&appPath, "path", "", "where the app is served, /apps/<path> (default from the name)")
 	set.StringVar(&workspace, "workspace", "", "workspace name or ID")
@@ -265,11 +265,22 @@ addEventListener("message", async (e) => {
   if (e.source !== frame.contentWindow || !d || d.wmi !== 1) return;
   let reply;
   try {
-    const url = d.op === "backend" ? "/__wmi/backend/" + encodeURIComponent(d.name) : d.op === "table" ? "/__wmi/table/" + encodeURIComponent(d.table) : "/__wmi/user";
-    const body = d.op === "backend" ? { args: d.args } : d.op === "table" ? { action: d.action, query: d.query } : undefined;
+    if (d.op === "url") {
+      const next = new URLSearchParams(d.query).toString();
+      history.replaceState(null, "", next ? "/?" + next : "/");
+      return frame.contentWindow.postMessage({ wmi: 1, id: d.id, ok: true }, "*");
+    }
+    if (d.op === "link") {
+      if (!/^(https?:|mailto:)/i.test(d.href)) throw new Error("This link opens in WeManageIt only: " + d.href);
+      open(d.href, "_blank", "noopener,noreferrer");
+      return frame.contentWindow.postMessage({ wmi: 1, id: d.id, ok: true }, "*");
+    }
+    const url = d.op === "query" ? "/__wmi/query/" + encodeURIComponent(d.name) : d.op === "context" ? "/__wmi/context" : d.op === "backend" ? "/__wmi/backend/" + encodeURIComponent(d.name) : d.op === "table" ? "/__wmi/table/" + encodeURIComponent(d.table) : "/__wmi/user";
+    const body = d.op === "backend" || d.op === "query" ? { args: d.args } : d.op === "table" ? { action: d.action, query: d.query } : undefined;
     const res = await fetch(url, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
     const out = await res.json();
-    reply = res.ok ? { ok: true, result: d.op === "user" ? out : out.result } : { ok: false, error: out.error || res.statusText };
+    if (d.op === "context" && res.ok) out.url = { path: "/", query: Object.fromEntries(new URLSearchParams(location.search)) };
+    reply = res.ok ? { ok: true, result: d.op === "user" || d.op === "context" ? out : out.result } : { ok: false, error: out.error || res.statusText };
   } catch (err) {
     reply = { ok: false, error: String(err) };
   }
@@ -449,6 +460,43 @@ func (c *CLI) devApp(ctx context.Context, dir string, port int) error {
 		var in json.RawMessage
 		json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in)
 		relay(w, "POST", "/app-api/"+remote.Path+"/tables/"+r.PathValue("name"), in)
+	})
+	// A drag-and-drop app's queries run the scripts and Flows the local
+	// page.json names.
+	mux.HandleFunc("POST /__wmi/query/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Args map[string]any `json:"args"`
+		}
+		json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in)
+		fail := func(status int, text string) {
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(map[string]string{"error": text})
+		}
+		if m.ID == "" {
+			fail(409, "Push the app first: wmi apps push "+dir)
+			return
+		}
+		raw, _ := os.ReadFile(filepath.Join(dir, appbuild.VisualFile))
+		queries, _ := appbuild.VisualQueries(map[string]string{appbuild.VisualFile: string(raw)})
+		for _, q := range queries {
+			if q.ID == r.PathValue("name") {
+				relay(w, "POST", "/api/apps/"+m.ID+"/query", map[string]any{"kind": q.Kind, "target": q.Target, "args": in.Args})
+				return
+			}
+		}
+		fail(404, "page.json has no query named "+r.PathValue("name"))
+	})
+	mux.HandleFunc("GET /__wmi/context", func(w http.ResponseWriter, r *http.Request) {
+		var me struct {
+			Username string `json:"username"`
+			Role     string `json:"role"`
+		}
+		_ = c.api(ctx, "GET", "/api/me", nil, &me)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"user":      map[string]any{"username": me.Username, "anonymous": false, "groups": []string{}, "role": me.Role},
+			"workspace": map[string]string{"id": "", "name": m.Workspace},
+		})
 	})
 	mux.HandleFunc("GET /__wmi/user", func(w http.ResponseWriter, r *http.Request) {
 		var me struct {

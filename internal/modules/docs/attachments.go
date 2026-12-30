@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Attachment is an image or a file stored with a page.
@@ -217,6 +218,9 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		if inSpace+int64(a.Size) > int64(st.MaxSpaceImagesMB)<<20 {
 			return refuse(413, fmt.Sprintf("This space's attachments would pass %d MB, the limit per space set in Docs settings", st.MaxSpaceImagesMB))
 		}
+		if err := m.fileRoom(ctx, tx, int64(a.Size)); err != nil {
+			return err
+		}
 		// The same bytes are stored once per tenant, however many pages
 		// hold them; each attachment still counts in full towards limits.
 		if err := putBlob(ctx, tx, t, sha, data); err != nil {
@@ -236,7 +240,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.CreatedByName, a.CreatedAt = u.Username, m.now()
-	platform.Audit(m.DB, r, "docs.attachment.create", p.ID, "success")
+	m.audit(r, "docs.attachment.create", p.ID)
 	platform.JSON(w, 201, a)
 }
 
@@ -351,7 +355,7 @@ func (m *Module) checkFile(ctx context.Context, st Settings, name string, data [
 
 // storeFile keeps a checked file on a page, within the page's and the
 // space's limits, in tx.
-func storeFile(ctx context.Context, tx pgx.Tx, st Settings, space, page string, a *Attachment, data, display []byte, userID, userName string) error {
+func (m *Module) storeFile(ctx context.Context, tx pgx.Tx, st Settings, space, page string, a *Attachment, data, display []byte, userID, userName string) error {
 	t := tenantOf(ctx)
 	sum := sha256.Sum256(data)
 	sha := hex.EncodeToString(sum[:])
@@ -370,6 +374,9 @@ func storeFile(ctx context.Context, tx pgx.Tx, st Settings, space, page string, 
 	}
 	if inSpace+int64(a.Size) > int64(st.MaxSpaceImagesMB)<<20 {
 		return refuse(413, fmt.Sprintf("This space's attachments would pass %d MB, the limit per space set in Docs settings", st.MaxSpaceImagesMB))
+	}
+	if err := m.fileRoom(ctx, tx, int64(a.Size)); err != nil {
+		return err
 	}
 	if err := putBlob(ctx, tx, t, sha, data); err != nil {
 		return err
@@ -626,4 +633,29 @@ func webpSize(b []byte) (int, int, error) {
 		return le24(24) + 1, le24(27) + 1, nil
 	}
 	return 0, 0, bad
+}
+
+// fileRoom refuses a file that would take a tenant past the storage its
+// platform allows it (the docs_files limit). Uploads of one tenant to
+// different spaces take turns here, so two at once cannot both pass.
+func (m *Module) fileRoom(ctx context.Context, tx pgx.Tx, size int64) error {
+	id := tenant.Of(ctx)
+	if id == tenant.Platform || m.FileLimit == nil {
+		return nil
+	}
+	most := m.FileLimit(ctx, id)
+	if most == nil {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('wmi.docs.files:'||$1::bigint::text,0))`, int64(id)); err != nil {
+		return err
+	}
+	var kept int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0)::bigint FROM docs_attachments WHERE tenant_id=$1`, int64(id)).Scan(&kept); err != nil {
+		return err
+	}
+	if kept+size > *most {
+		return refuse(413, "This file would pass the storage for Docs files your tenant has. Remove some files, or ask your provider for more")
+	}
+	return nil
 }

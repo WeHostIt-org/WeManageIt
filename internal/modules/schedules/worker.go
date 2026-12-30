@@ -251,7 +251,7 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			kind, id = "action", s.CheckActionID
 		}
 		var raiseErr error
-		if runCtx, runAs, raiseErr = raise(ctx, tx, actor, kind, id); raiseErr != nil {
+		if runCtx, runAs, raiseErr = m.raise(ctx, tx, actor, kind, id); raiseErr != nil {
 			outcome, detail = "blocked", raiseErr.Error()
 			m.blockedRun(ctx, tx, s, actor, raiseErr.Error())
 		}
@@ -529,7 +529,7 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 	var jobIDs, refs []string
 	blocked := ""
 	kind, _, targetID := o.schedule.target()
-	runCtx, runAs, raiseErr := raise(ctx, tx, actor, kind, targetID)
+	runCtx, runAs, raiseErr := m.raise(ctx, tx, actor, kind, targetID)
 	if raiseErr != nil {
 		blocked, starts = raiseErr.Error(), nil
 		m.blockedRun(ctx, tx, o.schedule, actor, raiseErr.Error())
@@ -721,7 +721,7 @@ func (m *Module) record(ctx context.Context, o open, outcome, detail string, run
 		if start, _, err := m.PrepareAction(ctx, handler, args, true); err != nil {
 			slog.ErrorContext(ctx, "Schedule handler could not be prepared", "schedule", s.Name, "error", err)
 		} else if actor, err := m.owner(ctx, tx, s.ID); err == nil {
-			hctx, hactor, err := raise(ctx, tx, actor, "action", handler)
+			hctx, hactor, err := m.raise(ctx, tx, actor, "action", handler)
 			if err != nil {
 				slog.WarnContext(ctx, "Schedule handler did not run", "schedule", s.Name, "error", err)
 			} else if job, _, err := m.begin(hctx, tx, start, hactor, true); unreviewed(err) {

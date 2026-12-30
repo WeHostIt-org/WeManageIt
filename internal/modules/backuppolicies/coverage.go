@@ -52,6 +52,10 @@ type CoveredResource struct {
 	// (internal/modules/recovery): a host's sources, a volume, or each data
 	// mount of a container. A part with no streams is not backed up.
 	Parts []CoveredPart `json:"-"`
+	// Volumes and Project are a container's named volumes and Compose
+	// project, for an app's own backup state (pluginapps.go).
+	Volumes []string `json:"-"`
+	Project string   `json:"-"`
 }
 
 // CoveredPart is one piece of a resource's data and what copies it.
@@ -299,6 +303,8 @@ func (m *Module) coverageOnly(ctx context.Context, staleHours, verifyDays int, o
 			res := CoveredResource{Kind: "container", Name: strings.TrimPrefix(name, "/")}
 			image, _ := ct["Image"].(string)
 			res.Detail = image
+			labels, _ := ct["Labels"].(map[string]any)
+			res.Project, _ = labels["com.docker.compose.project"].(string)
 			mounts, _ := ct["Mounts"].([]any)
 			// Each data mount is judged on its own; the container is as
 			// protected as its weakest.
@@ -317,6 +323,7 @@ func (m *Module) coverageOnly(ctx context.Context, staleHours, verifyDays int, o
 				data++
 				var these []covering
 				if kind == "volume" {
+					res.Volumes = append(res.Volumes, volume)
 					these = slices.Clone(volumeCovers[volume])
 				} else {
 					for _, p := range mine {

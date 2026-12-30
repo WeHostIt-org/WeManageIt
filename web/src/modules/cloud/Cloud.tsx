@@ -4,22 +4,17 @@
 // as plain text.
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  OctagonX,
   Pause,
   Server as ServerIcon,
-  ShieldCheck,
-  Trash2,
   Pencil,
   Play,
   Plus,
   RefreshCw,
   Archive,
-  Power,
-  Scaling,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { CARDS_QUERY } from "../../lib/tableCards";
+import { usePhone } from "./phone";
 import {
   BreakableName,
   Empty,
@@ -33,7 +28,6 @@ import FilterBar from "../../components/FilterBar";
 import { confirmAction } from "../../components/ConfirmDialog";
 import {
   Ago,
-  Facts,
   MetricStrip,
   Panel,
   Status,
@@ -47,7 +41,6 @@ import {
   kindHelp,
   kindLabels,
   kindTone,
-  memory,
   money,
   noFilters,
   railsSet,
@@ -56,20 +49,14 @@ import {
   statusTone,
   totals,
   cancellable,
-  destroyBlock,
-  changeBlock,
-  changeLabels,
   opVerbs,
-  type ChangeKind,
   findingLabels,
   findingTone,
   type Findings,
-  HOST_NAME,
   lifecycleLabel,
   opStateLabels,
   opStateTone,
   type Catalog,
-  type CreateInput,
   type Operation,
   type CloudServer,
   type Connection,
@@ -80,18 +67,25 @@ import {
   type ProviderKind,
   type ServerFilters,
   type ServerList,
-  type Settings,
 } from "./model";
+import { limitTone, type Quota, type Resource, type Spend } from "./account";
 import { PoolDetail, PoolDialog, PoolsTab } from "./Pools";
-import { SettingScope } from "../../components/SettingsSection";
+import { CostsTab } from "./Costs";
+import { CreateServer } from "./Create";
+import { DeleteResource, ResourcesTab } from "./Resources";
+import { ServerDialog } from "./ServerDetails";
+import { SettingsTab } from "./Settings";
+import "./cloud.css";
 
 type TabId =
   | "overview"
   | "providers"
   | "servers"
   | "pools"
-  | "activity"
+  | "costs"
+  | "resources"
   | "housekeeping"
+  | "activity"
   | "catalog"
   | "settings";
 const tabIds: TabId[] = [
@@ -99,39 +93,28 @@ const tabIds: TabId[] = [
   "providers",
   "servers",
   "pools",
-  "activity",
+  "costs",
+  "resources",
   "housekeeping",
+  "activity",
   "catalog",
   "settings",
 ];
 
+const hashQuery = () => new URLSearchParams(location.hash.split("?")[1] ?? "");
+
 function tabFromHash(): TabId {
-  const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
+  const t = hashQuery().get("tab");
   return tabIds.find((id) => id === t) ?? "overview";
 }
 
 function setHashTab(tab: TabId) {
   const base = location.hash.split("?")[0] || "#";
-  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const q = new URLSearchParams();
   if (tab === "overview") q.delete("tab");
   else q.set("tab", tab);
   const s = q.toString();
   history.replaceState(null, "", base + (s ? "?" + s : ""));
-}
-
-/** usePhone follows the width at which tables become cards. */
-function usePhone() {
-  const [phone, setPhone] = useState(
-    () =>
-      typeof window !== "undefined" && window.matchMedia(CARDS_QUERY).matches,
-  );
-  useEffect(() => {
-    const m = window.matchMedia(CARDS_QUERY);
-    const on = () => setPhone(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return phone;
 }
 
 const providerLabel = (kinds: ProviderKind[], id: string) =>
@@ -158,11 +141,13 @@ export default function Cloud({
       undefined,
     ),
     [openPool, setOpenPool] = useState<Pool | null>(null),
-    [creating, setCreating] = useState(false);
+    // creating is the query of the link that opened Create Server.
+    [creating, setCreating] = useState<URLSearchParams | null>(null),
+    [quotas, setQuotas] = useState<Quota[]>([]);
 
   async function load() {
     try {
-      const [o, s, k, a, p] = await Promise.all([
+      const [o, s, k, a, p, l] = await Promise.all([
         api<Overview>("/cloud"),
         api<ServerList>("/cloud/servers"),
         kinds.length
@@ -170,7 +155,9 @@ export default function Cloud({
           : api<ProviderKind[]>("/cloud/provider-kinds"),
         api<Operation[]>("/cloud/operations"),
         api<Pool[]>("/cloud/pools"),
+        api<Quota[]>("/cloud/quotas"),
       ]);
+      setQuotas(l);
       setOverview(o);
       setOps(a);
       setPools(p);
@@ -184,6 +171,25 @@ export default function Cloud({
   useEffect(() => {
     void load();
   }, []);
+  // #Cloud?tab=servers&server=<id> opens a server's details, and
+  // #Cloud?create=1&connection=…&name=…&type=…&location=…&image=… Create
+  // Server with those filled in (the assistant's links).
+  const loaded = !!overview && !!servers;
+  useEffect(() => {
+    if (!loaded) return;
+    function follow() {
+      if (location.hash.slice(1).split("?")[0] !== "Cloud") return;
+      const q = hashQuery();
+      setTab(tabFromHash());
+      if (q.get("create") === "1") setCreating(q);
+      const s = servers?.servers.find((x) => x.id === q.get("server"));
+      if (s) setDetail(s);
+      if (q.has("create") || q.has("server")) setHashTab(tabFromHash());
+    }
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [loaded]);
   // Reads publish as they finish; edits as they happen. Pause holds the
   // view still while reading it.
   useLive(["api:/cloud"], load, { enabled: !paused });
@@ -196,13 +202,29 @@ export default function Cloud({
   const list = servers?.servers ?? [];
   const changeable = conns.filter((c) => c.actions);
   const stopped = !!overview?.settings.paused;
+  const openServer = (id: string) =>
+    setDetail(list.find((s) => s.id === id) ?? null);
+  if (creating && overview && changeable.length > 0 && !stopped)
+    return (
+      <CreateServer
+        conns={changeable}
+        settings={overview.settings}
+        query={creating}
+        onClose={() => setCreating(null)}
+        onCreated={() => {
+          setCreating(null);
+          change("activity");
+          void load();
+        }}
+      />
+    );
   return (
     <>
       <SectionTitle
         helpDoc="cloud"
         eyebrow="INFRASTRUCTURE"
         title="Cloud"
-        description="Servers in your Hetzner Cloud and DigitalOcean accounts next to the Servers WeManageIt manages, with their cost, the providers' catalogs and the rails on what WeManageIt may change."
+        description="Servers and what they cost in your cloud accounts, with limits on what WeManageIt may change."
       />
       <div className="toolbar">
         <button
@@ -224,7 +246,10 @@ export default function Cloud({
           )}
         </button>
         {changeable.length > 0 && !stopped && (
-          <button type="button" onClick={() => setCreating(true)}>
+          <button
+            type="button"
+            onClick={() => setCreating(new URLSearchParams())}
+          >
             <ServerIcon size={17} aria-hidden="true" />
             Create Server
           </button>
@@ -258,12 +283,14 @@ export default function Cloud({
               badge:
                 pools.filter((p) => p.state === "stopped").length || undefined,
             },
+            { id: "costs", label: "Costs" },
+            { id: "resources", label: "Resources" },
+            { id: "housekeeping", label: "Housekeeping" },
             {
               id: "activity",
               label: "Activity",
               badge: ops.filter(cancellable).length || undefined,
             },
-            { id: "housekeeping", label: "Housekeeping" },
             { id: "catalog", label: "Catalog" },
             { id: "settings", label: "Settings" },
           ]}
@@ -273,7 +300,11 @@ export default function Cloud({
           {tab === "overview" && (
             <OverviewTab
               overview={overview}
+              quotas={quotas}
+              servers={list}
+              pools={pools}
               admin={admin}
+              onOpenTab={change}
               onAdd={() => setEditing(null)}
             />
           )}
@@ -312,8 +343,30 @@ export default function Cloud({
           {tab === "housekeeping" && (
             <HousekeepingTab
               servers={list}
-              onOpen={setDetail}
+              conns={conns}
               paused={paused}
+              onOpen={setDetail}
+            />
+          )}
+          {tab === "costs" && (
+            <CostsTab
+              conns={conns}
+              kinds={kinds}
+              admin={admin}
+              paused={paused}
+              onOpen={(by, id) => {
+                if (by === "server") openServer(id);
+                else setOpenPool(pools.find((p) => p.id === id) ?? null);
+              }}
+            />
+          )}
+          {tab === "resources" && (
+            <ResourcesTab
+              conns={conns}
+              servers={list}
+              paused={paused}
+              stopped={stopped}
+              onOpenServer={openServer}
             />
           )}
           {tab === "catalog" && <CatalogTab conns={conns} kinds={kinds} />}
@@ -341,6 +394,9 @@ export default function Cloud({
         <ServerDialog
           server={list.find((s) => s.id === detail.id) ?? detail}
           connection={conns.find((c) => c.id === detail.providerId)}
+          abilities={
+            kinds.find((k) => k.id === detail.provider)?.abilities ?? []
+          }
           paused={stopped}
           onClose={() => setDetail(null)}
           onOpenServer={onOpenServer}
@@ -362,23 +418,14 @@ export default function Cloud({
       {openPool && editingPool === undefined && (
         <PoolDetail
           pool={pools.find((p) => p.id === openPool.id) ?? openPool}
+          servers={list.filter((s) => s.poolId === openPool.id)}
           admin={admin}
+          onOpenServer={openServer}
           onClose={() => setOpenPool(null)}
           onEdit={() =>
             setEditingPool(pools.find((p) => p.id === openPool.id) ?? openPool)
           }
           onChanged={load}
-        />
-      )}
-      {creating && (
-        <CreateDialog
-          conns={changeable}
-          onClose={() => setCreating(false)}
-          onCreated={() => {
-            setCreating(false);
-            change("activity");
-            void load();
-          }}
         />
       )}
     </>
@@ -387,14 +434,33 @@ export default function Cloud({
 
 function OverviewTab({
   overview,
+  quotas,
+  servers,
+  pools,
   admin,
   onAdd,
+  onOpenTab,
 }: {
   overview: Overview;
+  quotas: Quota[];
+  servers: CloudServer[];
+  pools: Pool[];
   admin: boolean;
   onAdd: () => void;
+  onOpenTab: (t: TabId) => void;
 }) {
   const conns = overview.connections;
+  const [spend, setSpend] = useState<Spend | null>(null),
+    [findings, setFindings] = useState<Findings | null>(null);
+  useEffect(() => {
+    // Both only add to the page; the rest stands without them.
+    api<Spend>("/cloud/spend?by=provider")
+      .then(setSpend)
+      .catch(() => setSpend(null));
+    api<Findings>("/cloud/findings")
+      .then(setFindings)
+      .catch(() => setFindings(null));
+  }, [overview]);
   if (!conns.length)
     return (
       <Empty
@@ -408,11 +474,30 @@ function OverviewTab({
         }
       >
         {admin
-          ? "Connect a Hetzner Cloud project or a DigitalOcean account with an API token. WeManageIt only reads it until you turn changes on."
+          ? "Connect a Hetzner Cloud project, a DigitalOcean account or an OVHcloud project. WeManageIt only reads it until you turn changes on."
           : "An administrator connects provider accounts here."}
       </Empty>
     );
   const k = overview.kinds;
+  const sum = (key: "spent" | "forecast") =>
+    totals(
+      Object.fromEntries(
+        (spend?.totals ?? []).map((t) => [t.currency, t[key]]),
+      ),
+    );
+  const failed = servers.filter((s) => s.setup === "failed");
+  const ending = servers
+    .filter((s) => s.expiresAt)
+    .sort((a, b) => a.expiresAt!.localeCompare(b.expiresAt!));
+  const halted = pools.filter((p) => p.state === "stopped");
+  const kindsFound = new Map<string, number>();
+  for (const f of findings?.findings ?? [])
+    kindsFound.set(
+      findingLabels[f.kind],
+      (kindsFound.get(findingLabels[f.kind]) ?? 0) + 1,
+    );
+  const calm =
+    !failed.length && !ending.length && !halted.length && !kindsFound.size;
   return (
     <>
       <MetricStrip
@@ -439,6 +524,15 @@ function OverviewTab({
             label: "Created by WeManageIt",
             value: totals(overview.createdMonthly),
           },
+          ...(spend?.totals.length
+            ? [
+                {
+                  label: "Spent This Month",
+                  value: sum("spent"),
+                  detail: `${sum("forecast")} by the month end`,
+                },
+              ]
+            : []),
         ]}
       />
       {overview.restricted && (
@@ -446,6 +540,76 @@ function OverviewTab({
           You see the cloud servers of the Servers you can read.
         </p>
       )}
+      <div className="cl-half">
+        <Panel
+          title="Account Limits"
+          detail="Set by the provider. WeManageIt warns at 80%."
+        >
+          {quotas.length === 0 ? (
+            <p className="muted">
+              Not known yet. For Hetzner Cloud, enter the limit on the
+              connection.
+            </p>
+          ) : (
+            <ul className="cl-limits">
+              {quotas.map((q) => (
+                <li key={q.providerId + q.name}>
+                  <span>
+                    {q.connection}: {q.name}
+                  </span>
+                  <span className="meter-track" aria-hidden="true">
+                    <i
+                      className={limitTone(q.percent)}
+                      style={{ width: Math.min(100, q.percent) + "%" }}
+                    />
+                  </span>
+                  <span>
+                    {q.used} of {q.most}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Needs Attention">
+          <ul className="cl-checks">
+            {halted.map((p) => (
+              <li key={p.id}>
+                <Status tone="bad">Pool {p.name} stopped scaling</Status>
+              </li>
+            ))}
+            {failed.map((s) => (
+              <li key={s.id}>
+                <Status tone="bad">The Flow of {s.name} failed</Status>
+              </li>
+            ))}
+            {[...kindsFound].map(([label, n]) => (
+              <li key={label}>
+                <Status tone="warn">
+                  {label}: {n}
+                </Status>
+              </li>
+            ))}
+            {ending.slice(0, 5).map((s) => (
+              <li key={s.id}>
+                <Status tone="neutral">
+                  {s.name} is destroyed <Ago at={s.expiresAt!} />
+                </Status>
+              </li>
+            ))}
+            {calm && (
+              <li>
+                <Status tone="good">Nothing</Status>
+              </li>
+            )}
+          </ul>
+          {kindsFound.size > 0 && (
+            <button type="button" onClick={() => onOpenTab("housekeeping")}>
+              Open Housekeeping
+            </button>
+          )}
+        </Panel>
+      </div>
       <Panel
         title="By Kind"
         meta={<Ago at={overview.generatedAt} prefix="Updated " />}
@@ -770,6 +934,11 @@ function ServersTab({
                   {(s.protected || s.providerProtected) && (
                     <small>Protected</small>
                   )}
+                  {s.setup === "failed" && (
+                    <small>
+                      <Status tone="bad">Its Flow Failed</Status>
+                    </small>
+                  )}
                   {s.managedBy && (
                     <small title={s.managedBy.address}>
                       <Status tone="neutral">Managed by IaC</Status>{" "}
@@ -779,8 +948,13 @@ function ServersTab({
                 </td>
                 <td>
                   <Status tone={statusTone(s.status)}>
-                    {statusLabel(s.status)}
+                    {s.rescue ? "Rescue System" : statusLabel(s.status)}
                   </Status>
+                  {s.expiresAt && (
+                    <small>
+                      <Ago at={s.expiresAt} prefix="Destroyed " />
+                    </small>
+                  )}
                 </td>
                 <td>
                   {s.type}
@@ -966,196 +1140,6 @@ function CatalogTab({
   );
 }
 
-function SettingsTab({
-  settings,
-  admin,
-  onSaved,
-}: {
-  settings: Settings;
-  admin: boolean;
-  onSaved: () => Promise<void>;
-}) {
-  const [s, setS] = useState(settings),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  useEffect(() => setS(settings), [settings]);
-  async function save(next: Settings) {
-    setBusy(true);
-    try {
-      setS(await api<Settings>("/cloud/settings", "PUT", next));
-      setError("");
-      await onSaved();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function kill(on: boolean) {
-    if (
-      !(await confirmAction(
-        on
-          ? {
-              title: "Stop All Cloud Changes?",
-              body: "Nothing is created, resized, stopped or destroyed by anyone or the autoscaler until it is turned off. Reading accounts goes on.",
-              confirmLabel: "Stop All Cloud Changes",
-              danger: true,
-            }
-          : {
-              title: "Allow Cloud Changes Again?",
-              body: "Connections with changes allowed may create, resize, stop, start and destroy servers within their rails again.",
-              confirmLabel: "Allow Changes",
-            },
-      ))
-    )
-      return;
-    await save({ ...s, paused: on, pauseReason: on ? s.pauseReason : "" });
-  }
-  return (
-    <>
-      <ErrorBox error={error} />
-      <Panel title="Kill Switch">
-        <p>
-          <Status tone={s.paused ? "bad" : "good"}>
-            {s.paused ? "Cloud Changes Stopped" : "Cloud Changes Allowed"}
-          </Status>
-          {s.paused && s.pausedAt && (
-            <span className="muted">
-              {" "}
-              by {s.pausedBy} <Ago at={s.pausedAt} />
-              {s.pauseReason && `: ${s.pauseReason}`}
-            </span>
-          )}
-        </p>
-        <p className="help-text">
-          Stops everything that creates, resizes, stops or destroys a cloud
-          server, on every connection, at once. Turning it off asks you to sign
-          in again.
-        </p>
-        {admin && !s.paused && (
-          <>
-            <Field label="Reason (optional)">
-              <input
-                value={s.pauseReason}
-                maxLength={300}
-                onChange={(e) => setS({ ...s, pauseReason: e.target.value })}
-              />
-            </Field>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => void kill(true)}
-            >
-              <OctagonX size={16} aria-hidden="true" /> Stop All Cloud Changes
-            </button>
-          </>
-        )}
-        {admin && s.paused && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void kill(false)}
-          >
-            Allow Changes Again
-          </button>
-        )}
-      </Panel>
-      <Panel title="Approvals and Enrolment">
-        <SettingScope scope="instance" value={s} />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save(s);
-          }}
-        >
-          <fieldset disabled={!admin || busy}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.approveCreate}
-                onChange={(e) =>
-                  setS({ ...s, approveCreate: e.target.checked })
-                }
-              />
-              Creating a server needs an approval
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.approveDestroy}
-                onChange={(e) =>
-                  setS({ ...s, approveDestroy: e.target.checked })
-                }
-              />
-              Destroying a server needs an approval
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.approveChange}
-                onChange={(e) =>
-                  setS({ ...s, approveChange: e.target.checked })
-                }
-              />
-              Resizing, stopping or starting a server needs an approval
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.selfApproval}
-                onChange={(e) => setS({ ...s, selfApproval: e.target.checked })}
-              />
-              The person who asked may approve it
-            </label>
-            <Field
-              label="Approver Groups"
-              hint="Comma-separated. Empty: any administrator."
-            >
-              <input
-                value={s.approvalGroups.join(", ")}
-                onChange={(e) =>
-                  setS({
-                    ...s,
-                    approvalGroups: e.target.value
-                      .split(",")
-                      .map((g) => g.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-            </Field>
-            <Field
-              label="Minutes to Enrol"
-              hint="How long a new server has to install the agent, 5 to 120."
-            >
-              <input
-                type="number"
-                min={5}
-                max={120}
-                value={s.enrolMinutes}
-                onChange={(e) =>
-                  setS({ ...s, enrolMinutes: Number(e.target.value) })
-                }
-              />
-            </Field>
-            {admin && (
-              <div className="form-actions">
-                <button className="primary" type="submit">
-                  Save Settings
-                </button>
-              </div>
-            )}
-          </fieldset>
-        </form>
-        {!admin && (
-          <p className="help-text">Only administrators change these.</p>
-        )}
-      </Panel>
-    </>
-  );
-}
-
 const emptyInput = (provider: string): ConnectionInput => ({
   name: "",
   provider,
@@ -1168,6 +1152,7 @@ const emptyInput = (provider: string): ConnectionInput => ({
   maxMemoryGb: 0,
   maxMonthly: "0",
   revision: 0,
+  serverLimit: 0,
 });
 
 function ConnectionDialog({
@@ -1195,6 +1180,8 @@ function ConnectionDialog({
           maxMemoryGb: connection.maxMemoryGb,
           maxMonthly: connection.maxMonthly,
           revision: connection.revision,
+          options: connection.options,
+          serverLimit: connection.serverLimit,
         }
       : emptyInput(kinds[0]?.id ?? "hetzner"),
   );
@@ -1202,17 +1189,30 @@ function ConnectionDialog({
     [busy, setBusy] = useState(false);
   const kind = kinds.find((k) => k.id === v.provider);
   const set = (p: Partial<ConnectionInput>) => setV({ ...v, ...p });
+  const [regions, setRegions] = useState(
+    (connection?.options.regions ?? []).join(", "),
+  );
   const needsRails = (v.actions || v.destroy) && !railsSet(v);
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    const body = {
+      ...v,
+      options: kind?.options
+        ? {
+            project: v.options?.project?.trim(),
+            user: v.options?.user?.trim(),
+            regions: regions.split(/[\s,]+/).filter(Boolean),
+          }
+        : undefined,
+    };
     try {
       if (connection)
         await api(`/cloud/providers/${connection.id}`, "PUT", {
-          ...v,
+          ...body,
           provider: undefined,
         });
-      else await api("/cloud/providers", "POST", v);
+      else await api("/cloud/providers", "POST", body);
       onSaved();
     } catch (e) {
       setError(message(e));
@@ -1254,7 +1254,45 @@ function ConnectionDialog({
             <span className="mono">{kind.endpoint}</span> and nothing else.
           </p>
         )}
-        <Field label="API Token">
+        {kind?.options && (
+          <>
+            <Field label="Project ID">
+              <input
+                className="mono"
+                autoComplete="off"
+                spellCheck={false}
+                value={v.options?.project ?? ""}
+                onChange={(e) =>
+                  set({ options: { ...v.options, project: e.target.value } })
+                }
+                required
+              />
+            </Field>
+            <Field label="OpenStack User">
+              <input
+                className="mono"
+                autoComplete="off"
+                spellCheck={false}
+                value={v.options?.user ?? ""}
+                onChange={(e) =>
+                  set({ options: { ...v.options, user: e.target.value } })
+                }
+                required
+              />
+            </Field>
+            <Field label="Regions" hint="Such as GRA11, BHS5." keepHint>
+              <input
+                className="mono"
+                autoComplete="off"
+                spellCheck={false}
+                value={regions}
+                onChange={(e) => setRegions(e.target.value)}
+                required
+              />
+            </Field>
+          </>
+        )}
+        <Field label={kind?.options ? "Password" : "API Token"}>
           <input
             type="password"
             autoComplete="new-password"
@@ -1313,13 +1351,28 @@ function ConnectionDialog({
             />
           </Field>
         </fieldset>
+        {!kind?.quotas && (
+          <Field
+            label="Servers the Account Allows"
+            hint="The provider's own limit, from its console. 0 if you do not know it."
+            keepHint
+          >
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              value={v.serverLimit}
+              onChange={(e) => set({ serverLimit: Number(e.target.value) })}
+            />
+          </Field>
+        )}
         <label className="check">
           <input
             type="checkbox"
             checked={v.actions}
             onChange={(e) => set({ actions: e.target.checked })}
           />
-          Allow Changes (create servers)
+          Allow Changes (create servers and resources)
         </label>
         <label className="check">
           <input
@@ -1327,7 +1380,7 @@ function ConnectionDialog({
             checked={v.destroy}
             onChange={(e) => set({ destroy: e.target.checked })}
           />
-          Allow Destroy (only servers WeManageIt created)
+          Allow Destroy (servers WeManageIt created, and approved clean-ups)
         </label>
         {needsRails && (
           <p className="notice" role="note">
@@ -1351,577 +1404,22 @@ function ConnectionDialog({
   );
 }
 
-function ServerDialog({
-  server: s,
-  connection,
-  paused,
-  onClose,
-  onOpenServer,
-  onChanged,
-}: {
-  server: CloudServer;
-  connection: Connection | undefined;
-  paused: boolean;
-  onClose: () => void;
-  onOpenServer?: (id: string) => void;
-  onChanged: () => Promise<void>;
-}) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [destroying, setDestroying] = useState(false),
-    [changing, setChanging] = useState<ChangeKind | null>(null);
-  const tags = Object.entries(s.tags).sort();
-  const managed = s.kind === "managed";
-  const blocked = destroyBlock(s, connection, paused);
-  const power: ChangeKind = s.status === "off" ? "start" : "stop";
-  const powerBlocked = changeBlock(s, connection, paused, power);
-  const resizeBlocked = changeBlock(s, connection, paused, "resize");
-  async function protect(on: boolean) {
-    setBusy(true);
-    try {
-      await api(`/cloud/servers/${s.id}/protect`, "POST", {
-        protected: on,
-        version: s.version,
-      });
-      setError("");
-      await onChanged();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (changing)
-    return (
-      <ChangeDialog
-        server={s}
-        kind={changing}
-        onClose={() => setChanging(null)}
-        onDone={() => {
-          onClose();
-          void onChanged();
-        }}
-      />
-    );
-  if (destroying)
-    return (
-      <DestroyDialog
-        server={s}
-        onClose={() => setDestroying(false)}
-        onDone={() => {
-          onClose();
-          void onChanged();
-        }}
-      />
-    );
-  return (
-    <Modal title={s.name} onClose={onClose}>
-      <ErrorBox error={error} />
-      <p>
-        <Status tone={kindTone(s.kind)}>{kindLabels[s.kind]}</Status>{" "}
-        <span className="muted">{kindHelp[s.kind]}</span>
-      </p>
-      <Facts
-        items={[
-          ["Connection", s.connection],
-          ["Provider ID", <span className="mono">{s.externalId || "—"}</span>],
-          ["Status", statusLabel(s.status)],
-          ...(lifecycleLabel(s.state)
-            ? [["WeManageIt", lifecycleLabel(s.state)] as [string, string]]
-            : []),
-          ...(s.poolName
-            ? [
-                [
-                  "Pool",
-                  s.drainAt ? `${s.poolName} · Draining` : s.poolName,
-                ] as [string, string],
-              ]
-            : []),
-          ...(s.managedBy
-            ? [
-                [
-                  "Managed by IaC",
-                  `${s.managedBy.project} / ${s.managedBy.environment}: ${s.managedBy.address}`,
-                ] as [string, string],
-              ]
-            : []),
-          ["Type", `${s.type} (${size(s)})`],
-          ["Location", s.location],
-          ["Image", s.image],
-          ["Public IPv4", <span className="mono">{s.ipv4 || "—"}</span>],
-          ["Public IPv6", <span className="mono">{s.ipv6 || "—"}</span>],
-          ["Estimated Monthly", money(s.monthly, s.currency)],
-          [
-            "Protection",
-            [
-              s.providerProtected && "Provider delete protection",
-              s.protected && "Protected in WeManageIt",
-            ]
-              .filter(Boolean)
-              .join(", ") || "None",
-          ],
-          ["Volumes", String(s.volumes)],
-          ["Memory", memory(s.memoryMb)],
-          ...(s.createdBy
-            ? [["Created By", s.createdBy] as [string, string]]
-            : []),
-          ["Seen", s.seenAt ? <Ago at={s.seenAt} /> : "—"],
-        ]}
-      />
-      <h3>Tags</h3>
-      {tags.length ? (
-        <ul className="plain-list mono">
-          {tags.map(([k, val]) => (
-            <li key={k}>
-              <BreakableName name={k + "=" + val} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No tags.</p>
-      )}
-      {managed && blocked && <p className="help-text">Destroy: {blocked}</p>}
-      {managed && !s.poolId && powerBlocked && (
-        <p className="help-text">
-          {power === "stop" ? "Stop" : "Start"}: {powerBlocked}
-        </p>
-      )}
-      {managed && !s.poolId && !powerBlocked && resizeBlocked && (
-        <p className="help-text">Resize: {resizeBlocked}</p>
-      )}
-      <div className="form-actions">
-        {managed && (
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={s.protected}
-            onClick={() => void protect(!s.protected)}
-          >
-            <ShieldCheck size={16} aria-hidden="true" />
-            {s.protected ? "Remove Protection" : "Protect"}
-          </button>
-        )}
-        {managed && !powerBlocked && (
-          <button type="button" onClick={() => setChanging(power)}>
-            {power === "stop" ? (
-              <Power size={16} aria-hidden="true" />
-            ) : (
-              <Play size={16} aria-hidden="true" />
-            )}
-            {changeLabels[power]}
-          </button>
-        )}
-        {managed && !resizeBlocked && (
-          <button type="button" onClick={() => setChanging("resize")}>
-            <Scaling size={16} aria-hidden="true" /> Resize Server
-          </button>
-        )}
-        {managed && !blocked && (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => setDestroying(true)}
-          >
-            <Trash2 size={16} aria-hidden="true" /> Destroy Server
-          </button>
-        )}
-        {s.environmentId && onOpenServer && (
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenServer(s.environmentId);
-            }}
-          >
-            Open Server
-          </button>
-        )}
-        <button type="button" className="primary" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-function DestroyDialog({
-  server: s,
-  onClose,
-  onDone,
-}: {
-  server: CloudServer;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [confirm, setConfirm] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function destroy(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api(`/cloud/servers/${s.id}/destroy`, "POST", { confirm });
-      onDone();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title={`Destroy “${s.name}”?`} onClose={onClose}>
-      <form onSubmit={destroy}>
-        <ErrorBox error={error} />
-        <p>
-          The server and its disk are deleted at {s.connection}. This cannot be
-          undone.
-        </p>
-        <p className="help-text">
-          Before anything is sent, WeManageIt reads the server from the provider
-          and checks that its tags prove WeManageIt created it. It may ask you
-          to sign in again, and an approval when Cloud settings ask for one.
-        </p>
-        <Field label={`Type ${s.name} to Confirm`}>
-          <input
-            className="mono"
-            value={confirm}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-        </Field>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="danger"
-            disabled={busy || confirm !== s.name}
-          >
-            Destroy Server
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/** ChangeDialog asks to stop, start or resize a server WeManageIt created.
- * Stop and resize interrupt the server, so they ask for its name typed. */
-function ChangeDialog({
-  server: s,
-  kind,
-  onClose,
-  onDone,
-}: {
-  server: CloudServer;
-  kind: ChangeKind;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [confirm, setConfirm] = useState(""),
-    [type, setType] = useState(""),
-    [catalog, setCatalog] = useState<Catalog | null>(null),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (kind !== "resize") return;
-    api<Catalog>(`/cloud/providers/${s.providerId}/catalog`)
-      .then(setCatalog)
-      .catch((e) => setError(message(e)));
-  }, [kind, s.providerId]);
-  const sizes = (catalog?.types ?? []).filter(
-    (t) =>
-      t.allowed && !t.deprecated && t.id !== s.type && t.prices[s.location],
-  );
-  const chosen = sizes.find((t) => t.id === type);
-  const typed = kind === "start" || confirm === s.name;
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api(`/cloud/servers/${s.id}/change`, "POST", {
-        kind,
-        type: kind === "resize" ? type : "",
-        confirm,
-      });
-      onDone();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
-    }
-  }
-  const title =
-    kind === "stop"
-      ? `Stop “${s.name}”?`
-      : kind === "start"
-        ? `Start “${s.name}”?`
-        : `Resize “${s.name}”`;
-  return (
-    <Modal title={title} onClose={onClose}>
-      <form onSubmit={send}>
-        <ErrorBox error={error} />
-        {kind === "stop" && (
-          <p>
-            {s.connection} shuts the server down cleanly. Everything on it stops
-            until it is started again; the provider may still charge for it
-            while it is off.
-          </p>
-        )}
-        {kind === "start" && <p>{s.connection} powers the server on.</p>}
-        {kind === "resize" && (
-          <>
-            <p>
-              The server changes size at {s.connection} while it is stopped. Its
-              disk stays as it is, so it can be resized back. It stays stopped
-              afterwards.
-            </p>
-            <Field label="New Size">
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                required
-              >
-                <option value="">Choose a size</option>
-                {sizes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.id} · {size(t)} · {t.prices[s.location]} {s.currency}
-                    /month
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Facts
-              items={[
-                [
-                  "Now",
-                  `${s.type} (${size(s)}) · ${money(s.monthly, s.currency)}/month`,
-                ],
-                [
-                  "After",
-                  chosen
-                    ? `${chosen.id} (${size(chosen)}) · ${chosen.prices[s.location]} ${s.currency}/month`
-                    : "Choose a size",
-                ],
-              ]}
-            />
-          </>
-        )}
-        <p className="help-text">
-          Before anything is sent, WeManageIt reads the server from the provider
-          and checks its tags and state again
-          {kind === "resize" &&
-            ", and the connection's rails with the new price"}
-          . The change calendar is asked, and an approval when Cloud settings
-          ask for one.
-          {kind !== "start" && " It may ask you to sign in again."}
-        </p>
-        {kind !== "start" && (
-          <Field label={`Type ${s.name} to Confirm`}>
-            <input
-              className="mono"
-              value={confirm}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-          </Field>
-        )}
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className={kind === "start" ? "primary" : "danger"}
-            disabled={busy || !typed || (kind === "resize" && !chosen)}
-          >
-            {changeLabels[kind]}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function CreateDialog({
-  conns,
-  onClose,
-  onCreated,
-}: {
-  conns: Connection[];
-  onClose: () => void;
-  onCreated: () => void;
-}) {
-  const [v, setV] = useState<CreateInput>({
-      connection: conns[0]?.id ?? "",
-      name: "",
-      type: "",
-      location: "",
-      image: "",
-    }),
-    [catalog, setCatalog] = useState<Catalog | null>(null),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const set = (p: Partial<CreateInput>) => setV((x) => ({ ...x, ...p }));
-  useEffect(() => {
-    if (!v.connection) return;
-    setCatalog(null);
-    api<Catalog>(`/cloud/providers/${v.connection}/catalog`)
-      .then((c) => {
-        setCatalog(c);
-        const t = c.types.find((x) => x.allowed && !x.deprecated);
-        set({
-          type: t?.id ?? "",
-          location: c.locations[0]?.id ?? "",
-          image: c.images[0]?.id ?? "",
-        });
-      })
-      .catch((e) => setError(message(e)));
-  }, [v.connection]);
-  const conn = conns.find((c) => c.id === v.connection);
-  const allowed = (catalog?.types ?? []).filter(
-    (t) => t.allowed && !t.deprecated,
-  );
-  const chosen = allowed.find((t) => t.id === v.type);
-  const price = chosen?.prices[v.location] ?? "";
-  const nameOk = HOST_NAME.test(v.name);
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api("/cloud/servers", "POST", v);
-      onCreated();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title="Create Server" onClose={onClose}>
-      <form onSubmit={create}>
-        <ErrorBox error={error} />
-        <Field label="Connection">
-          <select
-            value={v.connection}
-            onChange={(e) => set({ connection: e.target.value })}
-          >
-            {conns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field
-          label="Name"
-          hint="Lower-case letters, digits and hyphens. The agent enrols under this name, so no Server may have it yet."
-        >
-          <input
-            className="mono"
-            value={v.name}
-            maxLength={63}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={v.name !== "" && !nameOk}
-            onChange={(e) => set({ name: e.target.value })}
-            required
-          />
-        </Field>
-        {catalog && !catalog.readAt && (
-          <p className="notice" role="note">
-            The catalog has not been read yet. Read Now on the Providers tab
-            reads it.
-          </p>
-        )}
-        <Field label="Size">
-          <select
-            value={v.type}
-            onChange={(e) => set({ type: e.target.value })}
-          >
-            {allowed.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.id} · {size(t)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Location">
-          <select
-            value={v.location}
-            onChange={(e) => set({ location: e.target.value })}
-          >
-            {(catalog?.locations ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.id} · {l.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Image">
-          <select
-            value={v.image}
-            onChange={(e) => set({ image: e.target.value })}
-          >
-            {(catalog?.images ?? []).map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {conn && (
-          <Facts
-            items={[
-              [
-                "Estimated Monthly",
-                price
-                  ? `${price} ${conn.currency}`
-                  : "Unknown at this location",
-              ],
-              [
-                "Connection Rails",
-                `${conn.created} of ${conn.maxServers} servers · ${conn.createdMonthly} of ${conn.maxMonthly} ${conn.currency}/month`,
-              ],
-            ]}
-          />
-        )}
-        <p className="help-text">
-          The server boots with a single-use key that enrols its agent and
-          expires soon after. The provider keeps that key in the server's user
-          data; it is useless once used or expired. WeManageIt may ask you to
-          sign in again, and an approval when Cloud settings ask for one.
-        </p>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !nameOk || !v.type || !price}
-          >
-            Create Server
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/** HousekeepingTab lists billed servers that may not be needed. It only
- * reads: acting on one is a person's decision, through the server's own
- * guarded actions or the provider's console. */
+/** HousekeepingTab lists what is billed but may not be needed. Nothing is
+ * changed because of a finding: a person opens the server, or asks to
+ * delete the volume, address or snapshot, which waits for an approval. */
 function HousekeepingTab({
   servers,
+  conns,
   onOpen,
   paused,
 }: {
   servers: CloudServer[];
+  conns: Connection[];
   onOpen: (s: CloudServer) => void;
   paused: boolean;
 }) {
   const [data, setData] = useState<Findings | null>(null),
+    [deleting, setDeleting] = useState<Resource | null>(null),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -1935,22 +1433,33 @@ function HousekeepingTab({
     void load();
   }, []);
   useLive(["api:/cloud"], load, { enabled: !paused });
-  if (error) return <ErrorBox error={error} />;
-  if (!data) return null;
+  // A finding names the resource; the delete asks about it as it is now.
+  async function clean(id: string) {
+    try {
+      const r = await api<{ resources: Resource[] }>("/cloud/resources");
+      const x = r.resources.find((x) => x.id === id);
+      if (x) setDeleting(x);
+      setError(x ? "" : "It is no longer in the account.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (!data) return <ErrorBox error={error} />;
   const total = totals(data.monthly);
   return (
     <>
       <p className="help-text">
-        Servers that are billed but may not be needed: ones whose owner no
-        record proves, ones WeManageIt created whose agent never enrolled, ones
-        found with no agent (so not in the Inventory), stopped ones the provider
-        still bills, and idle ones (CPU averaged under 5% and never passed 20%
-        over at least 12 hours of readings). WeManageIt never stops or destroys
-        anything because of a finding.
+        What is billed but may not be needed: servers whose owner no record
+        proves, ones WeManageIt created whose agent never enrolled, ones found
+        with no agent (so not in the Inventory), stopped ones the provider still
+        bills, idle ones (CPU averaged under 5% and never passed 20% over at
+        least 12 hours of readings), volumes and addresses no server has used
+        for a while, and old snapshots. Nothing is changed because of a finding.
       </p>
+      <ErrorBox error={error} />
       {data.findings.length === 0 ? (
         <Empty title="Nothing to Tidy">
-          Every server in the connected accounts is accounted for and in use.
+          Everything in the connected accounts is accounted for and in use.
         </Empty>
       ) : (
         <>
@@ -1961,7 +1470,7 @@ function HousekeepingTab({
               {
                 label: "Estimated Monthly",
                 value: total,
-                detail: "What these servers cost, from the providers' prices",
+                detail: "What these cost, from the providers' prices",
               },
             ]}
           />
@@ -1969,17 +1478,23 @@ function HousekeepingTab({
             <table>
               <thead>
                 <tr>
-                  <th>Server</th>
+                  <th>Server or Resource</th>
                   <th>Finding</th>
                   <th>Estimated Monthly</th>
                   <th>Why</th>
+                  <th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
                 {data.findings.map((f) => {
-                  const s = servers.find((x) => x.id === f.serverId);
+                  const s = f.resourceId
+                    ? undefined
+                    : servers.find((x) => x.id === f.serverId);
+                  const mayDelete =
+                    !!f.resourceId &&
+                    conns.some((c) => c.name === f.connection && c.destroy);
                   return (
-                    <tr key={f.serverId}>
+                    <tr key={f.resourceId || f.serverId}>
                       <td>
                         {s ? (
                           <button
@@ -1995,7 +1510,9 @@ function HousekeepingTab({
                           <BreakableName name={f.name} />
                         )}
                         <small>
-                          {f.connection} · {f.type} · {f.location}
+                          {[f.connection, f.type, f.location]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </small>
                       </td>
                       <td>
@@ -2005,6 +1522,17 @@ function HousekeepingTab({
                       </td>
                       <td>{money(f.monthly, f.currency)}</td>
                       <td>{f.reason}</td>
+                      <td className="row-actions">
+                        {mayDelete && (
+                          <button
+                            type="button"
+                            aria-label={"Clean up " + f.name}
+                            onClick={() => void clean(f.resourceId)}
+                          >
+                            Clean Up
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -2018,9 +1546,28 @@ function HousekeepingTab({
           Only cloud servers linked to Servers you can read are shown.
         </p>
       )}
+      {deleting && (
+        <DeleteResource
+          resource={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            void load();
+          }}
+        />
+      )}
     </>
   );
 }
+
+/** originLabels name the changes WeManageIt asked for by itself. */
+const originLabels: Record<string, string> = {
+  autoscale: "Autoscaler",
+  expiry: "End of Its Time to Live",
+  cleanup: "Never Enrolled",
+  schedule: "Snapshot Schedule",
+  retention: "Snapshot Schedule",
+};
 
 function ActivityTab({
   ops,
@@ -2035,8 +1582,8 @@ function ActivityTab({
   if (!ops.length)
     return (
       <Empty title="No Cloud Activity Yet">
-        Servers created, resized, stopped, started and destroyed through
-        WeManageIt are listed here with the provider's answer.
+        Every change of a server that WeManageIt asks of a provider is listed
+        here with the provider's answer.
       </Empty>
     );
   async function cancel(o: Operation) {
@@ -2067,7 +1614,7 @@ function ActivityTab({
               <th>Change</th>
               <th>State</th>
               <th>Asked By</th>
-              <th>Provider'S Answer</th>
+              <th>Provider&apos;s Answer</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
@@ -2082,6 +1629,8 @@ function ActivityTab({
                     {o.connection}
                     {o.kind === "create" &&
                       ` · ${o.request.type ?? ""} · ${o.request.location ?? ""} · ${o.monthly} ${o.currency}/month`}
+                    {o.kind === "rebuild" && ` · ${o.request.imageName ?? ""}`}
+                    {o.kind === "snapshot" && ` · ${o.request.snapshot ?? ""}`}
                     {o.kind === "resize" &&
                       ` · ${o.request.from ?? ""} to ${o.request.type ?? ""} · ${o.monthly} ${o.currency}/month`}
                   </small>
@@ -2097,7 +1646,7 @@ function ActivityTab({
                   )}
                 </td>
                 <td>
-                  {o.origin === "autoscale" ? "Autoscaler" : o.requestedBy}
+                  {originLabels[o.origin] ?? o.requestedBy}
                   <small>
                     <Ago at={o.createdAt} />
                     {o.answeredBy && ` · answered by ${o.answeredBy}`}

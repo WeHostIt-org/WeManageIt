@@ -79,14 +79,14 @@ func TestSiteRouteCoreOnly(t *testing.T) {
 			t.Fatalf("calling %s: %d %s", h, res.StatusCode, out.String())
 		}
 	}
-	made, err := m.SiteRouteApply(ctx, list[0].ID, "docs-site:s:docs.example.com", "docs.example.com", "https://wmi.example.com")
+	made, err := m.SiteRouteApply(ctx, list[0].ID, "docs-site:s:docs.example.com", "docs.example.com", "https://wmi.example.com", SiteRouteOptions{})
 	if err != nil || made.ID != "route-docs.example.com" || !strings.Contains(made.Note, "https://wmi.example.com") {
 		t.Fatalf("Core's apply: %+v %v", made, err)
 	}
 	if err := m.SiteRouteRemove(ctx, list[0].ID, "docs-site:s:docs.example.com", "docs.example.com", made.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SiteRouteApply(ctx, p.ID+"|nope", "k", "docs.example.com", "https://wmi.example.com"); err == nil {
+	if _, err := m.SiteRouteApply(ctx, p.ID+"|nope", "k", "docs.example.com", "https://wmi.example.com", SiteRouteOptions{}); err == nil {
 		t.Fatal("a connection that is not configured")
 	}
 }

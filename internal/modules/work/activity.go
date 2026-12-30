@@ -140,7 +140,8 @@ type WatcherInput struct {
 }
 
 // Ref is a link from an issue to something outside Work: an Inventory
-// asset, an alert or a Runbook (checked as the person who adds it), or a
+// asset, an alert, a Runbook or an Action (checked as the person who adds
+// it), or a
 // development item (branch, commit, merge request, pipeline, deployment).
 type Ref struct {
 	Kind      string    `json:"kind"`
@@ -171,6 +172,7 @@ type Infrastructure struct {
 	Assets      []AssetState `json:"assets"`
 	Alerts      []AlertState `json:"alerts"`
 	Runbooks    []Ref        `json:"runbooks"`
+	Actions     []Ref        `json:"actions"`
 	Deployments []Ref        `json:"deployments"`
 	Development []Ref        `json:"development"`
 }
@@ -1516,10 +1518,16 @@ func (m *Module) refs(ctx context.Context, issueID string) ([]Ref, error) {
 
 // infraKinds are references to the rest of Core, whose names are read as
 // the reader each time and never stored.
-var infraKinds = []string{"asset", "alert", "runbook"}
+var infraKinds = []string{"asset", "alert", "runbook", "action"}
 
-// resolve names the asset, alert and Runbook references the reader may
-// read; the others keep only their ID, with available false.
+// schemaV47 lets an issue name an Action.
+const schemaV47 = `
+ALTER TABLE work_refs DROP CONSTRAINT IF EXISTS work_refs_kind_check;
+ALTER TABLE work_refs ADD CONSTRAINT work_refs_kind_check CHECK(kind IN ('asset','alert','runbook','action','branch','commit','merge_request','pipeline','deployment'));
+INSERT INTO module_migrations VALUES('work',47) ON CONFLICT DO NOTHING;`
+
+// resolve names the asset, alert, Runbook and Action references the reader
+// may read; the others keep only their ID, with available false.
 func (m *Module) resolve(ctx context.Context, r *http.Request, list []Ref) []Ref {
 	var alerts map[string]string
 	for i := range list {
@@ -1599,7 +1607,7 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case slices.Contains([]string{"asset", "alert", "runbook"}, in.Kind):
+	case slices.Contains(infraKinds, in.Kind):
 		// Checked as the person adding it: one answer for anything they
 		// may not see.
 		if _, ok := m.reference(ctx, r, in.Kind, in.Ref); !ok {
@@ -1617,7 +1625,7 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	default:
-		platform.Error(w, 400, "kind must be asset, alert, runbook, branch, commit, merge_request, pipeline or deployment")
+		platform.Error(w, 400, "kind must be asset, alert, runbook, action, branch, commit, merge_request, pipeline or deployment")
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -1769,7 +1777,7 @@ func (m *Module) read(ctx context.Context, r *http.Request, p string, v any) err
 	return json.Unmarshal(body, v)
 }
 
-// reference checks an asset, alert or Runbook the caller may read and
+// reference checks an asset, alert, Runbook or Action the caller may read and
 // answers its name.
 func (m *Module) reference(ctx context.Context, r *http.Request, kind, id string) (string, bool) {
 	if !refPattern.MatchString(id) {
@@ -1791,6 +1799,12 @@ func (m *Module) reference(ctx context.Context, r *http.Request, kind, id string
 			rb.Name = rb.Title
 		}
 		return rb.Name, true
+	case "action":
+		var a struct{ ID, Name string }
+		if m.read(ctx, r, "/api/actions/"+url.PathEscape(id), &a) != nil || a.ID == "" {
+			return "", false
+		}
+		return a.Name, true
 	case "alert":
 		for _, a := range m.alerts(ctx, r, "") {
 			if strconv.FormatInt(a.ID, 10) == id {
@@ -1839,7 +1853,7 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refs = m.resolve(ctx, r, refs)
-	out := Infrastructure{Assets: []AssetState{}, Alerts: []AlertState{}, Runbooks: []Ref{}, Deployments: []Ref{}, Development: []Ref{}}
+	out := Infrastructure{Assets: []AssetState{}, Alerts: []AlertState{}, Runbooks: []Ref{}, Actions: []Ref{}, Deployments: []Ref{}, Development: []Ref{}}
 	alertIDs := map[string]bool{}
 	assetRefs := map[string]bool{}
 	for _, ref := range refs {
@@ -1863,6 +1877,8 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 			alertIDs[ref.Ref] = true
 		case "runbook":
 			out.Runbooks = append(out.Runbooks, ref)
+		case "action":
+			out.Actions = append(out.Actions, ref)
 		case "deployment":
 			out.Deployments = append(out.Deployments, ref)
 		default:

@@ -47,7 +47,7 @@ func TestOfficialCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(apps) != 20 {
+	if len(apps) != 22 {
 		t.Fatalf("%d apps", len(apps))
 	}
 	ports := map[string]string{}
@@ -64,6 +64,12 @@ func TestOfficialCatalog(t *testing.T) {
 			if !i.Pinned {
 				t.Errorf("%s: %s is not pinned", m.ID, i.Image)
 			}
+		}
+		if m.Serves != nil {
+			if m.Links.Source == "" || len(m.Backup.Dumps) == 0 || len(in.Ports) != 0 {
+				t.Errorf("%s: a database server needs a source link, a dump and no port", m.ID)
+			}
+			continue
 		}
 		if m.Web == nil || m.Links.Source == "" || (len(m.Backup.Volumes) == 0) {
 			t.Errorf("%s: needs a web address, a source link and a backup", m.ID)

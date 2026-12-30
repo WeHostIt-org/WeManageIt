@@ -99,6 +99,7 @@ export default function CodeEditor({
   shortcuts,
   jump,
   insert,
+  replace,
   readOnly = false,
   problems,
   options,
@@ -128,6 +129,9 @@ export default function CodeEditor({
   jump?: { line: number; column?: number };
   // A new object inserts its text at the cursor, as one undoable edit.
   insert?: { text: string };
+  // A new object replaces the whole text, as one undoable edit that others
+  // who co-edit see too.
+  replace?: { text: string };
   readOnly?: boolean;
   problems?: { message: string; start: number; end: number }[];
   // More of Monaco's options, read when the editor is made.
@@ -252,6 +256,34 @@ export default function CodeEditor({
     if (!shared.current && model && model.getValue() !== value)
       model.setValue(value);
   }, [value]);
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (!model || !replace) return;
+    // Only what differs is edited, so everyone's cursor keeps its place.
+    const was = model.getValue(),
+      now = replace.text;
+    let top = 0,
+      end = 0;
+    const most = Math.min(was.length, now.length);
+    while (top < most && was[top] === now[top]) top++;
+    while (
+      end < most - top &&
+      was[was.length - 1 - end] === now[now.length - 1 - end]
+    )
+      end++;
+    if (was === now) return;
+    editor.current!.pushUndoStop();
+    editor.current!.executeEdits("proposal", [
+      {
+        range: monaco.Range.fromPositions(
+          model.getPositionAt(top),
+          model.getPositionAt(was.length - end),
+        ),
+        text: now.slice(top, now.length - end),
+      },
+    ]);
+    editor.current!.pushUndoStop();
+  }, [replace]);
   // problems are checks made elsewhere (a query parsed on the server),
   // marked by character offsets.
   useEffect(() => {

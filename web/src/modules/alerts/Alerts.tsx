@@ -117,6 +117,7 @@ export const alertTypes: [string, string][] = [
   ["observability_rule", "Observe alert rule"],
   ["observability_datasource", "Observe data source failing"],
   ["observability_report", "Scheduled dashboard report"],
+  ["app_report", "Scheduled app report"],
   ["secret_backend", "Secrets backend needs attention"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
   ["crowdsec_decision_spike", "CrowdSec decision spike"],

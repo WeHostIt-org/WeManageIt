@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"errors"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -17,7 +18,13 @@ import (
 // The provider keeps user data with the server: it is readable through the
 // provider's API and console and, on the server, by root and the metadata
 // service. That is why it never holds a long-lived secret.
-func userData(in MachineInstall, name string) (string, error) {
+//
+// With a baseline the server is hardened after the agent installed, so a
+// step that fails there never keeps it from enrolling: the clock is kept
+// in time, SSH takes keys only, security updates install themselves, and
+// the server's own firewall lets in SSH and what the firewall template
+// lets in. Ports a container publishes are opened by Docker itself.
+func userData(in MachineInstall, name string, b *Baseline) (string, error) {
 	u, err := url.Parse(in.Core)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(in.Core, " '\"`$\\;\r\n") {
 		return "", errors.New("Core's public address is not a plain https address")
@@ -38,15 +45,70 @@ func userData(in MachineInstall, name string) (string, error) {
 		script += "curl -fsSL '" + core + "/agent/v1/install.sh' | sh -s -- " + args
 	}
 	// YAML single-quoted scalars escape a quote by doubling it.
-	quoted := "'" + strings.ReplaceAll(script, "'", "''") + "'"
-	return "#cloud-config\n" +
-		"write_files:\n" +
+	quoted := yamlQuote(script)
+	head, files, run := "", "", ""
+	if b != nil {
+		harden, err := b.script()
+		if err != nil {
+			return "", err
+		}
+		head = "ntp:\n  enabled: true\nssh_pwauth: false\n"
+		files = "  - path: /etc/ssh/sshd_config.d/00-wemanageit.conf\n" +
+			"    permissions: '0644'\n" +
+			"    content: |\n" +
+			"      PasswordAuthentication no\n" +
+			"      KbdInteractiveAuthentication no\n" +
+			"      PermitRootLogin prohibit-password\n"
+		run = "  - [sh, -c, " + yamlQuote(harden) + "]\n"
+	}
+	return "#cloud-config\n" + head +
+		"write_files:\n" + files +
 		"  - path: /run/wemanageit/onboarding\n" +
 		"    permissions: '0600'\n" +
 		"    owner: root:root\n" +
 		"    content: " + in.Token + "\n" +
 		"runcmd:\n" +
-		"  - [sh, -c, " + quoted + "]\n", nil
+		"  - [sh, -c, " + quoted + "]\n" + run, nil
+}
+
+func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// Baseline is what hardens a new server; Rules are the firewall
+// template's.
+type Baseline struct{ Rules []FirewallRule }
+
+// script is the hardening as one shell script. Every value in it was
+// checked when the template was saved, and is checked again here.
+func (b *Baseline) script() (string, error) {
+	ufw, fwd := "ufw limit 22/tcp; ", "firewall-cmd --permanent --add-service=ssh; "
+	for _, r := range b.Rules {
+		if r.Protocol != "tcp" && r.Protocol != "udp" || r.Ports != "" && !portsRE.MatchString(r.Ports) {
+			// Both firewalls let ping in by themselves.
+			continue
+		}
+		port := strings.ReplaceAll(firstNonEmpty(r.Ports, "1-65535"), "-", ":")
+		for _, from := range r.from() {
+			p, err := netip.ParsePrefix(from)
+			if err != nil {
+				return "", errors.New("The firewall template has a source that is not a network")
+			}
+			ufw += "ufw allow proto " + r.Protocol + " from " + p.String() + " to any port " + port + "; "
+			family := "ipv4"
+			if p.Addr().Is6() {
+				family = "ipv6"
+			}
+			fwd += `firewall-cmd --permanent --add-rich-rule='rule family="` + family + `" source address="` + p.String() + `" port port="` + strings.ReplaceAll(port, ":", "-") + `" protocol="` + r.Protocol + `" accept'; `
+		}
+	}
+	return "exec >/var/log/wemanageit-baseline.log 2>&1; " +
+		"(systemctl reload ssh || systemctl reload sshd) ; " +
+		"if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; " +
+		"apt-get -o DPkg::Lock::Timeout=300 update; apt-get -o DPkg::Lock::Timeout=300 install -y unattended-upgrades ufw; " +
+		`printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades; ` +
+		"ufw default deny incoming; ufw default allow outgoing; " + ufw + "ufw --force enable; " +
+		"elif command -v dnf >/dev/null; then dnf install -y dnf-automatic firewalld; " +
+		"sed -i 's/^apply_updates.*/apply_updates = yes/;s/^upgrade_type.*/upgrade_type = security/' /etc/dnf/automatic.conf; systemctl enable --now dnf-automatic.timer firewalld; " +
+		fwd + "firewall-cmd --reload; fi; true", nil
 }
 
 var (

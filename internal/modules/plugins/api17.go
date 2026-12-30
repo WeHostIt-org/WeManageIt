@@ -36,7 +36,8 @@ func (m *Module) syncFlowTemplates(ctx context.Context, b *pluginkit.Bundle, act
 
 // backupState answers backupState.read (API 17): backup coverage of the
 // servers named (all when none, at most 200), for an administrator calling
-// or background work of an instance connection.
+// or background work of an instance connection. backupState.apps (API 24)
+// answers it for the containers that run the plugin's own apps only.
 func (m *Module) backupState(ctx context.Context, inv invocation, c hostCall, need func(string) error) (any, error) {
 	if inv.Plugin.API < 17 {
 		return nil, errors.New("backupState.read needs plugin API 17")
@@ -49,6 +50,17 @@ func (m *Module) backupState(ctx context.Context, inv invocation, c hostCall, ne
 	}
 	if err := backupStateAllowed(inv); err != nil {
 		return nil, err
+	}
+	if c.Fn == "backupState.apps" {
+		switch {
+		case inv.Plugin.API < 24:
+			return nil, errors.New("backupState.apps needs plugin API 24")
+		case inv.Plugin.Contributes == nil || len(inv.Plugin.Contributes.Apps) == 0:
+			return nil, errors.New("backupState.apps needs contributes.apps")
+		case m.Host.AppBackups == nil:
+			return nil, errors.New("backupState.apps is unavailable")
+		}
+		return m.Host.AppBackups(ctx, inv.Plugin.Contributes.Apps)
 	}
 	var servers []string
 	if len(c.Args) > 0 {

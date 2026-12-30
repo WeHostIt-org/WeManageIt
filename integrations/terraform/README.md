@@ -1,6 +1,6 @@
 # Terraform provider for WeManageIt
 
-The provider manages directly connected environments, Compose stacks, agent keys, Flows, alert rules, Alerters, uptime monitors, status pages, tenants, plugin connections, section settings and Shared Configuration, and reads servers, groups and roles. [Manage WeManageIt from Code](../../docs/MANAGE-FROM-CODE.md) explains secrets, imports and versions. It is built on the Terraform Plugin Framework.
+The provider manages directly connected environments, Compose stacks, agent keys, Flows, alert rules, Alerters, uptime monitors, status pages, tenants, plugin connections, section settings, Shared Configuration, groups, permissions and role templates, and reads servers. [Manage WeManageIt from Code](../../docs/MANAGE-FROM-CODE.md) explains secrets, imports and versions. It is built on the Terraform Plugin Framework.
 
 ```hcl
 terraform {
@@ -41,13 +41,16 @@ resource "wemanageit_environment" "build" {
 |---|---|---|
 | Resource | `wemanageit_environment` | `name`, `endpoint`, `kind` (`docker` or `kubernetes`, replaces when changed), `tags`, and write-only `tls_ca`, `tls_certificate`, `tls_key` and `tls_token`. Agent-managed servers enroll themselves and are not managed here. |
 | Resource | `wemanageit_stack` | `environment_id` and `name` (both replace when changed), `definition`, `deploy` (default false: only save) and computed `version`. Deleting forgets the definition; running services stay. |
-| Resource | `wemanageit_agent_key`, `_flow`, `_alert_rule`, `_alerter`, `_monitor`, `_status_page`, `_tenant`, `_tenant_quota`, `_plugin_connection`, `_section_policy`, `_shared_variable` | See [docs/resources](docs/resources). Secrets are write-only arguments, which need Terraform or OpenTofu 1.11 or later. |
+| Resource | `wemanageit_agent_key`, `_flow`, `_alert_rule`, `_alerter`, `_monitor`, `_status_page`, `_tenant`, `_tenant_quota`, `_plugin_connection`, `_section_policy`, `_shared_variable`, `_group`, `_group_member`, `_permission`, `_role_template`, `_role_assignment` | See [docs/resources](docs/resources). Secrets are write-only arguments, which need Terraform or OpenTofu 1.11 or later. |
 | Data source | `wemanageit_environments` | Every environment and server, with `id`, `name`, `endpoint`, `kind` and `tags`. |
-| Data source | `wemanageit_groups`, `wemanageit_roles` | `items` with `id`, `name` and `description`. Groups and roles are changed in WeManageIt only. |
+| Data source | `wemanageit_groups`, `wemanageit_roles` | `items` with `id`, `name` and `description`. |
+| Data source | `wemanageit_account` | A person or service account by `name`, with `id`, `kind` and `principal`. |
+
+Groups, permissions and roles need the key of a service account that [manages access](../../docs/PERMISSIONS.md#keys-that-manage-access).
 
 The provider also takes `ca_file` (or `WMI_CA_FILE`), a PEM bundle to trust for Core's certificate. `wemanageit_environment` also has a computed `has_tls`: whether WeManageIt holds credentials for it.
 
-Resources import by ID: `terraform import wemanageit_stack.web <id>`. Onboarding keys cannot be imported.
+Resources import by ID: `terraform import wemanageit_stack.web <id>`. A membership is `<group ID>/<user ID>` and a role assignment `<role ID>/<principal>`. Onboarding keys cannot be imported.
 
 ## Building and testing
 

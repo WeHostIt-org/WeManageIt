@@ -148,7 +148,7 @@ or **Import Runbook**.
 | Restore | Restores a service from a backup policy onto a Server | Backup policy, target Server, optional Credential |
 | Action, Procedure, Flow | Runs it, with arguments | The item, optional target Server and Credential |
 | Runbook | Works through a published Runbook | The Runbook |
-| Check | Checks that a service or Server answers | Service or Server |
+| Check | Checks that a service or Server answers, and with an uptime monitor that its check passes | Service, Server or uptime monitor |
 | Wait | Waits a number of minutes | |
 | Manual | A task for a person, with instructions | Optional service or Server |
 | Approval | Waits for an Approval from someone other than the person who runs the plan | Optional service or Server |
@@ -297,6 +297,18 @@ newer version or archiving the plan never changes it. Starting locks the plan un
 new version cannot slip in between. A plan has one run that is not over at a time unless it allows
 parallel runs; two people starting at once get one run.
 
+### Checking with an uptime monitor
+
+A Server whose agent answers does not show that the service on it works. Pick an **Uptime Monitor** in a Check step and
+the step also runs that monitor's check once, with the monitor's own settings, and passes only when the check does.
+Nothing about the monitor changes: no heartbeat, status or alert comes from it. Push, group and manual monitors, and
+those only agents check, cannot be used.
+
+The step's evidence says what the check found and links to the monitor. A real browser monitor also leaves a **picture of
+the page**, and so does a browser journey that keeps screenshots, whether it passes or fails. Pictures are kept sealed
+with the run, up to 2 MB each and 100 for each run. Whoever may see the run sees them, except a browser journey's: it
+shows what the journey's own account saw, so it needs write permission on the monitor, and each view is audited.
+
 ### How a run moves
 
 Stages run in order; a stage starts once every step of the one before finished, and a failed step that is not optional
@@ -310,7 +322,7 @@ administrator's execution (most executions do) fail honestly when the person is 
 
 A step with a timeout that runs over it is asked to stop, through the delegation that started it, and marked failed, as it
 may have partly run. When it could not be stopped, the step says so and the run keeps an eye on it: no retry and no
-rollback starts until that work ends. A check step with nothing to check fails. A step whose start ends with an error that
+rollback starts until that work ends. A check step with nothing to check fails (see [Checking with an uptime monitor](#checking-with-an-uptime-monitor)). A step whose start ends with an error that
 does not show the work did not begin waits for a person to decide, like an interrupted one.
 
 An Action, Procedure, Flow or restore step without a timeout of its own is given one of 24 hours, so nothing waits on
@@ -602,7 +614,9 @@ isolation and the drill target's own checks are what keep those apart.
   **Start Drill** preview says that the target receives the repositories' credentials and whether the policies'
   variables and check hooks run there. Before restoring, the agent checks the directory's file system has room for
   what the path restores, with a margin.
-- **Check** steps check the drill target, and **Approval** steps ask as in a run.
+- **Check** steps check the drill target. A step's uptime monitor checks the address it is set to, so give the step a
+  monitor that points at the drill target; it is shown as evidence and never counts as a restore test.
+- **Approval** steps ask as in a run.
 - **Verify** steps run their database probe in a restore test on the drill target, with the same rules as a drill
   restore (recent sign-in, the right to use the backup policy, a target that may receive the repositories'
   credentials). A **Proxmox Backup Restore** is the one drill step that works outside the drill target: only in the

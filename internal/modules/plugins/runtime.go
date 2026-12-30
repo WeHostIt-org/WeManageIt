@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/secretscan"
 )
@@ -213,6 +214,7 @@ function makeContext(call) {
     scope: call.host.scope ?? null,
     connectionMeta: call.host.connectionMeta ?? {},
     workspace: call.host.workspace ?? null,
+    tenant: call.host.tenant ?? null,
     logs: { write: (lines) => host("logs.write", lines) },
     session: { baseUrl: (forHost) => host("session.baseUrl", forHost) },
     metrics: { write: (samples) => host("metrics.write", samples) },
@@ -234,6 +236,7 @@ function makeContext(call) {
       plan: (id) => host("backups.plan", id),
       restore: (id, digest, confirm) => host("backups.restore", id, digest, confirm),
       state: (servers) => host("backupState.read", servers ?? []),
+      apps: () => host("backupState.apps"),
     },
     files: {
       list: (folder) => host("files.list", folder),
@@ -319,7 +322,12 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(email,'') FROM users WHERE id::text=$1`, c.ID).Scan(&c.Email)
 		inv.Caller = &c
 	}
-	if err := m.placeRun(ctx, &p, &inv); err != nil {
+	forTenant := inv.Tenant > tenant.Platform
+	if forTenant {
+		if err := m.placeTenant(ctx, &p, &inv); err != nil {
+			return Result{}, err
+		}
+	} else if err := m.placeRun(ctx, &p, &inv); err != nil {
 		return Result{}, err
 	}
 	if inv.Owner != "" && platform.ContextUser(ctx).ID == "" {
@@ -342,6 +350,10 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	case inv.Install && handler == p.Manifest.Install:
 		// The install handler runs before there is any connection.
 		values, p.Configured = map[string]string{}, true
+	case inv.TenantOwned:
+		if values, p.Configured, err = m.tenantValues(ctx, &p, inv.Tenant, inv.Connection); err != nil {
+			return Result{}, err
+		}
 	case p.Manifest.Connection.Multiple:
 		// A named connection's values (connections.go).
 		if values, p.Configured, err = m.connectionValues(ctx, &p, inv.Connection); err != nil {
@@ -351,8 +363,10 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	if !p.Configured {
 		return Result{}, fmt.Errorf("Connect %s first: its setup is incomplete", p.Manifest.Name)
 	}
-	inv.Environments = m.environments(ctx, &p, inv.Connection, values, inv, args)
-	inv.Binds = chosenBinds(&p.Manifest, values)
+	if !forTenant {
+		inv.Environments = m.environments(ctx, &p, inv.Connection, values, inv, args)
+		inv.Binds = chosenBinds(&p.Manifest, values)
+	}
 	ctx = withInvocation(ctx, inv)
 	b, err := pluginkit.Read(packed)
 	if err != nil {

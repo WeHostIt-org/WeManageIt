@@ -71,7 +71,7 @@ func (m *Module) scanIntegration(ctx context.Context, row interface{ Scan(...any
 }
 
 func (m *Module) listIntegrations(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT `+integrationColumns+` FROM incident_integrations ORDER BY lower(name)`)
@@ -98,7 +98,7 @@ func newToken() (string, []byte) {
 }
 
 func (m *Module) saveIntegration(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	var in Integration
@@ -118,6 +118,14 @@ func (m *Module) saveIntegration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if in.EscalationPolicyID != "" && !m.policyKnown(ctx, m.DB, in.EscalationPolicyID) {
+		platform.Error(w, 400, "Unknown escalation policy")
+		return
+	}
+	if inTenant(ctx) && in.AssetID != "" {
+		platform.Error(w, 400, "A tenant's integrations name no asset")
+		return
+	}
 	id := r.PathValue("id")
 	token := ""
 	err := m.tx(ctx, func(tx pgx.Tx) error {
@@ -161,7 +169,7 @@ func (m *Module) saveIntegration(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) deleteIntegration(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	err := m.tx(r.Context(), func(tx pgx.Tx) error {
@@ -182,7 +190,7 @@ func (m *Module) deleteIntegration(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) rotateIntegration(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !manage(w, r) {
 		return
 	}
 	token, digest := newToken()
@@ -264,14 +272,17 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 	var digest []byte
 	var format string
 	var enabled bool
-	err := m.DB.QueryRow(ctx, `SELECT token_digest,format,enabled FROM incident_integrations WHERE id::text=$1`, id).Scan(&digest, &format, &enabled)
+	var of int64
+	err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT token_digest,format,enabled,tenant_id FROM incident_integrations WHERE id::text=$1`, id).Scan(&digest, &format, &enabled, &of)
 	sum := sha256.Sum256([]byte(token))
 	if err != nil || token == "" || subtle.ConstantTimeCompare(sum[:], digest) != 1 {
 		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "incident integration", Action: "auth.failed", Resource: "incident integration " + id, Outcome: "denied", Category: "authentication", Address: platform.ClientAddress(r)})
 		platform.Error(w, 401, "Send the integration's token as Authorization: Token <token>")
 		return
 	}
-	if !enabled {
+	// From here on this is the work of the integration's tenant.
+	ctx, live := m.ofHook(ctx, of)
+	if !enabled || !live {
 		platform.Error(w, 503, "This integration is disabled")
 		return
 	}

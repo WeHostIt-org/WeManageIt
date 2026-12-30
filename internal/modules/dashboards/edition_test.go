@@ -25,12 +25,12 @@ func TestObserveWidgets(t *testing.T) {
 	for _, s := range m.catalog("admin") {
 		delete(left, s.Type)
 	}
-	for _, want := range []string{"monitors", "verdict", "approvals", "servers", "delivery", "readiness"} {
+	for _, want := range []string{"monitors", "verdict", "approvals", "servers", "delivery", "readiness", "ai-usage", "costs", "incidents", "work", "flow-runs", "backups", "estate-health"} {
 		if !left[want] {
 			t.Errorf("WeObserveIt offers %s", want)
 		}
 	}
-	if len(left) != 6 {
+	if len(left) != 13 {
 		t.Errorf("WeObserveIt leaves out %v", left)
 	}
 	if got, all := len((&Module{}).catalog("admin")), len(Catalog("admin")); got != all {

@@ -166,7 +166,7 @@ func (m *Module) siteSignIn(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("host") == "1" && s.Hostname != "" && s.HostState == "verified" {
 		to = "https://" + s.Hostname + "/_ticket?" + q.Encode()
 	}
-	platform.Audit(m.DB, r, "docs.site.signin", s.space, "success")
+	m.audit(r, "docs.site.signin", s.space)
 	w.Header().Set("Cache-Control", "no-store")
 	platform.JSON(w, 200, SiteTicket{URL: to})
 }

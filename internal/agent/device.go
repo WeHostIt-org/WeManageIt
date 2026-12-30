@@ -67,7 +67,7 @@ func (c *Client) workstationRefuses(task agentprotocol.Task) error {
 		return need(agentprotocol.ShareCompliance)
 	case agentprotocol.NetworkFactsTask:
 		return need(agentprotocol.ShareNetwork)
-	case "docker", "compose", "compose-v2", agentprotocol.ComposeV3Task, "compose-tree", "compose-tree-v2", "compose-tree-v3", "checkout", "build",
+	case "docker", agentprotocol.ImageRulesTask, "compose", "compose-v2", agentprotocol.ComposeV3Task, "compose-tree", "compose-tree-v2", "compose-tree-v3", "checkout", "build",
 		agentprotocol.StackDriftTask, agentprotocol.StackCommandsTask, agentprotocol.StackRelocateTask:
 		return need(agentprotocol.ShareContainers)
 	}

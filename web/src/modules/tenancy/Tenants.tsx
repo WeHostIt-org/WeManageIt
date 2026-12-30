@@ -1,7 +1,7 @@
 // Tenants (Security & access): platform staff turn tenancy on, create
 // tenants and run their lifecycle (docs/TENANTS.md).
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, Download, Plus } from "lucide-react";
+import { Building2, Plus, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
@@ -29,7 +29,12 @@ import {
   MembersPanel,
 } from "./panels";
 import { PlatformSectionsPanel } from "./open";
+import { DataPanel, ErasePanel, HealthPanel, ImportTenant } from "./data";
 import { DomainsPanel } from "./brand";
+import { ReachPanel } from "./limits";
+import { SupportAccess, SuspendTenant } from "./lifecycle";
+import { ResellerPanel } from "./resellers";
+import { PluginsPanel } from "./pluginAccess";
 import { PlansPanel, QuotaPanel, UsageOverviewPanel } from "./quotas";
 import { NodesPanel } from "./nodes";
 import { BillingPanel, TenantBillingPanel } from "./billing";
@@ -47,6 +52,7 @@ export default function Tenants() {
     [tenants, setTenants] = useState<TenantRecord[] | null>(null),
     [error, setError] = useState(""),
     [creating, setCreating] = useState(false),
+    [importing, setImporting] = useState(false),
     [created, setCreated] = useState<NewInvitation | null>(null),
     [view, setView] = useState("tenants"),
     [open, setOpen] = useState<number | null>(() => {
@@ -88,7 +94,12 @@ export default function Tenants() {
   if (current)
     return (
       <TenantDetail
+        key={current.id}
         tenant={current}
+        onOpen={(id) => {
+          setOpen(id);
+          void load();
+        }}
         onBack={() => {
           setOpen(null);
           void load();
@@ -107,13 +118,18 @@ export default function Tenants() {
         description="Serve several customers or teams from this installation. Each tenant has its own people, sign-in address, security policy and activity, and never sees another."
         action={
           settings?.enabled ? (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setCreating(true)}
-            >
-              <Plus size={18} aria-hidden="true" /> Create Tenant
-            </button>
+            <div className="tenancy-actions">
+              <button type="button" onClick={() => setImporting(true)}>
+                <Upload size={18} aria-hidden="true" /> Import a Tenant
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setCreating(true)}
+              >
+                <Plus size={18} aria-hidden="true" /> Create Tenant
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -215,6 +231,13 @@ export default function Tenants() {
                           {t.name}
                         </button>
                         <div className="muted mono">/t/{t.slug}</div>
+                        {(t.resells || t.reseller) && (
+                          <div className="muted">
+                            {t.resells
+                              ? "Reseller"
+                              : "Customer of " + t.reseller}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <Status tone={statusTone(t.status)}>
@@ -234,6 +257,15 @@ export default function Tenants() {
             </TableWrap>
           ))}
       </Tabs>
+      {importing && (
+        <ImportTenant
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            setImporting(false);
+            void load();
+          }}
+        />
+      )}
       {creating && (
         <CreateTenant
           onClose={() => setCreating(false)}
@@ -361,10 +393,12 @@ type Dialog = "suspend" | "archive" | "support" | "edit" | "member" | null;
 function TenantDetail({
   tenant,
   onBack,
+  onOpen,
   onChanged,
 }: {
   tenant: TenantRecord;
   onBack: () => void;
+  onOpen: (id: number) => void;
   onChanged: (t: TenantRecord) => void;
 }) {
   const [tab, setTab] = useState("overview"),
@@ -378,21 +412,6 @@ function TenantDetail({
     try {
       onChanged(await api<TenantRecord>(base + "/resume", "POST"));
       setNotice("Resumed. Members can make changes again.");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  async function exportIt() {
-    try {
-      const doc = await api<unknown>(base + "/export");
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `tenant-${tenant.slug}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
     } catch (e) {
       setError(message(e));
     }
@@ -415,9 +434,6 @@ function TenantDetail({
                 Support Access
               </button>
             )}
-            <button type="button" onClick={() => void exportIt()}>
-              <Download size={16} aria-hidden="true" /> Export
-            </button>
             {tenant.status === "suspended" ? (
               <button type="button" onClick={() => void resume()}>
                 Resume
@@ -458,7 +474,13 @@ function TenantDetail({
           servers keep running.
         </div>
       )}
-      {archived && (
+      {archived && tenant.erasedAt && (
+        <div className="notice" role="status">
+          Erased {formatDateTime(tenant.erasedAt)}. Nothing of it is left but
+          its name and slug, which is never given to another tenant.
+        </div>
+      )}
+      {archived && !tenant.erasedAt && (
         <div className="notice" role="status">
           Archived. Nobody can enter it. Its data is kept
           {tenant.retainUntil
@@ -481,11 +503,13 @@ function TenantDetail({
           },
           { id: "activity", label: "Activity" },
           { id: "sections", label: "Sections" },
-          { id: "quota", label: "Quota" },
+          { id: "quota", label: "Limits and Access" },
           { id: "billing", label: "Billing" },
           { id: "domains", label: "Domains" },
+          { id: "reseller", label: "Reseller" },
         ]}
       >
+        {tab === "overview" && !archived && <HealthPanel base={base} />}
         {tab === "overview" && (
           <section className="panel tenancy-panel">
             <div className="tenancy-panel-head">
@@ -508,6 +532,10 @@ function TenantDetail({
                 ],
                 ["Owner contact", tenant.ownerContact],
                 ["External reference", tenant.externalRef],
+                [
+                  "Reseller",
+                  tenant.resells ? "Is one itself" : tenant.reseller || "None",
+                ],
                 ["Members", String(tenant.usage.members)],
                 ["Signed-in sessions", String(tenant.usage.activeSessions)],
                 [
@@ -518,6 +546,20 @@ function TenantDetail({
               ]}
             />
           </section>
+        )}
+        {tab === "overview" && !tenant.erasedAt && (
+          <DataPanel base={base} full />
+        )}
+        {tab === "overview" && (
+          <ErasePanel
+            tenant={tenant}
+            base={base}
+            onErased={() =>
+              void api<TenantRecord>(base)
+                .then(onChanged)
+                .catch(() => {})
+            }
+          />
         )}
         {tab === "members" && (
           <MembersPanel
@@ -539,7 +581,17 @@ function TenantDetail({
         {tab === "sections" && (
           <PlatformSectionsPanel base={base} readOnly={archived} />
         )}
-        {tab === "quota" && <QuotaPanel base={base} readOnly={archived} />}
+        {tab === "quota" && (
+          <>
+            <QuotaPanel base={base} readOnly={archived} />
+            <ReachPanel base={base} readOnly={archived} />
+            <PluginsPanel
+              base={base}
+              tenant={tenant.name}
+              readOnly={archived}
+            />
+          </>
+        )}
         {tab === "billing" && (
           <TenantBillingPanel
             base={base}
@@ -552,6 +604,18 @@ function TenantDetail({
           />
         )}
         {tab === "domains" && <DomainsPanel base={base} readOnly={archived} />}
+        {tab === "reseller" && (
+          <ResellerPanel
+            tenant={tenant}
+            readOnly={archived}
+            onOpen={onOpen}
+            onChanged={() =>
+              void api<TenantRecord>(base)
+                .then(onChanged)
+                .catch(() => {})
+            }
+          />
+        )}
       </Tabs>
       {dialog === "member" && (
         <AddMemberDialog
@@ -574,8 +638,9 @@ function TenantDetail({
         />
       )}
       {dialog === "suspend" && (
-        <SuspendTenant
+        <SuspendTenant<TenantRecord>
           tenant={tenant}
+          base={base}
           onClose={() => setDialog(null)}
           onDone={(t) => {
             setDialog(null);
@@ -594,7 +659,11 @@ function TenantDetail({
         />
       )}
       {dialog === "support" && (
-        <SupportAccess tenant={tenant} onClose={() => setDialog(null)} />
+        <SupportAccess
+          tenant={tenant}
+          base={base}
+          onClose={() => setDialog(null)}
+        />
       )}
     </div>
   );
@@ -661,62 +730,6 @@ function EditTenant({
           </button>
           <button className="primary" disabled={busy}>
             Save Details
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function SuspendTenant({
-  tenant,
-  onClose,
-  onDone,
-}: {
-  tenant: TenantRecord;
-  onClose: () => void;
-  onDone: (t: TenantRecord) => void;
-}) {
-  const errs = useFormErrors();
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      onDone(
-        await api<TenantRecord>(`/tenants/${tenant.id}/suspend`, "POST", {
-          reason: new FormData(e.currentTarget).get("reason"),
-        }),
-      );
-    } catch (err) {
-      errs.fail(err, { reason: ["reason"] });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title={`Suspend “${tenant.name}”?`} onClose={onClose}>
-      <form onSubmit={submit}>
-        <p>
-          From their next click, its members can read but not change anything.
-          Its servers and running work keep going. You can resume it at any
-          time.
-        </p>
-        <ErrorBox error={errs.error} stay />
-        <Field
-          label="Reason"
-          hint="Its members see this."
-          keepHint
-          {...errs.field("reason")}
-        >
-          <input name="reason" required minLength={5} maxLength={500} />
-        </Field>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="danger" disabled={busy}>
-            Suspend Tenant
           </button>
         </div>
       </form>
@@ -797,69 +810,6 @@ function ArchiveTenant({
           </button>
           <button className="danger" disabled={busy || typed !== tenant.slug}>
             Archive Tenant
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function SupportAccess({
-  tenant,
-  onClose,
-}: {
-  tenant: TenantRecord;
-  onClose: () => void;
-}) {
-  const errs = useFormErrors();
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    try {
-      await api(`/tenants/${tenant.id}/support`, "POST", {
-        reason: f.get("reason"),
-        minutes: Number(f.get("minutes")),
-      });
-      await api("/tenancy/switch", "POST", { tenant: tenant.slug });
-      location.replace("/");
-    } catch (err) {
-      errs.fail(err, { reason: ["reason"], minutes: ["minutes"] });
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title={`Support Access to “${tenant.name}”`} onClose={onClose}>
-      <form onSubmit={submit}>
-        <p>
-          You enter the tenant read-only, seeing what its Viewers see, for a
-          limited time. Its owners and admins see who entered, why and until
-          when in their Activity.
-        </p>
-        <ErrorBox error={errs.error} stay />
-        <Field label="Duration">
-          <select name="minutes" defaultValue="60">
-            <option value="15">15 Minutes</option>
-            <option value="60">1 Hour</option>
-            <option value="240">4 Hours</option>
-            <option value="480">8 Hours</option>
-          </select>
-        </Field>
-        <Field
-          label="Reason"
-          hint="The tenant sees this."
-          keepHint
-          {...errs.field("reason")}
-        >
-          <input name="reason" required minLength={5} maxLength={500} />
-        </Field>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary" disabled={busy}>
-            <Building2 size={16} aria-hidden="true" /> Enter Tenant
           </button>
         </div>
       </form>

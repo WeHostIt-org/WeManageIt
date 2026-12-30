@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -29,6 +30,10 @@ type TenantServer struct {
 	// Ready is whether its agent enforces the workload policy, so it can
 	// run the tenant's work.
 	Ready bool `json:"ready"`
+	// CanChange is whether the person may change what runs there.
+	CanChange bool `json:"canChange"`
+	// Own is a server the tenant enrolled itself, which it can remove.
+	Own bool `json:"own"`
 }
 
 // errServerNotFound is the one answer for a server that does not exist and
@@ -102,7 +107,7 @@ func (m *Module) OwnServerContainers(w http.ResponseWriter, r *http.Request) {
 func (m *Module) offeredServers(ctx context.Context, t tenant.ID, id string) ([]TenantServer, error) {
 	rows, err := m.DB.Query(tenant.AsPlatform(ctx), `SELECT e.id::text,e.name,n.mode,
   COALESCE(a.last_seen>now()-interval '2 minutes' AND NOT a.revoked,false),
-  COALESCE(a.tenancy_policy>=$3 AND NOT a.revoked,false)
+  COALESCE(a.tenancy_policy>=$3 AND NOT a.revoked,false),COALESCE(a.for_tenant=$1,false)
  FROM tenant_nodes n JOIN environments e ON e.id=n.environment_id LEFT JOIN agents a ON a.id=n.environment_id
  WHERE $1<>1 AND (n.mode='shared' OR (n.mode='dedicated' AND n.tenant_id=$1)) AND ($2='' OR e.id::text=$2)
  ORDER BY lower(e.name),e.id`, int64(t), id, workload.Version)
@@ -111,11 +116,18 @@ func (m *Module) offeredServers(ctx context.Context, t tenant.ID, id string) ([]
 	}
 	defer rows.Close()
 	out := []TenantServer{}
+	only, limited := tenant.Servers(ctx)
+	acc, _ := AccessOf(ctx)
+	_, change, may := acc.decide("tenant/servers", "operator")
 	for rows.Next() {
 		var s TenantServer
-		if err := rows.Scan(&s.ID, &s.Name, &s.Mode, &s.Online, &s.Ready); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Mode, &s.Online, &s.Ready, &s.Own); err != nil {
 			return nil, err
 		}
+		if limited && !slices.Contains(only, s.ID) {
+			continue
+		}
+		s.CanChange = may && acc.Support == nil && (change == nil || slices.Contains(change, s.ID))
 		out = append(out, s)
 	}
 	return out, rows.Err()

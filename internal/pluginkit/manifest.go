@@ -54,7 +54,11 @@ import (
 // network.go).
 // API 23 adds ways to rotate a provider's token for Secrets Management
 // (see api23.go).
-const API = 23
+// API 24 adds registering apps with an identity provider (see signon.go)
+// and the backup state of the containers that run a plugin's own apps
+// (ctx.backups.apps, with host backups.read and contributes.apps), and
+// tenancy, how tenants use the plugin (tenancy24.go).
+const API = 24
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -120,6 +124,9 @@ type Manifest struct {
 	// Consoles are live consoles Core relays to the browser (API 12,
 	// api12.go).
 	Consoles []Console `json:"consoles,omitempty"`
+	// Tenancy says how tenants use the plugin; none is platform only (API
+	// 24, tenancy24.go).
+	Tenancy *Tenancy `json:"tenancy,omitempty"`
 	// code is the bundle's SHA-256: the manifest's own digest does not
 	// change with the handlers.
 	code string
@@ -232,6 +239,9 @@ type Handler struct {
 	// workspace's connection (API 6).
 	Approval      *Approval `json:"approval,omitempty"`
 	WorkspaceRole string    `json:"workspaceRole,omitempty"`
+	// TenantRole opens the handler to the tenants the plugin is on for:
+	// the least role there that may call it (API 24, tenancy24.go).
+	TenantRole string `json:"tenantRole,omitempty"`
 	// Right, EnabledBy, Change, Audit and Bulk guard an action Core runs:
 	// a right the caller must hold, a boolean connection field that must
 	// be on, a Change Calendar check, inputs recorded in the audit trail,
@@ -265,6 +275,8 @@ type Tab struct {
 	Sections []View `json:"sections"`
 	// Requires names a capability flag, or !flag, the tab needs (API 5).
 	Requires string `json:"requires,omitempty"`
+	// TenantsOnly leaves the tab out of the platform's page (API 24).
+	TenantsOnly bool `json:"tenantsOnly,omitempty"`
 	// Connections `all` shows a table's rows from every connection of a
 	// plugin with several, with a Connection column; row actions and
 	// details use the row's connection (API 17).
@@ -324,6 +336,12 @@ type View struct {
 	// ConfirmText is what a form asks the person to type, such as
 	// "{name}" (API 6).
 	ConfirmText string `json:"confirmText,omitempty"`
+	// API 24 (layout24.go): a table's rows as cards; how often, in seconds,
+	// an open table or facts read again; the tab of a detail page the
+	// section is on.
+	Card    *Card  `json:"card,omitempty"`
+	Refresh int    `json:"refresh,omitempty"`
+	Tab     string `json:"tab,omitempty"`
 }
 
 // Column is a value in a table row or a fact. Tones colour a status: value
@@ -367,7 +385,7 @@ var (
 )
 
 var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
-var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true, "link": true}
+var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true, "link": true, "meter": true}
 var tones = map[string]bool{"good": true, "warn": true, "bad": true, "neutral": true}
 
 // Problems lists what is wrong with a manifest. files are the plugin's
@@ -677,11 +695,15 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api18Problems(bad)
 	m.api23Problems(handler, bad)
 	m.siteRouteProblems(handler, bad)
+	m.signOnProblems(handler, bad)
+	m.workCustomerProblems(handler, bad)
 	m.networkProblems(handler, bad)
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)
 	m.searchProblems17(bad)
 	m.tourProblems(bad)
+	m.tenancyProblems(conn, bad)
+	m.layoutProblems(bad)
 	sort.Strings(out)
 	return out
 }
@@ -692,7 +714,7 @@ func columns(where string, list []Column, bad func(string, ...any)) {
 			bad("%s: every column needs a key and a label", where)
 		}
 		if !formats[c.Format] {
-			bad("%s column %q: format must be text, mono, number, bytes, date, status, bool or list", where, c.Key)
+			bad("%s column %q: format must be text, mono, number, bytes, date, status, bool, list, link or meter", where, c.Key)
 		}
 		for _, t := range c.Tones {
 			if !tones[t] {

@@ -126,7 +126,7 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
  (SELECT count(*) FROM gitops_automations),
  (SELECT count(*) FROM gitops_automations a LEFT JOIN jobs j ON j.id=a.last_job_id WHERE a.enabled AND (a.status='error' OR j.state='failed')),
  (SELECT count(*) FROM gitops_automations WHERE enabled AND pending AND status='waiting'),
- (SELECT count(*) FROM schedules WHERE enabled),
+ (SELECT count(*) FROM schedules WHERE enabled AND tenant_id=1),
  (SELECT count(*) FROM schedule_occurrences WHERE outcome IN ('failed','blocked') AND recorded_at>now()-interval '24 hours'),
  (SELECT count(*) FROM agents a WHERE NOT a.revoked AND (SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id)<now()+interval '14 days')`).
 		Scan(&s.Executions.Running, &s.Executions.Queued, &s.Executions.Failed, &s.Executions.Succeeded,

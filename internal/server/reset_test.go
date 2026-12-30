@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -138,6 +139,27 @@ func TestPasswordReset(t *testing.T) {
 	session := client()
 	as(session, "POST", "/api/auth/login", map[string]string{"username": "reset-user", "password": "first-long-password"}, 200)
 	as(session, "PUT", "/api/me/email", map[string]string{"email": "reset@example.com", "current": "wrong"}, 403)
+	as(session, "PUT", "/api/me/email", map[string]string{"email": "reset@example.com", "current": "first-long-password"}, 200)
+	// WMI-1873: an address someone typed for themselves is remembered as
+	// such until an administrator saves it.
+	vouched := func() bool {
+		var ok bool
+		if err := f.db.QueryRow(context.Background(), `SELECT email<>'' AND email_self='' FROM users WHERE id::text=$1`, user).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if vouched() {
+		t.Fatal("a self-typed address counts as confirmed")
+	}
+	f.call("PUT", "/api/users/"+user+"/email", map[string]string{"email": "reset@example.com"}, 200)
+	if !vouched() {
+		t.Fatal("an administrator's address does not count as confirmed")
+	}
+	as(session, "PUT", "/api/me/email", map[string]string{"email": "Reset@example.com", "current": "first-long-password"}, 200)
+	if !vouched() {
+		t.Fatal("saving the same address again took the confirmation away")
+	}
 	as(session, "PUT", "/api/me/email", map[string]string{"email": "reset@example.com", "current": "first-long-password"}, 200)
 	var account struct {
 		Email string

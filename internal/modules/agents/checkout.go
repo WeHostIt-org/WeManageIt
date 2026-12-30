@@ -213,6 +213,44 @@ func (m *Module) FirewallState(ctx context.Context, id string, in agentprotocol.
 	return res, nil
 }
 
+// FirewallWatch keeps a server's host firewall read through its agent, and
+// gives each frame the agent sends to frame until that returns an error,
+// ctx ends or the watch does.
+func (m *Module) FirewallWatch(ctx context.Context, id string, in agentprotocol.FirewallWatchRequest, frame func(agentprotocol.FirewallFrame) error) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.FirewallWatchTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return ErrAgentPredates
+		}
+		return err
+	}
+	defer response.Body.Close()
+	// Bounded per frame, not in all: a watch lasts minutes.
+	limited := &io.LimitedReader{R: response.Body}
+	d := json.NewDecoder(limited)
+	for {
+		limited.N = 32 << 20
+		var f agentprotocol.FirewallFrame
+		if err := d.Decode(&f); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return errors.New("The agent stopped answering, or in a form Core does not read")
+		}
+		if err := frame(f); err != nil {
+			return err
+		}
+	}
+}
+
 // ProxyLog reads a server's reverse proxy access log through its agent,
 // read-only, from the cursor in the request.
 func (m *Module) ProxyLog(ctx context.Context, id string, in agentprotocol.ProxyLogRequest) (agentprotocol.ProxyLog, error) {

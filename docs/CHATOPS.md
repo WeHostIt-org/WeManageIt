@@ -78,12 +78,15 @@ On Discord, Slack, Telegram and Mattermost, start with `/wmi`. On Matrix, start 
 | `ack <alert>`                                     | Acknowledges the alert's incident. Without an incident it tells the channel you are looking at it |
 | `silence <alert> [1h]`                            | Silences an alert from an Observe rule                                                            |
 | `resolve <alert>`                                 | Resolves an alert                                                                                 |
+| `page <policy or schedule> <message>`             | Pages on-call: opens an [incident](INCIDENTS.md#paging) with an escalation policy or a schedule   |
 | `restart <server>/<container>`                    | Restarts a container                                                                              |
 | `run <Action or Procedure> [name=value …]`        | Runs one the channel allows                                                                       |
 | `approvals`, `approve <id>`, `deny <id> [reason]` | [Approvals](APPROVALS.md) waiting for you                                                         |
 | `issue <project key> <summary>`                   | Creates a [Work](WORK.md) issue                                                                   |
 
 Only you see the answers on Discord, Slack and Mattermost. On Telegram and Matrix everyone in the chat sees them.
+
+`page` needs the operator role, as **Page On-Call** does in the app, and has its limit of 20 new pages in 10 minutes. When a policy and a schedule share a name, the policy is paged.
 
 Values you give to `run` are passed on but never repeated or recorded. They do stay in the chat platform's own history, so do not put secrets in them.
 
@@ -95,7 +98,7 @@ An administrator can choose **With a Button in Chat** for a connection instead. 
 
 `approve` and `deny` always ask for a button press. Approvals that need a person in the app, such as those with step-up or four-eyes rules, are answered there: the bot sends the link.
 
-**Mattermost is different.** Its commands name the person who sent them but do not prove it: whoever has the command token can write any name. So on Mattermost every change (`ack`, `silence`, `resolve`, `restart`, `run`, `approve`, `deny` and `issue`) is confirmed in WeManageIt by the person named, and **With a Button in Chat** is not offered. Reading commands answer only the person named. Keep the command token secret, make a new one if it was seen, and allow only your server's address.
+**Mattermost is different.** Its commands name the person who sent them but do not prove it: whoever has the command token can write any name. So on Mattermost every change (`ack`, `silence`, `resolve`, `page`, `restart`, `run`, `approve`, `deny` and `issue`) is confirmed in WeManageIt by the person named, and **With a Button in Chat** is not offered. Reading commands answer only the person named. Keep the command token secret, make a new one if it was seen, and allow only your server's address.
 
 What the channel allows and what you may do are checked again when you confirm. If either changed, the command is refused.
 

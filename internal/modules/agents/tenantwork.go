@@ -63,13 +63,13 @@ var errArchived = errors.New("This tenant is archived, so its work does not run"
 func (m *Module) TenantNode(ctx context.Context, id string, t tenant.ID) error {
 	var policy *int
 	var mode, status *string
-	var owner *int64
-	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id,(SELECT status FROM tenants WHERE id=$2) FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
- WHERE a.id::text=$1 AND NOT a.revoked`, id, int64(t)).Scan(&policy, &mode, &owner, &status)
+	var owner, bound *int64
+	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id,a.for_tenant,(SELECT status FROM tenants WHERE id=$2) FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
+ WHERE a.id::text=$1 AND NOT a.revoked`, id, int64(t)).Scan(&policy, &mode, &owner, &bound, &status)
 	if err == nil && status != nil && *status == "archived" {
 		return errArchived
 	}
-	if err != nil || mode == nil {
+	if err != nil || mode == nil || bound != nil && *bound != int64(t) {
 		return errNoServer
 	}
 	switch *mode {

@@ -361,13 +361,29 @@ ALTER TABLE recovery_production_credentials ADD COLUMN integrations text[] NOT N
 CREATE UNIQUE INDEX recovery_runs_one_drill_target ON recovery_runs(tenant_id,drill_target) WHERE kind='drill' AND state IN ('approval','running','paused','attention');
 INSERT INTO module_migrations VALUES('recovery',10);`
 
+// schemaV11 is WMI-1480: the pictures check steps took, sealed, kept as
+// long as their run. private ones are for people who may change the
+// monitor that took them.
+const schemaV11 = `CREATE TABLE recovery_run_pictures(
+ ` + tenantColumn + `,
+ id uuid NOT NULL,
+ run_id uuid NOT NULL,
+ at timestamptz NOT NULL DEFAULT now(),
+ monitor text NOT NULL,
+ private boolean NOT NULL,
+ image text NOT NULL,
+ PRIMARY KEY(tenant_id,id),
+ FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id) ON DELETE CASCADE);
+CREATE INDEX recovery_run_pictures_run ON recovery_run_pictures(tenant_id,run_id);
+INSERT INTO module_migrations VALUES('recovery',11);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
-	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
+	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_pictures", "recovery_run_starts",
 	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports", "recovery_production_credentials"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

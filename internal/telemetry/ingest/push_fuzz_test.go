@@ -56,3 +56,19 @@ func FuzzListenerPreview(f *testing.F) {
 		PreviewGraphite(graphite, ts)
 	})
 }
+
+func FuzzDatadog(f *testing.F) {
+	f.Add([]byte(`{"series":[{"metric":"a","type":"count","points":[[1,2]],"tags":["a:b"]}]}`))
+	f.Add([]byte(`[{"message":"m","ddtags":"a:b,c","timestamp":1}]`))
+	f.Add([]byte("\x0a\x05\x12\x01a\x28\x01"))
+	f.Add([]byte("\x0a\x0b\x0a\x01a\x3a\x06\x08\x01\x10\x01\x3a\x01\x02"))
+	f.Fuzz(func(t *testing.T, body []byte) {
+		conv, now := NewDeltaConverter(10), time.Unix(1, 0)
+		_, _, _ = DecodeDatadogSeries(conv, body)
+		_, _, _ = DecodeDatadogSketches(conv, body)
+		_, _, _ = DecodeDatadogSeriesJSON(conv, body)
+		_, _, _ = DecodeDatadogChecks(body, now)
+		_, _, _ = DecodeDatadogLogs(body, now)
+		_, _, _ = DecodeDatadogEvents(body, now)
+	})
+}

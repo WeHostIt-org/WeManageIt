@@ -44,6 +44,12 @@ Runs are numbered across the instance and shown as `RUN-<n>`; numbers are never 
 
 Runbooks follow workspace item levels: members who can **read** a Runbook see it and its runs; who can **run** it starts runs and runs its Run and Approval steps (Run steps also need access to the item they run); who can **write** it edits and publishes it. On an incident, its commander and responders may do the manual steps (Instruction, Check and Input) of runs started from it, even with read access only. Every start, step, finish and change is audited; inputs are audited by field name only.
 
+## Inside a Tenant
+
+A [tenant](TENANTS.md) has Runbooks of its own under **Runbooks** in its sidebar; the platform's are never shown there, and the platform never shows a tenant's. Owners, Admins, Operators and people with a custom role that has **Runbooks: Write and Run** make, publish and run them; everyone else in the tenant reads them.
+
+A tenant's steps are **Instruction**, **Check** and **Input**. Run steps, approvals, Shared Value inputs, Applies To and starting a run from an incident, Server or Stack use the platform's own Actions, Procedures, Flows and secrets, so they are not offered. Steps can be assigned to the tenant's members. Run numbers are shared by the whole instance, so a tenant's own numbers have gaps.
+
 ## API
 
 The routes are under `/api/runbooks` and `/api/runbook-runs`, listed in the [API reference](API.md):
@@ -55,6 +61,8 @@ The routes are under `/api/runbooks` and `/api/runbook-runs`, listed in the [API
 Step actions carry the run's `rev`; a stale one is refused with 409.
 
 ## Verification
+
+`TestTenantRunbooks` (`internal/server`) covers Runbooks inside a tenant and that no tenant or the platform reads another's; `web/tests/tenant-runbooks.mjs` covers the pages.
 
 - `go test ./internal/modules/runbooks` checks validation, placeholders, inputs, ranking and progress.
 - `go test ./internal/server -run TestRunbooks` (with `TEST_DATABASE_URL`) runs a Runbook end to end: drafts, publishing, links, suggestions on an incident, a run through every step kind with a faked item run, permissions, stale revisions and the incident timeline.

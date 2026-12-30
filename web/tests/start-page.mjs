@@ -109,6 +109,7 @@ const live = {
   ],
   at,
 };
+for (const w of live.widgets) Object.assign(w, { servers: [], events: [] });
 const summary = (p) => ({
   id: p.id,
   name: p.name,
@@ -310,6 +311,82 @@ await t.check("wall links are shown once, and links are checked", async () => {
   await t.shot(p, "start-page-settings");
   await p.close();
 });
+
+await t.check(
+  "widgets draw the month, the servers' load and what is new",
+  async () => {
+    const meters = (cpu, memory, disk) => [
+      { label: "Processor", value: cpu, warning: 80, critical: 95 },
+      { label: "Memory", value: memory, warning: 85, critical: 95 },
+      { label: "Disk", value: disk, warning: 80, critical: 90 },
+    ];
+    const widget = (kind, summary, extra) => ({
+      kind,
+      title: "",
+      state: "ok",
+      tone: "neutral",
+      summary,
+      items: [],
+      servers: [],
+      events: [],
+      ...extra,
+    });
+    const event = (label, from, to = from, freeze = false) => ({
+      label,
+      from,
+      to,
+      freeze,
+    });
+    const p = await t.open("start", {
+      ...answers,
+      "/start/pages/p1/live": {
+        ...live,
+        widgets: [
+          widget("gauges", "1 server is above the warning level", {
+            tone: "bad",
+            servers: [
+              { name: "backup-01", meters: meters(12, 48, 93) },
+              { name: "apps-01", meters: meters(41, 72, 60) },
+            ],
+          }),
+          widget("calendar", "3 changes planned", {
+            events: [
+              event("Patch apps-01", "2026-12-08T14:00:00Z"),
+              event("Update apps", "2026-12-22T14:00:00Z"),
+              event(
+                "Year-end freeze",
+                "2026-12-24T12:00:00Z",
+                "2026-12-29T12:00:00Z",
+                true,
+              ),
+              event("Move the database", "2026-12-30T14:00:00Z"),
+            ],
+          }),
+          widget("news", "You run version 1.34.0", {
+            items: [
+              {
+                label: "Your Own Date and Time",
+                detail: "Settings",
+                tone: "neutral",
+                at: null,
+              },
+            ],
+          }),
+        ],
+      },
+    });
+    await p.getByRole("meter", { name: "Disk of backup-01" }).waitFor();
+    const month = p.getByRole("table", { name: "December 2026" });
+    await month.getByText(/today/).waitFor({ state: "attached" });
+    assert.equal(await month.getByText(/change freeze/).count(), 6);
+    assert.equal(await month.getByText(/1 planned/).count(), 3);
+    await p.getByText("Move the database").waitFor();
+    assert.equal(await p.getByText("Patch apps-01").count(), 0);
+    await p.getByText("Your Own Date and Time").waitFor();
+    await t.shot(p, "start-page-widgets", { fullPage: true });
+    await p.close();
+  },
+);
 
 await t.check("a reader gets no administrator actions", async () => {
   const p = await t.open("reader", {

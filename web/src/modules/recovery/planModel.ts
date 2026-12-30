@@ -88,6 +88,8 @@ export type Step = {
   probe?: Probe | "";
   path?: string;
   cluster?: string;
+  // The uptime monitor a check step runs once.
+  monitor?: string;
   vmid?: number;
 };
 
@@ -173,6 +175,7 @@ export type Catalog = {
   runbooks: CatalogEntry[];
   credentials: CatalogEntry[];
   proxmoxClusters?: CatalogEntry[];
+  monitors?: CatalogEntry[];
   probes?: Probe[];
   stepTypes: StepType[];
 };
@@ -232,7 +235,7 @@ export const stepFields: Record<StepType, string[]> = {
   flow: ["service", "target", "item", "credential", "arguments"],
   runbook: ["service", "target", "item"],
   restore: ["service", "target", "backup", "credential"],
-  check: ["service", "target"],
+  check: ["service", "target", "monitor"],
   wait: ["minutes"],
   approval: ["service", "target", "instructions"],
   notify: ["service", "target", "instructions"],
@@ -294,6 +297,7 @@ export function cleanStep(s: Step): Step {
   if (f.includes("item") && s.item) out.item = s.item;
   if (f.includes("backup") && s.backup) out.backup = s.backup;
   if (f.includes("credential") && s.credential) out.credential = s.credential;
+  if (f.includes("monitor") && s.monitor) out.monitor = s.monitor;
   if (f.includes("arguments") && s.arguments) {
     const args = Object.fromEntries(
       Object.entries(s.arguments).filter(([k]) => k.trim() !== ""),
@@ -522,8 +526,8 @@ export function stepProblems(s: Step) {
     out.push("Pick what the step runs.");
   if (s.type === "restore" && (!s.backup || !s.target))
     out.push("A restore step needs a backup policy and a target Server.");
-  if (s.type === "check" && !s.service && !s.target)
-    out.push("A check step needs a service or a Server.");
+  if (s.type === "check" && !s.service && !s.target && !s.monitor)
+    out.push("A check step needs a service, a Server or an uptime monitor.");
   if (s.type === "wait" && !((s.minutes ?? 0) >= 1 && (s.minutes ?? 0) <= 1440))
     out.push("A wait step waits 1 to 1440 minutes.");
   if (s.type === "approval" && !s.instructions?.trim())

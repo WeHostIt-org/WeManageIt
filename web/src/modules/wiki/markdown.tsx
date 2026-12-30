@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, FileCode2, Link2 } from "lucide-react";
 import { plain, resolveLink, type Doc } from "./catalog";
 import { wikiHash } from "../../lib/wiki";
 import { useTheme } from "../docs/useTheme";
+import { Diagram as DiagramPicture } from "../../components/DiagramViewer";
 
 // A Markdown reader for the documentation: CommonMark blocks and inlines
 // plus GitHub tables, task items, strikethrough and bare links. It builds
@@ -808,7 +809,7 @@ function Diagram({ code }: { code: string }) {
   if (!src) return <CodeBlock code={code} lang="mermaid" />;
   return (
     <figure className="wiki-diagram">
-      <img src={src} alt="Diagram; its source is below" />
+      <DiagramPicture src={src} alt="Diagram; its source is below" />
       <details>
         <summary>Diagram Source</summary>
         <CodeBlock code={code} lang="mermaid" />

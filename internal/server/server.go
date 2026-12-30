@@ -45,6 +45,7 @@ import (
 	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
+	"wemanageit/internal/modules/components"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/costs"
@@ -53,10 +54,12 @@ import (
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
+	"wemanageit/internal/modules/dbt"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/deliverymetrics"
 	"wemanageit/internal/modules/devices"
 	"wemanageit/internal/modules/docs"
+	"wemanageit/internal/modules/duckdb"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/errortracking"
@@ -133,6 +136,7 @@ import (
 	"wemanageit/internal/modules/work"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/onboarding"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -169,6 +173,7 @@ type App struct {
 	Schedules  *schedules.Module
 	Monitoring *monitoring.Module
 	Actions    *actions.Module
+	Apps       *apps.Module
 	// Credentials adds workspace Credentials to Flow node requests at
 	// egress; the graph engine calls it (docs/CREDENTIALS.md).
 	Credentials credentials.Service
@@ -215,6 +220,8 @@ type App struct {
 	Swarm    *swarm.Module
 	Versions *versions.Module
 	Proxmox  *proxmox.Module
+	// Cloud creates and watches servers at cloud providers.
+	Cloud *cloud.Module
 	// Firewall is the firewall module, for tests that stand in for its hooks.
 	Firewall *firewall.Module
 	// Plugins installs and runs Marketplace plugins.
@@ -236,6 +243,12 @@ type App struct {
 	Triggers *triggers.Module
 	// Delivery versions, synchronizes, forks and promotes definitions.
 	Delivery *delivery.Module
+	// Dbt keeps dbt projects.
+	Dbt *dbt.Module
+	// Components is the Component Catalog.
+	Components *components.Module
+	// DuckDB connects DuckDB scripts to their workspace.
+	DuckDB *duckdb.Module
 	// Builders cleans up temporary build instances.
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
@@ -1026,6 +1039,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.BackupState = func(ctx context.Context, servers []string) (any, error) {
 		return backuppolicies.CoverageOf(ctx, policyModule, servers)
 	}
+	pluginModule.Host.AppBackups = func(ctx context.Context, apps []pluginkit.App) (any, error) {
+		return backuppolicies.AppBackups(ctx, policyModule, apps)
+	}
 	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
 		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
@@ -1585,6 +1601,10 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	appModule.Protect = a.Protect
 	appModule.Guests, appModule.IsGuest = a.GuestAccess, a.IsGuest
 	appModule.GuestProviders = func(ctx context.Context, ids []string) any { return a.GuestProviders(ctx, ids) }
+	appModule.PrepareScript, appModule.PrepareFlow = actionModule.PrepareScheduled, flowModule.PrepareScheduled
+	appModule.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
+		return runOutcome(ctx, queue, actionModule, flowModule, ref)
+	}
 	appModule.Register(route("apps", private), route("apps", public))
 	pluginModule.Deno = func() string { return actionModule.Deno }
 	pluginModule.Host.PublicURL = actionModule.PublicURL
@@ -1605,6 +1625,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err
+	}
+	hooks.PrepareAction = func(ctx context.Context, id string, p webhooks.Push) (webhooks.Start, []webhooks.Guard, error) {
+		// The Action gets the inputs it has of these; the rest keep their
+		// defaults.
+		start, v, err := actionModule.PrepareScheduled(ctx, id, map[string]any{"commit": p.Commit, "branch": p.Branch, "repository": p.Repository}, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, true)
+			return job, err
+		}, []webhooks.Guard{{Table: "actions", ID: id, Version: v}}, nil
 	}
 	scheduleModule.PrepareAction = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := actionModule.PrepareScheduled(ctx, id, args, loose)
@@ -1631,7 +1663,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.Edition = opts.Edition
 	// Executions queued through a permission or right are checked again
 	// when they start.
-	queue.Delegated = a.Permits
+	queue.Delegated = func(ctx context.Context, user, grant string) bool {
+		if ok, known := flowModule.TenantPermits(ctx, user, grant); known {
+			return ok
+		}
+		return a.Permits(ctx, user, grant)
+	}
 	actionModule.Permits, appModule.Permits = a.Permits, a.Permits
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
@@ -1913,11 +1950,19 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	storageModule.Register(route("storage", private))
+	storageModule.Verify, storageModule.Caps, storageModule.Parts = actionModule.VerifyToken, actionModule.TokenCaps, filepath.Join(dataDir, "storage-parts")
+	public.HandleFunc("/"+storage.GatewayBucket+"/", storageModule.Gateway)
+	public.HandleFunc("/"+storage.GatewayBucket, storageModule.Gateway)
 	actionModule.Volumes = storageModule.Volumes
+	actionModule.Files = storageModule.SQLFiles
 	// Flows keep items' files on Core's disk or in an S3 Backup Repository,
 	// and Read and Write File use the workspace's storage.
 	flowModule.BinaryDir, flowModule.S3, flowModule.Storage = filepath.Join(dataDir, "flow-binary"), policyModule, storageModule
-	lead("flows", func(ctx context.Context) error { go flowModule.RunBinarySweep(ctx); return nil })
+	lead("flows", func(ctx context.Context) error {
+		go flowModule.RunBinarySweep(ctx)
+		go flowModule.RunPriceList(ctx)
+		return nil
+	})
 	// Data tables are a workspace's PostgreSQL resource.
 	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
 	if err != nil {
@@ -1930,7 +1975,35 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	pipelineModule.Trash = workspaces.Trash
+	pipelineModule.DuckDB = actionModule.RunDuckDB
+	// DuckDB scripts reach their workspace's data tables, storage, DuckLake
+	// tables and macro libraries.
+	duckdbModule, err := duckdb.New(migrationCtx, db, dataModule)
+	if err != nil {
+		return nil, err
+	}
+	duckdbModule.HasStorage = storageModule.Configured
+	duckdbModule.Register(route("duckdb", private))
+	actionModule.DuckDB = duckdbModule.Prepare
 	pipelineModule.Register(route("pipelines", private))
+	// dbt projects run as scripts, on workers or Docker servers; their
+	// repositories are read the way Flows read theirs.
+	dbtModule, err := dbt.New(migrationCtx, db, vault, actionModule)
+	if err != nil {
+		return nil, err
+	}
+	dbtModule.ResourceType = connModule.TypeOf
+	dbtModule.Read = func(ctx context.Context, address, branch, user, token string, private bool, read func(dbt.Repository) error) error {
+		return flowModule.ReadRepository(ctx, address, branch, user, token, private, func(t *gitmodule.Tree) error { return read(t) })
+	}
+	dbtModule.Register(route("dbt", private))
+	lead("dbt", dbtModule.Start)
+	// The Component Catalog reads and saves items through Core's API.
+	componentModule, err := components.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	componentModule.Register(route("components", private))
 	dataModule.Written = pipelineModule.SourcesWritten
 	// Stale pipeline assets refresh on the active Core only.
 	lead("pipelines", func(ctx context.Context) error { pipelineModule.Start(ctx); return nil })
@@ -2123,6 +2196,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
+	firewallModule.WatchState = agentModule.FirewallWatch
 	// Proxmox sign-ins become security events of the "proxmox" source.
 	// Core's own addresses (its interfaces, which it listens and connects
 	// from) never make Proxmox sign-in events; the module adds the address
@@ -2176,6 +2250,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
 	firewallModule.AgentApproved = agentModule.Approved
 	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	approvalModule.RegisterKind(firewall.DeviceApprovalKind, approvals.Kind{Permit: firewallModule.DeviceApprovalPermit, Resolved: firewallModule.DeviceApprovalResolved})
 	// FW7: intrusion detection logs read through the agents, and Suricata
 	// rule changes on the same guarded path as FW5.
 	firewallModule.IDSRead = agentModule.IDSRead
@@ -2197,6 +2272,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
 		firewallModule.AddEventSource(firewall.Fail2banEvents(db))
 		firewallModule.AddBanner(firewall.Fail2banBanner(fail2banModule, db))
+	}
+	firewallModule.HostGroups = func(ctx context.Context) ([]firewall.HostGroup, error) {
+		rows, err := db.Query(ctx, `SELECT g.id::text,g.name,COALESCE(array_agg(m.environment_id::text) FILTER(WHERE m.environment_id IS NOT NULL),'{}')
+ FROM fleet_groups g LEFT JOIN `+fleets.MemberRows+` m ON m.group_id=g.id GROUP BY g.id,g.name ORDER BY g.name`)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (firewall.HostGroup, error) {
+			var g firewall.HostGroup
+			return g, row.Scan(&g.ID, &g.Name, &g.Servers)
+		})
 	}
 	firewallModule.Register(route("firewall", private))
 	lead("firewall", func(ctx context.Context) error { go firewallModule.Run(ctx); return nil })
@@ -2288,14 +2374,26 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// formats, quiet hours, digests and mute decide the rest.
 	workModule.Deliver = func(ctx context.Context, n work.Notice, level string) error {
 		return notifyModule.Personal(ctx, n.UserID, notify.PersonalNote{Type: "work.issue." + n.Kind, Severity: level, Title: n.Title, Body: n.Body,
-			Link: n.Link, Context: "Work", InboxAlways: true})
+			Link: n.Link, Context: "Work", InboxAlways: true,
+			FromName: n.FromName, FromAddress: n.FromAddress})
 	}
 	// On-call notes and approvals that wait for someone go the same way.
 	incidentModule.Tell = func(ctx context.Context, userID string, n incidents.Note) error {
+		if tenant.Of(ctx) != tenant.Platform {
+			level := "info"
+			switch n.Type {
+			case "oncall.swap":
+				level = "warning"
+			case "incident.unrouted":
+				level = "critical"
+			}
+			return alertModule.TenantNote(ctx, userID, n.Title, n.Body, n.Link, level, "On-Call")
+		}
 		return notifyModule.Personal(ctx, userID, notify.PersonalNote{Type: n.Type, Severity: map[string]string{"oncall.swap": "warning"}[n.Type], Title: n.Title, Body: n.Body,
 			Link: n.Link, Context: "On-Call", InboxAlways: true})
 	}
 	incidentModule.QuietUntil = notifyModule.QuietUntil
+	incidentModule.Refresh = func(ctx context.Context) { _ = liveupdates.Publish(ctx, db, "/incidents") }
 	approvalModule.Opened = func(ctx context.Context, ap approvals.Approval, people []string) {
 		for _, id := range people {
 			_ = notifyModule.Personal(ctx, id, notify.PersonalNote{Type: "approval.waiting", Severity: "warning", Title: "Approval Waiting: " + ap.Title,
@@ -2613,6 +2711,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
+	componentModule.API = chatModule.API
 	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
 	wireChatOps(db, chatModule, alertModule, incidentModule, has)
 	chatModule.Register(route("chatops", private))
@@ -2664,8 +2763,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
  OR (to_regclass('website_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM website_settings WHERE preview_domain<>'' AND ($1=preview_domain OR $1 LIKE '%.'||preview_domain)))`, host).Scan(&taken)
 		return err != nil || taken
 	}
+	// A status page's name is nobody else's: no tenant's sign-in domain and
+	// no Docs site.
+	uptimeModule.HostTaken = func(ctx context.Context, host string) bool {
+		var taken bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT to_regclass('tenant_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM tenant_domains WHERE domain=$1 AND status='verified')`, host).Scan(&taken)
+		return err != nil || taken || has("docs") && docsModule.HostVerified(ctx, host)
+	}
 	if has("docs") {
-		uptimeModule.HostTaken = docsModule.HostVerified
 		fileshareModule.HostTaken = docsModule.HostVerified
 	}
 	// Route Through (WMI-2308): plugins that contribute siteRoute (API 17)
@@ -2674,15 +2779,16 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		list, err := pluginModule.SiteRouters(ctx)
 		out := make([]docs.SiteRouter, 0, len(list))
 		for _, r := range list {
-			out = append(out, docs.SiteRouter{ID: r.ID, Name: r.Name, Label: r.Label})
+			out = append(out, docs.SiteRouter{ID: r.ID, Name: r.Name, Label: r.Label, Caches: r.Caches, Protects: r.Protects})
 		}
 		return out, err
 	}
-	docsModule.RouteApply = func(ctx context.Context, router, key, host, target string) (string, string, error) {
-		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target)
+	docsModule.RouteApply = func(ctx context.Context, router, key, host, target string, opts docs.RouteOptions) (string, string, error) {
+		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target, plugins.SiteRouteOptions(opts))
 		return made.ID, made.Note, err
 	}
 	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	docsModule.RoutePurge = pluginModule.SiteRoutePurge
 	// The app catalog wires apps through the modules that own each part:
 	// Stacks, proxy plugins, monitors and backup policies.
 	appCatalog, err := appcatalog.New(migrationCtx, db, vault, queue, stackModule)
@@ -2709,8 +2815,25 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, err
 	}
-	appCatalog.Route = docsModule.RouteApply
+	appCatalog.Route = func(ctx context.Context, router, key, host, target string) (string, string, error) {
+		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target, plugins.SiteRouteOptions{})
+		return made.ID, made.Note, err
+	}
 	appCatalog.Unroute = pluginModule.SiteRouteRemove
+	appCatalog.Providers = func(ctx context.Context) ([]appcatalog.Provider, error) {
+		list, err := pluginModule.SignOnProviders(ctx)
+		out := make([]appcatalog.Provider, 0, len(list))
+		for _, p := range list {
+			out = append(out, appcatalog.Provider(p))
+		}
+		return out, err
+	}
+	appCatalog.SignOn = func(ctx context.Context, provider string, in appcatalog.SignOnRequest) (appcatalog.Client, error) {
+		c, err := pluginModule.SignOnApply(ctx, provider, plugins.SignOnRequest(in))
+		return appcatalog.Client{ID: c.ID, Issuer: c.Issuer, Discovery: c.Discovery, ClientID: c.ClientID, ClientSecret: c.ClientSecret, Note: c.Note}, err
+	}
+	appCatalog.SignOff = pluginModule.SignOnRemove
+	appCatalog.RunIn = containerModule.RunIn
 	appCatalog.Backup = policyModule.PrepareProcedure
 	appCatalog.GitFiles = func(ctx context.Context, repository, dir string, files int, bytes int64) (string, map[string][]byte, error) {
 		repo, cred, err := gitModule.Credentials(ctx, repository)
@@ -2852,8 +2975,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	updateBotSources{db: db, env: env, registries: registryModule, git: gitModule, stacks: stackModule, containers: containerModule, automation: automationModule,
-		fleets: fleetModule, updates: updateModule, changes: changeModule, alerts: alertModule, has: has}.wire(updateBot)
+	updateBotParts := updateBotSources{db: db, env: env, registries: registryModule, git: gitModule, stacks: stackModule, containers: containerModule, automation: automationModule,
+		fleets: fleetModule, updates: updateModule, changes: changeModule, alerts: alertModule, has: has}
+	updateBotParts.wire(updateBot)
 	updateBot.Register(route("updatebot", private))
 	// The supply chain: component lists, signatures, licences and VEX, and
 	// the rules for what may be deployed (supplychain.go).
@@ -2941,6 +3065,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		raw, err := json.Marshal(fields)
 		return label, raw, err
 	}
+	workModule.FindAssets = inventoryModule.Named
+	workModule.Branches = workBranches{gitModule}
 	// Work's AI helpers ask the AI area, at the Work Issues page.
 	workModule.AI = func(ctx context.Context, u platform.User, q work.AIRequest) (work.AIAnswer, error) {
 		res, err := aiModule.Help(ctx, ai.HelperCall{User: u, Feature: q.Feature, Node: "work/issues", Capability: q.Capability, ItemKind: q.ItemKind, ItemID: q.ItemID,
@@ -3097,13 +3223,60 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp, cloudModule.ActiveUser = a.CanRead, a.HasRight, a.Recent, a.ActiveUser
 	cloudModule.Raise, cloudModule.Resolve = alertModule.Raise, alertModule.Resolve
 	// Creates and destroys: a single-use key per new server, Approvals and
 	// the change calendar as for other changes to infrastructure.
 	cloudModule.Install = func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (cloud.MachineInstall, error) {
 		in, err := agentModule.IssueMachineInstall(ctx, keyName, serverName, ttl, autoApprove)
 		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
+	}
+	cloudModule.Reinstall = func(ctx context.Context, keyName, server string, ttl time.Duration) (cloud.MachineInstall, error) {
+		in, err := agentModule.IssueMachineReinstall(ctx, keyName, server, ttl)
+		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
+	}
+	// Flows finish a new server, take it out of use and put it back. The
+	// person who chose the Flow is read again each time: someone who left,
+	// or is no longer an administrator, runs nothing.
+	if has("flows") {
+		mayRun := func(ctx context.Context, userID string) (platform.User, error) {
+			u, ok := a.ActiveUser(ctx, userID)
+			if !ok || u.Role != "admin" {
+				return u, errors.New("Flows are run by administrators; an administrator needs to choose this one")
+			}
+			return u, nil
+		}
+		cloudModule.Flows = cloud.FlowHooks{
+			May: func(ctx context.Context, userID, id string) (string, error) {
+				if _, err := mayRun(ctx, userID); err != nil {
+					return "", err
+				}
+				f, err := flowModule.LoadFlow(ctx, id)
+				if err != nil {
+					return "", errors.New("There is no such Flow")
+				}
+				return f.Name, nil
+			},
+			Start: func(ctx context.Context, userID, id string, input map[string]any) (string, error) {
+				u, err := mayRun(ctx, userID)
+				if err != nil {
+					return "", err
+				}
+				return flowModule.RunFlowWith(ctx, u, id, input)
+			},
+			State: func(ctx context.Context, run string) (string, string) {
+				r, err := flowModule.Started(ctx, run)
+				switch {
+				case errors.Is(err, pgx.ErrNoRows):
+					return "failed", "The Flow's run is gone"
+				case err != nil || r.State != "succeeded" && r.State != "failed" && r.State != "cancelled":
+					return "running", ""
+				case r.State == "succeeded":
+					return "done", ""
+				}
+				return "failed", "The Flow's run " + r.State
+			},
+		}
 	}
 	cloudModule.RevokeKey = agentModule.RevokeKey
 	cloudModule.KeyUsed = func(ctx context.Context, id string) bool {
@@ -3261,6 +3434,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
+	// Subscriptions may listen to a broker that is a saved Connection.
+	obsModule.Connections, obsModule.ConnectionUsed = connModule, connModule.Done
 	// Panel streams close when their session ends or their access goes.
 	obsModule.SessionCheck, obsModule.Sockets = a.SessionAlive, live
 	toAlert := func(e observability.Event) alerts.Event {
@@ -3300,11 +3475,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
+	firewallModule.Linked = secAnalytics.Linked
 	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
 	// The secret scanner's fingerprint key is sealed with the master key.
 	secAnalytics.Vault = vault
 	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
 	secAnalytics.FIMScan = agentModule.FIMScan
+	secAnalytics.HostGroups = firewallModule.HostGroups
+	secAnalytics.Accounts, secAnalytics.OpenApproval, secAnalytics.StepUp = a, approvalModule.Open, a.Recent
+	approvalModule.RegisterKind(secanalytics.AccountApprovalKind, approvals.Kind{Permit: secAnalytics.AccountApprovalPermit, Resolved: secAnalytics.AccountApprovalResolved})
 	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
 	// use, under an owner of their own, and link to Incidents as the person
 	// may see them.
@@ -3340,6 +3519,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	if has("observability") {
 		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+		// Firewall's Log Inputs read appliances' lines as they are stored.
+		obsModule.WatchLogs, firewallModule.RecentLogs = firewallModule.WatchLogs, firewall.ObserveLines(obsModule.Store)
 		// Security analytics' secret scanner may mask secrets in log
 		// lines before Observe stores them (off by default).
 		obsModule.MaskLogs = secAnalytics.MaskLog
@@ -3552,6 +3733,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
+	obsModule.AgentSNMP = agentModule.ReadSNMP
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
@@ -3720,9 +3902,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			values, installed, failed, err := obsModule.ProvisionProfiler(ctx, in.EnvironmentID, in.Name)
 			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
 		},
+		// The Registry (zot): its clean-up and scans are rendered from what
+		// was chosen, and its account is saved under Registries.
+		"registry": func(_ context.Context, in addons.Provision) (addons.Provided, error) {
+			return addons.ProvideRegistry(in, func(ctx context.Context, x addons.RegistryAccount) {
+				if err := registryModule.SaveAddon(ctx, x.Deployment, x.Name, x.Address, x.Username, x.Password); err != nil {
+					slog.ErrorContext(ctx, "Could not save the Registry add-on under Registries", "error", err)
+				}
+			})
+		},
 	}
-	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
-	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded}
+	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved, "registry": registryModule.RemoveAddon}
+	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded,
+		// The saved registry is changed in place.
+		"registry": func(context.Context, string) {}}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
 		if !has("addons") {
@@ -3753,6 +3946,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out
 	}
 	obsModule.Dashboard = dashboardModule.Read
+	// Apps are drawn by the same Renderer, and sent like any alert.
+	appModule.Draw = func(ctx context.Context, d apps.Drawing) ([]byte, error) {
+		return obsModule.DrawPage(ctx, observability.PageDrawing{Path: d.Path, Header: d.Header, HeaderValue: d.HeaderValue, Format: d.Format,
+			Width: d.Width, Height: d.Height, Ready: d.Ready, HeightExpression: d.HeightWhenSet})
+	}
+	appModule.Send = func(ctx context.Context, f apps.ReportFile) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: f.Key, Type: alerts.AppReport, Level: "info", Title: f.Name,
+			Message: "Report " + f.Name + " of the app " + f.App, Details: map[string]string{"report": f.Name, "app": f.App, "path": "/apps/" + f.Path},
+			Attachments: []alerts.Attachment{{Name: f.FileName, ContentType: f.Type, Data: f.Data}}, Route: f.Recipients})
+	}
+	lead("app-reports", appModule.RunReports)
+	obsModule.ProvisionDashboards = dashboardModule.Provision
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, folder string, keep bool) (string, []grafana.PanelReport, error) {
 		// Migrated dashboards keep their folder: found by title, made when missing.
 		folderID, err := dashboardModule.FolderByTitle(ctx, r, folder)
@@ -3959,11 +4164,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	quota := func(kind string) func(context.Context, tenant.ID) *int64 {
 		return func(ctx context.Context, id tenant.ID) *int64 {
-			var most *int64
-			if err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT wmi_quota_limit($1,$2,'hard')`, int64(id), kind).Scan(&most); err != nil {
-				return nil
-			}
-			return most
+			return tenancy.HardLimit(ctx, db, id, kind)
 		}
 	}
 	webAnalytics.TenantOpen, webAnalytics.Limit, webAnalytics.ImportLimit = tenantOpen, quota("web_events"), quota("web_imported_rows")
@@ -3991,6 +4192,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	errorTracking.HoldsRight, errorTracking.TenantOpen = a.HoldsRight, tenantOpen
+	docsModule.FileLimit = quota("docs_files")
 	errorTracking.Limit, errorTracking.MapLimit = quota("error_events"), quota("error_source_maps")
 	errorTracking.Notify = func(ctx context.Context, x errortracking.Alert) error {
 		details := map[string]string{"project": x.Project, "change": x.Kind}
@@ -4047,6 +4249,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule, swarm: swarmModule, kubernetes: kubernetesModule,
 		stacks: stackModule, containers: containerModule, moves: moveModule, has: has}.wire(readinessModule)
+	updateBotEvidence{updateBotSources: updateBotParts, inventory: inventoryModule, readiness: readinessModule, compliance: complianceModule}.wire(updateBot)
 	readinessModule.Register(route("readiness", private))
 	lead("readiness", func(ctx context.Context) error { readinessModule.Start(ctx); return nil })
 	// The AI Knowledge store indexes recovery plans with their last four
@@ -4064,7 +4267,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return [3]string{d.Ref, d.Title, d.Body}, ok
 	}
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
-		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, proxmox: proxmoxModule, cloud: cloudModule, has: has}.wire(recoveryModule)
+		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, proxmox: proxmoxModule, cloud: cloudModule, uptime: uptimeModule, has: has}.wire(recoveryModule)
 	// Cutover steps need the plugins that switch traffic; an edition without
 	// plugins (WeRecoverIt) offers neither cutover nor maintenance steps.
 	if has("plugins") {
@@ -4075,6 +4278,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Work projects may open issues for alerts and recovery runs.
 	workModule.OnCall = incidentModule.OnCallNow
 	workModule.OnCallExists = incidentModule.ScheduleExists
+	workModule.PolicyExists = incidentModule.PolicyExists
+	workModule.PagePolicy = incidentModule.PagePolicy
 	// The Work chat connector posts through Alerters, as incident channel
 	// posts do: no chat provider of its own.
 	// Only chat Alerters: other kinds (email, webhooks, paging) are not a
@@ -4246,6 +4451,10 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.Limits = limits
 	tenancyModule.LimitKey = a.LimitKey
 	tenancyModule.SessionID = auth.SessionID
+	tenancyModule.API = perf.Writes(a.InProcess(guarded))
+	if aiModule != nil {
+		aiModule.TenantOpens = tenancyModule.Opens
+	}
 	tenancyModule.AccountRoute = auth.AccountRoute
 	tenancyModule.SecondFactor = auth.SecondFactor
 	tenancyModule.ValidAccount = auth.ValidAccount
@@ -4257,6 +4466,23 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Servers offered to tenants: what runs on one decides whether it may
 	// be dedicated or taken back (TN5).
+	tenancyModule.Enrolment = tenantEnrolment{agentModule}
+	tenancyModule.PullImage = containerModule.PullAnonymous
+	tenancyModule.ImageTags, tenancyModule.RemoteDigest = registryModule.RemoteTags, registryModule.RemoteDigest
+	tenancyModule.ImageDigests = func(ctx context.Context, server, image string) ([]string, error) {
+		digests, found, err := containerModule.ImageDigests(ctx, server, image)
+		if err == nil && !found {
+			err = tenancy.ErrNoImage
+		}
+		return digests, err
+	}
+	agentModule.BindTenant = func(ctx context.Context, tx pgx.Tx, id, name string, t tenant.ID) error {
+		refused, err := tenancyModule.BindServer(ctx, tx, id, name, t)
+		if refused != "" {
+			return &agents.TenantRefused{Reason: refused}
+		}
+		return err
+	}
 	tenancyModule.NodeContainers = func(ctx context.Context, id string) ([]tenancy.NodeContainer, error) {
 		list, err := agentModule.Containers(ctx, id)
 		if err != nil {
@@ -4284,7 +4510,74 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		tenancyModule.StartPage, tenancyModule.SaveStartPage = startModule.Tenant, startModule.SaveTenant
 	}
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
-	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenBound
+	tenancyModule.SigningSeed, tenancyModule.BlankActivity = vault.Derive("tenant-data-signing"), auditModule.BlankTenant
+	chatModule.Egress = tenancyModule.EgressHosts
+	incidentModule.Egress = tenancyModule.EgressHosts
+	uptimeModule.Tenants = &uptime.TenantLinks{Egress: tenancyModule.EgressHosts, Image: tenancyModule.BrandImage,
+		Page: func(ctx context.Context, id tenant.ID) (uptime.TenantOf, error) {
+			p, err := tenancyModule.PublicLook(ctx, id, "tenant/status-page")
+			return uptime.TenantOf{Slug: p.Slug, Runs: p.Status != "archived", Open: p.Status != "archived" && !p.Withheld,
+				AccentLight: p.Brand.AccentLight, AccentDark: p.Brand.AccentDark, Logo: p.Brand.Logo, Icon: p.Brand.Icon, Version: p.Brand.Version}, err
+		},
+		Tell: func(ctx context.Context, id tenant.ID, title, body, link, level string) error {
+			ids, err := tenancyModule.Managers(ctx, id)
+			for _, u := range ids {
+				err = errors.Join(err, alertModule.TenantNote(tenant.With(ctx, id), u, title, body, link, level, "Status Page"))
+			}
+			return err
+		}}
+	// Email and webhooks of tenants (docs/TENANTS.md, "Email").
+	tenancyModule.PublicURL = actionModule.PublicURL
+	tenancyModule.HasMail = a.HasMail
+	tenancyModule.SendAs = func(ctx context.Context, s tenancy.Sender, id tenant.ID, to, subject, body string, words map[string]string) error {
+		as := senderOf(s)
+		as.Words = words
+		ctx = alerts.WithSender(ctx, as)
+		if s.Server == nil {
+			return a.SendInstanceMail(ctx, to, subject, body)
+		}
+		if err := tenancyModule.ReachMail(ctx, id, s.Server.Host); err != nil {
+			return err
+		}
+		ctx = alerts.WithSMTPDialer(ctx, netguard.GuardedDialer(tenantMailPrivate, 15*time.Second))
+		return alertModule.SendMail(ctx, alerts.Destination{Host: s.Server.Host, Port: s.Server.Port, Security: s.Server.Security, Username: s.Server.Username,
+			Password: s.Server.Password, From: s.Server.From, To: []string{to}}, subject, body)
+	}
+	incidentModule.AsTenant = func(ctx context.Context) context.Context {
+		s, err := tenancyModule.Sender(ctx, tenant.Of(ctx), "page")
+		if err != nil {
+			slog.Warn("tenant sender", "tenant", int64(tenant.Of(ctx)), "error", err)
+			return ctx
+		}
+		return alerts.WithSender(ctx, senderOf(s))
+	}
+	incidentModule.TenantMail = func(ctx context.Context, to, subject, body string) error {
+		id := tenant.Of(ctx)
+		s, err := tenancyModule.Sender(ctx, id, "page")
+		if err != nil {
+			return err
+		}
+		err = tenancyModule.SendAs(ctx, s, id, to, subject, body, nil)
+		if err == nil || s.Server == nil {
+			return err
+		}
+		// A page still goes out when the tenant's own server fails.
+		slog.Warn("tenant mail server", "tenant", int64(id), "error", err)
+		s.Server, s.FromName = nil, s.FromName+" via "+edition.Product()
+		return tenancyModule.SendAs(ctx, s, id, to, subject, body, nil)
+	}
+	docsModule.BrandImage = tenancyModule.BrandImage
+	docsModule.SiteBrand = func(ctx context.Context, id tenant.ID) (docs.SiteBrand, error) {
+		p, err := tenancyModule.PublicLook(ctx, id, "tenant/docs")
+		return docs.SiteBrand{Open: p.Status != "archived" && !p.Withheld, Accent: p.Brand.AccentLight, Logo: p.Brand.Logo, Icon: p.Brand.Icon, Version: p.Brand.Version}, err
+	}
+	tenantKeys := platform.TenantKeys{DB: db, Vault: vault}
+	tenancyModule.SealFor = func(ctx context.Context, t tenant.ID, purpose, id, s string) (string, error) {
+		return tenantKeys.Seal(ctx, int64(t), purpose, id, s)
+	}
+	tenancyModule.OpenFor = func(ctx context.Context, t tenant.ID, purpose, id, s string) (string, error) {
+		return tenantKeys.Open(ctx, int64(t), purpose, id, s)
+	}
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
 		if err != nil {
@@ -4296,6 +4589,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return errors.New("Changes on this server are paused by your provider right now. Try again later.")
 	}
 	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
+	tenancyModule.Telemetry, tenancyModule.TelemetryExport = tenantTelemetry{obsModule}, obsModule.TenantExport
+	obsModule.Owners = tenantOwners{tenancyModule}
+	pluginModule.Tenants = plugins.TenantHost{Name: tenancyModule.Named, Egress: tenancyModule.EgressHosts, Seal: tenancyModule.SealFor, Open: tenancyModule.OpenFor, Recheck: tenancyModule.StreamCheck,
+		Audit: func(ctx context.Context, to tenant.ID, e platform.AuditEntry) error {
+			return tenancy.RecordBoth(tenant.AsPlatform(ctx), db, to, e)
+		}}
+	a.PluginContext = tenantPluginCalls(pluginModule)
+	flowModule.TenantTokens = quota("ai_tokens")
+	flowModule.Tenants = tenantFlows(tenancyModule, alertModule)
+	scheduleModule.TenantOwner = flowModule.TenantOwner
+	queue.TenantFlowRuns = tenancyModule.FlowRunLimits
 	// A live stream inside a tenant closes when its person's standing there
 	// changes (re-checked with the other live sockets).
 	liveModule.Recheck = tenancyModule.StreamCheck
@@ -4325,6 +4629,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.SetTenantSignIn(tenancyModule.SignIn)
 	a.SetTenantStaff(tenancyModule.Staff)
 	a.SetTenantDomain(tenancyModule.DomainSlug)
+	a.SetTenantRules(tenancyModule)
+	a.SetTenantProviders(tenancyModule)
+	tenancyModule.PublicAddress, tenancyModule.ProviderAddresses = a.PublicAddress, a.TenantProviderAddresses
+	tenancyModule.PrepareProvider = func(ctx context.Context, p tenant.Provider, in tenancy.SignInInput) (tenant.Provider, error) {
+		return a.PrepareTenantProvider(ctx, p, auth.TenantProviderInput{Kind: in.Kind, Issuer: in.Issuer, ClientID: in.ClientID, ClientSecret: in.ClientSecret, CA: in.CA, Metadata: in.Metadata})
+	}
+	tenancyModule.StartProvider = func(w http.ResponseWriter, r *http.Request, id string, s tenancy.SignInStart) {
+		a.StartTenantProvider(w, r, id, s.Test, s.Connect, s.Invitation)
+	}
 	a.SetTenantSession(tenancyModule.BindSession)
 	// A tenant's verified domain serves the web app, sign-in and the API
 	// behind sign-in only (TN6); the public mux's pattern says which.
@@ -4372,7 +4685,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule, Readiness: readinessModule}
+	app := &App{Apps: appModule, Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, StartPage: startModule, Pipelines: pipelineModule, Dbt: dbtModule, Components: componentModule, DuckDB: duckdbModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(sampleModule.Wrap(handler), routeOf), indexable), pattern), publicPattern)), SampleData: sampleModule, OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Devices: deviceModule, Network: ipamModule, Supply: supplyModule, UpdateBot: updateBot, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Cloud: cloudModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule, Readiness: readinessModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

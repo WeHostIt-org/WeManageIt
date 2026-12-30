@@ -44,6 +44,9 @@ type PluginCoveredResource struct {
 	Policies     []string   `json:"policies"`
 	LastCopy     *time.Time `json:"lastCopy"`
 	LastVerified *time.Time `json:"lastVerified"`
+	// Of containers, and never sent: what AppBackups matches apps by.
+	image, project string
+	volumes        []string
 }
 
 // ReasonCodes are the reasons plugins are given.
@@ -83,8 +86,12 @@ func trim(c Coverage) PluginCoverage {
 			if policies == nil {
 				policies = []string{}
 			}
-			ps.Resources = append(ps.Resources, PluginCoveredResource{Kind: r.Kind, Name: r.Name, Status: r.Status, Reason: reasonCode(r),
-				Policies: policies, LastCopy: r.LastCopy, LastVerified: r.LastVerified})
+			pr := PluginCoveredResource{Kind: r.Kind, Name: r.Name, Status: r.Status, Reason: reasonCode(r),
+				Policies: policies, LastCopy: r.LastCopy, LastVerified: r.LastVerified}
+			if r.Kind == "container" {
+				pr.image, pr.project, pr.volumes = r.Detail, r.Project, r.Volumes
+			}
+			ps.Resources = append(ps.Resources, pr)
 			out.Totals[r.Status]++
 		}
 		out.Servers = append(out.Servers, ps)

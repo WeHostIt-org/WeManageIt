@@ -1,5 +1,6 @@
 // Firewall Management (docs/FIREWALL.md): types of /api/firewall and the
 // page's pure logic, kept here so it has unit tests.
+import type { CloudflareBots, CloudflareDNSAudit, Posture } from "./insight";
 import type { Tone } from "../../components/workspace";
 import { formatTime } from "../../lib/datetime";
 
@@ -131,6 +132,9 @@ export type CloudflareZone = {
   message: string;
   checkedAt: string | null;
   cursor: string | null;
+  bots: CloudflareBots | null;
+  dns: CloudflareDNSAudit | null;
+  auditedAt: string | null;
 };
 
 export type CloudflareConnection = {
@@ -307,6 +311,7 @@ export type Overview = {
   recent: SecurityEvent[];
   live: LiveInfo;
   geoip: boolean;
+  posture: Posture;
   generatedAt: string;
 };
 
@@ -467,6 +472,15 @@ export const engineLabels: Record<string, string> = {
   fail2ban: "Fail2ban",
   crowdsec: "CrowdSec",
   "proxmox-firewall": "Proxmox VE Firewall",
+  csf: "CSF",
+  apf: "APF",
+  opnsense: "OPNsense",
+  pfsense: "pfSense",
+  mikrotik: "MikroTik RouterOS",
+  openwrt: "OpenWrt",
+  hetzner: "Hetzner Cloud",
+  digitalocean: "DigitalOcean",
+  ovh: "OVHcloud",
 };
 export const engineLabel = (id: string) => engineLabels[id] ?? id;
 
@@ -480,6 +494,7 @@ export const sourceLabels: Record<string, string> = {
   ids: "Intrusion detection",
   netflow: "Traffic",
   proxmox: "Proxmox sign-ins",
+  appliance: "Log inputs",
 };
 export const sourceLabel = (id: string) => sourceLabels[id] ?? id;
 

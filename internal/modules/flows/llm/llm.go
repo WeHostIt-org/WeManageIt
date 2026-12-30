@@ -54,7 +54,8 @@ type Part struct {
 	// ToolUseID, Text and IsError are a tool result's.
 	ToolUseID string `json:"toolUseId,omitempty"`
 	IsError   bool   `json:"isError,omitempty"`
-	// Provider and Raw are an opaque block's.
+	// Provider and Raw are an opaque block's, or a cited text's as its
+	// provider wrote it.
 	Provider string          `json:"provider,omitempty"`
 	Raw      json.RawMessage `json:"raw,omitempty"`
 }
@@ -99,6 +100,11 @@ func WithoutOpaque(msgs []Message) []Message {
 		c := Message{Role: m.Role}
 		for _, p := range m.Content {
 			if p.Type != PartOpaque {
+				if p.Type == PartText {
+					// A cited text's raw block names search results that
+					// are dropped here.
+					p.Provider, p.Raw = "", nil
+				}
 				c.Content = append(c.Content, p)
 			}
 		}
@@ -153,6 +159,25 @@ type Request struct {
 	// Stream sends the reply's text to OnText as it is written.
 	Stream bool
 	OnText func(string)
+	// WebSearch lets the model search the web with its provider's own
+	// search; nil does not.
+	WebSearch *WebSearch
+}
+
+// WebSearch are the settings of a provider's own web search. Providers
+// take different ones: a setting one does not take is an error, never
+// dropped (websearch.go).
+type WebSearch struct {
+	// MaxUses caps the searches in one reply; 0 is the provider's default.
+	MaxUses int
+	// Allowed and Blocked are domains; at most one of them is set.
+	Allowed, Blocked []string
+}
+
+// Source is a web page a reply cites.
+type Source struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 // Stop reasons.
@@ -161,6 +186,9 @@ const (
 	StopToolUse   = "tool_use"
 	StopMaxTokens = "max_tokens"
 	StopRefusal   = "refusal"
+	// StopPause is a turn the provider paused in the middle of its own
+	// tool calls: sending the reply back carries on.
+	StopPause = "pause"
 )
 
 // Usage is what a call used, in tokens.
@@ -169,6 +197,8 @@ type Usage struct {
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cacheRead,omitempty"`
 	CacheWrite int64 `json:"cacheWrite,omitempty"`
+	// WebSearches are the provider's own web searches.
+	WebSearches int64 `json:"webSearches,omitempty"`
 }
 
 // Add sums usage.
@@ -177,6 +207,7 @@ func (u *Usage) Add(o Usage) {
 	u.Output += o.Output
 	u.CacheRead += o.CacheRead
 	u.CacheWrite += o.CacheWrite
+	u.WebSearches += o.WebSearches
 }
 
 // Total is every token counted.
@@ -189,6 +220,8 @@ type Response struct {
 	Usage      Usage
 	// Model is the model that answered, as the provider names it.
 	Model string
+	// Sources are the web pages the reply cites.
+	Sources []Source
 }
 
 // Model is a provider's model.

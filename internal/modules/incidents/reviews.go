@@ -143,6 +143,10 @@ func (m *Module) putReview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
+	if !m.memberKnown(ctx, in.OwnerID) {
+		platform.Error(w, 400, "Unknown owner")
+		return
+	}
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		var state string
 		var version int
@@ -362,6 +366,10 @@ func (m *Module) saveItem(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "externalUrl must be an https:// address")
 			return
 		}
+	}
+	if !m.memberKnown(ctx, cur.OwnerID) {
+		platform.Error(w, 400, "Unknown owner")
+		return
 	}
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		var err error

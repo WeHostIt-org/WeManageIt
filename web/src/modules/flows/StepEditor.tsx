@@ -248,10 +248,13 @@ export default function StepEditor({
   flows,
   declarations,
   earlier,
+  workspaceId,
   onChange,
   onRename,
   onClose,
 }: {
+  // workspaceId is whose Agent Library a script step chooses from.
+  workspaceId?: string;
   step: Step;
   runtimes: RuntimeOption[];
   dialects: string[];
@@ -377,6 +380,7 @@ export default function StepEditor({
             runtimes={runtimes}
             dialects={dialects}
             settings={v["x-wmi-settings"] ?? {}}
+            workspaceId={workspaceId}
             servers={servers}
             secrets={secrets}
             onRuntime={(r) => {

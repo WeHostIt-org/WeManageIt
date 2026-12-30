@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -43,6 +44,7 @@ import {
   type VisualModel,
 } from "./visual";
 import { blockRanges } from "../wiki/markdown";
+import { InTenant } from "../../lib/in-tenant";
 import { errorOf, Notice } from "./ui";
 import { LiveDialog, liveTool } from "./Live";
 import { OpenView } from "../../lib/pagewidth";
@@ -140,6 +142,7 @@ export function Editor({
     by: string;
   }>(null);
   const [linking, setLinking] = useState<null | { text: string }>(null);
+  const inTenant = useContext(InTenant);
   const [addingLive, setAddingLive] = useState(false);
   const [uploading, setUploading] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -674,19 +677,21 @@ export function Editor({
         </div>
         {mode !== "preview" && (
           <div className="docs-toolbar" role="toolbar" aria-label="Formatting">
-            {tools.map(({ id, label, keys, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className="icon-button"
-                aria-label={label}
-                title={keys ? `${label} (${keys})` : label}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => tool(id)}
-              >
-                <Icon size={16} aria-hidden="true" />
-              </button>
-            ))}
+            {tools
+              .filter((t) => !inTenant || t !== liveTool)
+              .map(({ id, label, keys, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="icon-button"
+                  aria-label={label}
+                  title={keys ? `${label} (${keys})` : label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => tool(id)}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                </button>
+              ))}
           </div>
         )}
       </div>
@@ -745,8 +750,9 @@ export function Editor({
       </div>
       <p className="help-text">
         Markdown with tables, task lists, callouts (&gt; [!NOTE]), code blocks,
-        Mermaid diagrams and live blocks (Live Block). Paste or drop images and
-        files to add them; files are linked for download. Ctrl+S saves.
+        Mermaid diagrams{inTenant ? "" : " and live blocks (Live Block)"}. Paste
+        or drop images and files to add them; files are linked for download.
+        Ctrl+S saves.
       </p>
       <div className="docs-editor-foot">
         <Field label="Change Note" hint="Optional, shown in the page history.">

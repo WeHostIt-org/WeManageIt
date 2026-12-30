@@ -119,8 +119,11 @@ func registerNode(t NodeType) { nodeTypes[t.Spec().Type] = t }
 // NodeTypes lists the node types, for the Builder.
 func NodeTypes() []NodeSpec {
 	out := make([]NodeSpec, 0, len(nodeTypes))
-	for _, t := range nodeTypes {
-		out = append(out, t.Spec())
+	for name, t := range nodeTypes {
+		// The node of tenants' own is offered inside tenants only.
+		if name != workloadType {
+			out = append(out, t.Spec())
+		}
 	}
 	out = append(out, pluginNodeSpecs()...)
 	slices.SortFunc(out, func(a, b NodeSpec) int { return strings.Compare(a.Group+a.Title, b.Group+b.Title) })
@@ -881,6 +884,8 @@ func (codeNode) Spec() NodeSpec {
 			{Name: "runtime", Label: "Runtime", Type: "string", ShowWhen: runtime, Description: "An Action runtime the language does not name."},
 			{Name: "code", Label: "Code", Type: "code", Required: true, Default: defaultScript},
 			{Name: "timeout", Label: "Timeout (seconds)", Type: "number", Default: defaultCodeTimeout, ShowWhen: js, Description: "Up to 60."},
+			{Name: "sandbox", Label: "Sandbox Template", Type: "sandboxTemplate", Default: "", ShowWhen: runtime,
+				Description: "A template from the Agent Library: the image, limits, network and server the script gets."},
 			{Name: "settings", Label: "Runtime settings", Type: "object", ShowWhen: runtime},
 			{Name: "inputs", Label: "Inputs", Type: "inputs", ShowWhen: runtime},
 		}}
@@ -901,6 +906,9 @@ func (t codeNode) Check(n *Node, problem func(string, ...any)) {
 	}
 	if strings.TrimSpace(paramString(n, "code")) == "" {
 		problem("write the script")
+	}
+	if strings.Contains(paramString(n, "sandbox"), "{{") {
+		problem("the sandbox template is chosen, not an expression")
 	}
 	if s, ok := n.Parameters["settings"]; ok && s != nil {
 		if _, err := codeSettings(n); err != nil {
@@ -928,6 +936,9 @@ func codeSettings(n *Node) (actions.Settings, error) {
 		if err := json.Unmarshal(b, &s); err != nil {
 			return s, err
 		}
+	}
+	if t := paramString(n, "sandbox"); t != "" {
+		s.Template = t
 	}
 	return s, nil
 }

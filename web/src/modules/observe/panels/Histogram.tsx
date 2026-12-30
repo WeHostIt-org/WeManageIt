@@ -186,6 +186,7 @@ export default function HistogramPanel(props: PanelProps) {
           "obs-chart-with-legend" +
           (legendOpts.placement === "right" ? " right" : "")
         }
+        style={{ maxHeight: height }}
       >
         <div
           className="obs-chart"

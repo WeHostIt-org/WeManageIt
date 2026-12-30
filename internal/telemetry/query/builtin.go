@@ -91,8 +91,12 @@ func (s metricsSource) Query(ctx context.Context, req sources.Request) ([]model.
 			}
 		}
 		instant := t.Instant && (t.Range == nil || !*t.Range)
+		from := req.From
+		if req.Align && !instant {
+			from = req.AlignedStart(step)
+		}
 		frames, err := s.e.Metrics(ctx, q.RefID, MetricQuery{Expr: t.Expr, Legend: t.LegendFormat, Instant: instant, Format: t.Format,
-			Start: req.From, End: req.To, Step: step, Scope: req.Scope, AdHoc: req.AdHoc})
+			Start: from, End: req.To, Step: step, Scope: req.Scope, AdHoc: req.AdHoc})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", q.RefID, err)
 		}

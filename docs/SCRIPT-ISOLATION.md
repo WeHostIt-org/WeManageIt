@@ -17,6 +17,10 @@ Only unsandboxed Deno runs by instance administrators get `--allow-run`; every s
 
 Process sandboxes need Linux with `bwrap` installed (`apt install bubblewrap`, `apk add bubblewrap`). Core's image and workers without it refuse sandboxed runs with that reason rather than running them unsandboxed; **Instance Defaults and Requirement…** shows whether Core can run them. Unprivileged user namespaces must be allowed on the host (or `bwrap` installed setuid). Container sandboxes need a Docker server, and run from Core: an Action with a worker tag takes a process sandbox. A network allowlist works only for Deno; other runtimes take full or no network.
 
+## Sandbox templates
+
+A workspace keeps container sandboxes under a name in its [Agent Library](AGENT-LIBRARY.md#sandbox-templates), with an image, limits, a network and a server. Choose one under **Isolation** instead of settings of the Action's own; a run gets the template as it is when it starts. Actions in a container, with or without a template, can also mount the library's [volumes](AGENT-LIBRARY.md#volumes) and copy [artifacts](AGENT-LIBRARY.md#artifacts) to the workspace's storage.
+
 ## Defaults and requirement
 
 **Instance Defaults and Requirement…** (from any Action's isolation settings, or `PUT /api/actions/isolation`) sets:

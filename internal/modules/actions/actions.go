@@ -34,9 +34,11 @@ const (
 )
 
 type Module struct {
-	DB    *pgxpool.Pool
-	Vault *platform.Vault
-	Jobs  *jobs.Module
+	// DuckDB connects a DuckDB script to its workspace (duckdb.go).
+	DuckDB func(context.Context, DuckDBRequest) (DuckDBPrepared, error)
+	DB     *pgxpool.Pool
+	Vault  *platform.Vault
+	Jobs   *jobs.Module
 	// Client returns editor declarations and the Deno runtime for the API client.
 	Client func() (declarations, runtime string)
 	// Deno is the Deno executable; APIBase is the Core URL Actions call back to.
@@ -77,6 +79,9 @@ type Module struct {
 	// ResourceExists checks a connection resource reference when an Action
 	// is saved.
 	ResourceExists func(ctx context.Context, workspaceID, name string) bool
+	// Files opens a workspace's storage for a SQL run that reads or writes
+	// files there, as whoever the run acts as.
+	Files func(ctx context.Context, workspaceID, userID, jobID string, write bool) (ObjectFiles, error)
 	// Volumes opens a workspace's storage for a run's named volumes, as
 	// the run's user; nil when workspace storage is unavailable.
 	Volumes func(ctx context.Context, workspaceID, userID, jobID string) (VolumeStore, error)
@@ -162,6 +167,8 @@ type Input struct {
 	Lock *Lock `json:"lock,omitempty"`
 	// workspace is where the Action is or will be, for checking references.
 	workspace string
+	// agent marks a coding agent's step, which has a default image.
+	agent bool
 	// id is the saved Action's ID, empty for a new Action or a Flow step.
 	id string
 }
@@ -214,9 +221,16 @@ type payload struct {
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 	// Workflow makes the run a durable workflow's replay or task.
 	Workflow *WorkflowExec `json:"workflow,omitempty"`
+	// Files are written next to the script; Agent makes the run a coding
+	// agent's (see Snapshot).
+	Files map[string]string `json:"files,omitempty"`
+	Agent *AgentGrant       `json:"agent,omitempty"`
 	// Job is set when the run starts, and Workspace with it.
-	Job       string `json:"-"`
-	Workspace string `json:"-"`
+	// InWorkspace is the workspace of a preview, whose script is not saved.
+	InWorkspace string `json:"inWorkspace,omitempty"`
+	Job         string `json:"-"`
+	extensions  bool
+	Workspace   string `json:"-"`
 }
 
 const schema = `
@@ -299,6 +313,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, libSchema); err != nil {
+		return nil, err
+	}
 	if _, err = tx.Exec(ctx, hostSchema); err != nil {
 		return nil, err
 	}
@@ -326,7 +343,7 @@ func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeT
 func (m *Module) VerifyToken(ctx context.Context, token string) (platform.User, bool) {
 	var u platform.User
 	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM action_tokens t JOIN jobs j ON j.id=t.job_id JOIN users u ON u.id=t.user_id
-WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_requested AND u.status='active'`, digest(token)).Scan(&u.ID, &u.Username, &u.Role)
+WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_requested AND u.status='active' AND (t.agent IS NULL OR t.agent->>'api'='true')`, digest(token)).Scan(&u.ID, &u.Username, &u.Role)
 	return u, err == nil
 }
 
@@ -384,11 +401,19 @@ func (m *Module) credentials(ctx context.Context, p payload) (string, func(), er
 		return "", nil, err
 	}
 	secret := "wmia_" + hex.EncodeToString(token)
+	if p.Agent != nil && m.Jobs != nil {
+		// An agent may print its environment.
+		m.Jobs.Mask(ctx, p.Job, secret)
+	}
 	expires := time.Now().Add(2 * time.Hour)
 	if d, ok := ctx.Deadline(); ok {
 		expires = d
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens(job_id,digest,user_id,expires_at,caps) VALUES($1,$2,$3,$4,$5)`, p.Job, digest(secret), p.UserID, expires, m.tokenCaps(ctx, p)); err != nil {
+	var agent any
+	if p.Agent != nil {
+		agent, _ = json.Marshal(p.Agent)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens(job_id,digest,user_id,expires_at,caps,agent) VALUES($1,$2,$3,$4,$5,$6)`, p.Job, digest(secret), p.UserID, expires, m.tokenCaps(ctx, p), agent); err != nil {
 		return "", nil, errors.New("Could not issue Action credentials")
 	}
 	return secret, func() {

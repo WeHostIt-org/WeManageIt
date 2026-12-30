@@ -192,6 +192,7 @@ function call(message) {
     window.parent.postMessage({ wmi: 1, id, ...message }, "*");
   });
 }
+export const callHost = call;
 export function runBackend(name, args = {}) {
   return call({ op: "backend", name, args });
 }
@@ -337,11 +338,19 @@ func Build(ctx context.Context, o Options) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	html, entry, err := o.page()
-	if err != nil {
+	_, react := p.Dependencies["react"]
+	var html, entry string
+	var visual []api.Plugin
+	if o.visual() {
+		source, err := o.visualEntry()
+		if err != nil {
+			return Output{}, err
+		}
+		html, entry, react = o.shell("wmi:entry"), "wmi:entry", true
+		visual = []api.Plugin{visualPlugin(o.Dir, source)}
+	} else if html, entry, err = o.page(); err != nil {
 		return Output{}, err
 	}
-	_, react := p.Dependencies["react"]
 	mode := "production"
 	if o.Development {
 		mode = "development"
@@ -368,7 +377,7 @@ func Build(ctx context.Context, o Options) (Output, error) {
 			".webp": api.LoaderFile, ".woff": api.LoaderFile, ".woff2": api.LoaderFile, ".ttf": api.LoaderFile,
 		},
 		LogLevel: api.LogLevelSilent,
-		Plugins:  []api.Plugin{wmiPlugin(o.Client), sveltePlugin(svelte), packagePlugin(nodePaths)},
+		Plugins:  append(visual, wmiPlugin(o.Client), sveltePlugin(svelte), packagePlugin(nodePaths)),
 	}
 	if o.Isolated {
 		opts.Plugins = append([]api.Plugin{confinePlugin(o.Dir, o.DenoDir)}, opts.Plugins...)
@@ -436,6 +445,9 @@ func Build(ctx context.Context, o Options) (Output, error) {
 	return out, nil
 }
 
+// entries are where an app without its own index.html starts.
+var entries = []string{"src/main.tsx", "src/main.ts", "src/main.jsx", "src/main.js", "main.tsx", "main.ts", "main.js"}
+
 // page returns the app's index.html and its entry module: the module
 // script index.html loads, or src/main.* with a default page.
 func (o Options) page() (string, string, error) {
@@ -450,13 +462,21 @@ func (o Options) page() (string, string, error) {
 		}
 		return string(raw), "./" + entry, nil
 	}
-	for _, e := range []string{"src/main.tsx", "src/main.ts", "src/main.jsx", "src/main.js", "main.tsx", "main.ts", "main.js"} {
+	for _, e := range entries {
 		if _, err := os.Stat(filepath.Join(o.Dir, e)); err == nil {
-			name := o.Name
-			if name == "" {
-				name = "App"
-			}
-			html := fmt.Sprintf(`<!doctype html>
+			return o.shell("/" + e), "./" + e, nil
+		}
+	}
+	return "", "", errors.New("add index.html or src/main.tsx (or .ts, .jsx, .js) as the app's entry")
+}
+
+// shell is the page of an app without its own.
+func (o Options) shell(entry string) string {
+	name := o.Name
+	if name == "" {
+		name = "App"
+	}
+	return fmt.Sprintf(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -465,14 +485,10 @@ func (o Options) page() (string, string, error) {
 </head>
 <body>
 <div id="app"></div>
-<script type="module" src="/%s"></script>
+<script type="module" src="%s"></script>
 </body>
 </html>
-`, escape(name), e)
-			return html, "./" + e, nil
-		}
-	}
-	return "", "", errors.New("add index.html or src/main.tsx (or .ts, .jsx, .js) as the app's entry")
+`, escape(name), entry)
 }
 
 func escape(s string) string {

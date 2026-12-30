@@ -555,6 +555,11 @@ type Module struct {
 	// UserCan says a person may call method and path now, for work done
 	// on their behalf (Git sync runs as its owner).
 	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
+	// SiteBrand is how a tenant's public sites look, and whether they
+	// answer (docs/DOCS-WORKSPACE.md, "Tenants"); BrandImage reads its logo
+	// or icon (PNG). Nil serves no tenant's site.
+	SiteBrand  func(ctx context.Context, id tenant.ID) (SiteBrand, error)
+	BrandImage func(ctx context.Context, id tenant.ID, kind string) ([]byte, error)
 	// HostTaken says a host name belongs to a tenant's domain, a status
 	// page, the File Share page or website previews: public sites neither
 	// claim nor answer on it, and links to it are shown as plain text.
@@ -563,13 +568,18 @@ type Module struct {
 	// (comments, mentions, watched pages and the owners' digest). Nil
 	// sends none.
 	Inbox func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error
+	// FileLimit is the most bytes of files a tenant may keep, nil for no
+	// limit (attachments.go).
+	FileLimit func(ctx context.Context, id tenant.ID) *int64
 	// Routers lists the plugin connections that can route a site's own
 	// host name; RouteApply and RouteRemove run them (siteroute.go).
 	// DefaultTarget is Core's public address, offered as the target. Nil
 	// turns Route Through off.
-	Routers       func(ctx context.Context) ([]SiteRouter, error)
-	RouteApply    func(ctx context.Context, router, key, host, target string) (id, note string, err error)
-	RouteRemove   func(ctx context.Context, router, key, host, id string) error
+	Routers     func(ctx context.Context) ([]SiteRouter, error)
+	RouteApply  func(ctx context.Context, router, key, host, target string, opts RouteOptions) (id, note string, err error)
+	RouteRemove func(ctx context.Context, router, key, host, id string) error
+	// RoutePurge clears what the router's cache holds for host (sitecache.go).
+	RoutePurge    func(ctx context.Context, router, key, host, id string) error
 	DefaultTarget func(ctx context.Context) string
 	// RouteGate asks the Change Calendar whether a background route change
 	// may happen now (nil: no calendar); StepUp requires a recent sign-in
@@ -758,6 +768,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	// that work is combined; see siteroute.go. Then schema 12, routes for
 	// sites' own host names (siteroute.go, WMI-2308).
 	if err = migrateRoutes(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err = migrateRouteOptions(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

@@ -463,15 +463,26 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		dialect = dialectOf(k.QueryLanguage)
 	}
 	// $__rate_interval follows the collection interval: the instance default
-	// for WeManageIt's own metrics, 15 s (Prometheus' default) elsewhere.
+	// for WeManageIt's own metrics, a Prometheus data source's own setting,
+	// 15 s (Prometheus' default) elsewhere.
 	scrape := 15 * time.Second
+	if s, ok := src.(interface{ ScrapeInterval() time.Duration }); ok {
+		scrape = s.ScrapeInterval()
+	}
 	if uid == query.UIDMetrics {
 		scrape = time.Duration(m.Current().interval()) * time.Second
 	}
 	// Interpolate variables in every string field of each target.
 	for i := range qs {
-		step := (sources.Request{From: from, To: to}).Step(qs[i])
-		vars := query.Merge(query.Globals(from, to, step, scrape, req.Dashboard, user(r).Username), req.Vars)
+		step, base := (sources.Request{From: from, To: to}).Step(qs[i]), scrape
+		if dialect == query.DialectPromQL {
+			// A query's own smallest step is also what $__rate_interval
+			// builds on, as in Grafana.
+			if d := minStep(qs[i].Raw); d > 0 {
+				step, base = max(step, d), d
+			}
+		}
+		vars := query.Merge(query.Globals(from, to, step, base, req.Dashboard, user(r).Username), req.Vars)
 		raw, err := interpolateJSON(qs[i].Raw, vars, dialect, from, to)
 		if err != nil {
 			out[qs[i].RefID] = RefResult{Error: err.Error(), Status: 400}
@@ -494,7 +505,7 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		if _, failed := out[q.RefID]; failed {
 			continue
 		}
-		sreq := sources.Request{Queries: []sources.Query{q}, From: from, To: to, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
+		sreq := sources.Request{Queries: []sources.Query{q}, From: from, To: to, Align: true, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
 		run := func() RefResult {
 			frames, err := src.Query(ctx, sreq)
 			if err != nil {
@@ -533,6 +544,22 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		}
 	}
 	return out
+}
+
+// minStep is the smallest step a PromQL target asks for (its Min Step), or
+// 0. One that is a variable, such as $__interval, has none of its own.
+func minStep(raw json.RawMessage) time.Duration {
+	var t struct {
+		Interval string `json:"interval"`
+	}
+	if json.Unmarshal(raw, &t) != nil || t.Interval == "" {
+		return 0
+	}
+	d, err := promql.ParseDuration(strings.TrimPrefix(strings.TrimSpace(t.Interval), ">"))
+	if err != nil {
+		return 0
+	}
+	return d
 }
 
 func (m *Module) kindOf(ctx context.Context, uid string) (sources.Kind, bool) {

@@ -2,6 +2,7 @@ schemaVersion: 1
 id: wordpress
 name: WordPress
 version: "7.2.0"
+revision: 2
 summary: Websites and blogs with themes and plugins
 categories: [website]
 icon: globe
@@ -22,6 +23,7 @@ backup:
       cleanup: [rm, -f, /var/lib/mysql/wmi-dump.sql]
 notes: |
   Open the page at the address visitors will use, then finish the installation. WordPress keeps that address.
+database: {engine: mariadb, service: db, name: wordpress, user: wordpress, password: DB_PASSWORD}
 compose: |
   services:
     app:
@@ -31,10 +33,10 @@ compose: |
         db: {condition: service_healthy}
       ports: ["${HTTP_PORT}:80"]
       environment:
-        WORDPRESS_DB_HOST: db
-        WORDPRESS_DB_USER: wordpress
+        WORDPRESS_DB_HOST: ${DB_HOST}
+        WORDPRESS_DB_USER: ${DB_USER}
         WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
-        WORDPRESS_DB_NAME: wordpress
+        WORDPRESS_DB_NAME: ${DB_NAME}
       volumes: ["html:/var/www/html"]
     db:
       image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8

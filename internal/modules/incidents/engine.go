@@ -213,7 +213,7 @@ func assetKey(r Resource) string {
 
 // resolveAssets fills in the inventory assets of a signal's resources.
 func (m *Module) resolveAssets(ctx context.Context, s *Signal) {
-	if m.Assets == nil {
+	if m.Assets == nil || inTenant(ctx) {
 		return
 	}
 	keys := []string{}
@@ -566,7 +566,7 @@ func (m *Module) raiseSeverity(ctx context.Context, tx pgx.Tx, id string, severi
 // maintenance reports a window that suppresses paging for these
 // resources or this rule.
 func (m *Module) maintenance(ctx context.Context, resources []Resource, rule string) (Window, bool) {
-	if m.Windows == nil {
+	if m.Windows == nil || inTenant(ctx) {
 		return Window{}, false
 	}
 	list, err := m.Windows(ctx, m.now())

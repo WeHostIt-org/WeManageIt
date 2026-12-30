@@ -1,5 +1,6 @@
 // Web Analytics (#Web%20analytics, and a tab of the tenant view): visits of
 // websites, without cookies or identities (docs/WEB-ANALYTICS.md).
+import { PanelTitle } from "../tenancy/title";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
@@ -117,7 +118,7 @@ export default function WebAnalytics({
   return (
     <>
       {tenant ? (
-        <h2>Web Analytics</h2>
+        <PanelTitle>Web Analytics</PanelTitle>
       ) : (
         <SectionTitle
           helpDoc="web-analytics"

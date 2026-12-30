@@ -1,7 +1,7 @@
 // Supply Chain in a real browser against the built app (npm run build), with
 // Core's API mocked: an unchecked image never called unsigned, searching by
 // package URL, trusting a signer and adding a rule that warns by default,
-// a licence exception, a VEX statement, a viewer who can only read, and no
+// what starts outside a deployment, a licence exception, a VEX statement, a viewer who can only read, and no
 // sideways scroll at 320 px.
 //
 //   node tests/supply-chain.mjs [dist]
@@ -140,6 +140,7 @@ const settings = {
     { system: "debian 12", ends: "2028-06-30" },
   ],
   otherImages: "allow",
+  starts: "warn",
   sbomLimitMib: 16,
   sbomPerHour: 120,
   version: 3,
@@ -235,6 +236,45 @@ const answers = {
     statements: 2,
   },
   "/supply-chain/images": images,
+  "/supply-chain/starts": {
+    mode: "warn",
+    servers: [
+      {
+        environmentId: "e1",
+        name: "web-01",
+        watching: true,
+        sentAt: "2026-12-20T10:00:00Z",
+        error: "",
+        images: [
+          {
+            imageId: "sha256:" + "d".repeat(64),
+            references: ["docker.io/library/redis:7"],
+            outcome: "denied",
+            reasons: ["No trusted signature."],
+          },
+        ],
+        allowed: [
+          {
+            environmentId: "e1",
+            imageId: "sha256:" + "e".repeat(64),
+            reference: "docker.io/library/nginx:1.27",
+            reason: "Moves to the registry in January",
+            createdAt: "2026-12-19T10:00:00Z",
+            createdBy: "ada",
+          },
+        ],
+      },
+      {
+        environmentId: "e2",
+        name: "web-02",
+        watching: false,
+        sentAt: null,
+        error: "The agent is too old.",
+        images: [],
+        allowed: [],
+      },
+    ],
+  },
   "/supply-chain/components": components,
   "/supply-chain/roots": roots,
   "/supply-chain/rules": [
@@ -517,6 +557,40 @@ try {
   await form.waitFor({ state: "hidden" });
   assert.deepEqual(sent.pop().slice(0, 2), ["POST", "/supply-chain/roots"]);
 
+  // What starts outside a deployment: which agents watch, and an exception
+  // that needs a reason.
+  const starts = "Starts outside a deployment, by Server";
+  await row(starts, "web-02").getByText("Not Watching").waitFor();
+  await row(starts, "web-01")
+    .getByRole("button", { name: "Allow on This Server" })
+    .click();
+  form = page.getByRole("dialog", { name: "Allow an Image" });
+  const allow = form.getByRole("button", { name: "Allow Image" });
+  assert.ok(await allow.isDisabled());
+  await field(form, "Reason").fill("Vendor image, checked by hand");
+  await shoot(page, "allow-image");
+  await allow.click();
+  await form.waitFor({ state: "hidden" });
+  assert.deepEqual(sent.pop(), [
+    "POST",
+    "/supply-chain/starts/allowed",
+    {
+      environmentId: "e1",
+      imageId: "sha256:" + "d".repeat(64),
+      reason: "Vendor image, checked by hand",
+    },
+  ]);
+  await row(starts, "web-01")
+    .getByRole("button", { name: "Stop Allowing" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog"))
+    .getByRole("button", { name: "Stop Allowing" })
+    .click();
+  for (let i = 0; i < 50 && !sent.length; i++) await page.waitForTimeout(100);
+  assert.equal(sent.pop()[0], "DELETE");
+
   await tab(page, "Licences");
   await page.getByText("It is not legal advice.").waitFor();
   await shoot(page, "licences");
@@ -560,6 +634,9 @@ try {
   await page.getByText("needs a release and a date").waitFor();
   await field(page, "Operating Systems").fill("debian 12 2028-06-30");
   await field(page, "Images Without a Rule").selectOption("block");
+  await field(page, "Containers That Start Outside a Deployment").selectOption(
+    "stop",
+  );
   await page.getByRole("button", { name: "Save Settings" }).click();
   await page.getByText("Settings saved.").waitFor();
   const settings = sent.pop()[2];
@@ -567,6 +644,7 @@ try {
     { system: "debian 12", ends: "2028-06-30" },
   ]);
   assert.equal(settings.otherImages, "block");
+  assert.equal(settings.starts, "stop");
   await shoot(page, "settings");
   assert.ok((await over(page)) <= 0);
   await context.close();
@@ -585,7 +663,14 @@ try {
       .getByRole("table")
       .first()
       .waitFor();
-    for (const button of [/^Add /, /^Trust /, /^Import/, /^Edit/, /^Remove/])
+    for (const button of [
+      /^Add /,
+      /^Trust /,
+      /^Import/,
+      /^Edit/,
+      /^Remove/,
+      /^Allow/,
+    ])
       assert.equal(
         await viewer.page
           .getByRole("tabpanel")

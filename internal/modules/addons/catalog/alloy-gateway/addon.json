@@ -12,7 +12,7 @@
     "cpu": "0.25–1 vCPU",
     "memory": "100–400 MB",
     "disk": "Under 1 GB: a write-ahead log for its own metrics",
-    "note": "One gateway serves the whole instance. It keeps nothing itself: everything goes on to Core, which stores it. The Graphite receiver is a second small container (under 50 MB) that runs with the gateway and listens only when a Graphite listener is chosen."
+    "note": "One gateway serves the whole instance. It keeps nothing itself: everything goes on to Core, which stores it. Two more small containers (under 50 MB each) run with the gateway: the Graphite receiver, and a counter for StatsD sets. Each listens only when its listener is chosen."
   },
   "limits": {"memory": "512m", "cpus": "1", "pids": 512},
   "integration": {
@@ -36,7 +36,7 @@
     "Senders authenticate with their own ingest token: Authorization: Bearer wmi_ingest_…"
   ],
   "note": "The receivers listen on ${BIND_ADDRESS}. Keep the default (127.0.0.1) to accept gRPC only through Core's address, or use the server's private address for applications on your network.",
-  "provided": ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA", "STATSD_MAPPING", "GRAPHITE_MAPPING", "GRAPHITE_LISTEN", "WMI_STATSD_TOKEN", "WMI_GRAPHITE_TOKEN"],
+  "provided": ["ALLOY_CONFIG", "ALLOY_STABILITY", "WMI_INGEST_TOKEN", "CORE_CA", "STATSD_MAPPING", "GRAPHITE_MAPPING", "GRAPHITE_LISTEN", "SETS_CONFIG", "WMI_STATSD_TOKEN", "WMI_GRAPHITE_TOKEN"],
   "parameters": [
     {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish the receivers on. 127.0.0.1 works when Core runs on this server; use the server's private address for other servers and applications.", "default": "127.0.0.1", "required": true},
     {"name": "OTLP_GRPC_PORT", "label": "OTLP/gRPC port", "type": "number", "default": "4317", "required": true},
@@ -44,7 +44,8 @@
     {"name": "SYSLOG", "label": "Syslog", "description": "Receive syslog from network devices on the syslog port (TCP and UDP).", "type": "select", "default": "off", "options": [
       {"label": "Off", "value": "off"},
       {"label": "RFC 5424", "value": "rfc5424"},
-      {"label": "RFC 3164 (BSD)", "value": "rfc3164"}
+      {"label": "RFC 3164 (BSD)", "value": "rfc3164"},
+      {"label": "Any line (devices without a standard header)", "value": "raw"}
     ]},
     {"name": "SYSLOG_PORT", "label": "Syslog port", "type": "number", "default": "1514", "required": true},
     {"name": "STATSD_LISTENER", "label": "StatsD listener", "description": "Name of a StatsD listener in Observe › Ingestion › Push Sources. Empty is off: StatsD has no authentication, so the listener decides which server or workspace the data belongs to."},
@@ -52,10 +53,12 @@
     {"name": "GRAPHITE_LISTENER", "label": "Graphite listener", "description": "Name of a Graphite listener in Observe › Ingestion › Push Sources. Empty is off."},
     {"name": "GRAPHITE_PORT", "label": "Graphite port", "type": "number", "default": "2003", "required": true},
     {"name": "ALLOY_CONFIG", "label": "Configuration", "maxLength": 16384},
+    {"name": "ALLOY_STABILITY", "label": "Alloy features allowed"},
     {"name": "WMI_INGEST_TOKEN", "label": "Ingest token", "type": "password"},
     {"name": "CORE_CA", "label": "Core's certificate authority"},
     {"name": "STATSD_MAPPING", "label": "StatsD mapping", "maxLength": 16384},
     {"name": "GRAPHITE_MAPPING", "label": "Graphite mapping", "maxLength": 16384},
+    {"name": "SETS_CONFIG", "label": "StatsD set counter configuration", "maxLength": 16384},
     {"name": "GRAPHITE_LISTEN", "label": "Graphite receiver address"},
     {"name": "WMI_STATSD_TOKEN", "label": "StatsD listener token", "type": "password"},
     {"name": "WMI_GRAPHITE_TOKEN", "label": "Graphite listener token", "type": "password"}

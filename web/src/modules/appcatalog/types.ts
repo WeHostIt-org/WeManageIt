@@ -51,7 +51,21 @@ export type Manifest = {
   web?: { service: string; port: number; portVariable: string };
   resources: { memoryMb: number; cpus: number; diskGb: number };
   backup: { volumes: string[] | null; dumps: { service: string }[] | null };
-  sso?: { protocol: string; note: string };
+  sso?: {
+    protocol: string;
+    note: string;
+    redirectUris: string[];
+    fills?: {
+      enabled: string;
+      issuer: string;
+      discovery: string;
+      clientId: string;
+      clientSecret: string;
+    };
+  };
+  /** database is the app's own database, which a shared server can replace.
+   * unused are the settings only that database takes. */
+  database?: { engine: string; unused: string[] };
   notes: string;
 };
 export type Risk = {
@@ -105,9 +119,19 @@ export type Options = {
   backup: { repositoryId: string; schedule: string; timezone: string };
   tile: boolean;
   limits: boolean;
+  /** sso registers the app with an identity provider; "" leaves it out. */
+  sso: { provider: string };
+  /** database is the installed database server the app shares; "" is a
+   * database of its own. */
+  database: { install: string; host: string; name: string; network: string };
 };
+type Connected = { id: string; name: string; label: string };
 export type Wiring = {
-  routers: { id: string; name: string; label: string }[];
+  routers: Connected[];
+  /** providers are identity providers that can register an app. */
+  providers: Connected[];
+  /** databases are installed database servers apps can share. */
+  databases: { id: string; name: string; engine: string; app: string }[];
   address: string;
   monitors: boolean;
   backups: boolean;
@@ -157,6 +181,12 @@ export type InstallationDetail = Installation & {
   options: Options;
   manifest: Manifest;
   inspection: Inspection;
+  signOn: {
+    provider: string;
+    issuer: string;
+    discovery: string;
+    clientId: string;
+  } | null;
   drift: { step: string; label: string; detail: string; repairable: boolean }[];
   nextNotes: { version: string; text: string; breaking: boolean }[];
 };
@@ -279,4 +309,25 @@ export const noOptions = (address = ""): Options => ({
   backup: { repositoryId: "", schedule: "0 3 * * *", timezone: "UTC" },
   tile: true,
   limits: true,
+  sso: { provider: "" },
+  database: { install: "", host: "", name: "", network: "" },
 });
+
+/** registrable says an identity provider can register the app. */
+export const registrable = (m: Manifest) =>
+  m.sso?.protocol === "oidc" && m.sso.redirectUris.length > 0;
+
+/** askedFor are the settings a person enters: not the ones the identity
+ * provider fills in when it registers the app, nor the ones of a database
+ * the app does not bring because it shares a server. */
+export function askedFor(m: Manifest, provider: string, database: string) {
+  const taken = [
+    ...(provider ? Object.values(m.sso?.fills ?? {}) : []),
+    ...(database ? (m.database?.unused ?? []) : []),
+  ];
+  return m.variables.filter((v) => !taken.includes(v.name));
+}
+
+/** servers are the database servers an app can share. */
+export const servers = (m: Manifest, wiring: Wiring | null) =>
+  (wiring?.databases ?? []).filter((d) => d.engine === m.database?.engine);

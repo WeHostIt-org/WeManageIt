@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../components/DiagramViewer";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Pause, Play, RefreshCw } from "lucide-react";
@@ -490,7 +491,7 @@ export default function MonitorPage({
               )}
               {m.type === "real-browser" && m.spec.screenshot === true && (
                 <Panel title="Last Screenshot">
-                  <img
+                  <Enlargeable
                     className="st-shot"
                     loading="lazy"
                     decoding="async"

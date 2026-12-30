@@ -48,7 +48,7 @@ func recipients(ctx context.Context, q querier, t int64, ids []string) (map[stri
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, `SELECT u.id::text,u.role FROM users u WHERE u.id::text=ANY($2) AND u.status='active' AND `+memberOf, t, ids)
+	rows, err := q.Query(ctx, `SELECT u.id::text,CASE WHEN $1::bigint=1 THEN u.role ELSE (SELECT x.role FROM tenant_members x WHERE x.user_id=u.id AND x.removed_at IS NULL AND x.tenant_id=$1) END FROM users u WHERE u.id::text=ANY($2) AND u.status='active' AND `+memberOf, t, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -58,15 +58,14 @@ func recipients(ctx context.Context, q querier, t int64, ids []string) (map[stri
 			rows.Close()
 			return nil, err
 		}
-		// Inside a tenant everyone acts with their tenant role mapped to
-		// an instance role (operator at most): never as an administrator.
-		out[id] = Viewer{UserID: id, Admin: t == 1 && role == "admin", Groups: map[string]bool{}}
+		// Inside a tenant its Owners and Admins administer Docs.
+		out[id] = Viewer{UserID: id, Admin: role == "admin" || (t != 1 && role == "owner"), Groups: map[string]bool{}}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = q.Query(ctx, `SELECT user_id::text,group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=ANY($2)`, t, ids)
+	rows, err = q.Query(ctx, `SELECT user_id::text,group_id::text FROM `+groupMembers+` WHERE tenant_id=$1 AND user_id::text=ANY($2)`, t, ids)
 	if err != nil {
 		return nil, err
 	}

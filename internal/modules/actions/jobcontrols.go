@@ -23,9 +23,10 @@ func (m *Module) registerJobs(queue *jobs.Module) {
 		if rt, ok := RuntimeByID(p.Runtime); ok && rt.Kind == "container" {
 			ctx, cancel := context.WithTimeout(context.Background(), routeTimeout)
 			route := m.route
-			if hasDependencies(p.Manifest) {
+			if hasDependencies(p.Manifest) || len(p.Settings.Volumes) > 0 || p.Settings.Artifacts != nil {
 				// The runner installs no packages yet: such scripts use the
-				// default Docker server, which installs them into /deps.
+				// default Docker server, which installs them into /deps. It
+				// has no volumes and keeps no artifacts either.
 				route = func(ctx context.Context, rt Runtime, s Settings) (Route, error) {
 					return chooseRoute(rt, s, false, m.defaultServer(ctx))
 				}

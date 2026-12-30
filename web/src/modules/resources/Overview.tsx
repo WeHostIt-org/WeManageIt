@@ -33,6 +33,7 @@ import { Empty } from "../../components/ui";
 import { ListState, ReadStatus, knownCount } from "../../components/ListState";
 import { useKnownList, useList, type Phase } from "../../lib/liststate";
 import { usePoll } from "../../lib/poll";
+import { CustomizeButton } from "../dashboard/Home";
 import type { EnvironmentHealth } from "../../lib/healthpoll";
 
 export type AttentionItem = {
@@ -241,17 +242,20 @@ export default function Overview({
           </>
         }
         actions={
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => {
-              onRefresh();
-              void load();
-            }}
-          >
-            <RefreshCw size={17} className={refreshing ? "spin" : ""} />
-            Refresh
-          </button>
+          <>
+            <CustomizeButton user={user} />
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => {
+                onRefresh();
+                void load();
+              }}
+            >
+              <RefreshCw size={17} className={refreshing ? "spin" : ""} />
+              Refresh
+            </button>
+          </>
         }
       />
       {summaryRead.error ? <ReadStatus read={summaryRead} /> : null}

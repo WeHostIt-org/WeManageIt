@@ -567,6 +567,11 @@ func (m *Module) bindScopes(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, p.Manifest.Name+" is not enabled for workspace "+ws)
 				return
 			}
+			var taken bool
+			if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM plugin_tenant_scopes WHERE plugin=$1 AND connection=$2 AND scope=$3)`, p.ID, conn, scope).Scan(&taken); err != nil || taken {
+				platform.Error(w, 409, fmt.Sprintf("A tenant has scope %q; take it back from the tenant first", scope))
+				return
+			}
 		}
 	}
 	for scope, ws := range in.Bindings {

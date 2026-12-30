@@ -79,21 +79,62 @@ type Server struct {
 	CreatedBy string     `json:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt"`
 	Version   int        `json:"version"`
+	// Role, Customer and Game are WeManageIt's own notes, never sent to the
+	// provider. ExpiresAt is when the server destroys itself.
+	Role      string     `json:"role"`
+	Customer  string     `json:"customer"`
+	Game      string     `json:"game"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+	// SnapshotHours is how often a snapshot is taken (0 never), of which
+	// SnapshotKeep are kept.
+	SnapshotHours int        `json:"snapshotHours"`
+	SnapshotKeep  int        `json:"snapshotKeep"`
+	SnapshotNext  *time.Time `json:"snapshotNext"`
+	// Rescue says the server runs its provider's rescue system.
+	Rescue bool `json:"rescue"`
+	// Setup is where the server's own Flow stands: empty (it has none),
+	// waiting, running, done or failed, for SetupEvent.
+	Setup        string `json:"setup"`
+	SetupEvent   string `json:"setupEvent"`
+	SetupRun     string `json:"setupRun"`
+	SetupMessage string `json:"setupMessage"`
+	FlowID       string `json:"flowId"`
+	// Revenue is what the server earned a month, as a billing Flow last
+	// reported it; empty when none did.
+	Revenue string `json:"revenue"`
+	// Host is what a game panel reported about the server, if any did
+	// lately.
+	Host *HostReport `json:"host,omitempty"`
+
+	flowBy string
 }
 
 const serverColumns = `s.id::text,s.provider_id::text,p.provider,p.name,s.external_id,s.name,s.origin,s.ownership,s.state,s.status,s.type,s.location,s.image,
  s.vcpus,s.memory_mb,s.disk_gb,s.monthly,p.currency,s.ipv4,s.ipv6,s.tags,s.provider_protected,s.protected,s.volumes,
  COALESCE(s.environment_id::text,''),COALESCE((SELECT e.name FROM environments e WHERE e.id=s.environment_id),''),COALESCE(s.pool_id::text,''),
  COALESCE((SELECT l.name FROM cloud_pools l WHERE l.id=s.pool_id),''),s.bound,s.drain_at,
- s.provider_created,s.seen_at,s.gone_at,s.created_by,s.created_at,s.version`
+ s.provider_created,s.seen_at,s.gone_at,s.created_by,s.created_at,s.version,
+ s.role,s.customer,s.game,s.expires_at,s.snapshot_hours,s.snapshot_keep,s.snapshot_next,s.rescue,s.setup,s.setup_event,s.setup_run,s.setup_message,s.flow_id,s.flow_by,
+ s.revenue,s.revenue_at,s.host_kind,s.host_memory_mb,s.host_used_mb,s.host_free_ports,s.host_guests,s.host_players,s.host_maintenance,s.host_at`
 
 func scanServer(row pgx.Row) (Server, error) {
 	var s Server
-	var monthly int64
+	var monthly, revenue int64
+	var revenueAt, hostAt *time.Time
+	var h HostReport
 	var tags []byte
 	err := row.Scan(&s.ID, &s.ProviderID, &s.Provider, &s.Connection, &s.ExternalID, &s.Name, &s.Origin, &s.Ownership, &s.State, &s.Status, &s.Type, &s.Location, &s.Image,
 		&s.VCPUs, &s.MemoryMB, &s.DiskGB, &monthly, &s.Currency, &s.IPv4, &s.IPv6, &tags, &s.ProviderProtected, &s.Protected, &s.Volumes,
-		&s.EnvironmentID, &s.EnvironmentName, &s.PoolID, &s.PoolName, &s.Bound, &s.DrainAt, &s.ProviderCreated, &s.SeenAt, &s.GoneAt, &s.CreatedBy, &s.CreatedAt, &s.Version)
+		&s.EnvironmentID, &s.EnvironmentName, &s.PoolID, &s.PoolName, &s.Bound, &s.DrainAt, &s.ProviderCreated, &s.SeenAt, &s.GoneAt, &s.CreatedBy, &s.CreatedAt, &s.Version,
+		&s.Role, &s.Customer, &s.Game, &s.ExpiresAt, &s.SnapshotHours, &s.SnapshotKeep, &s.SnapshotNext, &s.Rescue, &s.Setup, &s.SetupEvent, &s.SetupRun, &s.SetupMessage, &s.FlowID, &s.flowBy,
+		&revenue, &revenueAt, &h.Kind, &h.MemoryMB, &h.UsedMB, &h.FreePorts, &h.Guests, &h.Players, &h.Maintenance, &hostAt)
+	if revenueAt != nil {
+		s.Revenue = formatMicros(revenue)
+	}
+	if hostAt != nil {
+		h.At = *hostAt
+		s.Host = &h
+	}
 	s.Monthly = formatMicros(monthly)
 	s.Tags = map[string]string{}
 	_ = json.Unmarshal(tags, &s.Tags)
@@ -332,6 +373,10 @@ func (m *Module) syncConnection(ctx context.Context, id string, catalog bool) er
 	if err == nil {
 		err = m.storeServers(ctx, id, list)
 	}
+	if err == nil {
+		m.confirmResizes(ctx, p, id, list)
+		m.syncResources(ctx, p, id, catalog)
+	}
 	m.noteState(ctx, id, err)
 	_ = live.Publish(ctx, m.DB, "/cloud")
 	return err
@@ -487,6 +532,25 @@ func (m *Module) link(ctx context.Context, id string) {
 		}
 	}
 	rows.Close()
+	// A server rebuilt keeps its Server; its new key proves its agent is
+	// back.
+	rows, err = m.DB.Query(ctx, `SELECT id::text,key_id FROM cloud_servers WHERE provider_id::text=$1 AND origin='created' AND ownership='this' AND state='booting' AND environment_id IS NOT NULL AND key_id<>'' LIMIT 500`, id)
+	if err != nil {
+		return
+	}
+	back := map[string]string{}
+	for rows.Next() {
+		var server, key string
+		if rows.Scan(&server, &key) == nil {
+			back[server] = key
+		}
+	}
+	rows.Close()
+	for server, key := range back {
+		if m.KeyUsed != nil && m.KeyUsed(ctx, key) {
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state='enrolled',message='' WHERE id::text=$1 AND state='booting' AND key_id=$2`, server, key)
+		}
+	}
 	for _, x := range pairs {
 		if m.KeyUsed != nil && m.KeyUsed(ctx, x.key) {
 			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET environment_id=$2::uuid,state=CASE WHEN state='booting' THEN 'enrolled' ELSE state END WHERE id::text=$1 AND environment_id IS NULL`, x.server, x.env)
@@ -565,7 +629,11 @@ func (m *Module) round(ctx context.Context, due map[string]time.Time) {
 // then the autoscaler, whose changes run in the next round.
 func (m *Module) afterSync(ctx context.Context) {
 	m.execute(ctx)
+	m.lifecycleFlows(ctx)
+	m.upkeep(ctx)
+	m.executeResources(ctx)
 	m.autoscale(ctx)
+	m.countCosts(ctx)
 }
 
 // InventorySource gives the inventory every cloud server, with its cloud

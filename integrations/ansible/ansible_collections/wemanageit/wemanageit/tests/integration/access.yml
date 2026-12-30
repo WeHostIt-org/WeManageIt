@@ -1,0 +1,113 @@
+---
+# Groups and roles against a disposable workspace. WMI_API_KEY is the key of
+# a service account that manages access and may read every server; -e
+# account=<name> names a person to give things to.
+- name: WeManageIt groups and roles
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Find the account
+      wemanageit.wemanageit.call:
+        path: "/api/iam/principals?name={{ account | urlencode }}"
+      register: person
+    - name: Make a group
+      wemanageit.wemanageit.group:
+        name: ansible-group
+        role: viewer
+        managers: ["{{ person.json.id }}"]
+      register: group
+    - name: Making it again changes nothing
+      wemanageit.wemanageit.group:
+        name: ansible-group
+        role: viewer
+        managers: ["{{ person.json.id }}"]
+      register: group_again
+    - name: Describe it
+      wemanageit.wemanageit.group:
+        name: ansible-group
+        description: Made by a test
+      register: described
+    - name: Make a role template
+      wemanageit.wemanageit.role_template:
+        name: ansible-role
+        permissions: [{ kind: server, target: "*", level: read }]
+      register: role
+    - name: Put the person in the group, twice
+      wemanageit.wemanageit.group_member:
+        group_id: "{{ group.object.id }}"
+        user_id: "{{ person.json.id }}"
+      loop: [1, 2]
+      register: member
+    - name: Give the group the role, twice
+      wemanageit.wemanageit.role_assignment:
+        role_id: "{{ role.object.id }}"
+        principal: "group:{{ group.object.id }}"
+      loop: [1, 2]
+      register: assigned
+    - name: Give the group a permission, twice
+      wemanageit.wemanageit.permission:
+        principal: "group:{{ group.object.id }}"
+        kind: server
+        target: "*"
+        level: read
+      loop: [1, 2]
+      register: permission
+    - name: More than the key's account holds is refused
+      wemanageit.wemanageit.permission:
+        principal: "group:{{ group.object.id }}"
+        kind: stack
+        target: "*"
+        level: write
+      register: too_much
+      ignore_errors: true
+    - ansible.builtin.assert:
+        that:
+          - group is changed
+          - group_again is not changed
+          - described is changed
+          - described.changes == ['description']
+          - role is changed
+          - member.results | map(attribute='changed') | list == [true, false]
+          - assigned.results | map(attribute='changed') | list == [true, false]
+          - permission.results | map(attribute='changed') | list == [true, false]
+          - too_much is failed
+          - too_much.status == 403
+
+    - name: Take everything back
+      wemanageit.wemanageit.permission:
+        principal: "group:{{ group.object.id }}"
+        kind: server
+        target: "*"
+        state: absent
+      register: revoked
+    - name: Take the role back
+      wemanageit.wemanageit.role_assignment:
+        role_id: "{{ role.object.id }}"
+        principal: "group:{{ group.object.id }}"
+        state: absent
+      register: unassigned
+    - name: Take the person out, twice
+      wemanageit.wemanageit.group_member:
+        group_id: "{{ group.object.id }}"
+        user_id: "{{ person.json.id }}"
+        state: absent
+      loop: [1, 2]
+      register: left
+    - name: Remove the role template
+      wemanageit.wemanageit.role_template:
+        name: ansible-role
+        state: absent
+      register: role_gone
+    - name: Remove the group
+      wemanageit.wemanageit.group:
+        name: ansible-group
+        state: absent
+      register: group_gone
+    - ansible.builtin.assert:
+        that:
+          - revoked is changed
+          - unassigned is changed
+          - left.results | map(attribute='changed') | list == [true, false]
+          - role_gone is changed
+          - group_gone is changed

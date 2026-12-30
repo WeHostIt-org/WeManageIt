@@ -113,6 +113,8 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/flow-runs/{job}/resume", m.resumeHook)
 	mux.HandleFunc("POST /hooks/plugin-nodes/{flow}/{node}", m.pluginHook)
 	mux.HandleFunc("GET /hooks/flow-runs/{job}/resume", m.resumeHook)
+	mux.HandleFunc("POST /hooks/agent-models/v1/{call...}", m.agentModels)
+	mux.HandleFunc("GET /hooks/agent-models/v1/{call...}", m.agentModels)
 }
 
 // maxResumeBody is the most a resume call may send.

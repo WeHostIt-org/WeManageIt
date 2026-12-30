@@ -251,7 +251,9 @@
 }
 .obs-data-body {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-16);
+}
+.obs-data-body > :is(table, .table-scroll) {
   max-height: 22rem;
   overflow: auto;
 }
@@ -488,12 +490,14 @@ svg.tone-bad {
 .obs-legend {
   font-size: var(--text-detail);
   font-variant-numeric: tabular-nums;
+  /* A legend with more rows than its chart leaves room for scrolls. */
+  min-height: 0;
   overflow: auto;
 }
 .obs-legend-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4) var(--space-16);
+  gap: 0 var(--space-16);
   list-style: none;
   margin: var(--space-6) 0 0;
   padding: 0;
@@ -519,7 +523,9 @@ svg.tone-bad {
   font: inherit;
   text-align: left;
 }
+/* As tall as legendSize (panels/legend.tsx) reserves for a row. */
 button.obs-legend-key {
+  min-height: 1.5rem;
   cursor: pointer;
 }
 @media (hover: hover) {

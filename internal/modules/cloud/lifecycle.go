@@ -164,6 +164,14 @@ type CreateInput struct {
 	Type       string `json:"type"`
 	Location   string `json:"location"`
 	Image      string `json:"image"`
+	// Count creates several alike, named name-1, name-2 and so on.
+	Count int `json:"count"`
+	// TTLHours destroys the server by itself after so many hours; 0 keeps
+	// it.
+	TTLHours int `json:"ttlHours"`
+	// Check answers what would be done, with every check, and does nothing.
+	Check bool `json:"check"`
+	Extras
 }
 
 // usage is what WeManageIt created on a connection and still counts:
@@ -175,8 +183,13 @@ func usage(ctx context.Context, q interface {
 	// A server with a resize waiting counts at the larger of its price and
 	// the new one, from the moment it is asked for until it is done: a
 	// create in between cannot use the headroom the resize will take.
+	// Snapshots, volumes and addresses WeManageIt created cost as well,
+	// from the moment one is asked for.
 	err = q.QueryRow(ctx, `SELECT count(*),COALESCE(sum(GREATEST(s.monthly,COALESCE((SELECT max(o.monthly) FROM cloud_operations o
- WHERE o.server_id=s.id AND o.kind='resize' AND o.state IN ('approval','queued','sending','sent')),0))),0)
+ WHERE o.server_id=s.id AND o.kind='resize' AND o.state IN ('approval','queued','sending','sent')),0))),0)::bigint
+ +(SELECT COALESCE(sum(x.monthly),0) FROM cloud_resources x WHERE x.provider_id::text=$1 AND x.origin='created' AND x.gone_at IS NULL)::bigint
+ +(SELECT COALESCE(sum(o.monthly),0) FROM cloud_operations o WHERE o.provider_id::text=$1 AND o.kind='snapshot' AND o.state IN ('approval','queued','sending','sent'))::bigint
+ +(SELECT COALESCE(sum(o.monthly),0) FROM cloud_resource_operations o WHERE o.provider_id::text=$1 AND o.kind='create' AND o.state IN ('approval','queued','sending','sent'))::bigint
  FROM cloud_servers s WHERE s.provider_id::text=$1 AND s.origin='created' AND s.id::text<>$2 AND s.state = ANY($3)`,
 		provider, exclude, liveStates).Scan(&count, &monthly)
 	return
@@ -244,29 +257,47 @@ func (m *Module) createServer(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	o, code, msg := m.requestCreate(ctx, u, in, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(serverID string, details map[string]any) platform.AuditEntry {
+	if in.TTLHours != 0 && !m.may(ctx, u, DestroyRight) {
+		platform.Error(w, 403, "A time to live destroys the server by itself, so it needs the Destroy Cloud Servers right")
+		return
+	}
+	a := m.asker(w, r, in.Check)
+	o, code, msg := m.requestCreate(ctx, u, in, a, func(serverID string, details map[string]any) platform.AuditEntry {
 		return platform.Entry(r, "cloud.server.create", serverID, "success", details)
 	})
-	switch {
-	case code < 0:
-		// The step-up answered the request.
-	case code > 0:
-		platform.Error(w, code, msg)
-	default:
-		platform.JSON(w, 202, o)
-	}
+	a.answer(w, o, code, msg)
 }
 
 // requestCreate asks for a new server as u: through the API, or for a
 // recovery drill's ephemeral target (RequestDrillServer). Every rail, the
-// Change Calendar and the create Approval apply to both; stepUp asks for
-// the recent sign-in once the request is known to be valid (a drill asked
-// for it when it started). code is 0 on success, -1 when stepUp answered,
+// Change Calendar and the create Approval apply to both; a asks for
+// the recent sign-in once the request is known to be valid (a drill, which
+// asked for it when it started, passes none). code is 0 on success, -1 when
+// the step-up answered,
 // or the HTTP status, with why.
-func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateInput, stepUp func() bool, audit func(serverID string, details map[string]any) platform.AuditEntry) (Operation, int, string) {
+func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateInput, a *asker, audit func(serverID string, details map[string]any) platform.AuditEntry) (Operation, int, string) {
 	in.Name = strings.TrimSpace(in.Name)
 	if !hostname.MatchString(in.Name) {
 		return Operation{}, 400, "The name is a host name: lower-case letters, digits and hyphens, up to 63"
+	}
+	if in.Count == 0 {
+		in.Count = 1
+	}
+	if in.Count < 1 || in.Count > maxCount {
+		return Operation{}, 400, fmt.Sprintf("Create 1 to %d servers at a time", maxCount)
+	}
+	names := []string{in.Name}
+	if in.Count > 1 {
+		if len(in.Name) > 60 {
+			return Operation{}, 400, "The name is too long to number the servers"
+		}
+		names = names[:0]
+		for i := 1; i <= in.Count; i++ {
+			names = append(names, fmt.Sprintf("%s-%d", in.Name, i))
+		}
+	}
+	if in.TTLHours < 0 || in.TTLHours > maxTTLHours {
+		return Operation{}, 400, "A time to live is 1 hour to 30 days"
 	}
 	s, _, err := m.settings(ctx)
 	if err != nil {
@@ -282,6 +313,9 @@ func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateIn
 	if !c.Actions {
 		return Operation{}, 409, "This connection does not allow changes; an administrator turns them on"
 	}
+	if in.TTLHours > 0 && !c.Destroy {
+		return Operation{}, 409, "A time to live needs a connection that allows destroying servers"
+	}
 	for kind, item := range map[string]string{"location": in.Location, "image": in.Image} {
 		var ok bool
 		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind=$2 AND item=$3)`, c.ID, kind, item).Scan(&ok)
@@ -289,16 +323,24 @@ func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateIn
 			return Operation{}, 400, "Choose a " + kind + " from the connection's catalog"
 		}
 	}
+	fields := map[string]string{"type": in.Type, "location": in.Location, "image": in.Image}
+	if err := m.fields(ctx, c, in.Location, u.ID, in.Extras, fields); err != nil {
+		return Operation{}, 400, err.Error()
+	}
+	if in.TTLHours > 0 {
+		fields["ttlHours"] = itoa(in.TTLHours)
+	}
 	var taken bool
-	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE lower(name)=$1) OR EXISTS(SELECT 1 FROM cloud_servers WHERE lower(name)=$1 AND state = ANY($2))`, in.Name, liveStates).Scan(&taken)
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE lower(name) = ANY($1)) OR EXISTS(SELECT 1 FROM cloud_servers WHERE lower(name) = ANY($1) AND state = ANY($2))`, names, liveStates).Scan(&taken)
 	if taken {
 		// A new server is linked to the Server its agent enrols as, by name.
 		return Operation{}, 409, "A Server or cloud server already has this name"
 	}
-	if !stepUp() {
+	if !a.signedIn() {
 		return Operation{}, -1, ""
 	}
-	label := "Create cloud server " + in.Name + " (" + in.Type + ", " + in.Location + ") on " + c.Name
+	shown := strings.Join(names, ", ")
+	label := "Create cloud server " + shown + " (" + in.Type + ", " + in.Location + ") on " + c.Name
 	if err := m.gate(ctx, u, "cloud.server.create", label, nil, false); err != nil {
 		return Operation{}, 409, err.Error()
 	}
@@ -311,58 +353,123 @@ func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateIn
 	if err = m.lockProvider(ctx, tx, c.ID); err != nil {
 		return Operation{}, 500, failed
 	}
-	monthly, vcpus, memoryMB, err := m.checkRails(ctx, tx, c, in.Type, in.Location, "")
-	if err != nil {
+	state, approvedBy := "queued", a.approvedBy(s)
+	if s.ApproveCreate && approvedBy == "" {
+		state = "approval"
+	}
+	var first string
+	var each int64
+	if a != nil && (a.check || a.flow) {
+		// The price is part of what is approved.
+		each, _, _, err = m.checkRails(ctx, tx, c, in.Type, in.Location, "")
 		var re railError
 		if errors.As(err, &re) {
 			return Operation{}, 409, re.msg
 		}
-		return Operation{}, 500, failed
-	}
-	serverID, opID := platform.ID(), platform.ID()
-	state := "queued"
-	if s.ApproveCreate {
-		state = "approval"
-	}
-	req, _ := json.Marshal(map[string]string{"name": in.Name, "type": in.Type, "location": in.Location, "image": in.Image})
-	if _, err = tx.Exec(ctx, `INSERT INTO cloud_servers(id,provider_id,name,origin,ownership,state,status,type,location,image,vcpus,memory_mb,monthly,created_by)
- VALUES($1::uuid,$2::uuid,$3,'created','this','requested','unknown',$4,$5,$6,$7,$8,$9,$10)`, serverID, c.ID, in.Name, in.Type, in.Location, in.Image, vcpus, memoryMB, monthly, u.Username); err != nil {
-		return Operation{}, 500, failed
-	}
-	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,monthly,requested_by,requested_by_id,created_at)
- VALUES($1::uuid,$2::uuid,$3::uuid,'create',$4,$5,$6,$7,$8,$9)`, opID, c.ID, serverID, state, req, monthly, u.Username, u.ID, m.now().UTC()); err != nil {
-		return Operation{}, 500, failed
-	}
-	details := map[string]any{"operation": opID, "connection": c.Name, "name": in.Name, "type": in.Type, "location": in.Location, "image": in.Image,
-		"monthly": formatMicros(monthly) + " " + c.Currency, "approval": state == "approval"}
-	if state == "approval" {
-		if err := m.openApproval(ctx, tx, s, u, opID, "Create cloud server "+in.Name,
-			fmt.Sprintf("%s asks to create %s (%s, %s, %s) on %s, about %s %s a month.", u.Username, in.Name, in.Type, in.Location, in.Image, c.Name, formatMicros(monthly), c.Currency)); err != nil {
-			return Operation{}, 409, err.Error()
+		if err != nil {
+			return Operation{}, 500, failed
+		}
+		more := ""
+		if in.TTLHours > 0 {
+			more += fmt.Sprintf(", destroyed by itself after %d hours", in.TTLHours)
+		}
+		if fields["firewallName"] != "" {
+			more += ", behind the firewall " + fields["firewallName"]
+		}
+		if fields["flowName"] != "" {
+			more += ", finished by the Flow " + fields["flowName"]
+		}
+		total := each * int64(len(names))
+		if done, code, msg := m.settle(ctx, a, u, label+" with "+in.Image+", about "+formatMicros(total)+" "+c.Currency+" a month"+more, c.Currency, total, "create", c.ID, names, fields); done {
+			return Operation{}, code, msg
 		}
 	}
-	if err = platform.WriteAudit(ctx, tx, audit(serverID, details)); err != nil {
-		return Operation{}, 500, failed
+	for _, name := range names {
+		// Each server is checked with the ones before it already counted.
+		monthly, vcpus, memoryMB, err := m.checkRails(ctx, tx, c, in.Type, in.Location, "")
+		if err != nil {
+			var re railError
+			if errors.As(err, &re) {
+				return Operation{}, 409, re.msg
+			}
+			return Operation{}, 500, failed
+		}
+		each = monthly
+		serverID, opID := platform.ID(), platform.ID()
+		if first == "" {
+			first = opID
+		}
+		fields["name"] = name
+		if len(names) > 1 {
+			// One approval answers for all of them.
+			fields["batch"] = first
+		}
+		req, _ := json.Marshal(fields)
+		if _, err = tx.Exec(ctx, `INSERT INTO cloud_servers(id,provider_id,name,origin,ownership,state,status,type,location,image,vcpus,memory_mb,monthly,created_by)
+ VALUES($1::uuid,$2::uuid,$3,'created','this','requested','unknown',$4,$5,$6,$7,$8,$9,$10)`, serverID, c.ID, name, in.Type, in.Location, in.Image, vcpus, memoryMB, monthly, u.Username); err != nil {
+			return Operation{}, 500, failed
+		}
+		if _, err = tx.Exec(ctx, labelsSQL, labelArgs(serverID, fields)...); err != nil {
+			return Operation{}, 500, failed
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,monthly,requested_by,requested_by_id,created_at,answered_by)
+ VALUES($1::uuid,$2::uuid,$3::uuid,'create',$4,$5,$6,$7,$8,$9,$10)`, opID, c.ID, serverID, state, req, monthly, u.Username, u.ID, m.now().UTC(), approvedBy); err != nil {
+			return Operation{}, 500, failed
+		}
+		details := map[string]any{"operation": opID, "connection": c.Name, "name": name, "type": in.Type, "location": in.Location, "image": in.Image,
+			"monthly": formatMicros(monthly) + " " + c.Currency, "approval": state == "approval"}
+		if approvedBy != "" {
+			details["approvedBy"] = approvedBy
+		}
+		for _, k := range []string{"firewallName", "flowName", "ttlHours", "role", "customer", "game"} {
+			if fields[k] != "" {
+				details[k] = fields[k]
+			}
+		}
+		if err = platform.WriteAudit(ctx, tx, audit(serverID, details)); err != nil {
+			return Operation{}, 500, failed
+		}
+	}
+	if state == "approval" {
+		text := fmt.Sprintf("%s asks to create %s (%s, %s, %s) on %s, about %s %s a month", u.Username, shown, in.Type, in.Location, in.Image, c.Name, formatMicros(each*int64(len(names))), c.Currency)
+		if in.TTLHours > 0 {
+			text += fmt.Sprintf(", destroyed by itself after %d hours", in.TTLHours)
+		}
+		if fields["flowName"] != "" {
+			text += ", finished by the Flow " + fields["flowName"]
+		}
+		if err := m.openApproval(ctx, tx, s, u, first, "Create cloud server "+shown, text+"."); err != nil {
+			return Operation{}, 409, err.Error()
+		}
+		if _, err = tx.Exec(ctx, `UPDATE cloud_operations SET approval_id=(SELECT approval_id FROM cloud_operations WHERE id::text=$1) WHERE request->>'batch'=$1`, first); err != nil {
+			return Operation{}, 500, failed
+		}
 	}
 	if err = live.Publish(ctx, tx, "/cloud"); err != nil || tx.Commit(ctx) != nil {
 		return Operation{}, 500, failed
 	}
 	m.syncSoon("")
-	o, _ := m.operation(ctx, opID)
+	o, _ := m.operation(ctx, first)
 	return o, 0, ""
 }
 
 func (m *Module) openApproval(ctx context.Context, tx pgx.Tx, s Settings, u platform.User, opID, title, description string) error {
-	if m.OpenApproval == nil {
-		return errors.New("This change needs approval, and Approvals are not available in this edition")
-	}
-	a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: opID, Key: "change", SourceID: opID, SourceName: "Cloud",
-		Title: title, Description: description, RequireAuth: true, DisallowSelf: !s.SelfApproval, Groups: s.ApprovalGroups, Roles: []string{"admin"}, Timeout: 24 * time.Hour, StartedBy: u})
+	a, err := m.approval(ctx, s, u, opID, title, description)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE cloud_operations SET approval_id=$2 WHERE id::text=$1`, opID, a.ID)
+	_, err = tx.Exec(ctx, `UPDATE cloud_operations SET approval_id=$2 WHERE id::text=$1`, opID, a)
 	return err
+}
+
+// approval opens the approval of a change named opID.
+func (m *Module) approval(ctx context.Context, s Settings, u platform.User, opID, title, description string) (string, error) {
+	if m.OpenApproval == nil {
+		return "", errors.New("This change needs approval, and Approvals are not available in this edition")
+	}
+	a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: opID, Key: "change", SourceID: opID, SourceName: "Cloud",
+		Title: title, Description: description, RequireAuth: true, DisallowSelf: !s.SelfApproval, Groups: s.ApprovalGroups, Roles: []string{"admin"}, Timeout: 24 * time.Hour, StartedBy: u})
+	return a.ID, err
 }
 
 // ApprovalPermit: only administrators answer Cloud changes.
@@ -382,17 +489,23 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		return
 	}
 	if a.State != "approved" {
-		var server, kind string
-		if m.DB.QueryRow(ctx, `UPDATE cloud_operations SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE id::text=$1 AND state='approval' AND approval_id=$5 RETURNING server_id::text,kind`,
-			a.RunID, clip(a.Failure(), 300), a.Responder, now, a.ID).Scan(&server, &kind) == nil {
-			if kind == "create" {
-				_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state='failed',message='Not approved' WHERE id::text=$1 AND state='requested'`, server)
-			}
+		if tag, err := m.DB.Exec(ctx, `WITH done AS (UPDATE cloud_operations SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE (id::text=$1 OR request->>'batch'=$1) AND state='approval' AND approval_id=$5 RETURNING server_id,kind)
+ UPDATE cloud_servers SET state='failed',message='Not approved' WHERE state='requested' AND id IN (SELECT server_id FROM done WHERE kind='create')`,
+			a.RunID, clip(a.Failure(), 300), a.Responder, now, a.ID); err == nil && tag.RowsAffected() >= 0 {
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_resource_operations SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE id::text=$1 AND state='approval' AND approval_id=$5`,
+				a.RunID, clip(a.Failure(), 300), a.Responder, now, a.ID)
 			_ = live.Publish(ctx, m.DB, "/cloud")
 		}
 		return
 	}
-	if tag, err := m.DB.Exec(ctx, `UPDATE cloud_operations SET state='queued',answered_by=$2 WHERE id::text=$1 AND state='approval' AND approval_id=$3`, a.RunID, a.Responder, a.ID); err == nil && tag.RowsAffected() > 0 {
+	queued := int64(0)
+	for _, q := range []string{`UPDATE cloud_operations SET state='queued',answered_by=$2 WHERE (id::text=$1 OR request->>'batch'=$1) AND state='approval' AND approval_id=$3`,
+		`UPDATE cloud_resource_operations SET state='queued',answered_by=$2 WHERE id::text=$1 AND state='approval' AND approval_id=$3`} {
+		if tag, err := m.DB.Exec(ctx, q, a.RunID, a.Responder, a.ID); err == nil {
+			queued += tag.RowsAffected()
+		}
+	}
+	if queued > 0 {
 		_ = live.Publish(ctx, m.DB, "/cloud")
 		m.syncSoon("")
 	}
@@ -401,6 +514,23 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 // DestroyInput confirms a destroy with the server's name.
 type DestroyInput struct {
 	Confirm string `json:"confirm"`
+	// Snapshot takes a last snapshot first: nothing is destroyed until it
+	// is finished.
+	Snapshot bool `json:"snapshot"`
+	// Check answers what would be done, with every check, and does nothing.
+	Check bool `json:"check"`
+}
+
+// destroyOptions say how a destroy was asked for. Teardown is a recovery
+// drill's own server (requestDestroy). Origin is manual, expiry (its time
+// to live ended) or cleanup (it never enrolled); Ask sends one of those to
+// Approvals, with Reason.
+type destroyOptions struct {
+	Teardown bool
+	Snapshot bool
+	Origin   string
+	Ask      bool
+	Reason   string
 }
 
 // destroyable says why a server may not be destroyed through WeManageIt,
@@ -485,16 +615,11 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	o, code, msg := m.requestDestroy(ctx, u, sv, in.Confirm, false, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(details map[string]any) platform.AuditEntry {
+	a := m.asker(w, r, in.Check)
+	o, code, msg := m.requestDestroy(ctx, u, sv, in.Confirm, destroyOptions{Snapshot: in.Snapshot}, a, func(details map[string]any) platform.AuditEntry {
 		return platform.Entry(r, "cloud.server.destroy", sv.ID, "success", details)
 	})
-	switch {
-	case code < 0:
-	case code > 0:
-		platform.Error(w, code, msg)
-	default:
-		platform.JSON(w, 202, o)
-	}
+	a.answer(w, o, code, msg)
 }
 
 // requestDestroy asks to destroy a server WeManageIt created, as u: through
@@ -508,7 +633,8 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 // until Cloud is resumed), so a drill never leaves a paid server behind.
 // The exemption is recorded in the audit entry; every other check and the
 // destroy Approval still apply.
-func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server, confirm string, teardown bool, stepUp func() bool, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
+func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server, confirm string, opts destroyOptions, a *asker, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
+	teardown := opts.Teardown
 	st, _, err := m.settings(ctx)
 	if err != nil {
 		return Operation{}, 500, "Could not read the Cloud settings"
@@ -523,8 +649,17 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 	if why := destroyable(sv, c); why != "" {
 		return Operation{}, 409, why
 	}
-	if strings.TrimSpace(confirm) != sv.Name {
+	if (a == nil || !a.check) && strings.TrimSpace(confirm) != sv.Name {
 		return Operation{}, 400, "Type the server's name, " + sv.Name + ", to confirm"
+	}
+	if opts.Snapshot {
+		if sv.PoolID != "" && opts.Origin == "" {
+			// A pool's own policy takes the snapshot.
+			return Operation{}, 409, "The pool's policy takes a last snapshot; this server cannot ask for its own"
+		}
+		if why := m.finalSnapshot(ctx, st, sv, c); why != "" {
+			return Operation{}, 409, why
+		}
 	}
 	if !teardown && m.recentDestroys(ctx, m.DB, c.ID) >= destroyCap {
 		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
@@ -539,7 +674,7 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 		}
 		return Operation{}, 409, clip(err.Error(), 300)
 	}
-	if !stepUp() {
+	if !a.signedIn() {
 		return Operation{}, -1, ""
 	}
 	servers := []string{}
@@ -547,7 +682,7 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 		servers = append(servers, sv.EnvironmentID)
 	}
 	if !teardown {
-		if err := m.gate(ctx, u, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, false); err != nil {
+		if err := m.gate(ctx, u, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, opts.Origin != ""); err != nil {
 			return Operation{}, 409, err.Error()
 		}
 	}
@@ -562,30 +697,49 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 	if !teardown && m.recentDestroys(ctx, tx, c.ID) >= destroyCap {
 		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
 	}
-	opID, state := platform.ID(), "queued"
-	if st.ApproveDestroy {
+	label := "Destroy cloud server " + sv.Name + " (" + sv.Type + ", " + sv.Location + ", " + firstNonEmpty(sv.IPv4, "no address") + ") on " + c.Name
+	if opts.Snapshot {
+		label += " after a last snapshot"
+	}
+	if done, code, msg := m.settle(ctx, a, u, label+"; it cannot be undone", c.Currency, 0, "destroy", sv.ID, sv.ExternalID, opts.Snapshot); done {
+		return Operation{}, code, msg
+	}
+	opID, state, approvedBy := platform.ID(), "queued", a.approvedBy(st)
+	if st.ApproveDestroy && opts.Origin == "" && approvedBy == "" || opts.Ask {
 		state = "approval"
 	}
 	fields := map[string]string{"name": sv.Name, "externalId": sv.ExternalID}
+	if opts.Snapshot {
+		fields["finalSnapshot"] = "wanted"
+	}
 	if teardown {
 		// Read when the destroy is sent: the exemption holds then too.
 		fields["teardown"] = "recovery-drill"
 	}
 	req, _ := json.Marshal(fields)
-	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,requested_by,requested_by_id,created_at)
- VALUES($1::uuid,$2::uuid,$3::uuid,'destroy',$4,$5,$6,$7,$8)`, opID, c.ID, sv.ID, state, req, u.Username, u.ID, m.now().UTC()); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,requested_by,requested_by_id,created_at,origin,answered_by)
+ VALUES($1::uuid,$2::uuid,$3::uuid,'destroy',$4,$5,$6,$7,$8,$9,$10)`, opID, c.ID, sv.ID, state, req, u.Username, u.ID, m.now().UTC(), firstNonEmpty(opts.Origin, "manual"), approvedBy); err != nil {
 		if strings.Contains(err.Error(), "cloud_operations_one_open") {
 			return Operation{}, 409, "This server already has a change waiting"
 		}
 		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	if state == "approval" {
-		if err := m.openApproval(ctx, tx, st, u, opID, "Destroy cloud server "+sv.Name,
-			fmt.Sprintf("%s asks to destroy %s (%s, %s) on %s. It cannot be undone.", u.Username, sv.Name, sv.Type, sv.Location, c.Name)); err != nil {
+		text := fmt.Sprintf("%s asks to destroy %s (%s, %s) on %s. It cannot be undone.", u.Username, sv.Name, sv.Type, sv.Location, c.Name)
+		if opts.Reason != "" {
+			text += " " + opts.Reason + "."
+		}
+		if opts.Snapshot {
+			text += " A last snapshot is taken first."
+		}
+		if err := m.openApproval(ctx, tx, st, u, opID, "Destroy cloud server "+sv.Name, text); err != nil {
 			return Operation{}, 409, err.Error()
 		}
 	}
-	details := map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval"}
+	details := map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval", "snapshot": opts.Snapshot}
+	if approvedBy != "" {
+		details["approvedBy"] = approvedBy
+	}
 	if teardown {
 		details["exemption"] = "automatic: a recovery drill removing its own server is exempt from the Change Calendar and the hourly destroy cap"
 	}
@@ -689,7 +843,12 @@ func (m *Module) cancelOperation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if o.ApprovalID != "" && m.CloseApproval != nil {
-		m.CloseApproval(ctx, ApprovalKind, o.ID)
+		// An approval for several servers closes with the last of them.
+		var left int
+		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE approval_id=$1 AND state='approval'`, o.ApprovalID).Scan(&left)
+		if left == 0 {
+			m.CloseApproval(ctx, ApprovalKind, firstNonEmpty(o.Request["batch"], o.ID))
+		}
 	}
 	o, _ = m.operation(ctx, o.ID)
 	platform.JSON(w, 200, o)
@@ -765,6 +924,11 @@ func (m *Module) finish(ctx context.Context, o opRow, state, serverState, messag
  WHERE id::text=$1 AND state IN ('queued','sending','sent')`, o.id, state, message, answer, now)
 	if err != nil || tag.RowsAffected() == 0 {
 		return
+	}
+	if o.kind == "create" && state == "done" {
+		// It exists: its time to live runs, and its Flow waits for its agent.
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET setup=CASE WHEN flow_id<>'' THEN 'waiting' ELSE '' END,setup_event=CASE WHEN flow_id<>'' THEN 'ready' ELSE '' END,
+ expires_at=CASE WHEN $2>0 THEN $3::timestamptz+make_interval(hours=>$2) ELSE expires_at END WHERE id::text=$1`, o.server, atoi(o.request["ttlHours"]), now)
 	}
 	if serverState != "" {
 		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state=$2,message=$3 WHERE id::text=$1`, o.server, serverState, message)
@@ -883,7 +1047,11 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 			_ = m.RevokeKey(context.WithoutCancel(ctx), in.KeyID)
 		}
 	}
-	ud, err := userData(in, name)
+	var baseline *Baseline
+	if st.Baseline {
+		baseline = &Baseline{Rules: m.templateRules(ctx, o.request["firewallTemplate"])}
+	}
+	ud, err := userData(in, name, baseline)
 	if err != nil {
 		revoke()
 		return refuse(err.Error() + "; nothing was sent")
@@ -912,7 +1080,16 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	if o.poolID != "" {
 		tags[tagPool] = o.poolID
 	}
-	x, err := p.Create(ctx, CreateRequest{Name: name, Type: o.request["type"], Location: o.request["location"], Image: o.request["image"], Tags: tags, UserData: ud})
+	body := createRequest(o.request, tags)
+	body.UserData = ud
+	if t := o.request["firewallTemplate"]; t != "" {
+		if body.Firewall, err = m.ensureFirewall(ctx, p, o.provider, body.Location, t); err != nil {
+			revoke()
+			m.finish(ctx, o, "failed", "failed", "The firewall could not be made: "+clip(err.Error(), 200)+"; no server was created", "")
+			return nil
+		}
+	}
+	x, err := p.Create(ctx, body)
 	if err == nil {
 		return m.bindCreated(ctx, o, x, "Created server "+x.ID, "answer")
 	}
@@ -1083,6 +1260,12 @@ func (m *Module) runDestroy(ctx context.Context, id string) error {
 		m.finish(ctx, o, "failed", "", clip(err.Error(), 200)+"; nothing was destroyed", "")
 		return nil
 	}
+	// What must happen first (the Flow that takes the server out of its
+	// panel, a last snapshot) puts the destroy back in the queue until it
+	// is done.
+	if ready := m.beforeDestroy(ctx, p, o); !ready {
+		return nil
+	}
 	return m.sendDestroy(ctx, p, o)
 }
 
@@ -1125,7 +1308,7 @@ func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
 	}
 	// A recovery drill tearing down its own server is exempt (requestDestroy).
 	if o.request["teardown"] == "" {
-		if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, o.origin == "autoscale"); err != nil {
+		if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, o.origin != "manual"); err != nil {
 			return "The change calendar refuses it now: " + clip(err.Error(), 200)
 		}
 	}

@@ -17,6 +17,7 @@
     },
     "framework": {
       "enum": [
+        "visual",
         "react",
         "svelte",
         "vanilla"

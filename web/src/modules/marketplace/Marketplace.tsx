@@ -54,6 +54,7 @@ import {
   monogram,
   pluginsChanged,
   reaches,
+  tenantUse,
   relays,
   canInstall,
   retiredLabel,
@@ -1633,6 +1634,8 @@ function changes(
     }
   }
   out.push(...droppedNodeChecks(next, prev));
+  if (tenantUse(next) && tenantUse(next) !== tenantUse(prev))
+    out.push(tenantUse(next));
   const emailed = new Set(callerEmailHandlers(prev));
   for (const name of callerEmailHandlers(next))
     if (!emailed.has(name))
@@ -1842,6 +1845,7 @@ function Review({
               , such as to send a test email only to you.
             </p>
           )}
+          {tenantUse(m) && <p>{tenantUse(m)}</p>}
         </section>
         <section aria-labelledby="review-reach">
           <h3 id="review-reach">It Can Reach</h3>

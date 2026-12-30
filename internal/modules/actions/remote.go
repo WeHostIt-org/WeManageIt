@@ -54,7 +54,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		return Package{}, errors.New("Invalid Action payload")
 	}
 	p.Job = job
-	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
+	p.Workspace = m.runWorkspace(ctx, p)
 	if p.UserID == "" {
 		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, job).Scan(&p.UserID)
 	}
@@ -123,7 +123,14 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 			pkg.Env = append(pkg.Env, workflowEnv(p.Workflow, "{dir}")...)
 		}
 	} else {
+		script := p.Script
+		if err = m.duckdb(ctx, &p, token, "{dir}"); err != nil {
+			return Package{}, err
+		}
 		files, command := entry(rt, p)
+		if p.Script != script && rt.File != "" {
+			pkg.Templates = append(pkg.Templates, rt.File)
+		}
 		for name, body := range files {
 			// Wrappers name /work; the script and shared modules are the
 			// user's own and stay as they are.
@@ -132,6 +139,13 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 				pkg.Templates = append(pkg.Templates, name)
 			}
 			pkg.Files[name] = []byte(body)
+		}
+		for name, body := range p.Files {
+			pkg.Files[name] = []byte(body)
+		}
+		// The image keeps DuckDB in its root; a worker has it on its PATH.
+		if rt.ID == "duckdb" && command[0] == "/duckdb" {
+			command[0] = "duckdb"
 		}
 		// Natively, PowerShell runs directly; the worker picks pwsh or
 		// powershell.

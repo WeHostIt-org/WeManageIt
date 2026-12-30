@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Compass, Eye, SquareTerminal } from "lucide-react";
 import {
   allows,
@@ -37,12 +37,15 @@ import { ContainerStatistics } from "../containers/Statistics";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { ContainerPanels } from "../marketplace/Contributions";
 import { exploreFor } from "../observe/inventory";
+import { serves, useEdition } from "../../lib/edition";
 import ObserveTab from "./ObserveTab";
 import { poll } from "../../lib/poll";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { AICanReadLogs, AIHelpButton } from "../ai/assistant/AIHelp";
 import { setPageExtra } from "../ai/assistant/store";
+
+const ContainerHistory = lazy(() => import("../databases/ContainerHistory"));
 
 export type ContainerSummary = {
   id: string;
@@ -258,6 +261,7 @@ export default function ContainerWorkspace({
         (s) => s.environmentId === environment.id && s.name === summary.project,
       )
     : undefined;
+  const edition = useEdition();
   const running = summary?.state === "running";
   const blocked = blockedReason(connection);
   const limit = summary
@@ -791,6 +795,11 @@ export default function ContainerWorkspace({
             kind="Container"
             refreshSeconds={refreshSeconds}
           />
+        )}
+        {active === "observe" && serves(edition, "databases") && (
+          <Suspense fallback={null}>
+            <ContainerHistory environment={environment.id} container={name} />
+          </Suspense>
         )}
       </Tabs>
     </div>

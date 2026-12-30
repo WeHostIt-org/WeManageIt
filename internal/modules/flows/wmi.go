@@ -17,6 +17,7 @@ import (
 
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -117,6 +118,13 @@ func (r *graphRun) api(ctx context.Context, u platform.User, method, path string
 	} else {
 		reader = bytes.NewReader(nil)
 	}
+	if inTenant(ctx) {
+		// The gate confines the call as its own route needs, as this tenant.
+		ctx = tenant.With(tenant.AsPlatform(ctx), tenant.Of(ctx))
+		if r.m.Tenants.Call != nil {
+			ctx = r.m.Tenants.Call(ctx)
+		}
+	}
 	caused := withChain(platform.WithFlowRun(r.nodeContext(ctx, u), r.p.FlowID), append(slices.Clone(r.p.Chain), r.p.FlowID))
 	req, err := http.NewRequestWithContext(caused, method, "http://core"+path, reader)
 	if err != nil {
@@ -124,6 +132,9 @@ func (r *graphRun) api(ctx context.Context, u platform.User, method, path string
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-WeManageIt-Flow-Run", r.id)
+	if inTenant(ctx) {
+		req.Header.Set("X-WMI-Tenant", tenant.Of(ctx).String())
+	}
 	rec := httptest.NewRecorder()
 	r.m.WMI.API.ServeHTTP(rec, req)
 	if rec.Code >= 300 {
@@ -248,6 +259,7 @@ var lockedStepUp = ParamSpec{Name: "requireRecentSignIn", Label: "Require Recent
 // saved (Flows saved before the switch existed ask for it too).
 // SSH and SFTP run commands and change files on any host they reach.
 var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true, "wmi.crowdsec.ban": true,
+	"wmi.cloud.create": true, "wmi.cloud.destroy": true, "wmi.cloud.resize": true,
 	"core.ssh": true, "core.sftp": true}
 
 // withForcedGate is withGate for a node in forcedStepUp.

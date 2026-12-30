@@ -436,7 +436,7 @@ func TestTenancyOpenModules(t *testing.T) {
 
 	// Every other module stays closed inside tenants, websockets and
 	// event streams included.
-	for _, path := range []string{"/api/notifications/settings", "/api/ws", "/api/search?q=bravo", "/api/search/saved", "/api/me/quick-access", "/api/me/sections", "/api/users", "/api/environments", "/api/stacks", "/api/flows", "/api/audit", "/api/mcp"} {
+	for _, path := range []string{"/api/notifications/settings", "/api/ws", "/api/search?q=bravo", "/api/search/saved", "/api/me/quick-access", "/api/me/sections", "/api/users", "/api/environments", "/api/stacks", "/api/actions", "/api/audit", "/api/mcp"} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
@@ -479,9 +479,26 @@ func TestTenancyOpenModules(t *testing.T) {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
+	f.tenantSupport(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
+	f.tenantSignIn(cover, clean, ann, vera, ben)
+	f.tenantRoles(cover, clean, ann, vera, ben)
+	// Email settings are each tenant's own, for its Owners and Admins
+	// (TestTenantMail has the rest).
+	cover("GET /api/tenant/email", "PUT /api/tenant/email", "POST /api/tenant/email/test", "POST /api/tenant/email/signing-key")
+	f.expect(ben, "PUT", "/api/tenant/email", map[string]any{"senderName": "bravo-secret sender", "replyTo": "", "ownServer": false, "server": map[string]any{}, "wording": map[string]any{}, "version": 0}, nil, 200, "")
+	clean("ann", "email settings", f.expect(ann, "GET", "/api/tenant/email", nil, nil, 200, ""))
+	for _, c := range []*http.Client{otto, vera} {
+		f.expect(c, "GET", "/api/tenant/email", nil, nil, 403, "")
+		f.expect(c, "PUT", "/api/tenant/email", map[string]any{"version": 0}, nil, 403, "")
+		f.expect(c, "POST", "/api/tenant/email/test", map[string]any{"kind": "page"}, nil, 403, "")
+		f.expect(c, "POST", "/api/tenant/email/signing-key", nil, nil, 403, "")
+	}
 	f.tenantNetwork(cover, clean, ann, otto, vera, ben)
 	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
 	f.tenantWorkloads(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, annKey)
+	f.ownServersCovered(cover, otto, vera)
+	f.resellersCovered(cover, ann, otto, vera)
+	f.dataCovered(cover, otto, vera)
 	f.tenantWebAnalytics(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
 	f.tenantErrors(cover, clean, bravo.Tenant.ID, ann, otto, vera, ben)
 
@@ -536,6 +553,19 @@ func TestTenancyOpenModules(t *testing.T) {
 	f.expect(ann, "GET", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), nil, nil, 404, "")
 	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), map[string]any{"withheld": []string{}}, nil, 200, "")
 	f.expect(ann, "GET", "/api/me/api-keys", nil, nil, 200, "")
+
+	// Plugins: none is on for alpha, so every route says so, whatever is
+	// installed; TestTenantPlugins runs them.
+	// A console's socket needs a ticket of its own tenant; TestTenantConsoles
+	// opens them.
+	cover("GET /api/tenant/plugins", "GET /api/tenant/plugins/{id}/consoles/{console}/socket/{ticket}")
+	for _, p := range []string{"GET /api/tenant/plugins/{id}", "GET /api/tenant/plugins/{id}/icons/{path...}", "GET /api/tenant/plugins/{id}/connections",
+		"POST /api/tenant/plugins/{id}/connections", "PUT /api/tenant/plugins/{id}/connections/{conn}", "DELETE /api/tenant/plugins/{id}/connections/{conn}",
+		"POST /api/tenant/plugins/{id}/connections/{conn}/test", "POST /api/tenant/plugins/{id}/call/{handler}", "POST /api/tenant/plugins/{id}/consoles/{console}/tickets"} {
+		cover(p)
+		method, path, _ := strings.Cut(strings.NewReplacer("{id}", "x.y", "{path...}", "a.svg", "{conn}", "c", "{handler}", "h", "{console}", "c").Replace(p), " ")
+		f.expect(ann, method, path, map[string]any{}, nil, 404, "Your tenant has no such plugin")
+	}
 
 	// The tenancy module's own pages (TN2), from alpha: nothing of bravo.
 	cover("GET /api/tenant/members", "PUT /api/tenant/members/{user}", "DELETE /api/tenant/members/{user}",
@@ -595,8 +625,13 @@ func TestTenancyOpenModules(t *testing.T) {
 				continue
 			}
 			code, data := f.do(c, method, path, nil, nil)
-			// Metrics need a query; without one the answer is 400.
-			if code != 200 && code != 403 && !(code == 400 && path == "/api/tenant/metrics") {
+			// Metrics and search need a query, an export a signal and who is on
+			// call a schedule or policy; without, 400.
+			// Only a reseller has customers (TestTenantResellers).
+			if code == 404 && path == "/api/tenant/customers" {
+				continue
+			}
+			if code != 200 && code != 403 && !(code == 400 && (path == "/api/tenant/metrics" || path == "/api/tenant/telemetry/export" || path == "/api/docs/search" || path == "/api/tenant/search" || path == "/api/tenant/knowledge/search" || path == "/api/oncall/now")) {
 				t.Errorf("%s as an alpha member: %d %s", p, code, data)
 			}
 			clean("alpha", p, data)
@@ -630,7 +665,7 @@ func TestTenancyOpenModules(t *testing.T) {
 	// The application role reaches nothing else of Core: no closed module's
 	// table, no platform table it does not need, no secret column.
 	for _, sql := range []string{
-		`SELECT has_table_privilege($1,'stacks','SELECT')`, `SELECT has_table_privilege($1,'audit','INSERT')`,
+		`SELECT has_table_privilege($1,'stacks','SELECT')`, `SELECT has_table_privilege($1,'audit','UPDATE')`,
 		`SELECT has_table_privilege($1,'tenant_members','SELECT')`, `SELECT has_table_privilege($1,'tenants','UPDATE')`,
 		`SELECT has_table_privilege($1,'search_docs','SELECT')`, `SELECT has_column_privilege($1,'users','password_hash','SELECT')`,
 		`SELECT has_table_privilege($1,'auth_api_keys','TRUNCATE')`,
@@ -730,6 +765,21 @@ INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("a
 
 	// ChatOps: the tenant's own chat connections and links.
 	f.tenantChatOps(cover, clean, ann, otto, vera, ben)
+
+	// Docs: the tenant's own spaces.
+	f.tenantDocs(cover, clean, ann, ben)
+
+	// Runbooks: the tenant's own guides.
+	f.tenantRunbooks(cover, clean, ann, otto, vera, ben)
+	f.tenantFlows(cover, clean, ann, otto, vera, ben)
+
+	// Incidents and on-call: the tenant's own schedules, policies and pages.
+	f.tenantOnCall(cover, clean, ann, otto, vera, ben)
+	// The status page: the tenant's own services, updates and domains.
+	f.tenantStatus(cover, clean, ann, otto, vera, ben)
+	f.tenantKnowledge(cover, clean, ann, otto, vera, ben)
+	// The search and Quick Access, once everything above exists.
+	f.tenantSearch(cover, clean, ann, vera, ben)
 
 	// The gate's and the database guard's cost: the same confined read
 	// inside a tenant and unconfined on the platform.

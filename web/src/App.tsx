@@ -81,6 +81,7 @@ import {
   Code2,
   Cpu,
   Library,
+  LibraryBig,
   Gauge,
   Scaling,
   Zap,
@@ -242,6 +243,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
+import { useAISettings } from "./modules/aisessions/api";
 import { takeAppReturn } from "./modules/auth/appRequest";
 import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
@@ -577,6 +579,11 @@ const SecretBackends = lazy(
   () => import("./modules/connections/SecretBackends"),
 );
 const StoragePage = lazy(() => import("./modules/connections/Storage"));
+const AgentLibrary = lazy(() => import("./modules/agentlib/AgentLibrary"));
+const ComponentCatalog = lazy(
+  () => import("./modules/components/ComponentCatalog"),
+);
+const AISessions = lazy(() => import("./modules/aisessions/AISessions"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
 const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
@@ -857,6 +864,7 @@ export default function App() {
     [workspaceId, setWorkspaceId] = useState(""),
     [homeFolder, setHomeFolder] = useState<string>(),
     [openAction, setOpenAction] = useState(""),
+    [openSession, setOpenSession] = useState(""),
     // Websites the user administers or is a member of; one is selected.
     [sites, setSites] = useState<Site[]>([]),
     // File Sharing: whether the person manages shares (the right, or a
@@ -881,6 +889,7 @@ export default function App() {
     // The signed-in person's tenancy (docs/TENANTS.md): undefined while it
     // loads, null where Core gives none (then this is the platform).
     [tenancy, setTenancy] = useState<TenancyMe | null | undefined>();
+  const { settings: aiSettings } = useAISettings(workspaceId || undefined);
   const {
     checks,
     health,
@@ -1174,18 +1183,20 @@ export default function App() {
       ? { detailName }
       : null,
   );
-  // Page Not Found offers the person's start page: Overview, or their
-  // dashboard when they chose it (Dashboard preferences).
+  // Page Not Found and the welcome page lead to the person's start page:
+  // Overview, or the dashboard they or an administrator chose (Dashboard
+  // preferences).
   const [startPage, setStartPage] = useState<
     "Overview" | "Dashboard" | "Start"
   >("Overview");
   useEffect(() => {
     // Without dashboards (a standalone app) the start page is the app's own.
-    if (!user || !missing || !serves(currentEdition(), "dashboards")) return;
+    if (!user || !(missing || page === "Welcome")) return;
+    if (!serves(currentEdition(), "dashboards")) return;
     loadDashboardPreferences()
       .then((p) => setStartPage(landingPages[p.startPage] ?? "Overview"))
       .catch(() => undefined);
-  }, [user?.id, missing]);
+  }, [user?.id, missing, page === "Welcome"]);
   // Every other move (a link in the app, the sidebar, a detail) writes the
   // address first, so it is read again once the route changes.
   useEffect(() => {
@@ -2254,6 +2265,13 @@ export default function App() {
     // Agent-managed Docker servers, which an SSH Server can be linked to.
     agentServers = docker.filter((e) => e.endpoint.startsWith("agent://"));
   const admin = user.role === "admin";
+  // AI Sessions is offered to those who may start them, until the workspace
+  // says that it is off.
+  const aiSessions =
+    aiSettings?.shown !== false &&
+    ["developer", "admin", "owner"].includes(
+      automation.find((w) => w.id === workspaceId)?.role ?? "",
+    );
   const nav: [Page, typeof Server][] = [
     // Everyone arranges their own dashboards.
     ["Dashboard", LayoutGrid],
@@ -2535,6 +2553,11 @@ export default function App() {
       ? ([
           ["Approvals", BadgeCheck],
           ["Connections", Plug],
+          ...(aiSessions
+            ? ([["AI Sessions", Sparkles]] as [Page, typeof Server][])
+            : []),
+          ["Agent Library", Bot],
+          ["Component Catalog", LibraryBig],
           ["Storage", Archive],
           ["Data tables", Table2],
           ["Pipelines", GitFork],
@@ -2545,6 +2568,10 @@ export default function App() {
       : []),
   ];
   const workspace = automation.find((w) => w.id === workspaceId) ?? null;
+  const openAISession = (id: string) => {
+    setOpenSession(id);
+    go("AI Sessions");
+  };
   // Resource pickers in run forms list the selected workspace's resources.
   setPickerWorkspace(workspaceId);
   // A standalone app lists only the pages of the modules it serves, so the
@@ -3300,7 +3327,9 @@ export default function App() {
                     onHome={() => go(start === "Welcome" ? home : start)}
                   />
                 )}
-                {page === "Manage dashboards" && <ManageDashboards />}
+                {page === "Manage dashboards" && (
+                  <ManageDashboards admin={admin} />
+                )}
                 {page === "Start" && <StartPage admin={admin} />}
                 {page === "Overview" && (
                   <Overview
@@ -3450,6 +3479,40 @@ export default function App() {
                 {page === "Storage" && workspace && (
                   <StoragePage workspace={workspace} />
                 )}
+                {page === "AI Sessions" && workspace && (
+                  <AISessions
+                    workspace={workspace}
+                    initial={openSession}
+                    onOpenItem={
+                      admin
+                        ? (kind, id) => {
+                            setOpenAction(kind === "script" ? id : "");
+                            go(editors[kind === "script" ? "action" : kind]);
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {page === "Agent Library" && workspace && (
+                  <AgentLibrary workspace={workspace} />
+                )}
+                {page === "Component Catalog" && workspace && (
+                  <ComponentCatalog
+                    workspace={workspace}
+                    onOpenItem={
+                      admin
+                        ? (kind, id) => {
+                            setOpenAction(kind === "script" ? id : "");
+                            go(
+                              kind === "resource_type"
+                                ? "Connections"
+                                : editors[kind === "script" ? "action" : kind],
+                            );
+                          }
+                        : undefined
+                    }
+                  />
+                )}
                 {page === "Pipelines" && workspace && (
                   <Pipelines workspace={workspace} />
                 )}
@@ -3550,6 +3613,7 @@ export default function App() {
                     username={user.username}
                     initial={openAction}
                     servers={docker}
+                    onOpenSession={openAISession}
                   />
                 )}
                 {page === "Flows" && (admin || automation.length > 0) && (
@@ -3564,7 +3628,11 @@ export default function App() {
                   />
                 )}
                 {page === "Apps" && admin && (
-                  <Apps workspace={workspaceId || undefined} servers={docker} />
+                  <Apps
+                    workspace={workspaceId || undefined}
+                    servers={docker}
+                    onOpenSession={openAISession}
+                  />
                 )}
                 {page === "Dependencies" && admin && (
                   <DependencySettings workspace={workspaceId || undefined} />

@@ -555,7 +555,7 @@ func TestEnrolmentDeadline(t *testing.T) {
 // file, Core's authority pinned when given, and anything odd refused.
 func TestUserData(t *testing.T) {
 	in := MachineInstall{Token: "abcdefghijklmnopqrstuvwxyz012345", Core: "https://core.example.org", CASHA256: strings.Repeat("a", 64)}
-	ud, err := userData(in, "web-1")
+	ud, err := userData(in, "web-1", nil)
 	if err != nil || !strings.Contains(ud, "permissions: '0600'") || !strings.Contains(ud, "--ca-sha256 "+in.CASHA256) || strings.Count(ud, in.Token) != 1 {
 		t.Fatal(ud, err)
 	}
@@ -565,11 +565,11 @@ func TestUserData(t *testing.T) {
 		{Token: "short", Core: in.Core},
 		{Token: in.Token, Core: in.Core, CASHA256: "xyz"},
 	} {
-		if _, err := userData(bad, "web-1"); err == nil {
+		if _, err := userData(bad, "web-1", nil); err == nil {
 			t.Fatal("accepted:", bad.Core, bad.CASHA256)
 		}
 	}
-	if _, err := userData(in, "Web_1"); err == nil {
+	if _, err := userData(in, "Web_1", nil); err == nil {
 		t.Fatal("a name that is not a host name was accepted")
 	}
 }

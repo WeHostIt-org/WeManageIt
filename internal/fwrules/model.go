@@ -6,11 +6,13 @@
 // and the lock-out check that evaluates management paths against the
 // resulting ruleset.
 //
-// Rules created here live only in their own table, inet wmi_managed, with
-// an input and an output chain. Nothing here names, flushes or rewrites any
-// other table or chain, so rules WeManageIt did not create are never
-// touched, and Docker's and other engines' chains (forward, nat) are never
-// part of it: the model has no forward, prerouting or postrouting chain.
+// Rules created here live in their own table, inet wmi_managed, with an
+// input and an output chain, and a forward chain when a rule is about ports
+// that Docker publishes. A rule set may instead be written for another
+// engine (native.go), where it lives in WeManageIt's own chains, files or
+// marked lines. Nothing here names, flushes or rewrites anything else, so
+// rules WeManageIt did not create are never touched; the model has no
+// prerouting or postrouting chain.
 //
 // Nothing is ever interpolated from free text: addresses are parsed as IP
 // prefixes and printed back in canonical form, ports are integers, and the
@@ -38,6 +40,10 @@ const Table = "wmi_managed"
 const (
 	In  = "in"
 	Out = "out"
+	// Container is incoming traffic to a port Docker publishes. It is
+	// forwarded to a container and never passes the input chain; Ports are
+	// the published ports, not the container's own.
+	Container = "container"
 
 	Accept = "accept"
 	Drop   = "drop"
@@ -76,11 +82,15 @@ type PortRange struct {
 // and need TCP or UDP. Interface is the incoming (in) or outgoing (out)
 // interface; a trailing * matches every interface starting with the rest.
 type Rule struct {
-	ID        string      `json:"id"`
-	Direction string      `json:"direction"`
-	Action    string      `json:"action"`
-	Proto     string      `json:"proto,omitempty"`
-	Remote    []string    `json:"remote,omitempty"`
+	ID        string   `json:"id"`
+	Direction string   `json:"direction"`
+	Action    string   `json:"action"`
+	Proto     string   `json:"proto,omitempty"`
+	Remote    []string `json:"remote,omitempty"`
+	// Local is this side's addresses: the destination of incoming traffic,
+	// the source of outgoing. Only appliances (device.go) take it, whose
+	// rules are about more than one machine.
+	Local     []string    `json:"local,omitempty"`
 	Ports     []PortRange `json:"ports,omitempty"`
 	Interface string      `json:"interface,omitempty"`
 	Log       bool        `json:"log,omitempty"`
@@ -91,9 +101,19 @@ type Rule struct {
 // what happens to incoming traffic no rule decides (accept or drop);
 // outgoing traffic no rule decides is always accepted. Loopback and
 // established connections are always accepted first, in both directions.
+//
+// Engine is where the rules are written: empty is WeManageIt's own nftables
+// table, which can only narrow what the host's firewall allows; the others
+// (native.go) put them first in that engine, so they can also open what it
+// would refuse.
 type Ruleset struct {
+	Engine      string `json:"engine,omitempty"`
 	InputPolicy string `json:"inputPolicy"`
-	Rules       []Rule `json:"rules"`
+	// ForwardPolicy is drop when nothing may be passed on through the
+	// Server, to its containers or from them; empty leaves that alone. Only
+	// WeManageIt's own table has it, for isolating a Server.
+	ForwardPolicy string `json:"forwardPolicy,omitempty"`
+	Rules         []Rule `json:"rules"`
 }
 
 var (
@@ -107,12 +127,27 @@ var (
 // address without its length), sorted and without duplicates, ports sorted.
 // The error names the rule it is about.
 func Normalize(rs Ruleset) (Ruleset, error) {
-	out := Ruleset{InputPolicy: strings.ToLower(strings.TrimSpace(rs.InputPolicy)), Rules: []Rule{}}
+	out := Ruleset{Engine: strings.ToLower(strings.TrimSpace(rs.Engine)), InputPolicy: strings.ToLower(strings.TrimSpace(rs.InputPolicy)), Rules: []Rule{}}
 	if out.InputPolicy == "" {
 		out.InputPolicy = Accept
 	}
 	if out.InputPolicy != Accept && out.InputPolicy != Drop {
 		return out, errors.New("The default for incoming traffic is accept or drop")
+	}
+	if !KnownEngine(out.Engine) {
+		return out, errors.New("Unknown firewall engine")
+	}
+	switch p := strings.ToLower(strings.TrimSpace(rs.ForwardPolicy)); {
+	case p == "" || p == Accept:
+	case p != Drop:
+		return out, errors.New("The default for traffic passed on is accept or drop")
+	case out.Engine != "":
+		return out, fmt.Errorf("Only WeManageIt's own table drops everything that is passed on, not %s", EngineName(out.Engine))
+	default:
+		out.ForwardPolicy = Drop
+	}
+	if out.Engine != "" && out.InputPolicy == Drop {
+		return out, fmt.Errorf("With %s, incoming traffic no rule decides goes on to its own rules and default; set the default there", EngineName(out.Engine))
 	}
 	if len(rs.Rules) > MaxRules {
 		return out, fmt.Errorf("At most %d rules", MaxRules)
@@ -123,15 +158,20 @@ func Normalize(rs Ruleset) (Ruleset, error) {
 		if err != nil {
 			return out, fmt.Errorf("Rule %d: %s", i+1, err.Error())
 		}
+		if err := engineTakes(out.Engine, n); err != nil {
+			return out, fmt.Errorf("Rule %d: %s", i+1, err.Error())
+		}
 		if ids[n.ID] {
 			return out, fmt.Errorf("Rule %d: the ID %s is used twice", i+1, n.ID)
 		}
 		ids[n.ID] = true
 		out.Rules = append(out.Rules, n)
 	}
-	// Each direction is its own chain: incoming rules come first, each
-	// direction keeping its order, which is the order they are evaluated in.
-	sort.SliceStable(out.Rules, func(i, j int) bool { return out.Rules[i].Direction == In && out.Rules[j].Direction == Out })
+	// Each direction is its own chain: incoming rules come first, then
+	// outgoing ones and those about containers, each direction keeping its
+	// order, which is the order they are evaluated in.
+	rank := map[string]int{In: 0, Out: 1, Container: 2}
+	sort.SliceStable(out.Rules, func(i, j int) bool { return rank[out.Rules[i].Direction] < rank[out.Rules[j].Direction] })
 	return out, nil
 }
 
@@ -141,8 +181,8 @@ func normalizeRule(r Rule) (Rule, error) {
 	if !idRE.MatchString(n.ID) {
 		return n, errors.New("the ID is 1 to 24 lower-case letters, digits and dashes")
 	}
-	if n.Direction != In && n.Direction != Out {
-		return n, errors.New("the direction is in or out")
+	if n.Direction != In && n.Direction != Out && n.Direction != Container {
+		return n, errors.New("the direction is in, out or container")
 	}
 	if n.Action != Accept && n.Action != Drop && n.Action != Reject {
 		return n, errors.New("the action is accept, drop or reject")
@@ -158,35 +198,18 @@ func normalizeRule(r Rule) (Rule, error) {
 	if len(n.Comment) > MaxCommentLen || !commentRE.MatchString(n.Comment) {
 		return n, fmt.Errorf("the comment is up to %d letters, digits, spaces and . , : / ( ) + @ # - _", MaxCommentLen)
 	}
-	if len(r.Remote) > MaxRemotes {
-		return n, fmt.Errorf("at most %d addresses or ranges", MaxRemotes)
+	var err error
+	var v4, v6, l4, l6 bool
+	if n.Remote, v4, v6, err = prefixes(r.Remote); err != nil {
+		return n, err
 	}
-	seen := map[netip.Prefix]bool{}
-	var prefixes []netip.Prefix
-	v4, v6 := false, false
-	for _, a := range r.Remote {
-		p, err := ParsePrefix(a)
-		if err != nil {
-			return n, err
-		}
-		if !seen[p] {
-			seen[p] = true
-			prefixes = append(prefixes, p)
-		}
-		v4, v6 = v4 || p.Addr().Is4(), v6 || p.Addr().Is6()
+	if n.Local, l4, l6, err = prefixes(r.Local); err != nil {
+		return n, err
 	}
-	sort.Slice(prefixes, func(i, j int) bool {
-		if prefixes[i].Addr().Is4() != prefixes[j].Addr().Is4() {
-			return prefixes[i].Addr().Is4()
-		}
-		if c := prefixes[i].Addr().Compare(prefixes[j].Addr()); c != 0 {
-			return c < 0
-		}
-		return prefixes[i].Bits() < prefixes[j].Bits()
-	})
-	for _, p := range prefixes {
-		n.Remote = append(n.Remote, PrefixString(p))
+	if (l4 || l6) && (v4 || v6) && (l4 != v4 || l6 != v6) {
+		return n, errors.New("the addresses on both sides must be of the same family")
 	}
+	v4, v6 = v4 || l4, v6 || l6
 	if n.Proto == ICMP && v6 || n.Proto == ICMPv6 && v4 {
 		return n, errors.New("icmp goes with IPv4 addresses and icmpv6 with IPv6 ones")
 	}
@@ -215,6 +238,39 @@ func normalizeRule(r Rule) (Rule, error) {
 	}
 	n.Ports = ports
 	return n, nil
+}
+
+// prefixes normalises a list of addresses: masked, sorted, each once.
+func prefixes(in []string) (out []string, v4, v6 bool, err error) {
+	if len(in) > MaxRemotes {
+		return nil, false, false, fmt.Errorf("at most %d addresses or ranges", MaxRemotes)
+	}
+	seen := map[netip.Prefix]bool{}
+	var list []netip.Prefix
+	for _, a := range in {
+		p, err := ParsePrefix(a)
+		if err != nil {
+			return nil, false, false, err
+		}
+		if !seen[p] {
+			seen[p] = true
+			list = append(list, p)
+		}
+		v4, v6 = v4 || p.Addr().Is4(), v6 || p.Addr().Is6()
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Addr().Is4() != list[j].Addr().Is4() {
+			return list[i].Addr().Is4()
+		}
+		if c := list[i].Addr().Compare(list[j].Addr()); c != 0 {
+			return c < 0
+		}
+		return list[i].Bits() < list[j].Bits()
+	})
+	for _, p := range list {
+		out = append(out, PrefixString(p))
+	}
+	return out, v4, v6, nil
 }
 
 // ParsePrefix reads an IPv4 or IPv6 address or range (CIDR) without a zone

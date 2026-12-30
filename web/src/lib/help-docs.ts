@@ -47,7 +47,12 @@ export const helpTopics = {
   compliance: { file: "COMPLIANCE.md" },
   "deploy-policies": { file: "DEPLOY-POLICIES.md" },
   journeys: { file: "JOURNEYS.md" },
+  "ai-sessions": { file: "AI-SESSIONS.md" },
+  "agent-library": { file: "AGENT-LIBRARY.md" },
+  "component-catalog": { file: "COMPONENT-CATALOG.md" },
   connections: { file: "AUTOMATION-RESOURCES.md" },
+  pipelines: { file: "AUTOMATION-PIPELINES.md" },
+  dbt: { file: "DBT.md" },
   containers: { file: "CONTAINERS.md" },
   costs: { file: "COST.md" },
   rightsizing: { file: "RIGHT-SIZING.md" },
@@ -189,8 +194,16 @@ export const pageGuides: Record<string, string> = (() => {
 // The page HelpTip links to when a help text names no topic. App sets it
 // as pages open; Overview's guide is the introduction.
 let currentPage = "Overview";
+const pageListeners = new Set<() => void>();
 export const setHelpPage = (page: string) => {
+  if (page === currentPage) return;
   currentPage = page;
+  pageListeners.forEach((l) => l());
+};
+export const helpPage = () => currentPage;
+export const onHelpPage = (l: () => void) => {
+  pageListeners.add(l);
+  return () => void pageListeners.delete(l);
 };
 
 // The File Share page (files-portal) has no Wiki: its pop-ups leave the

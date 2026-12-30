@@ -15,7 +15,9 @@ import (
 )
 
 func (m *Module) registerGraph(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/flows/node-types", m.nodeTypes)
+	mux.HandleFunc("GET /api/flows/{id}/nodes/{node}/webhook", m.opened(m.webhookInfo))
+	mux.HandleFunc("POST /api/flows/{id}/nodes/{node}/webhook/secret", m.opened(m.webhookSecret))
+	mux.HandleFunc("GET /api/flows/node-types", m.opened(m.nodeTypes))
 	mux.HandleFunc("POST /api/flows/node-options", m.nodeOptions)
 	mux.HandleFunc("GET /api/flows/{id}/nodes/{node}/hook", m.hookInfo)
 	mux.HandleFunc("GET /api/flows/{id}/nodes/{node}/listener", m.listenerInfo)
@@ -24,11 +26,11 @@ func (m *Module) registerGraph(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/flows/settings", m.putSettings)
 	mux.HandleFunc("POST /api/flows/convert", m.convertDefinition)
 	mux.HandleFunc("POST /api/flows/{id}/convert", m.convertFlow)
-	mux.HandleFunc("GET /api/flows/{id}/graph", m.exportGraph)
-	mux.HandleFunc("GET /api/flows/{id}/versions", m.versions)
-	mux.HandleFunc("GET /api/flows/{id}/versions/{version}", m.version)
-	mux.HandleFunc("POST /api/flows/{id}/versions/{version}/restore", m.restoreVersion)
-	mux.HandleFunc("GET /api/flow-runs/{job}/nodes/{path}", m.nodeItems)
+	mux.HandleFunc("GET /api/flows/{id}/graph", m.opened(m.exportGraph))
+	mux.HandleFunc("GET /api/flows/{id}/versions", m.opened(m.versions))
+	mux.HandleFunc("GET /api/flows/{id}/versions/{version}", m.opened(m.version))
+	mux.HandleFunc("POST /api/flows/{id}/versions/{version}/restore", m.opened(m.restoreVersion))
+	mux.HandleFunc("GET /api/flow-runs/{job}/nodes/{path}", m.opened(m.nodeItems))
 }
 
 // keepVersion records a Flow's current version in flow_versions, unless
@@ -42,6 +44,10 @@ func keepVersion(ctx context.Context, tx pgx.Tx, id, note string) error {
 
 func (m *Module) nodeTypes(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if inTenant(r.Context()) {
+		platform.JSON(w, 200, tenantNodeSpecs())
 		return
 	}
 	platform.JSON(w, 200, NodeTypes())
@@ -301,7 +307,11 @@ func (m *Module) restoreVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	saved := Flow{ID: f.ID, Kind: v.Kind, Definition: v.Definition, Graph: v.Graph}
 	if v.Kind == KindGraph {
-		err = checkGraph(v.Graph)
+		if err = checkGraph(v.Graph); err == nil {
+			err = checkTenantGraph(r.Context(), v.Graph)
+		}
+	} else if inTenant(r.Context()) {
+		err = errTenantOpenFlow
 	} else {
 		err = check(v.Definition)
 	}

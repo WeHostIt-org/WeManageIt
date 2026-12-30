@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // A graph run schedules nodes as their inputs arrive: a node runs once
@@ -1321,6 +1322,9 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 				fmt.Fprintf(out, "The failure handling failed too: %v\n", herr)
 			}
 		}
+		if inTenant(ctx) && !p.Test && m.Tenants.Failed != nil {
+			m.Tenants.Failed(context.WithoutCancel(ctx), tenant.Of(ctx), r.actor.ID, p.FlowID, p.Name, err.Error())
+		}
 		m.afterFailure(ctx, p, r.id, failedNode(store), err, out)
 		return errors.New("The flow failed")
 	}
@@ -1408,13 +1412,19 @@ func (r *graphRun) startFlow(ctx context.Context, c *NodeCall, ref string, args 
 	if err != nil {
 		return nil, fmt.Errorf("%s can no longer run Flow %s", orName(r.actor.Username, "whoever started the run"), f.Name)
 	}
-	if !mayRun(ctx, r.m.DB, owner, f.ID) {
+	if !r.m.mayRun(ctx, r.m.DB, owner, f.ID) {
 		return nil, fmt.Errorf("you may not run Flow %s", f.Name)
 	}
 	if err = r.m.reviewedStart(ctx, r.m.DB, owner, f, p, r.id, "Run Flow"); err != nil {
 		return nil, err
 	}
-	j, err := r.m.enqueueRun(ctx, nil, r.actor, f, p, fmt.Sprintf("Flow: %s (from %s)", f.Name, r.p.Name))
+	actor := r.actor
+	if inTenant(ctx) {
+		if ctx, actor, err = r.m.ownerContext(ctx, r.m.DB, owner, f.ID); err != nil {
+			return nil, err
+		}
+	}
+	j, err := r.m.enqueueRun(ctx, nil, actor, f, p, fmt.Sprintf("Flow: %s (from %s)", f.Name, r.p.Name))
 	if err != nil {
 		return nil, err
 	}

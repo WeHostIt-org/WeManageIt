@@ -2,8 +2,8 @@
 // registries expect it: an archive per platform, the manifest and
 // SHA256SUMS. Sign SHA256SUMS afterwards with the publisher's own key:
 //
-//	go run ./release -version 0.2.0 -out dist
-//	gpg --detach-sign dist/terraform-provider-wemanageit_0.2.0_SHA256SUMS
+//	go run ./release -version 0.3.0 -out dist
+//	gpg --detach-sign dist/terraform-provider-wemanageit_0.3.0_SHA256SUMS
 package main
 
 import (
@@ -47,7 +47,7 @@ func build(version, platform, path string) error {
 
 func release(version, dir string, build func(version, platform, path string) error) error {
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`).MatchString(version) {
-		return errors.New("give a version such as 0.2.0")
+		return errors.New("give a version such as 0.3.0")
 	}
 	if list, err := os.ReadDir(dir); err == nil && len(list) > 0 {
 		return errors.New(dir + " is not empty")

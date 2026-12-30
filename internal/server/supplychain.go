@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,6 +75,18 @@ func (s supplyChainSources) wire(m *supplychain.Module) {
 			}
 		})
 		return found, err
+	}
+	m.Environment = func(ctx context.Context, id string) (environments.Environment, error) {
+		e, _, err := s.environments.Get(ctx, id)
+		return e, err
+	}
+	s.agents.Images = m.AgentPost
+	m.Tell = func(ctx context.Context, id string, rules agentprotocol.ImageRules) error {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		body, _ := json.Marshal(rules)
+		_, err := s.agents.Call(ctx, id, agentprotocol.ImageRulesTask, body)
+		return err
 	}
 	m.Permits = s.permits
 	m.Suppress = func(ctx context.Context, x supplychain.Suppression) (string, error) {

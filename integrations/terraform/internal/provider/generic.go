@@ -48,6 +48,7 @@ type definition struct {
 	Special, Input, Output string
 	Fields                 []field
 	Returns                *struct{ Name, Doc string }
+	Link                   *struct{ Method, Path, List, In, Match string }
 }
 
 type field struct {
@@ -55,7 +56,7 @@ type field struct {
 	Required, Computed, Replace, Secret, Merge, InputOnly, Path bool
 	Default                                                     any
 	Choices                                                     []string
-	Hidden                                                      string
+	Hidden, Part                                                string
 }
 
 func (f field) api() string {
@@ -309,8 +310,43 @@ func fill(template, id string) string {
 	return strings.ReplaceAll(template, "{id}", url.PathEscape(id))
 }
 
+// joins are the names in the path of an object that joins two others. Its
+// ID is their values, with a slash between them.
+func (d definition) joins() []string {
+	out := []string{}
+	for _, p := range strings.Split(d.Path, "/") {
+		if strings.HasPrefix(p, "{") {
+			out = append(out, strings.Trim(p, "{}"))
+		}
+	}
+	return out
+}
+
+// joined are the parts of such an ID, by name.
+func (d definition) joined(id string) map[string]string {
+	out := map[string]string{}
+	parts := strings.SplitN(id, "/", 2)
+	for i, name := range d.joins() {
+		if i < len(parts) {
+			out[name] = parts[i]
+		}
+	}
+	return out
+}
+
+// at puts an ID's parts into an address.
+func (d definition) at(template, id string) string {
+	for name, v := range d.joined(id) {
+		template = strings.ReplaceAll(template, "{"+name+"}", url.PathEscape(v))
+	}
+	return template
+}
+
 // item is the address changes to an object go to.
 func (d definition) item(id string) string {
+	if d.Link != nil {
+		return d.at(d.Path, id)
+	}
 	if d.Single != "" {
 		return fill(d.Path, id)
 	}
@@ -323,6 +359,9 @@ func (r *genericResource) fetch(ctx context.Context, id string) (map[string]any,
 	missing := &apiError{404, d.Title + " " + id + " not found"}
 	if d.Special == "sections" {
 		return r.fetchSections(ctx, id)
+	}
+	if d.Link != nil {
+		return r.fetchLink(ctx, id, missing)
 	}
 	if d.List == "" && (d.Read == "item" || d.Single != "") {
 		at := d.item(id)
@@ -351,6 +390,39 @@ func (r *genericResource) fetch(ctx context.Context, id string) (map[string]any,
 			return nil, missing
 		}
 		return x, nil
+	}
+	return nil, missing
+}
+
+func (r *genericResource) fetchLink(ctx context.Context, id string, missing error) (map[string]any, error) {
+	d := r.def
+	names, parts := d.joins(), d.joined(id)
+	if len(parts) != len(names) || parts[names[1]] == "" {
+		return nil, fmt.Errorf("the ID is <%s>", strings.Join(names, ">/<"))
+	}
+	var list []map[string]any
+	if err := r.client.do(ctx, "GET", d.at(d.Link.List, id), nil, &list); err != nil {
+		return nil, err
+	}
+	if d.Link.In != "" {
+		all := list
+		list = nil
+		for _, x := range all {
+			if text(x[d.ID]) != parts[names[0]] {
+				continue
+			}
+			inner, _ := x[d.Link.In].([]any)
+			for _, y := range inner {
+				if m, ok := y.(map[string]any); ok {
+					list = append(list, m)
+				}
+			}
+		}
+	}
+	for _, x := range list {
+		if text(x[d.Link.Match]) == parts[names[1]] {
+			return x, nil
+		}
 	}
 	return nil, missing
 }
@@ -584,6 +656,18 @@ func (r *genericResource) store(ctx context.Context, held source, state setter, 
 		got := answer[f.api()]
 		if f.Path {
 			got = id
+			if r.def.Link != nil {
+				got = r.def.joined(id)[f.Name]
+			}
+		}
+		if list, ok := got.([]any); ok && f.Part != "" {
+			parts := []any{}
+			for _, x := range list {
+				if m, ok := x.(map[string]any); ok {
+					parts = append(parts, m[f.Part])
+				}
+			}
+			got = parts
 		}
 		if r.def.Special == "sections" && f.Name == "modes" && before != nil {
 			got = only(got, before)
@@ -659,6 +743,33 @@ func (r *genericResource) Create(ctx context.Context, req resource.CreateRequest
 		}
 		if err := r.client.do(ctx, "PUT", d.item(id), body, nil); err != nil {
 			r.fail(diags, "save", err)
+			return
+		}
+	case d.Link != nil:
+		parts := []string{}
+		for _, name := range d.joins() {
+			v, _ := value(ctx, req.Plan, name, "string", diags)
+			if text(v) == "" || strings.Contains(text(v), "/") {
+				diags.AddAttributeError(path.Root(name), "Invalid value", "Give an ID.")
+				return
+			}
+			parts = append(parts, text(v))
+		}
+		id = strings.Join(parts, "/")
+		// Making one again changes who gave it: what is there is imported.
+		if _, err := r.fetch(ctx, id); err == nil {
+			diags.AddError("The "+d.Title+" exists already", "Import it to manage it here: terraform import wemanageit_"+d.Name+".<name> "+id)
+			return
+		} else if !notFound(err) {
+			r.fail(diags, "read", err)
+			return
+		}
+		to := d.Path
+		if d.Link.Path != "" {
+			to = d.Link.Path
+		}
+		if err := r.client.do(ctx, d.Link.Method, d.at(to, id), body, nil); err != nil {
+			r.fail(diags, "create", err)
 			return
 		}
 	default:
@@ -779,7 +890,7 @@ func (r *genericResource) Delete(ctx context.Context, req resource.DeleteRequest
 }
 
 func (r *genericResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if r.def.Immutable {
+	if r.def.Returns != nil {
 		resp.Diagnostics.AddError(r.def.Title+"s cannot be imported", "WeManageIt returns the key only once, when it is created.")
 		return
 	}

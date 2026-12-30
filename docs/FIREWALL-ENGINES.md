@@ -7,11 +7,15 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 
 | Tier | Engines | In this version |
 | --- | --- | --- |
-| 1 | nftables, UFW, iptables, ip6tables, firewalld, Docker's chains, Proxmox VE firewall, Fail2ban, CrowdSec | Read |
-| 1 | CSF/LFD, APF/BFD, sshguard | Not yet |
+| 1 | nftables, UFW, iptables and ip6tables, firewalld, CSF/LFD, APF/BFD | Read and changed (WeManageIt's own rules only) |
+| 1 | Docker's chains | Read; published ports are filtered through a rule set's rules for containers |
+| 1 | Proxmox VE firewall | Read here, changed from the Proxmox page |
+| 1 | Fail2ban, CrowdSec | Bans read, and made or lifted through their own modules |
+| 1 | sshguard | Not yet |
 | 2 | Traefik and Pangolin access logs, Cloudflare | Read (requests and security events, not rules) |
-| 2 | OPNsense, pfSense, MikroTik RouterOS, OpenWrt, pf, Windows Defender Firewall, cloud firewalls | Not yet |
-| 3 | Syslog, CEF and JSON log input | Not yet |
+| 2 | OPNsense, pfSense, MikroTik RouterOS, OpenWrt, Hetzner Cloud, DigitalOcean, OVHcloud | Read and changed through their APIs (WeManageIt's own rules only) |
+| 2 | pf, Windows Defender Firewall | Not yet |
+| 3 | Syslog, CEF and JSON log input | Read (their events, not their rules) |
 
 ## Capabilities
 
@@ -20,14 +24,34 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | `detect` | Finds the engine and its version |
 | `read_state` | Reads default policies and rules |
 | `read_logs` | Reads its log lines as events |
+| `stream` | Its changes are pushed by the agent while someone looks |
 | `read_bans` | Its blocked addresses come from another module (Fail2ban) or integration (CrowdSec) |
+| `diff` | A change shows the exact difference first |
+| `validate` | The engine checks a change in a dry run before it is made |
+| `apply` | WeManageIt's own rules can be written |
+| `rollback` | The previous rules come back unless the change is confirmed |
+| `ban`, `unban` | Addresses can be banned and released, through the module that owns the engine |
+
+`reached` says how: `server` (its agent), `device` (its own API), `logs` (only its log lines arrive) or `module`
+(another module or integration). The Overview's **Engines** list shows what WeManageIt can do with each.
 
 | Engine | ID | Capabilities |
 | --- | --- | --- |
+| nftables | `nftables` | `detect`, `read_state`, `read_logs`, `stream`, `diff`, `validate`, `apply`, `rollback` |
+| iptables | `iptables` | As nftables. `ip6tables` is read and changed together with it |
+| UFW | `ufw` | As nftables, without `validate` |
+| firewalld | `firewalld` | As nftables, without `validate` and `read_logs` |
+| CSF, APF | `csf`, `apf` | `detect`, `stream`, `diff`, `validate`, `apply`, `rollback`; their rules are read as iptables |
+| Docker's chains | `docker` | `detect`, `read_state`, `stream` |
+| Fail2ban, CrowdSec | `fail2ban`, `crowdsec` | `detect`, `read_bans`, `ban`, `unban` |
+| Cloudflare | `cloudflare` | `read_state`, `read_logs`, `ban`, `unban` |
+| Appliances and cloud firewalls | `opnsense`, `pfsense`, `mikrotik`, `openwrt`, `hetzner`, `digitalocean`, `ovh` | `read_state`, `diff`, `apply`, `rollback` |
 | Proxmox VE firewall | `proxmox-firewall` | `detect` (`pve-firewall`, or the nftables-based `proxmox-firewall` service, with its version), `read_state` (datacenter, node and Guest levels as scopes, security groups expanded, IP sets and aliases), `read_logs` (`/var/log/pve-firewall.log`, with a cursor) |
 
-No engine adapter has a write capability in this version. The Proxmox VE firewall is changed from the Proxmox page. The one thing written on a host is WeManageIt's own nftables
-table, through [Rule Sets and Changes](FIREWALL.md#rule-sets-and-changes), beside whatever engine is in control.
+Where an engine can be written to, only WeManageIt's own rules are, each in a place of its own
+([Rule Sets and Changes](FIREWALL.md#rule-sets-and-changes)). The agent renders them itself (`internal/fwrules`) and
+Core and the agent compare digests, so nothing but what was previewed is loaded. The Proxmox VE firewall is changed from
+the Proxmox page.
 
 ## Freshness
 
@@ -42,7 +66,14 @@ exceptions:
   every 10 minutes.
 - **Cloudflare** is read every 5 minutes by default (60 to 3,600 seconds), within its API's limits.
 - A Server that cannot be read is asked again at most once a minute.
-- Agents do not push changes yet: freshness comes from reading again, not from the agent watching the ruleset.
+- **Appliances and cloud firewalls** are read every 10 minutes, or at once with **Read Now**.
+- **Log inputs** are as fresh as the lines that arrive in Observe.
+
+While someone looks at a Server, its agent pushes changes instead of being asked again (`firewall-watch`): a changed
+ruleset at once, log lines within a second and counters every 4 seconds. The kernel says when the nftables ruleset
+changed, which includes UFW's, firewalld's and iptables' over nftables; anything else is found by the next read. One
+Core follows a Server, at most 100 Servers each, and stops 20 seconds after nobody looks any more. An agent that cannot
+push is read again every few seconds, as before.
 
 ## The agent's task
 
@@ -130,6 +161,7 @@ before them answer that they do not know the request, and the page says to upgra
 
 `TestIDSApplyConfirmRollback`, `TestIDSApplyFailureRestores` and `TestIDSRecoverAfterRestart` cover the agent side with
 a fake engine and clock; no real Suricata runs in tests.
+
 ## Adding an engine adapter
 
 1. Add the engine's ID to `internal/agentprotocol/firewall.go`.
@@ -138,8 +170,11 @@ a fake engine and clock; no real Suricata runs in tests.
 3. Write a pure parser in `internal/agent/firewall_parse.go` that turns the engine's output into `FirewallRule`s,
    marking anything it cannot express with `Expressed: false` and keeping the native text.
 4. Add a fixture from the engine's real output under `internal/agent/testdata/firewall/`, a test, and a fuzz target.
-5. Add the engine to `Engines` in `internal/modules/firewall/http.go` and to `engineLabels` in
-   `web/src/modules/firewall/model.ts`.
+5. Add the engine to `Engines` in `internal/modules/firewall/engines.go` and to `engineLabels` in
+   `web/src/modules/firewall/model.ts`. Name only the capabilities it has: the page offers nothing else.
+6. To write rules, add the engine to `internal/fwrules/native.go` (how a rule set reads in the engine's words, in a place
+   of its own) and a `nativeEngine` in `internal/agent/fwnative.go` (load, and compare what is live). For an appliance or
+   a cloud firewall, add it to `internal/fwrules/device.go` and an adapter in `internal/fwdevice`.
 
 ## Other sources: blocks and events
 
@@ -181,7 +216,8 @@ truncates addresses older than the full-address period, adds GeoIP, and skips an
 An `EventSource` is pulled by the background loop from a cursor Core keeps; `firewall.Fail2banEvents` copies the
 Fail2ban module's history this way.
 
-The sources are `fail2ban`, `crowdsec`, `pangolin`, `cloudflare`, `traefik`, `host_fw` and `ids`.
+The sources are `fail2ban`, `crowdsec`, `pangolin`, `cloudflare`, `traefik`, `host_fw`, `ids` and `appliance`
+([Log Inputs](FIREWALL.md#log-inputs)).
 
 ### CrowdSec
 

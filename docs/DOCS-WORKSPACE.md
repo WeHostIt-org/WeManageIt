@@ -67,7 +67,7 @@ What pages support:
 - tables, task lists (`- [ ]` and `- [x]`) and strikethrough;
 - code blocks with syntax highlighting (` ```bash `);
 - **callouts**: a quote starting with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`;
-- **Mermaid diagrams** in a ` ```mermaid ` block, drawn as a picture;
+- **Mermaid diagrams** in a ` ```mermaid ` block, drawn as a picture that opens larger when chosen, to zoom and move;
 - **links** to web addresses (http, https and mailto, opened in a new tab) and to other pages of the space by their path: `backups` is a sibling page, `./steps` a page under this one, `../setup` a page beside the parent, `/start` a page at the top, and `#heading` a heading on this page;
 - **images**: paste or drop an image into the editor, or use the **Image or File** button, to store it with the page (PNG, JPEG, GIF or WebP, up to the size in Settings, and at most 20,000 pixels a side and 40 megapixels). Every PNG and JPEG image is shown from a copy without its metadata (such as the place and time a photo was taken), large ones also smaller; the turn a camera records is kept, so photos show the right way up. The original stays, and **Attachments** below the page offers it to people who may edit the page, with a note that it may hold where a photo was taken. Images at other addresses show as links and are never loaded, so a page cannot track its readers;
 - **diagrams** as SVG pictures, when Settings allow them. They are cleaned when stored: scripts, event handlers, embedded web content and links to other sites are taken out, and they are shown sandboxed. Draw a diagram in any tool that saves SVG and drop it in, or write it as a Mermaid block;
@@ -263,10 +263,12 @@ Instead of making the reverse proxy route or DNS record for an own host name by 
 - **Send Readers To**: this server's address as the proxy or DNS host reaches it, such as `https://wmi.example.com`: an `http` or `https` address with no path, whose host is a name of letters, digits and hyphens or an IP address, with a port from 1 to 65535 if any, and not the site's own host name. Empty uses the server's public address, and follows it. Any address the plugin's connection can reach is accepted, so an instance administrator can publish an internal address this way: give only WeManageIt's own.
 - The route is made only once the host name is verified, the site is online and the space is Public. It is taken away when any of these stops, when the host name changes, or when you choose another connection or **Nothing**; the old route is always removed before a new one is made. Changing only **Send Readers To** changes the route in place. The dialog shows what the plugin made, or why it could not; a failed attempt is tried again after 15 minutes. Core records the host name and connection before each attempt, so whatever a failed attempt left is removed later through the same connection.
 - Each background change asks the Change Calendar first (kind `docs.site.route`, class Other changes): during a freeze the site shows that it waits, and the change is tried again after 15 minutes. Each plugin call has 30 seconds, and the route work runs after the rest of the Docs background work.
+- **Cache the Site at the Provider** is offered when the plugin can do it (Cloudflare can). The provider then answers readers from its own cache. Core marks pages, files and the sitemap of the site with `CDN-Cache-Control`, on the site's own host name only, never search results and never a site behind a password or sign-in. Browsers still ask each time. Core clears the provider's copies in the background as soon as anything readers see changes: a page published or unpublished, the site's settings, or who may read a page. If clearing fails, the dialog says so, Core tries again after a minute, and a copy lasts ten minutes at most. Each clearing is audited as `docs.site.route.purge`.
+- **Check for Bots and Limit Requests** is offered the same way. What it does is up to the plugin: Cloudflare shows visitors it does not trust a check that most browsers pass by themselves, lets known search engines through, and blocks an address for 10 seconds after 100 requests in 10 seconds. Scripts and feed readers that cannot pass the check are kept out too. Core's own limits stay on.
 - **Forget Route** (with a recent sign-in) is for a route whose removal keeps failing, such as when the plugin was uninstalled or its connection deleted: Core stops keeping the route, clears **Route Through**, and says what the plugin may have left at the proxy or DNS host, which you then remove there yourself.
 - What the route is depends on the plugin. The Cloudflare plugin makes a proxied DNS record, the Pangolin plugin an HTTP resource open to readers. Either changes or removes only what it made itself, and refuses a host name that already has a route someone else made. Both are unverified against live services so far.
 
-Certificates and bot protection stay with the proxy or DNS host. Saving the choice is recorded in the audit log as `docs.site.route`; each background change as `docs.site.route.apply` or `docs.site.route.remove`, with its outcome, host name and connection, for the administrator who saved the choice; **Forget Route** as `docs.site.route.forget`.
+Certificates stay with the proxy or DNS host. Saving the choice is recorded in the audit log as `docs.site.route`; each background change as `docs.site.route.apply` or `docs.site.route.remove`, with its outcome, host name and connection, for the administrator who saved the choice; **Forget Route** as `docs.site.route.forget`.
 
 ### Publishing
 
@@ -290,7 +292,7 @@ Each request checks the site, the space and the page again, so a change takes ef
 - pages in the trash, pages with a deny for anyone on them or above them, and every page once the space is no longer Public;
 - anything from search but published pages.
 
-Pages are rendered once per revision and kept until anything is published, unpublished or the pages readers may see change. Responses carry a validator for conditional requests and ask browsers and proxies to check back each time, so nothing stale is kept outside Core. Each client (an IPv6 /64 counts as one) may make a limited number of requests a minute per site. Search results are never listed by search engines.
+Pages are rendered once per revision and kept until anything is published, unpublished or the pages readers may see change. Responses carry a validator for conditional requests and ask browsers and proxies to check back each time, so nothing stale is kept outside Core, unless an administrator lets [the provider keep copies](#route-through). Each client (an IPv6 /64 counts as one) may make a limited number of requests a minute per site. Search results are never listed by search engines.
 
 The site's pages run no scripts: they load styles of their own and images from the site only, and may not be framed.
 
@@ -329,7 +331,14 @@ An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list space
 
 ## Tenants
 
-Spaces and pages belong to their tenant and are never visible from another. The Docs workspace is not yet opened to tenants; see [Tenancy](TENANCY.md).
+Spaces and pages belong to their tenant and are never visible from another. Members of a tenant have Docs of their own on the tenant's **Docs** page, with **Spaces**, **Trash** and **Settings**:
+
+- Operators create spaces, and Tenant Owners and Tenant Admins administer every space and the settings, as administrators do on the platform. Viewers read internal spaces and whatever a rule opens to them, and write where a rule lets them.
+- Rules name the tenant's own [groups](TENANTS.md#groups) and members, and nobody else.
+- Mentions, comments and watched pages reach people's notifications in that tenant.
+- Only Tenant Owners and Tenant Admins turn on a [public site](#public-sites). It shows the logo, icon and light accent colour from the tenant's **Branding**, also on its password and sign-in pages; **Accent Colour** offers the palette instead of **From Your Branding**. The site is not found once the platform archives the tenant or withholds its Docs section.
+- The malware scanner is the installation's. Your provider can limit how many bytes of files the tenant keeps (**Docs File Storage**, [quotas](TENANTS.md#plans-quotas-and-usage)).
+- Live blocks, linked assets, Runbooks from a page, imports, Git sync and Route Through work with the platform's own modules, so they do not exist inside a tenant. A live block shows there as the code it is.
 
 ## API
 

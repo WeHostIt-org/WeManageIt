@@ -18,6 +18,7 @@ import (
 
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 )
 
@@ -58,6 +59,30 @@ type consoleTicket struct {
 	user, session, plugin, digest, console, conn, scope string
 	args                                                map[string]any
 	expires                                             time.Time
+	// tenant is the tenant it was asked for in, 0 on the platform, and role
+	// what the person was there; conn then names the tenant's scope.
+	tenant tenant.ID
+	role   string
+}
+
+// watching is what a person may watch: the console, and the platform's
+// connection it uses, for a tenant with the scope it was given.
+type watching struct {
+	plugin      *Installed
+	own         map[string]string
+	console     pluginkit.Console
+	grant       connGrant
+	conn        string
+	tenantScope *Scope
+}
+
+// watch checks a ticket's person may watch its console now.
+func (m *Module) watch(ctx context.Context, t consoleTicket, u platform.User) (watching, error) {
+	if t.tenant != 0 {
+		return m.tenantWatch(ctx, t)
+	}
+	p, own, c, g, err := m.consoleAccess(ctx, t.plugin, t.console, t.conn, t.scope, u)
+	return watching{plugin: p, own: own, console: c, grant: g, conn: t.conn}, err
 }
 
 // sessionOf names r's browser session, "" without one.
@@ -286,8 +311,14 @@ func (m *Module) consoleTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := consoleTicket{user: u.ID, session: m.sessionOf(r), plugin: p.ID, digest: p.Digest, console: c.ID, conn: in.Connection, scope: in.Scope, args: in.Args, expires: time.Now().Add(consoleTicketTTL)}
+	input := m.mayType(r.Context(), p, own, c, in.Connection, u) == nil
+	m.giveTicket(w, t, "/api/plugins/", c.ID, input)
+}
+
+// giveTicket keeps a ticket and answers with it.
+func (m *Module) giveTicket(w http.ResponseWriter, t consoleTicket, root, console string, input bool) {
 	// Fail early when the person could not open another console anyway.
-	release, err := reserveConsole(u.ID, p.ID)
+	release, err := reserveConsole(t.user, t.plugin)
 	if err != nil {
 		platform.Error(w, 429, err.Error())
 		return
@@ -298,8 +329,7 @@ func (m *Module) consoleTicket(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, err.Error())
 		return
 	}
-	input := m.mayType(r.Context(), p, own, c, in.Connection, u) == nil
-	platform.JSON(w, 201, ConsoleTicket{ID: id, Path: "/api/plugins/" + p.ID + "/consoles/" + c.ID + "/socket/" + id, Expires: t.expires, Input: input})
+	platform.JSON(w, 201, ConsoleTicket{ID: id, Path: root + t.plugin + "/consoles/" + console + "/socket/" + id, Expires: t.expires, Input: input})
 }
 
 // consoleFrame is what Core sends the browser.
@@ -363,11 +393,21 @@ func consoleResource(plugin string, c pluginkit.Console, args map[string]any) st
 }
 
 // open runs the console's open handler for the person, in Core only.
-func (m *Module) openConsole(ctx context.Context, r *http.Request, p *Installed, c pluginkit.Console, g connGrant, t consoleTicket) (pluginkit.ConsoleSpec, error) {
+func (m *Module) openConsole(ctx context.Context, r *http.Request, on watching, t consoleTicket) (pluginkit.ConsoleSpec, error) {
 	var spec pluginkit.ConsoleSpec
+	p, c, g := on.plugin, on.console, on.grant
 	inv := invocation{Connection: t.conn, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Console: true}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
+	}
+	if t.tenant != 0 {
+		who := callerOf(r)
+		who.Role = "operator"
+		if t.role == "viewer" {
+			who.Role = "viewer"
+		}
+		inv = invocation{Connection: on.conn, Scope: on.tenantScope, Caller: who, Tenant: t.tenant, WorkspaceRole: t.role, Uncounted: true, Console: true}
+		ctx = forCore(ctx)
 	}
 	res, err := m.Run(withInvocation(ctx, inv), p.ID, c.Open, t.args)
 	if err != nil {
@@ -380,6 +420,14 @@ func (m *Module) openConsole(ctx context.Context, r *http.Request, p *Installed,
 		return spec, errors.New("the plugin's console answer is not a console")
 	}
 	return spec, spec.CheckSpec()
+}
+
+// inTenant is the tenant a request acts in, 0 on the platform.
+func inTenant(r *http.Request) tenant.ID {
+	if id := tenant.Of(r.Context()); id > tenant.Platform {
+		return id
+	}
+	return 0
 }
 
 // offersProtocol says whether the WebSocket request offers p exactly as
@@ -407,15 +455,16 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	v, found := consoleTickets.LoadAndDelete(r.PathValue("ticket"))
 	t, _ := v.(consoleTicket)
 	u := platform.CurrentUser(r)
-	if !found || t.user != u.ID || t.session != m.sessionOf(r) || t.plugin != r.PathValue("id") || t.console != r.PathValue("console") || t.expires.Before(time.Now()) {
+	if !found || t.user != u.ID || t.session != m.sessionOf(r) || t.plugin != r.PathValue("id") || t.console != r.PathValue("console") || t.expires.Before(time.Now()) || t.tenant != inTenant(r) {
 		platform.Error(w, 404, "This console ticket is unknown, used or expired; open the console again")
 		return
 	}
-	p, own, c, g, err := m.consoleAccess(r.Context(), t.plugin, t.console, t.conn, t.scope, u)
+	on, err := m.watch(r.Context(), t, u)
 	if err != nil {
 		writeErr(w, err, "Could not check the console")
 		return
 	}
+	p, own, c := on.plugin, on.own, on.console
 	if p.Digest != t.digest {
 		platform.Error(w, 409, "The plugin changed since the console was asked for; open it again")
 		return
@@ -427,15 +476,30 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	if m.Host.SessionAlive != nil {
 		alive = m.Host.SessionAlive(r)
 	}
+	// Inside a tenant also when the person's standing there changes.
+	standing := func(context.Context) error { return nil }
+	if t.tenant != 0 {
+		standing = nil
+		if m.Tenants.Recheck != nil {
+			standing = m.Tenants.Recheck(r)
+		}
+		if standing == nil {
+			platform.Error(w, 404, "Not found")
+			return
+		}
+	}
 	check := func(ctx context.Context) error {
 		if err := alive(ctx); err != nil {
 			return err
 		}
-		now, _, _, _, err := m.consoleAccess(ctx, t.plugin, t.console, t.conn, t.scope, u)
+		if err := standing(ctx); err != nil {
+			return err
+		}
+		now, err := m.watch(ctx, t, u)
 		if err != nil {
 			return err
 		}
-		if now.Digest != t.digest {
+		if now.plugin.Digest != t.digest {
 			return errors.New("The plugin was updated or replaced; open the console again")
 		}
 		return nil
@@ -452,7 +516,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	resource := consoleResource(t.plugin, c, t.args)
 	fail := func(msg string) {
 		msg = truncate(msg, 300)
-		platform.Audit(m.DB, r, "plugin.console.open", resource, "failure: "+msg)
+		m.auditIn(r, t.tenant, "plugin.console.open", resource, "failure: "+msg)
 		b, _ := json.Marshal(consoleFrame{Type: "closed", Message: msg})
 		wctx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 		defer stop()
@@ -465,7 +529,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	spec, err := m.openConsole(r.Context(), r, p, c, g, t)
+	spec, err := m.openConsole(r.Context(), r, on, t)
 	if err != nil {
 		fail("Could not open the console: " + err.Error())
 		return
@@ -475,7 +539,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		fail("The plugin's console address is not a WebSocket address")
 		return
 	}
-	e, err := m.egressContext(r.Context(), p.ID, t.conn, false)
+	e, err := m.egressContext(forCore(r.Context()), p.ID, on.conn, false, tenant.Platform)
 	if err != nil {
 		fail(err.Error())
 		return
@@ -521,7 +585,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), consoleMaxSession)
 	defer cancel()
 	s := &consoleSession{m: m, r: r, u: u, t: t, browser: browser, up: up, spec: spec, host: target.Host, cancel: cancel, check: check}
-	platform.Audit(m.DB, r, "plugin.console.open", resource, "success")
+	m.auditIn(r, t.tenant, "plugin.console.open", resource, "success")
 	started := time.Now()
 	closeWith := func(reason string) {
 		_ = s.send(context.Background(), consoleFrame{Type: "closed", Message: reason})
@@ -529,13 +593,13 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	defer func() {
-		platform.Audit(m.DB, r, "plugin.console.end", resource, fmt.Sprintf("success; %d seconds, %d lines sent", int(time.Since(started).Seconds()), s.typed))
+		m.auditIn(r, t.tenant, "plugin.console.end", resource, fmt.Sprintf("success; %d seconds, %d lines sent", int(time.Since(started).Seconds()), s.typed))
 	}()
 	if err := s.hello(ctx, spec, true); err != nil {
 		closeWith("Could not start the console: " + truncate(scrub(err).Error(), 100))
 		return
 	}
-	input := len(spec.Input) > 0 && m.mayType(ctx, p, own, c, t.conn, u) == nil
+	input := len(spec.Input) > 0 && m.mayType(ctx, p, own, c, on.conn, u) == nil
 	_ = s.send(ctx, consoleFrame{Type: "ready", Label: c.Label, Input: &input})
 	forget := platform.Live.Add(platform.LiveSocket{Kind: "plugin-console", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check, Close: closeWith})
 	defer forget()
@@ -577,7 +641,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			lastRenew = time.Now()
-			next, err := m.openConsole(ctx, r, p, c, g, t)
+			next, err := m.openConsole(ctx, r, on, t)
 			if err == nil {
 				nt, perr := url.Parse(next.Socket)
 				if perr != nil || nt.Host != s.host {

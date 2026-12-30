@@ -14,8 +14,6 @@ package storage
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -99,6 +97,11 @@ type Module struct {
 	Resources *connresources.Module
 	// HTTP reaches the stores; nil uses the default client.
 	HTTP *http.Client
+	// Verify and Caps check a run's token, for the gateway (gateway.go);
+	// Parts is where it keeps files that are being written.
+	Verify func(ctx context.Context, token string) (platform.User, bool)
+	Caps   func(ctx context.Context, token string) []string
+	Parts  string
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, resources *connresources.Module) (*Module, error) {
@@ -166,6 +169,12 @@ func (m *Module) load(ctx context.Context, workspace string) (Config, string, er
 	}
 	c.Configured, c.ConfiguredAt = err == nil, &at
 	return c, userID, err
+}
+
+// Configured says whether a workspace has chosen its storage.
+func (m *Module) Configured(ctx context.Context, workspace string) bool {
+	c, _, err := m.load(ctx, workspace)
+	return err == nil && c.Configured
 }
 
 // open connects to a workspace's store, as whoever configured it.
@@ -304,12 +313,7 @@ func (m *Module) runJob(r *http.Request) *string {
 	if !ok || !strings.HasPrefix(token, "wmia_") {
 		return nil
 	}
-	sum := sha256.Sum256([]byte(token))
-	var job string
-	if m.DB.QueryRow(r.Context(), `SELECT job_id::text FROM action_tokens WHERE digest=$1`, hex.EncodeToString(sum[:])).Scan(&job) != nil {
-		return nil
-	}
-	return &job
+	return m.tokenJob(r.Context(), token)
 }
 
 func jobID(j *string) string {
@@ -403,8 +407,7 @@ func (m *Module) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer body.Close()
-	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO storage_assets(workspace_id,key,reads,read_job,read_at) VALUES($1,$2,1,$3,now())
- ON CONFLICT(workspace_id,key) DO UPDATE SET reads=storage_assets.reads+1,read_job=$3,read_at=now()`, ws, key, job)
+	m.readBy(ctx, ws, key, job)
 	// Files are served as downloads, never rendered with the app's origin.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -465,9 +468,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "The store refused the file: "+err.Error())
 		return
 	}
-	u := workspaces.Caller(ctx)
-	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO storage_assets(workspace_id,key,size,content_type,written_by,written_job,written_at) VALUES($1,$2,$3,$4,$5,$6,now())
- ON CONFLICT(workspace_id,key) DO UPDATE SET size=$3,content_type=$4,written_by=$5,written_job=$6,written_at=now()`, ws, key, size, contentType, u.Username, job)
+	m.WrittenBy(ctx, ws, key, size, contentType, workspaces.Caller(ctx).Username, job)
 	platform.Audit(m.DB, r, "workspace.storage.write", ws+"/"+key, "success")
 	platform.JSON(w, 200, FileRef{S3: key, Size: size, ContentType: contentType})
 }

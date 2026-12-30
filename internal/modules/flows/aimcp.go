@@ -43,6 +43,8 @@ func (mcpNode) Spec() NodeSpec {
 				Description: "Its Streamable HTTP endpoint, such as https://mcp.example.com/mcp."},
 			{Name: "tools", Label: "Tools", Type: "fieldList",
 				Description: "Only these of the server's tools; empty offers them all."},
+			{Name: "excludeTools", Label: "Tools to leave out", Type: "fieldList",
+				Description: "Never these, also when the server adds to its tools later. Use this list or the other, not both."},
 		}}
 }
 
@@ -57,6 +59,9 @@ func (mcpNode) Check(n *Node, problem func(string, ...any)) {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			problem("give the MCP server's http or https address")
 		}
+	}
+	if len(stringList(n.Parameters["tools"])) > 0 && len(stringList(n.Parameters["excludeTools"])) > 0 {
+		problem("list the tools to offer or the ones to leave out, not both")
 	}
 }
 
@@ -76,6 +81,25 @@ func (mcpNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	out := readMCPResult(res)
+	if out.IsError {
+		return nil, errors.New(out.Text)
+	}
+	j := map[string]any{"text": out.Text}
+	if out.Structured != nil {
+		j["structured"] = out.Structured
+	}
+	return one([]Item{{JSON: j}}), nil
+}
+
+// mcpResult is what a tool call returned, as text.
+type mcpResult struct {
+	Text       string
+	Structured any
+	IsError    bool
+}
+
+func readMCPResult(raw json.RawMessage) mcpResult {
 	var out struct {
 		Content []struct {
 			Type string `json:"type"`
@@ -84,7 +108,7 @@ func (mcpNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		StructuredContent any  `json:"structuredContent"`
 		IsError           bool `json:"isError"`
 	}
-	_ = json.Unmarshal(res, &out)
+	_ = json.Unmarshal(raw, &out)
 	var text []string
 	for _, p := range out.Content {
 		if p.Type == "text" {
@@ -93,14 +117,7 @@ func (mcpNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 			text = append(text, "["+p.Type+" content]")
 		}
 	}
-	if out.IsError {
-		return nil, errors.New(strings.Join(text, "\n"))
-	}
-	j := map[string]any{"text": strings.Join(text, "\n")}
-	if out.StructuredContent != nil {
-		j["structured"] = out.StructuredContent
-	}
-	return one([]Item{{JSON: j}}), nil
+	return mcpResult{Text: strings.Join(text, "\n"), Structured: out.StructuredContent, IsError: out.IsError}
 }
 
 // mcpTool is a tool an MCP server lists.
@@ -180,54 +197,65 @@ func (r *graphRun) mcpSession(ctx context.Context, c *NodeCall, n *Node) (*mcpSe
 			return r.m.egressClient(ctx, 2*time.Minute).Do(req)
 		}
 	}
-	if _, err := sess.call(ctx, "initialize", map[string]any{"protocolVersion": mcpProtocol, "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "WeManageIt", "version": version.Version}}); err != nil {
-		return nil, fmt.Errorf("could not open a session with the MCP server: %w", err)
+	if err := sess.open(ctx, stringList(p["tools"]), stringList(p["excludeTools"])); err != nil {
+		return nil, err
 	}
-	_ = sess.notify(ctx, "notifications/initialized")
+	r.store.mu.Lock()
+	r.store.mcp[key] = sess
+	r.store.mu.Unlock()
+	return sess, nil
+}
+
+// open starts the session and lists the server's tools: only tools, when
+// it names some, and never those of exclude.
+func (s *mcpSession) open(ctx context.Context, tools, exclude []string) error {
+	if _, err := s.call(ctx, "initialize", map[string]any{"protocolVersion": mcpProtocol, "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "WeManageIt", "version": version.Version}}); err != nil {
+		return fmt.Errorf("could not open a session with the MCP server: %w", err)
+	}
+	_ = s.notify(ctx, "notifications/initialized")
 	allow := map[string]bool{}
-	for _, t := range stringList(p["tools"]) {
+	for _, t := range tools {
 		allow[t] = true
 	}
+	// A tool to leave out that the server does not have is no error: it may
+	// have been renamed or removed since.
 	cursor := ""
 	for page := 0; page < 20; page++ {
 		params := map[string]any{}
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		res, err := sess.call(ctx, "tools/list", params)
+		res, err := s.call(ctx, "tools/list", params)
 		if err != nil {
-			return nil, fmt.Errorf("could not list the MCP server's tools: %w", err)
+			return fmt.Errorf("could not list the MCP server's tools: %w", err)
 		}
 		var list struct {
 			Tools      []mcpTool `json:"tools"`
 			NextCursor string    `json:"nextCursor"`
 		}
 		if err := json.Unmarshal(res, &list); err != nil {
-			return nil, errors.New("the MCP server's tool list is not valid")
+			return errors.New("the MCP server's tool list is not valid")
 		}
 		for _, t := range list.Tools {
-			if !toolName.MatchString(t.Name) || (len(allow) > 0 && !allow[t.Name]) {
+			if !toolName.MatchString(t.Name) || (len(allow) > 0 && !allow[t.Name]) || slices.Contains(exclude, t.Name) {
 				continue
 			}
 			if t.InputSchema == nil {
 				t.InputSchema = map[string]any{"type": "object", "properties": map[string]any{}}
 			}
-			sess.tools = append(sess.tools, t)
+			s.tools = append(s.tools, t)
 		}
 		if cursor = list.NextCursor; cursor == "" {
 			break
 		}
 	}
 	for name := range allow {
-		if !slices.ContainsFunc(sess.tools, func(t mcpTool) bool { return t.Name == name }) {
-			return nil, fmt.Errorf("the MCP server has no tool %s", name)
+		if !slices.ContainsFunc(s.tools, func(t mcpTool) bool { return t.Name == name }) {
+			return fmt.Errorf("the MCP server has no tool %s", name)
 		}
 	}
-	r.store.mu.Lock()
-	r.store.mcp[key] = sess
-	r.store.mu.Unlock()
-	return sess, nil
+	return nil
 }
 
 func (s *mcpSession) headers() map[string]string {

@@ -1,0 +1,181 @@
+/* Cloud (docs/CLOUD.md): a share of a limit, the Create Server page and its
+   summary. */
+.cl-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+}
+.cl-share .meter-track {
+  flex: 0 1 120px;
+  min-width: 80px;
+  margin: 0;
+}
+.cl-limits {
+  display: grid;
+  gap: var(--space-14);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-limits li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+}
+.cl-limits .meter-track {
+  margin: 0;
+}
+.cl-limits span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cl-half {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--gap);
+}
+/* Panels in a dialog, which sets no space between its parts. */
+.cl-gap {
+  margin-block: var(--gap);
+}
+.cl-half.cl-top {
+  align-items: start;
+  margin-top: var(--space-12);
+}
+/* Resources: the filters keep the heading's inset, and the panel is the
+   table's frame. */
+.cl-list .filter-bar {
+  margin: 0;
+  padding: var(--space-12) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.cl-list .table-wrap {
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-panel) - 1px)
+    calc(var(--radius-panel) - 1px);
+}
+.cl-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--gap);
+}
+.cl-create > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+.cl-summary {
+  position: sticky;
+  top: var(--space-20);
+}
+.cl-price {
+  margin: 0 0 var(--space-12);
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cl-price small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.cl-summary button.primary {
+  width: 100%;
+}
+.cl-sizes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cl-sizes label {
+  display: grid;
+  grid-template-columns:
+    18px minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.4fr)
+    auto;
+  align-items: center;
+  gap: var(--space-14);
+  padding: var(--space-12) var(--panel-pad);
+  border-top: 1px solid var(--divider);
+  cursor: pointer;
+}
+.cl-sizes label:first-of-type {
+  border-top: 0;
+}
+.cl-sizes label:has(input:checked) {
+  background: var(--selected);
+}
+.cl-sizes input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.cl-sizes span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cl-checks {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-16) 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.cl-days button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+  color: var(--cyan);
+}
+.cl-rules {
+  display: grid;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+.cl-rules > div {
+  display: grid;
+  grid-template-columns: 110px 150px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-12);
+}
+.cl-rules .field {
+  margin-bottom: 0;
+}
+@media (max-width: 1150px) {
+  .cl-create {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cl-summary {
+    position: static;
+  }
+}
+@media (max-width: 800px) {
+  .cl-sizes label {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+  }
+  .cl-sizes label > span:nth-of-type(1),
+  .cl-sizes label > span:nth-of-type(2) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    color: var(--secondary);
+    font-size: var(--text-detail);
+  }
+  .cl-sizes label > span:nth-of-type(2) {
+    grid-row: 3;
+  }
+  .cl-rules > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--divider);
+  }
+}

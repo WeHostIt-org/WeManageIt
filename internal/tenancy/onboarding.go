@@ -10,7 +10,8 @@ import (
 
 // Getting started (phase TN6, docs/TENANTS.md "Getting Started"). A new
 // tenant's Owners and Admins see a short list on its Overview until every
-// step is done or they dismiss it: see the servers the provider offers,
+// step is done or they dismiss it: see the servers the provider offers (or
+// connect one, where it allows that),
 // run a first Stack, invite people, require a second factor, and brand the
 // tenant and connect its domain where the platform offers those. Each step
 // is read from what the tenant has, never stored, so the list stays right
@@ -46,6 +47,7 @@ func (m *Module) onboarding(ctx context.Context, a Access) (Onboarding, error) {
 	if m.kinds["stacks"] {
 		stacks = "(SELECT count(*) FROM stacks WHERE tenant_id=$1)"
 	}
+	var ownServers bool
 	var servers, stackCount, members, invitations, domains int
 	var mfa, brand, dismissed bool
 	err := m.DB.QueryRow(ctx, `SELECT
@@ -56,13 +58,18 @@ func (m *Module) onboarding(ctx context.Context, a Access) (Onboarding, error) {
  (SELECT count(*) FROM tenant_domains WHERE tenant_id=$1 AND status='verified'),
  COALESCE((SELECT mfa_required FROM tenant_policies WHERE tenant_id=$1),false),
  COALESCE((SELECT logo IS NOT NULL OR icon IS NOT NULL OR accent_light<>'' OR accent_dark<>'' OR sign_in_text<>'' FROM tenant_branding WHERE tenant_id=$1),false),
- COALESCE((SELECT dismissed FROM tenant_onboarding WHERE tenant_id=$1),false)`, int64(a.Tenant)).
-		Scan(&servers, &stackCount, &members, &invitations, &domains, &mfa, &brand, &dismissed)
+ COALESCE((SELECT dismissed FROM tenant_onboarding WHERE tenant_id=$1),false),
+ COALESCE((SELECT x.own_servers AND COALESCE(p.own_servers,true) FROM tenants x LEFT JOIN tenants p ON p.id=x.parent_tenant_id WHERE x.id=$1),false)`, int64(a.Tenant)).
+		Scan(&servers, &stackCount, &members, &invitations, &domains, &mfa, &brand, &dismissed, &ownServers)
 	if err != nil {
 		return Onboarding{}, err
 	}
+	first := "See Your Servers"
+	if ownServers && servers == 0 {
+		first = "Connect Your First Server"
+	}
 	all := []Step{
-		{Key: "servers", Label: "See Your Servers", Section: "tenant/servers", Done: servers > 0},
+		{Key: "servers", Label: first, Section: "tenant/servers", Done: servers > 0},
 		{Key: "stack", Label: "Run Your First Stack", Section: "tenant/stacks", Done: stackCount > 0},
 		{Key: "invite", Label: "Invite Your Team", Section: "tenant/invitations", Done: members > 1 || invitations > 1},
 		{Key: "mfa", Label: "Require a Second Factor", Section: "tenant/policy", Done: mfa},

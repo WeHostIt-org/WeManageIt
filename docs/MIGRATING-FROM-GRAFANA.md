@@ -29,7 +29,7 @@ Metrics and logs of your servers arrive through the agents you already have. An 
 
 ## What is different
 
-[Grafana feature parity](GRAFANA-PARITY.md) goes through 103 features one by one and says which match, which are partly there and which are not built. Read it for the panels and data sources you depend on. PromQL is WeManageIt's own implementation; [what it was checked against](PROMQL-CONFORMANCE.md) is written down.
+[Grafana feature parity](GRAFANA-PARITY.md) goes through 103 features one by one and says which match, which are partly there and which are not built. Read it for the panels and data sources you depend on. PromQL is WeManageIt's own implementation; [what it was checked against](PROMQL-CONFORMANCE.md) is written down. [Grafana Comparison](GRAFANA-COMPARISON.md) shows the same dashboard over the same data in both, measured for every release.
 
 ## What does not come over
 

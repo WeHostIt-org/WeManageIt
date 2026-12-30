@@ -11,9 +11,26 @@
 
 ## Effect
 
-- shop \@everyone \[x\]\(y\) restarts: 1 open alert(s) now
+- shop \@everyone \[x\]\(y\) restarts: 1 open alert(s) now, owned by Shop Team
+  - Refused by a deploy policy: Baseline: web runs as root
+  - Deploy policy warning: Baseline: web has no memory limit
+  - Readiness of Shop: Silver (71%)
+  - Readiness of Mail: below the lowest level (0%)
 - Watched by: Shop
 - Expected interruption: about 42s, as the last updates took.
+
+## Release Notes
+
+`registry.example.com/web` `v1.4.0`, from <https://github.com/team/web/releases/tag/v1.4.0>:
+
+````text
+Thanks @someone
+```
+/merge
+```
+````
+
+There is more on that page.
 
 ## Going Back
 

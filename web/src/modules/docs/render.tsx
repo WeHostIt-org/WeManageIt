@@ -1,4 +1,10 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ExternalLink, Info, Lightbulb, Link2, Paperclip } from "lucide-react";
 import { AlertTriangle, OctagonAlert, ShieldAlert } from "lucide-react";
@@ -19,6 +25,8 @@ import {
   liveRefsOf,
 } from "./model";
 import { LiveBlock, LiveProvider } from "./Live";
+import { InTenant } from "../../lib/in-tenant";
+import { Diagram, Picture } from "../../components/DiagramViewer";
 import { useTheme } from "./useTheme";
 
 // The Docs workspace's Markdown view. Pages are written by people, so the
@@ -77,7 +85,7 @@ function docsCtx(view: View): Ctx {
         );
       if (image) {
         if (loads(href))
-          return <img className="docs-image" src={href} alt={text} />;
+          return <Picture className="docs-image" src={href} alt={text} />;
         // Never fetched: shown as a link the reader may choose to open.
         const t = linkTarget(href, view.path);
         if (t.kind !== "external") return <span>{text || href}</span>;
@@ -205,7 +213,7 @@ export function Mermaid({ source }: { source: string }) {
   if (state.kind === "ok")
     return (
       <figure className="docs-diagram">
-        <img src={state.src} alt="Diagram" />
+        <Diagram src={state.src} alt="Diagram" />
         <details>
           <summary>Diagram Source</summary>
           <pre tabIndex={0}>
@@ -380,8 +388,9 @@ function render(
 export function DocsMarkdown({ source, view }: { source: string; view: View }) {
   const blocks = parse(source, slugger());
   const ctx = docsCtx(view);
+  const inTenant = useContext(InTenant);
   return (
-    <LiveProvider refs={liveRefsOf(source)} page={view.page}>
+    <LiveProvider refs={inTenant ? [] : liveRefsOf(source)} page={view.page}>
       <div
         className="wiki-prose docs-prose"
         onClick={(e) => {

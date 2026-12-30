@@ -79,6 +79,9 @@ BEGIN
  FOR p IN SELECT o.oid::regprocedure AS f FROM pg_proc o WHERE o.pronamespace=current_schema()::regnamespace AND o.proname LIKE 'wmi\_quota\_%' LOOP
   EXECUTE format('DROP FUNCTION %s', p.f);
  END LOOP;
+ FOR t IN SELECT unnest(ARRAY['flows','schedules','http_routes']) AS name LOOP
+  EXECUTE format('ALTER TABLE IF EXISTS %I DROP COLUMN IF EXISTS platform_workspace', t.name);
+ END LOOP;
  FOR t IN SELECT name FROM tenancy_tables LOOP
   IF to_regclass(quote_ident(t.name)) IS NULL THEN CONTINUE; END IF;
   FOR p IN SELECT polname FROM pg_policy WHERE polrelid=to_regclass(quote_ident(t.name)) AND polname LIKE 'tenant\_%' LOOP
@@ -92,11 +95,12 @@ BEGIN
   END IF;
  END LOOP;
 END $$;
-DROP TABLE IF EXISTS tenant_secret_requests, tenant_secret_settings, tenant_secrets;
+DROP VIEW IF EXISTS tenant_reseller_managers;
+DROP TABLE IF EXISTS tenant_export_parts, tenant_exports, tenant_erasures, tenant_health, tenant_resellers, tenant_quick_access, tenant_data_keys, tenant_secret_requests, tenant_secret_settings, tenant_secrets;
 DROP TABLE IF EXISTS tenant_billing_events, tenant_billing_signals, tenant_billing_links, tenant_billing_settings;
-DROP TABLE IF EXISTS tenant_domain_sessions, tenant_branding, tenant_domains, tenant_onboarding;
+DROP TABLE IF EXISTS tenant_domain_sessions, tenant_mail, tenant_branding, tenant_domains, tenant_onboarding;
 DROP TABLE IF EXISTS tenant_node_shares, tenant_nodes, tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
-DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
+DROP TABLE IF EXISTS tenant_telemetry_usage, tenant_telemetry, tenant_group_members, tenant_groups, tenant_roles, tenant_saml_assertions, tenant_identities, tenant_group_mappings, tenant_email_domains, tenant_identity_providers, tenant_password_checks, tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
 ALTER TABLE IF EXISTS search_docs DROP COLUMN IF EXISTS tenant_id;
 ALTER TABLE IF EXISTS search_blind DROP COLUMN IF EXISTS tenant_id;

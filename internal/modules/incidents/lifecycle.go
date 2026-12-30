@@ -60,6 +60,14 @@ func (m *Module) fire(ctx context.Context, p *pending) {
 	if len(list) > 0 {
 		m.signal()
 	}
+	if inTenant(ctx) {
+		// Flows, ChatOps and Notifications routes are the platform's; open
+		// pages of the tenant refresh.
+		if len(list) > 0 && m.Refresh != nil {
+			m.Refresh(ctx)
+		}
+		return
+	}
 	// The alert raised when nobody could be paged closes once someone
 	// takes the incident.
 	for _, c := range list {

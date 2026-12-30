@@ -315,10 +315,10 @@ func TestProveRouting(t *testing.T) {
 	}))
 	defer direct.Close()
 	ctx := context.Background()
-	if got := proofModule(direct.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token); !got.OK || got.Status != 200 || got.Via != "http" {
+	if got := proofModule(direct.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token, false); !got.OK || got.Status != 200 || got.Via != "http" {
 		t.Errorf("direct: %+v", got)
 	}
-	if got := proofModule(direct.Listener.Addr().String()).proveRouting(ctx, "status.example.test", "other"); got.OK || got.Status != 404 || !strings.Contains(got.Error, "404") {
+	if got := proofModule(direct.Listener.Addr().String()).proveRouting(ctx, "status.example.test", "other", false); got.OK || got.Status != 404 || !strings.Contains(got.Error, "404") {
 		t.Errorf("wrong token: %+v", got)
 	}
 
@@ -336,7 +336,7 @@ func TestProveRouting(t *testing.T) {
 		http.Redirect(w, r, "https://"+r.Host+":"+tlsPort+r.URL.Path, http.StatusMovedPermanently)
 	}))
 	defer redirect.Close()
-	if got := proofModule(redirect.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token); !got.OK || got.Via != "https" {
+	if got := proofModule(redirect.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token, false); !got.OK || got.Via != "https" {
 		t.Errorf("redirected to https: %+v", got)
 	}
 
@@ -345,14 +345,14 @@ func TestProveRouting(t *testing.T) {
 		http.Redirect(w, r, "https://elsewhere.example.test:"+tlsPort+r.URL.Path, http.StatusFound)
 	}))
 	defer away.Close()
-	if got := proofModule(away.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token); got.OK || !strings.Contains(got.Error, "another host") {
+	if got := proofModule(away.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token, false); got.OK || !strings.Contains(got.Error, "another host") {
 		t.Errorf("other host: %+v", got)
 	}
 
 	// Another site answering 200, and Cloudflare's 1014.
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>welcome</html>")) }))
 	defer other.Close()
-	if got := proofModule(other.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token); got.OK || !strings.Contains(got.Error, "not with this domain's token") {
+	if got := proofModule(other.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token, false); got.OK || !strings.Contains(got.Error, "not with this domain's token") {
 		t.Errorf("other site: %+v", got)
 	}
 	cf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +362,7 @@ func TestProveRouting(t *testing.T) {
 		w.Write([]byte("<title>Error 1014</title> CNAME Cross-User Banned"))
 	}))
 	defer cf.Close()
-	got := proofModule(cf.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token)
+	got := proofModule(cf.Listener.Addr().String()).proveRouting(ctx, "status.example.test", token, false)
 	if got.OK || !strings.Contains(got.Error, "1014") {
 		t.Errorf("cloudflare 1014: %+v", got)
 	}
@@ -374,7 +374,7 @@ func TestProveRouting(t *testing.T) {
 	// Nothing listening.
 	dead := proofModule("127.0.0.1:1")
 	start := time.Now()
-	if got := dead.proveRouting(ctx, "status.example.test", token); got.OK || got.Error == "" {
+	if got := dead.proveRouting(ctx, "status.example.test", token, false); got.OK || got.Error == "" {
 		t.Errorf("refused: %+v", got)
 	}
 	if time.Since(start) > 15*time.Second {

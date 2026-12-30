@@ -20,6 +20,8 @@ import {
   useKinds,
   useProjects,
 } from "./shared";
+import { DatabaseUseTable } from "./UsedBy";
+import { databaseOverlay, type DatabaseUse } from "./databaseUse";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import type { PathsView } from "../firewall/Paths";
@@ -38,6 +40,9 @@ function focusFromHash() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
   return q.get("focus") ?? "";
 }
+
+const plural = (n: number, word: string) =>
+  `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 // ServiceMap is the interactive map (§10.3): focus with depth, a grouped
 // overview for large estates, filters, layers, saved views and a table
@@ -61,6 +66,8 @@ export default function ServiceMap() {
     [protection, setProtection] = useState(false),
     [table, setTable] = useState(false),
     [showPaths, setShowPaths] = useState(false),
+    [showDatabases, setShowDatabases] = useState(false),
+    [databases, setDatabases] = useState<DatabaseUse[]>([]),
     [paths, setPaths] = useState<PathsView | null>(null),
     [pathClass, setPathClass] = useState(""),
     [pathServer, setPathServer] = useState(""),
@@ -129,6 +136,19 @@ export default function ServiceMap() {
     // Live enough: health is recomputed every 15 seconds on the server.
     return poll(load, 15000);
   }, [query]);
+  useEffect(() => {
+    if (!showDatabases) return;
+    const read = () =>
+      api<DatabaseUse[]>("/inventory/database-use")
+        .then(setDatabases)
+        .catch((e: unknown) => setError(message(e)));
+    void read();
+    return poll(read, 60000);
+  }, [showDatabases]);
+  const uses = useMemo(
+    () => databaseOverlay(showDatabases ? databases : [], graph?.nodes ?? []),
+    [showDatabases, databases, graph],
+  );
   useEffect(() => {
     if (!showPaths) return;
     const read = () =>
@@ -494,6 +514,14 @@ export default function ServiceMap() {
         <label className="check">
           <input
             type="checkbox"
+            checked={showDatabases}
+            onChange={(e) => setShowDatabases(e.target.checked)}
+          />{" "}
+          Database Use
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
             checked={table}
             onChange={(e) => setTable(e.target.checked)}
           />{" "}
@@ -550,6 +578,13 @@ export default function ServiceMap() {
           </span>
         </div>
       )}
+      {showDatabases && (
+        <p className="muted small">
+          {uses.edges.length === 0
+            ? "No Stack was found to use a database."
+            : `${plural(uses.edges.length, "link")} between Stacks and databases. A dotted link marked “maybe” comes from a container's name alone.`}
+        </p>
+      )}
       <ErrorBox error={error} />
       {graph?.truncated && (
         <p className="muted small">
@@ -557,7 +592,10 @@ export default function ServiceMap() {
           or focus.
         </p>
       )}
-      {graph && graph.nodes.length === 0 && groupNodes.length === 0 ? (
+      {graph &&
+      graph.nodes.length === 0 &&
+      groupNodes.length === 0 &&
+      uses.nodes.length === 0 ? (
         <Empty title="Nothing to Map">
           No assets yet, or filters hide them.
         </Empty>
@@ -566,6 +604,7 @@ export default function ServiceMap() {
           {table ? (
             <>
               <MapTable graph={graph} kindName={(k) => kindLabel(kinds, k)} />
+              {showDatabases && <DatabaseUseTable list={databases} />}
               {showPaths && (
                 <TableWrap>
                   <table aria-label="Network paths on the map">
@@ -596,8 +635,13 @@ export default function ServiceMap() {
           ) : (
             <GraphView
               label="Service map"
-              nodes={[...groupNodes, ...viewNodes, ...overlay.nodes]}
-              edges={[...groupEdges, ...edges, ...overlay.edges]}
+              nodes={[
+                ...groupNodes,
+                ...viewNodes,
+                ...uses.nodes,
+                ...overlay.nodes,
+              ]}
+              edges={[...groupEdges, ...edges, ...uses.edges, ...overlay.edges]}
               selected={selected || graph?.focus}
               onSelect={select}
               height={620}

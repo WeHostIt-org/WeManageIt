@@ -15,7 +15,8 @@ import {
   useOnboarding,
 } from "../onboarding/model";
 import TourPlayer from "../onboarding/Tour";
-import { tenantTour, type TourStep } from "../onboarding/tours";
+import { tourLanguage } from "../onboarding/languages";
+import { tenantTour, translated, type Tour } from "../onboarding/tours";
 import { OnboardingSettingsCard } from "../settings/Onboarding";
 import { roleLabel, type TenantAccess } from "./types";
 
@@ -91,7 +92,7 @@ export default function TenantWelcome({
       >
         <h2 id="tenant-welcome">Welcome to {current.name}</h2>
         {!current.support && (
-          <p>Your role here is {roleLabel(current.role)}.</p>
+          <p>Your role here is {roleLabel(current.role, current.roleName)}.</p>
         )}
         <div className="ob-actions">
           <button type="button" className="primary" onClick={() => startTour()}>
@@ -144,15 +145,20 @@ export function TenantOnboarding({
   onOpen: (tab: string) => void;
 }) {
   const s = useOnboarding();
-  const [playing, setPlaying] = useState<TourStep[] | null>(null);
+  const [playing, setPlaying] = useState<Tour | null>(null);
   const latest = useRef(tabs);
   latest.current = tabs;
   const opened = useRef(false);
   useEffect(() => {
     void loadOnboarding("/tenant/my-onboarding").catch(() => {});
-    const play = () => setPlaying(tenantTour(latest.current).steps);
+    let live = true;
+    const play = async () => {
+      const language = await tourLanguage();
+      if (live) setPlaying(translated(tenantTour(latest.current), language));
+    };
     window.addEventListener(openTourEvent, play);
     return () => {
+      live = false;
       window.removeEventListener(openTourEvent, play);
       clearOnboarding();
     };
@@ -170,15 +176,14 @@ export function TenantOnboarding({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, quiet]);
   if (!playing) return null;
-  const tour = tenantTour(tabs);
   return (
     <TourPlayer
-      tour={tour}
-      steps={playing}
+      tour={playing}
+      steps={playing.steps}
       onOpen={() => {}}
       onEnd={(how) => {
         setPlaying(null);
-        if (!quiet) void saveTour("core", tour.version, how).catch(() => {});
+        if (!quiet) void saveTour("core", playing.version, how).catch(() => {});
       }}
     />
   );

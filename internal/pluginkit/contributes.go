@@ -103,6 +103,11 @@ type Contributes struct {
 	// SecretRotators rotate tokens a provider issues, for Secrets
 	// Management (API 23, api23.go).
 	SecretRotators []SecretRotator `json:"secretRotators,omitempty"`
+	// SignOn registers apps with an identity provider (API 24, signon.go).
+	SignOn *SignOn `json:"signOn,omitempty"`
+	// WorkCustomer tells agents about a request's customer (API 24,
+	// workcustomer.go).
+	WorkCustomer *WorkCustomer `json:"workCustomer,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
 	// run by name (API 20, tools.go).
 	Tools []Tool `json:"tools,omitempty"`
@@ -289,9 +294,11 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants16()...)
 	out = append(out, m.grants17()...)
 	out = append(out, m.grants23()...)
+	out = append(out, m.grants24()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
 	out = append(out, m.grants22()...)
+	out = append(out, m.tenancyGrants()...)
 	out = append(out, m.defaultGrants()...)
 	sort.Strings(out)
 	return out

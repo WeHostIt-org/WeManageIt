@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -51,6 +53,9 @@ type Module struct {
 	// running plugin handler, for this request: a status of 0 lets it
 	// through as the user, otherwise the status and message are returned.
 	PluginTokens func(r *http.Request, token string) (u platform.User, status int, message string)
+	// PluginContext, when set, gives such a request the tenant its
+	// handler runs for.
+	PluginContext func(ctx context.Context, token string) context.Context
 	// AITokens verifies AI keys ("wmik_") and OAuth access tokens
 	// ("wmio_") of AI clients (docs/MCP.md). They reach the MCP endpoint
 	// only; a status of 0 lets the request through as the person with the
@@ -112,8 +117,10 @@ type Module struct {
 	tenantSignIn atomic.Pointer[TenantSignIn]
 	tenantDomain atomic.Pointer[TenantDomain]
 	// tenantSession binds a session issued on a tenant's domain (TN6).
-	tenantSession atomic.Pointer[TenantSession]
-	tenantStaff   atomic.Pointer[TenantStaff]
+	tenantSession   atomic.Pointer[TenantSession]
+	tenantRules     atomic.Pointer[TenantRules]
+	tenantProviders atomic.Pointer[TenantProviders]
+	tenantStaff     atomic.Pointer[TenantStaff]
 }
 
 // Settle waits for the work finished after answering a request, such as
@@ -159,6 +166,11 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 	ed := m.Edition.Manifest()
 	out := map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion},
 		"edition": ed.Edition, "product": ed.Product, "family": ed.Family, "modules": ed.Modules}
+	byEmail := len(providers) > 0
+	if o := m.ofTenants(); !byEmail && o != nil {
+		byEmail = o.SignInRoutes(r.Context())
+	}
+	out["emailSignIn"] = byEmail
 	if m.Demo != nil {
 		out["demo"] = m.Demo
 	}
@@ -306,6 +318,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	}
 	m.accountSucceeded(r.Context(), subject, factorPassword)
 	m.accountSucceeded(r.Context(), local, factorPassword)
+	m.tenantPasswordUsed(r.Context(), u.ID, c.Password)
 	r = r.WithContext(platform.WithUser(r.Context(), u))
 	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), epochProof{}, epoch), "pwd")), u, false)
 }
@@ -429,7 +442,14 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	if err == nil {
 		err = m.bindSession(r.Context(), tx, sessionID, r)
 	}
+	// The hook can refuse with words for the person (a tenant's limit).
+	var refused interface{ SessionRefused() string }
+	if errors.As(err, &refused) {
+		platform.Error(w, 403, refused.SessionRefused())
+		return "", 0, false
+	}
 	if err != nil {
+		slog.ErrorContext(r.Context(), "A session could not be created", "error", err)
 		platform.Error(w, 500, "Session creation failed")
 		return "", 0, false
 	}

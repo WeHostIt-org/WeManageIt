@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,18 +151,25 @@ func fakeCloudflare(t *testing.T, events func() []map[string]any) (*httptest.Ser
 		switch {
 		case r.URL.Path == "/zones":
 			io.WriteString(w, `{"success":true,"errors":[],"result":[{"id":"0123456789abcdef0123456789abcdef","name":"example.com","status":"active","paused":false,"plan":{"name":"Free Website"}}]}`)
-		case strings.HasSuffix(r.URL.Path, "/dns_records") && r.URL.Query().Get("type") == "A":
+		case strings.HasSuffix(r.URL.Path, "/dns_records") && (r.URL.Query().Get("type") == "A" || r.URL.Query().Get("type") == ""):
 			io.WriteString(w, `{"success":true,"errors":[],"result":[{"id":"rec1","name":"www.example.com","type":"A","content":"100.24.0.10","proxied":true},{"id":"rec2","name":"origin.example.com","type":"A","content":"100.24.0.10","proxied":false},{"id":"rec3","name":"bad","type":"A","content":"nope","proxied":false}]}`)
 		case strings.HasSuffix(r.URL.Path, "/dns_records"):
 			io.WriteString(w, `{"success":true,"errors":[],"result":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/settings/security_level"):
 			io.WriteString(w, `{"success":true,"errors":[],"result":{"id":"security_level","value":"medium"}}`)
+		case strings.HasSuffix(r.URL.Path, "/dnssec"):
+			io.WriteString(w, `{"success":true,"errors":[],"result":{"status":"disabled"}}`)
 		case r.URL.Path == "/graphql":
 			var q struct {
 				Query     string         `json:"query"`
 				Variables map[string]any `json:"variables"`
 			}
 			json.NewDecoder(r.Body).Decode(&q)
+			if strings.Contains(q.Query, "botScore") {
+				io.WriteString(w, `{"data":{"viewer":{"zones":[{"httpRequestsAdaptiveGroups":[{"count":50,"dimensions":{"botScore":1,"botScoreSrcName":"Heuristics"}},{"count":20,"dimensions":{"botScore":12,"botScoreSrcName":"Machine Learning"}},
+{"count":900,"dimensions":{"botScore":"95","botScoreSrcName":"Machine Learning"}},{"count":30,"dimensions":{"botScore":1,"botScoreSrcName":"Verified Bot"}},{"count":7,"dimensions":{"botScore":0,"botScoreSrcName":"Not Computed"}}]}]}},"errors":null}`)
+				return
+			}
 			if !strings.Contains(q.Query, "firewallEventsAdaptive") || q.Variables["zoneTag"] != "0123456789abcdef0123456789abcdef" {
 				t.Errorf("query %+v", q)
 			}
@@ -194,6 +202,7 @@ func TestCloudflare(t *testing.T) {
 		}
 	})
 	f.m.CloudflareAPI, f.m.Client = srv.URL, srv.Client()
+	f.m.ResolveName = func(context.Context, string) error { return nil }
 	if code, _ := f.call("admin", "POST", "/api/firewall/cloudflare/connections", CloudflareInput{Name: "Main", Token: ""}); code != 400 {
 		t.Fatalf("no token %d", code)
 	}
@@ -229,6 +238,19 @@ func TestCloudflare(t *testing.T) {
 	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM fw_cloudflare_dns`).Scan(&records)
 	if records != 2 {
 		t.Fatalf("records %d", records)
+	}
+	// Bot scores and the audit of the zone's records, read once an hour.
+	z := v.Connections[0].Zones[0]
+	if z.Bots == nil || z.Bots.Message != "" || z.Bots.Automated != 50 || z.Bots.LikelyAutomated != 20 || z.Bots.LikelyHuman != 900 || z.Bots.Verified != 30 || z.Bots.NotScored != 7 || z.Bots.Sources[0].Key != "Machine Learning" {
+		t.Fatalf("bots %+v", z.Bots)
+	}
+	if z.DNS == nil || z.DNS.Message != "" || z.DNS.DNSSEC != "disabled" || !slices.ContainsFunc(z.DNS.Findings, func(d DNSFinding) bool {
+		return d.Kind == "origin_exposed" && d.Name == "origin.example.com"
+	}) {
+		t.Fatalf("dns audit %+v", z.DNS)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(*calls), func(c string) bool { return !strings.HasSuffix(c, "/dnssec") })); n != 1 {
+		t.Fatalf("audited %d times within an hour", n)
 	}
 	for _, e := range v.Recent {
 		if e.Source != "cloudflare" || e.ASN == 0 {

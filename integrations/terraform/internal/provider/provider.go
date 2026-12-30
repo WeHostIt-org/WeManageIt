@@ -89,5 +89,5 @@ func (p *wmiProvider) Resources(context.Context) []func() resource.Resource {
 }
 
 func (p *wmiProvider) DataSources(context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{newEnvironmentsDataSource, newGroupsDataSource, newRolesDataSource}
+	return []func() datasource.DataSource{newEnvironmentsDataSource, newGroupsDataSource, newRolesDataSource, newAccountDataSource}
 }

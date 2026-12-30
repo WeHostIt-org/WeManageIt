@@ -576,7 +576,8 @@
   color: var(--secondary);
   padding: 0 var(--space-4);
 }
-.ox-checks .check {
+.ox-checks .check,
+.ox-mapping > .check {
   margin: 0;
 }
 .ox-pair {
@@ -1103,4 +1104,76 @@ a.button.ox-explore-link {
 
 .ox-result {
   margin-block-start: var(--space-16);
+}
+/* Pull Sources: one panel for each way data is fetched. */
+.ox-panels {
+  display: grid;
+  gap: var(--gap);
+}
+.ox-panels > * {
+  min-width: 0;
+}
+/* A choice between a few kinds, each with a line on what it means. */
+.ox-choice {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  justify-items: stretch;
+}
+.ox-choice label {
+  display: flex;
+  gap: var(--space-10);
+  align-items: flex-start;
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-inset);
+  cursor: pointer;
+}
+.ox-choice label:has(:checked) {
+  border-color: var(--cyan);
+}
+.ox-choice input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.ox-choice small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-value {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 8rem auto;
+  gap: var(--space-8) var(--space-12);
+  align-items: end;
+}
+.ox-value .field {
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 40rem) {
+  .ox-value {
+    grid-template-columns: 1fr auto;
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--divider);
+  }
+  .ox-value .field:not(:nth-child(3)) {
+    grid-column: 1 / -1;
+  }
+}
+.ox-hear {
+  margin: var(--space-16) 0;
+}
+.ox-becomes {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ox-hear td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.ox-answers {
+  display: grid;
+  gap: var(--space-4);
+  max-height: 18rem;
+  overflow: auto;
+  padding: var(--space-12);
 }

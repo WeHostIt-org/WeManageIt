@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../../components/DiagramViewer";
 import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
@@ -68,7 +69,7 @@ function FilePreview({ file, at }: { file: ItemFile; at: At }) {
         </a>
       </header>
       {kind === "image" && (
-        <img
+        <Enlargeable
           className="nd-file-media"
           src={url}
           alt={ref.fileName}

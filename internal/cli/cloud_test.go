@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,7 +14,7 @@ import (
 // TestCloudReadsOnly reads Cloud with GET requests only, and prints what a
 // provider named without its control characters.
 func TestCloudReadsOnly(t *testing.T) {
-	methods := []string{}
+	methods, saved := []string{}, ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods = append(methods, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		switch r.URL.Path {
@@ -29,6 +30,20 @@ func TestCloudReadsOnly(t *testing.T) {
 			w.Write([]byte(`[{"kind":"resize","origin":"manual","serverName":"web-1","connection":"Main","state":"done","request":{"type":"cx32"},"requestedBy":"kim","createdAt":"2026-12-10T10:00:00Z"}]`))
 		case "/api/cloud/findings":
 			w.Write([]byte(`{"findings":[{"kind":"stopped","name":"web-1","connection":"Main","monthly":"3.79","currency":"EUR","reason":"Stopped; the provider still bills a stopped server"}],"monthly":{"EUR":"3.79"}}`))
+		case "/api/cloud/resources":
+			w.Write([]byte(`{"resources":[{"kind":"volume","name":"data\u001b[2J","connection":"Main","sizeGb":50,"monthly":"2.20","currency":"EUR","origin":"found"}],"restricted":false}`))
+		case "/api/cloud/spend":
+			w.Write([]byte(`{"month":"2026-12","by":"customer","since":"2026-12-01","totals":[{"currency":"EUR","servers":2,"spent":"5.10","forecast":"7.58"}],"rows":[{"label":"Acme","currency":"EUR","servers":1,"spent":"2.50","forecast":"3.79","revenue":"12.50","margin":"8.71"}]}`))
+		case "/api/cloud/quotas":
+			w.Write([]byte(`[{"connection":"Main","name":"Servers","used":9,"most":10,"percent":90}]`))
+		case "/api/cloud/providers/c1/catalog":
+			w.Write([]byte(`{"currency":"EUR","types":[{"id":"cx32","vcpus":4,"memoryMb":8192,"diskGb":80,"prices":{"nbg1":"6.80"}},{"id":"cx22","vcpus":2,"memoryMb":4096,"diskGb":40,"prices":{"nbg1":"3.79"},"allowed":true},{"id":"old","prices":{"nbg1":"1.00"},"deprecated":true}]}`))
+		case "/api/cloud/settings":
+			if r.Method == "PUT" {
+				in, _ := io.ReadAll(r.Body)
+				saved = string(in)
+			}
+			w.Write([]byte(`{"paused":false,"approveCreate":true,"version":3}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -49,6 +64,10 @@ func TestCloudReadsOnly(t *testing.T) {
 		{[]string{"cloud", "pools"}, "stopped: Anomaly brake"},
 		{[]string{"cloud", "activity"}, "resize to cx32"},
 		{[]string{"cloud", "findings"}, "Nothing is changed"},
+		{[]string{"cloud", "resources", "--kind", "volume"}, "50 GB"},
+		{[]string{"cloud", "spend", "--by", "customer"}, "8.71"},
+		{[]string{"cloud", "limits"}, "9 of 10"},
+		{[]string{"cloud", "prices", "--connection", "main", "--json"}, "\"type\": \"cx22\""},
 		{[]string{"cloud", "findings", "--json"}, `"kind": "stopped"`},
 	}
 	for _, tc := range cases {
@@ -70,5 +89,12 @@ func TestCloudReadsOnly(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(methods, " "), "provider=c1") {
 		t.Fatal("the connection was not found by name:", methods)
+	}
+	// The kill switch is the one thing it changes, and only on.
+	if code, _ := run("cloud", "stop-all"); code != 2 || saved != "" {
+		t.Fatal("stopped without a reason:", code, saved)
+	}
+	if code, out := run("cloud", "stop-all", "--reason", "Runaway pool"); code != 0 || !strings.Contains(saved, `"paused":true`) || !strings.Contains(saved, `"pauseReason":"Runaway pool"`) || !strings.Contains(saved, `"version":3`) || !strings.Contains(saved, `"approveCreate":true`) {
+		t.Fatalf("stop-all: %d %q %q", code, out, saved)
 	}
 }

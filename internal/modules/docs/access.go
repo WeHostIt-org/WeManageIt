@@ -2,10 +2,13 @@ package docs
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Level is what a person may do with a space or a page.
@@ -152,14 +155,52 @@ func (w *world) restricted(id string) bool {
 	return false
 }
 
+// administers says the person manages Docs here: an administrator on the
+// platform, an Owner or Admin inside a tenant.
+func administers(ctx context.Context, u platform.User) bool { return tenant.Manages(ctx, u.Role) }
+
+// roleHere is the person's role as the settings' create role compares it.
+func roleHere(ctx context.Context, u platform.User) string {
+	if administers(ctx, u) {
+		return "admin"
+	}
+	return u.Role
+}
+
+// groups and groupMembers are the groups rights may name: Core's own, and
+// inside a tenant the groups its Owners and Admins made. Every query names
+// the tenant.
+const (
+	groups       = `(SELECT id,name,tenant_id FROM iam_groups UNION ALL SELECT id,name,tenant_id FROM tenant_groups) docs_groups`
+	groupMembers = `(SELECT group_id,user_id,tenant_id FROM iam_group_members UNION ALL SELECT x.group_id,x.user_id,g.tenant_id FROM tenant_group_members x JOIN tenant_groups g ON g.id=x.group_id) docs_group_members`
+)
+
+// audit records what was done in the trail of the caller's tenant. Confined
+// work cannot write the trail, so it is written as the platform's work there.
+func (m *Module) audit(r *http.Request, action, resource string, details ...any) {
+	if tenant.Of(r.Context()) == tenant.Platform && len(details) == 0 {
+		platform.Audit(m.DB, r, action, resource, "success")
+		return
+	}
+	ctx, cancel := context.WithTimeout(tenant.With(tenant.AsPlatform(context.WithoutCancel(r.Context())), tenant.Of(r.Context())), 5*time.Second)
+	defer cancel()
+	var d any
+	if len(details) > 0 {
+		d = details[0]
+	}
+	if err := platform.WriteAudit(ctx, m.DB, platform.Entry(r, action, resource, "success", d)); err != nil {
+		slog.ErrorContext(ctx, "docs audit", "action", action, "error", err)
+	}
+}
+
 // viewer loads the caller's groups.
 func (m *Module) viewer(r *http.Request) Viewer {
 	u := platform.CurrentUser(r)
-	v := Viewer{UserID: u.ID, Admin: u.Role == "admin", Groups: map[string]bool{}}
+	v := Viewer{UserID: u.ID, Admin: administers(r.Context(), u), Groups: map[string]bool{}}
 	if u.ID == "" {
 		return v
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(r.Context()), u.ID)
+	rows, err := m.DB.Query(r.Context(), `SELECT group_id::text FROM `+groupMembers+` WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(r.Context()), u.ID)
 	if err != nil {
 		return v
 	}

@@ -21,6 +21,7 @@ An onboarding key that lets servers enroll with the agent. The key itself is ret
 | `server_name` | String | optional, replaces | The only server name it enrolls. Needs max_uses 1. |
 | `server_kind` | String | optional, replaces | The only kind it enrolls. |
 | `uptime` | Bool | optional, default `false`, replaces | Make its servers uptime vantage points. |
+| `for_tenant` | Number | optional, default `0`, replaces | The number of the tenant its servers belong to, for good; 0 is the platform. |
 
 ## Attributes
 

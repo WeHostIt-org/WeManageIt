@@ -8,6 +8,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/anthropics/anthropic-sdk-go/packages/param"
 )
 
 // claude calls Anthropic's Messages API through the official Go SDK. The
@@ -74,6 +75,15 @@ func (c *claude) Chat(ctx context.Context, req Request) (Response, error) {
 		}
 		params.Tools = append(params.Tools, anthropic.ToolUnionParam{OfTool: &tp})
 	}
+	if ws := req.WebSearch; ws != nil {
+		// The basic version: every model and platform takes it, and it
+		// searches without running code on Anthropic's side.
+		wp := anthropic.WebSearchTool20250305Param{AllowedDomains: ws.Allowed, BlockedDomains: ws.Blocked}
+		if ws.MaxUses > 0 {
+			wp.MaxUses = anthropic.Int(int64(ws.MaxUses))
+		}
+		params.Tools = append(params.Tools, anthropic.ToolUnionParam{OfWebSearchTool20250305: &wp})
+	}
 	if req.Effort != "" {
 		params.OutputConfig.Effort = anthropic.OutputConfigEffort(req.Effort)
 	}
@@ -134,7 +144,9 @@ func claudeMessages(msgs []Message) []anthropic.MessageParam {
 		for _, p := range m.Content {
 			switch p.Type {
 			case PartText:
-				if p.Text != "" {
+				if p.Provider == "anthropic" && len(p.Raw) > 0 {
+					blocks = append(blocks, param.Override[anthropic.ContentBlockParamUnion](p.Raw))
+				} else if p.Text != "" {
 					blocks = append(blocks, anthropic.NewTextBlock(p.Text))
 				}
 			case PartImage:
@@ -160,6 +172,8 @@ func claudeMessages(msgs []Message) []anthropic.MessageParam {
 					blocks = append(blocks, anthropic.NewThinkingBlock(b.Signature, b.Thinking))
 				case "redacted_thinking":
 					blocks = append(blocks, anthropic.NewRedactedThinkingBlock(b.Data))
+				case "server_tool_use", "web_search_tool_result":
+					blocks = append(blocks, param.Override[anthropic.ContentBlockParamUnion](p.Raw))
 				}
 			}
 		}
@@ -180,7 +194,16 @@ func claudeResponse(msg anthropic.Message) Response {
 	for _, b := range msg.Content {
 		switch v := b.AsAny().(type) {
 		case anthropic.TextBlock:
-			r.Message.Content = append(r.Message.Content, Part{Type: PartText, Text: v.Text})
+			part := Part{Type: PartText, Text: v.Text}
+			if len(v.Citations) > 0 {
+				part.Provider, part.Raw = "anthropic", claudeRaw(b)
+				for _, c := range v.Citations {
+					r.Sources = addSource(r.Sources, c.Title, c.URL)
+				}
+			}
+			r.Message.Content = append(r.Message.Content, part)
+		case anthropic.ServerToolUseBlock, anthropic.WebSearchToolResultBlock:
+			r.Message.Content = append(r.Message.Content, Part{Type: PartOpaque, Provider: "anthropic", Raw: claudeRaw(b)})
 		case anthropic.ToolUseBlock:
 			input := json.RawMessage(v.JSON.Input.Raw())
 			if len(input) == 0 {
@@ -200,12 +223,20 @@ func claudeResponse(msg anthropic.Message) Response {
 		r.StopReason = StopToolUse
 	case anthropic.StopReasonMaxTokens, anthropic.StopReasonModelContextWindowExceeded:
 		r.StopReason = StopMaxTokens
+	case anthropic.StopReasonPauseTurn:
+		r.StopReason = StopPause
 	case anthropic.StopReasonRefusal:
 		r.StopReason = StopRefusal
 	default:
 		r.StopReason = StopEnd
 	}
 	r.Usage = Usage{Input: msg.Usage.InputTokens, Output: msg.Usage.OutputTokens,
-		CacheRead: msg.Usage.CacheReadInputTokens, CacheWrite: msg.Usage.CacheCreationInputTokens}
+		CacheRead: msg.Usage.CacheReadInputTokens, CacheWrite: msg.Usage.CacheCreationInputTokens,
+		WebSearches: msg.Usage.ServerToolUse.WebSearchRequests}
 	return r
+}
+
+// claudeRaw is a content block as Anthropic sent it, for sending back.
+func claudeRaw(b anthropic.ContentBlockUnion) json.RawMessage {
+	return json.RawMessage(b.RawJSON())
 }

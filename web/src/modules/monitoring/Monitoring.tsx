@@ -337,14 +337,17 @@ function status(s: MonitoredServer) {
 }
 export function Meter({
   label,
+  name = label,
   value,
   detail,
   warning,
   critical,
 }: {
   label: string;
+  /** name says more than the label for a screen reader. */
+  name?: string;
   value: number;
-  detail: string;
+  detail?: string;
   warning: number;
   critical: number;
 }) {
@@ -359,7 +362,7 @@ export function Meter({
       <div
         className="meter-track"
         role="meter"
-        aria-label={label}
+        aria-label={name}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(value)}
@@ -371,7 +374,7 @@ export function Meter({
           title={"Critical " + critical + "%"}
         />
       </div>
-      <small>{detail}</small>
+      {detail && <small>{detail}</small>}
     </div>
   );
 }

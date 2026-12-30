@@ -26,6 +26,8 @@ type Resource struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
 	Doc   string `json:"doc"`
+	// Since is the version that added it, when not 0.2.0.
+	Since string `json:"since"`
 	// Path is where objects are created (POST), or the one address of an
 	// object that is only ever set (PUT) when Single names the field that
 	// identifies it.
@@ -41,8 +43,13 @@ type Resource struct {
 	Version string `json:"version"`
 	// Unwrap names the object inside the answer to a creation.
 	Unwrap string `json:"unwrap"`
-	// Key is the field people know an object by.
-	Key string `json:"key"`
+	// Key is the field people know an object by, or Keys the fields that
+	// tell it apart together.
+	Key  string   `json:"key"`
+	Keys []string `json:"keys"`
+	// Link: the object joins two others, which its path names, and has no
+	// ID of its own.
+	Link *Link `json:"link"`
 	// Gone is a flag of objects that count as deleted.
 	Gone      string `json:"gone"`
 	Immutable bool   `json:"immutable"`
@@ -60,6 +67,40 @@ type Resource struct {
 		Name string `json:"name"`
 		Doc  string `json:"doc"`
 	} `json:"returns"`
+}
+
+// Link is how an object that joins two others is made and found.
+type Link struct {
+	// Method and Path make it; Path is the resource's own when left out.
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	// List holds the links of the first object the path names: as the list
+	// itself or, with In, as that part of the first object in a list.
+	List string `json:"list"`
+	In   string `json:"in"`
+	// Match is the answer's name for the second object.
+	Match string `json:"match"`
+}
+
+// Known is what an object is found by.
+func (r Resource) Known() []string {
+	switch {
+	case r.Link != nil:
+		out := []string{}
+		for _, p := range strings.Split(r.Path, "/") {
+			if strings.HasPrefix(p, "{") {
+				out = append(out, strings.Trim(p, "{}"))
+			}
+		}
+		return out
+	case len(r.Keys) > 0:
+		return r.Keys
+	case r.Single != "":
+		return []string{r.Single}
+	case r.Key != "":
+		return []string{r.Key}
+	}
+	return nil
 }
 
 // Field is one setting of an object.
@@ -87,6 +128,8 @@ type Field struct {
 	InputOnly bool `json:"inputOnly"`
 	// Path: part of the address, not of the body.
 	Path bool `json:"path"`
+	// Part: the answer lists objects, and this part of each is the value.
+	Part string `json:"part"`
 	// Hidden names the answer's list of parts the server does not show.
 	Hidden string `json:"hidden"`
 }
@@ -163,6 +206,10 @@ func Drift(openapi []byte) []string {
 	for _, r := range Resources() {
 		item := r.Path + "/{id}"
 		switch {
+		case r.Link != nil:
+			has(r, r.Link.Method, first(r.Link.Path, r.Path))
+			has(r, "GET", r.Link.List)
+			item = r.Path
 		case r.Special != "":
 			has(r, "GET", r.Path)
 			has(r, "PUT", r.Path)
@@ -185,7 +232,7 @@ func Drift(openapi []byte) []string {
 			has(r, "DELETE", item)
 		}
 		in, ok := c.Components.Schemas[r.Input]
-		if !ok {
+		if !ok && r.Input != "" {
 			problem(r, "there is no schema %s", r.Input)
 			continue
 		}
@@ -193,6 +240,11 @@ func Drift(openapi []byte) []string {
 		if !ok {
 			problem(r, "there is no schema %s", r.Output)
 			continue
+		}
+		if r.Link != nil {
+			if _, ok := answer.Properties[r.Link.Match]; !ok {
+				problem(r, "%s has no %s", r.Output, r.Link.Match)
+			}
 		}
 		offered := map[string]bool{first(r.Version, "version"): true, "id": true}
 		for _, f := range r.Fields {

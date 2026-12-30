@@ -714,6 +714,12 @@ func (m *Module) SweepSLA(ctx context.Context) {
 			if err == nil && tag.RowsAffected() == 1 {
 				m.slaNotice(c, d.pid, d.issue, "SLA Breached", d.name)
 				m.emitIssue(c, d.issue, "sla_breached", "")
+				if desk := m.deskOf(c, m.DB, d.pid); desk.PageOnBreach {
+					var key string
+					if m.DB.QueryRow(c, `SELECT key FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, d.t, d.issue).Scan(&key) == nil {
+						m.pageDesk(c, d.pid, desk, key, "SLA breached on "+key+": "+d.name)
+					}
+				}
 			}
 		case !d.warned && spent*100 >= target*int64(d.warn):
 			next := dueAt(cal, &running, d.elapsed, d.target, d.warn, true, false)

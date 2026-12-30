@@ -19,6 +19,7 @@ var anyContextRoutes = []string{
 	"GET /api/tenancy/me",
 	"POST /api/tenancy/switch",
 	"POST /api/tenancy/invitations/join",
+	"POST /api/tenancy/sign-in/connect",
 	"POST /api/tenancy/support/{id}/end",
 	"POST /api/client-errors",
 }
@@ -27,6 +28,13 @@ var anyContextRoutes = []string{
 // reading one's own tenants and choosing another. They serve nothing of
 // the tenant.
 var leaveRoutes = []string{"GET /api/tenancy/me", "POST /api/tenancy/switch"}
+
+// suspendedWrites are the changes a suspended tenant may still make:
+// answering the platform's request for support access, and calling a
+// plugin's handler, which its pages read with too: the plugins module
+// refuses every handler that is not a read one while the tenant is
+// suspended (plugins/tenants.go).
+var suspendedWrites = []string{"POST /api/tenant/support/{id}/approve", "POST /api/tenant/support/{id}/end", "POST /api/tenant/plugins/{id}/call/{handler}"}
 
 // AnyContextRoutes lists the routes above, for tests and the
 // documentation.

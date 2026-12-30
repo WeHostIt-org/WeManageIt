@@ -15,5 +15,5 @@ func (m *Module) PrepareProcedurePull(ctx context.Context, id, image string) (jo
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Environment unavailable")
 	}
-	return jobs.Prepare("image.pull", "image:"+strings.TrimRight(e.Endpoint, "/")+":"+image, image+" · "+e.Name, imageExecution{image, e, c})
+	return jobs.Prepare("image.pull", "image:"+strings.TrimRight(e.Endpoint, "/")+":"+image, image+" · "+e.Name, imageExecution{Image: image, Environment: e, TLS: c})
 }

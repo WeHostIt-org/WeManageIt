@@ -251,8 +251,10 @@ func TestWK5Review(t *testing.T) {
 	if r := mail("ann@example.com", "Re: ["+ann.Issue+"]", ok, nil); r.Result != "commented" || r.Issue != ann.Issue {
 		t.Fatalf("the sender's own reply: %+v", r)
 	}
+	// Enough that one of two calendar minutes passes the limit when the loop
+	// runs over the end of one.
 	limited := false
-	for i := range projectEmailsPerMinute + 2 {
+	for i := range 2*projectEmailsPerMinute + 2 {
 		hd := map[string]string{"Authentication-Results": ok}
 		rec := h.resp(lead, "POST", "/api/work/projects/OPS/email", EmailMessage{From: "u" + strconv.Itoa(i) + "@example.com", Subject: "x", Text: "x", Headers: hd})
 		if rec.Code == 429 {

@@ -69,6 +69,10 @@ type CloudflareZone struct {
 	Message       string     `json:"message"`
 	CheckedAt     *time.Time `json:"checkedAt"`
 	Cursor        *time.Time `json:"cursor"`
+	// Bots and DNS are read once an hour, at AuditedAt.
+	Bots      *CloudflareBots     `json:"bots"`
+	DNS       *CloudflareDNSAudit `json:"dns"`
+	AuditedAt *time.Time          `json:"auditedAt"`
 }
 
 // CloudflareInput adds or changes a connection. An empty Token keeps the
@@ -469,6 +473,9 @@ func (m *Module) readCloudflare(ctx context.Context, id string) error {
 		} else {
 			problems++
 		}
+		if err := m.auditZone(ctx, id, c.Token, *z); err != nil {
+			return err
+		}
 	}
 	ids := make([]string, 0, len(zones))
 	for _, z := range zones {
@@ -544,13 +551,16 @@ func (m *Module) cloudflareConnections(ctx context.Context) ([]CloudflareConnect
 	}
 	rows.Close()
 	for i := range out {
-		zr, err := m.DB.Query(ctx, `SELECT zone_id,name,status,paused,plan,security_level,events,message,checked_at,cursor FROM fw_cloudflare_zones WHERE connection_id::text=$1 ORDER BY name`, out[i].ID)
+		zr, err := m.DB.Query(ctx, `SELECT zone_id,name,status,paused,plan,security_level,events,message,checked_at,cursor,bots,dns_audit,audited_at FROM fw_cloudflare_zones WHERE connection_id::text=$1 ORDER BY name`, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
 		for zr.Next() {
 			var z CloudflareZone
-			if zr.Scan(&z.ID, &z.Name, &z.Status, &z.Paused, &z.Plan, &z.SecurityLevel, &z.Events, &z.Message, &z.CheckedAt, &z.Cursor) == nil {
+			var bots, dns []byte
+			if zr.Scan(&z.ID, &z.Name, &z.Status, &z.Paused, &z.Plan, &z.SecurityLevel, &z.Events, &z.Message, &z.CheckedAt, &z.Cursor, &bots, &dns, &z.AuditedAt) == nil {
+				_ = json.Unmarshal(bots, &z.Bots)
+				_ = json.Unmarshal(dns, &z.DNS)
 				out[i].Zones = append(out[i].Zones, z)
 			}
 		}

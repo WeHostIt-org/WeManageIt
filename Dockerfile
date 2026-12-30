@@ -27,6 +27,8 @@ COPY docs/*.md /src/docs/
 COPY docs/flow-nodes/ /src/docs/flow-nodes/
 # tsc -b checks the unit tests too; this one shares its cases with the server.
 COPY internal/modules/flows/testdata/changed.json /src/internal/modules/flows/testdata/
+# The app builder shares the drag-and-drop apps' engine with their pages.
+COPY internal/appbuild/visual/engine.ts internal/appbuild/visual/components.json /src/internal/appbuild/visual/
 # The bundle needs over 2 GB; a fixed heap makes Node collect garbage
 # before it grows to whatever the build host would allow.
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build

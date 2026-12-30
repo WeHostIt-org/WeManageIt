@@ -207,12 +207,18 @@ func TestPanelStreamRightsAndSession(t *testing.T) {
 		if ev.name == "replace" {
 			_ = json.Unmarshal([]byte(ev.data), &r)
 			for _, f := range r.Results["A"].Frames {
+				if len(f.Fields) == 0 {
+					continue // no data
+				}
 				n++
 				leaked = leaked || fromB(f)
 			}
 		} else {
 			_ = json.Unmarshal([]byte(ev.data), &a)
 			for _, f := range a.Result.Frames {
+				if len(f.Fields) == 0 {
+					continue // no data
+				}
 				n++
 				leaked = leaked || fromB(f)
 			}

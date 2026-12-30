@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"slices"
 	"strconv"
@@ -52,6 +53,9 @@ type Notification struct {
 	// FromName, when set, is the name email carries as its sender (the
 	// Notifications sender name, for external subscribers).
 	FromName string `json:"fromName,omitempty"`
+	// FromAddress, when set, is the address email is sent from instead of
+	// the mail settings' own (a service desk's).
+	FromAddress string `json:"fromAddress,omitempty"`
 	// Dates is how the text writes times: the recipient's date and time
 	// preferences when they are a known person, else the instance
 	// default (internal/datetime). Display only.
@@ -78,6 +82,18 @@ func WithFromName(ctx context.Context, name string) context.Context {
 		return ctx
 	}
 	return context.WithValue(ctx, fromNameKey{}, name)
+}
+
+type fromAddressKey struct{}
+
+// WithFromAddress makes email sent with ctx come from address. A mail
+// server that refuses it gets the message again from its own address, with
+// address to reply to.
+func WithFromAddress(ctx context.Context, address string) context.Context {
+	if address == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, fromAddressKey{}, address)
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -373,6 +389,10 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		if len(n.Links) > 0 {
 			fields["links"] = n.Links
 		}
+		as := senderOf(ctx)
+		if as != nil {
+			fields["tenant"] = map[string]string{"slug": as.Slug, "name": as.Name}
+		}
 		payload, _ := json.Marshal(fields)
 		headers := map[string]string{"X-WMI-Event": "alert." + n.Event}
 		for k, v := range d.Headers {
@@ -382,6 +402,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 			mac := hmac.New(sha256.New, []byte(d.Secret))
 			mac.Write(payload)
 			headers["X-WMI-Signature"] = "sha256=" + hex.EncodeToString(mac.Sum(nil))
+		}
+		if as != nil {
+			as.sign(headers, payload)
 		}
 		return m.post(ctx, d.URL, headers, payload, "application/json")
 	case "email":
@@ -456,6 +479,35 @@ func WithSMTPDialer(ctx context.Context, d *net.Dialer) context.Context {
 // emailWith sends a message with attachments (multipart/mixed) or, without
 // any, as plain text.
 func (m *Module) emailWith(ctx context.Context, d Destination, subject, body string, files []Attachment) error {
+	own, _ := ctx.Value(fromAddressKey{}).(string)
+	if own == "" {
+		return m.emailFrom(ctx, d, "", "", subject, body, files)
+	}
+	err := m.emailFrom(ctx, d, own, "", subject, body, files)
+	var refused senderRefused
+	if errors.As(err, &refused) {
+		return m.emailFrom(ctx, d, "", own, subject, body, files)
+	}
+	return err
+}
+
+// senderRefused is a mail server's lasting refusal of a message once it knew
+// the sender: some say so at MAIL, some at RCPT and some after DATA.
+type senderRefused struct{ error }
+
+func (e senderRefused) Unwrap() error { return e.error }
+
+func refusal(err error) error {
+	var said *textproto.Error
+	if errors.As(err, &said) && said.Code >= 500 {
+		return senderRefused{err}
+	}
+	return err
+}
+
+// emailFrom sends one message from an address, or the destination's own,
+// with replyTo as its Reply-To when set.
+func (m *Module) emailFrom(ctx context.Context, d Destination, fromAddress, replyTo, subject, body string, files []Attachment) error {
 	address := net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
 	dialer := netguard.Guard(&net.Dialer{Timeout: 15 * time.Second})
 	if guarded, ok := ctx.Value(smtpDialerKey{}).(*net.Dialer); ok && guarded != nil {
@@ -501,8 +553,21 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 	if name, _ := ctx.Value(fromNameKey{}).(string); name != "" {
 		from.Name = name
 	}
+	if fromAddress != "" {
+		from.Address = fromAddress
+	}
+	as := senderOf(ctx)
+	if as != nil {
+		subject, body = as.words(subject, body)
+		if as.FromName != "" {
+			from.Name = as.FromName
+		}
+		if replyTo == "" {
+			replyTo = as.ReplyTo
+		}
+	}
 	if err = c.Mail(from.Address); err != nil {
-		return err
+		return refusal(err)
 	}
 	recipients := []string{}
 	for _, to := range d.To {
@@ -511,7 +576,7 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 			return err
 		}
 		if err = c.Rcpt(addr.Address); err != nil {
-			return err
+			return refusal(err)
 		}
 		recipients = append(recipients, addr.String())
 	}
@@ -521,7 +586,14 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 	}
 	head := "From: " + from.String() + "\r\nTo: " + strings.Join(recipients, ", ") + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) +
 		"\r\nDate: " + m.now().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + platform.ID() + "@wemanageit>\r\nMIME-Version: 1.0\r\n"
+	if replyTo != "" {
+		head += "Reply-To: " + (&mail.Address{Address: replyTo}).String() + "\r\n"
+	}
 	message := head + "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + crlf(body) + "\r\n"
+	if as != nil && len(files) == 0 {
+		contentType, parts := as.mime(body)
+		message = head + "Content-Type: " + contentType + "\r\n\r\n" + parts
+	}
 	if len(files) > 0 {
 		contentType, parts := mimeBody(body, files)
 		message = head + "Content-Type: " + contentType + "\r\n\r\n" + parts
@@ -530,7 +602,7 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 		return err
 	}
 	if err = w.Close(); err != nil {
-		return err
+		return refusal(err)
 	}
 	return c.Quit()
 }

@@ -15,6 +15,7 @@ import {
 import { HostFields } from "./HostFields";
 import { hostCapable, hostLabel, type HostSettings } from "./hostTargets";
 import { HelpTip } from "../../components/HelpTip";
+import { LibrarySelect } from "../agentlib/library";
 
 // ScriptPlacement is GET /api/actions/placement: the Default Docker Server
 // for Container Runtimes and what the bundled runner offers.
@@ -56,6 +57,11 @@ export type RuntimeSettings = {
   sandbox?: Sandbox;
   // volumes persist folders between runs in the workspace's storage.
   volumes?: { name: string; path: string }[];
+  // sandboxTemplate runs it in a template of the Agent Library, whose
+  // volumes a container mounts.
+  sandboxTemplate?: string;
+  // artifacts copies a folder of the run to the workspace's storage.
+  artifacts?: { from?: string; to: string };
 };
 export const dialectLabels: Record<string, string> = {
   postgresql: "PostgreSQL",
@@ -90,7 +96,10 @@ export function RuntimeFields({
   onRuntime,
   onSettings,
   locked = false,
+  workspaceId,
 }: {
+  // workspaceId is whose Agent Library is offered.
+  workspaceId?: string;
   // locked keeps a saved Action's language.
   locked?: boolean;
   runtime: string;
@@ -123,6 +132,13 @@ export function RuntimeFields({
   // connect out from Core.
   const placement = placementOf(rt?.kind, settings);
   const onHosts = placement === "host";
+  const template = settings.sandboxTemplate ?? "";
+  // Containers mount the Agent Library's volumes; Deno on Core syncs
+  // folders with the workspace's storage instead.
+  const inContainer =
+    !!template ||
+    placement === "container" ||
+    settings.sandbox?.mode === "container";
   const remote = !onHosts && (rt?.kind === "deno" || rt?.kind === "container");
   const onCore = rt?.kind === "container" && placement === "core";
   const fallbackName = servers.find(
@@ -226,7 +242,7 @@ export function RuntimeFields({
             )}
           </select>
         </Field>
-        {rt?.kind === "container" && placement === "container" && (
+        {rt?.kind === "container" && placement === "container" && !template && (
           <Field
             helpDoc="actions"
             label="Server"
@@ -264,7 +280,11 @@ export function RuntimeFields({
         )}
         {rt?.kind === "sql" && (
           <>
-            <Field label="Database">
+            <Field
+              label="Database"
+              helpDoc="actions"
+              hint="A comment such as “-- s3 format=csv” in the script writes the result to a file in the workspace's storage. An input declared with “-- $1 orders (file)” reads one."
+            >
               <select
                 value={settings.dialect ?? ""}
                 onChange={(e) => set({ dialect: e.target.value })}
@@ -361,7 +381,7 @@ export function RuntimeFields({
                 }
               />
             </Field>
-            {rt?.kind === "deno" && !settings.tag && (
+            {rt?.kind === "deno" && !settings.tag && !inContainer && (
               <Field
                 label="Volumes"
                 hint="name:folder pairs separated by commas, such as cache:cache."
@@ -394,40 +414,70 @@ export function RuntimeFields({
       {remote && (
         <fieldset className="runtime-sandbox">
           <legend>Isolation</legend>
-          <SandboxFields
-            value={settings.sandbox ?? {}}
-            kind={rt?.kind === "deno" ? "deno" : "container"}
-            inherit="Instance default"
-            onChange={(s) => set({ sandbox: s.mode ? s : undefined })}
-          />
-          {rt?.kind === "deno" && settings.sandbox?.mode === "container" && (
-            <div className="form-grid">
-              <Field
-                helpDoc="actions"
-                label="Server"
-                hint="The Docker Server the sandbox container runs on."
-              >
-                <select
-                  value={settings.environmentId ?? ""}
-                  onChange={(e) => set({ environmentId: e.target.value })}
-                >
-                  <option value="">Choose a Server</option>
-                  {servers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Image (optional)">
-                <input
-                  value={settings.image ?? ""}
-                  placeholder="denoland/deno:2.5.4"
-                  onChange={(e) => set({ image: e.target.value })}
-                />
-              </Field>
-            </div>
+          {workspaceId && !settings.tag && (
+            <Field
+              helpDoc="actions"
+              label="Sandbox Template"
+              hint="From the Agent Library. The run gets the template's image, limits, network and server as they are when it starts."
+            >
+              <LibrarySelect
+                kind="sandboxes"
+                workspaceId={workspaceId}
+                value={template}
+                onChange={(id) =>
+                  set({
+                    sandboxTemplate: id || undefined,
+                    ...(id && { sandbox: undefined, environmentId: undefined }),
+                  })
+                }
+              />
+            </Field>
           )}
+          {!template && (
+            <SandboxFields
+              value={settings.sandbox ?? {}}
+              kind={rt?.kind === "deno" ? "deno" : "container"}
+              inherit="Instance default"
+              onChange={(s) => set({ sandbox: s.mode ? s : undefined })}
+            />
+          )}
+          {inContainer && workspaceId && (
+            <LibraryFiles
+              workspaceId={workspaceId}
+              settings={settings}
+              set={set}
+            />
+          )}
+          {!template &&
+            rt?.kind === "deno" &&
+            settings.sandbox?.mode === "container" && (
+              <div className="form-grid">
+                <Field
+                  helpDoc="actions"
+                  label="Server"
+                  hint="The Docker Server the sandbox container runs on."
+                >
+                  <select
+                    value={settings.environmentId ?? ""}
+                    onChange={(e) => set({ environmentId: e.target.value })}
+                  >
+                    <option value="">Choose a Server</option>
+                    {servers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Image (optional)">
+                  <input
+                    value={settings.image ?? ""}
+                    placeholder="denoland/deno:2.5.4"
+                    onChange={(e) => set({ image: e.target.value })}
+                  />
+                </Field>
+              </div>
+            )}
           <button type="button" onClick={() => setDefaults(true)}>
             Instance Defaults and Requirement…
           </button>
@@ -539,5 +589,90 @@ export function RuntimeFields({
         </>
       )}
     </div>
+  );
+}
+
+// LibraryFiles mounts volumes of the Agent Library into the container, and
+// says where the run's artifacts go.
+function LibraryFiles({
+  workspaceId,
+  settings,
+  set,
+}: {
+  workspaceId: string;
+  settings: RuntimeSettings;
+  set: (patch: Partial<RuntimeSettings>) => void;
+}) {
+  const volumes = settings.volumes ?? [];
+  const change = (list: { name: string; path: string }[]) =>
+    set({ volumes: list.length ? list : undefined });
+  return (
+    <>
+      <fieldset className="runtime-env">
+        <legend>Volumes</legend>
+        {volumes.map((v, i) => (
+          <div className="runtime-env-row" key={i}>
+            <LibrarySelect
+              aria-label={`Volume ${i + 1}`}
+              kind="volumes"
+              required
+              workspaceId={workspaceId}
+              value={v.name}
+              onChange={(name) =>
+                change(volumes.map((x, n) => (n === i ? { ...x, name } : x)))
+              }
+            />
+            <input
+              aria-label={`Folder of volume ${i + 1}`}
+              className="mono"
+              value={v.path}
+              placeholder="/workspace"
+              onChange={(e) =>
+                change(
+                  volumes.map((x, n) =>
+                    n === i ? { ...x, path: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Remove volume ${i + 1}`}
+              onClick={() => change(volumes.filter((_, n) => n !== i))}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+        {volumes.length < 4 && (
+          <button
+            type="button"
+            onClick={() =>
+              change([...volumes, { name: "", path: "/workspace" }])
+            }
+          >
+            <Plus size={16} aria-hidden="true" /> Add Volume
+          </button>
+        )}
+      </fieldset>
+      <Field
+        helpDoc="actions"
+        label="Copy Artifacts To"
+        hint="A folder of the workspace's storage. Files the run leaves in the folder WMI_ARTIFACTS names are copied there when it ends."
+      >
+        <input
+          value={settings.artifacts?.to ?? ""}
+          placeholder="builds"
+          onChange={(e) =>
+            set({
+              artifacts: e.target.value
+                ? { ...settings.artifacts, to: e.target.value }
+                : undefined,
+            })
+          }
+        />
+      </Field>
+    </>
   );
 }

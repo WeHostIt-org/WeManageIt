@@ -7,9 +7,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -45,9 +48,12 @@ func tokenShaped(t string) bool { return strings.HasPrefix(t, tokenPrefix) && le
 
 // Invitation is a tenant invitation as its tenant's managers see it.
 type Invitation struct {
-	ID         string    `json:"id"`
-	Role       string    `json:"role"`
-	Note       string    `json:"note"`
+	ID       string `json:"id"`
+	Role     string `json:"role"`
+	RoleName string `json:"roleName,omitempty"`
+	Note     string `json:"note"`
+	// Email is where the link was sent, "" when it was only shown.
+	Email      string    `json:"email"`
 	CreatedBy  string    `json:"createdBy"`
 	CreatedAt  time.Time `json:"createdAt"`
 	ExpiresAt  time.Time `json:"expiresAt"`
@@ -61,6 +67,8 @@ type NewInvitation struct {
 	Invitation
 	Token string `json:"token"`
 	Path  string `json:"path"`
+	// MailError says why the email did not go out; the link still works.
+	MailError string `json:"mailError,omitempty"`
 }
 
 // invite stores a new invitation to tenant id.
@@ -73,7 +81,7 @@ func (m *Module) invite(ctx context.Context, tx pgx.Tx, id tenant.ID, role, note
 }
 
 func (m *Module) invitations(w http.ResponseWriter, r *http.Request, id tenant.ID) {
-	rows, err := m.DB.Query(r.Context(), `SELECT i.id::text,i.role,i.note,i.created_by,i.created_at,i.expires_at,
+	rows, err := m.DB.Query(r.Context(), `SELECT i.id::text,i.role,`+roleNameSQL("i")+`,i.note,i.email,i.created_by,i.created_at,i.expires_at,
  CASE WHEN i.accepted_at IS NOT NULL THEN 'accepted' WHEN i.revoked_at IS NOT NULL THEN 'revoked' WHEN i.expires_at<=now() THEN 'expired' ELSE 'open' END,
  COALESCE(u.username,'') FROM tenant_invitations i LEFT JOIN users u ON u.id=i.accepted_by WHERE i.tenant_id=$1 AND i.tenant_id<>1 ORDER BY i.created_at DESC LIMIT 200`, int64(id))
 	if err != nil {
@@ -84,7 +92,7 @@ func (m *Module) invitations(w http.ResponseWriter, r *http.Request, id tenant.I
 	out := []Invitation{}
 	for rows.Next() {
 		var i Invitation
-		if err := rows.Scan(&i.ID, &i.Role, &i.Note, &i.CreatedBy, &i.CreatedAt, &i.ExpiresAt, &i.State, &i.AcceptedBy); err != nil {
+		if err := rows.Scan(&i.ID, &i.Role, &i.RoleName, &i.Note, &i.Email, &i.CreatedBy, &i.CreatedAt, &i.ExpiresAt, &i.State, &i.AcceptedBy); err != nil {
 			platform.Error(w, 500, "Could not read invitations")
 			return
 		}
@@ -102,6 +110,8 @@ type InvitationInput struct {
 	Role string `json:"role"`
 	Note string `json:"note"`
 	Days int    `json:"days"`
+	// Email sends the link there, in the tenant's name.
+	Email string `json:"email"`
 }
 
 // createInvitation makes an invitation as someone with actorRole in the
@@ -110,10 +120,6 @@ type InvitationInput struct {
 func (m *Module) createInvitation(w http.ResponseWriter, r *http.Request, id tenant.ID, actorRole string) {
 	var in InvitationInput
 	if !platform.Decode(w, r, &in) {
-		return
-	}
-	if !validRole(in.Role) {
-		platform.Error(w, 400, "Use a role of owner, admin, operator, billing or viewer")
 		return
 	}
 	if in.Role == "owner" && actorRole != "owner" && actorRole != "platform" {
@@ -132,6 +138,12 @@ func (m *Module) createInvitation(w http.ResponseWriter, r *http.Request, id ten
 		platform.Error(w, 400, "Invitations last 1 to 30 days")
 		return
 	}
+	if in.Email != "" {
+		if in.Email, ok = bareAddress(in.Email); !ok {
+			platform.Error(w, 400, "Enter one email address, or none")
+			return
+		}
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Database unavailable")
@@ -147,7 +159,27 @@ func (m *Module) createInvitation(w http.ResponseWriter, r *http.Request, id ten
 		platform.Error(w, 409, "This tenant is "+status)
 		return
 	}
-	inv, err := m.invite(r.Context(), tx, id, in.Role, note, in.Days, platform.CurrentUser(r).Username)
+	if ok, err := knownRole(r.Context(), tx, id, in.Role); err != nil || !ok {
+		platform.Error(w, 400, unknownRole)
+		return
+	}
+	if in.Email != "" {
+		if err := m.mayMailInvitation(r.Context(), tx, id); err != nil {
+			var refused refusal
+			if errors.As(err, &refused) {
+				platform.Error(w, refused.status, refused.text)
+				return
+			}
+			platform.Error(w, 500, "Could not create the invitation")
+			return
+		}
+	}
+	by := platform.CurrentUser(r).Username
+	inv, err := m.invite(r.Context(), tx, id, in.Role, note, in.Days, by)
+	if err == nil && in.Email != "" {
+		inv.Email = in.Email
+		_, err = tx.Exec(r.Context(), `UPDATE tenant_invitations SET email=$2 WHERE id=$1::uuid`, inv.ID, in.Email)
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not create the invitation")
 		return
@@ -156,9 +188,18 @@ func (m *Module) createInvitation(w http.ResponseWriter, r *http.Request, id ten
 	if actorRole == "platform" {
 		write = both
 	}
-	if err := write(r.Context(), tx, id, platform.Entry(r, "tenancy.invitation.create", inv.ID, "success", map[string]any{"role": in.Role, "days": in.Days, "note": note})); err != nil || tx.Commit(r.Context()) != nil {
+	if err := write(r.Context(), tx, id, platform.Entry(r, "tenancy.invitation.create", inv.ID, "success", map[string]any{"role": in.Role, "days": in.Days, "note": note, "email": in.Email})); err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not create the invitation")
 		return
+	}
+	if in.Email != "" {
+		link := strings.TrimSuffix(m.PublicURL(r.Context()), "/") + inv.Path
+		if err := m.mailInvitation(r.Context(), id, in.Email, by, note, link); err != nil {
+			slog.Warn("tenant invitation email", "tenant", int64(id), "error", err)
+			inv.MailError = "The email could not be sent: " + clipText(err.Error(), 300)
+		} else {
+			_, _ = m.DB.Exec(tenant.AsPlatform(r.Context()), `UPDATE tenant_invitations SET emailed_at=now() WHERE id=$1::uuid`, inv.ID)
+		}
 	}
 	platform.JSON(w, 201, inv)
 }
@@ -256,9 +297,9 @@ func (m *Module) OwnRevoke(w http.ResponseWriter, r *http.Request) {
 
 // open is an invitation that can still be accepted.
 type open struct {
-	id, role, note, slug, name string
-	tenant                     tenant.ID
-	expires                    time.Time
+	id, role, roleName, note, slug, name string
+	tenant                               tenant.ID
+	expires                              time.Time
 }
 
 var errClosed = errors.New("closed")
@@ -274,12 +315,12 @@ func openInvitation(ctx context.Context, q interface {
 	if !tokenShaped(token) {
 		return o, errClosed
 	}
-	sql := `SELECT i.id::text,i.role,i.note,t.slug,t.name,t.id,i.expires_at FROM tenant_invitations i JOIN tenants t ON t.id=i.tenant_id
+	sql := `SELECT i.id::text,i.role,` + roleNameSQL("i") + `,i.note,t.slug,t.name,t.id,i.expires_at FROM tenant_invitations i JOIN tenants t ON t.id=i.tenant_id
  WHERE i.digest=$1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now() AND t.status='active' AND t.id<>1`
 	if lock {
 		sql += ` FOR UPDATE OF i`
 	}
-	err := q.QueryRow(ctx, sql, digest(token)).Scan(&o.id, &o.role, &o.note, &o.slug, &o.name, &o.tenant, &o.expires)
+	err := q.QueryRow(ctx, sql, digest(token)).Scan(&o.id, &o.role, &o.roleName, &o.note, &o.slug, &o.name, &o.tenant, &o.expires)
 	if err != nil {
 		return o, errClosed
 	}
@@ -311,8 +352,12 @@ type Offer struct {
 	Tenant    string    `json:"tenant"`
 	Slug      string    `json:"slug"`
 	Role      string    `json:"role"`
+	RoleName  string    `json:"roleName,omitempty"`
 	Note      string    `json:"note"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Provider is the button of the tenant's own identity provider, when
+	// the invitation can be accepted with it.
+	Provider string `json:"provider,omitempty"`
 }
 
 func (m *Module) GetOffer(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +376,14 @@ func (m *Module) GetOffer(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, closedInvitation)
 		return
 	}
-	platform.JSON(w, 200, Offer{Tenant: o.name, Slug: o.slug, Role: o.role, Note: o.note, ExpiresAt: o.expires})
+	out := Offer{Tenant: o.name, Slug: o.slug, Role: o.role, RoleName: o.roleName, Note: o.note, ExpiresAt: o.expires}
+	// Sign-in through a provider comes back to the main address, so the
+	// tenant's own domain does not offer it.
+	if _, own := m.HostTenant(r); !own {
+		ctx := tenant.AsPlatform(r.Context())
+		_ = m.DB.QueryRow(ctx, `SELECT p.name FROM tenant_identity_providers p JOIN tenants t ON t.id=p.tenant_id WHERE t.id=$1 AND p.enabled AND `+signInOpen, int64(o.tenant)).Scan(&out.Provider)
+	}
+	platform.JSON(w, 200, out)
 }
 
 // accept creates a new account that belongs to the invitation's tenant
@@ -364,6 +416,10 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(in.Username)
 	if m.ValidAccount == nil || m.HashPassword == nil || !m.ValidAccount(username, in.Password) {
 		platform.Error(w, 400, "Use a username of 3 to 64 characters and a password of 12 to 72 bytes")
+		return
+	}
+	if min := m.passwordRule(r.Context(), in.Token); utf8.RuneCountInString(in.Password) < min {
+		platform.Error(w, 400, "This tenant asks for a password of at least "+strconv.Itoa(min)+" characters")
 		return
 	}
 	hash, err := m.HashPassword(r.Context(), in.Password)
@@ -453,6 +509,10 @@ func (m *Module) JoinInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := addMember(r.Context(), tx, o.tenant, u.ID, o.role, "invitation"); err != nil {
+		if errors.Is(err, errElsewhere) {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 		platform.Error(w, 500, "Could not accept the invitation")
 		return
 	}

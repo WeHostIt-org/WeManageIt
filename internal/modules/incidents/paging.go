@@ -31,6 +31,14 @@ func pageBackoff(attempts int) time.Duration {
 // background runs the paging work: due escalations, lapsed
 // acknowledgements, maintenance that ended, and due pages (§6.1).
 func (m *Module) background(ctx context.Context) {
+	m.endMaintenance(ctx)
+	m.sweepSources(ctx)
+	m.escalations(ctx)
+	m.startShifts(ctx)
+}
+
+// escalations is the part of the paging work that tenants have too.
+func (m *Module) escalations(ctx context.Context) {
 	for n := 0; n < 50; n++ {
 		done, err := m.escalateOne(ctx)
 		if err != nil && ctx.Err() == nil {
@@ -41,13 +49,10 @@ func (m *Module) background(ctx context.Context) {
 		}
 	}
 	m.lapseAcknowledgements(ctx)
-	m.endMaintenance(ctx)
-	m.sweepSources(ctx)
 	m.confirmPages(ctx)
 	if err := m.deliverPages(ctx); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "Incidents: delivering pages failed", "error", err)
 	}
-	m.startShifts(ctx)
 }
 
 // EscalateNow runs due escalations and sends due pages once, for tests and
@@ -86,7 +91,10 @@ func (m *Module) escalateOne(ctx context.Context) (bool, error) {
 		p.reset()
 		return false, err
 	}
-	if unrouted && m.Alerts != nil {
+	if unrouted && inTenant(ctx) {
+		m.tellManagers(ctx, Note{Type: "incident.unrouted", Title: fmt.Sprintf("INC-%d was not acknowledged and nobody else could be paged", number),
+			Body: "Open the incident and acknowledge it, or fix its escalation policy.", Link: fmt.Sprintf("#incident/%d", number)})
+	} else if unrouted && m.Alerts != nil {
 		_ = m.Alerts.Raise(ctx, alerts.Event{Key: "incident:unrouted:" + id, Type: alerts.IncidentUnrouted, Level: "critical",
 			Title: fmt.Sprintf("INC-%d was not acknowledged and nobody else could be paged", number), Message: "Open the incident and acknowledge it, or fix its escalation policy.",
 			Details: map[string]string{"incident": fmt.Sprintf("INC-%d", number), "url": m.URL(ctx, number)}})

@@ -132,7 +132,7 @@ func (m *Module) ProvisionGateway(ctx context.Context, name string, values map[s
 		_, _ = m.DB.Exec(ctx, `DELETE FROM obs_ingest_tokens WHERE id=$1`, id)
 		listeners.failed(ctx)
 	}
-	out := map[string]string{"ALLOY_CONFIG": cfg, "WMI_INGEST_TOKEN": tok, "CORE_CA": ca}
+	out := map[string]string{"ALLOY_CONFIG": cfg, "WMI_INGEST_TOKEN": tok, "CORE_CA": ca, "ALLOY_STABILITY": plan.Stability()}
 	for k, v := range listeners.values {
 		out[k] = v
 	}
@@ -168,6 +168,8 @@ func (m *Module) gatewayListeners(ctx context.Context, gateway string, values ma
 		"STATSD_MAPPING": ingest.MappingYAML(nil, ingest.DefaultQuantiles, true), "GRAPHITE_MAPPING": ingest.MappingYAML(nil, nil, false),
 		// Off: the Graphite receiver listens only inside its container.
 		"GRAPHITE_LISTEN": "127.0.0.1:" + strconv.Itoa(collector.GraphitePort), "WMI_STATSD_TOKEN": "", "WMI_GRAPHITE_TOKEN": "",
+		// Off: the set counter listens only inside its container.
+		"SETS_CONFIG": setsConfig(nil, 0, "127.0.0.1"),
 	}}
 	for _, protocol := range []string{"statsd", "graphite"} {
 		want := strings.TrimSpace(values[listenerParam(protocol)])
@@ -205,6 +207,7 @@ func (m *Module) gatewayListeners(ctx context.Context, gateway string, values ma
 			}
 			plan.StatsD = l
 			g.values["STATSD_MAPPING"] = ingest.MappingYAML(src.Config.Templates, q, true)
+			g.values["SETS_CONFIG"] = setsConfig(src.Config.Templates, src.Config.FlushSeconds, "0.0.0.0")
 			g.values["WMI_STATSD_TOKEN"] = tok
 		} else {
 			plan.Graphite = l
@@ -213,13 +216,21 @@ func (m *Module) gatewayListeners(ctx context.Context, gateway string, values ma
 			g.values["WMI_GRAPHITE_TOKEN"] = tok
 		}
 	}
-	for _, k := range []string{"STATSD_MAPPING", "GRAPHITE_MAPPING"} {
+	for _, k := range []string{"STATSD_MAPPING", "GRAPHITE_MAPPING", "SETS_CONFIG"} {
 		if len(g.values[k]) > maxProvided {
 			g.failed(ctx)
 			return nil, errors.New("A listener's templates are too long for the gateway")
 		}
 	}
 	return g, nil
+}
+
+// setsConfig is the set counter's configuration, listening on host.
+func setsConfig(ts []ingest.Template, flush int, host string) string {
+	if flush == 0 {
+		flush = collector.DefaultFlushSecs
+	}
+	return ingest.SetsConfig(ts, flush, host+":"+strconv.Itoa(collector.SetsPort), host+":"+strconv.Itoa(collector.SetsWebPort))
 }
 
 // SupersededGrace is how long a collector's old tokens keep working after
@@ -369,7 +380,7 @@ func (m *Module) collectorConfig(w http.ResponseWriter, r *http.Request) {
 type RenderInput struct {
 	Format  string   `json:"format"` // alloy or otelcol
 	Signals []string `json:"signals"`
-	Syslog  string   `json:"syslog"` // "", rfc5424 or rfc3164
+	Syslog  string   `json:"syslog"` // "", rfc5424, rfc3164 or raw
 }
 
 func (m *Module) renderCollector(w http.ResponseWriter, r *http.Request) {

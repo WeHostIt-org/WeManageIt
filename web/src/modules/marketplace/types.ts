@@ -61,7 +61,9 @@ export type Column = {
     | "status"
     | "bool"
     | "list"
-    | "link";
+    | "link"
+    // API 24: { value, max, text }, a bar with its words.
+    | "meter";
   tones?: Record<string, "good" | "warn" | "bad" | "neutral">;
 };
 
@@ -91,6 +93,9 @@ export type Detail = {
   title?: string;
   bind: Record<string, string>;
   sections: View[];
+  // API 24: the row opens as a page in place of the table, its sections
+  // in tabs and the table's row actions as buttons.
+  page?: boolean;
 };
 
 export type View = {
@@ -130,6 +135,11 @@ export type View = {
   console?: string;
   // API 17: a table with rows from every connection of the plugin.
   connections?: "all";
+  // API 24: a table's rows as cards, seconds between two reads while the
+  // page is open, and the tab of a detail page the section is on.
+  card?: { title: string; text?: string; status?: string };
+  refresh?: number;
+  tab?: string;
 };
 
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
@@ -138,6 +148,8 @@ export type Tab = {
   label: string;
   sections: View[];
   requires?: string;
+  // API 24: shown inside tenants only.
+  tenantsOnly?: boolean;
 };
 
 // Output is a typed value a Flow step returns or an event carries.
@@ -236,6 +248,8 @@ export type Manifest = {
       | null;
   };
   egress: string[] | null;
+  // API 24: how tenants use the plugin; without it, it is the platform's only.
+  tenancy?: { mode: "instanced" | "scoped" } | null;
   permissions?: { operations?: string[] | null } | null;
   page?: {
     title: string;
@@ -263,6 +277,8 @@ export type Manifest = {
       change?: boolean;
       // API 15: the action gets the caller's own email address.
       callerEmail?: boolean;
+      // API 24: the least tenant role that may call it from a tenant.
+      tenantRole?: "viewer" | "operator" | "admin";
     }
   >;
   // API 3: what the plugin may use in Core, what it runs on its own and
@@ -296,6 +312,8 @@ export type PluginConsoleDecl = {
   open: string;
   right: string;
   enabledBy: string;
+  // API 24: the least tenant role that may watch it inside a tenant.
+  tenantRole?: "viewer" | "operator" | "admin";
   // Ports its socket may use on hosts other than the connection's own.
   ports?: number[] | null;
   input?: {
@@ -327,11 +345,21 @@ export type Contributes = {
   /** API 12: DNS or route cutover for recovery plans. */
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
-  siteRoute?: { label: string; apply: string; remove: string } | null;
+  siteRoute?: {
+    label: string;
+    apply: string;
+    remove: string;
+    purge?: string;
+    protect?: boolean;
+  } | null;
   /** API 22: DHCP leases and DNS records for the network inventory. */
   network?: { label: string; leases?: string; records?: string } | null;
   /** API 23: ways to rotate a provider's token. */
   secretRotators?: { id: string; label: string }[] | null;
+  /** API 24: registers apps with an identity provider. */
+  signOn?: { label: string } | null;
+  /** API 24: tells agents about a request's customer. */
+  workCustomer?: { label: string } | null;
   /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
   tools?: { id: string; label: string; description: string }[] | null;
   containment?: {
@@ -415,7 +443,7 @@ export function contributionLabels(m: Manifest) {
     );
   if (c.siteRoute)
     out.push(
-      `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection`,
+      `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection${c.siteRoute.purge ? "; may cache the site and clear its cache" : ""}${c.siteRoute.protect ? "; may put a bot check and a rate limit in front of it" : ""}`,
     );
   if (c.network)
     out.push(
@@ -424,6 +452,14 @@ export function contributionLabels(m: Manifest) {
   for (const r of c.secretRotators ?? [])
     out.push(
       `Secrets › rotate “${r.label}”: gets the secrets an administrator rotates this way`,
+    );
+  if (c.signOn)
+    out.push(
+      `App Catalog › single sign-on (${c.signOn.label}): makes, changes and removes the client of an app you install, when an administrator chooses this connection`,
+    );
+  if (c.workCustomer)
+    out.push(
+      `Work › customer context (${c.workCustomer.label}): gets the name, email address and organisation of a service desk's customers and a request's summary, once granted in Work Settings`,
     );
   for (const t of c.tools ?? [])
     out.push(`Assistant, MCP clients and CLI › ${t.label} (reads only)`);
@@ -489,6 +525,7 @@ export type Contribution = {
     | "containment"
     | "alert"
     | "flowStep"
+    | "workCustomer"
     | "event";
   id?: string;
   label: string;
@@ -712,6 +749,20 @@ export function adds(m: Manifest) {
 
 // reaches describes the hosts a plugin's handlers may reach, noting those
 // reached through a server's agent.
+/** tenantUse says in words how tenants use a plugin (API 24). */
+export function tenantUse(m: Manifest) {
+  if (m.api < 24 || !m.tenancy) return "";
+  const names = Object.entries(m.handlers)
+    .filter(([, h]) => h.tenantRole && h.mode !== "read")
+    .map(([name, h]) => h.label ?? name);
+  return (
+    (m.tenancy.mode === "scoped"
+      ? "Tenants you turn it on for see the parts of your connection you give them."
+      : "Tenants you turn it on for keep connections of their own.") +
+    (names.length > 0 ? ` They may run ${names.join(", ")}.` : "")
+  );
+}
+
 export function reaches(
   m: Manifest,
   values?: Record<string, string>,

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 )
 
@@ -48,6 +50,38 @@ type MachineInstall struct {
 // serverName, within ttl (Cloud Provisioning). It needs Core's public HTTPS
 // address from Settings, as the install command does.
 func (m *Module) IssueMachineInstall(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (MachineInstall, error) {
+	return m.machineInstall(ctx, keyName, serverName, "", ttl, autoApprove)
+}
+
+// IssueMachineReinstall issues a key with which a server Core rebuilt at
+// its provider enrols again as the Server it was (id): the Server keeps its
+// ID, and its earlier identity stops working once the key is used.
+func (m *Module) IssueMachineReinstall(ctx context.Context, keyName, id string, ttl time.Duration) (MachineInstall, error) {
+	var name string
+	if err := m.DB.QueryRow(ctx, `SELECT e.name FROM environments e JOIN agents a ON a.id=e.id WHERE e.id::text=$1 AND e.kind='docker' AND a.approved AND NOT a.revoked AND a.purpose=''`, id).Scan(&name); err != nil {
+		return MachineInstall{}, errors.New("The Server is gone, waits for approval or was revoked, so it cannot enrol again")
+	}
+	return m.machineInstall(ctx, keyName, name, id, ttl, true)
+}
+
+// replaceIdentity gives a Server the identity its rebuilt machine enrolled
+// with, and ends every earlier one.
+func replaceIdentity(ctx context.Context, tx pgx.Tx, id, name, fp string) error {
+	gone := errors.New("The Server this key was made for is gone or was revoked")
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT NOT a.revoked AND a.approved FROM agents a JOIN environments e ON e.id=a.id WHERE a.id::text=$1 AND e.name=$2 AND e.endpoint LIKE 'agent://%' FOR UPDATE OF a`, id, name).Scan(&ok); err != nil || !ok {
+		return gone
+	}
+	if _, err := tx.Exec(ctx, `UPDATE agent_certificates SET expires_at=LEAST(expires_at,now()-interval '1 year') WHERE agent_id::text=$1`, id); err != nil {
+		return gone
+	}
+	if _, err := tx.Exec(ctx, `UPDATE agents SET fingerprint=$2,last_seen=now() WHERE id::text=$1`, id, fp); err != nil {
+		return gone
+	}
+	return nil
+}
+
+func (m *Module) machineInstall(ctx context.Context, keyName, serverName, replaces string, ttl time.Duration, autoApprove bool) (MachineInstall, error) {
 	var public string
 	_ = m.DB.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
 	core := strings.TrimRight(public, "/")
@@ -68,8 +102,8 @@ func (m *Module) IssueMachineInstall(ctx context.Context, keyName, serverName st
 		sum := sha256.Sum256([]byte(ca))
 		in.CASHA256 = hex.EncodeToString(sum[:])
 	}
-	_, err := m.DB.Exec(ctx, `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker')`,
-		in.KeyID, keyName, digest(in.Token), []string{"cloud"}, in.ExpiresAt, autoApprove, serverName)
+	_, err := m.DB.Exec(ctx, `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,replaces) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8)`,
+		in.KeyID, keyName, digest(in.Token), []string{"cloud"}, in.ExpiresAt, autoApprove, serverName, replaces)
 	return in, err
 }
 

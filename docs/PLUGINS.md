@@ -238,7 +238,7 @@ Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the save
 
 ### Pterodactyl
 
-Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and offers guarded actions on their servers (version 4.0.0, plugin API 12; WeManageIt with plugin API 9 or earlier installs 1.0.1, which has only the Notifications source). Its page, suggested for the Infrastructure area, has these tabs:
+Reads [Pterodactyl](https://pterodactyl.io) 1.x and Pelican game panels, one connection per panel, and offers guarded actions on their servers (version 4.8.0, plugin API 17; WeManageIt with plugin API 9 or earlier installs 1.0.1, which has only the Notifications source). Its page, suggested for the Infrastructure area, has these tabs:
 
 - **Overview**: what needs attention, open events, server and node counts, and memory and disk given to servers against capacity.
 - **Servers**: paged and searched, with each server's limits, live usage, ports and backups, and actions in each row's menu. A server's detail has a live **Console** ([API 12](#live-consoles-api-12)): watching needs **Watch Game Server Consoles** and the **Allow Watching Consoles** switch, typing needs **Game Server Console Commands** and **Allow Console Commands**. WeManageIt keeps the panel's console token, connects to the server's node and shows its output as plain text.
@@ -249,7 +249,13 @@ Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per 
 
 The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1.
 
-Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its README.
+Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's twenty-six rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. A job restarts a node's servers one at a time and stops at the first that does not come back. Pelican panels can move a server to another node; Pterodactyl's API has no call for it, so there the plugin gives an estimate and a link. A key table shows each key's age and rotation reminder, and alert rule templates come with Runbooks. A private panel can be reached through a server's agent. It has not been verified against a live panel. See its README.
+
+A tenant can be given panel users (4.9.0): its people see those users' servers as cards with a page for each, and start, stop, restart, back up, restore and watch them as far as the connection's **Tenants May** says. Nothing is on at first. Kill, commands, files and limits are never offered to tenants. See [Plugins Inside Tenants](#plugins-inside-tenants-api-24).
+
+### AMP
+
+Reads CubeCoders [AMP](https://cubecoders.com/AMP) controllers (version 1.0.0, plugin API 17): targets, instances, players and usage, with events, alerts, `amp_*` series, the service map, search and a Flow Builder node. Power, console reading and commands, suspending, game updates and backups are guarded actions, each off until an administrator turns it on. AMP needs a sign-in for every instance, so the plugin's own code reads the password from the sealed connection. It has not been verified against a live AMP. See its README.
 
 ### Traefik
 
@@ -300,7 +306,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23); `24` for [Single sign-on for apps](#single-sign-on-for-apps-api-24). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -503,7 +509,7 @@ type Ctx = {
 - **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
 - **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
 
-Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, folders of the server, and shared values (`bindings`): name a secret in the plugin's connection instead. A container may mount named volumes; the exact folders an administrator chose for this connection on that server ([`connection.folders`](#folders-a-connection-names), read-only when the folder has no `write`), not a folder inside one, and not one inside another folder of the connection the plugin may change; and `/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs`, always read-only. A folder where the agent keeps files with secrets is refused even when it was chosen, and with an agent too old to say where that is, every chosen folder is. `legacy.unseal` opens only values the plugin's former tables hold.
+Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed (from API 24 also a guarded Flow node's), or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, folders of the server, and shared values (`bindings`): name a secret in the plugin's connection instead. A container may mount named volumes; the exact folders an administrator chose for this connection on that server ([`connection.folders`](#folders-a-connection-names), read-only when the folder has no `write`), not a folder inside one, and not one inside another folder of the connection the plugin may change; and `/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs`, always read-only. A folder where the agent keeps files with secrets is refused even when it was chosen, and with an agent too old to say where that is, every chosen folder is. `legacy.unseal` opens only values the plugin's former tables hold.
 
 Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
 
@@ -1289,6 +1295,7 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
                    "right": "power", "enabledBy": "allowPower", "change": true }] }]
 ```
 
+- **API 24:** `ctx.containers.deploy` and `remove` may change the server that an item's `environmentId` parameter names, when the run's owner is an administrator: the Approval names it. Without this a node reaches only the servers its connection names or an administrator chose before. Name the parameter `environmentId` for that.
 - **`right`**, **`enabledBy`** and **`change`** on an operation mean what they mean on a handler, checked for the run's owner: whom the run acts as (who started it, or whoever last saved the Flow for its own triggers; see [Flows](FLOWS.md)). Core checks them before the operation asks for its Approval, so a run its owner could not do is refused before anyone is asked, and again when the handler runs, since a switch, a right or a freeze may change while the Approval waits. The Change Calendar hears `plugin.<plugin>.<node>.<operation>`.
 - A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, signed in to the app as themselves), and a trigger, webhook or poll never runs it by itself.
 - It runs a `node` handler that nothing else names (no other operation, `optionsFrom` or trigger), since Core finds the guards by the handler, and its node takes only the plugin's own connection (`"types": ["connection"]`), whose switch Core reads. Its node handler is refused when run any other way.
@@ -1416,6 +1423,8 @@ Host `backups.read` lets a plugin read backup coverage with `ctx.backups.state(s
 - Plugins get a trimmed answer: per resource its kind, name, status, policies, last copy, last passed restore test and a reason code (`no-policy`, `never-copied`, `copy-stale`, `not-restore-tested`, `no-data` or `mount-not-covered`; empty when protected). Mount points, images, uncovered paths and agent errors are left out; a server whose containers could not be listed has `error: "inventory-unavailable"`. Only the servers named are read, and an answer is kept for five minutes.
 - A game panel plugin can show, beside each game server, whether the server's data is backed up, without its own copy of the backup schedule.
 
+- **`ctx.backups.apps()`** (API 24) answers for the plugin's own apps only: each container whose image or Compose project `contributes.apps` names, with its `app`, `server`, protection and named `volumes`, each volume with a protection of its own. So a plugin finds the volume behind its service without asking for a server or reading other containers. Bind mounts count toward the container's protection and are not named. The rules on who may call it are the same.
+
 ### Form login
 
 A Core-held credential (`connection.auth`) of type `form-login` signs in with a login form, for services whose administration pages use a session cookie, such as Vaultwarden's admin page:
@@ -1451,6 +1460,8 @@ For a plugin with several connections (`connection.multiple`):
 - **`label`** (1 to 40 characters) names what the plugin makes, beside the connection's name.
 - **`apply`**, a write handler, gets `{ "key", "host", "target" }`: `key` is stable for the site and host name (`docs-site:<space>:<host>`), `host` the verified host name in lowercase, `target` the `http` or `https` address with no path to send readers to. It makes the route, or changes the one it made for the same `key`, and answers `{ "id", "note" }`: `id` (1 to 200 characters) is what `remove` gets back, `note` (up to 300 characters, optional) is shown to the administrator.
 - **`remove`**, a write handler, gets `{ "key", "host", "id" }` and takes away what `apply` made. `id` is empty after an `apply` that failed, possibly part-way: the plugin then finds what it made by `key`, and answers without error when it made nothing. A route that is already gone is not an error.
+- **`purge`** (API 24, optional), a write handler, gets `{ "key", "host", "id" }` and clears everything the provider's cache holds for `host`. With it an administrator may have the site cached at the provider: `apply` then also gets `cache`. When it is `true`, make the provider cache answers for `host` as their `CDN-Cache-Control` header says, and nothing without that header. When it is `false`, take that away again. Core runs `purge` whenever what readers see changes.
+- **`protect`** (API 24, optional): `true` says `apply` understands `protect`. When it is `true`, put the provider's bot check and a rate limit in front of `host`; when it is `false`, take away what you put there. `remove` takes everything away.
 - A plugin should refuse to take over or remove a route it did not make, and say so: Core shows the error and tries again after 15 minutes.
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
@@ -1619,6 +1630,123 @@ the version it began with.
 - When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
   give tokens a recognisable name for this.
 
+## Single sign-on for apps (API 24)
+
+`contributes.signOn` lets an identity provider register the apps an administrator installs from the
+[App catalog](APP-CATALOG.md#single-sign-on). Each instance connection of a plugin that contributes it is offered under
+**Single Sign-On** in the install form.
+
+```json
+"contributes": { "signOn": { "label": "OpenID Connect", "apply": "signOnApply", "remove": "signOnRemove" } }
+```
+
+- **`label`** (1 to 40 characters) shows beside the connection's name.
+- **`apply`**, a write handler, gets `{ key, name, slug, url, redirectUris }`. `key` is stable for one installed app, `slug`
+  is a short name to start from, `url` is where people open the app. It makes an application with a confidential OpenID
+  Connect client for exactly those redirect addresses, or updates the one it made for the same `key`, and answers
+  `{ id, issuer, clientId, clientSecret, discovery, note }`. The same `key` must keep its client. `id` is what `remove` gets
+  back. `discovery` is only needed when the configuration is not at the issuer's `/.well-known/openid-configuration`.
+  `note` (up to 300 characters, optional) is shown to the administrator.
+- **`remove`**, a write handler, gets `{ key, id }` and takes away what `apply` made. `id` is empty after an `apply` that
+  failed: the plugin then finds what it made by `key`. Something already gone is not an error.
+- A plugin should refuse to take over or remove an application it did not make, and take back what it made when `apply`
+  fails halfway.
+
+Only Core runs them, on instance connections, after an administrator chose one: the page, nodes, Flows and the call route
+cannot. Core refuses an answer with an incomplete client, and one that would give the app more than was reviewed.
+Installing the plugin asks for consent with `sign-on`.
+
+## Customer context (API 24)
+
+`contributes.workCustomer` lets a billing or support plugin tell [service desk](WORK.md#service-desk) agents about the
+customer of a request: services, servers, billing status and past tickets.
+
+```json
+"contributes": { "workCustomer": { "label": "Billing", "source": "workCustomer" } }
+```
+
+`source`, a read handler, gets `{ customer: { email, name, organisation }, summary, issueKey, projectKey }`, never the
+request's description, comments or fields. It answers `{ blocks, assets }`:
+
+- **`blocks`**, as a panel's, are drawn beside the request for an agent who may edit it. The handler runs for that agent, at
+  most 60 times a minute for each person. Actions are not offered.
+- **`assets`**, up to 10 identifiers (`scheme:value`, as in `contributes.assets`), name the inventory assets the request is
+  about. When a request arrives, Core runs the handler with nobody calling (no `ctx.wmi`) and links them; an identifier that
+  names no asset, or several, is passed over. Name an asset only when it is clear which one is meant.
+
+`email` is the whole address on the customer's account: find the customer by exactly that address. Core leaves out, and does
+not run the handler for, an address the customer typed into their own account, until an administrator saves it; otherwise
+anyone could ask for another customer's details by taking their address.
+
+It runs on the plugin's own connection or its first configured instance connection, only after an administrator adds the
+plugin to **Plugins with Customer Context** in Work Settings, and only in projects whose plugin panel switch is on.
+Installing the plugin asks for consent with `work-customer`.
+
+## Plugins Inside Tenants (API 24)
+
+A plugin is the platform's only, unless its manifest says how [tenants](TENANTS.md#plugins) use it and an administrator
+turns it on for one of them (**Tenants**, the tenant, **Limits and Access**, **Plugins**).
+
+```json
+"tenancy": { "mode": "instanced" },
+"handlers": {
+  "records": { "file": "records.ts", "export": "list", "mode": "read", "tenantRole": "viewer" },
+  "addRecord": { "file": "records.ts", "export": "add", "mode": "write", "tenantRole": "operator" }
+}
+```
+
+| `mode` | Whose connection | Needs |
+| --- | --- | --- |
+| `instanced` | Each tenant's own. Its Owners and Admins add connections with their own addresses and secrets | `connection.multiple`; no `agent` or `sharedValue` fields, folders or field guards |
+| `scoped` | The platform's. An administrator gives each scope to at most one tenant (or one workspace), and every call names one | `connection.scopes` |
+
+A tenant reaches only handlers with a **`tenantRole`**: the least role that may call it, `viewer`, `operator` or `admin`
+(Owners count as `admin`). It is for `read` and `write` handlers; a `write` handler needs `operator` or `admin`. A handler
+with an approval, a right, a switch, a bulk cap, the Change Calendar or `callerEmail` cannot have one, and neither can one
+that only WeManageIt runs. The tenant's page is your page without the tabs, sections and actions its member cannot call.
+Installing or updating asks for consent with `tenants:<mode>` and `tenants:<handler>:<role>`.
+
+In a run for a tenant:
+
+- **`ctx.tenant`** is `{ id, slug, name, role }`, and `null` on the platform. `ctx.caller.role` is never `admin`.
+- **`ctx.store` and `ctx.secrets`** hold that tenant's values only, apart from the platform's and every other tenant's: up
+  to 8 MiB and 200 secrets for each tenant.
+- **`ctx.wmi`** acts as the person in their tenant: what is closed there stays closed. A read handler's calls only read, and a
+  write handler's do no more than an Operator may.
+- **`ctx.audit`** writes to the tenant's Activity, and `ctx.log` to nobody in the tenant. Every other host function (alerts,
+  search, containers, backups and the rest) is refused, and `ctx.hookUrl` and `ctx.webhookUrl` are empty.
+- **Network.** A tenant's own connection reaches public addresses only, and of those the ones an administrator allows the
+  tenant. `bao://` and other references are refused in its fields.
+- **Schedules** run for every tenant's own connection, with nobody calling, when their handler has a `tenantRole`. Hooks,
+  event sources, jobs, consoles, tools and contributions stay the platform's.
+
+> **In `scoped` mode your handler keeps tenants apart inside the service.** WeManageIt checks that the tenant has the scope;
+> the credential still reaches all of them. Take the scope from `ctx.scope.id`, never from the input, and check that an
+> object named in the input belongs to it before you show or change it.
+
+**Consoles.** A `scoped` plugin's [console](#live-consoles-api-12) with a `tenantRole` can be watched inside a tenant by
+members with at least that role. Nothing can be typed there, whatever the console's `input` says. The console's `enabledBy`
+switch must be on; its `right` is for the platform's people only. The open handler gets `ctx.scope` and `ctx.tenant`, and
+must check that the object asked for belongs to the scope. The console closes when the member's role, the tenant's scope,
+the plugin or the switch changes. Installing asks for consent with `tenants:console:<console>:<role>`.
+
+### Cards and pages (API 24)
+
+Four additions suit a page for people who look after a few things, such as a customer's own game servers:
+
+| Where | Field | Does |
+| --- | --- | --- |
+| Tab | `tenantsOnly: true` | Shows the tab inside tenants only. When it is the only one there, no tab bar is drawn |
+| Table | `card: { title, text, status }` | Draws each row as a card. The three name columns; the others become the card's lines, and the row actions its buttons |
+| Table, facts | `refresh: 60` | Reads again every so many seconds (30 to 3600) while the page is in view |
+| Detail | `page: true` | Opens the row as a page in place of the table, with the row actions as buttons. A section's `tab` names the tab it is on; without one it is on **Overview** |
+
+A column or fact with `format: "meter"` takes `{ value, max, text }` and draws a bar beside the words.
+
+At most four handlers run at once for one tenant's people; the next waits up to 10 seconds and is then refused with 429.
+While a tenant is suspended its read handlers still answer and its write handlers do not. Turning the plugin off for a
+tenant keeps its connections and storage and runs nothing; removing the plugin deletes them.
+
 ## API
 
 | Route | Does |
@@ -1640,6 +1768,7 @@ the version it began with.
 | `GET /api/plugins/tools`, `POST /api/plugins/{id}/tools/{tool}` | Read-only tools plugins offer, and running one (API 20; `{ args, connection }`) |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
+| `POST /api/work/issues/{issue}/customer/{plugin}` | What a plugin knows about a request's customer (API 24; edit permission on the issue) |
 | `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
@@ -1648,6 +1777,8 @@ the version it began with.
 | `POST /hooks/plugin-events/{plugin}/{source}/{conn}` | A webhook source (no WeManageIt sign-in; WeManageIt checks the secret) |
 | `GET /api/plugins/{id}/workspaces`, `PUT/DELETE …/workspaces/{ws}` | Workspaces a plugin is enabled for (API 6) |
 | `GET …/connections/{conn}/scopes`, `POST …/scopes/refresh`, `PUT …/scopes` | A connection's scopes and their workspaces |
+| `GET /api/tenants/{id}/plugins`, `PUT …/plugins/{plugin}` | Which plugins a tenant uses, and the scopes it has (API 24; administrators) |
+| `GET /api/tenant/plugins`, `GET …/{id}`, `…/{id}/connections`, `POST …/{id}/call/{handler}` | A tenant's own plugins, their connections and handlers (API 24) |
 | `GET /api/plugins/{id}/approvals` | Calls waiting for, or past, their approval |
 | `GET /api/plugins/shared-connections?kind=` | Connections a data source may reuse |
 | `GET /api/plugins/provisioners?consumer=`, `POST /api/plugins/{id}/provisioners/{prov}` | Provisioners for Core's editors |

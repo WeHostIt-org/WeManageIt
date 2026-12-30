@@ -518,7 +518,7 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 	}
 	if in.Input.Pull {
 		fmt.Fprintln(out, "Pulling the requested public image before changing any container.")
-		pull, _ := json.Marshal(imageExecution{in.Input.Image, in.Environment, in.TLS})
+		pull, _ := json.Marshal(imageExecution{Image: in.Input.Image, Environment: in.Environment, TLS: in.TLS})
 		if err = m.executePull(ctx, pull, out); err != nil {
 			return err
 		}
@@ -702,7 +702,7 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 	}
 	defer e.Close()
 	if in.Pull {
-		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
+		pull, _ := json.Marshal(imageExecution{Image: in.Image, Environment: env, TLS: tls})
 		if err = m.executePull(ctx, pull, out); err != nil {
 			return "", err
 		}
@@ -759,7 +759,7 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 	}
 	defer e.Close()
 	if in.Pull {
-		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
+		pull, _ := json.Marshal(imageExecution{Image: in.Image, Environment: env, TLS: tls})
 		if err = m.executePull(ctx, pull, out); err != nil {
 			return "", err
 		}

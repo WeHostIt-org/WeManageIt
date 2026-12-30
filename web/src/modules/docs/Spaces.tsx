@@ -158,19 +158,21 @@ function SpaceList({
         }
       />
       <ErrorBox error={error} />
-      <aside className="docs-guide-card" aria-label="Built-in guide">
-        <BookMarked size={20} aria-hidden="true" />
-        <div>
-          <strong>Looking for the WeManageIt Guide?</strong>
-          <p>
-            The product's own guide is built in and read-only. It lives in the
-            Wiki, apart from the spaces you write here.
-          </p>
-        </div>
-        <a className="button" href="#wiki">
-          Open the Guide
-        </a>
-      </aside>
+      {!settings.tenant && (
+        <aside className="docs-guide-card" aria-label="Built-in guide">
+          <BookMarked size={20} aria-hidden="true" />
+          <div>
+            <strong>Looking for the WeManageIt Guide?</strong>
+            <p>
+              The product's own guide is built in and read-only. It lives in the
+              Wiki, apart from the spaces you write here.
+            </p>
+          </div>
+          <a className="button" href="#wiki">
+            Open the Guide
+          </a>
+        </aside>
+      )}
       <DocsSearch q={q} setQ={setQ} />
       {q.trim().length < 2 &&
         (!spaces ? (
@@ -555,14 +557,18 @@ function SpaceView({
           label: "Page Aliases",
           onSelect: () => setDialog({ kind: "aliases" }),
         },
-        {
-          label: "Linked Assets",
-          onSelect: () => setDialog({ kind: "assets" }),
-        },
-        {
-          label: "Create Runbook From This Page",
-          onSelect: () => setDialog({ kind: "runbook" }),
-        },
+        ...(settings.tenant
+          ? []
+          : [
+              {
+                label: "Linked Assets",
+                onSelect: () => setDialog({ kind: "assets" }),
+              },
+              {
+                label: "Create Runbook From This Page",
+                onSelect: () => setDialog({ kind: "runbook" }),
+              },
+            ]),
         ...(page.access === "admin"
           ? [
               {
@@ -692,33 +698,39 @@ function SpaceView({
                 >
                   <ShieldCheck size={16} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Import Pages"
-                  title="Import Pages"
-                  onClick={() => setDialog({ kind: "imports" })}
-                >
-                  <Upload size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Git Sync"
-                  title="Git Sync"
-                  onClick={() => setDialog({ kind: "git" })}
-                >
-                  <GitBranch size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Public Site"
-                  title="Public Site"
-                  onClick={() => setDialog({ kind: "site" })}
-                >
-                  <Globe size={16} aria-hidden="true" />
-                </button>
+                {!settings.tenant && (
+                  <>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Import Pages"
+                      title="Import Pages"
+                      onClick={() => setDialog({ kind: "imports" })}
+                    >
+                      <Upload size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Git Sync"
+                      title="Git Sync"
+                      onClick={() => setDialog({ kind: "git" })}
+                    >
+                      <GitBranch size={16} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+                {(!settings.tenant || settings.canManage) && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Public Site"
+                    title="Public Site"
+                    onClick={() => setDialog({ kind: "site" })}
+                  >
+                    <Globe size={16} aria-hidden="true" />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -796,14 +808,14 @@ function SpaceView({
           space={space}
           settings={settings}
           tree={tree}
-          canChangeOwner={user.role === "admin" || user.id === space.ownerId}
+          canChangeOwner={settings.canManage || user.id === space.ownerId}
           onClose={() => setDialog(null)}
           onSaved={(s) => {
             setDialog(null);
             setSpace(s);
           }}
           onTrashed={
-            user.role === "admin" || user.id === space.ownerId
+            settings.canManage || user.id === space.ownerId
               ? () => {
                   setDialog(null);
                   go("#docs/");
@@ -831,7 +843,7 @@ function SpaceView({
       {dialog?.kind === "git" && (
         <GitSyncDialog
           space={space}
-          isAdmin={user.role === "admin"}
+          isAdmin={settings.canManage}
           onClose={() => setDialog(null)}
           onSynced={() => void refreshTree()}
         />
@@ -1018,7 +1030,7 @@ function PageView({
         {page.hasDraft && canEdit(page.access) && " · You have a draft"}
       </p>
       <PageFacts page={page} />
-      <PageAssets page={page} version={assetsSeen} />
+      {!settings.tenant && <PageAssets page={page} version={assetsSeen} />}
       {settings.tocMinHeadings > 0 &&
         outline.length >= settings.tocMinHeadings && (
           <details className="docs-outline">

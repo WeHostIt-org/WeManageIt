@@ -102,7 +102,7 @@ UNION ALL
 SELECT 'app',ap.id::text,ap.name,ap.description,ap.framework||' · /apps/'||ap.path,ap.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),ap.updated_at,ap.updated_by,lr.id,lr.state,lr.actor,lr.at
  FROM apps ap LEFT JOIN workspace_folders f ON f.id=ap.folder_id LEFT JOIN resource_metadata md ON md.kind='app' AND md.id=ap.id::text
  LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='app:'||ap.id ORDER BY sequence DESC LIMIT 1) lr ON true
- WHERE ap.workspace_id::text=$1
+ WHERE ap.workspace_id::text=$1 AND NOT ap.draft
 UNION ALL
 SELECT 'procedure',p.id::text,p.name,p.description,jsonb_array_length(p.definition)||' stages',p.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),p.updated_at,'',lr.id,lr.state,lr.actor,lr.at
  FROM procedures p LEFT JOIN workspace_folders f ON f.id=p.folder_id LEFT JOIN resource_metadata md ON md.kind='procedure' AND md.id=p.id::text

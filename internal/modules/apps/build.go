@@ -106,6 +106,10 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, fmt.Sprintf("This app changed; version %d is current", a.Version))
 		return
 	}
+	if a.Draft {
+		platform.Error(w, 409, "Save the app before you deploy it")
+		return
+	}
 	m.queue(w, r, a, a.Files, false)
 }
 
@@ -129,7 +133,7 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 	}
 	files := a.Files
 	if in.Files != nil {
-		if err := appbuild.Validate(in.Files); err != nil {
+		if err := validFiles(a.Framework, in.Files); err != nil {
 			platform.Error(w, 400, err.Error())
 			return
 		}
@@ -159,6 +163,10 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 	}
 	if appbuild.Packages(b.Files) && m.delegatedBuild(ctx) {
 		return fail(errDelegatedPackages)
+	}
+	queries, err := m.checkTargets(ctx, b.WorkspaceID, b.Files)
+	if err != nil {
+		return fail(err)
 	}
 	dir, err := os.MkdirTemp(m.Dir, "build-")
 	if err != nil {
@@ -194,6 +202,10 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 		fmt.Fprintf(out, "Backend %s (%s) ready.\n", be.Name, be.Runtime)
 	}
 	sealed, _ := json.Marshal(snapshots)
+	if queries == nil {
+		queries = []appbuild.VisualQuery{}
+	}
+	named, _ := json.Marshal(queries)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return fail(err)
@@ -204,8 +216,8 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 			return fail(err)
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE app_builds SET state='succeeded',backends=$2,backend_names=$3,types=$4,finished_at=now() WHERE id=$1`,
-		b.BuildID, m.Vault.Seal(string(sealed)), names, types(b.Files, b.Tables)); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE app_builds SET state='succeeded',backends=$2,backend_names=$3,types=$4,queries=$5,finished_at=now() WHERE id=$1`,
+		b.BuildID, m.Vault.Seal(string(sealed)), names, types(b.Files, b.Tables), named); err != nil {
 		return fail(err)
 	}
 	if !b.Preview {

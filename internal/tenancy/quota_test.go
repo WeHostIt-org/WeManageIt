@@ -340,7 +340,13 @@ func TestQuotaKinds(t *testing.T) {
 		if k.PerServer && (k.Enforced || k.Used != "" || k.Group != "" || k.Period != "") {
 			t.Fatalf("%s: a per-server cap is counted on the server, not from rows", k.Key)
 		}
-		if k.Period != "minute" && !k.PerServer && (k.Used == "" || k.Group == "") {
+		if k.Refuses != "" && (k.Enforced || !strings.HasSuffix(k.Refuses, ".")) {
+			t.Fatalf("%s: Refuses is a sentence for kinds no trigger guards", k.Key)
+		}
+		if k.LimitOnly && (k.Enforced || k.Used != "" || k.Period != "") {
+			t.Fatalf("%s: an upper bound is not counted", k.Key)
+		}
+		if k.Period != "minute" && !k.unmetered() && (k.Used == "" || k.Group == "") {
 			t.Fatalf("%s: not metered", k.Key)
 		}
 	}
@@ -369,6 +375,11 @@ func TestQuotaKinds(t *testing.T) {
 	}
 	for _, k := range Kinds {
 		want = append(want, k.Key)
+	}
+	for i, m := range regexp.MustCompile(`(?s)key: "[a-z_]+".*?enforced: (true|false)`).FindAllStringSubmatch(string(web), -1) {
+		if i < len(Kinds) && (m[1] == "true") != Kinds[i].refuses() {
+			t.Fatalf("web quotaKinds %s: enforced %s", Kinds[i].Key, m[1])
+		}
 	}
 	if strings.Join(keys, ",") != strings.Join(want, ",") {
 		t.Fatalf("web quotaKinds %v, want %v", keys, want)

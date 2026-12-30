@@ -1,5 +1,12 @@
 import { Button } from "../../components/Button";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -27,6 +34,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { InTenant } from "../../lib/in-tenant";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import type { RuntimeOption } from "../actions/RuntimeFields";
@@ -349,6 +357,9 @@ export default function Flows({
   // and developers.
   canCreate?: boolean;
 }) {
+  // Inside a tenant Flows are made in the Builder only, of the nodes that
+  // work there; what reads the platform's modules is left out.
+  const inTenant = useContext(InTenant);
   const [list, setList] = useState<Summary[]>([]),
     [editing, setEditing] = useState<Editing | null>(null),
     [baseline, setBaseline] = useState(""),
@@ -426,17 +437,19 @@ export default function Flows({
   const roomRef = useRef<FlowRoom | null>(null);
   const editingRef = useRef<Editing | null>(null);
   const query = workspace ? "?workspace=" + workspace : "";
-  const insights = useFlowInsights(workspace);
+  const insights = useFlowInsights(workspace, !inTenant);
   async function load() {
     try {
       // The runtimes are for editing; Viewers and Operators may not read
       // them, and see the Flows they can read without.
       const [flows, rt, acts] = await Promise.all([
         api<Summary[]>("/flows" + query),
-        runtime
+        runtime || inTenant
           ? Promise.resolve(runtime)
           : api<typeof runtime>("/actions/runtime").catch(() => null),
-        api<Named[]>("/actions" + query).catch(() => [] as Named[]),
+        inTenant
+          ? Promise.resolve([] as Named[])
+          : api<Named[]>("/actions" + query).catch(() => [] as Named[]),
       ]);
       setList(flows);
       setRuntime(rt);
@@ -445,6 +458,7 @@ export default function Flows({
         api<NodeSpec[]>("/flows/node-types")
           .then(setNodeSpecs)
           .catch(() => setNodeSpecs([]));
+      if (inTenant) return;
       api<{ name: string }[]>("/stack-values")
         .then((v) => setSecrets(v.map((x) => x.name)))
         .catch(() => setSecrets([]));
@@ -584,7 +598,8 @@ export default function Flows({
   editingRef.current = editing;
 
   // A saved Builder Flow is co-edited with everyone else who has it open.
-  const roomId = editing?.kind === "graph" ? editing.id : undefined;
+  const roomId =
+    !inTenant && editing?.kind === "graph" ? editing.id : undefined;
   useEffect(() => {
     if (!roomId || !editingRef.current) return;
     const id = roomId;
@@ -959,16 +974,17 @@ export default function Flows({
         icon: <Copy size={15} />,
         run: () => void duplicateFlow(),
       });
-      add({
-        id: "import",
-        label: "Import…",
-        hint: "A new Flow from JSON, n8n or OpenFlow",
-        icon: <Upload size={15} />,
-        run: () => {
-          setImportText("");
-          setDialog("importNew");
-        },
-      });
+      if (!inTenant)
+        add({
+          id: "import",
+          label: "Import…",
+          hint: "A new Flow from JSON, n8n or OpenFlow",
+          icon: <Upload size={15} />,
+          run: () => {
+            setImportText("");
+            setDialog("importNew");
+          },
+        });
     }
     if (editing.id)
       add({
@@ -1348,7 +1364,11 @@ export default function Flows({
         helpDoc="flows"
         eyebrow="AUTOMATION"
         title="Flows"
-        description="Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
+        description={
+          inTenant
+            ? "Automation of your own: what happens on a schedule, a webhook or a click, step by step."
+            : "Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
+        }
         action={
           canCreate && (
             <div className="split-button" data-tour="flows-new">
@@ -1356,15 +1376,17 @@ export default function Flows({
                 <Plus size={16} />
                 New Flow
               </button>
-              <button
-                className="primary"
-                aria-label="New Flow options"
-                aria-haspopup="menu"
-                aria-expanded={newMenu}
-                onClick={() => setNewMenu((m) => !m)}
-              >
-                <ChevronDown size={16} />
-              </button>
+              {!inTenant && (
+                <button
+                  className="primary"
+                  aria-label="New Flow options"
+                  aria-haspopup="menu"
+                  aria-expanded={newMenu}
+                  onClick={() => setNewMenu((m) => !m)}
+                >
+                  <ChevronDown size={16} />
+                </button>
+              )}
               {newMenu && (
                 <div className="split-menu" role="menu">
                   <button role="menuitem" onClick={() => startNew("graph")}>
@@ -1421,7 +1443,7 @@ export default function Flows({
           </ul>
         </div>
       )}
-      {list.length > 0 && (
+      {list.length > 0 && !inTenant && (
         <InsightsStrip
           period={insights.period}
           setPeriod={insights.setPeriod}
@@ -1435,7 +1457,9 @@ export default function Flows({
           data-tour="flows-list"
         >
           {list.length === 0 ? (
-            <p className="muted">No Flows in this workspace yet.</p>
+            <p className="muted">
+              {inTenant ? "No Flows yet." : "No Flows in this workspace yet."}
+            </p>
           ) : (
             list.map((f) => (
               <button
@@ -1450,11 +1474,13 @@ export default function Flows({
                 <span className="muted">
                   {f.description || "No description"}
                 </span>
-                <InsightLine
-                  insight={insights.byFlow.get(f.id)}
-                  savedMinutes={f.savedMinutes}
-                  period={insights.period}
-                />
+                {!inTenant && (
+                  <InsightLine
+                    insight={insights.byFlow.get(f.id)}
+                    savedMinutes={f.savedMinutes}
+                    period={insights.period}
+                  />
+                )}
                 {f.lastRun && (
                   <Badge tone={tone(f.lastRun.state)}>{f.lastRun.state}</Badge>
                 )}
@@ -1488,8 +1514,10 @@ export default function Flows({
                 ? `Version ${editing.version}`
                 : "New Flow: saving makes version 1."}
               {dirty ? " · unsaved changes" : ""}
-              {" · "}
-              {editing.kind === "graph" ? "Builder Flow" : "Outline Flow"}
+              {!inTenant &&
+                (editing.kind === "graph"
+                  ? " · Builder Flow"
+                  : " · Outline Flow")}
             </p>
             {!canWrite && (
               <p role="status" aria-label="Read only">
@@ -1562,7 +1590,7 @@ export default function Flows({
                   ["inputs", "Inputs"],
                   ["settings", "Settings"],
                   ["runs", editing.kind === "graph" ? "Executions" : "Runs"],
-                  ...(editing.id && editing.kind === "graph"
+                  ...(editing.id && editing.kind === "graph" && !inTenant
                     ? [["evaluations", "Evaluations"]]
                     : []),
                   ...(editing.id ? [["versions", "Versions"]] : []),
@@ -1586,7 +1614,7 @@ export default function Flows({
                 </button>
               ))}
             </div>
-            {editing.id && (
+            {editing.id && !inTenant && (
               <div className="ai-helpers">
                 <AIHelperButton
                   helper="docs_from_flow"
@@ -1650,7 +1678,7 @@ export default function Flows({
                 }}
                 readOnly={!canWrite}
                 onOpenRun={
-                  canvasRun
+                  canvasRun && !inTenant
                     ? () => setJob(canvasRun.currentJob || canvasRun.jobId)
                     : undefined
                 }
@@ -1855,6 +1883,7 @@ export default function Flows({
                           flows={flowNames}
                           declarations={runtime.declarations}
                           earlier={earlier}
+                          workspaceId={workspace ?? undefined}
                           onChange={replaceStep}
                           onRename={(to) => rename(current.id, to)}
                           onClose={() => setSelected([])}
@@ -2078,7 +2107,7 @@ export default function Flows({
                   </Field>
                 </div>
               )}
-              {tab === "settings" && (
+              {tab === "settings" && !inTenant && (
                 <SavedTimeField
                   flowId={editing.id}
                   savedMinutes={
@@ -2097,6 +2126,7 @@ export default function Flows({
                     workspaceId={workspace ?? ""}
                     canWrite={canWrite}
                     canRun={canRun}
+                    dirty={dirty}
                     onOpenRun={(job) => {
                       setTab("graph");
                       setDrawerOpen(true);
@@ -2183,7 +2213,7 @@ export default function Flows({
                 </div>
               )}
             </fieldset>
-            {tab === "runs" && editing?.id && (
+            {tab === "runs" && editing?.id && !inTenant && (
               <ItemSchedules
                 workspace={workspace}
                 target={"flow:" + editing.id}
@@ -2485,6 +2515,7 @@ export default function Flows({
                 </button>
               )}
               {canCreate &&
+                !inTenant &&
                 editing.kind === "graph" &&
                 editing.graph.nodes.length > 0 && (
                   <button
@@ -2703,8 +2734,9 @@ export default function Flows({
       {dialog === "delete" && editing?.id && (
         <Modal title={"Delete " + editing.name} onClose={() => setDialog(null)}>
           <p>
-            The Flow moves to its workspace's trash; its runs remain in
-            Executions.
+            {inTenant
+              ? "The Flow, its versions, schedules and webhook addresses are deleted. This cannot be undone."
+              : "The Flow moves to its workspace's trash; its runs remain in Executions."}
           </p>
           <div className="form-actions">
             <button type="button" onClick={() => setDialog(null)}>

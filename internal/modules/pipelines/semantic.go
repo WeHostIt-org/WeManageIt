@@ -135,6 +135,10 @@ func (m *Module) metrics(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if strings.Contains(sql, " FROM "+quoted(lakeSchema + ".")[:len(lakeSchema)+3]) {
+		platform.Error(w, 400, "Measures are read from the data tables; build a model there from the DuckLake table")
+		return
+	}
 	conn, _, err := m.Data.Connect(r.Context(), p.WorkspaceID, "")
 	if err != nil {
 		platform.Error(w, 409, err.Error())

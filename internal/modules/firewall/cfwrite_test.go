@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -130,6 +131,7 @@ func TestCloudflareChanges(t *testing.T) {
 	z := &cfZoneFake{rules: map[string]map[string]any{}, level: "medium"}
 	srv := z.server(t)
 	m.CloudflareAPI, m.Client = srv.URL, srv.Client()
+	m.ResolveName = func(context.Context, string) error { return nil }
 	var launched []string
 	cfHook = func(_ *Module, id string) { launched = append(launched, id) }
 	t.Cleanup(func() { cfHook = nil })

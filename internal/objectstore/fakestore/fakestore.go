@@ -4,6 +4,7 @@
 package fakestore
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -61,6 +62,11 @@ func (b *Bucket) obj(key string) object {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.objects[key]
+}
+
+// Put stores a file, as somebody outside WeManageIt would.
+func (b *Bucket) Put(key string, data []byte) {
+	b.put(key, bytes.NewReader(data), "")
 }
 
 func (b *Bucket) put(key string, r io.Reader, contentType string) {
@@ -130,11 +136,7 @@ func S3(t testing.TB) (endpoint string, b *Bucket) {
 				return
 			}
 			w.Header().Set("Content-Type", o.contentType)
-			w.Header().Set("Last-Modified", o.modified.Format(http.TimeFormat))
-			w.Header().Set("Content-Length", strconv.Itoa(len(o.data)))
-			if r.Method == "GET" {
-				w.Write(o.data)
-			}
+			http.ServeContent(w, r, "", o.modified, bytes.NewReader(o.data))
 		case r.Method == "DELETE":
 			b.mu.Lock()
 			delete(b.objects, key)
@@ -187,7 +189,7 @@ func Azure(t testing.TB) (endpoint string, b *Bucket) {
 			}
 			b.put(key, r.Body, r.Header.Get("Content-Type"))
 			w.WriteHeader(201)
-		case r.Method == "GET":
+		case r.Method == "GET" || r.Method == "HEAD":
 			b.mu.Lock()
 			o, ok := b.objects[key]
 			b.mu.Unlock()
@@ -197,8 +199,10 @@ func Azure(t testing.TB) (endpoint string, b *Bucket) {
 				return
 			}
 			w.Header().Set("Content-Type", o.contentType)
-			w.Header().Set("Last-Modified", o.modified.Format(http.TimeFormat))
-			w.Write(o.data)
+			if rng := r.Header.Get("x-ms-range"); rng != "" {
+				r.Header.Set("Range", rng)
+			}
+			http.ServeContent(w, r, "", o.modified, bytes.NewReader(o.data))
 		case r.Method == "DELETE":
 			b.mu.Lock()
 			_, ok := b.objects[key]
@@ -268,7 +272,7 @@ func GCS(t testing.TB) (endpoint, key string, b *Bucket) {
 				w.WriteHeader(204)
 			case r.URL.Query().Get("alt") == "media":
 				w.Header().Set("Content-Type", o.contentType)
-				w.Write(o.data)
+				http.ServeContent(w, r, "", o.modified, bytes.NewReader(o.data))
 			default:
 				json.NewEncoder(w).Encode(meta(k, o))
 			}

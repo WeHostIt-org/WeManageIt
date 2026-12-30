@@ -196,7 +196,9 @@ export const TOOL_INPUT_TYPES = [
   "object",
   "array",
 ];
-const NOT_TOOLS = [AGENT, "core.loop", "core.merge", "core.respond"];
+const NOT_TOOLS = ["core.loop", "core.merge", "core.respond"];
+// MAX_AGENT_DEPTH is how many agents deep an agent's tools may go.
+export const MAX_AGENT_DEPTH = 4;
 export const NOTE_COLORS = ["yellow", "blue", "green", "pink", "grey"];
 
 // groupLabels name the node types' groups in the node panel, in order.
@@ -319,6 +321,23 @@ export function toolsOf(g: Graph): Map<string, string> {
   const out = new Map<string, string>();
   for (const e of g.edges) if (isToolEdge(g, e)) out.set(e.target, e.source);
   return out;
+}
+
+// agentsBelow is how many agents deep a node goes: 1 for an agent whose
+// tools hold no agents.
+function agentsBelow(g: Graph, id: string, seen = new Set<string>()): number {
+  if (seen.has(id) || g.nodes.find((n) => n.id === id)?.type !== AGENT)
+    return 0;
+  seen.add(id);
+  return (
+    1 +
+    Math.max(
+      0,
+      ...g.edges
+        .filter((e) => e.source === id && isToolEdge(g, e))
+        .map((e) => agentsBelow(g, e.target, seen)),
+    )
+  );
 }
 
 // toolName is the name the model calls a tool by: its own, or the node's
@@ -495,9 +514,25 @@ export function connectProblem(
     if (from.type !== AGENT || c.sourceHandle !== TOOLS_HANDLE)
       return "Connect an AI Agent's Tools to the top of a node.";
     if (!canBeTool(to, specs[to.type]))
-      return `${to.name} cannot be a tool: triggers, AI Agents, Loop, Merge and Respond to Webhook cannot.`;
-    if (g.edges.some((e) => e.source === to.id || e.target === to.id))
+      return `${to.name} cannot be a tool: triggers, Loop, Merge and Respond to Webhook cannot.`;
+    // An agent used as a tool keeps the tools of its own.
+    if (
+      g.edges.some(
+        (e) => e.target === to.id || (e.source === to.id && !isToolEdge(g, e)),
+      )
+    )
       return `${to.name} has other connections; a tool connects only to its agent.`;
+    if (to.type === AGENT) {
+      const up = toolsOf(g);
+      let above = 1;
+      for (let at = from.id; up.has(at); at = up.get(at)!) {
+        if (up.get(at) === to.id)
+          return `${from.name} is a tool of ${to.name} already; agents cannot be each other's tools.`;
+        above++;
+      }
+      if (above + agentsBelow(g, to.id) > MAX_AGENT_DEPTH)
+        return `That would make agents more than ${MAX_AGENT_DEPTH} deep.`;
+    }
     return "";
   }
   const tools = toolsOf(g);

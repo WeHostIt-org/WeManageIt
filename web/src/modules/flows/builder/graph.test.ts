@@ -410,6 +410,30 @@ test("an agent's tools hang from its Tools handle", () => {
   assert.equal(toolName({ ...t, settings: { tool: { name: "own" } } }), "own");
 });
 
+test("an agent is another agent's tool, four deep and never in a circle", () => {
+  let g = blankGraph();
+  const agents: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    const r = addNode(g, specs["ai.agent"], [0, 0]);
+    g = r.graph;
+    agents.push(r.id);
+  }
+  const join = (from: number, to: number) =>
+    connect(
+      g,
+      { source: agents[from], sourceHandle: "tools", target: agents[to] },
+      specs,
+    );
+  // From the bottom up, so each joined agent already has tools of its own.
+  for (const i of [2, 1, 0]) g = join(i, i + 1).graph!;
+  assert.equal(pruneEdges(g, specs), g);
+  assert.match(join(3, 0).error ?? "", /each other's tools/);
+  assert.match(join(3, 4).error ?? "", /more than 4 deep/);
+  assert.match(join(4, 0).error ?? "", /more than 4 deep/);
+  assert.match(join(4, 1).error ?? "", /other connections/);
+  assert.equal(join(2, 4).error, undefined);
+});
+
 // A plugin node (plugin API 7): two operations under one resource.
 const ticket = spec("plugin:dev.example.tickets:ticket", "Example", {
   group: "plugin",

@@ -308,6 +308,16 @@
 .recovery-evidence > li {
   overflow-wrap: anywhere;
 }
+.recovery-picture {
+  display: block;
+  width: min(100%, 20rem);
+  max-height: 14rem;
+  object-fit: cover;
+  object-position: top;
+  margin-top: var(--space-2, 0.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+}
 .recovery-events {
   list-style: none;
   margin: 0;

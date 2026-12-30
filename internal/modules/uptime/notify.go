@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
 
@@ -83,6 +84,10 @@ func (m *Module) route(ctx context.Context, id string) (alerters, tags []string,
 // it, and reminders while down are one-time events. Pending, maintenance
 // and paused states notify nobody, as in Uptime Kuma.
 func (m *Module) notify(ctx context.Context, c Change) {
+	if c.Tenant > tenant.Platform {
+		m.tellTenant(ctx, c)
+		return
+	}
 	n := m.Notifier
 	if n.Raise == nil {
 		return
@@ -187,7 +192,7 @@ func (s *scheduler) checkCert(ctx context.Context, id string, cert *probe.Cert) 
 	}
 	s.mu.Lock()
 	l := s.mons[id]
-	if l == nil || !l.certExpiry {
+	if l == nil || !l.certExpiry || l.tenant > tenant.Platform {
 		s.mu.Unlock()
 		return
 	}

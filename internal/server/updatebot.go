@@ -10,13 +10,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/deploypolicy"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/inventory"
+	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/updatebot"
@@ -116,6 +120,108 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 	if s.has("alerts") {
 		m.Notify = s.notify
 	}
+}
+
+// updateBotEvidence is what the inventory, Readiness and the deploy
+// policies say of what an update restarts.
+type updateBotEvidence struct {
+	updateBotSources
+	inventory  *inventory.Module
+	readiness  *readiness.Module
+	compliance *compliance.Module
+}
+
+func (s updateBotEvidence) wire(m *updatebot.Module) {
+	if s.has("inventory") {
+		m.Owner = s.owner
+		if s.has("readiness") {
+			m.Readiness = s.levels
+		}
+	}
+	if s.has("compliance") && s.has("stacks") {
+		m.Rules = s.rules
+	}
+}
+
+// part names a Stack or container in the inventory.
+func part(a updatebot.Affected) (kind, id string) {
+	if a.Kind == updatebot.Stack {
+		return "stack", a.ID
+	}
+	return "container", a.EnvironmentID + "/" + a.Name
+}
+
+func (s updateBotEvidence) owner(ctx context.Context, a updatebot.Affected) (id, name string) {
+	kind, ref := part(a)
+	if ref == "" {
+		return "", ""
+	}
+	id, err := s.inventory.OwnerOf(ctx, kind+":"+ref)
+	if err != nil || id == "" {
+		return "", ""
+	}
+	if s.db.QueryRow(ctx, `SELECT name FROM iam_groups WHERE id::text=$1`, id).Scan(&name) != nil {
+		return "", ""
+	}
+	return id, name
+}
+
+func (s updateBotEvidence) levels(ctx context.Context, a updatebot.Affected) []updatebot.Readiness {
+	kind, ref := part(a)
+	if ref == "" {
+		return nil
+	}
+	ids, err := s.inventory.ServicesFor(ctx, kind, ref)
+	if err != nil {
+		return nil
+	}
+	cards, err := s.readiness.Cards(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	out := []updatebot.Readiness{}
+	for _, c := range cards[:min(len(cards), 10)] {
+		r := updatebot.Readiness{Service: c.Name, Score: c.Score}
+		if c.Level != nil {
+			r.Level = c.Level.Name
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// rules checks a saved Stack as the update leaves its files. Files the bot
+// did not read are left out, and settings kept on the Server are unknown.
+func (s updateBotEvidence) rules(ctx context.Context, a updatebot.Affected, read func(string) (string, bool)) []updatebot.RuleResult {
+	if a.ID == "" {
+		return nil
+	}
+	f, err := s.stacks.WebhookTarget(ctx, a.ID)
+	if err != nil {
+		return nil
+	}
+	files := []string{}
+	if g := f.Configuration.Git; f.Configuration.Source == "git" && g != nil {
+		for _, path := range g.Files() {
+			if text, ok := read(path); ok {
+				files = append(files, text)
+			}
+		}
+	} else if text, ok := read(updatebot.StackPath); ok {
+		files = append(files, text)
+		for _, x := range f.Configuration.Files {
+			files = append(files, x.Content)
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	d := stacks.PlannedDeployment(f.Name, f.Configuration, files)
+	out := []updatebot.RuleResult{}
+	for _, n := range s.compliance.StackNotes(ctx, a.EnvironmentID, compliance.Deployment{Project: d.Project, Source: deploypolicy.Source{Files: d.Files, Variables: d.Variables, Partial: d.Partial, Services: d.Services, Missing: d.Missing}}) {
+		out = append(out, updatebot.RuleResult{Mode: n.Mode, Message: n.Message})
+	}
+	return out[:min(len(out), 50)]
 }
 
 // owned says why a repository, Stack or Server is not the bot's to change:
@@ -243,7 +349,7 @@ func (s updateBotSources) vulnerabilities(ctx context.Context, name, ref string)
 func (s updateBotSources) monitors(ctx context.Context, targets []updatebot.Affected) ([]updatebot.Link, error) {
 	out := []updatebot.Link{}
 	for _, a := range targets {
-		rows, err := s.db.Query(ctx, `SELECT id::text,name FROM uptime_monitors WHERE active AND ((resource->>'kind'='stack' AND $1='stack' AND $2<>'' AND resource->>'id'=$2)
+		rows, err := s.db.Query(ctx, `SELECT id::text,name FROM uptime_monitors WHERE tenant_id=1 AND active AND ((resource->>'kind'='stack' AND $1='stack' AND $2<>'' AND resource->>'id'=$2)
  OR (resource->>'kind'='container' AND resource->>'environmentId'=$3 AND (($1='container' AND resource->>'name'=$4) OR ($1='stack' AND starts_with(resource->>'name',$4||'-'))))) ORDER BY name LIMIT 20`, a.Kind, a.ID, a.EnvironmentID, a.Name)
 		if err != nil {
 			return nil, err

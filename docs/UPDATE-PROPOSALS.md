@@ -44,6 +44,7 @@ Each source has its own policy.
 | Major updates | On their own | Kept apart from smaller ones |
 | Open at once, new per day | 5 and 5 | The rest wait, the most exposed images first |
 | When new proposals open | Any time | Days and hours in a time zone, such as a weekly batch |
+| Reviewers by Owner | | Git only. User names at the Git provider for a team, asked besides the other reviewers when the team owns something the update restarts |
 | Branch prefix, title, commit message, labels, reviewers | | Git only. Titles and messages take `{summary}`, `{image}`, `{from}`, `{to}`, `{change}`, `{count}` and `{source}` |
 
 ### Rules
@@ -59,13 +60,14 @@ Each source has its own policy.
 - The version change, the file and the line.
 - The digest of the new image: exactly the content that was looked up and reviewed, also when the file keeps only the tag.
 - Known vulnerabilities now and after, from [Vulnerabilities](VULNERABILITIES.md). An image that was not scanned says **Not scanned**, never that it is clean.
-- A link to the code and release notes, when the image's publisher names them. The link is not opened by WeManageIt.
+- A link to the code and release notes, when the image's publisher names them. The link itself is never opened by WeManageIt.
+- The release notes of the new version, when an administrator turned on **Read release notes from GitHub, GitLab.com and Codeberg** under **Settings** and the image says its code is on one of them. Core then asks that host for the release named like the tag, with or without a `v` and without a variant such as `-alpine`. No other host is asked, and private projects have none to show. The text is a stranger's, so it is quoted as it was written: nothing in it links, mentions anyone or runs a command, and it is cut after 4,000 characters.
 - Whether an [environment group's image policy](FLEETS.md) refuses the new image.
-- The Stacks it restarts, their open alerts and the monitors that watch them.
+- The Stacks it restarts, their open alerts, the team that [owns](INVENTORY.md) them and the monitors that watch them.
+- What the [deploy policies](DEPLOY-POLICIES.md) find in each saved Stack as the update would leave it: refused, needs approval, or a warning. Files of the repository that name no image are not read, so a rule about something only they set can show here and pass at the deployment.
+- The [readiness](READINESS.md) level and score of the services each Stack belongs to.
 - The interruption to expect, from how long earlier updates of the source took.
 - How to go back.
-
-There is no service readiness level or deploy policy in WeManageIt yet, so requests do not show one.
 
 A proposal stays current. A newer version updates the same request, and with **Bring the branch up to date** the branch is rewritten when its files change on the base branch. As soon as someone else commits to the branch, the bot leaves it alone. Close a proposal to say no: the same versions are not proposed again, the next ones are.
 
@@ -73,7 +75,7 @@ A proposal stays current. A newer version updates the same request, and with **B
 
 **Merge** or **Apply** (administrators) refuses when:
 
-- a policy refuses the image;
+- a policy refuses the image, or a deploy policy refuses the Stack as it would become;
 - the [backup gate](BACKUP-POLICIES.md#backup-gate-before-updates) blocks it, or **Apply only after a recent backup** is on and there is none;
 - a [freeze](CHANGE-CALENDAR.md) covers what it changes;
 - in Git, its checks failed or still run, it conflicts, or someone else committed to the branch;

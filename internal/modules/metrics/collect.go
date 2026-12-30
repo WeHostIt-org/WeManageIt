@@ -236,7 +236,7 @@ func (m *Module) flows(ctx context.Context) []metrics.Sample {
  FROM flows f LEFT JOIN workspaces w ON w.id=f.workspace_id
  LEFT JOIN LATERAL (SELECT kind,sum(succeeded)::float8 succeeded,sum(failed)::float8 failed,sum(cancelled)::float8 cancelled,sum(timed)::float8 timed,
   sum(seconds)::float8 seconds,sum(saved_seconds)::float8 saved FROM flow_insights WHERE flow_id=f.id GROUP BY kind) i ON true
- ORDER BY f.name LIMIT 5000`)
+ WHERE f.tenant_id=1 ORDER BY f.name LIMIT 5000`)
 	if err != nil {
 		return nil
 	}

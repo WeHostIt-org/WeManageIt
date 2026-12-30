@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -90,6 +92,54 @@ func (m *Module) domainTenant(r *http.Request) string {
 		return (*f)(r)
 	}
 	return ""
+}
+
+// TenantRules are the sign-in rules people's tenants set beyond the
+// platform's (docs/TENANTS.md, "Security policy"). Only a password's length
+// is ever passed on.
+type TenantRules interface {
+	// PasswordUsed notes, at a password sign-in, whether a password of n
+	// characters meets each of the person's tenants' rules.
+	PasswordUsed(ctx context.Context, userID string, n int)
+	// PasswordMinimum is the strictest of them, 0 for none.
+	PasswordMinimum(ctx context.Context, userID string) int
+	// KeyDays is the longest an API key made in ctx's tenant may last, 0
+	// for the platform's.
+	KeyDays(ctx context.Context) int
+}
+
+// SetTenantRules installs the tenants' rules.
+func (m *Module) SetTenantRules(t TenantRules) { m.tenantRules.Store(&t) }
+
+func (m *Module) rules() TenantRules {
+	if t := m.tenantRules.Load(); t != nil {
+		return *t
+	}
+	return nil
+}
+
+func (m *Module) tenantPasswordUsed(ctx context.Context, userID, password string) {
+	if t := m.rules(); t != nil {
+		t.PasswordUsed(ctx, userID, utf8.RuneCountInString(password))
+	}
+}
+
+// tenantPasswordProblem is why a person's new password is too short for one
+// of their tenants, "" when it is not.
+func (m *Module) tenantPasswordProblem(ctx context.Context, userID, password string) string {
+	if t := m.rules(); t != nil {
+		if min := t.PasswordMinimum(ctx, userID); utf8.RuneCountInString(password) < min {
+			return "A tenant you belong to asks for a password of at least " + strconv.Itoa(min) + " characters"
+		}
+	}
+	return ""
+}
+
+func (m *Module) tenantKeyDays(ctx context.Context) int {
+	if t := m.rules(); t != nil {
+		return t.KeyDays(ctx)
+	}
+	return 0
 }
 
 // tenantMember is the TenantSignIn check, false when none is installed.

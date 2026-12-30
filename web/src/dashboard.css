@@ -582,3 +582,86 @@
   gap: var(--space-8);
   margin: var(--space-12) 0;
 }
+
+/* AI Usage and Spending */
+.dg-spend {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--panel-pad);
+}
+.dg-spend p {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+.dg-spend p strong {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.dg-spend p span,
+.dg-spend dd {
+  color: var(--secondary);
+  font-size: var(--text-detail, 0.875rem);
+}
+.dg-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--divider);
+  overflow: hidden;
+}
+.dg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+}
+.dg-bar i.warn {
+  background: var(--warn);
+}
+.dg-bar i.bad {
+  background: var(--bad);
+}
+.dg-spend dl {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+.dg-spend dl div {
+  display: flex;
+  gap: var(--space-12);
+}
+.dg-spend dt {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dg-spend dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+form > .dg-choices + .dg-check {
+  margin-top: var(--space-12);
+}
+
+/* Default for Everyone */
+.dg-homes {
+  display: grid;
+  gap: var(--space-16);
+}
+.dg-homes-body {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 36rem;
+}
+.dg-homes td select,
+.dg-homes th select {
+  width: 100%;
+  min-width: 11rem;
+}
+.dg-homes-actions {
+  display: flex;
+  gap: var(--space-4);
+  justify-content: flex-end;
+}

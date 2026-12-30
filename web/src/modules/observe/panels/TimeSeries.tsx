@@ -1157,6 +1157,7 @@ export default function TimeSeriesPanel(props: PanelProps) {
           "obs-chart-with-legend" +
           (legendOpts.placement === "right" ? " right" : "")
         }
+        style={{ maxHeight: height }}
       >
         <div
           className="obs-chart"

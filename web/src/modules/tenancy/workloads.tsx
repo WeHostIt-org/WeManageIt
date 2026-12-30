@@ -2,6 +2,9 @@
 // "Servers" and "Logs"). The server decides what is shown: only servers
 // offered to the tenant, only its own containers, only their lines, and no
 // host facts.
+import { ExportLink } from "./telemetry";
+import { ConnectServers, RemoveServerDialog } from "./enrolment";
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -38,6 +41,10 @@ export type TenantServer = {
   mode: "shared" | "dedicated";
   online: boolean;
   ready: boolean;
+  /** What runs there may be changed by this person. */
+  canChange: boolean;
+  /** The tenant connected it itself. */
+  own?: boolean;
 };
 
 export type TenantContainer = {
@@ -88,30 +95,53 @@ const ports = (c: TenantContainer) =>
     )
     .join(", ") || "None";
 
+/** The server a search result's address names (search.tsx). */
+const serverAt = () =>
+  /^#tenant\/servers\?server=([0-9a-f-]+)$/.exec(location.hash)?.[1] ?? "";
+
 /** ServersPanel lists the servers offered to the tenant and, for the one
  * chosen, the tenant's own containers there. canWrite shows the actions
  * (Operators and up, not suspended, not support access); the server checks
  * the same itself. */
-export function ServersPanel({ canWrite = false }: { canWrite?: boolean }) {
+export function ServersPanel({
+  canWrite = false,
+  manage = false,
+}: {
+  canWrite?: boolean;
+  manage?: boolean;
+}) {
   const [servers, setServers] = useState<TenantServer[] | null>(null),
     [error, setError] = useState(""),
-    [chosen, setChosen] = useState("");
-  useEffect(() => {
+    [chosen, setChosen] = useState(serverAt),
+    [removing, setRemoving] = useState<TenantServer | null>(null);
+  const load = () =>
     api<TenantServer[]>("/tenant/servers")
       .then((list) => {
         setServers(list);
-        if (list.length > 0) setChosen(list[0].id);
+        setChosen((c) =>
+          list.some((s) => s.id === c) ? c : (list[0]?.id ?? ""),
+        );
       })
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+    // A search result on this page while it is open.
+    const on = () => {
+      const id = serverAt();
+      if (id) setChosen(id);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
   return (
     <section className="panel tenancy-panel" aria-labelledby="servers-title">
-      <h2 id="servers-title">Servers</h2>
+      <PanelTitle id="servers-title">Servers</PanelTitle>
       <p className="help-text">
         The servers your provider offers this tenant. Shared servers run other
         tenants&apos; work too; dedicated ones are yours alone. You see only
         your own containers on them.
       </p>
+      {manage && <ConnectServers onChange={() => void load()} />}
       <ErrorBox error={error} />
       {!servers ? (
         !error && <p aria-busy="true">Loading…</p>
@@ -137,7 +167,7 @@ export function ServersPanel({ canWrite = false }: { canWrite?: boolean }) {
                   return (
                     <tr key={s.id}>
                       <th scope="row">{s.name}</th>
-                      <td>{modeLabels[s.mode]}</td>
+                      <td>{s.own ? "Your own" : modeLabels[s.mode]}</td>
                       <td>
                         <Status tone={tone}>{label}</Status>
                       </td>
@@ -149,7 +179,17 @@ export function ServersPanel({ canWrite = false }: { canWrite?: boolean }) {
                         >
                           Show Containers
                           <span className="sr-only"> on {s.name}</span>
-                        </button>
+                        </button>{" "}
+                        {manage && s.own && (
+                          <button
+                            type="button"
+                            className="danger"
+                            onClick={() => setRemoving(s)}
+                          >
+                            Remove Server
+                            <span className="sr-only"> {s.name}</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -161,10 +201,22 @@ export function ServersPanel({ canWrite = false }: { canWrite?: boolean }) {
             <ContainerList
               key={chosen}
               server={servers.find((s) => s.id === chosen)!}
-              canWrite={canWrite}
+              canWrite={
+                canWrite && servers.find((s) => s.id === chosen)!.canChange
+              }
             />
           )}
         </>
+      )}
+      {removing && (
+        <RemoveServerDialog
+          server={removing}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            setRemoving(null);
+            void load();
+          }}
+        />
       )}
     </section>
   );
@@ -524,8 +576,8 @@ function ContainerDialog({
           />
         </Field>
         <p className="help-text">
-          Use an image already on the server; images are not downloaded for
-          tenants.
+          Use an image already on the server, or one your provider lets you
+          pull.
         </p>
         <div className="form-grid">
           <Field label="Memory (MiB)" {...errs.field("memory")}>
@@ -625,6 +677,7 @@ export function LogsPanel() {
     [lines, setLines] = useState<TenantLogLine[] | null>(null),
     [partial, setPartial] = useState(false),
     [error, setError] = useState(""),
+    [asked, setAsked] = useState(new URLSearchParams({ from: "now-1h" })),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api<TenantServer[]>("/tenant/servers")
@@ -634,6 +687,7 @@ export function LogsPanel() {
   }, []);
   async function search(q: URLSearchParams) {
     setBusy(true);
+    setAsked(q);
     try {
       const page = await api<{ lines: TenantLogLine[]; partial: boolean }>(
         "/tenant/logs?" + q.toString(),
@@ -661,7 +715,7 @@ export function LogsPanel() {
     servers.find((s) => s.id === id)?.name ?? "Unknown";
   return (
     <section className="panel tenancy-panel" aria-labelledby="logs-title">
-      <h2 id="logs-title">Logs</h2>
+      <PanelTitle id="logs-title">Logs</PanelTitle>
       <p className="help-text">
         Lines your containers wrote, newest first. Only your own containers are
         read; your provider&apos;s servers and other tenants&apos; containers
@@ -698,6 +752,12 @@ export function LogsPanel() {
             <button className="primary">
               <Search size={16} aria-hidden="true" /> Search Logs
             </button>
+            <ExportLink
+              signal="logs"
+              from={asked.get("from") ?? "now-1h"}
+              server={asked.get("server") ?? ""}
+              container={asked.get("container") ?? ""}
+            />
           </div>
         </fieldset>
       </form>

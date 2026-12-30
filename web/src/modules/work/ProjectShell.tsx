@@ -23,6 +23,7 @@ import {
 import type { Page } from "../../lib/workspaces";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Modal } from "../../components/ui";
+import { PageGuide } from "../../components/PageGuide";
 import RowMenu from "../../components/RowMenu";
 import Splitter from "../../components/Splitter";
 import { Tabs } from "../../components/workspace";
@@ -322,6 +323,7 @@ function ProjectHead({ project }: { project: Project }) {
     <header className="work-head resource-title" data-tour="page-title">
       <ProjectBadge projectKey={project.key} />
       <h1>{project.name}</h1>
+      <PageGuide />
       <ProjectStar project={project} />
       <RowMenu
         label={project.name}

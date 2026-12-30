@@ -41,6 +41,7 @@ var guardQueries = map[string]string{
 	"gitops_syncs": `SELECT version FROM gitops_syncs WHERE id=$1 FOR SHARE`,
 	"builds":       `SELECT version FROM builds WHERE id=$1 FOR SHARE`,
 	"checkouts":    `SELECT version FROM checkouts WHERE id=$1 FOR SHARE`,
+	"actions":      `SELECT version FROM actions WHERE id=$1 FOR SHARE`,
 	"flows":        `SELECT version FROM flows WHERE id=$1 FOR SHARE`,
 }
 
@@ -293,7 +294,18 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	// A pushed commit is an automatic change for freeze windows.
 	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
-	prepared, guards, err := m.Prepare(ctx, t, event.After, actor)
+	var prepared jobs.Prepared
+	var guards []Guard
+	var start Start
+	if t.Action == "action.run" {
+		if m.PrepareAction == nil {
+			platform.Error(w, 503, "Actions are not available")
+			return
+		}
+		start, guards, err = m.PrepareAction(ctx, t.TargetID, Push{Repository: repo.Name, Branch: repo.Branch, Commit: event.After})
+	} else {
+		prepared, guards, err = m.Prepare(ctx, t, event.After, actor)
+	}
 	if err != nil {
 		_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", err.Error(), "")
 		platform.Error(w, 409, "Target is not ready; review delivery history before retrying")
@@ -357,13 +369,23 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	j, err := m.Jobs.EnqueueTx(ctx, tx, actor, prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
+	var j jobs.Job
+	if start != nil {
+		j.ID, err = start(ctx, tx, actor)
+	} else {
+		j, err = m.Jobs.EnqueueTx(ctx, tx, actor, prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
+	}
 	if err != nil {
 		tx.Rollback(ctx)
 		if errors.Is(err, jobs.ErrBusy) {
 			_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", "Target is busy; redeliver after its current execution finishes", "")
 			platform.Error(w, 409, "Target busy; retry delivery later")
 		} else {
+			if start != nil {
+				_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", "The Action could not start: "+err.Error(), "")
+				platform.Error(w, 409, "Target is not ready; review delivery history before retrying")
+				return
+			}
 			slog.Error("Webhook queue submission failed", "trigger", t.ID, "error", err)
 			platform.Error(w, 503, "Could not queue target")
 		}
@@ -385,5 +407,10 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	// The key names the delivery ID, so only repeats of one delivery meet;
 	// the time orders them.
 	m.Limits.Delivered(ctx, owner, "webhook", t.ID+":"+delivery, time.Now().UnixNano(), digest, j.ID)
+	if start != nil {
+		if full, err := m.Jobs.Get(ctx, j.ID); err == nil {
+			j = full
+		}
+	}
 	jobs.Accepted(w, j, nil)
 }

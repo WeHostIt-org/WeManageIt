@@ -28,6 +28,7 @@ import {
 } from "./model";
 import {
   AlertIntakePanel,
+  BranchPanel,
   DevRulesPanel,
   EmailInPanel,
   HooksPanel,
@@ -45,25 +46,34 @@ import { MergeVersion, ReleaseVersion, SharedReleases } from "./Releasing";
 import { SettingsNav, TabHead, usePeople } from "./ui";
 import "./work.css";
 
-type Section = { id: string; label: string; admin?: boolean };
+type Section = {
+  id: string;
+  label: string;
+  admin?: boolean;
+  advanced?: boolean;
+};
+
+/** Whether this browser lists the advanced sections. */
+const advancedKey = "wmi.work.settings.advanced";
 
 /** The sections of Project Settings. The ones marked admin are for project
- * administrators; the rest are read-only for everyone else. */
+ * administrators; the rest are read-only for everyone else. The ones marked
+ * advanced are listed with the Advanced switch on, or while one is open. */
 const sections: Section[] = [
   { id: "details", label: "Details", admin: true },
   { id: "access", label: "People and Access", admin: true },
-  { id: "security", label: "Security Levels", admin: true },
+  { id: "security", label: "Security Levels", admin: true, advanced: true },
   { id: "templates", label: "Issue Templates" },
   { id: "components", label: "Components" },
   { id: "versions", label: "Versions" },
   { id: "workflows", label: "Workflows" },
-  { id: "statuses", label: "Statuses", admin: true },
-  { id: "fields", label: "Fields", admin: true },
+  { id: "statuses", label: "Statuses", admin: true, advanced: true },
+  { id: "fields", label: "Fields", admin: true, advanced: true },
   { id: "boards", label: "Boards" },
   { id: "notifications", label: "Notifications" },
   { id: "desk", label: "Service Desk", admin: true },
-  { id: "automation", label: "Automation", admin: true },
-  { id: "integrations", label: "Integrations", admin: true },
+  { id: "automation", label: "Automation", admin: true, advanced: true },
+  { id: "integrations", label: "Integrations", admin: true, advanced: true },
 ];
 
 /** ProjectSettings holds what belongs to one project; what every project
@@ -85,7 +95,13 @@ export default function ProjectSettings({
       .then(setTypes)
       .catch(() => {});
   }, []);
-  const shown = sections.filter((s) => admin || !s.admin);
+  const [advanced, setAdvanced] = useState(
+    () => localStorage.getItem(advancedKey) === "1",
+  );
+  const allowed = sections.filter((s) => admin || !s.admin);
+  const shown = allowed.filter(
+    (s) => advanced || !s.advanced || s.id === section,
+  );
   const current = shown.find((s) => s.id === section) ?? shown[0];
   return (
     <>
@@ -104,6 +120,20 @@ export default function ProjectSettings({
         sections={shown}
         current={current.id}
         hrefOf={(id) => projectSettingsHash(project.key, id)}
+        footer={
+          <label className="check work-advanced">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={advanced}
+              onChange={(e) => {
+                setAdvanced(e.target.checked);
+                localStorage.setItem(advancedKey, e.target.checked ? "1" : "0");
+              }}
+            />
+            Advanced
+          </label>
+        }
       >
         {current.id === "details" && (
           <ProjectForm project={project} types={types} onSaved={onChange} />
@@ -149,6 +179,7 @@ export default function ProjectSettings({
         {current.id === "integrations" && (
           <>
             <HooksPanel project={project} />
+            <BranchPanel project={project} />
             <DevRulesPanel project={project} />
             <ChatPanel project={project} />
             <EmailInPanel project={project} types={types} />

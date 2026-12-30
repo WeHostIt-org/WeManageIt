@@ -1,0 +1,582 @@
+{
+  "groups": [
+    ["display", "Display"],
+    ["inputs", "Inputs"],
+    ["containers", "Containers"]
+  ],
+  "components": [
+    {
+      "type": "text",
+      "name": "Text",
+      "group": "display",
+      "icon": "type",
+      "w": 6,
+      "h": 1,
+      "main": "text",
+      "props": [
+        {
+          "name": "text",
+          "label": "Text",
+          "kind": "multiline",
+          "default": "Text"
+        },
+        {
+          "name": "size",
+          "label": "Size",
+          "kind": "choice",
+          "options": [
+            ["title", "Title"],
+            ["heading", "Heading"],
+            ["body", "Body"],
+            ["small", "Small"]
+          ],
+          "default": "body"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "Table",
+      "group": "display",
+      "icon": "table",
+      "w": 8,
+      "h": 7,
+      "main": "rows",
+      "props": [
+        {
+          "name": "rows",
+          "label": "Rows",
+          "kind": "data",
+          "default": [],
+          "hint": "A list of objects, such as a query's result."
+        },
+        {
+          "name": "columns",
+          "label": "Columns",
+          "kind": "columns",
+          "default": [],
+          "hint": "Empty shows every column."
+        },
+        {
+          "name": "selectable",
+          "label": "Choose a Row",
+          "kind": "bool",
+          "default": true,
+          "hint": "The chosen row is {id}.selected."
+        },
+        {
+          "name": "searchable",
+          "label": "Search and Sort",
+          "kind": "bool",
+          "default": true
+        },
+        {
+          "name": "pageSize",
+          "label": "Rows per Page",
+          "kind": "number",
+          "default": 20
+        },
+        {
+          "name": "empty",
+          "label": "Text When Empty",
+          "kind": "text",
+          "default": "Nothing to show"
+        }
+      ],
+      "outputs": ["selected", "selectedIndex", "rows", "search"],
+      "events": [["select", "A row is chosen"]]
+    },
+    {
+      "type": "chart",
+      "name": "Chart",
+      "group": "display",
+      "icon": "chart",
+      "w": 6,
+      "h": 6,
+      "main": "rows",
+      "props": [
+        { "name": "rows", "label": "Rows", "kind": "data", "default": [] },
+        {
+          "name": "kind",
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            ["bar", "Columns"],
+            ["line", "Line"],
+            ["area", "Area"]
+          ],
+          "default": "bar"
+        },
+        { "name": "x", "label": "Label Column", "kind": "text", "default": "" },
+        {
+          "name": "y",
+          "label": "Value Columns",
+          "kind": "columns",
+          "default": [],
+          "hint": "Up to eight number columns."
+        },
+        { "name": "title", "label": "Title", "kind": "text", "default": "" }
+      ]
+    },
+    {
+      "type": "statistic",
+      "name": "Statistic",
+      "group": "display",
+      "icon": "hash",
+      "w": 4,
+      "h": 2,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        { "name": "value", "label": "Value", "kind": "text", "default": "0" },
+        { "name": "note", "label": "Note", "kind": "text", "default": "" }
+      ]
+    },
+    {
+      "type": "image",
+      "name": "Image",
+      "group": "display",
+      "icon": "image",
+      "w": 4,
+      "h": 5,
+      "main": "src",
+      "props": [
+        {
+          "name": "src",
+          "label": "Address",
+          "kind": "text",
+          "default": "",
+          "hint": "An https address, a data address, or a file in public/ such as ./logo.png."
+        },
+        {
+          "name": "alt",
+          "label": "Description",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "name": "fit",
+          "label": "Fit",
+          "kind": "choice",
+          "options": [
+            ["contain", "Show All of It"],
+            ["cover", "Fill the Space"]
+          ],
+          "default": "contain"
+        }
+      ],
+      "events": [["click", "It is clicked"]]
+    },
+    {
+      "type": "badge",
+      "name": "Badge",
+      "group": "display",
+      "icon": "tag",
+      "w": 2,
+      "h": 1,
+      "main": "text",
+      "props": [
+        { "name": "text", "label": "Text", "kind": "text", "default": "Badge" },
+        {
+          "name": "tone",
+          "label": "Tone",
+          "kind": "choice",
+          "options": [
+            ["neutral", "Neutral"],
+            ["good", "Good"],
+            ["warn", "Warning"],
+            ["bad", "Bad"]
+          ],
+          "default": "neutral"
+        }
+      ]
+    },
+    {
+      "type": "divider",
+      "name": "Divider",
+      "group": "display",
+      "icon": "minus",
+      "w": 12,
+      "h": 1,
+      "props": []
+    },
+    {
+      "type": "button",
+      "name": "Button",
+      "group": "inputs",
+      "icon": "button",
+      "w": 3,
+      "h": 1,
+      "main": "label",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Button"
+        },
+        {
+          "name": "tone",
+          "label": "Look",
+          "kind": "choice",
+          "options": [
+            ["primary", "Main"],
+            ["plain", "Plain"],
+            ["danger", "Danger"]
+          ],
+          "default": "primary"
+        },
+        {
+          "name": "confirm",
+          "label": "Ask First",
+          "kind": "text",
+          "default": "",
+          "hint": "A question to confirm before anything runs."
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "events": [["click", "It is clicked"]]
+    },
+    {
+      "type": "textInput",
+      "name": "Text Input",
+      "group": "inputs",
+      "icon": "input",
+      "w": 4,
+      "h": 2,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        {
+          "name": "value",
+          "label": "Starts With",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "name": "placeholder",
+          "label": "Placeholder",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "name": "required",
+          "label": "Required",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [
+        ["change", "It changes"],
+        ["submit", "Enter is pressed"]
+      ]
+    },
+    {
+      "type": "textArea",
+      "name": "Text Area",
+      "group": "inputs",
+      "icon": "text",
+      "w": 6,
+      "h": 4,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        {
+          "name": "value",
+          "label": "Starts With",
+          "kind": "multiline",
+          "default": ""
+        },
+        {
+          "name": "required",
+          "label": "Required",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [["change", "It changes"]]
+    },
+    {
+      "type": "numberInput",
+      "name": "Number",
+      "group": "inputs",
+      "icon": "binary",
+      "w": 3,
+      "h": 2,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        {
+          "name": "value",
+          "label": "Starts With",
+          "kind": "number",
+          "default": null
+        },
+        {
+          "name": "min",
+          "label": "Smallest",
+          "kind": "number",
+          "default": null
+        },
+        {
+          "name": "max",
+          "label": "Largest",
+          "kind": "number",
+          "default": null
+        },
+        {
+          "name": "required",
+          "label": "Required",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [
+        ["change", "It changes"],
+        ["submit", "Enter is pressed"]
+      ]
+    },
+    {
+      "type": "select",
+      "name": "Select",
+      "group": "inputs",
+      "icon": "list",
+      "w": 4,
+      "h": 2,
+      "main": "options",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        {
+          "name": "options",
+          "label": "Options",
+          "kind": "options",
+          "default": ["One", "Two"],
+          "hint": "One per line, or a list bound to a query. Objects use label and value."
+        },
+        {
+          "name": "value",
+          "label": "Starts With",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "name": "placeholder",
+          "label": "Text When Empty",
+          "kind": "text",
+          "default": "Choose"
+        },
+        {
+          "name": "required",
+          "label": "Required",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [["change", "It changes"]]
+    },
+    {
+      "type": "date",
+      "name": "Date",
+      "group": "inputs",
+      "icon": "calendar",
+      "w": 3,
+      "h": 2,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Date"
+        },
+        {
+          "name": "value",
+          "label": "Starts With",
+          "kind": "text",
+          "default": "",
+          "hint": "A day such as 2026-12-29, or the formula today()."
+        },
+        {
+          "name": "required",
+          "label": "Required",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [["change", "It changes"]]
+    },
+    {
+      "type": "checkbox",
+      "name": "Checkbox",
+      "group": "inputs",
+      "icon": "check",
+      "w": 4,
+      "h": 1,
+      "main": "value",
+      "props": [
+        {
+          "name": "label",
+          "label": "Label",
+          "kind": "text",
+          "default": "Label"
+        },
+        {
+          "name": "value",
+          "label": "Starts Ticked",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "label": "Disabled",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["value"],
+      "events": [["change", "It changes"]]
+    },
+    {
+      "type": "card",
+      "name": "Card",
+      "group": "containers",
+      "icon": "square",
+      "w": 6,
+      "h": 6,
+      "container": true,
+      "props": [
+        { "name": "title", "label": "Title", "kind": "text", "default": "" }
+      ]
+    },
+    {
+      "type": "tabs",
+      "name": "Tabs",
+      "group": "containers",
+      "icon": "tabs",
+      "w": 12,
+      "h": 8,
+      "container": true,
+      "props": [
+        {
+          "name": "tabs",
+          "label": "Tabs",
+          "kind": "lines",
+          "default": ["First", "Second"],
+          "hint": "One per line."
+        }
+      ],
+      "outputs": ["active"],
+      "events": [["change", "Another tab opens"]]
+    },
+    {
+      "type": "form",
+      "name": "Form",
+      "group": "containers",
+      "icon": "form",
+      "w": 6,
+      "h": 8,
+      "container": true,
+      "props": [
+        { "name": "title", "label": "Title", "kind": "text", "default": "" },
+        {
+          "name": "submit",
+          "label": "Button",
+          "kind": "text",
+          "default": "Submit"
+        },
+        {
+          "name": "reset",
+          "label": "Empty It After Submitting",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "outputs": ["values", "valid"],
+      "events": [["submit", "It is submitted"]]
+    },
+    {
+      "type": "dialog",
+      "name": "Dialog",
+      "group": "containers",
+      "icon": "dialog",
+      "w": 12,
+      "h": 8,
+      "container": true,
+      "props": [
+        {
+          "name": "title",
+          "label": "Title",
+          "kind": "text",
+          "default": "Dialog"
+        }
+      ],
+      "outputs": ["open"],
+      "events": [["close", "It closes"]]
+    }
+  ]
+}

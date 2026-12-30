@@ -77,6 +77,7 @@ const schema = `CREATE TABLE IF NOT EXISTS registries(id uuid PRIMARY KEY, name 
  environment_ids uuid[] NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL);
 ALTER TABLE registries ADD COLUMN IF NOT EXISTS group_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE registries ADD COLUMN IF NOT EXISTS addon text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS registry_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  token_hosts jsonb NOT NULL DEFAULT '[{"registry":"docker.io","host":"auth.docker.io"},{"registry":"registry.gitlab.com","host":"gitlab.com"},{"registry":"registry.digitalocean.com","host":"api.digitalocean.com"},{"registry":"registry.redhat.io","host":"sso.redhat.com"},{"registry":"lscr.io","host":"ghcr.io"}]',
  version integer NOT NULL DEFAULT 1);
@@ -110,6 +111,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/registries/{id}/test", m.test)
 	mux.HandleFunc("GET /api/registries/{id}/repositories", m.repositories)
 	mux.HandleFunc("GET /api/registries/{id}/tags", m.tags)
+	mux.HandleFunc("GET /api/registries/{id}/scans", m.scans)
+	mux.HandleFunc("GET /api/registries/{id}/findings", m.findings)
 }
 
 const dockerHub = "docker.io"

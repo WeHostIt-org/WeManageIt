@@ -340,7 +340,7 @@ func (s complianceSources) endpoints(ctx context.Context) ([]compliance.Discover
 			}
 		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT spec->>'url' FROM uptime_monitors WHERE active AND spec->>'url' LIKE 'https://%'`)
+	rows, err := s.db.Query(ctx, `SELECT spec->>'url' FROM uptime_monitors WHERE tenant_id=1 AND active AND spec->>'url' LIKE 'https://%'`)
 	if err == nil {
 		for rows.Next() {
 			var raw string

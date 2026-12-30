@@ -255,3 +255,86 @@ func TestAssetForms(t *testing.T) {
 	send("asset-2", 400)
 	send("asset-1", 201)
 }
+
+// TestDeskMailFrom gives a desk its own sending address, which only instance
+// administrators set, for email to its customers alone.
+func TestDeskMailFrom(t *testing.T) {
+	x := newPlanner(t, "MAIL")
+	path := "/api/work/projects/MAIL/desk"
+	desk := decode[Desk](t, x.call(x.admin, "GET", path, nil, 200))
+	desk.Enabled, desk.Name, desk.MailFrom = true, "Help Desk", "Support <support@example.com>"
+	x.call(x.admin, "PUT", path, desk, 400)
+	desk.MailFrom = "support@example.com\r\nBcc: all@example.com"
+	x.call(x.admin, "PUT", path, desk, 400)
+	desk.MailFrom = "support@example.com"
+	if got := decode[Desk](t, x.call(x.admin, "PUT", path, desk, 200)); got.MailFrom != desk.MailFrom {
+		t.Fatalf("saved: %+v", got)
+	}
+	// A project administrator changes the rest of the desk, not the address.
+	p := projectRow{}
+	u := platform.User{ID: x.op.id, Role: "operator"}
+	in := desk
+	if _, err := x.m.checkDeskExtras(t.Context(), Viewer{UserID: x.op.id}, u, p, in, desk); err != nil {
+		t.Fatal(err)
+	}
+	in.MailFrom = "ceo@example.com"
+	if _, err := x.m.checkDeskExtras(t.Context(), Viewer{UserID: x.op.id}, u, p, in, desk); err == nil {
+		t.Fatal("a project administrator set the address")
+	}
+	var got []Notice
+	x.m.Deliver = func(_ context.Context, n Notice, _ string) error { got = append(got, n); return nil }
+	rt := decode[RequestType](t, x.call(x.admin, "POST", "/api/work/projects/MAIL/request-types", RequestType{Name: "Help", TypeID: x.task}, 201))
+	key := decode[PortalRequest](t, x.portalCall(x.op, "POST", "/desks/MAIL/requests", PortalRequestInput{RequestTypeID: rt.ID, Summary: "It broke"}, 201)).Key
+	is := decode[Issue](t, x.call(x.admin, "GET", "/api/work/issues/"+key, nil, 200))
+	got = nil
+	x.m.tellPortal(tenant.With(t.Context(), tenant.Platform), is.ID, x.op.id, "raised", "A Request Was Raised for You", x.admin.id)
+	if len(got) != 1 || got[0].FromAddress != "support@example.com" || got[0].FromName != "Help Desk" {
+		t.Fatalf("notices: %+v", got)
+	}
+}
+
+// TestDeskEscalation pages a desk's escalation policy for the request types
+// it chose and for a missed SLA, without the customer's words.
+func TestDeskEscalation(t *testing.T) {
+	x := newPlanner(t, "PAGE")
+	base := "/api/work/projects/PAGE"
+	policy := "11111111-1111-1111-1111-111111111111"
+	x.m.PolicyExists = func(_ context.Context, id string) bool { return id == policy }
+	var pages []string
+	x.m.PagePolicy = func(_ context.Context, id, group, key, title, summary string) error {
+		pages = append(pages, id+"|"+key+"|"+title+"|"+summary)
+		return nil
+	}
+	outage := decode[RequestType](t, x.call(x.admin, "POST", base+"/request-types", RequestType{Name: "Outage", TypeID: x.task}, 201))
+	help := decode[RequestType](t, x.call(x.admin, "POST", base+"/request-types", RequestType{Name: "Help", TypeID: x.task}, 201))
+	x.call(x.admin, "POST", base+"/slas", SLA{Name: "Fix", Metric: "resolution", TargetMinutes: 60, WarnPercent: 80}, 201)
+	desk := decode[Desk](t, x.call(x.admin, "GET", base+"/desk", nil, 200))
+	desk.Enabled, desk.PageOnBreach = true, true
+	desk.EscalationPolicy = "22222222-2222-2222-2222-222222222222"
+	x.call(x.admin, "PUT", base+"/desk", desk, 400)
+	desk.EscalationPolicy, desk.PageTypes = policy, []string{"nope"}
+	x.call(x.admin, "PUT", base+"/desk", desk, 400)
+	desk.PageTypes = []string{outage.ID}
+	x.call(x.admin, "PUT", base+"/desk", desk, 200)
+	raise := func(rt RequestType) string {
+		return decode[PortalRequest](t, x.portalCall(x.op, "POST", "/desks/PAGE/requests", PortalRequestInput{RequestTypeID: rt.ID, Summary: "my secret"}, 201)).Key
+	}
+	raise(help)
+	if len(pages) != 0 {
+		t.Fatalf("paged for a request type nobody chose: %v", pages)
+	}
+	key := raise(outage)
+	if len(pages) != 1 || !strings.HasPrefix(pages[0], policy+"|"+key+"|New request "+key+": Outage|") || strings.Contains(pages[0], "secret") {
+		t.Fatalf("pages: %v", pages)
+	}
+	// Both requests miss their goal; each pages once.
+	pages = nil
+	now := time.Now().Add(2 * time.Hour)
+	x.m.Now = func() time.Time { return now }
+	for range 3 {
+		x.m.SweepSLA(tenant.With(t.Context(), tenant.Platform))
+	}
+	if len(pages) != 2 || !strings.Contains(strings.Join(pages, ""), "SLA breached on "+key+": Fix") {
+		t.Fatalf("pages after the breach: %v", pages)
+	}
+}

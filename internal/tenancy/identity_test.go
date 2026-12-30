@@ -201,7 +201,7 @@ func TestSectionCatalog(t *testing.T) {
 	}
 	all := func(role string, withheld, hidden []string) map[string]bool {
 		out := map[string]bool{}
-		for _, k := range visibleSections(role, withheld, hidden) {
+		for _, k := range visibleSections(Access{Role: role, withheld: withheld, grants: []grant{{role: role}}}, hidden) {
 			out[k] = true
 		}
 		return out

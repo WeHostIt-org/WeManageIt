@@ -19,6 +19,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
+	"wemanageit/internal/tenancy"
 )
 
 // Module owns monitors, their state, beats and statistics, tags, proxies
@@ -103,6 +104,10 @@ type Module struct {
 	API  http.Handler
 	// KumaClient reads Uptime Kuma (tests replace it).
 	KumaClient *http.Client
+
+	// Tenants serves the tenants' status pages (tenants.go); nil where there
+	// are none.
+	Tenants *TenantLinks
 
 	sched  *scheduler
 	hosts  hostState
@@ -235,6 +240,13 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			}
 		}
 	}
+	// What a tenant's status page keeps names its tenant (tenants.go).
+	for _, t := range []string{"uptime_monitors", "uptime_state", "uptime_beats", "uptime_stats", "uptime_pages", "uptime_page_groups", "uptime_page_monitors",
+		"uptime_domains", "uptime_incidents", "uptime_incident_updates"} {
+		if err = tenancy.Own(ctx, tx, t); err != nil {
+			return nil, err
+		}
+	}
 	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS, vs: newVantageState(), health: &health{}}
 	m.sched = newScheduler(m)
 	return m, tx.Commit(ctx)
@@ -311,6 +323,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/uptime/vantage/requests/{id}", m.dismissVantageRequest)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}/vantage", m.monitorVantage)
 	m.registerImport(mux)
+	m.registerTenants(mux)
 }
 
 // RegisterPublic adds the routes services and visitors call without
@@ -328,6 +341,15 @@ func (m *Module) Run(ctx context.Context) {
 	go m.hostLoop(ctx)
 	m.sched.run(ctx)
 }
+
+// Reload reads a monitor again after its row changed outside this module.
+func (m *Module) Reload(id string) {
+	m.sched.forget(id)
+	m.sched.reload(id)
+}
+
+// Forget drops a page's cached renderings.
+func (m *Module) Forget(pageID string) { m.dropRendered(pageID) }
 
 // CheckOnce checks a monitor now, records the result and writes it out,
 // whether or not this Core runs the scheduler.

@@ -2,6 +2,7 @@ schemaVersion: 1
 id: mattermost
 name: Mattermost Team Edition
 version: "12.2.1"
+revision: 2
 summary: Team chat with channels, threads and calls
 categories: [chat]
 icon: message
@@ -21,6 +22,7 @@ backup:
       cleanup: [rm, -f, /var/lib/postgresql/data/wmi-dump.sql]
 notes: |
   The first account created becomes the administrator.
+database: {engine: postgres, service: db, name: mattermost, user: mattermost, password: DB_PASSWORD}
 compose: |
   services:
     app:
@@ -32,7 +34,7 @@ compose: |
       environment:
         MM_SERVICESETTINGS_SITEURL: ${APP_URL}
         MM_SQLSETTINGS_DRIVERNAME: postgres
-        MM_SQLSETTINGS_DATASOURCE: "postgres://mattermost:${DB_PASSWORD}@db:5432/mattermost?sslmode=disable"
+        MM_SQLSETTINGS_DATASOURCE: "postgres://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/${DB_NAME}?sslmode=disable"
       volumes:
         - config:/mattermost/config
         - data:/mattermost/data

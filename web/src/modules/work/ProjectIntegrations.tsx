@@ -9,6 +9,7 @@ import { edited, ProjectScope } from "./ProjectScope";
 import { NoticeWording } from "./Customers";
 import {
   workApi,
+  type BranchRepository,
   type IssueType,
   type Principal,
   type Project,
@@ -18,7 +19,7 @@ import {
 
 /** useInstanceAdmin says whether the person is an instance administrator,
  * who alone lets automations act as someone else. */
-function useInstanceAdmin() {
+export function useInstanceAdmin() {
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
     workApi
@@ -696,6 +697,93 @@ const devEvents: [string, string][] = [
   ["merge_request_merged", "Merge Request Merged"],
   ["deployment_succeeded", "Deployment Succeeded"],
 ];
+
+/** BranchPanel chooses the Git repositories Create Branch makes branches in.
+ * Instance administrators choose; others see the choice. */
+export function BranchPanel({ project }: { project: Project }) {
+  type Choice = {
+    repositories: BranchRepository[];
+    available: BranchRepository[];
+  };
+  const [data, setData] = useState<Choice | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const admin = useInstanceAdmin();
+  const path = base(project) + "/branch-repositories";
+  function took(d: Choice) {
+    setData(d);
+    setChosen(d.repositories.map((r) => r.id));
+  }
+  useEffect(() => {
+    api<Choice>(path)
+      .then(took)
+      .catch((e) => setError(message(e)));
+  }, [project.key]);
+  async function save() {
+    setError("");
+    try {
+      took(await api<Choice>(path, "PUT", { repositories: chosen }));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const was = data?.repositories.map((r) => r.id) ?? [];
+  const changed =
+    was.length !== chosen.length || was.some((id) => !chosen.includes(id));
+  return (
+    <Panel title="Create Branch">
+      <ProjectScope project={project} />
+      <p className="help-text">
+        Create Branch on an issue makes the branch at the Git server, in one of
+        these repositories and with the repository's own account, for everyone
+        who may edit the issue. Without any, it shows the command to run.
+      </p>
+      {data &&
+        (admin ? (
+          data.available.length === 0 ? (
+            <p className="muted">
+              No Git repository with an account yet. Add one under Git
+              Repositories.
+            </p>
+          ) : (
+            <fieldset className="work-checks">
+              <legend>Repositories</legend>
+              {data.available.map((r) => (
+                <label key={r.id}>
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(r.id)}
+                    onChange={(e) =>
+                      setChosen(
+                        e.target.checked
+                          ? [...chosen, r.id]
+                          : chosen.filter((id) => id !== r.id),
+                      )
+                    }
+                  />
+                  <span>
+                    {r.name} <span className="work-muted">from {r.branch}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )
+        ) : (
+          <p className="muted">
+            {data.repositories.length
+              ? data.repositories.map((r) => r.name).join(", ")
+              : "None chosen. An instance administrator chooses them."}
+          </p>
+        ))}
+      {admin && data && data.available.length > 0 && (
+        <Button className="primary" disabled={!changed} onClick={save}>
+          Save Repositories
+        </Button>
+      )}
+      <ErrorBox error={error} />
+    </Panel>
+  );
+}
 
 /** DevRulesPanel moves issues when their code moves. */
 export function DevRulesPanel({ project }: { project: Project }) {

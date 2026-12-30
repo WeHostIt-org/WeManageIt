@@ -13,6 +13,7 @@ import (
 // openAI calls an OpenAI Chat Completions endpoint, the shape OpenAI, xAI,
 // DeepSeek, Mistral, Ollama and many gateways serve.
 type openAI struct {
+	name     string // the Credential type
 	provider string
 	base     string
 	model    string
@@ -94,6 +95,10 @@ func oaMessages(system string, msgs []Message) []oaMessage {
 }
 
 func (o *openAI) Chat(ctx context.Context, req Request) (Response, error) {
+	if req.WebSearch != nil {
+		// Search is a tool of the Responses API only.
+		return o.responses(ctx, req)
+	}
 	body := map[string]any{"model": o.model, "messages": oaMessages(req.System, req.Messages)}
 	if req.MaxTokens > 0 {
 		body["max_tokens"] = req.MaxTokens

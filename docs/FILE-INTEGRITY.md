@@ -2,8 +2,8 @@
 
 **Security & Access → File Integrity** tells you what changed on your Servers: system programs, configuration, SSH
 keys, scheduled jobs, services and sudo rules, and, with the host sensors, users and groups, loaded kernel modules and
-containers running with access to the host. The agent sends metadata and SHA-256 hashes, never the contents of a file,
-and nothing here changes a Server. Changes feed [Detections](DETECTIONS.md), whose rules raise [alerts](ALERTS.md).
+containers running with access to the host. The agent sends metadata and SHA-256 hashes. It sends the text of a few configuration
+files only when two switches allow it, with secrets hidden ([Differences](#differences)). Nothing here changes a Server. Changes feed [Detections](DETECTIONS.md), whose rules raise [alerts](ALERTS.md).
 
 It is off on every Server until someone turns it on.
 
@@ -35,7 +35,8 @@ only looked at for its size and time; it is not read.
 
 ## What is never read
 
-- **File contents** never leave the Server. Only hashes do.
+- **File contents** never leave the Server. Only hashes do, with one exception you turn on yourself: the masked text of
+  listed configuration files ([Differences](#differences)).
 - **Secrets are never opened.** Private keys (`id_rsa`, `id_ed25519`, `*.key`, `*.pem` and similar), `/etc/shadow`,
   `/etc/gshadow`, `.env` files, password, token and credential files, everything in `/etc/ssl/private`,
   `/etc/letsencrypt`, `/etc/wireguard` and `/etc/openvpn`, and anything below a directory named `secrets`, `private` or
@@ -67,6 +68,24 @@ The defaults watch `/etc`, `/usr/local/bin`, `/usr/local/sbin`, `/root/.ssh`, `/
 `/var/spool/cron`, and leave out `*.swp` and `/etc/ld.so.cache`. **Leave Out** takes patterns over a whole path
 (starting with `/`) or over a file name, with `*` and `?`.
 
+## Differences
+
+A hash says that a file changed, not what changed in it. For configuration files on a fixed list, such as
+`/etc/ssh/sshd_config`, `/etc/sudoers`, cron and systemd files, firewall and web server configuration and Compose files,
+WeManageIt can show the difference. It is off by default and takes two switches:
+
+1. An administrator turns on **Allow Copies of Configuration Files** under **Settings**.
+2. Someone turns on **Show What Changed Inside Configuration Files** for a Server or a group. **Which Files** there lists
+   every pattern. The list cannot be extended, and files that may hold secrets are never on it.
+
+The agent hides passwords, keys and tokens before the text leaves the Server. Core keeps the last text of each file to
+compare the next one with, and each change keeps its own difference (at most 400 lines). Open a change and choose **Show
+Difference**. When only a hidden value changed, it says so and shows nothing. Hiding is done by pattern, so a secret
+written in an unusual way could get through: that is why seeing a difference needs **write access** to the Server.
+
+Turning either switch off deletes the texts kept. Differences already recorded stay with their changes until those are
+deleted.
+
 ## Turning it on for a Server
 
 1. The Server must be managed through its agent, with host management on.
@@ -76,6 +95,14 @@ The defaults watch `/etc`, `/usr/local/bin`, `/usr/local/sbin`, `/root/.ssh`, `/
 
 Changing the paths or exclusions, or turning it off, forgets the baseline: the next scan takes a new one, so files that
 are no longer watched are not reported as removed. **Scan Now** starts a scan at once.
+
+### Groups of Servers
+
+On the **Groups** tab, choose once what is watched on a group of Servers (the Fleet groups, chosen by hand or by tag). You
+need write access to every Server in the group. The choice holds for every Server in it without a choice of its own,
+those that join later included. A Server with its own choice keeps it until you choose **Drop Own Choice**. A Server in
+several groups with a choice follows the one chosen first. **Remove Choice** ends it: Servers that followed the group are
+no longer watched.
 
 ### Budgets
 
@@ -118,6 +145,7 @@ Administrators have a **Settings** tab:
 - **Stop Every Scan** is the kill switch for the whole installation: no Server is scanned, on schedule or by hand,
   until it is cleared. Baselines and changes stay.
 - **Servers Scanned at Once**: 1 to 8 (2 by default).
+- **Allow Copies of Configuration Files**: see [Differences](#differences). Turning it off deletes the copies.
 
 Changes are kept as long as the firewall's events (see the firewall settings), or for the period chosen under
 Detections' [Retention](DETECTIONS.md#retention) tab, then deleted.
@@ -125,7 +153,7 @@ Detections' [Retention](DETECTIONS.md#retention) tab, then deleted.
 ## Who can do what
 
 - Anyone who can read a Server sees its changes, state and baseline. Lists and counts only include the Servers you can
-  read.
+  read. What changed inside a file needs write access to the Server.
 - Turning monitoring on or off for a Server, changing what is watched and **Scan Now** need write access to the Server
   and the **File integrity collection** right (`fim.collect`), or an administrator. It is a right of its own, so being
   allowed to collect firewall data does not allow reading a Server's files.
@@ -150,8 +178,12 @@ File Integrity is part of the full app and of WeSecureIt.
 | --- | --- | --- |
 | GET | `/api/fim` | The overview: each Server you can read, its state and changes in 24 hours |
 | GET | `/api/fim/changes` | Changes, newest first; `server`, `change`, `category`, `updates=hide`, `before`, `limit` |
-| GET, PUT | `/api/fim/settings` | The kill switch and concurrency (administrators) |
-| GET, PUT | `/api/environments/{id}/fim` | What is watched on a Server |
+| GET | `/api/fim/changes/{id}/diff` | What changed inside a file |
+| GET | `/api/fim/text-paths` | The files whose text may be kept |
+| GET | `/api/fim/groups` | Groups and what is watched on each |
+| PUT, DELETE | `/api/fim/groups/{id}` | What is watched on a group |
+| GET, PUT | `/api/fim/settings` | The kill switch, concurrency and copies (administrators) |
+| GET, PUT, DELETE | `/api/environments/{id}/fim` | What is watched on a Server; DELETE drops its own choice |
 | POST | `/api/environments/{id}/fim/scan` | Scan a Server now |
 | GET | `/api/environments/{id}/fim/baseline` | A Server's baseline, by path; `prefix`, `after`, `limit` |
 

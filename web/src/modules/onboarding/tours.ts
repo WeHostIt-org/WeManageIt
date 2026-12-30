@@ -12,6 +12,7 @@ import {
   pageHash,
   type Page,
 } from "../../lib/workspaces";
+import type { TourLanguage } from "./languages";
 
 export type TourStep = {
   id: string;
@@ -49,14 +50,10 @@ export type Tour = {
   /** Which links its text may have; without it, any in the app. */
   links?: (hash: string) => boolean;
   steps: TourStep[];
-  /** The same words in other languages, by language and then step id. A
-   * language or step that is missing shows in English. */
-  translations?: Record<string, TourWords>;
-};
-export type TourWords = {
-  title?: string;
-  about?: string;
-  steps?: Record<string, { title: string; text: string }>;
+  /** Where a language keeps its words, when that is not the id. */
+  words?: string;
+  /** The language its words are in, when that is not English. */
+  language?: TourLanguage;
 };
 
 export const minutesText = (t: Tour) => `${t.minutes} min`;
@@ -410,6 +407,7 @@ export const pageTours: Tour[] = [
 export function tenantTour(tabs: readonly string[]): Tour {
   return {
     id: "core",
+    words: "tenant",
     version: 1,
     title: "Tour of the Tenant",
     about: "the tabs, your account and where to ask for help.",
@@ -549,18 +547,20 @@ export const targetsOf = (s: TourStep): readonly string[] =>
       ? [s.target]
       : s.target;
 
-/** The tour's words in the first language asked for that it has. */
-export function translated(tour: Tour, languages: readonly string[]): Tour {
-  const words = languages
-    .flatMap((l) => [l, l.split("-")[0]])
-    .map((l) => (l === "en" ? {} : tour.translations?.[l]))
-    .find((w) => w !== undefined);
+/** The tour in another language. One the language does not have, such as a
+ * plugin's, stays English as a whole; a step it lacks shows in English. */
+export function translated(tour: Tour, language?: TourLanguage): Tour {
+  const words = language?.tours[tour.words ?? tour.id];
   if (!words) return tour;
   return {
     ...tour,
-    title: words.title ?? tour.title,
-    about: words.about ?? tour.about,
-    steps: tour.steps.map((s) => ({ ...s, ...words.steps?.[s.id] })),
+    language,
+    title: words.title,
+    about: words.about,
+    steps: tour.steps.map((s) => ({
+      ...s,
+      ...(words.steps[`${s.id}:${s.page}`] ?? words.steps[s.id]),
+    })),
   };
 }
 

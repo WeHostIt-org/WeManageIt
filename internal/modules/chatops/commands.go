@@ -67,6 +67,7 @@ var specs = []spec{
 	{"ack", "alert-actions", "alerts", "ack <alert number>", "Acknowledge an alert", false},
 	{"silence", "alert-actions", "observability", "silence <alert number> [1h]", "Silence an Observe alert", false},
 	{"resolve", "alert-actions", "alerts", "resolve <alert number>", "Resolve an alert", false},
+	{"page", "page", "incidents", "page <escalation policy or schedule> <message>", "Page on-call: opens an incident", false},
 	{"restart", "containers", "containers", "restart <server>/<container>", "Restart a container, after a confirmation", true},
 	{"run", "run", "", "run <Action or Procedure> [name=value …]", "Run one the channel allows, after a confirmation", false},
 	{"approvals", "approvals", "approvals", "approvals", "Approvals waiting for you", false},
@@ -193,6 +194,8 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 		return s.chart(ctx, cmd.args)
 	case "ack", "silence", "resolve":
 		return s.alertAction(ctx, x.name, cmd.args)
+	case "page":
+		return s.page(ctx, cmd.args)
 	case "restart":
 		return s.restart(ctx, cmd.args)
 	case "run":
@@ -423,6 +426,62 @@ func (s *session) oncall(ctx context.Context) (Message, error) {
 	}
 	if len(list) == 0 {
 		msg.Lines = []string{"There are no on-call schedules."}
+	}
+	return msg, nil
+}
+
+// page opens an incident that pages an escalation policy, or whoever is on
+// call on a schedule.
+func (s *session) page(ctx context.Context, args []string) (Message, error) {
+	title := ""
+	if len(args) > 1 {
+		title = clip(oneLine(strings.Join(args[1:], " ")), 200)
+	}
+	if title == "" {
+		return Message{}, refuse(400, "Use page <escalation policy or schedule> <message>. Put a name with spaces in quotes.")
+	}
+	type target struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		by   string
+	}
+	var list, schedules []target
+	if err := s.api(ctx, "GET", "/api/escalation-policies", nil, &list); err != nil {
+		return Message{}, err
+	}
+	if err := s.api(ctx, "GET", "/api/oncall/schedules", nil, &schedules); err != nil {
+		return Message{}, err
+	}
+	for i := range list {
+		list[i].by = "escalationPolicyId"
+	}
+	for _, x := range schedules {
+		// A policy goes before a schedule of the same name: it pages the
+		// next person when one does not answer.
+		if !slices.ContainsFunc(list, func(p target) bool { return strings.EqualFold(p.Name, x.Name) }) {
+			list = append(list, target{x.ID, x.Name, "scheduleId"})
+		}
+	}
+	x, err := find(list, func(t target) string { return t.Name }, args[0], "escalation policy or schedule")
+	if err != nil {
+		return Message{}, err
+	}
+	body := map[string]any{"title": title, "summary": "Paged from chat by " + s.u.Username + ".", x.by: x.ID}
+	if s.c.appOnly() {
+		return s.wait(ctx, "page", "Page "+x.Name+": "+title, "app", request{Method: "POST", Path: "/api/oncall/page", Body: body, Done: "Paged " + x.Name + "."})
+	}
+	var made struct {
+		Incident *struct {
+			Number int64 `json:"number"`
+		} `json:"incident"`
+	}
+	if err := s.api(ctx, "POST", "/api/oncall/page", body, &made); err != nil {
+		return Message{}, err
+	}
+	msg := Message{Title: "Paged " + x.Name, Lines: []string{title}}
+	if made.Incident != nil {
+		msg.Lines = append(msg.Lines, fmt.Sprintf("Incident INC-%d is open.", made.Incident.Number))
+		msg.Links = s.appLink(ctx, "Open Incident", fmt.Sprintf("incident/%d", made.Incident.Number))
 	}
 	return msg, nil
 }

@@ -41,7 +41,7 @@ func (m *Module) oidcProvider(ctx context.Context, p Provider, s providerSecret)
 		return e.provider, e.client, nil
 	}
 	m.oidcCache.mu.Unlock()
-	client, err := providerClient(s)
+	client, err := clientFor(p, s)
 	if err != nil {
 		return nil, nil, err
 	}

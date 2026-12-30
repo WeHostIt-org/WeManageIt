@@ -94,11 +94,16 @@ type App struct {
 	Access string `json:"access"`
 	// RunAs is publisher (backends run as whoever deployed the app) or
 	// viewer (as the person using it, who must be an administrator).
-	RunAs     string    `json:"runAs"`
-	Settings  Settings  `json:"settings"`
-	Tables    []Table   `json:"tables"`
-	Deployed  *Build    `json:"deployed,omitempty"`
-	Publisher string    `json:"publisher"`
+	RunAs     string   `json:"runAs"`
+	Settings  Settings `json:"settings"`
+	Tables    []Table  `json:"tables"`
+	Deployed  *Build   `json:"deployed,omitempty"`
+	Publisher string   `json:"publisher"`
+	// Draft is an app nobody saved yet: an AI Session's, which only its
+	// previews use. It is in no list until it is saved.
+	Draft bool `json:"draft,omitempty"`
+	// Default is the app its workspace opens with.
+	Default   bool      `json:"default,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	UpdatedBy string    `json:"updatedBy"`
 	Files     Files     `json:"files,omitempty"`
@@ -145,6 +150,8 @@ type Input struct {
 	Settings    Settings `json:"settings"`
 	Tables      []Table  `json:"tables"`
 	Version     int      `json:"version"`
+	// Draft keeps a new app out of every list until it is saved without it.
+	Draft bool `json:"draft,omitempty"`
 }
 
 type Module struct {
@@ -168,6 +175,16 @@ type Module struct {
 	// Permits checks a grant such as server:<id>:execute for someone
 	// editing through a workspace role; nil refuses them Docker servers.
 	Permits func(ctx context.Context, userID, grant string) bool
+	// PrepareScript and PrepareFlow prepare runs of saved scripts and
+	// Flows for the queries of drag-and-drop apps; Outcome follows one by
+	// its reference.
+	PrepareScript, PrepareFlow func(ctx context.Context, id string, args map[string]any, loose bool) (Starter, int, error)
+	Outcome                    func(ctx context.Context, ref string) (state, message string, result json.RawMessage)
+	// Draw has the Renderer add-on draw a page of Core; Send gives a drawn
+	// report to Alerters.
+	Draw     func(ctx context.Context, d Drawing) ([]byte, error)
+	Send     func(ctx context.Context, f ReportFile) error
+	drawings drawings
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, a *actions.Module, dir string) (*Module, error) {
@@ -204,6 +221,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='apps' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaVisual); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `ALTER TABLE apps ADD COLUMN IF NOT EXISTS draft boolean NOT NULL DEFAULT false`); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -219,7 +247,17 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/apps/settings", m.settings)
 	private.HandleFunc("GET /api/apps/templates", m.templates)
 	private.HandleFunc("POST /api/apps/types", m.typesFor)
+	private.HandleFunc("GET /api/apps/components", m.components)
+	private.HandleFunc("GET /api/apps/recipients", m.recipients)
+	private.HandleFunc("GET /api/apps/default", m.defaultApp)
 	private.HandleFunc("GET /api/apps/{id}", m.get)
+	private.HandleFunc("PUT /api/apps/{id}/default", m.setDefault)
+	private.HandleFunc("POST /api/apps/{id}/query", m.tryQuery)
+	private.HandleFunc("GET /api/apps/{id}/reports", m.reports)
+	private.HandleFunc("POST /api/apps/{id}/reports", m.saveReport)
+	private.HandleFunc("PUT /api/apps/{id}/reports/{report}", m.saveReport)
+	private.HandleFunc("DELETE /api/apps/{id}/reports/{report}", m.deleteReport)
+	private.HandleFunc("POST /api/apps/{id}/reports/{report}/send", m.sendReport)
 	private.HandleFunc("PUT /api/apps/{id}", m.save)
 	private.HandleFunc("DELETE /api/apps/{id}", m.remove)
 	private.HandleFunc("POST /api/apps/{id}/deploy", m.deploy)
@@ -229,17 +267,20 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("GET /app-api/{path}/info", m.optional(m.info))
 	public.HandleFunc("POST /app-api/{path}/backends/{name}", m.optional(m.callBackend))
 	public.HandleFunc("POST /app-api/{path}/tables/{table}", m.optional(m.callTable))
+	public.HandleFunc("POST /app-api/{path}/queries/{name}", m.optional(m.callQuery))
+	public.HandleFunc("GET /render/apps/{id}", m.reportPage)
+	public.HandleFunc("POST /render/apps/{id}/call", m.reportCall)
 	public.HandleFunc("GET /app-files/{path}/{build}/{file...}", m.file)
 }
 
 const columns = `a.id,a.workspace_id,a.folder_id,a.name,a.description,a.path,a.framework,a.version,a.access,a.run_as,a.settings,a.tables,
- a.deployed_build::text,COALESCE(u.username,''),a.updated_at,a.updated_by,a.publisher_id::text`
+ a.deployed_build::text,COALESCE(u.username,''),a.updated_at,a.updated_by,a.publisher_id::text,a.draft,a.is_default`
 
 func scan(row pgx.Row) (App, error) {
 	var a App
 	var settings, tables []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Name, &a.Description, &a.Path, &a.Framework, &a.Version, &a.Access, &a.RunAs, &settings, &tables,
-		&a.deployed, &a.Publisher, &a.UpdatedAt, &a.UpdatedBy, &a.publisher)
+		&a.deployed, &a.Publisher, &a.UpdatedAt, &a.UpdatedBy, &a.publisher, &a.Draft, &a.Default)
 	_ = json.Unmarshal(settings, &a.Settings)
 	_ = json.Unmarshal(tables, &a.Tables)
 	if a.Tables == nil {
@@ -254,7 +295,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+from+` WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
+	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+from+` WHERE ($1='' OR a.workspace_id::text=$1) AND NOT a.draft ORDER BY a.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load apps")
 		return
@@ -359,7 +400,7 @@ func (in *Input) validate() error {
 	case !appPath.MatchString(in.Path):
 		return errors.New("Use a path of lowercase letters, digits and dashes, such as sales-dashboard")
 	case !slices.Contains(appbuild.Frameworks, in.Framework):
-		return errors.New("Choose React, Svelte or vanilla")
+		return errors.New("Choose drag and drop, React, Svelte or vanilla")
 	case in.Access != "members" && in.Access != "anonymous" && in.Access != "guests":
 		return errors.New("Access is members, anonymous or guests")
 	case in.Access == "guests" && (len(in.Settings.GuestProviders) == 0 || len(in.Settings.GuestProviders) > 10):
@@ -421,9 +462,20 @@ func (in *Input) validate() error {
 		}
 	}
 	if in.Files != nil {
-		if err := appbuild.Validate(in.Files); err != nil {
+		if err := validFiles(in.Framework, in.Files); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validFiles checks an app's source, and a drag-and-drop app's screen.
+func validFiles(framework string, files Files) error {
+	if err := appbuild.Validate(files); err != nil {
+		return err
+	}
+	if framework == "visual" {
+		return appbuild.ValidateVisual(files)
 	}
 	return nil
 }
@@ -476,12 +528,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO apps(id,workspace_id,name,description,path,framework,source,access,run_as,settings,tables,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, in.WorkspaceID, in.Name, in.Description, in.Path, in.Framework, sealed, in.Access, in.RunAs, settings, tables, u.Username)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO apps(id,workspace_id,name,description,path,framework,source,access,run_as,settings,tables,updated_by,draft)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, in.WorkspaceID, in.Name, in.Description, in.Path, in.Framework, sealed, in.Access, in.RunAs, settings, tables, u.Username, in.Draft)
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		tag, err = m.DB.Exec(r.Context(), `UPDATE apps SET name=$2,description=$3,path=$4,source=COALESCE($5,source),access=$6,run_as=$7,settings=$8,tables=$9,
- version=version+1,updated_at=now(),updated_by=$10 WHERE id::text=$1 AND version=$11`, id, in.Name, in.Description, in.Path, sealed, in.Access, in.RunAs, settings, tables, u.Username, in.Version)
+ version=version+1,updated_at=now(),updated_by=$10,draft=draft AND $12 WHERE id::text=$1 AND version=$11`, id, in.Name, in.Description, in.Path, sealed, in.Access, in.RunAs, settings, tables, u.Username, in.Version, in.Draft)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This app changed since you opened it. Reload it before saving.")
 			return
@@ -519,7 +571,11 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	id := r.PathValue("id")
-	if m.Trash != nil {
+	var draft bool
+	_ = tx.QueryRow(r.Context(), `SELECT draft FROM apps WHERE id::text=$1`, id).Scan(&draft)
+	// A restored app is not the workspace's default: another may be by then.
+	_, _ = tx.Exec(r.Context(), `UPDATE apps SET is_default=false WHERE id::text=$1 AND is_default`, id)
+	if m.Trash != nil && !draft {
 		if err = m.Trash(r.Context(), tx, "app", id, platform.CurrentUser(r).Username); err != nil {
 			platform.Error(w, 409, "The app changed or was deleted; reload first")
 			return
@@ -680,4 +736,12 @@ func tableNames(tables []Table) []string {
 		out = append(out, t.Name)
 	}
 	return out
+}
+
+// CheckFiles checks an app's framework and source, as saving it does.
+func CheckFiles(framework string, files Files) error {
+	if !slices.Contains(appbuild.Frameworks, framework) {
+		return errors.New("Choose drag and drop, React, Svelte or vanilla")
+	}
+	return validFiles(framework, files)
 }

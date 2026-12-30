@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/appmanifest"
 	"wemanageit/internal/modules/appcatalog"
 	"wemanageit/internal/platform"
@@ -229,7 +231,7 @@ func TestAppCatalog(t *testing.T) {
 	}
 	var list appcatalog.Listing
 	decode(call(admin, "GET", "/api/app-catalog", nil, 200), &list)
-	if len(list.Apps) != 20 || slices.ContainsFunc(list.Apps, func(a appcatalog.Card) bool { return a.Warnings > 0 || !a.Signed }) {
+	if len(list.Apps) != 22 || slices.ContainsFunc(list.Apps, func(a appcatalog.Card) bool { return a.Warnings > 0 || !a.Signed }) {
 		t.Fatalf("%d official apps", len(list.Apps))
 	}
 
@@ -615,6 +617,263 @@ func TestAppCatalog(t *testing.T) {
 	}
 	mu.Unlock()
 	call(admin, "GET", "/api/app-catalog/installations/"+one.ID, nil, 404)
+
+	// Single sign-on (WMI-3780): the identity provider makes the client and
+	// the app starts with it in its settings; an update keeps it, a repair
+	// makes it again, and an uninstall takes it away.
+	const clientSecret = "client-secret-from-the-provider"
+	connected, broken := true, true
+	registered := map[string]appcatalog.SignOnRequest{}
+	c.Providers = func(context.Context) ([]appcatalog.Provider, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !connected {
+			return nil, nil
+		}
+		return []appcatalog.Provider{{ID: "idp|1", Name: "Accounts"}}, nil
+	}
+	c.SignOn = func(_ context.Context, provider string, in appcatalog.SignOnRequest) (appcatalog.Client, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if provider != "idp|1" || broken {
+			return appcatalog.Client{}, errors.New("the provider is down")
+		}
+		registered[in.Key] = in
+		return appcatalog.Client{ID: "made-" + in.Slug, Issuer: "https://id.example.com/" + in.Slug + "/", Discovery: "https://id.example.com/" + in.Slug + "/config", ClientID: "client-of-" + in.Slug, ClientSecret: clientSecret}, nil
+	}
+	c.SignOff = func(_ context.Context, _, key, id string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if registered[key].Slug != "" && id != "made-"+registered[key].Slug {
+			return errors.New("not what was made: " + id)
+		}
+		delete(registered, key)
+		return nil
+	}
+	signing := func(version string) string {
+		s := strings.Replace(notesApp(version, ""), "note: Set it in the app.}", "fills: {enabled: SSO, discovery: SSO_CONFIG, clientId: SSO_ID, clientSecret: SSO_SECRET}}", 1)
+		s = strings.Replace(s, "web: {service", "  - {name: SSO, label: Use It, type: boolean, default: \"false\"}\n  - {name: SSO_CONFIG, label: Address}\n  - {name: SSO_ID, label: Client ID}\n  - {name: SSO_SECRET, label: Client Secret, type: secret}\nweb: {service", 1)
+		return strings.Replace(s, "        TITLE: ${TITLE}\n", "        TITLE: ${TITLE}\n        SSO: \"${SSO} ${SSO_CONFIG} ${SSO_ID} ${SSO_SECRET}\"\n", 1)
+	}
+	put(signing("5.0.0"))
+	with := func(name, port, provider string) map[string]any {
+		return install(name, func(b map[string]any) {
+			b["values"] = map[string]string{"PORT": port}
+			b["options"] = map[string]any{"address": "192.0.2.10", "sso": map[string]any{"provider": provider}}
+		})
+	}
+	unmet(with("signed-in", "8094", "idp|2"), "Single Sign-On")
+	step := func(d appcatalog.InstallationDetail) appcatalog.Step {
+		return d.Steps[slices.IndexFunc(d.Steps, func(s appcatalog.Step) bool { return s.Key == "sso" })]
+	}
+	sso, state := wait(call(admin, "POST", base+"/install", reviewed(base, with("signed-in", "8094", "idp|1")), 202))
+	mu.Lock()
+	ran := running["signed-in"]
+	broken = false
+	mu.Unlock()
+	if d = detail(sso.ID); state != "failed" || d.State != "failed" || step(d).State != "failed" || ran != "" {
+		t.Fatalf("started without its client: %s, %+v", state, d.Installation)
+	}
+	at := "/api/app-catalog/installations/" + sso.ID
+	has := func(what string) string {
+		t.Helper()
+		mu.Lock()
+		def, req := running["signed-in"], registered["app:"+sso.ID]
+		mu.Unlock()
+		if !strings.Contains(def, "true https://id.example.com/signed-in/config client-of-signed-in "+clientSecret) || !slices.Equal(req.RedirectURIs, []string{req.URL + "/callback"}) {
+			t.Fatalf("%s: %+v\n%s", what, req, def)
+		}
+		return req.URL
+	}
+	if _, state = wait(call(admin, "POST", at+"/repair", map[string]any{}, 202)); state != "succeeded" {
+		t.Fatal("the repair did not register the app")
+	}
+	has("after the repair")
+	if d = detail(sso.ID); d.State != "active" || step(d).State != "done" || step(d).Ref != "made-signed-in" || d.SignOn == nil || d.SignOn.ClientID != "client-of-signed-in" || len(d.Drift) != 0 {
+		t.Fatalf("registered: %+v %+v", d.Steps, d.SignOn)
+	}
+	one.ID = sso.ID // quiet reads this installation's pages
+	quiet(clientSecret)
+	var shownClient struct{ ClientSecret string }
+	if decode(call(admin, "POST", at+"/reveal", map[string]any{}, 200), &shownClient); shownClient.ClientSecret != clientSecret {
+		t.Fatal("the client's secret is not shown when asked for")
+	}
+	// Another version on another port keeps the client and tells the
+	// provider the new address.
+	put(signing("5.1.0"))
+	if _, state = wait(call(admin, "POST", at+"/update", reviewed(at+"/update", map[string]any{"values": map[string]string{"PORT": "8093", "SSO_ID": "mine"}}), 202)); state != "succeeded" {
+		t.Fatal("the update failed")
+	}
+	if to := has("after the update"); to != "http://192.0.2.10:8093" {
+		t.Fatalf("the provider still sends people to %s", to)
+	}
+	if _, state = wait(call(admin, "POST", at+"/uninstall", map[string]any{}, 202)); state != "succeeded" || len(registered) != 0 {
+		t.Fatalf("the uninstall left %v", registered)
+	}
+	// An app that is configured on its own pages starts even when it could
+	// not be registered, and an uninstall does not wait for a provider that
+	// is gone.
+	put(notesApp("5.2.0", ""))
+	broken = true
+	plain, state := wait(call(admin, "POST", base+"/install", reviewed(base, with("by-hand", "8094", "idp|1")), 202))
+	if d = detail(plain.ID); state != "succeeded" || d.State != "active" || step(d).State != "failed" || len(d.Drift) != 1 || !d.Drift[0].Repairable {
+		t.Fatalf("by hand: %s %+v", state, d.Steps)
+	}
+	broken = false
+	at = "/api/app-catalog/installations/" + plain.ID
+	if _, state = wait(call(admin, "POST", at+"/repair", map[string]any{}, 202)); state != "succeeded" || step(detail(plain.ID)).State != "done" || !strings.Contains(step(detail(plain.ID)).Detail, "Set it in the app.") {
+		t.Fatalf("by hand, repaired: %s %+v", state, detail(plain.ID).Steps)
+	}
+	mu.Lock()
+	connected = false
+	mu.Unlock()
+	if d = detail(plain.ID); len(d.Drift) != 1 || d.Drift[0].Repairable {
+		t.Fatalf("a provider that is gone: %+v", d.Drift)
+	}
+	if _, state = wait(call(admin, "POST", at+"/uninstall", map[string]any{}, 202)); state != "succeeded" {
+		t.Fatal("a provider that is gone holds up the uninstall")
+	}
+
+	// One database server for several apps (WMI-3781), against a real
+	// PostgreSQL: each app gets a database and a user that reach nothing
+	// else, keeps nobody else's, and leaves or takes its data as asked.
+	c.RunIn = func(ctx context.Context, _, project, service string, command, env []string, out io.Writer) error {
+		if project != "pg" || service != "db" || len(env) != 1 || !strings.Contains(command[2], "psql") || strings.Contains(strings.Join(command, " "), "PASSWORD '") {
+			return fmt.Errorf("not the shared server: %s %s %v", project, service, command)
+		}
+		// psql runs one statement after another, each with its own commit.
+		for q := range strings.SplitSeq(strings.TrimPrefix(env[0], "WMI_SQL="), ";\n") {
+			if q = strings.TrimSpace(q); q == "" {
+				continue
+			}
+			if !strings.HasPrefix(q, "SELECT") {
+				if _, err := rootDB.Exec(ctx, q); err != nil {
+					fmt.Fprintln(out, "ERROR:", err)
+					return errors.New("exit status 3")
+				}
+				continue
+			}
+			var v string
+			if err := rootDB.QueryRow(ctx, "SELECT ("+strings.TrimSuffix(q, ";")+")::text").Scan(&v); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, v)
+		}
+		return nil
+	}
+	sharing := func(version string) string {
+		s := strings.Replace(notesApp(version, ""), "        TITLE: ${TITLE}\n", "        TITLE: ${TITLE}\n        DATABASE: ${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}\n", 1)
+		s = strings.Replace(s, "  volumes:\n    data: {}\n", "    db:\n      image: example.com/postgres:17@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n      environment: {POSTGRES_PASSWORD: \"${DB_PASSWORD}\"}\n      volumes: [\"db:/db\"]\n  volumes:\n    data: {}\n    db: {}\n", 1)
+		return strings.Replace(s, "web: {service", "  - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 16}\ndatabase: {engine: postgres, service: db, name: notes, user: notes, password: DB_PASSWORD}\nweb: {service", 1)
+	}
+	put(sharing("6.0.0"))
+	server := "/api/app-catalog/apps/official/postgresql-17"
+	pg, state := wait(call(admin, "POST", server+"/install", reviewed(server, install("pg", nil)), 202))
+	if state != "succeeded" {
+		t.Fatal("the database server was not installed")
+	}
+	var wiring appcatalog.Wiring
+	decode(call(admin, "GET", "/api/app-catalog/options?environmentId="+env, nil, 200), &wiring)
+	if len(wiring.Databases) != 1 || wiring.Databases[0].ID != pg.ID || wiring.Databases[0].Engine != "postgres" {
+		t.Fatalf("databases: %+v", wiring.Databases)
+	}
+	tag := strings.ReplaceAll(platform.ID()[:8], "-", "")
+	on := func(name, port, password string) map[string]any {
+		return install(name, func(b map[string]any) {
+			b["values"] = map[string]string{"PORT": port, "DB_PASSWORD": password}
+			b["options"] = map[string]any{"address": "192.0.2.10", "database": map[string]any{"install": pg.ID, "host": "elsewhere", "name": "postgres"}}
+		})
+	}
+	first, second := "one-"+tag, "two-"+tag
+	defer func() {
+		for _, n := range []string{"app_one_" + tag, "app_two_" + tag} {
+			_, _ = rootDB.Exec(context.Background(), "DROP DATABASE IF EXISTS "+n+" WITH (FORCE)")
+			_, _ = rootDB.Exec(context.Background(), "DROP ROLE IF EXISTS "+n)
+		}
+	}()
+	signIn := func(user, password, database string) error {
+		x := *u
+		x.User, x.Path, x.RawQuery = url.UserPassword(user, password), "/"+database, "sslmode=disable"
+		conn, err := pgx.Connect(ctx, x.String())
+		if err != nil {
+			return err
+		}
+		defer conn.Close(ctx)
+		_, err = conn.Exec(ctx, "CREATE TABLE IF NOT EXISTS kept(n int)")
+		return err
+	}
+	unmet(install("three", func(b map[string]any) {
+		b["options"] = map[string]any{"address": "192.0.2.10", "database": map[string]any{"install": plain.ID}}
+	}), "Database")
+	alpha, state := wait(call(admin, "POST", base+"/install", reviewed(base, on(first, "8092", "alpha-long-password")), 202))
+	mu.Lock()
+	ran = running[first]
+	mu.Unlock()
+	if d = detail(alpha.ID); state != "succeeded" || strings.Contains(ran, "postgres:17") || !strings.Contains(ran, "app_one_"+tag+":alpha-long-password@pg-db-1/app_one_"+tag) || !strings.Contains(ran, "name: \"pg_default\"") || slices.Contains(d.Inspection.Volumes, "db") {
+		t.Fatalf("on the shared server: %s %+v\n%s", state, d.Steps, ran)
+	}
+	beta, state := wait(call(admin, "POST", base+"/install", reviewed(base, on(second, "8091", "beta-long-password")), 202))
+	if state != "succeeded" {
+		t.Fatalf("a second app: %+v", detail(beta.ID).Steps)
+	}
+	if err := errors.Join(signIn("app_one_"+tag, "alpha-long-password", "app_one_"+tag), signIn("app_two_"+tag, "beta-long-password", "app_two_"+tag)); err != nil {
+		t.Fatal(err)
+	}
+	if signIn("app_one_"+tag, "alpha-long-password", "app_two_"+tag) == nil {
+		t.Fatal("one app reaches the other's database")
+	}
+	unmet(on("one_"+tag, "8090", "x"), "Database")
+	// The server stays while apps use it, and an update that goes back sets
+	// the password before again.
+	if msg := string(call(admin, "POST", "/api/app-catalog/installations/"+pg.ID+"/uninstall", map[string]any{}, 409)); !strings.Contains(msg, first) || !strings.Contains(msg, second) {
+		t.Fatal(msg)
+	}
+	at = "/api/app-catalog/installations/" + alpha.ID
+	put(sharing("6.1.0"))
+	mu.Lock()
+	unhealthy = "6.1.0"
+	mu.Unlock()
+	password2 := map[string]any{"values": map[string]string{"DB_PASSWORD": "gamma-long-password"}}
+	if _, state = wait(call(admin, "POST", at+"/update", reviewed(at+"/update", password2), 202)); state != "failed" || signIn("app_one_"+tag, "alpha-long-password", "app_one_"+tag) != nil {
+		t.Fatalf("the rollback left another password: %s", state)
+	}
+	mu.Lock()
+	unhealthy = ""
+	mu.Unlock()
+	if _, state = wait(call(admin, "POST", at+"/update", reviewed(at+"/update", password2), 202)); state != "succeeded" || signIn("app_one_"+tag, "gamma-long-password", "app_one_"+tag) != nil {
+		t.Fatalf("the new password: %s", state)
+	}
+	// Kept data waits, locked, for the app to be installed again. Somebody
+	// else's database of the name is never taken.
+	if _, state = wait(call(admin, "POST", at+"/uninstall", map[string]any{}, 202)); state != "succeeded" || signIn("app_one_"+tag, "gamma-long-password", "app_one_"+tag) == nil {
+		t.Fatalf("the user is not locked: %s", state)
+	}
+	alpha, state = wait(call(admin, "POST", base+"/install", reviewed(base, on(first, "8092", "delta-long-password")), 202))
+	if state != "succeeded" || signIn("app_one_"+tag, "delta-long-password", "app_one_"+tag) != nil {
+		t.Fatalf("installed again: %+v", detail(alpha.ID).Steps)
+	}
+	if _, err := rootDB.Exec(ctx, "COMMENT ON DATABASE app_one_"+tag+" IS 'mine'"); err != nil {
+		t.Fatal(err)
+	}
+	at = "/api/app-catalog/installations/" + alpha.ID
+	gone := map[string]any{"volumes": true, "confirm": first}
+	if _, state = wait(call(admin, "POST", at+"/uninstall", gone, 202)); state != "failed" || !strings.Contains(detail(alpha.ID).Message, "not this app's") {
+		t.Fatalf("somebody else's database: %s %s", state, detail(alpha.ID).Message)
+	}
+	_, _ = rootDB.Exec(ctx, "COMMENT ON DATABASE app_one_"+tag+" IS 'wemanageit.app:"+alpha.ID+"'")
+	if _, state = wait(call(admin, "POST", at+"/uninstall", gone, 202)); state != "succeeded" {
+		t.Fatal(detail(alpha.ID).Message)
+	}
+	if _, state = wait(call(admin, "POST", "/api/app-catalog/installations/"+beta.ID+"/uninstall", map[string]any{"volumes": true, "confirm": second}, 202)); state != "succeeded" {
+		t.Fatal(detail(beta.ID).Message)
+	}
+	var databases int
+	if rootDB.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_database WHERE datname LIKE '%'||$1)+(SELECT count(*) FROM pg_roles WHERE rolname LIKE '%'||$1)`, tag).Scan(&databases); databases != 0 {
+		t.Fatalf("%d databases and users left", databases)
+	}
+	if _, state = wait(call(admin, "POST", "/api/app-catalog/installations/"+pg.ID+"/uninstall", map[string]any{}, 202)); state != "succeeded" {
+		t.Fatal("the unused server could not be uninstalled")
+	}
 
 	// Catalogs by address: signed, checked, and kept when they go wrong.
 	pub, key, err := pluginkit.GenerateKey(rand.Reader)

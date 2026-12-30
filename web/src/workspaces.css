@@ -102,3 +102,32 @@
     top: calc(100% + var(--space-4));
   }
 }
+
+/* The app a workspace opens with, in place of its start page. */
+.workspace-start {
+  display: grid;
+  gap: 12px;
+}
+.workspace-start > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.workspace-start h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-start > iframe {
+  width: 100%;
+  height: max(28rem, calc(100dvh - 12.5rem));
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.workspace-start-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

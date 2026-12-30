@@ -22,7 +22,7 @@ func TestParse(t *testing.T) {
 WITH paid AS (SELECT * FROM orders WHERE status = 'paid -- not a comment')
 SELECT date_trunc('day', p.created)::date AS day, sum(p.total) AS revenue, c.region
 FROM paid p JOIN crm.customers c ON c.id = p.customer_id
-GROUP BY 1, 3;`, "analytics")
+GROUP BY 1, 3;`, "postgresql", "analytics")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ GROUP BY 1, 3;`, "analytics")
 		t.Fatalf("sql %q", m.SQL)
 	}
 
-	single, _ := Parse("-- @model s.t\nSELECT id, upper(name) AS name FROM s.people", "s")
+	single, _ := Parse("-- @model s.t\nSELECT id, upper(name) AS name FROM s.people", "postgresql", "s")
 	if !reflect.DeepEqual(single.Lineage, map[string][]string{"id": {"s.people.id"}, "name": {"s.people.name"}}) {
 		t.Fatalf("single-table lineage %v", single.Lineage)
 	}
@@ -62,7 +62,7 @@ GROUP BY 1, 3;`, "analytics")
 		"-- @model x.y\n-- @freshness 5s\nSELECT 1":      "@freshness",
 		"-- @model x.y\n-- @wat\nSELECT 1":               "unknown",
 	} {
-		if _, err := Parse(script, "s"); err == nil || !strings.Contains(err.Error(), problem) {
+		if _, err := Parse(script, "postgresql", "s"); err == nil || !strings.Contains(err.Error(), problem) {
 			t.Fatalf("%q: %v", script, err)
 		}
 	}
@@ -70,7 +70,7 @@ GROUP BY 1, 3;`, "analytics")
 
 func TestGraph(t *testing.T) {
 	parse := func(s string) Model {
-		m, err := Parse(s, "a")
+		m, err := Parse(s, "postgresql", "a")
 		if err != nil {
 			t.Fatal(err)
 		}

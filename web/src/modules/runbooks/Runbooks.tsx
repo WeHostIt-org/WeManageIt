@@ -1,7 +1,9 @@
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -61,8 +63,15 @@ import {
 } from "./model";
 import "./runbooks.css";
 import { poll } from "../../lib/poll";
+import { InTenant } from "../../lib/in-tenant";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+
+/** MayWrite says the person may make Runbooks here. */
+export const MayWrite = createContext(true);
+
+/** What a step can be inside a tenant (docs/RUNBOOKS.md). */
+const tenantKinds: StepKind[] = ["instruction", "check", "input"];
 
 function go(hash: string) {
   history.pushState(null, "", hash);
@@ -127,6 +136,8 @@ function RunbookList({
     [deleted, setDeleted] = useState(false),
     [error, setError] = useState(""),
     [creating, setCreating] = useState(false);
+  const inTenant = useContext(InTenant);
+  const mayWrite = useContext(MayWrite);
   const scope = workspace ? "workspace=" + workspace : "";
   const load = useCallback(async () => {
     try {
@@ -153,10 +164,12 @@ function RunbookList({
         title="Runbooks"
         description="Write down how your team handles a situation, step by step, and keep a record of every run."
         action={
-          <button className="primary" onClick={() => setCreating(true)}>
-            <Plus size={18} />
-            New Runbook
-          </button>
+          mayWrite ? (
+            <button className="primary" onClick={() => setCreating(true)}>
+              <Plus size={18} />
+              New Runbook
+            </button>
+          ) : undefined
         }
       />
       <ErrorBox error={error} />
@@ -192,7 +205,7 @@ function RunbookList({
                   deleted ? "No Deleted Runbooks" : "Write Your First Runbook"
                 }
                 action={
-                  deleted ? undefined : (
+                  deleted || !mayWrite ? undefined : (
                     <button type="button" onClick={() => setCreating(true)}>
                       New Runbook
                     </button>
@@ -209,7 +222,7 @@ function RunbookList({
                   <thead>
                     <tr>
                       <th>Name</th>
-                      <th>Applies To</th>
+                      {!inTenant && <th>Applies To</th>}
                       <th>Version</th>
                       <th>Last Run</th>
                     </tr>
@@ -221,17 +234,19 @@ function RunbookList({
                           <a href={runbookHash(b.id)}>{b.name}</a>
                           {b.description && <small>{b.description}</small>}
                         </td>
-                        <td>
-                          {b.links.length === 0
-                            ? "Not linked"
-                            : b.links
-                                .slice(0, 3)
-                                .map((l) => l.name || l.ref)
-                                .join(", ") +
-                              (b.links.length > 3
-                                ? ` and ${b.links.length - 3} more`
-                                : "")}
-                        </td>
+                        {!inTenant && (
+                          <td>
+                            {b.links.length === 0
+                              ? "Not linked"
+                              : b.links
+                                  .slice(0, 3)
+                                  .map((l) => l.name || l.ref)
+                                  .join(", ") +
+                                (b.links.length > 3
+                                  ? ` and ${b.links.length - 3} more`
+                                  : "")}
+                          </td>
+                        )}
                         <td>
                           {b.published ? (
                             `Version ${b.published}`
@@ -265,7 +280,9 @@ function RunbookList({
           <LoadingPlaceholder label="Loading runs…" />
         ) : runs.length === 0 ? (
           <Empty title="No Runs Yet">
-            Start a run from a Runbook, an incident, a Server or a Stack.
+            {inTenant
+              ? "Start a run from a Runbook."
+              : "Start a run from a Runbook, an incident, a Server or a Stack."}
           </Empty>
         ) : (
           <ul className="inc-list rb-runs">
@@ -349,9 +366,10 @@ type Item = { id: string; name: string };
 
 /** The Actions, Procedures and Flows a Run step may pick, where the
  * person may list them; otherwise the step takes an ID. */
-function useItems(workspace: string) {
+function useItems(workspace: string, inTenant: boolean) {
   const [items, setItems] = useState<Record<string, Item[] | null>>({});
   useEffect(() => {
+    if (inTenant) return;
     const q = "?workspace=" + workspace;
     for (const [kind, path] of [
       ["action", "/actions"],
@@ -366,7 +384,7 @@ function useItems(workspace: string) {
           })),
         )
         .catch(() => setItems((s) => ({ ...s, [kind]: null })));
-  }, [workspace]);
+  }, [workspace, inTenant]);
   return items;
 }
 
@@ -396,7 +414,8 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
     void load();
   }, [load]);
   const live = useLive([`api:/runbooks/${id}`], load, { dirty: () => dirty });
-  const items = useItems(b?.workspaceId ?? "");
+  const inTenant = useContext(InTenant);
+  const items = useItems(b?.workspaceId ?? "", inTenant);
   if (!b || !draft)
     return error ? (
       <ErrorBox error={error} />
@@ -430,7 +449,15 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
     });
   const tabs = [
     { id: "steps", label: "Steps", badge: draft.steps.length },
-    { id: "applies", label: "Applies To", badge: b.links.length || undefined },
+    ...(inTenant
+      ? []
+      : [
+          {
+            id: "applies",
+            label: "Applies To",
+            badge: b.links.length || undefined,
+          },
+        ]),
     { id: "versions", label: "Versions", badge: b.published || undefined },
     { id: "runs", label: "Runs", badge: b.openRuns || undefined },
   ];
@@ -462,11 +489,13 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
         }
         actions={
           <>
-            <AIHelperButton
-              helper="docs_from_runbook"
-              node="automation/runbooks"
-              item={{ kind: "runbook", id: b.id, name: b.name }}
-            />
+            {!inTenant && (
+              <AIHelperButton
+                helper="docs_from_runbook"
+                node="automation/runbooks"
+                item={{ kind: "runbook", id: b.id, name: b.name }}
+              />
+            )}
             {b.can.includes("run") && b.published > 0 && !b.deletedAt && (
               <button className="primary" onClick={() => setStarting(true)}>
                 <Play size={16} aria-hidden="true" />
@@ -675,6 +704,10 @@ function Editor({
 }) {
   const [selected, setSelected] = useState(0),
     [adding, setAdding] = useState<StepKind>("instruction");
+  const inTenant = useContext(InTenant);
+  const kinds = (Object.keys(kindLabels) as StepKind[]).filter(
+    (k) => !inTenant || tenantKinds.includes(k),
+  );
   const steps = definition.steps;
   const index = Math.min(selected, steps.length - 1);
   const set = (next: Step[]) => onChange({ steps: next });
@@ -711,7 +744,7 @@ function Editor({
             onChange={(e) => setAdding(e.target.value as StepKind)}
             aria-label="Step kind"
           >
-            {(Object.keys(kindLabels) as StepKind[]).map((k) => (
+            {kinds.map((k) => (
               <option key={k} value={k}>
                 {kindLabels[k]}
               </option>
@@ -807,21 +840,23 @@ function Editor({
               />{" "}
               Optional (may be skipped without a reason)
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={makesChange(s)}
-                onChange={(e) =>
-                  update({
-                    changes:
-                      e.target.checked === runsItem(s.kind)
-                        ? undefined
-                        : e.target.checked,
-                  })
-                }
-              />{" "}
-              Makes a change (freeze windows block it)
-            </label>
+            {!inTenant && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={makesChange(s)}
+                  onChange={(e) =>
+                    update({
+                      changes:
+                        e.target.checked === runsItem(s.kind)
+                          ? undefined
+                          : e.target.checked,
+                    })
+                  }
+                />{" "}
+                Makes a change (freeze windows block it)
+              </label>
+            )}
           </div>
           <KindFields
             step={s}
@@ -917,6 +952,7 @@ function KindFields({
   items: Record<string, Item[] | null>;
   update: (p: Partial<Step>) => void;
 }) {
+  const inTenant = useContext(InTenant);
   const [args, setArgs] = useState(JSON.stringify(s.arguments ?? {}, null, 2)),
     [argsProblem, setArgsProblem] = useState("");
   useEffect(() => {
@@ -1036,7 +1072,9 @@ function KindFields({
               <option value="text">Text</option>
               <option value="number">Number</option>
               <option value="choice">Choice</option>
-              <option value="secret">Shared Value (secret)</option>
+              {!inTenant && (
+                <option value="secret">Shared Value (secret)</option>
+              )}
             </select>
             {f.type === "choice" && (
               <input

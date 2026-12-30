@@ -20,7 +20,7 @@ func TestSiteRoute(t *testing.T) {
 	h.m.Routers = func(context.Context) ([]SiteRouter, error) {
 		return []SiteRouter{{ID: "dev.example.router|a", Name: "Router (A)", Label: "Proxy route"}, {ID: "dev.example.router|b", Name: "Router (B)", Label: "Proxy route"}}, nil
 	}
-	h.m.RouteApply = func(_ context.Context, router, key, host, target string) (string, string, error) {
+	h.m.RouteApply = func(_ context.Context, router, key, host, target string, _ RouteOptions) (string, string, error) {
 		calls = append(calls, "apply "+router+" "+host+" "+target+" "+key)
 		if failApply {
 			return "", "", errors.New("the proxy said no")

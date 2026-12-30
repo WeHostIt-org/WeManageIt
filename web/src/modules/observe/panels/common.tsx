@@ -9,6 +9,8 @@ import {
   MinusCircle,
   XCircle,
 } from "lucide-react";
+import DataTable, { ChartData } from "../../../components/DataTable";
+import type { CellValue } from "../../../lib/datatable";
 import { getDisplayProcessor, type DisplayValue } from "../lib/fieldConfig";
 import {
   fieldDisplayName,
@@ -132,8 +134,6 @@ export function Swatch({
 
 // ---- data table ---------------------------------------------------------
 
-const MAX_ROWS = 1000;
-
 function FrameTable({
   frame,
   frames,
@@ -155,7 +155,6 @@ function FrameTable({
       ),
     [frame, timeZone, keepColours],
   );
-  const shown = Math.min(n, MAX_ROWS);
   const cell = (f: Field, i: number, r: number) => {
     const v = f.values[r];
     if (f.type === "other" && v && typeof v === "object") {
@@ -165,46 +164,23 @@ function FrameTable({
     if (v === null || v === undefined) return "No value";
     return describeValue(procs[i](v));
   };
+  const raw = (f: Field, r: number): CellValue => {
+    const v = f.values[r];
+    return v && typeof v === "object" ? JSON.stringify(v) : v;
+  };
   return (
-    <div
-      className="table-scroll"
-      tabIndex={0}
-      role="region"
-      aria-label={caption}
-    >
-      <table>
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {frame.fields.map((f, i) => (
-              <th scope="col" key={i}>
-                {f.state?.displayName ?? fieldDisplayName(f, frame, frames)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: shown }, (_, r) => (
-            <tr key={r}>
-              {frame.fields.map((f, i) =>
-                i === 0 ? (
-                  <th scope="row" key={i}>
-                    {cell(f, i, r)}
-                  </th>
-                ) : (
-                  <td key={i}>{cell(f, i, r)}</td>
-                ),
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {n > shown && (
-        <p className="obs-note">
-          Showing the first {shown} of {n} rows.
-        </p>
-      )}
-    </div>
+    <DataTable
+      label={caption}
+      noun="row"
+      count={n}
+      timeZone={timeZone}
+      columns={frame.fields.map((f, i) => ({
+        label: f.state?.displayName ?? fieldDisplayName(f, frame, frames),
+        time: f.type === "time",
+        value: (r) => raw(f, r),
+        text: (r) => cell(f, i, r),
+      }))}
+    />
   );
 }
 
@@ -224,15 +200,10 @@ export function DataToggle({
   keepColours?: boolean;
   extra?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const withFields = frames.filter((f) => f.fields.length);
   return (
-    <details
-      className="chart-data obs-data"
-      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary>Show Data</summary>
-      {open && (
+    <ChartData className="obs-data">
+      {() => (
         <div className="obs-data-body">
           {extra}
           {!withFields.length && !extra && <p className="obs-note">No data.</p>}
@@ -248,7 +219,7 @@ export function DataToggle({
           ))}
         </div>
       )}
-    </details>
+    </ChartData>
   );
 }
 

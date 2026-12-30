@@ -1,12 +1,76 @@
 # Apps
 
-**Automation → Apps** builds internal applications from code: a React, Svelte or plain TypeScript frontend, backend scripts that run on your workers, and the database tables the app may use. Apps belong to an [automation workspace](WORKSPACES.md) like Actions and Flows, and are served at `/apps/<path>`.
+**Automation → Apps** builds internal applications, either by [dragging components onto a page](#drag-and-drop-apps) or from code: a React, Svelte or plain TypeScript frontend, backend scripts that run on your workers, and the database tables the app may use. Apps belong to an [automation workspace](WORKSPACES.md) like Actions and Flows, and are served at `/apps/<path>`.
 
 ## Creating and editing
 
-- **New App** starts from a template (React, Svelte, or TypeScript without a framework): `index.html`, `src/`, `package.json`, a stylesheet and a backend in `backend/hello.ts`.
+- **New App** starts with **Drag and Drop**, or from a template (React, Svelte, or TypeScript without a framework): `index.html`, `src/`, `package.json`, a stylesheet and a backend in `backend/hello.ts`.
 - **Editing in the browser:** the **Code** tab edits the files with Monaco: add, rename and delete files. TypeScript is checked across the app's files and against the `wmi` module's types. npm packages are declared loosely, since the editor does not download them.
 - **Styling:** use CSS files, CSS imported from npm packages, and any frontend library in `package.json`. Files in `public/` are served as they are.
+
+## Drag-and-drop apps
+
+An app **Built With** Drag and Drop opens in a builder with three panes: components to add on the left, the page in the middle, the selected component's settings on the right, and a **Data** dock under the page.
+
+### The page
+
+- **Components:** Text, Table, Chart, Statistic, Image, Badge, Divider, Button, Text Input, Text Area, Number, Select, Date and Checkbox, and the containers Card, Tabs, Form and Dialog. Drag one onto the page or click it.
+- **Layout:** the page has 12 columns. Drag a component to move it, or its corner to resize it; what is in the way moves down. Drop it on a container to put it inside, on the tab that shows. On a phone's width, components stand under each other.
+- **Outline** lists the components and what is inside what.
+- **Try It** uses the app without leaving the builder. Undo and Redo cover the page, queries and styles.
+
+### Formulas
+
+Any setting takes a formula instead of a value. A formula is a JavaScript expression that reads:
+
+| Name | Holds |
+|---|---|
+| A component, such as `ordersTable.selected` | What a person typed, chose or selected |
+| A query, such as `getOrders.result` | Its last `result`, its `error` and whether it is `loading` |
+| `state` | The page's own values |
+| `user`, `workspace` | Who uses the app, their guest status and groups, and the workspace |
+| `url` | The path, and `url.query` with the address's values |
+
+In text, write formulas between braces: `Hello {{user.username}}`. A formula that reads itself through others shows an error in place of a value. Renaming a component or query changes the formulas that use it.
+
+### Queries and steps
+
+A query runs a script, a Flow, one of the app's backends, a table read, or code in the browser. Its inputs take formulas. It runs:
+
+- when the page opens;
+- when an input changes;
+- every few seconds;
+- from a step, such as a button's click.
+
+Only the newest answer is kept. A query that keeps starting itself is stopped after 20 runs in a few seconds.
+
+**Steps** run in order on a component's events and after a query succeeds or fails: run a query, set state, show a message, open or close a dialog, change the address, open a link, or run code. A failed query stops the steps after it.
+
+Scripts and Flows run as the app's **Backends run as** setting says. The page can start only the queries that were deployed, by name, with their inputs: a script's or Flow's ID sent by a browser is not accepted.
+
+The **State** panel shows every component's outputs, every query's result, the state and the context while you build.
+
+### Styles and your own components
+
+- Each component has colors, spacing, borders and text settings, and CSS of its own. Use `&` for the component.
+- **Styles** holds CSS for the whole app, and whether it is light, dark, or follows the device.
+- **Your Components** adds React components as `components/<Name>.tsx`. Its default export is the component. It may also export `inputs` (`{title: "text"}`), `outputs` (`["value"]`) and `events` (`["change"]`), which the builder then offers; the component gets its inputs as props, with `set(output, value)` and `emit(event)`. npm packages in `package.json` work, with the limits under [Building and deploying](#building-and-deploying). The app has React built in; a component does not bring its own.
+
+The page is the file `page.json` of the app's sources, so versions, the CLI, Git sync and [AI](AI-SESSIONS.md) work as for other apps.
+
+## Scheduled reports
+
+**Reports** in an app's settings sends the deployed app as a picture on a schedule: a PNG, or a PDF. Set the width, values for the address (`day=today`), the schedule with its time zone, and the [Alerters](ALERTS.md) to send it to.
+
+- Reports need the Renderer add-on.
+- Email carries the file. Other Alerters send a message without it.
+- The app opens as the person who last saved the report, with no rights beyond theirs. A report stops with an error when that account is disabled.
+- A drag-and-drop app is drawn once its queries have finished. Other apps are drawn once they have loaded and made no request for a few seconds.
+- **Send Now** sends one at once. The list shows the last run and its error.
+
+## The app a workspace opens with
+
+Workspace administrators choose a deployed app as the workspace's default. Viewers and operators then start in it, with a button to the Automation home page. Everyone else sees a link to it on the home page. Taking the app offline or deleting it brings the home page back.
 
 ## The wmi module
 
@@ -29,7 +93,8 @@ const me = await user(); // { username, anonymous }
 
 ## Building and deploying
 
-- **Preview** builds the editor's files without saving or deploying them, and opens the result in a frame. Previews are for administrators.
+- **Preview** builds the editor's files without saving or deploying them, and opens the result in a frame. A preview's backends run as the person who looks at it. Previews are for administrators and the workspace's developers.
+- **AI** in the Code tab changes the app by conversation; see [AI Sessions](AI-SESSIONS.md).
 - **Deploy** builds the saved version and serves it at `/apps/<path>`.
 - **What a build does:**
   - installs the packages in `package.json` with Deno (from the npm registry, cached between builds);
@@ -70,9 +135,9 @@ It asks that page for backend calls, table operations and the viewer's name (`po
 ## Local development
 
 ```sh
-wmi apps new dashboard --framework react    # or svelte, vanilla
+wmi apps new dashboard --framework react    # or visual, svelte, vanilla
 cd dashboard && npm install                 # or deno install
-wmi apps push .                             # creates the app on WeManageIt; app.json remembers it
+wmi apps push .                             # creates the app on WeManageIt; app.json remembers it (a drag-and-drop app's page is page.json)
 wmi apps dev .                              # http://127.0.0.1:5173 with hot reload
 wmi apps push . --deploy
 wmi apps pull "Orders board" ./orders
@@ -93,8 +158,12 @@ wmi apps pull "Orders board" ./orders
 | `POST /api/apps/{id}/deploy`, `POST /api/apps/{id}/preview`, `GET /api/apps/{id}/builds` | Builds (202 with the execution; the build ID in `X-WMI-Build`). |
 | `POST /api/apps/types`, `GET /api/apps/templates` | `wmi.d.ts` for files, and the templates. |
 | `POST /api/apps/{id}/backends/{name}/test` | Run a backend's source, for `wmi apps dev`. |
+| `GET /api/apps/components` | The drag-and-drop components and their settings. |
+| `POST /api/apps/{id}/query` | Try a query while building. |
+| `GET/POST /api/apps/{id}/reports`, `PUT/DELETE /api/apps/{id}/reports/{report}`, `POST …/send` | Scheduled reports. |
+| `GET/PUT /api/apps/default` | The app a workspace opens with. |
 | `GET/PUT /api/apps/settings` | Whether apps may be anonymous. |
-| `GET /app-api/{path}/info`, `POST /app-api/{path}/backends/{name}`, `POST /app-api/{path}/tables/{table}` | What the page around an app calls, with the viewer's session or none. |
+| `GET /app-api/{path}/info`, `POST /app-api/{path}/backends/{name}`, `POST /app-api/{path}/tables/{table}`, `POST /app-api/{path}/queries/{name}` | What the page around an app calls, with the viewer's session or none. |
 | `GET /app-files/{path}/{build}/…` | A build's files, sandboxed. |
 
 ## Guests

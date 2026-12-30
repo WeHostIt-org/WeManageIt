@@ -72,6 +72,8 @@ export function grants(m: Manifest) {
       siteRoute?: unknown;
       network?: { leases?: string; apply?: string };
       secretRotators?: { id: string }[];
+      signOn?: unknown;
+      workCustomer?: unknown;
       tools?: { id: string }[];
     };
   };
@@ -103,6 +105,18 @@ export function grants(m: Manifest) {
   if (m.api >= 23)
     for (const r of lc?.secretRotators ?? [])
       out.push(`secret-rotator:${r.id}`);
+  // API 24 (pluginkit grants24): registering apps with the identity provider,
+  // and reading who a service desk's customers are.
+  if (m.api >= 24 && lc?.signOn) out.push("sign-on");
+  if (m.api >= 24 && lc?.workCustomer) out.push("work-customer");
+  // API 24 (pluginkit tenancyGrants): the plugin, and each handler, a tenant reaches.
+  if (m.api >= 24 && m.tenancy) {
+    out.push(`tenants:${m.tenancy.mode}`);
+    for (const [name, h] of Object.entries(m.handlers))
+      if (h.tenantRole) out.push(`tenants:${name}:${h.tenantRole}`);
+    for (const c of m.consoles ?? [])
+      if (c.tenantRole) out.push(`tenants:console:${c.id}:${c.tenantRole}`);
+  }
   // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,
   // writing it, and each tool the assistant and other clients may run.
   if (m.api >= 20) {

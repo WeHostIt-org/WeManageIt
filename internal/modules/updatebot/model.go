@@ -27,6 +27,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/google/uuid"
+
 	"wemanageit/internal/imageref"
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
@@ -100,6 +102,14 @@ type Module struct {
 	Vulnerabilities func(ctx context.Context, name, digest string) (Counts, bool)
 	// Affected lists the Stacks deployed from a file of a repository.
 	Affected func(ctx context.Context, repositoryID, branch string, paths []string) ([]Affected, error)
+	// Rules says what the deploy policies find in a Stack as the update
+	// would leave it. read gives its files after the update, by path.
+	Rules func(ctx context.Context, a Affected, read func(path string) (string, bool)) []RuleResult
+	// Owner is the group that owns a Stack or container, or empty.
+	Owner func(ctx context.Context, a Affected) (id, name string)
+	// Readiness is the level reached by the services a Stack or container
+	// belongs to, or empty when it belongs to none.
+	Readiness func(ctx context.Context, a Affected) []Readiness
 	// Monitors lists the monitors that watch these Stacks and Servers.
 	Monitors func(ctx context.Context, targets []Affected) ([]Link, error)
 	// Notify tells people about a proposal.
@@ -112,6 +122,8 @@ type Module struct {
 	// Server that tenants share.
 	Owned   func(ctx context.Context, kind, id string) (string, error)
 	Foreign func(labels map[string]string, name string) bool
+
+	notes *noteReader
 
 	// Patience lengthens a round's time limits, and Now is replaced, in tests.
 	Patience time.Duration
@@ -147,6 +159,27 @@ type Affected struct {
 	EnvironmentID string `json:"environmentId"`
 	// Alerts are its open alerts when the proposal was written.
 	Alerts int `json:"alerts"`
+	// OwnerID and Owner are the group that owns it.
+	OwnerID string `json:"ownerId,omitempty"`
+	Owner   string `json:"owner,omitempty"`
+	// Rules are the deploy policies it would not meet, strictest first.
+	Rules     []RuleResult `json:"rules,omitempty"`
+	Readiness []Readiness  `json:"readiness,omitempty"`
+}
+
+// RuleResult is what a deploy policy says of a Stack. Mode is block,
+// approve or warn.
+type RuleResult struct {
+	Mode    string `json:"mode"`
+	Message string `json:"message"`
+}
+
+// Readiness is a service's level: Level is empty when it has not reached
+// the lowest.
+type Readiness struct {
+	Service string `json:"service"`
+	Level   string `json:"level"`
+	Score   int    `json:"score"`
 }
 
 // Link names a page of WeManageIt.
@@ -184,7 +217,10 @@ type Settings struct {
 	// RefreshMinutes is how often an open request is read at its provider.
 	// One that cannot be read is asked less and less often.
 	RefreshMinutes int `json:"refreshMinutes"`
-	Version        int `json:"version"`
+	// ReleaseNotes reads a new version's release notes from GitHub,
+	// GitLab.com or Codeberg, when its image says its code is there.
+	ReleaseNotes bool `json:"releaseNotes"`
+	Version      int  `json:"version"`
 }
 
 // Window is when something may happen: on Days (0 is Sunday; none means
@@ -219,7 +255,10 @@ type Policy struct {
 	Message      string   `json:"message"`
 	Labels       []string `json:"labels"`
 	Reviewers    []string `json:"reviewers"`
-	AutoRebase   bool     `json:"autoRebase"`
+	// OwnerReviewers are asked besides Reviewers when their group owns
+	// something the update restarts.
+	OwnerReviewers []OwnerReviewers `json:"ownerReviewers"`
+	AutoRebase     bool             `json:"autoRebase"`
 
 	// Auto applies proposals by itself, no bigger than AutoReach, inside
 	// ApplyWindow. Off unless someone turned it on.
@@ -237,12 +276,18 @@ type Policy struct {
 	RevertOnFailure bool `json:"revertOnFailure"`
 }
 
+// OwnerReviewers are a group's user names at the Git provider.
+type OwnerReviewers struct {
+	GroupID   string   `json:"groupId"`
+	Reviewers []string `json:"reviewers"`
+}
+
 // DefaultPolicy proposes minor updates one image at a time and applies
 // nothing.
 func DefaultPolicy() Policy {
 	all := Window{Days: []int{}, Start: "00:00", End: "00:00", Timezone: "UTC"}
 	return Policy{Reach: imageref.Minor, Pin: "keep", Grouping: "image", SeparateMajor: true, ProposeWindow: all, MaxOpen: 5, MaxPerDay: 5,
-		BranchPrefix: "wmi/updates/", Title: "Update {summary}", Message: "{title}", Labels: []string{}, Reviewers: []string{}, AutoRebase: true,
+		BranchPrefix: "wmi/updates/", Title: "Update {summary}", Message: "{title}", Labels: []string{}, Reviewers: []string{}, OwnerReviewers: []OwnerReviewers{}, AutoRebase: true,
 		AutoReach: imageref.Patch, ApplyWindow: all, WatchMinutes: 15, RevertOnFailure: true}
 }
 
@@ -371,6 +416,8 @@ type Finding struct {
 	Source string `json:"source"`
 	// Policy is why a governance policy refuses the new image, or empty.
 	Policy string `json:"policy"`
+	// Notes are the new version's release notes, when they were found.
+	Notes *Notes `json:"notes,omitempty"`
 }
 
 // Evidence is what a reviewer needs to decide.
@@ -508,7 +555,10 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module) (*Module, er
 			return nil, err
 		}
 	}
-	return &Module{DB: db, Jobs: queue, Kinds: []string{Repository, Stack, Server}}, tx.Commit(ctx)
+	if _, err = tx.Exec(ctx, `ALTER TABLE updatebot_settings ADD COLUMN IF NOT EXISTS release_notes boolean NOT NULL DEFAULT false`); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Jobs: queue, Kinds: []string{Repository, Stack, Server}, notes: newNoteReader()}, tx.Commit(ctx)
 }
 
 // Register adds the routes and execution kinds.
@@ -546,7 +596,7 @@ func (m *Module) now() time.Time {
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT enabled,public_hosts,notify,refresh_minutes,version FROM updatebot_settings`).Scan(&s.Enabled, &s.PublicHosts, &s.Notify, &s.RefreshMinutes, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT enabled,public_hosts,notify,refresh_minutes,release_notes,version FROM updatebot_settings`).Scan(&s.Enabled, &s.PublicHosts, &s.Notify, &s.RefreshMinutes, &s.ReleaseNotes, &s.Version)
 	return s, err
 }
 
@@ -726,6 +776,27 @@ func (p *Policy) validate() error {
 		if !git.ValidProviderUser(r) {
 			return errors.New("Reviewers are user names at the Git provider")
 		}
+	}
+	if len(p.OwnerReviewers) > 50 {
+		return errors.New("At most 50 teams with reviewers")
+	}
+	teams := map[string]bool{}
+	for _, o := range p.OwnerReviewers {
+		if uuid.Validate(o.GroupID) != nil || teams[o.GroupID] {
+			return errors.New("Choose each team with reviewers once")
+		}
+		teams[o.GroupID] = true
+		if len(o.Reviewers) == 0 || len(o.Reviewers) > 20 {
+			return errors.New("A team needs 1 to 20 reviewers")
+		}
+		for _, r := range o.Reviewers {
+			if !git.ValidProviderUser(r) {
+				return errors.New("Reviewers are user names at the Git provider")
+			}
+		}
+	}
+	if p.OwnerReviewers == nil {
+		p.OwnerReviewers = []OwnerReviewers{}
 	}
 	if p.Labels == nil {
 		p.Labels = []string{}

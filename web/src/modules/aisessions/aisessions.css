@@ -1,0 +1,572 @@
+/* AI Sessions (AISessions.tsx) and the AI panel of the editors. */
+.ais-frame {
+  display: grid;
+  grid-template-columns: 14.5rem minmax(20rem, 1fr) minmax(24rem, 1.25fr);
+  height: max(40rem, calc(100vh - 13rem));
+  height: max(40rem, calc(100dvh - 13rem));
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  overflow: hidden;
+}
+.ais-frame > * {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ais-frame > * + * {
+  border-left: 1px solid var(--divider);
+}
+.ais-list {
+  gap: var(--space-4);
+  padding: var(--space-10);
+  overflow-y: auto;
+}
+.ais-list > button:first-child {
+  justify-content: center;
+  margin-bottom: var(--space-8);
+}
+.ais-list .ais-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
+  justify-content: stretch;
+  flex: none;
+  width: 100%;
+  height: auto;
+  padding: var(--space-10) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  text-align: left;
+  font-weight: 400;
+}
+.ais-list .ais-card:hover {
+  background: var(--panel-raised);
+}
+.ais-list .ais-card[aria-current] {
+  background: color-mix(in srgb, var(--cyan) 18%, var(--panel));
+}
+.ais-card b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ais-card small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.ais-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.ais-state.good {
+  color: var(--status-good);
+}
+.ais-state.warn {
+  color: var(--status-warn);
+}
+.ais-state.bad {
+  color: var(--status-bad);
+}
+.ais-empty {
+  grid-column: 2 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-12);
+  padding: var(--space-24);
+  text-align: center;
+}
+.ais-empty :is(h2, p) {
+  margin: 0;
+  max-width: 34rem;
+}
+.ais-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 3.5rem;
+  padding: var(--space-8) var(--space-16);
+  border-bottom: 1px solid var(--divider);
+}
+.ais-head h2 {
+  flex: 1 1 8rem;
+  margin: 0;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.ais-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+}
+.ais-chat > * {
+  flex: none;
+  margin: 0;
+}
+.ais-me {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-panel);
+  background: var(--panel-raised);
+}
+.ais-me p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ais-files,
+.ais-steps,
+.ais-sources {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ais-me .ais-files {
+  margin-top: var(--space-8);
+}
+.ais-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.ais-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 10rem;
+  border-radius: var(--radius-control);
+}
+.ais-steps li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  align-items: start;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.ais-steps svg {
+  margin-top: 0.2em;
+  color: var(--status-good);
+}
+.ais-steps .failed svg {
+  color: var(--status-bad);
+}
+.ais-ms {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ais-ai {
+  overflow-wrap: anywhere;
+}
+.ais-ai .ai-md > :first-child {
+  margin-top: 0;
+}
+.ais-ai .ai-md > :last-child {
+  margin-bottom: 0;
+}
+.ais-sources {
+  margin-top: var(--space-8);
+  font-size: var(--text-detail);
+}
+.ais-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+.ais-doing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.ais-failed {
+  color: var(--status-bad);
+  overflow-wrap: anywhere;
+}
+.ais-send {
+  padding: 0 var(--space-16) var(--space-16);
+}
+.ais-compose {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-panel);
+}
+.ais-compose:focus-within {
+  border-color: var(--cyan);
+}
+.ais-compose textarea {
+  min-height: 3rem;
+  max-height: 14rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  resize: none;
+  field-sizing: content;
+}
+.ais-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.ais-model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ais-result > .tab-strip,
+.ais-result > :first-child {
+  flex: none;
+  padding: 0 var(--space-16);
+}
+.ais-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--canvas);
+}
+.ais-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 100%;
+  padding: var(--space-16);
+}
+.ais-preview > * {
+  flex: none;
+  margin: 0;
+  min-width: 0;
+}
+.ais-preview :is(h3, h4) {
+  margin: 0;
+  font-size: var(--text-body);
+}
+.ais-preview h4 {
+  margin: var(--space-12) 0 var(--space-4);
+  font-size: var(--text-detail);
+}
+.ais-pad {
+  padding: var(--space-16);
+}
+.ais-frame-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.ais-preview > .ais-app {
+  flex: 1;
+  width: 100%;
+  min-height: 26rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: #fff;
+}
+.ais-canvas {
+  display: flex;
+  height: 24rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.ais-canvas > * {
+  flex: 1;
+  min-width: 0;
+}
+.ais-runform {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+.ais-runform .field {
+  width: 100%;
+  margin: 0;
+}
+.ais-out {
+  max-height: 22rem;
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  font:
+    var(--text-detail) / 1.6 "Cascadia Code",
+    Consolas,
+    monospace;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ais-run-head,
+.ais-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.ais-preview .ais-path {
+  margin-bottom: var(--space-8);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.ais-run {
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+.ais-run summary {
+  cursor: pointer;
+  font-size: var(--text-detail);
+}
+.ais-run summary > * {
+  margin-right: var(--space-12);
+  vertical-align: middle;
+}
+.ais-run-name {
+  font-weight: 600;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.ais-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-16);
+  border-top: 1px solid var(--divider);
+}
+.ais-foot > .muted {
+  flex: 1 1 12rem;
+  font-size: var(--text-detail);
+}
+.ais-diff {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.ais-diff pre {
+  width: 100%;
+  margin: 0;
+  padding: var(--space-8) 0;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  font:
+    var(--text-detail) / 1.6 "Cascadia Code",
+    Consolas,
+    monospace;
+  overflow-x: auto;
+}
+.ais-diff pre span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  min-height: 1.6em;
+  padding: 0 var(--space-12);
+  white-space: pre;
+}
+.ais-diff i {
+  display: inline-block;
+  width: 1.5em;
+  font-style: normal;
+  color: var(--secondary);
+}
+.ais-diff .add {
+  background: color-mix(in srgb, var(--status-good) 16%, transparent);
+}
+.ais-diff .del {
+  background: color-mix(in srgb, var(--status-bad) 16%, transparent);
+}
+.ais-diff .gap {
+  color: var(--secondary);
+}
+.ais-new {
+  display: grid;
+  gap: var(--space-12);
+}
+.ais-new .field {
+  margin: 0;
+}
+.ais-skills {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ais-skills legend {
+  margin-bottom: var(--space-6);
+  padding: 0;
+  font-weight: 600;
+}
+@media (max-width: 1240px) {
+  .ais-frame {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-rows: minmax(34rem, auto) minmax(34rem, auto);
+    height: auto;
+  }
+  .ais-frame > .ais-list {
+    grid-row: 1 / -1;
+  }
+  .ais-talk {
+    max-height: 44rem;
+  }
+  .ais-frame > .ais-result {
+    grid-column: 2;
+    border-top: 1px solid var(--divider);
+  }
+}
+@media (max-width: 760px) {
+  .ais-frame {
+    display: block;
+  }
+  .ais-frame > * + * {
+    border-top: 1px solid var(--divider);
+    border-left: 0;
+  }
+  .ais-list {
+    max-height: 17rem;
+  }
+  .ais-talk {
+    max-height: 85dvh;
+    min-height: 24rem;
+  }
+  .ais-chat,
+  .ais-preview {
+    padding: var(--space-12);
+  }
+}
+
+/* In the editors: the panel at the side, and the change over the editor. */
+.ais-panel,
+.ais-proposed {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--panel);
+}
+.ais-panel .ais-head h2 {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ais-panel .ais-head select {
+  flex: 1 1 6rem;
+  width: auto;
+  min-width: 0;
+}
+.ais-panel .ais-head h2:not(:has(+ select)) {
+  flex: 1;
+}
+.ais-panel .ais-chat {
+  min-height: 10rem;
+}
+.ais-proposed .ais-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--canvas);
+}
+.studio-frame .studio-inspector[hidden] {
+  display: none;
+}
+.studio-frame[data-ai] {
+  --inspector-size: max(22rem, var(--inspector));
+}
+.editor-code > .ais-proposed ~ * {
+  display: none;
+}
+.apps-code[data-ai] {
+  grid-template-columns:
+    minmax(0, 11rem) minmax(0, 1fr)
+    minmax(20rem, 26rem);
+}
+.apps-ai,
+.apps-source > .ais-proposed {
+  height: 34rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.apps-ai-open {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-8);
+}
+@media (max-width: 1100px) {
+  .apps-code[data-ai] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* AI in This Workspace. */
+.ais-settings {
+  display: grid;
+  gap: var(--space-16);
+}
+.ais-settings :is(h3, .field) {
+  margin: 0;
+}
+.ais-settings .field {
+  max-width: 20rem;
+}
+.ais-skills .check,
+.ais-check {
+  margin: 0;
+}
+.ais-skills p {
+  margin: 0;
+}
+.ais-check > span {
+  display: grid;
+  gap: var(--space-2);
+}
+.ais-check b {
+  font-weight: 600;
+}
+.ais-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.ais-row :is(h3, p) {
+  margin: 0 0 var(--space-4);
+}
+.ais-tools {
+  max-height: 20rem;
+  overflow-y: auto;
+}

@@ -139,7 +139,7 @@ func TestFlowTemplates(t *testing.T) {
 	// The gallery: thirteen built-ins for every member (eight, and Work's
 	// five since WK5), readable one by one.
 	gallery := list(people["vic"], wsA, false)
-	if len(gallery) != 13 || !gallery[0].BuiltIn || gallery[0].ID != "builtin:approve-then-run-action" || len(gallery[0].Needs) != 1 {
+	if len(gallery) != 15 || !gallery[0].BuiltIn || gallery[0].ID != "builtin:approve-then-run-action" || len(gallery[0].Needs) != 1 {
 		names := []string{}
 		for _, tpl := range gallery {
 			names = append(names, tpl.ID)

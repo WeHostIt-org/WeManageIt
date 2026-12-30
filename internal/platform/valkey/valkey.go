@@ -41,6 +41,9 @@ type Options struct {
 	Name string
 	// Timeout bounds dialling and each command; 3 s when zero.
 	Timeout time.Duration
+	// Idle is how long a subscription may be silent before it is pinged;
+	// 45 s when zero.
+	Idle time.Duration
 }
 
 // Error is a reply the server refused with.
@@ -114,6 +117,9 @@ func Listen(ctx context.Context, opts Options, channels, patterns []string, read
 	if opts.Timeout <= 0 {
 		opts.Timeout = 3 * time.Second
 	}
+	if opts.Idle <= 0 {
+		opts.Idle = 45 * time.Second
+	}
 	if len(channels)+len(patterns) == 0 {
 		return errors.New("valkey: nothing to subscribe to")
 	}
@@ -124,6 +130,8 @@ func Listen(ctx context.Context, opts Options, channels, patterns []string, read
 	defer cn.Close()
 	stop := context.AfterFunc(ctx, func() { cn.Close() })
 	defer stop()
+	// Signing in left its deadline on the connection, which outlives it.
+	_ = cn.nc.SetDeadline(time.Now().Add(opts.Timeout))
 	if len(channels) > 0 {
 		if err = cn.write(append([]string{"SUBSCRIBE"}, channels...)...); err != nil {
 			return err
@@ -138,11 +146,12 @@ func Listen(ctx context.Context, opts Options, channels, patterns []string, read
 	for {
 		// Pings keep idle subscriptions alive through proxies and reveal a
 		// dead server within a minute.
-		_ = cn.nc.SetReadDeadline(time.Now().Add(45 * time.Second))
+		_ = cn.nc.SetReadDeadline(time.Now().Add(opts.Idle))
 		v, err := cn.read()
 		if err != nil {
 			var nerr net.Error
 			if errors.As(err, &nerr) && nerr.Timeout() && ctx.Err() == nil {
+				_ = cn.nc.SetWriteDeadline(time.Now().Add(opts.Timeout))
 				if err = cn.write("PING"); err != nil {
 					return err
 				}

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Policy is an escalation policy: steps that page their targets and wait
@@ -180,7 +181,7 @@ func (m *Module) resolveTargets(ctx context.Context, q rowsQuerier, targets []Ta
 		switch t.Kind {
 		case "user":
 			var p Person
-			if err := q.QueryRow(ctx, `SELECT id::text,username FROM users WHERE id::text=$1 AND status='active'`, t.ID).Scan(&p.ID, &p.Name); err == nil {
+			if err := q.QueryRow(ctx, `SELECT id::text,username FROM users WHERE id::text=$1 AND status='active'`+member(ctx, "users.id"), t.ID).Scan(&p.ID, &p.Name); err == nil {
 				add(p)
 			} else {
 				problems = append(problems, "A person on this step is no longer active")
@@ -204,6 +205,10 @@ func (m *Module) resolveTargets(ctx context.Context, q rowsQuerier, targets []Ta
 			add(p)
 		case "group", "managers":
 			sql := `SELECT u.id::text,u.username FROM iam_group_members g JOIN users u ON u.id=g.user_id WHERE g.group_id::text=$1 AND u.status='active' ORDER BY lower(u.username) LIMIT 20`
+			if inTenant(ctx) {
+				sql = `SELECT u.id::text,u.username FROM tenant_group_members g JOIN tenant_groups x ON x.id=g.group_id AND x.tenant_id=` + tenant.Of(ctx).String() + ` JOIN users u ON u.id=g.user_id
+ WHERE g.group_id::text=$1 AND u.status='active'` + member(ctx, "u.id") + ` ORDER BY lower(u.username) LIMIT 20`
+			}
 			if t.Kind == "managers" {
 				sql = `SELECT u.id::text,u.username FROM iam_groups g JOIN users u ON u.id=ANY(g.managers) WHERE g.id::text=$1 AND u.status='active' ORDER BY lower(u.username) LIMIT 20`
 			}
@@ -316,6 +321,10 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if why := in.refused(); why != "" && inTenant(ctx) {
+		platform.Error(w, 400, why)
+		return
+	}
 	v := m.viewerOf(r)
 	id := r.PathValue("id")
 	var before *Policy
@@ -353,7 +362,14 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		for _, s := range in.Steps {
 			for _, t := range s.Targets {
 				var ok bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+targetKinds[t.Kind]+` WHERE id::text=$1)`, t.ID).Scan(&ok); err != nil || !ok {
+				from, also := targetKinds[t.Kind], ""
+				switch {
+				case t.Kind == "user":
+					also = member(ctx, "users.id")
+				case t.Kind == "group" && inTenant(ctx):
+					from, also = "tenant_groups", ` AND tenant_id=`+tenant.Of(ctx).String()
+				}
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+from+` WHERE id::text=$1`+also+`)`, t.ID).Scan(&ok); err != nil || !ok {
 					return httpError{400, "Unknown " + t.Kind + " " + t.ID}
 				}
 			}

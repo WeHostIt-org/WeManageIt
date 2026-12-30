@@ -28,6 +28,9 @@ type Detail struct {
 	Title    string            `json:"title,omitempty"`
 	Bind     map[string]string `json:"bind"`
 	Sections []View            `json:"sections"`
+	// Page opens the row as a page in place of the table, with the table's
+	// row actions as its buttons and its sections in tabs (API 24).
+	Page bool `json:"page,omitempty"`
 }
 
 // Event is something the plugin reports happening in its service, such

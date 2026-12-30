@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // maxBody is the largest request body a route accepts; maxUploadBody the
@@ -108,6 +109,22 @@ func (m *Module) match(ctx context.Context, surface, method, path string) (Route
 	return routes[best], params, rest, true
 }
 
+// inItsTenant makes a request the work of the tenant whose route it came
+// to, so what it starts is that tenant's; ok is false for an archived one.
+func (m *Module) inItsTenant(r *http.Request, route Route) (*http.Request, bool) {
+	if route.NodeID == "" {
+		return r, true // only Flows' own nodes have routes in tenants
+	}
+	var of tenant.ID
+	if m.DB.QueryRow(r.Context(), `SELECT tenant_id FROM http_routes WHERE id::text=$1`, route.ID).Scan(&of) != nil {
+		return r, false
+	}
+	if of == tenant.Platform {
+		return r, true
+	}
+	return r.WithContext(tenant.With(r.Context(), of)), !platform.TenantArchived(r.Context(), m.DB, of)
+}
+
 // serve answers /r/...: it authenticates the request, maps it to
 // arguments and runs the route's Action or Flow, or serves a file.
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
@@ -117,6 +134,9 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route, params, rest, ok := m.match(r.Context(), "r", r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
+	if ok {
+		r, ok = m.inItsTenant(r, route)
+	}
 	if !ok {
 		platform.Error(w, 404, "No route answers "+r.Method+" "+r.URL.Path)
 		return

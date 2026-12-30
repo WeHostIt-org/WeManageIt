@@ -21,6 +21,7 @@ import {
   Plus,
   Rocket,
   Save,
+  Sparkles,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -76,6 +77,13 @@ import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+import {
+  AIPanel,
+  ProposedChange,
+  useAIPanel,
+  type Proposal,
+} from "../aisessions/AIPanel";
+import { scriptFile, type Draft } from "../aisessions/api";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -194,6 +202,24 @@ const editing = (a: Action): Editing => {
   };
 };
 
+// aiDraft is the editor's content as an AI session reads it.
+const aiDraft = (e: Editing): Draft => {
+  let args: Record<string, unknown> | undefined;
+  try {
+    args = JSON.parse(e.arguments || "{}");
+  } catch {
+    // Arguments being typed: the session keeps the ones it has.
+  }
+  return {
+    name: e.name,
+    description: e.description,
+    files: { [scriptFile(e.runtime)]: e.script },
+    runtime: e.runtime,
+    settings: e.settings as Record<string, unknown>,
+    arguments: args,
+  };
+};
+
 // The panes around the editor, in percent of the frame. studio.css has the
 // same floors.
 const listPane = { min: 8, max: 28, floor: 200 },
@@ -210,12 +236,15 @@ export default function Actions({
   username,
   initial,
   servers = [],
+  onOpenSession,
 }: {
   workspace?: string;
   username?: string;
   initial?: string;
   // Docker servers that container runtimes can run on.
   servers?: Environment[];
+  // onOpenSession opens a session of the AI panel on its own page.
+  onOpenSession?: (id: string) => void;
 }) {
   const [actions, setActions] = useState<Summary[]>([]),
     [folders, setFolders] = useState<ExplorerFolder[] | null>(null),
@@ -264,7 +293,12 @@ export default function Actions({
     }>({ errors: 0, warnings: 0 }),
     [cursor, setCursor] = useState({ line: 1, column: 1 }),
     [jump, setJump] = useState<{ line: number } | undefined>(),
-    [explorerOpen, setExplorerOpen] = useState(wide);
+    [explorerOpen, setExplorerOpen] = useState(wide),
+    [aiOpen, setAiOpen] = useState(false),
+    [proposal, setProposal] = useState<Proposal | null>(null),
+    // accepted goes into the editor, which others may be editing too.
+    [accepted, setAccepted] = useState<{ text: string } | undefined>();
+  const aiShown = useAIPanel(loaded?.workspaceId ?? workspace);
   const [listSize, setListSize] = usePane("scripts/list", 14),
     [inputsSize, setInputsSize] = usePane("scripts/inputs", 20),
     [resultsSize, setResultsSize] = usePane("scripts/results", 26);
@@ -932,7 +966,7 @@ export default function Actions({
           [
             ["scripts", "Scripts"],
             ["code", "Code"],
-            ["inputs", "Test Inputs"],
+            ["inputs", aiOpen && draft?.id ? "AI" : "Test Inputs"],
             ["results", "Results"],
           ] as [View, string][]
         ).map(([id, label]) => (
@@ -957,6 +991,7 @@ export default function Actions({
         style={frameStyle}
         data-explorer={explorerOpen ? "open" : "closed"}
         data-empty={draft ? undefined : "true"}
+        data-ai={aiOpen && aiShown && draft?.id ? "true" : undefined}
         data-none={!draft && noScripts ? "true" : undefined}
       >
         <div className="studio-region region-scripts">
@@ -1065,6 +1100,19 @@ export default function Actions({
                     </button>
                   ))}
                 </div>
+                {draft.id && aiShown && (
+                  <button
+                    type="button"
+                    aria-pressed={aiOpen}
+                    onClick={() => {
+                      setAiOpen(!aiOpen);
+                      setView(aiOpen ? "code" : "inputs");
+                    }}
+                  >
+                    <Sparkles size={16} aria-hidden="true" />
+                    AI
+                  </button>
+                )}
                 {draft.id && (
                   <AIHelperButton
                     helper="action_script"
@@ -1080,6 +1128,32 @@ export default function Actions({
                 aria-labelledby="editor-tab-code"
                 hidden={tab !== "code"}
               >
+                {proposal && (
+                  <ProposedChange
+                    proposal={proposal}
+                    draft={aiDraft(draft)}
+                    onAccept={(p) => {
+                      setProposal(null);
+                      setAccepted({
+                        text: Object.values(p.files ?? {})[0] ?? "",
+                      });
+                      setDraft((d) =>
+                        d
+                          ? {
+                              ...d,
+                              script: Object.values(p.files ?? {})[0] ?? "",
+                              settings: (p.settings ?? {}) as RuntimeSettings,
+                              arguments: JSON.stringify(
+                                p.arguments ?? {},
+                                null,
+                                2,
+                              ),
+                            }
+                          : d,
+                      );
+                    }}
+                  />
+                )}
                 <Suspense
                   fallback={
                     <div className="code-editor-host loading">
@@ -1102,6 +1176,7 @@ export default function Actions({
                       onCursor={(line, column) => setCursor({ line, column })}
                       shortcuts={{ save: () => save(), run: () => void test() }}
                       jump={jump}
+                      replace={accepted}
                       collaboration={
                         draft.id
                           ? {
@@ -1298,6 +1373,7 @@ export default function Actions({
                       runtimes={runtime.runtimes}
                       dialects={runtime.dialects}
                       settings={draft.settings}
+                      workspaceId={loaded?.workspaceId ?? workspace}
                       servers={servers}
                       secrets={secrets}
                       onRuntime={(id) =>
@@ -1457,9 +1533,33 @@ export default function Actions({
               grow={-1}
               onChange={setInputsSize}
             />
+            {aiOpen && aiShown && draft.id && loaded?.workspaceId && (
+              <aside
+                className="studio-region region-inputs studio-ai"
+                aria-label="AI"
+              >
+                <AIPanel
+                  key={draft.id}
+                  workspaceId={loaded.workspaceId}
+                  kind="script"
+                  itemId={draft.id}
+                  draft={aiDraft(draft)}
+                  onProposal={(p) => {
+                    setProposal(p);
+                    if (p) setTab("code");
+                  }}
+                  onOpenSession={onOpenSession}
+                  onClose={() => {
+                    setAiOpen(false);
+                    setView("code");
+                  }}
+                />
+              </aside>
+            )}
             <aside
               className="studio-region region-inputs studio-inspector"
               aria-label="Test inputs"
+              hidden={aiOpen && aiShown && !!draft.id}
             >
               <h2>Test Inputs</h2>
               <form
@@ -1561,6 +1661,7 @@ export default function Actions({
           servers={servers}
           secrets={secrets}
           languages={languages}
+          workspaceId={workspace}
           onCompare={() => setMatrix(true)}
           onClose={() => setCreating(null)}
           onCreate={(e, folder) => {
