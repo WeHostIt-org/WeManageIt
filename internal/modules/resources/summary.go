@@ -92,7 +92,7 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 	// Open alerts, and usage thresholds crossed before alerts mirrored them,
 	// by type and level so hidden sections can be left out.
 	rows, err = m.DB.Query(ctx, `SELECT type,level,count(*) FROM (SELECT type,level FROM alerts WHERE resolved_at IS NULL UNION ALL
- SELECT 'server_usage',level FROM monitoring_alerts m WHERE resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)) o GROUP BY 1,2`)
+ SELECT 'server_usage_'||resource,level FROM monitoring_alerts m WHERE resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)) o GROUP BY 1,2`)
 	if err != nil {
 		fail()
 		return

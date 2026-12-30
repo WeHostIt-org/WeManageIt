@@ -137,6 +137,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaSplitUsage); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}

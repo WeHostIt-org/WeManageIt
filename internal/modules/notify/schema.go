@@ -1,5 +1,7 @@
 package notify
 
+import "wemanageit/internal/modules/alerts"
+
 // schema (version 1) creates every table of the Notifications workspace at
 // once, so the pieces built on it (sources, routes, templates, subscribers)
 // can be built in parallel without competing for migration versions. Only
@@ -74,6 +76,21 @@ CREATE TABLE notify_unsubscribes(subscriber_id uuid NOT NULL REFERENCES notify_s
 INSERT INTO notify_sources(id,slug,name,description,kind,mode) VALUES('` + InternalSource + `','wemanageit','WeManageIt',
  'Alerts and events from WeManageIt itself.','internal','internal');
 INSERT INTO module_migrations VALUES('notify',1);`
+
+// schemaSplitUsage (version 8) follows the usage alerts' split into CPU,
+// memory and disk: routes, preferences and templates about them together
+// become about all three, and recorded events get their own type.
+var schemaSplitUsage = alerts.SplitUsageTypes("notify_routes", "match", "alert.") + `INSERT INTO notify_preferences(subscriber_id,event_type,min_level,formats,digest,updated_at)
+ SELECT p.subscriber_id,t,p.min_level,p.formats,p.digest,p.updated_at FROM notify_preferences p,unnest(ARRAY['alert.server_usage_cpu','alert.server_usage_memory','alert.server_usage_disk']) t
+ WHERE p.event_type='alert.server_usage' ON CONFLICT DO NOTHING;
+DELETE FROM notify_preferences WHERE event_type='alert.server_usage';
+INSERT INTO notify_templates(id,event_type,format,subject,body,version,updated_by,updated_at,deleted_at,origin)
+ SELECT gen_random_uuid(),t,p.format,p.subject,p.body,p.version,p.updated_by,p.updated_at,p.deleted_at,p.origin FROM notify_templates p,unnest(ARRAY['alert.server_usage_memory','alert.server_usage_disk']) t
+ WHERE p.event_type='alert.server_usage' ON CONFLICT DO NOTHING;
+UPDATE notify_templates SET event_type='alert.server_usage_cpu' WHERE event_type='alert.server_usage';
+UPDATE notify_events SET type='alert.server_usage_'||substring(dedup_key from '[^:]+$') WHERE type='alert.server_usage' AND dedup_key ~ ':(cpu|memory|disk)$';
+DELETE FROM notify_event_types WHERE key='alert.server_usage';
+INSERT INTO module_migrations VALUES('notify',8);`
 
 // schemaRouting (version 2) marks which events routes have seen. Events
 // recorded before routes existed count as routed, so turning routing on

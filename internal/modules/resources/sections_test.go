@@ -10,8 +10,8 @@ import (
 // critical alerts, as notifications do (docs/SECTIONS.md).
 func TestAttentionLeavesOutHiddenSections(t *testing.T) {
 	items := []AttentionItem{
-		{ID: "a", Level: "warning", Page: "Monitoring", section: sections.ForEvent("alert.server_usage")},
-		{ID: "b", Level: "critical", Page: "Monitoring", section: sections.ForEvent("alert.server_usage")},
+		{ID: "a", Level: "warning", Page: "Monitoring", section: sections.ForEvent("alert.server_usage_disk")},
+		{ID: "b", Level: "critical", Page: "Monitoring", section: sections.ForEvent("alert.server_usage_disk")},
 		{ID: "c", Level: "warning", Page: "Alerts", section: sections.ForEvent("alert.observability_rule")},
 		{ID: "d", Level: "warning", Page: "Executions"},
 		{ID: "e", Level: "warning", Page: "Settings"},
@@ -35,7 +35,7 @@ func TestSummaryLeavesOutHiddenSections(t *testing.T) {
 	var s Summary
 	s.countAlerts(e, "container_state", "warning", 3)
 	s.countAlerts(e, "container_state", "critical", 1)
-	s.countAlerts(e, "server_usage", "warning", 2)
+	s.countAlerts(e, "server_usage_cpu", "warning", 2)
 	if s.Alerts.Open != 3 || s.Alerts.Critical != 1 {
 		t.Fatalf("alerts = %+v, want 3 open, 1 critical", s.Alerts)
 	}

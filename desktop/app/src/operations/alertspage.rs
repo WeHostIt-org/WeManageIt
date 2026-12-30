@@ -54,7 +54,7 @@ fn demo_alerts(recent: bool) -> Value {
         json!({"id": 301, "type": "server_unreachable", "level": "critical", "title": "media-02 is offline", "message": "The agent has not reported for 21 minutes.",
             "details": {"lastSeen": "21 min ago"}, "startedAt": at(1260), "resolvedAt": null,
             "deliveries": [{"alerter": "Ops email", "event": "open", "state": "sent", "attempts": 1, "error": ""}, {"alerter": "Phone push", "event": "open", "state": "sent", "attempts": 1, "error": ""}]}),
-        json!({"id": 300, "type": "server_usage", "level": "warning", "title": "CPU 83% on nas-01", "message": "Above the 80% warning threshold.",
+        json!({"id": 300, "type": "server_usage_cpu", "level": "warning", "title": "CPU 83% on nas-01", "message": "Above the 80% warning threshold.",
             "details": {"cpu": "83.2%", "threshold": "80%"}, "startedAt": at(600), "resolvedAt": null,
             "deliveries": [{"alerter": "Team webhook", "event": "open", "state": "failed", "attempts": 3, "error": "503 Service Unavailable"}]}),
     ];

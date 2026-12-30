@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 )
 
@@ -163,6 +164,7 @@ func validRoute(in *RouteInput) error {
 		return inputError("priority must be 1–10000")
 	}
 	m := &in.Match
+	m.Types = alerts.CurrentTypes("alert.", m.Types)
 	if len(m.Types) > 50 || len(m.Sources) > 50 || len(m.Allow) > 100 || len(m.Block) > 100 {
 		return inputError("match lists hold at most 50 types and sources and 100 subjects")
 	}

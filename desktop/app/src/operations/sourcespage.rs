@@ -1060,7 +1060,7 @@ pub fn demo_extra() -> Value {
     }
     out["types"] = json!([
         {"key": "server_unreachable", "label": "Server offline", "sourceId": "core", "defaultSeverity": "critical", "confirmed": true},
-        {"key": "server_usage", "label": "Server resource usage", "sourceId": "core", "defaultSeverity": "warning", "confirmed": true},
+        {"key": "server_usage_cpu", "label": "Server CPU usage", "sourceId": "core", "defaultSeverity": "warning", "confirmed": true},
         {"key": "container_state", "label": "Container stopped", "sourceId": "core", "defaultSeverity": "critical", "confirmed": true},
         {"key": "push", "label": "Push", "sourceId": "src1", "defaultSeverity": "info", "confirmed": true},
         {"key": "alert.firing", "label": "Alert firing", "sourceId": "src2", "defaultSeverity": "warning", "confirmed": false}

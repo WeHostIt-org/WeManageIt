@@ -285,7 +285,7 @@ func (m *Module) UsageChange(ctx context.Context, environmentID, resource, level
 	if level == "" {
 		err = m.Resolve(ctx, key, fmt.Sprintf("%s usage is back to %.0f%%", label, value))
 	} else {
-		err = m.Raise(ctx, Event{Key: key, Type: ServerUsage, Level: level, EnvironmentID: environmentID, ResourceKind: "environment", ResourceID: environmentID, ResourceName: name,
+		err = m.Raise(ctx, Event{Key: key, Type: "server_usage_" + resource, Level: level, EnvironmentID: environmentID, ResourceKind: "environment", ResourceID: environmentID, ResourceName: name,
 			Title: fmt.Sprintf("%s usage on %s is %.0f%%", label, name, value), Message: fmt.Sprintf("Above the %s threshold of %.0f%%.", level, threshold)})
 	}
 	if err != nil {

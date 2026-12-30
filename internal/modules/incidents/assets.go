@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 )
 
@@ -220,6 +221,7 @@ func (m *Module) validRunbook(ctx context.Context, b *Runbook) error {
 	if b.AlertTypes == nil {
 		b.AlertTypes = []string{}
 	}
+	b.AlertTypes = alerts.CurrentTypes("", b.AlertTypes)
 	return nil
 }
 

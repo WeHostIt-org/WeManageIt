@@ -118,9 +118,9 @@ func TestInbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	raise("disk", alerts.ServerUsage, "warning", "Disk full")
+	raise("disk", alerts.ServerUsageDisk, "warning", "Disk full")
 	raise("nightly", alerts.BackupRun, "critical", "Backup failed")
-	raise("cpu", alerts.ServerUsage, "critical", "CPU hot")
+	raise("cpu", alerts.ServerUsageCPU, "critical", "CPU hot")
 	if got := titles(inbox(kyle, "all")); got != "CPU hot|Backup failed|Disk full" {
 		t.Fatalf("kyle: %s", got)
 	}

@@ -37,7 +37,11 @@ import (
 
 // Alert types.
 const (
-	ServerUsage       = "server_usage"
+	// The usage alerts: a server crossing its CPU, memory or disk threshold
+	// (docs/MONITORING.md), a type each so rules can take only some.
+	ServerUsageCPU    = "server_usage_cpu"
+	ServerUsageMemory = "server_usage_memory"
+	ServerUsageDisk   = "server_usage_disk"
 	ServerUnreachable = "server_unreachable"
 	ContainerState    = "container_state"
 	StackState        = "stack_state"
@@ -307,7 +311,56 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
+var Types = []string{ServerUsageCPU, ServerUsageMemory, ServerUsageDisk, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
+
+// serverUsage was one type for CPU, memory and disk usage together.
+const serverUsage = "server_usage"
+
+// UsageTypes are the usage alerts' types.
+var UsageTypes = []string{ServerUsageCPU, ServerUsageMemory, ServerUsageDisk}
+
+// CurrentTypes replaces server_usage, the earlier single type of the usage
+// alerts, with the three it became, so scripts and exports that still name it
+// keep selecting all three. prefix comes before each type ("alert." for event
+// types). Other lists come back as they are.
+func CurrentTypes(prefix string, list []string) []string {
+	if !slices.Contains(list, prefix+serverUsage) {
+		return list
+	}
+	out := make([]string, 0, len(list)+2)
+	add := func(t string) {
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	for _, t := range list {
+		if t != prefix+serverUsage {
+			add(t)
+			continue
+		}
+		for _, u := range UsageTypes {
+			add(prefix + u)
+		}
+	}
+	return out
+}
+
+// splitUsageSchema (version 12) gives the usage alerts a type each. Whatever
+// selected them together selects all three.
+const splitUsageSchema = `UPDATE alerts SET type='server_usage_'||substring(key from '[^:]+$') WHERE type='server_usage' AND key ~ ':(cpu|memory|disk)$';
+UPDATE alerters SET types=array_remove(types,'server_usage')||ARRAY['server_usage_cpu','server_usage_memory','server_usage_disk'] WHERE 'server_usage'=ANY(types);
+UPDATE user_notification_settings SET types=array_remove(types,'server_usage')||ARRAY['server_usage_cpu','server_usage_memory','server_usage_disk'] WHERE 'server_usage'=ANY(types);
+INSERT INTO module_migrations VALUES('alerts',12);`
+
+// SplitUsageTypes is SQL that replaces server_usage in the "types" list of a
+// jsonb column with the three types it became, for the modules that keep alert
+// types in their rules. prefix is as in CurrentTypes.
+func SplitUsageTypes(table, column, prefix string) string {
+	old := prefix + serverUsage
+	return `UPDATE ` + table + ` SET ` + column + `=jsonb_set(` + column + `,'{types}',(SELECT jsonb_agg(u.v ORDER BY t.o,u.p) FROM jsonb_array_elements_text(` + column + `->'types') WITH ORDINALITY t(x,o),
+ LATERAL unnest(CASE WHEN t.x='` + old + `' THEN ARRAY['` + old + `_cpu','` + old + `_memory','` + old + `_disk'] ELSE ARRAY[t.x] END) WITH ORDINALITY u(v,p))) WHERE ` + column + `->'types' @> '["` + old + `"]';
+`
+}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -629,6 +682,14 @@ INSERT INTO module_migrations VALUES('alerts',10);`); err != nil {
 		// NULL: nobody chose, so the kind decides (detailed).
 		if _, err = tx.Exec(ctx, `ALTER TABLE alerters ADD COLUMN technical_details boolean;
 INSERT INTO module_migrations VALUES('alerts',11);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=12)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, splitUsageSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1416,6 +1477,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	in.Types = CurrentTypes("", in.Types)
 	if err := validate(in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return

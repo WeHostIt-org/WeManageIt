@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -214,8 +215,8 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 func (m *Module) openAlerts(ctx context.Context, reach platform.Reach, admin bool, visible map[string]ServerState) ([]Item, map[string]*IncidentRef, error) {
 	rows, err := m.DB.Query(ctx, `SELECT a.id,a.key,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),COALESCE(e.kind,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at
 FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
-WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical') AND (a.type=ANY($1) OR a.type='server_usage')
-ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts)
+WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical') AND (a.type=ANY($1) OR a.type=ANY($2))
+ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts, alertsmod.UsageTypes)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -245,7 +246,7 @@ ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts)
 			continue
 		}
 		ids = append(ids, id)
-		if typ == "server_usage" {
+		if slices.Contains(alertsmod.UsageTypes, typ) {
 			usageIDs[id] = key
 			continue
 		}

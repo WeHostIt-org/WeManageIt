@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"wemanageit/internal/modules/alerts"
 )
 
 // Rule decides what a signal does: open or join an incident, suppress
@@ -379,5 +381,6 @@ func (r *Rule) validate() error {
 	if err := validTemplate(r.GroupKey); err != nil {
 		return err
 	}
+	r.Conditions.Types = alerts.CurrentTypes("", r.Conditions.Types)
 	return r.Conditions.compile()
 }
