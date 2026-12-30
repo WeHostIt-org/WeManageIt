@@ -1447,9 +1447,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if proxmoxModule.Hooks == nil {
 		proxmoxModule.Hooks = map[string]proxmox.StepHook{}
 	}
+	// The inventory links a guest to its Server by the machine identity the
+	// agent reads, which needs Host Management on.
+	agentModule.EnableHost = func(ctx context.Context, tx pgx.Tx, id string) error {
+		_, err := tx.Exec(ctx, `INSERT INTO host_management(environment_id,enabled) VALUES($1,true) ON CONFLICT(environment_id) DO NOTHING`, id)
+		return err
+	}
 	proxmoxModule.Hooks["wemanageit.agent"] = proxmox.StepHook{Label: "WeManageIt agent", Module: "agents", Provides: []string{"agent.install"},
 		Run: func(ctx context.Context, actor platform.User, g proxmox.GuestVars) (map[string]string, error) {
-			command, err := agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: g.Name, Method: "systemd", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true})
+			command, err := agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: g.Name, Method: "systemd", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true, EnableHost: true})
 			if err != nil {
 				return nil, err
 			}

@@ -31,6 +31,9 @@ type InstallRequest struct {
 	RemoteAssistance bool     `json:"remoteAssistance,omitempty"`
 	// ForTenant dedicates the server to a tenant (docs/TENANTS.md).
 	ForTenant int64 `json:"forTenant,omitempty"`
+	// EnableHost also turns Host Management on in Core for the server the
+	// command enrols, so nobody has to after approving it. Set by Core only.
+	EnableHost bool `json:"-"`
 }
 
 // Installed is an install command with the key it holds.
@@ -68,6 +71,11 @@ func (m *Module) InstallFor(ctx context.Context, actor platform.User, in Install
 			answer.Error = "could not make the agent's install command"
 		}
 		return Installed{}, errors.New(answer.Error)
+	}
+	if in.EnableHost {
+		if _, err := m.DB.Exec(ctx, `UPDATE agent_keys SET host_management=true WHERE id::text=$1`, answer.KeyID); err != nil {
+			return Installed{}, errors.New("could not make the agent's install command")
+		}
 	}
 	return answer.Installed, nil
 }

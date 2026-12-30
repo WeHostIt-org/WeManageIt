@@ -6650,7 +6650,7 @@ impl Client {
 
     /// Read a Proxmox guest's onboarding checklist.
     ///
-    /// Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
+    /// Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), how far its last bootstrap script got (bootstrap, as in the list of creations), and serverNote: why a Server with the guest's name is not linked to it.
     ///
     /// `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
     pub async fn read_proxmox_guest_s_onboarding_checklist(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -6726,7 +6726,7 @@ impl Client {
 
     /// Adopt a Proxmox guest.
     ///
-    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through its Server's agent (or, while it has none, the QEMU guest agent or, for a container, its node's agent), need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
     ///
     /// `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
     ///
