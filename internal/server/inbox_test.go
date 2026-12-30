@@ -65,7 +65,7 @@ func TestNotificationInbox(t *testing.T) {
 		}
 	}
 	raise(alerts.Event{Key: "backup:policy:x", Type: alerts.BackupRun, Level: "critical", EnvironmentID: f.server, ResourceKind: "environment", ResourceID: f.server, Title: "Backup failed: nightly"})
-	raise(alerts.Event{Key: "usage:x", Type: alerts.ServerUsage, Level: "warning", EnvironmentID: f.server, ResourceKind: "environment", ResourceID: f.server, Title: "Disk 85% on storage-01"})
+	raise(alerts.Event{Key: "usage:x", Type: alerts.ServerUsageDisk, Level: "warning", EnvironmentID: f.server, ResourceKind: "environment", ResourceID: f.server, Title: "Disk 85% on storage-01"})
 	if err := f.app.Alerts.Notify(f.ctx, alerts.Event{Key: "backup:policy:x:ok", Type: alerts.BackupRun, Level: "info", EnvironmentID: f.server, Title: "Backup succeeded: nightly"}); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestAlertDeliveries(t *testing.T) {
 	defer receiver.Close()
 	f.call("POST", "/api/alerters", map[string]any{"name": "pager", "kind": "webhook", "enabled": true, "minLevel": "warning",
 		"destination": map[string]any{"url": receiver.URL}}, 200)
-	if err := f.app.Alerts.Raise(f.ctx, alerts.Event{Key: "usage:x", Type: alerts.ServerUsage, Level: "critical", EnvironmentID: f.server, Title: "Disk full on storage-01"}); err != nil {
+	if err := f.app.Alerts.Raise(f.ctx, alerts.Event{Key: "usage:x", Type: alerts.ServerUsageDisk, Level: "critical", EnvironmentID: f.server, Title: "Disk full on storage-01"}); err != nil {
 		t.Fatal(err)
 	}
 	type list struct {

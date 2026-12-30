@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -475,11 +476,18 @@ func (m *Module) saveLinks(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	seen := map[[2]string]bool{}
 	links := []Link{}
-	for _, l := range in.Links {
+	for i := 0; i < len(in.Links); i++ {
+		l := in.Links[i]
 		l.Ref = strings.TrimSpace(l.Ref)
 		if !slices.Contains(linkKinds, l.Kind) || l.Ref == "" || len(l.Ref) > 200 {
 			platform.Error(w, 400, "Each link is an environment, stack, asset, tag, alert-type or alerter with a reference")
 			return
+		}
+		if types := alerts.CurrentTypes("", []string{l.Ref}); l.Kind == "alert-type" && len(types) > 1 {
+			for _, t := range types {
+				in.Links = append(in.Links, Link{Kind: l.Kind, Ref: t})
+			}
+			continue
 		}
 		switch l.Kind {
 		case "environment", "stack":

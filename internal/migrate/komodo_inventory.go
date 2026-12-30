@@ -757,7 +757,7 @@ func (inv *Inventory) komodoProcedure(res map[string]any) {
 }
 
 var komodoAlertTypes = map[string]string{
-	"ServerUnreachable": "server_unreachable", "ServerCpu": "server_usage", "ServerMem": "server_usage", "ServerDisk": "server_usage",
+	"ServerUnreachable": "server_unreachable", "ServerCpu": "server_usage_cpu", "ServerMem": "server_usage_memory", "ServerDisk": "server_usage_disk",
 	"ContainerStateChange": "container_state", "StackStateChange": "stack_state",
 	"DeploymentImageUpdateAvailable": "image_update", "StackImageUpdateAvailable": "image_update",
 }

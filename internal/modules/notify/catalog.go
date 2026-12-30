@@ -30,7 +30,9 @@ type EventType struct {
 // alertLabels names WeManageIt's alert types as the Alerts page does, in
 // Title Case.
 var alertLabels = map[string]string{
-	alerts.ServerUsage:               "Server Resource Usage",
+	alerts.ServerUsageCPU:            "Server CPU Usage",
+	alerts.ServerUsageMemory:         "Server Memory Usage",
+	alerts.ServerUsageDisk:           "Server Disk Usage",
 	alerts.ServerUnreachable:         "Server Offline or Unreachable",
 	alerts.ContainerState:            "Container Stopped or Unhealthy",
 	alerts.StackState:                "Stack Unhealthy or Down",

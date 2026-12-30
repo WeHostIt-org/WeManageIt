@@ -2676,7 +2676,7 @@ try {
       id: 10,
       alertId: 6,
       event: "resolve",
-      type: "server_usage",
+      type: "server_usage_disk",
       level: "warning",
       title: "Disk 85% on storage-01",
       message: "",

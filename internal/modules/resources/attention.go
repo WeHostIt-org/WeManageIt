@@ -84,12 +84,14 @@ type VulnerabilityCounts struct {
 
 // alertPages is where each alert type is handled.
 var alertPages = map[string]string{
-	"server_usage":       "Monitoring",
-	"server_unreachable": "Servers",
-	"container_state":    "Containers",
-	"stack_state":        "Compose stacks",
-	"backup_run":         "Backups",
-	"backup_maintenance": "Backups",
+	"server_usage_cpu":    "Monitoring",
+	"server_usage_memory": "Monitoring",
+	"server_usage_disk":   "Monitoring",
+	"server_unreachable":  "Servers",
+	"container_state":     "Containers",
+	"stack_state":         "Compose stacks",
+	"backup_run":          "Backups",
+	"backup_maintenance":  "Backups",
 }
 
 // attention gathers open warning and critical alerts, approvals waiting for
@@ -229,7 +231,7 @@ func (m *Module) openAlerts(ctx context.Context) ([]AttentionItem, error) {
 	rows, err := m.DB.Query(ctx, `SELECT 'alert:'||a.id,a.type,a.level,a.title,a.message,COALESCE(a.environment_id::text,''),a.resource_kind,a.resource_id,a.resource_name,a.started_at,COALESCE(a.details->>'userId','')
  FROM alerts a WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical')
  UNION ALL
- SELECT 'usage:'||m.id,'server_usage',m.level,initcap(m.resource)||' above '||m.threshold||'% on '||e.name,'',m.environment_id::text,'environment',m.environment_id::text,e.name,m.started_at,''
+ SELECT 'usage:'||m.id,'server_usage_'||m.resource,m.level,initcap(m.resource)||' above '||m.threshold||'% on '||e.name,'',m.environment_id::text,'environment',m.environment_id::text,e.name,m.started_at,''
  FROM monitoring_alerts m JOIN environments e ON e.id=m.environment_id
  WHERE m.resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)
  ORDER BY 10 DESC LIMIT 100`)

@@ -246,7 +246,7 @@ func TestKomodoFiles(t *testing.T) {
 		p.Schedule == nil || p.Schedule.Expression != "0 3 * * *" || p.Schedule.Timezone != "America/Toronto" || len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "Sleep") {
 		t.Fatalf("procedure %+v", p)
 	}
-	if len(inv.Alerters) != 1 || inv.Alerters[0].Kind != "discord" || !reflect.DeepEqual(inv.Alerters[0].Types, []string{"server_unreachable", "server_usage", "stack_state"}) ||
+	if len(inv.Alerters) != 1 || inv.Alerters[0].Kind != "discord" || !reflect.DeepEqual(inv.Alerters[0].Types, []string{"server_unreachable", "server_usage_cpu", "server_usage_memory", "stack_state"}) ||
 		!reflect.DeepEqual(inv.Alerters[0].Allow, []Ref{{Kind: "server", Name: "edge-01"}}) || !reflect.DeepEqual(inv.Alerters[0].Block, []Ref{{Kind: "stack", Name: "shop"}}) {
 		t.Fatalf("alerters %+v", inv.Alerters)
 	}

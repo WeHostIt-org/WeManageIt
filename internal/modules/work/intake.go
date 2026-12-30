@@ -28,6 +28,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 )
 
@@ -50,6 +51,10 @@ type AlertIntake struct {
 	ResolveTransition string   `json:"resolveTransition"`
 	Labels            []string `json:"labels"`
 }
+
+// schemaV62 follows the usage alerts' split into CPU, memory and disk:
+// projects that open issues for them open issues for all three.
+var schemaV62 = alerts.SplitUsageTypes("work_projects", "alert_intake", "") + `INSERT INTO module_migrations VALUES('work',62);`
 
 // Signal is an alert or recovery run change that may open an issue.
 type Signal struct {
@@ -105,6 +110,7 @@ func checkIntake(in AlertIntake) (AlertIntake, error) {
 			return in, refuse(400, "sources are alert, recovery and case")
 		}
 	}
+	in.Types = alerts.CurrentTypes("", in.Types)
 	if len(in.Types) > 50 || len(in.Labels) > 10 {
 		return in, refuse(400, "At most 50 alert types and 10 labels")
 	}

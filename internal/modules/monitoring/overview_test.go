@@ -202,7 +202,7 @@ CREATE TABLE jobs(id uuid PRIMARY KEY,kind text NOT NULL,resource text NOT NULL,
 			t.Fatal(err)
 		}
 	}
-	scan(&usage, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,title) VALUES('usage:'||$1::text||':cpu','server_usage','critical',$1::uuid,'environment',$1::text,'CPU')`, alpha)
+	scan(&usage, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,title) VALUES('usage:'||$1::text||':cpu','server_usage_cpu','critical',$1::uuid,'environment',$1::text,'CPU')`, alpha)
 	scan(&kubeAlert, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title) VALUES('k','container_state','warning',$1::uuid,'container',$1::text||'/web','web','web stopped')`, kube)
 	scan(&hiddenAlert, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,title) VALUES('h','container_state','critical',$1::uuid,'container',$1::text||'/x','x stopped')`, hidden)
 	scan(&secretAlert, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,title) VALUES('s','stack_state','warning',$1,'stack',$2,'secret unhealthy')`, alpha, secret)
