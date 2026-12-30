@@ -74,7 +74,7 @@ Below it are **Running Now** and **Learn**, with your team's Docs and this wiki.
 
 ### The footer
 
-Your name and **Account** open your account settings. Beside them are **Accessibility**, the light or dark theme, **Settings** and **Sign Out**.
+Your name and **Account** open your account settings. Beside them are **Accessibility**, the light or dark theme, **Settings** and **Sign Out**. **Accessibility**, here and in your account menu, opens a panel with the display, text, spacing, motion and help settings, which apply at once. **Open Account Settings** at its foot opens the full settings ([Help and accessibility](ACCESSIBILITY.md#accessibility)). Escape closes only the panel.
 
 ## Keyboard
 

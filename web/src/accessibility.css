@@ -511,7 +511,7 @@ h1:has(> .help-tip:not(.help-tip-joined)) ~ .page-guide {
   overflow: auto;
   /* The title with Close and the foot with Reset stay in view; a control
      that takes focus never ends up under them. */
-  scroll-padding-block: 4rem;
+  scroll-padding-block: 4rem 7.5rem;
   overscroll-behavior: contain;
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
@@ -521,6 +521,19 @@ h1:has(> .help-tip:not(.help-tip-joined)) ~ .page-guide {
     0 12px 32px rgb(0 0 0 / 0.24);
   transform-origin: top right;
   animation: a11y-open var(--duration-180) var(--ease-standard);
+}
+/* In the new header and the workspace switcher it is a popover, placed by
+   AccessibilityPanel beside the button that opened it. */
+.a11y-floating {
+  position: fixed;
+  inset: var(--a11y-top, auto) auto var(--a11y-bottom, auto) var(--a11y-left, 0);
+  margin: 0;
+  padding: 0;
+  max-height: min(var(--a11y-room, 100dvh), 44rem);
+  color: var(--foreground);
+  font-size: 1rem;
+  text-align: left;
+  transform-origin: center;
 }
 @keyframes a11y-open {
   from {
@@ -691,6 +704,14 @@ h1:has(> .help-tip:not(.help-tip-joined)) ~ .page-guide {
 .a11y-panel footer button {
   min-height: 2.25rem;
 }
+.a11y-panel footer .a11y-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  flex: 1 0 100%;
+  min-height: 44px;
+}
 /* When the header buttons show their icons only, and when they move into
    the More menu, is up to the top bar (shell.css, components/headerFit.ts).
    The switcher's label is for sighted people only (the switcher is named
@@ -700,6 +721,8 @@ h1:has(> .help-tip:not(.help-tip-joined)) ~ .page-guide {
     position: fixed;
     inset: 0;
     width: auto;
+    height: auto;
+    max-width: none;
     max-height: none;
     border: 0;
     border-radius: 0;
