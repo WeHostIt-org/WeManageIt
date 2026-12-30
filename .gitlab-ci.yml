@@ -238,7 +238,8 @@ release-tool:
 
 # Go tests run with the race detector, which makes internal/server (about
 # 8 minutes without it) take about 30. That package is spread over parallel
-# go-test-server jobs by scripts/test-shard.sh; go-test runs the rest.
+# go-test-server jobs by scripts/test-shard.sh; the go-test jobs share the
+# rest by scripts/package-shard.sh.
 #
 # Disk: every job on the runner shares one disk, and caches are kept on it
 # (there is no shared cache server). The shards used to unpack the module
@@ -261,7 +262,7 @@ release-tool:
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.
-      # go-test runs many packages at once, each opening a pool of 40 or
+      # go-test runs several packages at once, each opening a pool of 40 or
       # more connections: the default 100 ran out (SQLSTATE 53300).
       command: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=400"]
   variables:
@@ -297,18 +298,40 @@ release-tool:
 
 go-test:
   extends: .go-test
-  timeout: 40m
+  # Left alone, go test runs as many packages at once as the runner has
+  # threads (32), next to the runner's other jobs. Tests that wait on a clock
+  # then failed at random, and one job for everything ran past its limit.
+  # Four shards of four packages at a time run the same tests. Refresh
+  # scripts/package-durations.txt when one shard runs much longer.
+  parallel: 4
+  timeout: 60m
+  # A cache per shard: a job's cache keeps only what that job used.
+  cache:
+    - *go-mod-cache
+    - key:
+        prefix: go-test-$CI_NODE_INDEX
+        files: [go.sum]
+      paths: [.cache/go-build/]
   script:
-    - go vet ./...
-    # Agents are built with probe_lean, which leaves heavy checkers out.
-    - go vet -tags probe_lean ./internal/probe/ ./internal/agent/ ./cmd/agent/
-    - go test -tags probe_lean ./internal/probe/
-    - go test -race -timeout 30m $(go list ./... | grep -v '/internal/server$')
+    # The checks that are not shared out run in the first shard.
+    - |
+      if [ "$CI_NODE_INDEX" = 1 ]; then
+        set -e
+        go vet ./...
+        # Agents are built with probe_lean, which leaves heavy checkers out.
+        go vet -tags probe_lean ./internal/probe/ ./internal/agent/ ./cmd/agent/
+        go test -tags probe_lean ./internal/probe/
+      fi
+    - packages=$(sh scripts/package-shard.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL")
+    # Compile with every thread first; -p 4 below limits compiling as well.
+    - go build -race $(go list -f '{{if .GoFiles}}{{.ImportPath}}{{end}}' $packages)
+    - go test -race -p 4 -timeout 30m $packages
 
 # internal/server's race-enabled test binary, built once for the eight
 # shards (stripped of debug information; race reports still name functions
 # and lines). About 270 MB, 60 MB with xz: the artifact is compressed, as
-# the instance limits artifact sizes. It reads go-test's build cache and
+# the instance limits artifact sizes. It reads the build cache of go-test's
+# second shard, whose internal/agent tests also compile the server, and
 # saves nothing.
 go-test-server-build:
   extends: .go-modules
@@ -320,7 +343,7 @@ go-test-server-build:
   cache:
     - *go-mod-cache
     - key:
-        prefix: go-test
+        prefix: go-test-2
         files: [go.sum]
       paths: [.cache/go-build/]
       policy: pull
