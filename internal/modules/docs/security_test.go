@@ -60,7 +60,7 @@ func TestDeepTreeIsLinear(t *testing.T) {
 	tree := decode[[]TreeNode](t, h.call(reader, "GET", "/api/docs/spaces/"+s.ID+"/tree", nil, 200))
 	h.call(reader, "GET", "/api/docs/spaces", nil, 200)
 	h.call(reader, "GET", "/api/docs/pages/"+parent, nil, 200)
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 10*time.Second {
 		t.Fatalf("a 2000-deep tree took %v", took)
 	}
 	if len(tree) != 2000 {

@@ -59,6 +59,9 @@ func TestNoRealHosts(t *testing.T) {
 	}
 	public := regexp.MustCompile(`(github\.com|raw\.githubusercontent\.com)/We` + `HostIt-org/WeManageIt\b|registry\.we` + `hostit\.org(/we` + `hostit_staff/wemanageit\b|` + "`)")
 	guide := regexp.MustCompile(`^README\.md$|^docs/[A-Z0-9-]+\.md$`)
+	// Every address and name above holds this word. Looking for it first keeps
+	// the expressions, slow under the race detector, off most of the files.
+	word := []byte("we" + "hostit")
 	n := 0
 	for _, f := range strings.Split(string(list), "\x00") {
 		if f == "" || skip.MatchString(f) {
@@ -69,7 +72,13 @@ func TestNoRealHosts(t *testing.T) {
 			continue
 		}
 		n++
+		if !bytes.Contains(bytes.ToLower(b), word) {
+			continue
+		}
 		for i, line := range bytes.Split(b, []byte("\n")) {
+			if !bytes.Contains(bytes.ToLower(line), word) {
+				continue
+			}
 			if guide.MatchString(f) {
 				line = public.ReplaceAll(line, nil)
 			}

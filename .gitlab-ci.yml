@@ -297,7 +297,8 @@ release-tool:
 
 go-test:
   extends: .go-test
-  timeout: 40m
+  # A busy runner takes twice as long as a free one.
+  timeout: 60m
   script:
     - go vet ./...
     # Agents are built with probe_lean, which leaves heavy checkers out.

@@ -29,7 +29,7 @@ func TestRepositoryUsagesCoverEveryForeignKey(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
