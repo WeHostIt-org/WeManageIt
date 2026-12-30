@@ -90,10 +90,15 @@ export function GuestOnboarding({
           {warning.text}
         </p>
       )}
+      {state?.serverNote && (
+        <p className="notice" role="status">
+          {state.serverNote}
+        </p>
+      )}
       {state && !state.managed && (
         <p className="help-text">
           WeManageIt did not create this guest. Check it against a profile
-          first; applying runs the profile's steps through the agent.
+          first; applying runs the profile's steps on the guest.
         </p>
       )}
       <TableWrap label="Checklist">

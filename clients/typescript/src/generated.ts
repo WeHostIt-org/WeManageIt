@@ -1769,7 +1769,7 @@ export type ProxmoxNodeSystem = { dns?: string[] | null; search?: string; time?:
 export type ProxmoxNodeUpdates = { packages: ({ new: string; old: string; origin: string; package: string; })[] | null; rebootPackages: string[] | null; rebootRequired: boolean | null; };
 export type ProxmoxNotificationInput = { kinds: string[] | null; };
 export type ProxmoxNotificationStatus = { available: string[] | null; delivered: number; deliveredAt: string | null; error: string; installed: boolean; installedAt: string | null; kinds: string[] | null; recent: ({ at: string | null; fields: Record<string, unknown> | null; id: number; kind: string; known: boolean; message: string; receivedAt: string; severity: string; subject: string; title: string; })[] | null; rejected: number; unknown: number; };
-export type ProxmoxOnboarding = { adopted: boolean; bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
+export type ProxmoxOnboarding = { adopted: boolean; bootstrap: { error: string; fetchedAt: string | null; finishedAt: string | null; state: string; } | null; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; serverNote: string; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
 export type ProxmoxOrphans = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
@@ -6880,7 +6880,7 @@ export interface Operations {
   buildProxmoxTemplate(id: string, body: ProxmoxTemplateInput): Promise<Job>;
   /**
    * Read a Proxmox guest's onboarding checklist.
-   * Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), and how far its last bootstrap script got (bootstrap, as in the list of creations).
+   * Its profile, each step's check as last reported, drift, its exposure (internal unless an app is published), how far its last bootstrap script got (bootstrap, as in the list of creations), and serverNote: why a Server with the guest's name is not linked to it.
    * `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
    */
   readProxmoxGuestSOnboardingChecklist(id: string, vmid: string, query?: Query): Promise<ProxmoxOnboarding>;
@@ -6928,7 +6928,7 @@ export interface Operations {
   checkWhetherProxySTunnelPickedUpExposure(id: string, vmid: string, exposure: string): Promise<ProxmoxExposure>;
   /**
    * Adopt a Proxmox guest.
-   * dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+   * dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through its Server's agent (or, while it has none, the QEMU guest agent or, for a container, its node's agent), need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
    * `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
    */
   adoptProxmoxGuest(id: string, vmid: string, body: ProxmoxAdoptInput): Promise<ProxmoxAdoptResult>;

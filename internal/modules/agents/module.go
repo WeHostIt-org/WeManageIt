@@ -87,6 +87,9 @@ type Module struct {
 	// CheckinsPerMinute, when set, replaces each agent's check-in limit:
 	// tests check in every second.
 	CheckinsPerMinute int
+	// EnableHost turns Host Management on for a server enrolled with a key
+	// made for that (InstallRequest.EnableHost), in its transaction.
+	EnableHost func(ctx context.Context, tx pgx.Tx, id string) error
 	// OnEnroll runs inside an enrolment's transaction, with the new
 	// server and the key it used.
 	OnEnroll func(ctx context.Context, tx pgx.Tx, id, key string) error
@@ -210,6 +213,8 @@ ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 's
 -- A server Core rebuilt at its cloud provider enrols again as the Server it
 -- was: replaces names it.
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS replaces text NOT NULL DEFAULT '';
+-- Host Management is on from the start for servers the key enrols (EnableHost).
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS host_management boolean NOT NULL DEFAULT false;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'server';
 -- A key for a tenant enrols servers dedicated to it for good: the server and
 -- every certificate it gets name the tenant (docs/TENANCY.md). null is the
@@ -761,10 +766,10 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	// the rollback) before Core signs anything.
 	var keyID, serverName, serverKind, purpose, restoreJob, profile, replaces string
 	var tags []string
-	var autoApprove, uptime bool
+	var autoApprove, uptime, hostManagement bool
 	var owner int64
 	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses)
- RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile,replaces,COALESCE(for_tenant,0)`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime, &profile, &replaces, &owner)
+ RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime,profile,replaces,COALESCE(for_tenant,0),host_management`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime, &profile, &replaces, &owner, &hostManagement)
 	if err != nil {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
@@ -849,6 +854,13 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	// a server waiting for approval still gets no uptime plan (see start).
 	if uptime && m.EnableVantage != nil {
 		if err = m.EnableVantage(r.Context(), tx, id); err != nil {
+			platform.Error(w, 500, "Could not enroll server")
+			return
+		}
+	}
+	// The switch alone gives nothing: until approved, the server gets no work.
+	if hostManagement && m.EnableHost != nil {
+		if err = m.EnableHost(r.Context(), tx, id); err != nil {
 			platform.Error(w, 500, "Could not enroll server")
 			return
 		}

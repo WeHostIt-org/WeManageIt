@@ -780,17 +780,19 @@ func (m *Module) bootstrapState(w http.ResponseWriter, r *http.Request) {
 // Onboarding is a guest's checklist: the profile it was built from or
 // adopted into, each step's latest result, and how people reach it.
 type Onboarding struct {
-	Managed        bool           `json:"managed"`
-	Profile        string         `json:"profile"`
-	ProfileID      string         `json:"profileId"`
-	ProfileVersion int            `json:"profileVersion"`
-	Adopted        bool           `json:"adopted"`
-	Checks         []Check        `json:"checks"`
-	CheckedAt      *time.Time     `json:"checkedAt"`
-	Server         *ServerLink    `json:"server"`
-	Terminal       bool           `json:"terminal"`
-	BreakGlass     bool           `json:"breakGlass"`
-	Exposure       map[string]any `json:"exposure"`
+	Managed        bool        `json:"managed"`
+	Profile        string      `json:"profile"`
+	ProfileID      string      `json:"profileId"`
+	ProfileVersion int         `json:"profileVersion"`
+	Adopted        bool        `json:"adopted"`
+	Checks         []Check     `json:"checks"`
+	CheckedAt      *time.Time  `json:"checkedAt"`
+	Server         *ServerLink `json:"server"`
+	// ServerNote says why a Server with the guest's name is not linked to it.
+	ServerNote string         `json:"serverNote"`
+	Terminal   bool           `json:"terminal"`
+	BreakGlass bool           `json:"breakGlass"`
+	Exposure   map[string]any `json:"exposure"`
 	// Bootstrap is how far the guest's last script got, when one was made.
 	Bootstrap *BootstrapProgress `json:"bootstrap,omitempty"`
 }
@@ -878,7 +880,11 @@ func (m *Module) onboarding(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, m.onboardingFor(r.Context(), r.PathValue("id"), g.VMID))
+	o := m.onboardingFor(r.Context(), r.PathValue("id"), g.VMID)
+	if o.Server == nil {
+		o.ServerNote = m.serverNote(r.Context(), g.Name)
+	}
+	platform.JSON(w, 200, o)
 }
 
 // AdoptInput brings a guest made by hand under a profile. Without Apply
@@ -900,8 +906,80 @@ type AdoptResult struct {
 	Checks []Check `json:"checks"`
 }
 
-// adopt runs a profile's checks, or chosen steps, on a guest through its
-// Server's agent (Host Scripts).
+// serverNote says what keeps the Server named like an unlinked guest from
+// being linked to it, or "" when there is none.
+func (m *Module) serverNote(ctx context.Context, guest string) string {
+	if guest == "" {
+		return ""
+	}
+	var name string
+	var approved, revoked, host bool
+	if m.DB.QueryRow(ctx, `SELECT e.name,a.approved,a.revoked,COALESCE(h.enabled,false) FROM environments e JOIN agents a ON a.id=e.id
+ LEFT JOIN host_management h ON h.environment_id=e.id WHERE lower(e.name)=lower($1) ORDER BY e.id LIMIT 1`, guest).Scan(&name, &approved, &revoked, &host) != nil {
+		return ""
+	}
+	switch {
+	case revoked:
+		return "The agent of Server " + name + " is revoked, so the Server is not linked to this guest."
+	case !approved:
+		return "Server " + name + " has enrolled and waits for approval: approve it on the Servers page to link it to this guest."
+	case !host:
+		return "Server " + name + " has Host Management off, so it cannot be matched to this guest: turn it on from the Server's Host tab."
+	}
+	return "Server " + name + " has this guest's name but is not linked to it. A new link can take a few minutes; Inventory, Matches shows the pairs that need a decision."
+}
+
+// guestRunner is how a profile's script reaches a guest: its own Server's
+// agent, or, while it has none, Proxmox itself: the QEMU guest agent of a
+// virtual machine, or pct exec on a container's node. So the profile that
+// installs the agent can run on a guest without one. The error says what is
+// missing.
+func (m *Module) guestRunner(ctx context.Context, cluster string, g Guest) (func(ctx context.Context, command string, timeout int) (int, string, error), error) {
+	if link, ok := m.servers(ctx, cluster)[strconv.Itoa(g.VMID)]; ok && m.HostRun != nil {
+		return func(ctx context.Context, command string, timeout int) (int, string, error) {
+			return m.HostRun(ctx, link.ID, command, timeout)
+		}, nil
+	}
+	refuse := func(why string) error {
+		msg := guestName(g) + " has no linked Server with an agent, and " + why
+		if note := m.serverNote(ctx, g.Name); note != "" {
+			msg += ". " + strings.TrimSuffix(note, ".")
+		}
+		return errors.New(msg)
+	}
+	if g.Type == "lxc" {
+		set, err := m.provisionSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		server := m.nodeServer(set, cluster, g.Node)
+		if server == "" || m.HostRun == nil {
+			return nil, refuse("no Server agent is mapped to node " + g.Node + " to reach the container through: map one under Provisioning, Settings, Node Agents")
+		}
+		return func(ctx context.Context, command string, timeout int) (int, string, error) {
+			return m.nodeRun(ctx, server, fmt.Sprintf("pct exec %d -- sh -c %s", g.VMID, shellQuote(command)), timeout)
+		}, nil
+	}
+	c, _, err := m.Connect(ctx, cluster)
+	if err != nil {
+		return nil, refuse("the cluster could not be reached: " + err.Error())
+	}
+	pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := c.Post(pctx, guestPath(g)+"/agent/ping", url.Values{}, nil); err != nil {
+		return nil, refuse("its QEMU guest agent did not answer (" + err.Error() + "): start the guest, install qemu-guest-agent in it and turn on QEMU Guest Agent in its Proxmox options")
+	}
+	poll := m.Poll
+	if poll == 0 {
+		poll = 2 * time.Second
+	}
+	return func(ctx context.Context, command string, timeout int) (int, string, error) {
+		return c.guestExec(ctx, g.Node, g.VMID, []string{"sh", "-c", command}, time.Duration(timeout)*time.Second, poll)
+	}, nil
+}
+
+// adopt runs a profile's checks, or chosen steps, on a guest (guestRunner
+// says through what).
 func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -934,9 +1012,9 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 	if in.Apply && !confirmed(w, g, in.Confirm) {
 		return
 	}
-	link, ok := m.servers(ctx, cluster)[strconv.Itoa(g.VMID)]
-	if !ok || m.HostRun == nil {
-		platform.Error(w, 409, guestName(g)+" has no WeManageIt Server with an agent yet; enrol its agent first, or run the bootstrap by hand")
+	run, err := m.guestRunner(ctx, cluster, g)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
 		return
 	}
 	// Even the checks run a script as root on the guest.
@@ -979,7 +1057,7 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	exit, output, err := m.HostRun(ctx, link.ID, b.Command, 900)
+	exit, output, err := run(ctx, b.Command, 900)
 	outcome := "success"
 	if err != nil {
 		outcome = "failure: " + err.Error()
@@ -987,7 +1065,7 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 	action := map[bool]string{true: "proxmox.provisioning.adopt.apply", false: "proxmox.provisioning.adopt.check"}[in.Apply]
 	platform.Audit(m.DB, r, action, fmt.Sprintf("%s/%d", cluster, g.VMID), outcome)
 	if err != nil {
-		platform.Error(w, 502, "The agent could not run the script: "+err.Error())
+		platform.Error(w, 502, "The script could not be run on the guest: "+err.Error())
 		return
 	}
 	checks, _ := m.tokenChecks(ctx, b.ID)

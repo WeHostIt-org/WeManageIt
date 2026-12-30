@@ -91519,6 +91519,8 @@ pub struct ProxmoxOnboarding {
     pub profile_version: i64,
     #[serde(rename = "server", skip_serializing_if = "::std::option::Option::is_none")]
     pub server: ::std::option::Option<ProxmoxOnboardingServer>,
+    #[serde(rename = "serverNote")]
+    pub server_note: ::std::string::String,
     #[serde(rename = "terminal")]
     pub terminal: bool,
 }
