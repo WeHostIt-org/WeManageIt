@@ -185897,6 +185897,9 @@
           "available": {
             "type": "boolean"
           },
+          "builtIn": {
+            "type": "boolean"
+          },
           "check": {
             "type": "string"
           },
@@ -185935,6 +185938,9 @@
                   "additionalProperties": false,
                   "properties": {
                     "default": {
+                      "type": "string"
+                    },
+                    "group": {
                       "type": "string"
                     },
                     "hint": {
@@ -582836,7 +582842,7 @@
     },
     "/api/proxmox-provisioning/steps/{step}": {
       "delete": {
-        "description": "409 while a profile uses it.",
+        "description": "409 while a profile uses it. A built-in step is refused.",
         "operationId": "delete_api_proxmox_provisioning_steps_step_",
         "parameters": [
           {
@@ -582976,7 +582982,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required and a recent sign-in. An empty secret keeps the saved one.",
+        "description": "Current version required and a recent sign-in. An empty secret keeps the saved one. A built-in step is refused.",
         "operationId": "put_api_proxmox_provisioning_steps_step_",
         "parameters": [
           {

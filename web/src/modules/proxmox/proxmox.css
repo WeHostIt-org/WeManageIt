@@ -140,3 +140,30 @@
   max-width: 100%;
   white-space: normal;
 }
+/* A profile step's checkboxes: quiet headings over compact rows. */
+.px-choices {
+  border: 0;
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  min-inline-size: 0;
+}
+.px-choices legend {
+  padding: 0;
+  font-size: var(--text-label, 0.875rem);
+  color: var(--muted);
+}
+.px-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-20);
+}
+.px-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0 var(--space-12);
+}
+.px-choices .check {
+  margin: 0;
+  padding: 0;
+  min-block-size: 2.25rem;
+}

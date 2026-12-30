@@ -12,6 +12,8 @@ export type StepParam = {
   required?: boolean;
   default?: string;
   hint?: string;
+  /** A heading over the checkboxes that share it. */
+  group?: string;
 };
 export type Step = {
   id: string;
@@ -29,6 +31,8 @@ export type Step = {
   version: number;
   updatedBy: string;
   updatedAt: string;
+  /** Ships with WeManageIt: never edited or removed. */
+  builtIn?: boolean;
   available: boolean;
   reason?: string;
 };
@@ -501,6 +505,45 @@ export function blankNetwork(): GuestNetwork {
     vlan: 0,
     version: 0,
   };
+}
+
+// ParamBlock is what the profile editor draws together: checkboxes under one
+// heading, or fields in a grid.
+export type ParamBlock =
+  | { kind: "fields"; params: StepParam[] }
+  | { kind: "checks"; title: string; params: StepParam[] }
+  | { kind: "choices"; title: string; param: StepParam };
+
+// paramBlocks groups a step's parameters in their order: neighbours that are
+// fields, and neighbouring checkboxes of one group, go together.
+export function paramBlocks(params: StepParam[]): ParamBlock[] {
+  const out: ParamBlock[] = [];
+  for (const p of params) {
+    const last = out[out.length - 1];
+    if (p.type === "multiselect")
+      out.push({ kind: "choices", title: p.label || p.name, param: p });
+    else if (p.type === "checkbox") {
+      const title = p.group ?? "";
+      if (last?.kind === "checks" && last.title === title) last.params.push(p);
+      else out.push({ kind: "checks", title, params: [p] });
+    } else if (last?.kind === "fields") last.params.push(p);
+    else out.push({ kind: "fields", params: [p] });
+  }
+  return out;
+}
+
+// toggleWord adds or removes one option of a multiselect's value, kept in
+// the options' order.
+export function toggleWord(
+  value: string,
+  word: string,
+  on: boolean,
+  options: string[],
+): string {
+  const chosen = new Set(words(value));
+  if (on) chosen.add(word);
+  else chosen.delete(word);
+  return options.filter((o) => chosen.has(o)).join(" ");
 }
 
 // moveStep moves a profile's step up (-1) or down (1).
