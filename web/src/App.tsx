@@ -242,6 +242,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
+import { takeAppReturn } from "./modules/auth/appRequest";
 import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { hostConnection } from "./lib/connection";
@@ -1373,10 +1374,12 @@ export default function App() {
   setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
-  // An AI client's consent page sent the person here to sign in: back to it.
+  // An AI client's consent page, or a connected app's approval page, sent
+  // the person here to sign in: back to it.
   useEffect(() => {
     if (!user) return;
-    const back = takeConsentReturn() || takeSiteSignInReturn();
+    const back =
+      takeConsentReturn() || takeAppReturn() || takeSiteSignInReturn();
     if (back) location.assign(back);
   }, [user]);
   useEffect(() => {

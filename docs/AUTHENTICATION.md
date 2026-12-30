@@ -338,6 +338,8 @@ Setting the new password signs out **every session** of the account and cancels 
 
 ## API keys
 
+Programs that act for many people, such as a chat bot, connect with one click as [connected apps](CONNECTED-APPS.md) instead of with keys.
+
 Automation that should not belong to a person uses a [service account](PERMISSIONS.md#service-accounts), its keys with rotation, or a [trusted token issuer](PERMISSIONS.md#trusted-token-issuers) such as GitHub Actions and GitLab CI.
 
 Create a named key under **Settings → Your Account → Sign-In and Security → API Keys** with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests. A key records how strongly the session that created it was proven: when the [factor policy](#factor-policy-and-step-up) requires a second factor or a passkey for the key's role, it can only be created from a session that meets it, and keys created before the policy stop working for that role until replaced.

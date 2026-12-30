@@ -299,7 +299,7 @@ func (m *Module) expireAccounts(ctx context.Context) error {
 	}
 	rows.Close()
 	for _, id := range ids {
-		for _, table := range []string{"sessions", "auth_api_keys", "auth_challenges"} {
+		for _, table := range []string{"sessions", "auth_api_keys", "auth_app_grants", "auth_challenges"} {
 			if _, err = tx.Exec(ctx, "DELETE FROM "+table+" WHERE user_id=$1", id); err != nil {
 				return err
 			}

@@ -493,7 +493,7 @@ func (m *Module) applyDirectorySnapshot(ctx context.Context, p Provider, entries
 		return 0, errors.New("Directory snapshot would disable the last administrator; retain a local administrator")
 	}
 	for _, id := range ids {
-		for _, table := range []string{"sessions", "auth_api_keys", "auth_challenges"} {
+		for _, table := range []string{"sessions", "auth_api_keys", "auth_app_grants", "auth_challenges"} {
 			if _, err = tx.Exec(ctx, "DELETE FROM "+table+" WHERE user_id=$1", id); err != nil {
 				return 0, err
 			}

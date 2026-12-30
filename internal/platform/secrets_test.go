@@ -94,7 +94,7 @@ func TestLoadKeyFile(t *testing.T) {
 }
 
 func TestRedact(t *testing.T) {
-	in := map[string]any{"name": "web", "password": "hunter2", "nested": map[string]any{"clientSecret": "x", "port": float64(8080)}, "list": []any{map[string]any{"token": "t"}, "wmi_abcdef"}, "ai": []any{"wmik_a", "wmio_b", "wmir_c"}, "empty": map[string]any{"secret": ""}}
+	in := map[string]any{"name": "web", "password": "hunter2", "nested": map[string]any{"clientSecret": "x", "port": float64(8080)}, "list": []any{map[string]any{"token": "t"}, "wmi_abcdef"}, "ai": []any{"wmik_a", "wmio_b", "wmir_c", "wmis_d", "wmiu_e", "wmiv_f"}, "empty": map[string]any{"secret": ""}}
 	out := Redact(in).(map[string]any)
 	if out["name"] != "web" || out["password"] != "[redacted]" || out["nested"].(map[string]any)["clientSecret"] != "[redacted]" || out["nested"].(map[string]any)["port"] != float64(8080) {
 		t.Fatalf("%v", out)
