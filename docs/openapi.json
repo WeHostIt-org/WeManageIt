@@ -16837,7 +16837,9 @@
           },
           "type": {
             "enum": [
-              "server_usage",
+              "server_usage_cpu",
+              "server_usage_memory",
+              "server_usage_disk",
               "server_unreachable",
               "container_state",
               "stack_state",
