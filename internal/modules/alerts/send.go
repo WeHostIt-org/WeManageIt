@@ -56,6 +56,9 @@ type Notification struct {
 	// preferences when they are a known person, else the instance
 	// default (internal/datetime). Display only.
 	Dates datetime.Prefs `json:"-"`
+	// Plain marks a message written for readers outside the team (see
+	// Plain): no links into this app or related changes are added to it.
+	Plain bool `json:"plain,omitempty"`
 }
 
 // when is the time the notified event happened, written with n.Dates.
@@ -207,7 +210,9 @@ func (m *Module) Deliver(ctx context.Context) error {
 				// A Notifications event, sent as the route decided.
 				if err = json.Unmarshal(d.rendered, &n); err == nil {
 					n.Event = d.event
-					n.Links = append(n.Links, m.links(ctx)...)
+					if !n.Plain {
+						n.Links = append(n.Links, m.links(ctx)...)
+					}
 				} else {
 					err = errors.New("the stored notification could not be read")
 				}
@@ -218,7 +223,7 @@ func (m *Module) Deliver(ctx context.Context) error {
 				n = Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
 			}
 			n.Dates = m.recipientDates(ctx, d.contact)
-			if err == nil && d.event == "open" && m.TopChanges != nil {
+			if err == nil && d.event == "open" && !n.Plain && m.TopChanges != nil {
 				n.Changes = m.TopChanges(ctx, d.contact, n.Alert)
 			}
 			a := n.Alert
@@ -310,6 +315,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		if name, url := m.RunbookLink(ctx, a.ID, n.Alert.Type); url != "" {
 			n.Links = append(n.Links, Link{Kind: "runbook", Label: "Runbook: " + name, URL: url})
 		}
+	}
+	if !detailed(a) {
+		n = Plain(n)
 	}
 	d := a.Destination
 	title, body := n.title(), n.body()

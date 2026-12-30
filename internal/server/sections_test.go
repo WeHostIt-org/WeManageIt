@@ -147,7 +147,8 @@ func TestHiddenSections(t *testing.T) {
 	}
 	var list struct{ Policies []sections.Policy }
 	json.Unmarshal(f.call(f.admin, "GET", "/api/sections/policies", nil, 200), &list)
-	if len(list.Policies) != 6 {
+	// Six set here, and Advertising, which starts hidden.
+	if len(list.Policies) != 7 {
 		t.Fatalf("policies %+v", list.Policies)
 	}
 	// Back to User's Choice: kept as choice, no longer listed.

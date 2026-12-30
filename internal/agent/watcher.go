@@ -57,7 +57,7 @@ func newWatcher(c *Client) *watcher {
 		return nil
 	}
 	w.send = func(ctx context.Context, a agentprotocol.UptimeAlerter, n alerts.Notification) error {
-		alerter := alerts.Alerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Enabled: true}
+		alerter := alerts.Alerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Enabled: true, TechnicalDetails: a.TechnicalDetails}
 		if err := json.Unmarshal(a.Destination, &alerter.Destination); err != nil {
 			return err
 		}

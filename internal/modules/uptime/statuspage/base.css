@@ -297,7 +297,6 @@ time {
   padding: 1.125rem 1.25rem;
   background: var(--st-surface);
   border: 1px solid var(--st-edge);
-  border-left: 4px solid var(--st-tone, var(--st-edge));
   border-radius: var(--st-radius);
 }
 .st-overall .st-icon {
@@ -374,6 +373,7 @@ time {
 }
 .st-incident[data-state="resolved"] {
   --st-incident: var(--st-up);
+  border-left: 1px solid var(--st-edge);
 }
 .st-incident-title {
   margin: 0;
@@ -670,6 +670,12 @@ time {
   font-size: 0.8125rem;
   list-style: none;
 }
+/* Inside a group's card it lines up with the monitors above it. */
+.st-group > .st-days-key {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--st-divider);
+}
 .st-days-key li {
   display: inline-flex;
   align-items: center;
@@ -848,6 +854,7 @@ time {
     padding: 1rem;
   }
   .st-group-head,
+  .st-group > .st-days-key,
   .st-monitor {
     padding-left: 1rem;
     padding-right: 1rem;

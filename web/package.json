@@ -28,6 +28,7 @@
     "test:network-quality": "node tests/network-quality.mjs",
     "test:delivery-metrics": "node tests/delivery-metrics.mjs",
     "test:web-analytics": "node tests/web-analytics.mjs",
+    "test:advertising": "node tests/advertising.mjs",
     "test:errors": "node tests/errors.mjs",
     "test:update-proposals": "node tests/update-proposals.mjs",
     "test:supply-chain": "node tests/supply-chain.mjs",

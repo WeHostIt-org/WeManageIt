@@ -66,7 +66,7 @@ For anything other than Official, the review warns that the WeManageIt project h
 
 If the catalog changed after you opened the review, installing is refused and you review again.
 
-When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when the WeManageIt project publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
+When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when the WeManageIt project publishes a new version to the official catalog. WeManageIt reads every catalog again every six hours, or when you choose **Refresh**. The installed version keeps running until you install the update.
 
 **Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
 
@@ -106,7 +106,7 @@ To add one, choose **Add catalog** and enter:
 How a catalog is checked:
 
 - **When it is added**: WeManageIt reads `index.json.sig` beside the index and refuses the catalog unless the signature matches the key.
-- **On Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept and the error is shown.
+- **Every six hours, and on Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept, the error is shown under Catalogs, and WeManageIt tries again within about an hour.
 - **Freshness**: an index names its channel, a serial and an expiry date. WeManageIt refuses an index with a lower serial than one it already read, one for another channel, and one that has expired. When the index it holds expires, its plugins are no longer offered until a newer one is read. Older indexes without these fields are accepted with a warning until 2027-04-01. See [security/10-catalog-integrity.md](security/10-catalog-integrity.md).
 - **Downgrades**: installing an older version than the installed one is refused unless `allowDowngrade` is set.
 - **Redirects**: a catalog's access token is never sent to another host, even when the catalog redirects there, and redirects to plain HTTP are refused.

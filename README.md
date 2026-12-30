@@ -23,8 +23,8 @@
 
 ---
 
-> [!warning] AI Disclaimer
-> ### AI Is Heavily Used In This Project
+> [!WARNING]
+> ### AI Disclaimer: AI Is Heavily Used In This Project
 >
 > WeManageIt is developed with heavy use of AI tools:
 >

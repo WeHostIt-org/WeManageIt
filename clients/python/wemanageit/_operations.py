@@ -4725,6 +4725,154 @@ class Operations:
         """
         return self.call("POST", "/api/delivery-metrics/report", None, None)
 
+    def read_advertising(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Advertising.
+
+        The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
+
+        ``GET /api/advertising`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising", query, None)
+
+    def list_ad_campaigns(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad campaigns.
+
+        Campaigns of the ad accounts the caller may see, with their spend and results over days (7, 14, 30 or 90; 7 by default), most spent first. Narrow with account, network (meta, google or tiktok), state (running, paused, review, attention, ended, removed or all; by default those that run or spent something) and q; page with limit (up to 200) and offset. Amounts are in millionths of the currency.
+
+        ``GET /api/advertising/campaigns`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/campaigns", query, None)
+
+    def list_ad_network_apps(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad network apps.
+
+        Needs advertising.manage. The developer app saved for each network, never its secrets, and redirectUrl, the address each app must allow.
+
+        ``GET /api/advertising/networks`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/networks", query, None)
+
+    def save_ad_network_app(self, network: str, body: Any) -> Any:
+        """Save an ad network app.
+
+        Needs advertising.manage and the current revision (0 for a new one). network is meta, google or tiktok. An empty clientSecret or developerToken keeps the saved one; only Google Ads uses a developer token. Another clientId asks everyone connected with the earlier app to sign in again. Audited as advertising.network.update.
+
+        ``PUT /api/advertising/networks/{network}`` · requires any role.
+        Body schema: ``AdvertisingNetworkInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/networks/{network}", {"network": network}), None, body)
+
+    def remove_ad_network_app(self, network: str) -> Any:
+        """Remove an ad network app.
+
+        Needs advertising.manage. Refused with 409 while someone is connected with it. Audited as advertising.network.delete.
+
+        ``DELETE /api/advertising/networks/{network}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/networks/{network}", {"network": network}), None, None)
+
+    def start_signing_in_to_ad_network(self, network: str) -> Any:
+        """Start signing in to an ad network.
+
+        Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.
+
+        ``POST /api/advertising/networks/{network}/sign-in`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/networks/{network}/sign-in", {"network": network}), None, None)
+
+    def list_ad_network_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad network connections.
+
+        Needs advertising.manage. Everyone who signed in at a network, never their tokens, with the ad accounts each sign-in offers.
+
+        ``GET /api/advertising/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/connections", query, None)
+
+    def choose_ad_accounts_to_use(self, id: str, body: Any) -> Any:
+        """Choose the ad accounts to use.
+
+        Needs advertising.manage. use names every account of the connection whose campaigns and spend are read. One left out is no longer read; its numbers and access stay. Audited as advertising.accounts.choose.
+
+        ``PUT /api/advertising/connections/{id}/accounts`` · requires any role.
+        Body schema: ``AdvertisingAccountChoice`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/connections/{id}/accounts", {"id": id}), None, body)
+
+    def list_ad_accounts_of_connection_again(self, id: str) -> Any:
+        """List the ad accounts of a connection again.
+
+        Needs advertising.manage. Asks the network now. 409 when someone has to sign in again. Audited as advertising.connection.refresh.
+
+        ``POST /api/advertising/connections/{id}/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/connections/{id}/refresh", {"id": id}), None, None)
+
+    def disconnect_ad_network(self, id: str) -> Any:
+        """Disconnect an ad network.
+
+        Needs advertising.manage. Takes WeManageIt's access away at the network where that works (revoked), and always forgets the tokens. Accounts, their numbers and who may see them stay. Audited as advertising.connection.disconnect.
+
+        ``POST /api/advertising/connections/{id}/disconnect`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/connections/{id}/disconnect", {"id": id}), None, None)
+
+    def remove_ad_network_connection(self, id: str) -> Any:
+        """Remove an ad network connection.
+
+        Needs advertising.manage. Disconnects, then removes the connection with its accounts, their numbers and who may see them. Audited as advertising.connection.delete.
+
+        ``DELETE /api/advertising/connections/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/connections/{id}", {"id": id}), None, None)
+
+    def list_ad_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad accounts.
+
+        The ad accounts in use that the caller may see, with the caller's level: viewer, creator, buyer, publisher or admin.
+
+        ``GET /api/advertising/accounts`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/accounts", query, None)
+
+    def read_ad_account_now(self, id: str) -> Any:
+        """Read an ad account now.
+
+        Needs access to the account. Accounts are read every hour by themselves; 409 within a minute of the last reading. Audited as advertising.account.sync.
+
+        ``POST /api/advertising/accounts/{id}/sync`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/advertising/accounts/{id}/sync", {"id": id}), None, None)
+
+    def read_who_may_use_ad_account(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read who may use an ad account.
+
+        Needs admin access to the account.
+
+        ``GET /api/advertising/accounts/{id}/access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/accounts/{id}/access", {"id": id}), query, None)
+
+    def set_who_may_use_ad_account(self, id: str, body: Any) -> Any:
+        """Set who may use an ad account.
+
+        Needs admin access to the account. Replaces the whole list of people and groups. Audited as advertising.access.update.
+
+        ``PUT /api/advertising/accounts/{id}/access`` · requires any role.
+        Body schema: ``AdvertisingAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/accounts/{id}/access", {"id": id}), None, body)
+
+    def find_people_to_give_ad_account_to(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find people to give an ad account to.
+
+        Needs admin access to the account. Active people and groups whose names contain q, up to 100.
+
+        ``GET /api/advertising/accounts/{id}/people`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/accounts/{id}/people", {"id": id}), query, None)
+
     def list_web_analytics_sites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Web Analytics sites.
 
@@ -28853,7 +29001,7 @@ class Operations:
     def create_alerter(self, body: Any) -> Any:
         """Create an Alerter.
 
-        kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/<key> address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
+        kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/<key> address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors. technicalDetails puts errors, addresses, vantage points and links into uptime messages; left out or null, chat kinds except chatops get plain messages and the others keep the details.
 
         ``POST /api/alerters`` · requires administrator.
         Body schema: ``AlerterInput`` in the OpenAPI contract.

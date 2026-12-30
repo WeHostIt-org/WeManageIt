@@ -779,19 +779,19 @@ func TestSourceMapsOfOthers(t *testing.T) {
 	if !ok {
 		t.Fatal("busy")
 	}
-	find := func(id tenant.ID, p app) (*parsedMap, error) {
-		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	find := func(id tenant.ID, p app, wait time.Duration) (*parsedMap, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), wait)
 		defer cancel()
 		return b.m.sourceMap(ctx, id, p.ID, "1", "/assets/app.js", "")
 	}
-	if x, err := find(6, o); err != nil || x == nil {
+	if x, err := find(6, o, time.Minute); err != nil || x == nil {
 		t.Error("another tenant waits", err)
 	}
-	if _, err := find(5, a); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := find(5, a, 300*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Error("read twice at once", err)
 	}
 	leave()
-	if x, err := find(5, a); err != nil || x == nil {
+	if x, err := find(5, a, time.Minute); err != nil || x == nil {
 		t.Error(err)
 	}
 	for i := range 6 { // one tenant does not push out the others

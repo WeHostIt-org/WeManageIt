@@ -19,7 +19,7 @@ var table []byte
 // Version is the version of the provider and the collection. Raise it with
 // each change to resources.json, and add a row to
 // docs/MANAGE-FROM-CODE.md.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 // Resource is one kind of object.
 type Resource struct {

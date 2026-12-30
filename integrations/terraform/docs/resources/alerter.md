@@ -25,6 +25,7 @@ Where alerts are sent. The destination can hold secrets, so it is write-only.
 | `send_resolved` | Bool | optional, default `true` | Also tell when an alert is over. |
 | `uptime_default` | Bool | optional, default `false` | Tick it on new uptime monitors. |
 | `ai_digests` | Bool | optional, default `false` | Let people send their AI digests through it. |
+| `technical_details` | Bool | optional | Put errors, addresses, server names and links into uptime messages. Left out, chat channels get plain messages that customers can read. |
 
 ## Attributes
 

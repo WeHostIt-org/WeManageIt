@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
+	"wemanageit/internal/modules/advertising"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
@@ -3972,6 +3973,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	webAnalytics.Register(route("webanalytics", private))
 	webAnalytics.RegisterPublic(route("webanalytics", public))
 	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
+	// Advertising: ad accounts at Meta, Google and TikTok, read only
+	// (docs/ADVERTISING.md).
+	advertisingModule, err := advertising.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	advertisingModule.HoldsRight, advertisingModule.UserHoldsRight, advertisingModule.ActiveUser = a.HoldsRight, a.UserHoldsRight, a.ActiveUser
+	advertisingModule.PublicURL = actionModule.PublicURL
+	advertisingModule.Register(route("advertising", private))
+	advertisingModule.RegisterPublic(route("advertising", public))
+	lead("advertising", func(ctx context.Context) error { advertisingModule.Start(ctx); return nil })
 	// Errors: what applications report, grouped into issues
 	// (docs/ERROR-TRACKING.md).
 	errorTracking, err := errortracking.New(migrationCtx, db, vault)

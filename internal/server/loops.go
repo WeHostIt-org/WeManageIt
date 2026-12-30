@@ -96,6 +96,8 @@ func (a *App) LeaderLoops(tlsOn bool, stop func()) []Loop {
 	run("software", "software", func(ctx context.Context) { a.Software.Run(ctx) })
 	run("swarm", "swarm", func(ctx context.Context) { a.Swarm.Run(ctx, time.Minute) })
 	run("plugins", "plugins", func(ctx context.Context) { a.Plugins.RunBackground(ctx) })
+	// Every plugin catalog is read again every six hours.
+	run("plugins", "plugin-catalogs", func(ctx context.Context) { a.Plugins.RunCatalogs(ctx) })
 	// Builders terminate temporary instances left by ended executions.
 	run("builders", "builders", func(ctx context.Context) { a.Builders.Run(ctx) })
 	add("workspaces", "workspace-trash", Inline, func(ctx context.Context) { a.Workspaces.Start(ctx) })

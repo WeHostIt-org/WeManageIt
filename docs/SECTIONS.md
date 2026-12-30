@@ -51,7 +51,7 @@ Open **Security & Access → Identity & Access → Sections** (also linked from 
 
 | Setting | Means |
 |---|---|
-| **User's Choice** | The default: this level does not decide, and the person's own switch does unless another level decides. |
+| **User's Choice** | The default, except for [Advertising](ADVERTISING.md), which starts **Always Hidden** for everyone: this level does not decide, and the person's own switch does unless another level decides. |
 | **Always Shown** | Shown, and the person cannot hide it. A page that is Always Shown keeps its workspace shown too. |
 | **Always Hidden** | Hidden, and the person cannot show it. A workspace that is Always Hidden hides all its pages. |
 
