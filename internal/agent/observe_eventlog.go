@@ -169,7 +169,7 @@ func eventQuery(last int64, mode string) string {
 
 // auditFailure is the keyword of the Security log's failed audits, whose
 // level says nothing.
-const auditFailure = 0x10000000000000
+const auditFailure uint64 = 0x10000000000000
 
 // event is one event of the log. record numbers it in its channel.
 type event struct {
