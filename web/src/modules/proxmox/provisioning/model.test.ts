@@ -7,8 +7,10 @@ import {
   inCIDR,
   moveStep,
   networkProblem,
+  paramBlocks,
   placeholders,
   previewName,
+  toggleWord,
   undefinedVariables,
   type CreateInput,
   type Step,
@@ -172,4 +174,39 @@ test("undefinedVariables names required parameters only", () => {
   } as Step;
   const profile = { ...blankProfile(), steps: [{ step: "s1", values: [] }] };
   assert.deepEqual(undefinedVariables(profile, [step]), ["servers"]);
+});
+
+test("paramBlocks groups checkboxes by heading and keeps the order", () => {
+  const p = (name: string, type: string, group?: string) => ({
+    name,
+    label: name,
+    type,
+    group,
+  });
+  assert.deepEqual(
+    paramBlocks([
+      p("docker", "checkbox", "Services"),
+      p("agent", "checkbox", "Services"),
+      p("tools", "multiselect"),
+      p("more", "list"),
+      p("port", "number"),
+      p("restart", "checkbox"),
+    ]).map((b) => [
+      b.kind,
+      b.kind === "choices" ? b.param.name : b.params.map((x) => x.name),
+    ]),
+    [
+      ["checks", ["docker", "agent"]],
+      ["choices", "tools"],
+      ["fields", ["more", "port"]],
+      ["checks", ["restart"]],
+    ],
+  );
+});
+
+test("toggleWord keeps a multiselect's value in the options' order", () => {
+  const options = ["sudo", "curl", "git"];
+  assert.equal(toggleWord("git", "sudo", true, options), "sudo git");
+  assert.equal(toggleWord("sudo git", "git", false, options), "sudo");
+  assert.equal(toggleWord("sudo", "sudo", false, options), "");
 });

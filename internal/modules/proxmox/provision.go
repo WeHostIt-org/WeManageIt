@@ -91,7 +91,9 @@ ALTER TABLE proxmox_profiles ADD COLUMN IF NOT EXISTS egress text NOT NULL DEFAU
 `
 
 // StepParam is one typed input of a Step. Type is text, number, select,
-// list or secret; a secret's value is sealed and never shown again.
+// list, checkbox (yes or no), multiselect (some of Options, separated by
+// spaces) or secret; a secret's value is sealed and never shown again.
+// Group is a heading over the checkboxes that share it.
 type StepParam struct {
 	Name     string   `json:"name" yaml:"name"`
 	Label    string   `json:"label" yaml:"label"`
@@ -100,6 +102,7 @@ type StepParam struct {
 	Required bool     `json:"required,omitempty" yaml:"required,omitempty"`
 	Default  string   `json:"default,omitempty" yaml:"default,omitempty"`
 	Hint     string   `json:"hint,omitempty" yaml:"hint,omitempty"`
+	Group    string   `json:"group,omitempty" yaml:"group,omitempty"`
 }
 
 // Step is one entry of the Step Library. Apply and Check are POSIX shell
@@ -124,6 +127,9 @@ type Step struct {
 	Version     int         `json:"version" yaml:"-"`
 	UpdatedBy   string      `json:"updatedBy" yaml:"-"`
 	UpdatedAt   time.Time   `json:"updatedAt" yaml:"-"`
+	// BuiltIn steps ship with WeManageIt: always in the library, never
+	// edited or removed.
+	BuiltIn bool `json:"builtIn,omitempty" yaml:"-"`
 	// Available is false, with Reason, when the step's hook needs a module
 	// that is not configured.
 	Available bool   `json:"available" yaml:"-"`
@@ -214,7 +220,7 @@ type GuestVars struct {
 
 var (
 	stepKinds   = []string{"typed", "integration", "custom", "cloudinit"}
-	paramTypes  = []string{"text", "number", "select", "list", "secret"}
+	paramTypes  = []string{"text", "number", "select", "list", "checkbox", "multiselect", "secret"}
 	varName     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,40}(\.[a-zA-Z][a-zA-Z0-9_]{0,40})?$`)
 	placeholder = regexp.MustCompile(`\{\{\s*([a-zA-Z][a-zA-Z0-9_.]*)\s*(\|\s*q\s*)?\}\}`)
 	errNoValue  = errors.New("no value")
@@ -454,6 +460,10 @@ func (m *Module) steps(ctx context.Context) ([]Step, error) {
 	}
 	defer rows.Close()
 	out := []Step{}
+	for _, s := range builtinSteps {
+		s.Available = true
+		out = append(out, s)
+	}
 	for rows.Next() {
 		s, err := scanStep(rows)
 		if err != nil {
@@ -512,6 +522,8 @@ func checkStep(s *Step) error {
 	switch {
 	case s.Name == "" || len(s.Name) > 80:
 		return errors.New("Name the step with up to 80 characters")
+	case isBuiltin(s.Name):
+		return errors.New("A step's name cannot start with " + builtinPrefix)
 	case !slices.Contains(stepKinds, s.Kind):
 		return errors.New("A step is typed, integration, custom or cloudinit")
 	case s.RunsOn != "guest" && s.RunsOn != "core":
@@ -547,10 +559,17 @@ func checkStep(s *Step) error {
 			p.Type = "text"
 		}
 		if !slices.Contains(paramTypes, p.Type) {
-			return fmt.Errorf("Parameter %s: a type is text, number, select, list or secret", p.Name)
+			return fmt.Errorf("Parameter %s: a type is text, number, select, list, checkbox, multiselect or secret", p.Name)
 		}
-		if p.Type == "select" && len(p.Options) == 0 {
-			return fmt.Errorf("Parameter %s: give the select's options", p.Name)
+		if (p.Type == "select" || p.Type == "multiselect") && len(p.Options) == 0 {
+			return fmt.Errorf("Parameter %s: give the %s's options", p.Name, p.Type)
+		}
+		if p.Type == "multiselect" {
+			for _, o := range p.Options {
+				if o == "" || strings.ContainsAny(o, " ,\t\n") {
+					return fmt.Errorf("Parameter %s: a multiselect's options are single words", p.Name)
+				}
+			}
 		}
 		if p.Type == "secret" && p.Default != "" {
 			return fmt.Errorf("Parameter %s: a secret has no default", p.Name)
@@ -590,6 +609,10 @@ func (m *Module) saveStep(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	id := r.PathValue("step")
+	if isBuiltin(id) {
+		platform.Error(w, 400, "This step is part of WeManageIt and cannot be changed; add a step of your own instead")
+		return
+	}
 	if err := m.cloudInitSecrets(in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -633,6 +656,10 @@ func (m *Module) removeStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("step")
+	if isBuiltin(id) {
+		platform.Error(w, 400, "This step is part of WeManageIt and cannot be removed")
+		return
+	}
 	var users []string
 	rows, err := m.DB.Query(ctx, `SELECT name FROM proxmox_profiles p WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(p.steps) e WHERE e->>'step'=$1) ORDER BY name`, id)
 	if err == nil {
@@ -757,9 +784,9 @@ func (m *Module) checkProfile(ctx context.Context, in *Profile, old Profile) err
 		if !ok {
 			return fmt.Errorf("Step %d is not in the Step Library", i+1)
 		}
-		types := map[string]string{}
+		types, options := map[string]string{}, map[string][]string{}
 		for _, p := range s.Params {
-			types[p.Name] = p.Type
+			types[p.Name], options[p.Name] = p.Type, p.Options
 		}
 		for j := range ps.Values {
 			t, ok := types[ps.Values[j].Name]
@@ -767,6 +794,18 @@ func (m *Module) checkProfile(ctx context.Context, in *Profile, old Profile) err
 				return fmt.Errorf("%s has no parameter %s", s.Name, ps.Values[j].Name)
 			}
 			ps.Values[j].Secret = t == "secret"
+			if v := ps.Values[j].Value; !strings.HasPrefix(v, "{{") {
+				if t == "checkbox" && v != "" && v != "yes" && v != "no" {
+					return fmt.Errorf("%s: %s is yes or no", s.Name, ps.Values[j].Name)
+				}
+				if t == "multiselect" {
+					for _, w := range strings.Fields(v) {
+						if !slices.Contains(options[ps.Values[j].Name], w) {
+							return fmt.Errorf("%s: %s has no option %q", s.Name, ps.Values[j].Name, w)
+						}
+					}
+				}
+			}
 			if t == "number" && ps.Values[j].Value != "" && !strings.HasPrefix(ps.Values[j].Value, "{{") {
 				if _, err := strconv.ParseFloat(ps.Values[j].Value, 64); err != nil {
 					return fmt.Errorf("%s: %s is a number", s.Name, ps.Values[j].Name)
@@ -1062,6 +1101,10 @@ func (m *Module) exportProfile(w http.ResponseWriter, r *http.Request) {
 	out := ProfileExport{Profile: p.public(), Steps: []Step{}}
 	used := map[string]bool{}
 	for i, ps := range out.Profile.Steps {
+		if isBuiltin(ps.Step) {
+			// Every WeManageIt has it: the ID stays, with no copy of the step.
+			continue
+		}
 		s := byID[ps.Step]
 		out.Profile.Steps[i].Step = s.Name
 		if !used[s.Name] {
@@ -1155,6 +1198,10 @@ func (m *Module) importProfile(w http.ResponseWriter, r *http.Request) {
 	library, _ := m.steps(ctx)
 	byName := map[string]Step{}
 	for _, s := range library {
+		if s.BuiltIn {
+			byName[s.ID] = s
+			continue
+		}
 		byName[s.Name] = s
 	}
 	changes := []ImportChange{}

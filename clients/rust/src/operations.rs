@@ -6399,7 +6399,7 @@ impl Client {
 
     /// Update a provisioning step.
     ///
-    /// Current version required and a recent sign-in. An empty secret keeps the saved one.
+    /// Current version required and a recent sign-in. An empty secret keeps the saved one. A built-in step is refused.
     ///
     /// `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
     ///
@@ -6410,7 +6410,7 @@ impl Client {
 
     /// Remove a provisioning step.
     ///
-    /// 409 while a profile uses it.
+    /// 409 while a profile uses it. A built-in step is refused.
     ///
     /// `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
     pub async fn remove_provisioning_step(&self, step: &str) -> Result<Value> {

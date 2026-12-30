@@ -1813,7 +1813,7 @@ export type ProxmoxSnapshotList = { errors: string[] | null; lastRun: { at: stri
 export type ProxmoxSnapshotReview = { name?: string; vmid?: number; };
 export type ProxmoxStartInput = { dependsOn?: ({ dependsOn?: number; vmid?: number; waitSeconds?: number; })[] | null; down?: number; onBoot?: boolean; order?: number; up?: number; };
 export type ProxmoxStartOrder = { guests: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; maintenance: ({ node: string; operation: string; reason: string; startedAt: string; until: string; })[] | null; };
-export type ProxmoxStep = { apply?: string; available?: boolean; check?: string; description?: string; hook?: string; id?: string; kind?: string; name?: string; os?: string[] | null; params?: ({ default?: string; hint?: string; label?: string; name?: string; options?: string[] | null; required?: boolean; type?: string; })[] | null; reason?: string; roles?: string[] | null; runsOn?: string; template?: string; updatedAt?: string; updatedBy?: string; version?: number; };
+export type ProxmoxStep = { apply?: string; available?: boolean; builtIn?: boolean; check?: string; description?: string; hook?: string; id?: string; kind?: string; name?: string; os?: string[] | null; params?: ({ default?: string; group?: string; hint?: string; label?: string; name?: string; options?: string[] | null; required?: boolean; type?: string; })[] | null; reason?: string; roles?: string[] | null; runsOn?: string; template?: string; updatedAt?: string; updatedBy?: string; version?: number; };
 export type ProxmoxStorageDefinition = { content: string[] | null; datastore: string; disabled: boolean; export: string; guests: number[] | null; nodes: string[] | null; path: string; pool: string; server: string; share: string; shared: boolean; storage: string; thinpool: string; type: string; vgname: string; };
 export type ProxmoxStorageInput = { content?: string[] | null; datastore?: string; domain?: string; export?: string; fingerprint?: string; namespace?: string; nodes?: string[] | null; password?: string; path?: string; pool?: string; server?: string; share?: string; storage?: string; thinpool?: string; type?: string; username?: string; vgname?: string; };
 export type ProxmoxSyslogLine = { n: number; t: string; };
@@ -6731,13 +6731,13 @@ export interface Operations {
   addProvisioningStep(body: ProxmoxStep): Promise<ID>;
   /**
    * Update a provisioning step.
-   * Current version required and a recent sign-in. An empty secret keeps the saved one.
+   * Current version required and a recent sign-in. An empty secret keeps the saved one. A built-in step is refused.
    * `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
    */
   updateProvisioningStep(step: string, body: ProxmoxStep): Promise<ID>;
   /**
    * Remove a provisioning step.
-   * 409 while a profile uses it.
+   * 409 while a profile uses it. A built-in step is refused.
    * `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
    */
   removeProvisioningStep(step: string): Promise<OK>;
